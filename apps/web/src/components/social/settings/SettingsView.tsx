@@ -33,8 +33,8 @@ import { AddIcon, WalletIcon } from "./settings-icons";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
- * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme), Notifications (eight switches), Transactions, Privacy with its
- * footnote, Wallets and Account. Presentational:
+ * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme), Notifications (eight switches), Transactions,
+ * Wallets and Account. Presentational:
  * the screen (`SettingsScreen`) owns the data and the saves, and the
  * development fixture renders the same view with the design's sample account.
  *
@@ -70,8 +70,6 @@ export type SettingsViewProps = Readonly<{
   onCelebrate(on: boolean): void;
   onBuyAlerts(on: boolean): void;
   onBlastConfirmation(on: boolean): void;
-  onPrivate(on: boolean): void;
-  onPublicPortfolio(on: boolean): void;
   onExplorer(explorer: SocialExplorer): void;
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onLinkWallet(): void;
@@ -83,7 +81,7 @@ export type SettingsViewProps = Readonly<{
   loggingOut?: boolean;
 }>;
 
-function Group({ id, title, children, note }: Readonly<{ id: string; title: string; children: ReactNode; note?: string }>) {
+function Group({ id, title, children }: Readonly<{ id: string; title: string; children: ReactNode }>) {
   const phone = usePhoneLayout();
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -98,12 +96,9 @@ function Group({ id, title, children, note }: Readonly<{ id: string; title: stri
   }, [id, phone]);
 
   const content = (
-    <>
-      <div className={clsx("card", styles.box)} data-surface="">
-        {children}
-      </div>
-      {note ? <p className={styles.note}>{note}</p> : null}
-    </>
+    <div className={clsx("card", styles.box)} data-surface="">
+      {children}
+    </div>
   );
   return (
     <section aria-labelledby={phone ? undefined : id} className={styles.group}>
@@ -132,11 +127,11 @@ function Text({ title, sub, danger = false }: Readonly<{ title: string; sub?: Re
 }
 
 /** A switch row: 60px under Appearance and Notifications, 68px (`tall`) where a line sits under the title. */
-function SwitchRow(props: Readonly<{ title: string; sub?: string; on: boolean | null; onChange(on: boolean): void; busy: boolean; disabled?: boolean; tall?: boolean }>) {
+function SwitchRow(props: Readonly<{ title: string; sub?: string; on: boolean | null; onChange(on: boolean): void; busy: boolean; tall?: boolean }>) {
   return (
     <div className={clsx(styles.row, props.tall && styles.tall)}>
       <Text sub={props.sub} title={props.title} />
-      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} disabled={props.disabled} label={props.title} on={props.on} onChange={props.onChange} />}
+      {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} label={props.title} on={props.on} onChange={props.onChange} />}
     </div>
   );
 }
@@ -205,33 +200,6 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
   );
 }
 
-function PrivacySettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
-  const settings = props.settings;
-  const disabled = !props.callsign && props.mode !== "visitor";
-  return (
-    <Group id="settings-privacy" note={COPY.privacyNote} title="Privacy">
-      <SwitchRow
-        busy={busy}
-        disabled={disabled}
-        on={props.mode === "error" ? null : settings?.public_portfolio ?? false}
-        onChange={props.onPublicPortfolio}
-        sub={props.mode === "error" ? "Your portfolio visibility could not load." : settings?.public_portfolio ? COPY.publicPortfolio.on : COPY.publicPortfolio.off}
-        tall
-        title={COPY.publicPortfolio.title}
-      />
-      <SwitchRow
-        busy={busy}
-        disabled={disabled}
-        on={props.mode === "error" ? null : settings?.privacy === "private"}
-        onChange={props.onPrivate}
-        sub={props.mode === "error" ? "Your privacy preference could not load." : settings?.privacy === "private" ? COPY.private.on : COPY.private.off}
-        tall
-        title={COPY.private.title}
-      />
-    </Group>
-  );
-}
-
 function PhoneSoundSettings({ onToggle }: Readonly<{ onToggle?: (on: boolean) => void }>) {
   const { soundEnabled, setSoundEnabled } = useFeelSound();
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
@@ -260,8 +228,6 @@ export function SettingsView(input: SettingsViewProps) {
   if (visitor) props = {
     ...props,
     onNotification: props.onSignIn,
-    onPrivate: props.onSignIn,
-    onPublicPortfolio: props.onSignIn,
     onLinkWallet: props.onSignIn,
   };
 
@@ -303,8 +269,6 @@ export function SettingsView(input: SettingsViewProps) {
       </Group>
 
       <TransactionSettings props={props} busy={busy} />
-
-      <PrivacySettings busy={busy} props={props} />
 
       <WalletSettings props={props} busy={busy} />
 

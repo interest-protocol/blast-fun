@@ -97,8 +97,6 @@ button.dangerRow { min-height: 3.5rem; }
 @media (hover: hover) and (pointer: fine) { button.dangerRow:not([disabled]):hover::before { background: var(--down-soft); } }
 button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 
-.note { margin: 0.125rem 0.25rem 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted); }
-
 /* The switch: a 46×28 track, a 22px knob 3px in; on is ink with the ground-coloured knob. */
 .switch {
   position: relative;

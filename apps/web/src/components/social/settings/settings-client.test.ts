@@ -68,7 +68,7 @@ test("UI-07: no token (the wallet session cookie goes instead), a refusal (with 
   assert.deepEqual(none.sent[0]!.init.headers, {});
   assert.equal(none.sent[0]!.init.credentials, "same-origin");
   const limited = stub(429, { error: { code: "rate_limited", message: "x" } }, { "retry-after": "42" });
-  assert.deepEqual(await saveSettings({ getAccessToken: token, fetch: limited.fetch }, { private: true }), {
+  assert.deepEqual(await saveSettings({ getAccessToken: token, fetch: limited.fetch }, { blast_mode_confirm_actions: true }), {
     status: "refused",
     code: "rate_limited",
     httpStatus: 429,
@@ -178,7 +178,7 @@ test("a social request cancelled while authentication is pending sends neither a
     let finishToken!: (token: string | null) => void;
     const token = new Promise<string | null>((resolve) => { finishToken = resolve; });
     const server = stub(200, SETTINGS);
-    const saving = saveSettings({ getAccessToken: () => token, signal: controller.signal, fetch: server.fetch }, { private: true });
+    const saving = saveSettings({ getAccessToken: () => token, signal: controller.signal, fetch: server.fetch }, { blast_mode_confirm_actions: true });
     controller.abort();
     finishToken(accessToken);
     assert.deepEqual(await saving, { status: "error", code: "request_cancelled" });

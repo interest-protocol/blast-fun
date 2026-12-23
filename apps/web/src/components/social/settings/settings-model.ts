@@ -35,18 +35,6 @@ if (NOTIFICATION_ROWS.map((row) => row.key).join() !== NOTIFICATION_PREFERENCE_K
 export const COPY = {
   celebrations: { title: "Celebrations" },
   buyAlerts: { title: "Buy alerts from people you follow" },
-  // The Settings board's lines: sentence fragments, no closing period.
-  private: {
-    title: "Private account",
-    off: "Your blasts and claims appear to followers",
-    on: "Blast never shows your name on your actions",
-  },
-  publicPortfolio: {
-    title: "Public portfolio",
-    off: "Only you can see it",
-    on: "Anyone can see your balances and holdings",
-  },
-  privacyNote: "Onchain data is public. A private account can still appear by wallet address in big-move posts, without your name.",
   holdCoin: { title: "Hold-to-commit coin", label: "Hold-to-commit coin", sale: "Each sale’s coin" },
   explorer: { title: "Explorer" },
   confirmTrades: { title: "Confirm Blast mode trades", sub: "Review before every buy and sell" },
@@ -109,8 +97,6 @@ export function walletRows(wallets: readonly SocialAccountWallet[]): SocialAccou
 
 /** A change the page sends: any subset of the settings `PUT` accepts. */
 export type SettingsPatch = Readonly<{
-  private?: boolean;
-  public_portfolio?: boolean;
   commit_too_coin_type?: string | null;
   explorer?: SocialSettingsResponse["explorer"];
   sound?: boolean;
@@ -133,8 +119,6 @@ export function mergePatches(first: SettingsPatch, second: SettingsPatch): Setti
 export function applyPatch(settings: SocialSettingsResponse, patch: SettingsPatch): SocialSettingsResponse {
   return {
     ...settings,
-    ...(patch.private === undefined ? {} : { privacy: patch.private ? ("private" as const) : ("public" as const) }),
-    ...(patch.public_portfolio === undefined ? {} : { public_portfolio: patch.public_portfolio }),
     ...(patch.commit_too_coin_type === undefined ? {} : { commit_too_coin_type: patch.commit_too_coin_type }),
     ...(patch.explorer === undefined ? {} : { explorer: patch.explorer }),
     ...(patch.sound === undefined ? {} : { sound: patch.sound }),

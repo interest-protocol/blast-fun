@@ -153,8 +153,6 @@ export function SettingsScreen() {
         onUnlinkWallet={unlink.open}
         onLogOut={logOut}
         onNotification={(key, on) => saver.change({ patch: { notifications: { [key]: on } } })}
-        onPrivate={(on) => saver.change({ patch: { private: on } })}
-        onPublicPortfolio={(on) => saver.change({ patch: { public_portfolio: on } })}
         onRetry={() => {
           if (!account) refresh();
           else retry();
