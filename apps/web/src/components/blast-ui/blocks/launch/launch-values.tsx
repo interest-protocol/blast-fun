@@ -10,19 +10,20 @@ type Payment = Readonly<{ finish: boolean; restoring: boolean; costs: RequiredCo
 
 /**
  * A market cap: in dollars once the raise coin's rate is known (`$5K`), so every pair reads the same way, with
- * the coin amount behind a hover. Without a rate, the coin amount itself.
+ * the coin amount behind a hover. Without a rate, the coin amount itself, whole from 100 up.
  */
 export function valuation(value: number, symbol: string, usdRate?: string | null) {
   const rate = Number(usdRate);
-  if (!(rate > 0)) return <>{compact(value)} <Unit symbol={symbol} /></>;
-  return <span title={`${compact(value)} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
+  const short = compact(value < 100 ? value : Math.round(value));
+  if (!(rate > 0)) return <>{short} <Unit symbol={symbol} /></>;
+  return <span title={`${short} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
 }
 
-export function requiredBalance(payment: Payment, compact = false) {
+export function requiredBalance(payment: Payment) {
   const { costs } = payment;
   if (payment.finish) return <>Paid</>;
   if (payment.restoring || !costs?.valid) return <>—</>;
-  const { number, buyAmount } = paymentAmounts(costs, !compact);
+  const { number, buyAmount } = paymentAmounts(costs);
   return <>{number(costs.minimum ? costs.own : costs.required)}{costs.minimum && " + gas"}{costs.separate && <> + {buyAmount(costs.buy)}</>}</>;
 }
 

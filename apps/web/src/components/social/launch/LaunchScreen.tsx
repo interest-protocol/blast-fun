@@ -25,13 +25,14 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useLaunchQuote } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { LaunchCard } from "./LaunchCard";
+import { LaunchCard, type LaunchImageActions } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchSheet } from "./LaunchReview";
+import { useLaunchPayment, type LaunchPayment } from "./launch-payment";
 import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, showCompletedLaunch, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, useRecoveredLaunchOpen, type SaveLaunch } from "./use-launch-draft";
-import { LaunchRecoveryNotices } from "./LaunchRecoveryNotice";
+import { LaunchRecoveryNotices, LaunchRefundNotice } from "./LaunchRecoveryNotice";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -40,7 +41,7 @@ const OFF_LINES: Readonly<Record<string, string>> = {
 };
 
 /** The page's body: one card, or the state card that stands in for it. */
-export function StepBody({ state, onLogo }: Readonly<{ state: LaunchState; onLogo: (file: File) => void }>) {
+export function StepBody({ state, payment, ...images }: LaunchImageActions & Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
@@ -52,7 +53,7 @@ export function StepBody({ state, onLogo }: Readonly<{ state: LaunchState; onLog
   }
   if (state.phase === "loading") return <LaunchLoadingFields />;
   if (!state.rules) return <LaunchLoadingFields />;
-  return <LaunchCard form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
+  return <LaunchCard form={{ state, issues, rules: state.rules }} payment={payment} {...images} />;
 }
 
 /** Install the minimum before filling the pair, even when SUI and the pool answer separately. */
@@ -321,6 +322,10 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
   useLayoutEffect(() => {
     if (state.publishedLaunchId) showCompletedLaunch(state);
   }, [state]);
+  // One reading of the wallet and its swaps, for the form and for its review.
+  const payment = useLaunchPayment(state, useMemo(() => issuesOf(state), [state]));
+  // A review belongs to this visit of the page.
+  useEffect(() => () => launchStore.set({ reviewing: false }), []);
   const edit = useLaunchDraftEdit(api);
   const resetFresh = useFreshLaunchReset(api);
   const openRecovered = useRecoveredLaunchOpen(api, save);
@@ -340,14 +345,15 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
   </>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} payment={payment} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
             {state.phase === "ready" && <LaunchRecoveryNotices onFinish={openRecovered} state={state} />}
+            {state.phase === "ready" && <LaunchRefundNotice state={state} />}
             <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
-            <StepBody onLogo={(file) => void images.upload("logo", file)} state={state} />
+            <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} payment={payment} state={state} />
           </div>
         </>
       )}

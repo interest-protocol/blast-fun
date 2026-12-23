@@ -540,17 +540,16 @@ test("R3-25: Details carries the cover at 3:1 with its safe area, the descriptio
   assert.match(links, /<span class="[^"]*pre[^"]*">@<\/span><input[^>]*aria-label="X handle"/);
   assert.match(links, /<span class="[^"]*pre[^"]*">t\.me\/<\/span><input[^>]*aria-label="Telegram"/);
   assert.match(words(html), /Links · Optional/);
-  assert.match(html, /<span class="[^"]*cr-label[^"]*">Cover<\/span>/);
-  assert.match(html, /<b>3072 × 1024 px<\/b> \(3:1\), at least 1536 × 512 · JPG, PNG or WebP, up to 4 MB<\/span><span>Keep logos and text inside the safe area\./, "the cover guidance matches the stored 3:1 banner and names the enforced 4 MB limit");
-  assert.match(html, /<button aria-label="Upload cover image"[^>]*>.*?Upload<\/button>/);
+  assert.match(html, /<span class="[^"]*cr-label[^"]*">Banner<\/span>/);
+  assert.match(words(html), /Best size 3072 × 1024 px File JPG, PNG or WebP, 4 MB/, "the rows match the stored 3:1 banner and name the enforced 4 MB limit");
+  assert.match(html, /<button aria-label="Upload banner"[^>]*>.*?Upload banner<\/span><\/button>/);
   assert.match(html, /<input accept="image\/png,image\/jpeg,image\/webp" hidden="" type="file" data-ui-file=""\/>/);
-  assert.match(html, /cr-cover-frame[^"]*"><span aria-hidden="true" class="[^"]*cr-safe[^"]*"><\/span><span aria-hidden="true" class="[^"]*cr-safe-label[^"]*">Safe area<\/span>/);
+  assert.match(html, /cr-cover-frame[^>]*><span aria-hidden="true" class="[^"]*cr-safe[^"]*"><\/span><span aria-hidden="true" class="[^"]*cr-safe-label[^"]*">Shown on phones<\/span>/);
   assert.ok(!html.includes(">Remove<"));
-  assert.match(html, /Shown on cards and the presale page/);
   const covered = view(ready({ step: "details", cover: { url: "https://blob.example/draft-covers/c.webp", width: 1_536, height: 512 } }));
-  assert.match(covered, /<div class="[^"]*cr-cover-frame[^"]*has-cover[^"]*"><img alt="Cover preview" height="512" src="https:\/\/blob\.example\/draft-covers\/c\.webp" width="1536"\/>/);
+  assert.match(covered, /<div[^>]*class="[^"]*cr-cover-frame[^"]*has-cover[^"]*"><img alt="Banner preview" height="512" src="https:\/\/blob\.example\/draft-covers\/c\.webp" width="1536"\/>/);
   assert.match(covered, />Remove<\/button>/);
-  assert.match(covered, /<button aria-label="Replace cover image"[^>]*>.*?Replace<\/button>/);
+  assert.match(covered, /<button aria-label="Replace banner"[^>]*>.*?Replace<\/button>/);
 });
 
 test("R3-25-AC-2: each wrong link shows the gate's words once tried, and is a Links item on the checklist", () => {
@@ -953,18 +952,18 @@ test("a picked cover that is small or far from 3:1 gets a note, never a block", 
   assert.equal(coverHint(COVER_GUIDE.width, COVER_GUIDE.height), null);
   assert.equal(coverHint(1536, 512), null);
   assert.equal(coverHint(3000, 1000), null);
-  assert.equal(coverHint(1500, 500), "This image is 1500 × 500 px. Use at least 1536 × 512 px so it stays sharp.");
-  assert.equal(coverHint(1920, 1080), "This image is 1920 × 1080 px, not about 3:1, so more of it will be cropped.");
-  assert.equal(coverHint(800, 800), "This image is 800 × 800 px. Use at least 1536 × 512 px at about 3:1 so it stays sharp and nothing important is cropped.");
+  assert.equal(coverHint(1500, 500), "1500 × 500 px, too small");
+  assert.equal(coverHint(1920, 1080), "1920 × 1080 px, will be cropped");
+  assert.equal(coverHint(800, 800), "800 × 800 px, too small");
   assert.equal(coverHint(0, 0), null);
 });
 
 test("after a reload the cover note comes from the stored upload's size, and a cover stored before it was recorded gets none", () => {
   const cover = { url: "https://blob.example/draft-covers/c.webp", width: 1_536, height: 512 };
   const small = view(ready({ step: "details", cover: { ...cover, source: { width: 1_500, height: 500 } } }));
-  assert.match(small, /cr-cover-hint[^"]*" role="status">This image is 1500 × 500 px\. Use at least 1536 × 512 px so it stays sharp\.</);
+  assert.match(words(small), /Yours 1500 × 500 px, too small/);
   for (const source of [{ width: 3_000, height: 1_000 }, null, undefined]) {
-    assert.doesNotMatch(view(ready({ step: "details", cover: { ...cover, source } })), /cr-cover-hint/);
+    assert.doesNotMatch(words(view(ready({ step: "details", cover: { ...cover, source } }))), /Yours/);
   }
 });
 

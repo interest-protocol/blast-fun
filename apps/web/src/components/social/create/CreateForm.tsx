@@ -18,11 +18,10 @@ import { cetusPaused } from "#web/lib/cetus-paused.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, type ChangeEvent, type ReactNode } from "react";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -34,19 +33,19 @@ import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS,
 import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
-import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { draftMoney, draftShort, draftTarget, premiumText, quoteAffix } from "./create-money";
-import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "./fields";
-import { COVER_GUIDE, coverHint, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
+import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, SplitSummary, useFold, type Fold } from "./fields";
+import { parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
 import { QuoteMark } from "./QuoteMark";
 import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvailable } from "./quote-coins";
 import { goToStep, review } from "./create-navigation";
 
+import { BannerField } from "./BannerField";
 import { AllowlistCard, type AllowlistActions } from "./AllowlistCard";
 import { Readiness } from "./Readiness";
 
@@ -230,84 +229,6 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
 
 // ---------- Details ----------
 
-function inspectCoverHint(file: File, onHint: (hint: string | null) => void) {
-  const url = URL.createObjectURL(file);
-  const image = new Image();
-  let active = true;
-  image.onload = () => { if (active) onHint(coverHint(image.naturalWidth, image.naturalHeight)); };
-  image.onerror = () => { if (active) onHint(null); };
-  image.src = url;
-  return () => {
-    active = false;
-    image.onload = null;
-    image.onerror = null;
-    image.removeAttribute("src");
-    URL.revokeObjectURL(url);
-  };
-}
-
-/**
- * R3-25: the cover (FEATURE-MAP-R3 §20), at the 3:1 it is stored and shown
- * at, with the centre safe area that phones keep when they crop it. The
- * picked file uploads at once; a picked image that is small or far from 3:1
- * gets a note that never blocks the upload. After a reload the note comes
- * from the size of the upload the stored cover was made from (`cover.source`;
- * none for covers stored before it was recorded).
- */
-function CoverField({ form, onCover, onCoverRemove }: Readonly<{ form: Form; onCover?: (file: File) => void; onCoverRemove?: () => void }>) {
-  const phone = usePhoneLayout();
-  const cover = form.state.coverPreview ?? form.state.cover?.url ?? null;
-  const [hint, setHint] = useState<string | null>(null);
-  // Until a cover is picked or removed here, the note is the stored cover's.
-  const [picked, setPicked] = useState(false);
-  const source = form.state.cover?.source ?? null;
-  const note = picked ? hint : source ? coverHint(source.width, source.height) : null;
-  const inspection = useRef<(() => void) | null>(null);
-  useEffect(() => () => inspection.current?.(), []);
-  const pick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    inspection.current?.();
-    inspection.current = null;
-    setPicked(true);
-    setHint(null);
-    onCover?.(file);
-    if (file.size <= SALE_COVER_MAX_BYTES) inspection.current = inspectCoverHint(file, setHint);
-  };
-  const fileInput = useRef<HTMLInputElement>(null);
-  return (
-    <div className={cx("cr-cover")}>
-      <div className={cx("cr-cover-head")}>
-        <span className={cx("cr-label")}>Cover</span>
-        <span className={cx("cr-cover-actions")}>
-          <KitButton aria-label={cover ? "Replace cover image" : "Upload cover image"} data-cr-upload="" onClick={() => fileInput.current?.click()} size="xs">
-            {cover ? "Replace" : "Upload"}
-          </KitButton>
-          {cover ? (
-            <KitButton disabled={!form.state.cover} onClick={() => { inspection.current?.(); inspection.current = null; setPicked(true); setHint(null); onCoverRemove?.(); }} size="xs">
-              Remove
-            </KitButton>
-          ) : null}
-        </span>
-        <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={fileInput} />
-      </div>
-      {phone ? <PhoneCoverGuide /> : null}
-      <div className={cx("cr-cover-frame", cover && "has-cover")}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the stored cover, or the picked file while it uploads */}
-        {cover ? <img alt="Cover preview" height={512} src={cover} width={1_536} /> : null}
-        <span aria-hidden="true" className={cx("cr-safe")} />
-        <span aria-hidden="true" className={cx("cr-safe-label")}>Safe area</span>
-      </div>
-      {!phone ? <span className={cx("cr-cover-guide")}>
-        <span><b>{`${COVER_GUIDE.width} × ${COVER_GUIDE.height} px`}</b>{` (3:1), at least ${COVER_GUIDE.minWidth} × ${COVER_GUIDE.minHeight} · JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB`}</span>
-        <span>Keep logos and text inside the safe area.</span>
-      </span> : null}
-      {cover && note ? <span className={cx("cr-cover-hint")} role="status">{note}</span> : null}
-    </div>
-  );
-}
-
 const LINK_PATHS = new Set(["site", "x_handle", "telegram", "docs_url", "audit_url"]);
 
 /**
@@ -346,8 +267,8 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
   const bad = form.shown("tagline") !== "";
   return (
     <>
-    <section aria-label="Cover and details" className={cx("card cr-card cr-details cr-g")} data-sec="details" id="cr-details" tabIndex={-1}>
-      <CoverField form={form} onCover={onCover} onCoverRemove={onCoverRemove} />
+    <section aria-label="Banner and details" className={cx("card cr-card cr-details cr-g")} data-sec="details" id="cr-details" tabIndex={-1}>
+      <BannerField onPick={onCover} onRemove={onCoverRemove} state={form.state} />
       <div className={cx("cr-field")}>
         <label className={cx("cr-label")} htmlFor={`${ids}-tag`}>Short description</label>
         <TextArea

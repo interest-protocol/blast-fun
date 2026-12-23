@@ -88,6 +88,8 @@ test("a presale shows its clock and how full it is", () => {
 
 test("your own rows, an alert and other moves say what happened", () => {
   assert.deepEqual([row("note:73").name, row("note:73").sub], ["Invite share paid", "Invites · 2d"]);
+  const [share] = signalItems({ ...EMPTY, payouts: [note(4, { kind: "funded", title: "We contributed your share", sub: "1.74 USDC", href: "/invites" })] });
+  assert.deepEqual([signalRow(share!, FACTS).value, signalRow(share!, { ...FACTS, hidden: true }).value, row("note:73").value], ["1.74 USDC", HIDDEN_AMOUNT, ""]);
   assert.deepEqual([row("note:72").name, row("note:72").sub, row("note:72").value], ["FERRO", "Mira locked 1.2M FERRO in vesting", "7h"]);
   const alert = signalItems({ ...EMPTY, payouts: [note(5, { title: "Market cap above $100K", sub: "Alert", coin: COINS.FERRO })] })[0]!;
   assert.deepEqual([signalRow(alert, FACTS).name, signalRow(alert, FACTS).sub], ["Market cap above $100K", "FERRO · Alert · 1h"]);

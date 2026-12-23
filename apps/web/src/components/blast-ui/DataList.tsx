@@ -70,6 +70,8 @@ export type DataListProps<T> = Readonly<{
   pending?: boolean;
   /** The few rows of a section that shows only its first ones: as tall as those rows, this many while they load. */
   short?: number;
+  /** Its rows came after the page opened: a `short` list stays as tall as it was while they loaded, so nothing under it moves. */
+  kept?: boolean;
   /** The message in the frame when there is no row: an `EmptyState`. */
   empty?: ReactNode;
   /** Under the last row: the next page or what is folded away. */
@@ -158,12 +160,12 @@ function PendingRows({ label, count, figures, button }: Readonly<{ label: string
  *
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
-export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short }: DataListProps<T>) {
+export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   return <section aria-label={label} className={styles.list}>
     <Bar filter={filter} search={search} />
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? "" : undefined} data-slot="data-list">
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
       {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />

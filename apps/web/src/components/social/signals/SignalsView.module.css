@@ -2,6 +2,8 @@
 
 .head { position: relative; }
 .search { inline-size: 18.75rem; }
+/* The button's place is as tall as the button, so the search beside it never moves. */
+.show { display: flex; min-block-size: 2.75rem; }
 [data-blast-ui] .searchOpen.searchOpen, [data-blast-ui] .searchClose.searchClose { display: none; }
 
 .filters { display: flex; align-items: center; gap: 1rem; margin-block-end: 1.5rem; }
@@ -13,8 +15,10 @@
 .pendingPerson > :first-child { inline-size: 1.5rem; block-size: 1.5rem; }
 
 .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1rem; }
-/* The last of an odd number, and Do now with nothing beside it, take the whole line. */
+/* Do now with nothing beside it takes the whole line, and so does a last group with nothing beside it. */
 .board > :last-child:nth-child(odd), .board > [data-group="do"]:not(:has(+ [data-group="you"])) { grid-column: 1 / -1; }
+.board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ :last-child { grid-column: auto; }
+.board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ :last-child:nth-child(even) { grid-column: 1 / -1; }
 .opened { margin-block-end: 1.75rem; }
 
 .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2rem; margin-block-end: .5rem; }
@@ -41,7 +45,7 @@
   .narrow > :last-child { flex: none; }
 }
 
-.week.week { display: flex; align-items: center; gap: .75rem 1rem; margin-block-end: 1.75rem; padding: 1rem; border-radius: var(--rd-l); }
+[data-blast-ui] .week.week { display: flex; align-items: center; gap: .75rem 1rem; margin-block-end: 1.75rem; padding: 1rem; border-radius: var(--rd-l); }
 .who { flex: 1; min-inline-size: 0; }
 .who > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.25rem; line-height: 1.625rem; font-weight: 700; }
 .who > span, .week dt { font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
@@ -51,7 +55,7 @@
 @media (max-width: 760px) {
   .filters { flex-direction: column-reverse; align-items: stretch; gap: .75rem; margin-block-end: 1.25rem; }
   /* The faces scroll to the edges of the screen. */
-  .people { margin-inline: -1rem; padding-inline: 1rem; }
+  .people { margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter); }
   [data-blast-ui] .people > .personPick, .pendingPerson { block-size: 2.75rem; }
   /* Six words fit a phone only when each takes its own width. The kit's sliding fill needs equal ones, so the picked word carries the fill. */
   .kinds.kinds.kinds.kinds { inline-size: 100%; grid-auto-columns: auto; column-gap: .25rem; }
@@ -66,7 +70,7 @@
   .search[data-open] { display: flex; align-items: center; gap: .25rem; position: absolute; z-index: 1; inset-inline: 0; inset-block-end: calc(var(--page-title-gap, 1rem) - .25rem); inline-size: auto; min-block-size: 2.75rem; background: var(--bg); }
   .search[data-open] > :first-child { flex: 1; }
 
-  .week.week { flex-wrap: wrap; }
+  [data-blast-ui] .week.week { flex-wrap: wrap; }
   .week dl { order: 1; inline-size: 100%; margin: 0; justify-content: space-between; }
 }
 @media (max-width: 760px) and (prefers-contrast: more), (max-width: 760px) and (forced-colors: active) {

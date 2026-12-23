@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
-import { launchCosts } from "./launch-payment.ts";
+import { launchCosts, payRouteBase } from "./launch-payment.ts";
 import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
 import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, showCompletedLaunch, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
@@ -274,22 +275,23 @@ test("a failed publish holds Reset draft until the saved draft can be reconciled
     await waitFor(() => launchStore.get().publishError, "publish failure");
     await act(async () => launchStore.set({ sheetOpen: false }));
   }
+  // The review still shows the banner that is going: nothing launches before the server has answered.
   await act(async () => host.querySelectorAll("button")[1]?.click());
   assert.ok(removal);
-  await attempt();
-  assert.equal(launchStore.get().staleDraft, true);
-  assert.equal(startLaunchAgain(), null);
-  assert.equal(launchStore.get().draft.first_buy, 1);
-
+  await act(async () => host.querySelector("button")?.click());
+  assert.equal(launchStore.get().sheetOpen, false);
   await act(async () => {
-    coverReply.resolve(new Response(JSON.stringify({ ...stored(), version: 4, draft: initial.draft, publishing: false }), {
+    coverReply.resolve(new Response(JSON.stringify({ ...stored(), logo_url: initial.logoUrl, version: 4, draft: initial.draft, publishing: false }), {
       status: 200, headers: { "content-type": "application/json" },
     }));
     await removal;
   });
-  assert.equal(launchStore.get().version, 4, "the older cover write was acknowledged");
-  assert.equal(launchStore.get().staleDraft, true, "that write cannot resolve publish state");
+  assert.equal(launchStore.get().version, 4);
+
+  await attempt();
+  assert.equal(launchStore.get().staleDraft, true);
   assert.equal(startLaunchAgain(), null);
+  assert.equal(launchStore.get().draft.first_buy, 1);
 
   canRead = true;
   await act(async () => host.querySelector("button")?.click());
@@ -331,7 +333,7 @@ test("a price that changed is reviewed on the card at its new figure before the 
     await act(async () => launch());
     await waitFor(() => launchStore.get().publishError, "refusal");
     const { publishError, reviewAgain } = launchStore.get();
-    assert.equal(/The launch cost changed/.test(publishError!), reviewAgain);
+    assert.equal(/The launch cost changed|The saved draft changed/.test(publishError!), reviewAgain);
     return launchStore.get();
   };
 
@@ -350,12 +352,53 @@ test("a price that changed is reviewed on the card at its new figure before the 
   assert.equal((await press(() => Promise.reject(new Error("offline")), { rules: priced })).reviewAgain, true);
   answer = { rules: RULES, launch_fee: "0" };
   assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, false);
+  // Nor a team wallet another tab changed, though it costs the same.
+  answer = { rules: RULES, launch_fee: "0", draft: { ...draft, recipients: [{ label: "Team", address: `0x${"4".repeat(64)}`, bps: 100 }] } };
+  const edited = await press(() => Promise.reject(new Error("offline")));
+  assert.equal(edited.reviewAgain, true);
+  assert.match(edited.publishError!, /saved draft changed/);
+  // Nor when that tab has begun to publish it.
+  answer = { ...answer, publishing: true };
+  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
   answer = {};
   // A post-quantum coin does not pay the launch price, so a new one never stops it.
   assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), { selectPostQuantum: true })).reviewAgain, false);
   // The post-quantum price is not on the draft, so the refusal's own terms replace the page's.
   const quantum = await press(() => Promise.reject(new LaunchPriceChanged({ worker, fee_mist: "1000000000" })));
   assert.equal(launchCosts({ ...quantum, selectPostQuantum: true })?.fee, 1_000_000_000n);
+});
+
+test("Confirm keeps the swap it was pressed on, even when the wallet check fails before anything is signed", async (t) => {
+  const locks = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+  const api = () => ({ getAccessToken: () => Promise.resolve("token"), fetch: () => Promise.reject(new Error("offline")) });
+  let launch = () => {};
+  function Probe() {
+    launch = useLaunchPublish(api, () => Promise.resolve(), { current: null });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    if (locks) Object.defineProperty(navigator, "locks", locks);
+    else Reflect.deleteProperty(navigator, "locks");
+  });
+  await act(async () => root.render(<Probe />));
+  const state = { ...funded({ publishing: false, dirty: false }), walletSigner: "privy" as const, reviewing: true };
+  const address = state.selfAddress!;
+  getQueryClient().setQueryData(walletCoinBalanceQuery(address, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey, { atoms: 5n, asOfMs: 1, revision: 0 }, { updatedAt: 1 });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ address, coin_type: SUI_COIN_TYPE, atoms: "200000000000", as_of_ms: 2 }));
+  const costs = launchCosts(state);
+  const pay = { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 };
+  const plan = { fee: "none" as const, firstBuy: "routed" as const, spentSui: 0n, routes: [{
+    leg: "first_buy" as const, field: "first_buy_quote_id" as const, pay, amountIn: 4_000_000n, lands: { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 },
+    need: 1_000_000_000n, minOut: 1_000_000_000n, quoteId: "q1.quote_aaaaaaaaaaaaaa", expiresAtMs: 1,
+  }] };
+  launchStore.reset({ ...state, payRoute: { base: payRouteBase(state, costs, 5n, null)!, key: "k", status: "ready", plan } });
+  await act(async () => launch());
+  assert.equal(launchStore.get().confirmed?.route, plan);
+  await waitFor(() => launchStore.get().publishError, "the launch stops");
+  assert.equal(launchStore.get().pressedRoute?.plan, plan, "a resume is held to this swap, not to a newer quote");
 });
 
 test("an older draft response cannot reopen publishing, but a newer server row can", () => {

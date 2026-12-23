@@ -153,7 +153,7 @@ export function usePresaleClaims(path: ClaimPath | undefined, options?: Paramete
   const wallet = enabled && !identity.isError ? identity.data?.address ?? null : null;
   return {
     ...walletClaims(claims, path?.requiresWallet ? wallet : undefined),
-    wallet, walletPending: enabled && identity.isPending,
+    wallet, walletPending: enabled && identity.isPending, walletFailed: enabled && identity.isError,
     /** Asks for the wallet again; null unless its read failed or named none. */
     retryWallet: enabled && !identity.isPending && wallet === null ? () => void identity.refetch() : null,
     walletRetrying: identity.isFetching,
