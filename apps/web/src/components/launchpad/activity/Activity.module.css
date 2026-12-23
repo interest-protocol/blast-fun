@@ -548,7 +548,11 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
   .tradeViewport[data-market-table] .tradeWallet .traderCopy { font-size: .875rem; }
   .tradeWallet { grid-column: 1 / 4; }
   .tradeSummary b[data-side] { grid-area: 2 / 1; place-self: start; margin-inline-start: .25rem; }
-  .tradeSummary .tradeValue { grid-column: 2 / 5; }
+  .tradeSummary .tradeValue { grid-column: 2 / 5; font-size: .875rem; }
+}
+/* With larger text a tagged wallet has no room for both ends: keep the last four digits. */
+@container coin-activity (width < 18rem) {
+  .tradeWallet[data-wallet-only]:has(.tradeBadges) { --address-start-display: none; }
 }
 
 /* An avatar that wears its wallet tag: the face is the box the tag's top right corner hangs off (wallet-concepts.tsx). */
