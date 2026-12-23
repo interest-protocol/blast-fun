@@ -5,7 +5,6 @@ import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
-import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { PoolFeeSkeleton } from "#web/components/blast-ui/blocks/coin/PoolFeeSkeleton.tsx";
@@ -783,7 +782,6 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 }>) {
   return <>
     <PageBack header />
-    <CoinPageWallet />
     {!compact && <>
       <Identity page={page} view={view} details={details} verified={verified} compact={false} />
       {page.confirmed && <RecentCoins coinType={view.identity.coinType} quoteType={view.identity.quoteType} symbol={view.identity.symbol}
@@ -1601,7 +1599,6 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const listed = { untracked: !holderMap, homeMarket, major, venue };
   return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
-    <CoinPageWallet />
     <CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
       <WalletTradesProvider key={coinType} deployer={null}>

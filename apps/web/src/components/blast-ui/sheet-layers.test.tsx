@@ -92,8 +92,8 @@ function Page() {
           <HostSheet label="Claim" onClose={() => setSale(false)} open={sale} then="signIn" title="Tidal" />
         </>
       }
-      portfolio={{ status: "unavailable" }}
-      signInHref="/sign-in"
+      notificationsHref="/notifications"
+      phoneChrome={null}
       signedIn={false}
       viewer={null}
     >

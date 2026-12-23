@@ -258,8 +258,8 @@ export function HomeFrameExample(props: HeaderStart) {
   const guest = props.who === "guest";
   return (
     <HeaderExtrasProvider><DesktopHealth value={online}>
-      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" portfolio={{ status: "unavailable" }}
-        signedIn={!guest} signInHref="#sign-in" viewer={guest ? null : EXAMPLE_VIEWER}>
+      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" phoneChrome={null}
+        signedIn={!guest} viewer={guest ? null : EXAMPLE_VIEWER}>
         <KitDefs />
         <div className="tr">
           <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"

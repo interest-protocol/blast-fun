@@ -1,6 +1,7 @@
 /**
  * A modal owns attention until its portal leaves, including its exit. Mark
  * siblings along the path to the page root, never an ancestor of the popup.
+ * Toasts and the mouse's light belong to the page and the dialog alike.
  * This also works for an inline native dialog and a sheet inside another sheet.
  * Each layer releases only its own hold, in either order during a handoff.
  */
@@ -61,7 +62,7 @@ export function focusModal(layer: HTMLElement | null) {
   const covered: Element[] = [];
   for (let node = layer; node !== root && node.parentElement; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
-      if (sibling !== node && !sibling.matches("script, style, link, [data-sonner-toaster]")) covered.push(sibling);
+      if (sibling !== node && !sibling.matches("script, style, link, [data-sonner-toaster], [data-cursor-glow]")) covered.push(sibling);
     }
   }
   covered.forEach(hold);

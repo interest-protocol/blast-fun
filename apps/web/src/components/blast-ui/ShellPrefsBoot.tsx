@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 
 import {
-  RAIL_MINI_BELOW_PX,
   readShellPrefs,
   restoreThemeColor,
   SHELL_PREFS_BOOT_SCRIPT,
@@ -12,6 +11,7 @@ import {
   syncThemeColor,
 } from "./prefs";
 import { cancelCoinMotion } from "./coin-motion.ts";
+import { CURSOR_TINT_SCRIPT } from "./cursor-tint.ts";
 import { installMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
 import { notifyShellPrefs } from "./use-shell-prefs";
 
@@ -57,22 +57,11 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     } catch {
       // Private browsing keeps the current page's choice in memory.
     }
-    const prefs = readShellPrefs(storage, window.innerWidth);
+    const prefs = readShellPrefs(storage);
     for (const root of roots) {
       if (applyInitialPrefs(root, prefs)) changed = true;
     }
     if (changed) notifyShellPrefs();
-
-    const width = window.matchMedia(`(min-width: ${RAIL_MINI_BELOW_PX}px)`);
-    const updateRail = () => {
-      const rail = readShellPrefs(storage, window.innerWidth).railMini ? "mini" : "full";
-      for (const root of roots) {
-        if (!root.hasAttribute("data-rail-selected")) root.setAttribute("data-rail", rail);
-      }
-      notifyShellPrefs();
-    };
-    width.addEventListener("change", updateRail);
-    return () => width.removeEventListener("change", updateRail);
   }, []);
   /*
    * The phone's status bar follows the theme (`FEATURE-MAP-R3.md` §1): the
@@ -106,5 +95,5 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     };
   }, []);
   if (!fromServer) return null;
-  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
+  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT + CURSOR_TINT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
 }

@@ -11,7 +11,6 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { SaleLoading, SaleSkeleton } from "#web/components/presale-pages/SaleLoading.tsx";
-import { HomeRailLoading } from "#web/components/social/happening/HomeRailLoading.tsx";
 import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx";
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
@@ -110,14 +109,6 @@ test("thesis loading has the real back header and one thesis, with no fabricated
   assert.match(html, /aria-label="Back to Home"/);
   assert.equal([...html.matchAll(/aria-label="Loading thesis"/g)].length, 1);
   assert.doesNotMatch(html, /\$0|Nothing here|No theses/);
-});
-
-test("Home's rail skeleton reserves only the trending list", () => {
-  const html = renderToStaticMarkup(<HomeRailLoading />);
-  assert.match(html, /Loading trending coins/);
-  assert.match(html, /aria-busy="true"/);
-  assert.equal([...html.matchAll(/class="trendingRow"/g)].length, 5);
-  assert.doesNotMatch(html, /Live activity|Fastest filling|data-card=|Gainers/);
 });
 
 test("thesis loading draws the thesis row itself: presale news in the feed, a trade on a thesis page", () => {
