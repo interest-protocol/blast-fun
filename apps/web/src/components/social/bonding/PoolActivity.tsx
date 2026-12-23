@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -65,21 +65,33 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
   };
 }
 
-/** How long the holder theses, already here, wait for the theses read before they show without it. */
+/** How long the older theses, already here, wait for the theses read before they show without it. */
 const THESES_WAIT_MS = 2_000;
 
+function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
+  const read = useHolderTheses(coinType);
+  return <TradingCoinTheses coinType={coinType} symbol={symbol} reading={!!read.data && holderPosts(read.data.holders).length > 0}
+    older={(under) => <HolderThesesView coinType={coinType} read={read} after={under?.after} empty={under && "No theses yet"} />} />;
+}
+
 /**
- * A listed coin's theses: the box, each author's thesis with its stamp, then the theses holders wrote on their trades.
- * When the theses read fails (a 404 included) or is slow, the tab is the holder theses alone, and stays that way for
+ * A trading coin's theses: the box, each author's thesis with its stamp, then the older theses, written on trades.
+ * When the theses read fails (a 404 included) or is slow, the tab is the older theses alone, and stays that way for
  * the visit: a late answer never pushes down what someone is reading. The next visit has it.
  */
-function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
+export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly<{
+  coinType: string;
+  symbol: string;
+  /** There are older theses to read. */
+  reading: boolean;
+  /** The older theses as the whole tab, or under the box; `after` theses, only their own rows show. */
+  older: (under?: Readonly<{ after: boolean }>) => ReactNode;
+}>) {
   const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
   const [slow, setSlow] = useState(false);
-  const [holdersOnly, setHoldersOnly] = useState(false);
+  const [olderOnly, setOlderOnly] = useState(false);
   const read = useListedTheses(coinType);
   const known = usePrivateReads(coinType);
-  const holders = useHolderTheses(coinType);
   const waiting = !read.data;
   // A recheck clears the read's own error and count, so an answer since this visit began counts too.
   const failed = read.isError || read.failureCount > 0 || read.isFetchedAfterMount;
@@ -88,11 +100,10 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
     const timer = setTimeout(() => setSlow(true), THESES_WAIT_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
-  // With no holder thesis to read there is nothing to push down, so a late answer still takes the panel.
-  const reading = !!holders.data && holderPosts(holders.data.holders).length > 0;
+  // With no older thesis to read there is nothing to push down, so a late answer still takes the panel.
   const yields = waiting && (failed || (slow && reading));
-  if (yields && reading && !holdersOnly) setHoldersOnly(true);
-  if (holdersOnly || yields) return <HolderThesesView coinType={coinType} read={holders} />;
+  if (yields && reading && !olderOnly) setOlderOnly(true);
+  if (olderOnly || yields) return older();
   if (!read.data) return <PendingPanel label="Loading theses" />;
   const served = read.data.pages.flatMap((page) => page.theses);
   // Let go for good: a page that drops the thesis later must not bring back the stamp it was posted with.
@@ -104,7 +115,7 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
   return <>
     <ListedThesisPost coinType={coinType} symbol={symbol} onPosted={(thesis) => setPosted((current) => [thesis, ...current])} />
     {rows.length > 0 ? <ListedTheses coinType={coinType} symbol={symbol} rows={rows} posted={own} read={read} /> : null}
-    <HolderThesesView coinType={coinType} read={holders} after={rows.length > 0} empty="No theses yet" />
+    {rows.length > 0 ? <div className={styles.after}>{older({ after: true })}</div> : older({ after: false })}
   </>;
 }
 
@@ -137,7 +148,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
     .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
   if (!posts.length) return after ? null : <EmptyState title={empty ?? (read.data.next_rank ? "No theses from top holders" : "No holder theses yet")} />;
   const list = { holders: read.data.holders, posts, nowMs: read.data.as_of.timestamp_ms + read.data.as_of.lag_ms };
-  return after ? <div className={styles.after}><HolderThesisList {...list} stamped /></div> : <HolderThesisList {...list} />;
+  return <HolderThesisList {...list} stamped={after} />;
 }
 
 /** A holder's row shows today's holding, where the rows above show the one a thesis was posted from. */

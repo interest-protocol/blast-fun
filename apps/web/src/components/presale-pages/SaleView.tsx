@@ -42,7 +42,7 @@ import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 
 import clsx from "clsx";
 import { useSearchParams } from "next/navigation";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
@@ -64,13 +64,13 @@ import { CoinFollow, CoinProjectLinks } from "#web/components/blast-ui/blocks/co
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
+import { SaleTheses } from "./SaleTheses.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
 import { CoinPositionProvider } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
 import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { discussionQuery } from "#web/components/social/coin-home/home-client.ts";
 import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
@@ -840,10 +840,10 @@ function subline(item: FeedItem, detail: SocialPresaleDetail): string | null {
   return null;
 }
 
-function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonly<{ detail: SocialPresaleDetail; now: number; items?: readonly FeedItem[]; empty?: string }>) {
+function ActivityRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
   const agoNow = useAgoClock(now);
-  const activity = items ?? detail.activity;
-  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title={empty} />;
+  const { activity } = detail;
+  if (activity.length === 0) return <EmptyState icon={<PeopleIcon />} title="No activity yet" />;
   const sale = detail.presale;
   return (
     <div className={cx("fr-list act-list")}>
@@ -1289,16 +1289,6 @@ export function BlastButton({
 /** The Coin board's range switch: the price windows the read serves, named as the board names them. */
 const COIN_WINDOWS = [["1h", "1H"], ["24h", "1D"], ["7d", "1W"], ["30d", "1M"], ["launch", "All"]] as const;
 
-/** The coin's posts: the entries with an authored why. */
-function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
-  const query = useInfiniteQuery(discussionQuery(detail.presale.presale_id), useAppQueryClient());
-  // The tab is Theses on both boards, so every state of it says theses: a tab and its empty state
-  // that disagree is the same screen calling one thing two names (`CoinFocusContext` says the same).
-  if (query.isPending) return <p aria-busy="true" aria-label="Loading theses" className={cx("plain")} role="status"><SkeletonText>Reading the latest theses</SkeletonText></p>;
-  if (query.isError) return <EmptyState action={<KitButton onClick={() => void query.refetch()} size="xs">Try again</KitButton>} role="alert" title="Theses couldn’t load" />;
-  return <ActivityRows detail={detail} empty="No theses yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
-}
-
 /** The team's schedule once trading, drawn as its vesting page draws it; in words, with its dates, when no schedule can be read. */
 function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const vesting = detail.team_vesting ?? detail.vesting;
@@ -1417,7 +1407,8 @@ function SaleSupply({ sale, terms, about }: Readonly<{ sale: SocialPresaleDetail
   </section>;
 }
 
-type DetailTab = Readonly<{ value: string; label: string; panel: ReactNode; coin?: boolean }>;
+/** `lazy`: the panel reads data of its own, so it mounts only while its tab is open. */
+type DetailTab = Readonly<{ value: string; label: string; panel: ReactNode; coin?: boolean; lazy?: boolean }>;
 
 /** Supply leads, as it does on every graduated coin; the presale's own record follows it. */
 function saleDetailTabs(props: TradingProps, about: ReactNode): DetailTab[] {
@@ -1429,7 +1420,7 @@ function saleDetailTabs(props: TradingProps, about: ReactNode): DetailTab[] {
     terms && { value: "supply", label: "Supply", coin: true, panel: <SaleSupply sale={sale} terms={terms} about={about} /> },
     { value: "history", label: "Presale", coin: true, panel: <PresaleRecord {...props} /> },
     viewerEntry?.mine && claims ? { value: "allocation", label: `Your ${sale.symbol.replace(/^\$/, "")}`, panel: claims } : null,
-    vesting && { value: "team", label: detail.team_vesting ? "Team vesting" : "Vesting", panel: <TradingVesting detail={detail} /> },
+    vesting && { value: "team", label: detail.team_vesting ? "Team vesting" : "Vesting", lazy: !!detail.team_vesting, panel: <TradingVesting detail={detail} /> },
     { value: "terms", label: "Terms", panel: <>
       <SaleTermsCard detail={detail} />
       <RulesCard detail={detail} />
@@ -1463,9 +1454,10 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
     {aboutArtwork(sale, metadata?.cover)}
     {position}
-    <CoinDetailTabs scrollable value={active} onChange={select} tabs={tabs.map(({ coin, ...tab }) => ({
-      ...tab, panel: coin ? tab.panel : <div className={cx("presale-panel sale-card")}>{tab.panel}</div>,
-    }))} />
+    <CoinDetailTabs scrollable value={active} onChange={select} tabs={tabs.map(({ coin, lazy, ...tab }) => {
+      const panel = lazy && tab.value !== active ? null : tab.panel;
+      return { ...tab, panel: coin ? panel : <div className={cx("presale-panel sale-card")}>{panel}</div> };
+    })} />
     {!terms && about}
   </section>;
 }
@@ -1571,7 +1563,7 @@ function TradingSale(props: TradingProps) {
               {phone && supported && <SaleChecks sale={sale} ticker={ticker} creator={detail.creator?.wallet ?? null} />}
               <CoinTradingActivity {...activity} trades={<SalePoolTrades sale={sale} />}
                 holderMap={{ coinType: sale.sale_token, expected: null, units: { symbol: ticker, decimals: sale.sale_decimals ?? null }, dev: detail.creator?.wallet ?? null }}
-                posts={<CoinPosts detail={detail} nowMs={nowMs} />} />
+                posts={<SaleTheses presaleId={sale.presale_id} coinType={sale.sale_token} symbol={ticker} nowMs={nowMs} />} />
             </>} />
         </SaleTradeFeed>
         {!supported && <SaleTradePanel sale={sale} />}

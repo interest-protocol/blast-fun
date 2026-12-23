@@ -39,6 +39,8 @@ export type HolderRow = Readonly<{
   value: string | null;
   /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
+  /** Never bought the coin, so it has no average: every token was sent to this wallet. */
+  received: boolean;
   profit: Profit | null;
   /** Set when blast-infra lists the wallet as a service (Blast's own, a burn address, a router): the row is tagged. */
   service: HolderService | null;
@@ -201,6 +203,7 @@ export function holderRows(holders: readonly HomeHolderPosition[], supply: Marke
     concentrated: !holder.service && (holder.share_bps ?? 0) >= HIGH_HOLDER_BPS,
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
     averageEntry: entryCap(holder.average_buy_usd),
+    received: holder.bought_usd != null && holder.first_buy_ms === null,
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
     service: holder.service ?? null,
   }));

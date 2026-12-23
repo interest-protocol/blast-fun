@@ -209,9 +209,15 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
   </div>;
 }
 
+/** Why a holder has no average: it never bought, or its buys are private or unread. */
+function NoAverage({ received }: Pick<HolderRow, "received">) {
+  if (received) return <span title="Sent to this wallet, not bought">Received</span>;
+  return <span role="img" title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>;
+}
+
 function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns; row: HolderRow; hidden: boolean }>) {
   return <>
-    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <span title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>}</td> : null}
+    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <NoAverage received={row.received} />}</td> : null}
     {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={hidden ? undefined : row.profit?.direction}>
       {hidden ? HIDDEN_AMOUNT : row.profit?.text ?? dash}
     </td> : null}
@@ -231,6 +237,7 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
 
 function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonly<{ symbol?: string; row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
+  const entry = row.averageEntry ?? (row.received ? "Received" : null);
   const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
   return <td className={styles.holderDetails} data-expanded={open}>
     {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
@@ -245,8 +252,8 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
     <span className={styles.mobilePosition}>
       {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
     </span>
-    {!hidden && (row.averageEntry || row.profit) && <div className={styles.extraDetails}>
-      {row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
+    {!hidden && (entry || row.profit) && <div className={styles.extraDetails}>
+      {entry && <span>Avg MC <strong>{entry}</strong></span>}
       {row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
     </div>}
   </td>;
