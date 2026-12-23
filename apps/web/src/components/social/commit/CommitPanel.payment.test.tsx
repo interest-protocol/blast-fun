@@ -153,7 +153,7 @@ test("a press never outlives a change of person, though the wallet and the name 
 });
 
 test("a coin that cannot pay leads to the coin list", async (t) => {
-  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
