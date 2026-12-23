@@ -37,7 +37,7 @@
 .head .back { margin-block: calc((var(--title-line, 1.75rem) - var(--back-size)) / 2); }
 @media (max-width: 760px) {
   /* The kit sheet's head. A step opened from another has Back on the left, so its Close goes right. */
-  .sheet .head { --title-line: 2.25rem; position: relative; justify-content: center; padding-inline: 2.75rem; text-align: center; }
+  .sheet .head { --title-line: 2.25rem; position: relative; justify-content: center; padding-inline: 3rem; text-align: center; }
   [data-blast-ui] .sheet .head h2 { display: grid; place-content: center; min-height: 2.25rem; font-size: 1.0625rem; line-height: 1.5rem; }
   .sheet .head .back { position: absolute; top: 0; left: 0; }
   [data-blast-ui] .sheet:has(.back) > button[aria-label="Close"] { right: var(--sheet-px); left: auto; }

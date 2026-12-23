@@ -113,7 +113,7 @@
 [data-blast-ui] .sheet .close {
   position: absolute;
   z-index: 1;
-  top: 1.25rem;
+  top: calc(1.5rem - 0.25rem);
   right: 1rem;
 }
 
@@ -136,7 +136,9 @@
     width: 100%;
     border-radius: var(--rd-f);
     max-height: calc(var(--sheet-viewport-height, 100dvh) * .92);
-    padding: 1.8125rem var(--sheet-px) 1rem;
+    /* The pull bar and its room, then the head. */
+    --sheet-top: calc(1.5rem + 0.25rem);
+    padding: var(--sheet-top) var(--sheet-px) 1rem;
   }
   .sheet.hasCta { padding-bottom: 0; }
   /* OA-31 (the gate's version 5): the grabber, the sign a phone sheet can be pulled down (`sheet-gesture.ts`). */
@@ -146,7 +148,7 @@
   .cta, .dock { padding-bottom: 1rem; }
   .cta, .dock { border-end-start-radius: var(--rd-f); border-end-end-radius: var(--rd-f); }
   /* The kit sheet's head: the close on the left, the title centred on its line. */
-  [data-blast-ui] .sheet .close { top: 1.8125rem; right: auto; left: var(--sheet-px); background: var(--c-fill); }
+  [data-blast-ui] .sheet .close { top: var(--sheet-top); right: auto; left: var(--sheet-px); background: var(--c-fill); }
   .heading { text-align: center; }
-  [data-blast-ui] .heading .title { display: grid; place-content: center; min-height: 2.25rem; padding-inline: 2.75rem; font-size: 1.0625rem; line-height: 1.5rem; }
+  [data-blast-ui] .heading .title { display: grid; place-content: center; min-height: 2.25rem; padding-inline: 3rem; font-size: 1.0625rem; line-height: 1.5rem; }
 }

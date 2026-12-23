@@ -68,7 +68,7 @@
 [data-blast-ui] .official svg { width: 62%; height: auto; }
 
 @media (max-width: 760px) {
-  .head { padding-top: 1.8125rem; }
+  .head { padding-top: var(--sheet-top); }
   .res { padding-bottom: 1rem; }
 }
 

@@ -36,7 +36,7 @@
 :global([data-blast-ui]) .cr-csv-reason { min-width: 0; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-csv-empty { font-family: var(--font); font-style: italic; color: var(--muted); }
 @media (max-width: 600px) {
-  :global([data-blast-ui]) .cr-csv-header { padding-top: 1.8125rem; gap: 0.625rem; }
+  :global([data-blast-ui]) .cr-csv-header { padding-top: var(--sheet-top); gap: 0.625rem; }
   :global([data-blast-ui]) .cr-list-errors li { grid-template-columns: 3.75rem minmax(0, 1fr); gap: 0.25rem 0.75rem; }
   :global([data-blast-ui]) .cr-list-errors code, :global([data-blast-ui]) .cr-csv-reason { grid-column: 2; }
 }
@@ -49,7 +49,7 @@
 :global([data-blast-ui]) .cr-list-line { display: block; margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-list-pages { padding: 0.8125rem var(--sheet-px); }
 @media (max-width: 760px) {
-  :global([data-blast-ui]) .cr-list-header { padding-top: 1.8125rem; }
+  :global([data-blast-ui]) .cr-list-header { padding-top: var(--sheet-top); }
   :global([data-blast-ui]) .cr-list-table th:first-child { width: 60%; }
 }
 
