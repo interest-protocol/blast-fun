@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, HOLDER_HEALTH_TOP, holderHealthOf, holderHealthWithin, knownTraderStatsOf, parseTop25, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { BudgetLapsed } from "@blast/server/modules/social/optional-source.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 const side = (kind: string, usd: string | null, unpriced = "0") => ({ kind, usd, unpriced });
@@ -187,6 +188,29 @@ test("holder health reads: a read that never settles frees its slot after slotMs
   assert.equal(reads, 1);
 });
 
+test("holder health reads: one still waiting for a connection when its page gives up fills the hold, and is dropped past startMs", async () => {
+  /** A read that waits for a connection until `connect`, or until its start deadline. */
+  const queued = () => {
+    let connect = () => {};
+    const read = (startBy: AbortSignal) => new Promise<ReadonlyMap<string, HolderHealthRow>>((resolve, reject) => {
+      connect = () => { resolve(rowsOf(health("A", "1"))); };
+      startBy.addEventListener("abort", () => { reject(new BudgetLapsed("never started", { cause: startBy.reason })); }, { once: true });
+    });
+    return { read, connect: () => { connect(); } };
+  };
+  const hold = createHolderHealthHold();
+  const late = queued();
+  assert.equal(await hold.read([coin("A")], late.read, 0, 1), null, "nothing held yet: this page goes without");
+  late.connect();
+  await tick();
+  assert.equal((await hold.read([coin("A")], answer(), 0, 1))?.get("A")?.top10, "1", "the next page has it");
+
+  const strict = createHolderHealthHold({ maxReads: 1, startMs: 5 });
+  await strict.read([coin("A")], queued().read, 0, 1);
+  await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+  assert.equal((await strict.read([coin("B")], answer(health("B", "2")), 50, 1))?.get("B")?.top10, "2", "a dropped read frees its slot");
+});
+
 test("trader stats: a share that cannot be placed leaves the coin without trader_stats", () => {
   assert.equal(knownTraderStatsOf(health("A", "2000"), "1000", null, 1), undefined, "Top 10 above the supply");
   assert.equal(knownTraderStatsOf(health("A", "100"), "0", null, 1), undefined, "a supply of 0");
@@ -206,6 +230,15 @@ test("holder health hold: a read as of an older checkpoint never replaces a newe
   const held = await hold.read([coin("A"), coin("B")], () => new Promise<ReadonlyMap<string, HolderHealthRow>>(() => {}), 0, 30);
   assert.equal(held?.get("A")?.dev_sold, true, "the newer read's sold dev stands");
   assert.equal(held?.get("B")?.top10, "2", "the late read still fills a coin nothing newer holds");
+});
+
+test("holder health reads: a page whose read lands behind a newer one gets the newer row", async () => {
+  const hold = createHolderHealthHold();
+  const slow = lateRead();
+  const page = hold.read([coin("A"), coin("B")], slow.read, 1_000, 10);
+  await hold.read([coin("A")], answer({ ...health("A", "1", "0xdev"), dev_sold: true }), 50, 20);
+  slow.land(rowsOf({ ...health("A", "1", "0xdev"), dev_sold: false }, health("B", "2")));
+  assert.deepEqual([(await page)?.get("A")?.dev_sold, (await page)?.get("B")?.top10], [true, "2"]);
 });
 
 test("holder health hold: a page past its budget serves the hold as it is then, not as it was when it started", async () => {
