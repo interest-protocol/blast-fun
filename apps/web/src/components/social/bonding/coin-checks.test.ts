@@ -48,7 +48,8 @@ test("measured live shares and a creator sale supersede conflicting read flags",
   const read = { noDev: true, top10Missing: true, sniperBps: 0 } as const;
   assert.deepEqual(frameHealth(stats({ devSold: true, devBps: 0, top10Bps: 4_500 }), read),
     { devSold: true, devBps: 0, top10Bps: 4_500, sniperBps: 0 });
-  assert.deepEqual(frameHealth(stats({}), { devSold: true, devBps: 300 }), {});
+  assert.deepEqual(frameHealth(stats({}), { devSold: true, devBps: 300 }), { devSold: true, devBps: 300 }, "a frame without a Dev keeps the read's on screen");
+  assert.deepEqual(frameHealth(stats({ devBps: 310 }), { devSold: true, devBps: 300 }), { devSold: true, devBps: 310 }, "a moved fee cap's frame has the share, the read has the sale");
   assert.deepEqual(frameHealth(stats({ devSold: false }), { devSold: true }), { devSold: false });
 });
 
@@ -324,6 +325,22 @@ test("the Dev row says how much of its buy the dev sold once the live frame has 
   const stale = devOf("1300", "130", true, 1_300, 0);
   assert.equal(stale?.text, "Holds 0% \u00b7 sold");
   assert.equal(stale?.sellPercent, undefined);
+});
+
+test("a coin whose fee cap moved has a row for the Dev and one for the launcher, each with its own figures", () => {
+  const launcher = { bps: 1_300, sold: true, bought_bps: 4_000, sold_bps: 2_700 };
+  const of = (patch: Partial<NonNullable<HomeCoin["trader_stats"]>>) =>
+    checkStatsOf({ coin: saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: 163, sold: false }, net_usd: null, net_as_of_ms: null, ...patch } }), streamed: null, latest: stats({}), liquidityUsd: null });
+  const both = of({ launcher });
+  assert.deepEqual([both.dev?.text, both.launcher?.text], ["Holds 1.6% \u00b7 hasn\u2019t sold", "Holds 13.0% \u00b7 sold 67% of buy"]);
+  assert.equal(both.launcher?.say, "The launcher holds 13.0% and has sold 67% of what it bought");
+  assert.equal(of({}).launcher, undefined, "one wallet has one row");
+  assert.equal(of({ dev: null, launcher }).dev, undefined);
+  assert.equal(of({ dev: null, launcher }).launcher?.value, 1_300, "a cap nobody owns still leaves the launcher");
+  // The launcher's last frame before the move, beside a new Dev that happens to hold the same share and sold too.
+  const before = stats({ devBps: 163, devSold: true, devBoughtBps: "400", devSoldBps: "300" });
+  const moved = checkStatsOf({ coin: saleCoin({ trader_stats: { top10_bps: 1_000, dev: { bps: 163, sold: true }, launcher, net_usd: null, net_as_of_ms: null } }), streamed: null, latest: before, liquidityUsd: null });
+  assert.equal(moved.dev?.text, "Holds 1.6% \u00b7 sold", "the launcher's totals are never written as the Dev's");
 });
 
 test("the sold percent never rounds to none or all", () => {

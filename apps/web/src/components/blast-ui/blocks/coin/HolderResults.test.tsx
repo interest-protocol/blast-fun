@@ -9,6 +9,13 @@ const line = (holding?: Parameters<typeof HolderResults>[0]["dev"]) =>
   renderToStaticMarkup(<HolderResults data={undefined} dev={holding} isError={false} isPending retry={undefined} />);
 
 // The line used to arrive with the balance and leave with the last sale, and the holders jumped each time.
+// Jose, 2026-12-23: "use both in both components and label them correctly".
+test("a coin whose fee cap moved names the Dev and the launcher, each with its own balance and wallet", () => {
+  const launcher = { address: "0x" + "a".repeat(64), symbol: "AUG", balance: BigInt(30), decimals: 0, share: 160 };
+  const html = renderToStaticMarkup(<HolderResults data={undefined} dev={{ ...dev, balance: BigInt(1_000), decimals: 0, share: 500 }} launcher={launcher} isError={false} isPending retry={undefined} />);
+  assert.match(html, /Dev holding.*0xdddd.*>1K<.*5%.*Launcher holding.*0xaaaa.*>30<.*1\.6%/);
+});
+
 test("the dev's line keeps its place whether the balance is unknown, held or sold", () => {
   assert.match(line({ ...dev, balance: null }), /Dev holding.*Balance not available/);
   assert.match(line({ ...dev, balance: BigInt(1_000), decimals: 0, share: 500 }), /Dev holding.*1K.*AUG.*5%/);

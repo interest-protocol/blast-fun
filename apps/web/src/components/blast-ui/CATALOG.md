@@ -1593,6 +1593,7 @@ Page through already-loaded rows too.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-holders-wallets` | Individual wallets and grouped accounts | both |
+| `coin-holders-dev-launcher` | The launcher passed the creator fees to another wallet | both |
 | `coin-holders-dev-unread` | The dev's line before its balance is read | both |
 | `coin-holders-dev-sold` | The dev holds none | both |
 | `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
