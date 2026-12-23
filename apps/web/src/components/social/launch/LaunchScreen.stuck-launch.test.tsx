@@ -304,7 +304,7 @@ test("a coin published after its reset comes back as a notice that finishes its 
   await act(async () => root.render(<ToastProvider><Notices /></ToastProvider>));
   t.after(async () => { await act(async () => root.unmount()); container.remove(); sonner.dismiss(); });
 
-  assert.equal(container.textContent?.replace(/Finish launch$/, ""), "$TESTPORT was published after you reset. Finish its launch from Review.");
+  assert.equal(container.textContent?.replace(/Finish launchView transaction$/, ""), "$TESTPORT was published after you reset. Finish its launch from Review.");
   const buttons = () => [...container.querySelectorAll("button")].map((button) => button.textContent);
   assert.deepEqual(buttons(), ["Finish launch"], "the way back, and no way to dismiss it");
 
@@ -330,6 +330,7 @@ test("a coin from an earlier approval that was not attached is support's, named 
   const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(words, /A coin from an earlier approval was published: 0xabab…abab::TESTPORT\. Contact support\./);
   assert.match(words, /Transaction 4vJ9JU…kLKi/, "its transaction, to copy for support");
+  assert.ok(html.includes(`href="https://suiscan.xyz/mainnet/tx/${DIGEST}"`), "and to open");
   assert.doesNotMatch(words, /Finish launch|Dismiss/);
 });
 
@@ -370,6 +371,7 @@ test("a launch from an earlier approval is named on the list: opened when attach
   const html = renderToStaticMarkup(<LaunchRecoveryNotices onFinish={() => assert.fail("a launch is opened, not finished")} state={blank} />);
   assert.match(words(html), /\$TESTPORT launched from an earlier approval\. Open coin page/);
   assert.match(html, new RegExp(`href="/coin/${launchId}"`));
+  assert.ok(html.includes(`href="https://suiscan.xyz/mainnet/tx/${DIGEST}"`));
   assert.match(words(html), /A launch from an earlier approval was created: 0xabab…abab::TESTPORT\. Contact support\. Transaction 8vJ9JU…kLKj/);
   assert.doesNotMatch(words(html), /Finish launch|Dismiss|published: 0xabab/);
 });

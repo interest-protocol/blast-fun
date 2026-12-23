@@ -4,7 +4,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import type { CapMove, DcaTicket, LimitTicket, OrderTicket, OrderTicketAction } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { TradeBalance, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
@@ -12,7 +12,6 @@ import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGat
 import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
@@ -199,13 +198,14 @@ type SubmitOrder = Readonly<{
 async function submitOrder({ mode, side, market, form, onSwapped, signer, setPhase, freshBalance, toast, refreshOrders }: SubmitOrder) {
   const fee = orderFee();
   let swapped: bigint | null = null;
+  let swapDigest: string | null = null;
   const paidAtoms = atoms(form.amount, form.pay.decimals);
   // After a swap, a failed order leaves the quote coin in the wallet: say so where the toast stays until
   // dismissed. The ticket then pays with the quote coin and its amount is cleared, never read in that coin.
   const leftOver = () => {
     if (swapped === null) return;
     const held = `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}`;
-    toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error" });
+    toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
     onSwapped();
     form.setAmount("");
   };
@@ -219,7 +219,9 @@ async function submitOrder({ mode, side, market, form, onSwapped, signer, setPha
         setPhase({ kind: "failed", message: `${short} Nothing was sent.` });
         return;
       }
-      swapped = (await swapIntoQuote(signer, { payType: form.pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee })).received;
+      const swap = await swapIntoQuote(signer, { payType: form.pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee });
+      swapped = swap.received;
+      swapDigest = swap.digest;
     }
     // Proceeds in SUI also pay the keeper's gas and the network fee: the order allocates the rest.
     const amount = swapped === null ? form.limitDraft.amount : swappedOrderAmount(market, swapped, form.keeper);
@@ -241,7 +243,7 @@ async function submitOrder({ mode, side, market, form, onSwapped, signer, setPha
     void refreshOrders(signer.address);
     // Aftermath lists a new order a few seconds after it lands; read once more then.
     setTimeout(() => void refreshOrders(signer.address), 6_000);
-    toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), href: explorerTransactionUrl(currentDevicePrefs().explorer, placed.digest) ?? undefined });
+    toast(placedTitle(mode, side), { sub: placedSub(form.pay, paidAtoms, swapped, market, amount), href: currentTransactionUrl(placed.digest) });
   } catch (error) {
     setPhase({ kind: "failed", message: orderFailure(error) });
     leftOver();

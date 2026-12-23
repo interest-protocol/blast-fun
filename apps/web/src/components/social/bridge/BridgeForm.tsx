@@ -41,6 +41,8 @@ import {
   type BridgeAction,
   type CardLine,
   cardLine,
+  lineSignature,
+  solanaTransactionUrl,
   CHAINS,
   DESTINATIONS,
   exceedsBalance,
@@ -331,7 +333,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const [cancelledFor, setCancelledFor] = useState<string | null>(null);
   const [sent, setSent] = useBridgeSubmissions();
   const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
-  const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean }> | null>(null);
+  const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean; signature?: string }> | null>(null);
   const evmProvider = evmWallet?.provider ?? null;
   const connected = useRef({ evm: evmProvider, solana: solanaAddress });
   useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress }; }, [evmProvider, solanaAddress]);
@@ -549,7 +551,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       setSolanaNotice({ address, text: "Solana send failed. You can bridge again. Code: bridge_solana_not_sent.", error: true });
     } else if (result.state === "confirmed") {
       onSent();
-      setSolanaNotice({ address, text: "Confirmed on Solana.", error: false });
+      setSolanaNotice({ address, text: "Confirmed on Solana.", error: false, signature: result.signature });
       void queryClient.invalidateQueries({ queryKey: ["bridge", "history", blastAddress] });
       void queryClient.invalidateQueries({ queryKey: ["bridge", "balance", "solana"] });
     } else {
@@ -569,7 +571,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const switchTo = (source: EvmWallet) => run(() => walletStep(() => source.switchChain(info.chainId!)), { switching: true });
 
   const notice = solanaNotice?.address === solanaAddress ? solanaNotice : null;
-  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice?.text, rateChanged: rateChangedFor === inputs, cancelled: cancelledFor === inputs, sent, transfer, clearTransfer: () => setTransfer(null), approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
+  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice, rateChanged: rateChangedFor === inputs, cancelled: cancelledFor === inputs, sent, transfer, clearTransfer: () => setTransfer(null), approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
 }
 
 /**
@@ -690,9 +692,10 @@ function cancelledLine(cancelled: boolean): CardLine | null {
   return cancelled ? { tone: "note", text: CANCELLED_TEXT } : null;
 }
 
-function solanaLine(notice: string | null | undefined, signature: string | null): CardLine | null {
-  const text = notice ?? (signature ? "Last Solana send is pending." : null);
-  return text ? { tone: "note", text } : null;
+function solanaLine(notice: Readonly<{ text: string; signature?: string }> | null, signature: string | null): CardLine | null {
+  const text = notice?.text ?? (signature ? "Last Solana send is pending." : null);
+  // Once it confirms the saved record is gone, so the notice carries its own signature.
+  return text ? { tone: "note", text, signature: notice?.signature } : null;
 }
 
 function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
@@ -911,7 +914,7 @@ function MessageLine({ line, noteId, quote, signature, refreshing, waiting }: Re
     <div className={styles.messageSlot} id={noteId}>
       <div className={styles.quoteMessage}>
         {quote ? <BridgeQuoteSummary quote={quote} refreshing={refreshing} /> : waiting ? <BridgeQuoteLoading /> : null}
-        {line ? <MessageText line={line} signature={line.tone === "error" || line.tone === "note" ? signature : null} /> : null}
+        {line ? <MessageText line={line} signature={lineSignature(line, signature)} /> : null}
       </div>
     </div>
   );
@@ -930,7 +933,7 @@ function MessageText({ line, signature }: Readonly<{ line: CardLine; signature: 
       role={role}
     >
       <DiagnosticText message={line.text} />
-      {signature ? <> <a href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}`} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
+      {signature ? <> <a href={solanaTransactionUrl(signature)} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
     </p>
   );
 }

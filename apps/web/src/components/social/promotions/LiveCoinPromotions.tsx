@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { tickerStem, type CoinNameOffer } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
 import { CoinNameForm } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/components/blast-ui/blocks/coin/CoinPromotions.tsx";
 import { PromoteLink } from "#web/components/blast-ui/blocks/coin/PromoteLink.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx";
 import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
@@ -91,12 +93,23 @@ function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => string, fo
 }
 
 function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
+  const toast = useToast();
   const { boost } = promotionKeys(coin);
   const reads = usePromotion(boost);
   const payment = useBoostPayment(boost);
   const { pending, offer, until, now, onSale, opensAt } = reads;
   const sale = useSale(onSale ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} onDone={close} />,
     () => { if (payment.paidUntil) payment.seen(); });
+  const formOpen = sale?.open === true;
+  const { paidUntil } = payment;
+  const confirmPaid = useEffectEvent((end: number) => {
+    toast(`$${coin.symbol} boosted`, { sub: `Until ${promotionTime(end, Date.now())}`, href: currentTransactionUrl(payment.digest) });
+    payment.seen();
+  });
+  // The open form shows its own payment. One that settles with no form open is confirmed here, once.
+  useEffect(() => {
+    if (paidUntil !== null && !formOpen) confirmPaid(paidUntil);
+  }, [paidUntil, formOpen]);
   if (pending) return "pending";
   // A payment without an answer can always be checked, whatever is on sale.
   const check = payment.open || (payment.lost && !sale) ? { busy: payment.checking, onCheck: () => void payment.check() } : null;

@@ -23,6 +23,7 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 import { CheckIcon } from "../create/create-icons";
 import { cx, createSlots } from "../create/cx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { TransactionButton } from "#web/components/blast-ui/TransactionLink.tsx";
 import { CoinMark, CrErr, CrField, FoldList, FoldSection, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
 import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
@@ -386,6 +387,7 @@ function LaunchSheetBody({ celebration, current, done, recovered, state, titleRe
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{sheetTitle(done, state.draft.symbol)}</h2>
     </div>
     {recovered ? <p className={cx("snote")} role="status"><TickerText symbols={coinTickers(state)} text={recoveredLaunchText(state.draft.symbol, state.draft.quote_type, recovered)} /></p> : null}
+    <TransactionButton digest={recovered?.digest ?? null} size="md" />
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}

@@ -8,6 +8,7 @@ import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts
 import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -124,6 +125,10 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
         shown?.name && shown.name.ends_at_ms > Date.now() && shown.name.name.length <= bought.length ? shown : live);
     } else if ("error" in outcome && outcome.error.includes("coin_name_price_changed")) {
       void queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
+    }
+    if ("error" in outcome && outcome.earlier) {
+      const { name: earlier, digest } = outcome.earlier;
+      toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", href: currentTransactionUrl(digest) });
     }
     setPhase("bought" in outcome
       ? { busy: false, bought: outcome.bought, until: outcome.bought.ends_at_ms === null ? "" : coinNameUntil(outcome.bought.ends_at_ms) }

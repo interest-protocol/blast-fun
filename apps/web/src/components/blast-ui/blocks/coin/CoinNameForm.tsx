@@ -68,7 +68,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
       : `For ${length}. Blast pays the network fee.`}</p>
     <div className={styles.actions}>
       <TransactionButton digest={bought?.digest ?? null} />
-      <KitButton type="submit" variant="primary" size="xl" block disabled={!ready} aria-busy={busy || undefined} aria-describedby={ready ? undefined : `${id}-status`}>
+      <KitButton type="submit" variant="primary" size="xl" block disabled={!ready && !busy} aria-disabled={busy || undefined} aria-busy={busy || undefined} aria-describedby={ready ? undefined : `${id}-status`}>
         {actionLabel({ bought, busy, step, checking: signedIn && !problem && availability === "checking", signedIn, price })}
       </KitButton>
     </div>

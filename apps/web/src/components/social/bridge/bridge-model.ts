@@ -413,7 +413,14 @@ export function actionDisabled(action: BridgeAction): boolean {
  * The card's one message line, above the button. `short` is red like an error,
  * and is read out politely: it comes and goes as the person types.
  */
-export type CardLine = Readonly<{ tone: "error" | "short" | "busy" | "note"; text: string }>;
+export type CardLine = Readonly<{ tone: "error" | "short" | "busy" | "note"; text: string; /** The Solana transaction it speaks of. */ signature?: string }>;
+
+/** The Solana transaction a line links: its own, else the send still pending. */
+export function lineSignature(line: CardLine, pending: string | null): string | null {
+  return line.signature ?? (line.tone === "error" || line.tone === "note" ? pending : null);
+}
+
+export const solanaTransactionUrl = (signature: string) => `https://explorer.solana.com/tx/${encodeURIComponent(signature)}`;
 
 /** One line at a time, the most urgent first. */
 export function cardLine({ error, busy, held, note }: Readonly<{

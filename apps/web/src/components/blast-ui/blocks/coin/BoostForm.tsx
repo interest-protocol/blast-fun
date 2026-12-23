@@ -54,7 +54,7 @@ export function BoostForm({ coin, price, hours, places, until, bought, digest, s
     <p className={styles.money}>{moneyLine({ price, hours, renewing: until !== null, bought: bought !== null })}</p>
     <div className={styles.actions}>
       <TransactionButton digest={bought ? digest : null} />
-      <KitButton variant="primary" size="xl" block onClick={bought ? onDone : onPay} disabled={!ready} aria-busy={busy || undefined}>
+      <KitButton variant="primary" size="xl" block onClick={bought ? onDone : onPay} disabled={!ready && !busy} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
         {actionLabel({ bought: bought !== null, step, unconfirmed, signedIn, price })}
       </KitButton>
     </div>

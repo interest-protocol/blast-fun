@@ -12,6 +12,9 @@ const { createTestQueryClient, withQueryClient, settleQueries } = await import("
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { LiveCoinPromotions } = await import("./LiveCoinPromotions.tsx");
 const { buyPromotion } = await import("./promotion-flow.ts");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
+const { CoinNameForm } = await import("#web/components/blast-ui/blocks/coin/CoinNameForm.tsx");
+const { renderToStaticMarkup } = await import("react-dom/server");
 const { dropSentBoost, keepSentBoost, readSentBoost } = await import("./sent-boosts.ts");
 
 const HOUR = 3_600_000;
@@ -67,6 +70,7 @@ const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, p
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
 async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response }>) {
   const calls: string[] = [];
+  const toasts: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
@@ -83,22 +87,26 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
   const client = createTestQueryClient();
   const show = (callsign: string | null) => act(async () => {
     root.render(withQueryClient(client, <AppRouterContext value={{} as never}>
-      <SocialViewerProvider signedIn={callsign !== null} callsign={callsign} getAccessToken={async () => "token"}><LiveCoinPromotions coin={{ ...coin, listed: true }} /></SocialViewerProvider>
+      <SocialViewerProvider signedIn={callsign !== null} callsign={callsign} getAccessToken={async () => "token"}><ToastRoute show={(title, options) => toasts.push([title, options?.href])}><LiveCoinPromotions coin={{ ...coin, listed: true }} /></ToastRoute></SocialViewerProvider>
     </AppRouterContext>));
   });
   await show("buyer");
   const form = () => document.querySelector('section[aria-label="Boost $X69"]');
   const button = (label: string) => waitFor(() => [...document.querySelectorAll("button")].find((item) => item.textContent === label && !item.disabled), label);
-  return { host, show, calls, form, button };
+  return { host, show, calls, toasts, form, button };
 }
 
-const paid = () => Response.json({ ...order, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
+const digest = "9".repeat(44);
+const paidUrl = `https://suiscan.xyz/mainnet/tx/${digest}`;
+const paid = () => Response.json({ ...order, digest, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
 const noAnswer = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
 
 test("a payment whose tab was closed starts its boost on the next visit, even while every spot is taken", async (t) => {
-  const { host, calls } = await sentCard(t, 1, { read: { ends_at_ms: null, offer: { ...offer, taken: 4, free_at_ms: Date.now() + HOUR } }, settle: paid });
+  const { host, calls, toasts } = await sentCard(t, 1, { read: { ends_at_ms: null, offer: { ...offer, taken: 4, free_at_ms: Date.now() + HOUR } }, settle: paid });
   await waitFor(() => host.textContent!.includes("BoostedUntil") || null, "the boost it paid for");
   assert.deepEqual(calls, ["settle"]);
+  assert.deepEqual(toasts, [["$X69 boosted", paidUrl]], "confirmed once, with its transaction");
+  assert.equal(readSentBoost(wallet, key), null, "the next visit has nothing left to confirm");
 });
 
 const expired = () => Response.json({ ...order, state: "expired", started_at_ms: null, ends_at_ms: null });
@@ -172,16 +180,17 @@ test("a payment this browser could not write down is still there when the page c
 
 test("an old payment is asked about once more before anyone pays again", async (t) => {
   let settle = expired;
-  const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
+  const { calls, toasts, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") });
   const open = await button("Boost 25 SUI");
   await act(() => open.click());
   await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
-  const digest = "9".repeat(44);
-  settle = () => Response.json({ ...order, digest, state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 24 * HOUR });
+  assert.equal(form()!.querySelector("a[href^=https]"), null, "nothing to link before it is paid");
+  settle = paid;
   const pay = await button("Pay 25 SUI");
   await act(() => pay.click());
   await waitFor(() => form()!.textContent!.includes("Paid.") || null, "the paid boost");
-  assert.equal([...form()!.querySelectorAll("a")].find((link) => link.textContent === "View transaction")?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
+  assert.equal([...form()!.querySelectorAll("a")].find((link) => link.textContent === "View transaction")?.href, paidUrl);
+  assert.deepEqual(toasts, [], "the open form confirms it");
   assert.deepEqual(calls, ["settle", "settle"]);
 });
 
@@ -197,4 +206,12 @@ test("the order names the end the buyer was shown, and a boost paid for since co
   });
   assert.deepEqual(bodies, [{ coin_key: key, ends_at_ms: null }]);
   assert.ok("error" in outcome && outcome.endsAtMs === 9_000 && outcome.error.includes("promotion_changed"));
+});
+
+test("a bought coin name links its payment, and a name still on sale links nothing", () => {
+  const render = (bought: Parameters<typeof CoinNameForm>[0]["bought"]) => renderToStaticMarkup(<CoinNameForm coin={coin} name="x69" onName={() => undefined} problem="" availability="available"
+    price="50 USDC" days={365} signedIn busy={false} step="" error="" onPay={() => undefined} bought={bought} />);
+  assert.ok(render({ until: "18 Dec 2027", digest, onCopy: () => undefined }).includes(`href="${paidUrl}"`));
+  assert.ok(!render({ until: "18 Dec 2027", digest: null, onCopy: () => undefined }).includes("View transaction"), "a granted name has no payment");
+  assert.ok(!render(null).includes("View transaction"));
 });

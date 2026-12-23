@@ -8,7 +8,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CurrencyContext } = await import("#web/components/blast-ui/blocks/coin/price-currency.ts");
 const { CoinPositionProvider } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
-const { useCoinOrdersLink } = await import("./coin-orders.tsx");
+const { lastTrade, useCoinOrdersLink } = await import("./coin-orders.tsx");
 const { useMarketFigures } = await import("./order-store.ts");
 
 const COIN = "0x5::coin::COIN";
@@ -31,4 +31,11 @@ test("the ticket gets no market while the dollar rate is late", async () => {
   await show(true);
   assert.equal(container.querySelector("output")?.textContent, "none");
   await act(async () => root.unmount());
+});
+
+test("a DCA fill links its newest trade, whatever order the service lists them in", () => {
+  const amount = { coin: COIN, amount: 1n };
+  const trade = (txnDigest: string, txnTimestamp: number) => ({ allocatedCoin: amount, buyCoin: amount, txnDigest, txnTimestamp });
+  assert.equal(lastTrade({ trades: [trade("second", 2), trade("third", 3), trade("first", 1)] }), "third");
+  assert.equal(lastTrade({ trades: [] }), null);
 });

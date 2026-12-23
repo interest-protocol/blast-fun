@@ -3,6 +3,7 @@
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { TransactionButton } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 
@@ -48,6 +49,7 @@ function RecoveryNotice({ notice, onFinish }: Readonly<{ notice: LaunchRecoveryN
       <div className={lcx("lc-way-out")} role="status">
         {text}
         <CopyAddress copyLabel="Copy transaction digest" label="Transaction" value={notice.digest} />
+        <TransactionButton digest={notice.digest} size="md" />
       </div>
     );
   }
@@ -55,14 +57,20 @@ function RecoveryNotice({ notice, onFinish }: Readonly<{ notice: LaunchRecoveryN
     return (
       <div className={lcx("lc-way-out")} role="status">
         {text}
-        {notice.launchId ? <KitButtonLink href={`/coin/${notice.launchId}`} size="md" variant="default">Open coin page</KitButtonLink> : null}
+        <div className={lcx("lc-way-out-actions")}>
+          {notice.launchId ? <KitButtonLink href={`/coin/${notice.launchId}`} size="md" variant="default">Open coin page</KitButtonLink> : null}
+          <TransactionButton digest={notice.digest} size="md" />
+        </div>
       </div>
     );
   }
   return (
     <div className={lcx("lc-way-out")} role="status">
       {text}
-      <KitButton onClick={() => onFinish(notice.draftId)} size="md" variant="default">Finish launch</KitButton>
+      <div className={lcx("lc-way-out-actions")}>
+        <KitButton onClick={() => onFinish(notice.draftId)} size="md" variant="default">Finish launch</KitButton>
+        <TransactionButton digest={notice.digest} size="md" />
+      </div>
     </div>
   );
 }

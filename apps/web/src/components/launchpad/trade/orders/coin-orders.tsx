@@ -7,6 +7,7 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
@@ -172,6 +173,11 @@ function dcaRow(order: DcaOrder, market: OrderMarket, now: number): OrderRowView
   };
 }
 
+/** The transaction of a DCA's newest trade; the service does not promise their order. */
+export function lastTrade({ trades }: Pick<DcaOrder, "trades">): string | null {
+  return trades.toSorted((a, b) => b.txnTimestamp - a.txnTimestamp)[0]?.txnDigest ?? null;
+}
+
 /**
  * A fill happens while the trader is elsewhere, so the page says it when the
  * next read shows it: a DCA part done, or a limit order gone from the open
@@ -191,7 +197,7 @@ function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; 
       const before = previous.dca.get(order.objectId);
       if (before !== undefined && order.overview.tradesRemaining < before) {
         const side = sideOf(order.overview.allocatedCoin.coin, coinType);
-        toast(`DCA ${side} ${order.overview.totalTrades - order.overview.tradesRemaining} of ${order.overview.totalTrades} done`, { sub: `$${units.symbol}` });
+        toast(`DCA ${side} ${order.overview.totalTrades - order.overview.tradesRemaining} of ${order.overview.totalTrades} done`, { sub: `$${units.symbol}`, href: currentTransactionUrl(lastTrade(order)) });
       }
     }
     const gone = new Set(orders.limit === null ? [] : [...previous.limit].filter((id) => !limit.has(id)));
@@ -200,7 +206,7 @@ function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; 
       for (const order of past.filter((entry) => gone.has(entry.objectId))) {
         const side = sideOf(order.allocatedCoin.coin, coinType);
         const word = { Filled: "filled", Expired: "expired", StopLossTriggered: "stopped out", Failed: "failed", Canceled: null, Active: null }[order.status];
-        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
+        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, href: currentTransactionUrl(order.finished?.txnDigest), ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
       }
     }).catch(() => undefined);
   }, [orders, address, coinType, units.symbol, toast]);

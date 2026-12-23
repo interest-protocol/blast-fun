@@ -12,7 +12,7 @@ export function TransactionLink({ href, label = "View transaction" }: Readonly<{
 }
 
 /** Beside the main action once a transaction lands: opens it on the explorer the trader chose in Settings. */
-export function TransactionButton({ digest }: Readonly<{ digest: string | null }>) {
+export function TransactionButton({ digest, size = "xl" }: Readonly<{ digest: string | null; size?: "md" | "xl" }>) {
   const href = useExplorerUrl("tx", digest);
-  return href ? <KitButtonLink href={href} rel="noopener noreferrer" size="xl" target="_blank">View transaction<ExternalIcon /></KitButtonLink> : null;
+  return href ? <KitButtonLink href={href} rel="noopener noreferrer" size={size} target="_blank">View transaction<ExternalIcon /></KitButtonLink> : null;
 }

@@ -299,8 +299,8 @@ test("a sent withdrawal opens its transaction on the trader's explorer, beside D
     assert.equal(link?.target, "_blank");
     assert.equal(link?.nextElementSibling?.textContent, "Done");
   } finally {
-    setDevicePref("explorer", "suiscan");
     await dispose();
+    setDevicePref("explorer", "suiscan");
   }
 });
 
