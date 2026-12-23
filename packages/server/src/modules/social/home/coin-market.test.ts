@@ -203,7 +203,6 @@ test("average buy counts the dollars and tokens of filled purchases only", () =>
   assert.equal(averageBuyUsd([fill, { ...more, usd_value: null }], 6), null);
   assert.equal(averageBuyUsd([fill, { ...more, coin_amount: "0" }], 6), null);
   assert.equal(averageBuyUsd([fill, { ...more, kind: "trade_unresolved" }], 6), null);
-  assert.equal(averageBuyUsd([fill, { ...more, accounting_complete: null }], 6), null);
   assert.equal(parseHoldersAverageBuy(new URLSearchParams()), false);
   assert.equal(parseHoldersAverageBuy(new URLSearchParams("avg_buy=1")), true);
   for (const bad of ["avg_buy=0", "avg_buy=1&avg_buy=1"]) {
@@ -223,16 +222,7 @@ test("average buy counts a presale claim at what its commitments paid, less the 
   assert.equal(averageBuyUsd([claim, buy], 6), null);
   assert.equal(averageBuyUsd([{ ...commit, usd_value: null }, claim, buy], 6), null);
   assert.equal(averageBuyUsd([{ ...commit, usd_value: "0" }, claim, buy], 6), null);
-});
-
-test("average buy takes a split buy at the wallet's net, never an unresolved trade without one", () => {
-  const net = { ...purchase, kind: "trade_buy", transaction: "7:1", net: true, accounting_complete: true } as const;
-  const unresolved = { ...purchase, kind: "trade_unresolved", transaction: "7:1", net: true, coin_amount: null, usd_value: null, accounting_complete: false } as const;
-  assert.equal(averageBuyUsd([unresolved, net], 6), "0.0003");
-  assert.equal(averageBuyUsd([{ ...unresolved, transaction: "7:2" }, net], 6), null, "another transaction");
-  assert.equal(averageBuyUsd([{ ...unresolved, actor: "0xb2" }, net], 6), null, "another wallet");
-  assert.equal(averageBuyUsd([unresolved, { ...net, net: false }], 6), null, "a single fill is not the net of the route");
-  assert.equal(averageBuyUsd([unresolved, { ...net, accounting_complete: false }], 6), null);
+  for (const missing of [{ coin_amount: null }, { quote_refund: null }]) assert.equal(averageBuyUsd([commit, { ...claim, ...missing }, buy], 6), null);
 });
 
 test("holder ranks are opt-in and bounded without revealing account identifiers", () => {

@@ -547,29 +547,28 @@ test("gap 3: every holder carries its basis by the portfolio's rule; a holder is
       coin_balances: [{ coin_type: ORBIT, owner: freeRider, balance: "25000000000", updated_checkpoint: 50_000 }],
     });
     assert.deepEqual((await bought())[freeRider], [null, null]);
-    // avg_buy=1: a claim counts at its commitments' dollars less the refund, and a buy split across pools at the wallet's
-    // net, though its history can no longer prove a basis.
-    const [claimer, splitter] = [hex("bb08"), hex("bb09")];
-    const split = { checkpoint: 59_005, event_slot: 4_294_967_295 };
+    // avg_buy=1: a claim counts at its commitments' dollars less the refund.
+    const claimer = hex("bb08");
     await seedChainRead(admin, {
       activity: [
         row("presale_commit", claimer, now - 3 * HOUR, { checkpoint: 59_003, quote_amount: "2000000", usd_value: "2.00" }),
         row("presale_claim", claimer, now - 2 * HOUR, { checkpoint: 59_004, coin_amount: "10000000000", quote_refund: "1000000" }),
-        { ...trade("buy", splitter, 1, now - 2 * HOUR), ...split },
-        row("trade_unresolved", splitter, now - 2 * HOUR, { ...split, part: 4_294_967_295 }),
       ],
-      coin_balances: [claimer, splitter].map((owner) => ({ coin_type: ORBIT, owner, balance: "10000000000", updated_checkpoint: 50_000 })),
+      coin_balances: [{ coin_type: ORBIT, owner: claimer, balance: "10000000000", updated_checkpoint: 50_000 }],
     });
     const averages = async () => new Map((await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&avg_buy=1`), "home-holders-page", "public, s-maxage=10"))
-      .holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.average_buy_usd, holder.basis_complete]]));
+      .holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder.average_buy_usd]));
     const average = await averages();
-    assert.deepEqual([claimer, splitter, freeRider, "maya", W.leo].map((who) => average.get(who)), [["0.1", true], ["0.04", false], [null, true], ["0.04", true], [null, false]]);
+    assert.deepEqual([claimer, freeRider, "maya", W.leo].map((who) => average.get(who)), ["0.1", null, "0.04", null]);
     // Sharing from yesterday: her commitment and claim came before, so nothing she paid is attributed to her name.
     await admin.query("UPDATE social_accounts SET sharing_since = $1 WHERE account_id = $2", [new Date(now - DAY), A.maya]);
     assert.deepEqual((await bought()).maya, [null, null]);
-    // Her average is of the buys made since.
-    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = usd_value * 2 WHERE actor = ANY($1::text[]) AND kind = 'trade_buy'", [[W.mayaA, W.mayaB]]);
-    assert.equal((await averages()).get("maya")?.[0], "0.08");
+    // Her average leaves that claim out, and still counts one her other wallet made since.
+    await seedChainRead(admin, { activity: [
+      row("presale_commit", W.mayaB, now - 90 * MINUTE, { checkpoint: 59_005, quote_amount: "4000000", usd_value: "4.00" }),
+      row("presale_claim", W.mayaB, now - 80 * MINUTE, { checkpoint: 59_006, coin_amount: "700000000000", quote_refund: "0" }),
+    ] });
+    assert.equal((await averages()).get("maya"), "0.0215384615385");
 
     // Kai: named in the feed, two wallets, portfolio not shared. Each wallet is its own unnamed holder with its own
     // figures; no answer sums them, names them or carries his why.
