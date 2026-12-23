@@ -2,6 +2,7 @@
 
 import type { MouseEvent, ReactNode } from "react";
 
+import { fundingState } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -9,7 +10,9 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { publicBuyActive } from "#web/components/social/commit/commit-view.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
+import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { cx, presaleSlots } from "./cx";
@@ -40,18 +43,18 @@ function Status({ access }: Readonly<{ access: SaleAccess }>) {
 function statusText(access: SaleAccess): readonly [string, string | null] {
   switch (access.kind) {
     case "listed":
-      return ["You’re on the whitelist", `Wallet ${access.wallet}`];
+      return ["You’re on the allowlist", `Wallet ${access.wallet}`];
     case "not_listed":
-      return ["You’re not on the whitelist", `Wallet ${access.wallet}`];
+      return ["You’re not on the allowlist", `Wallet ${access.wallet}`];
     case "signed_out":
-      // Not "whitelist only": a sale may open to anyone later (#1082), which is unknown here until the sale opens.
-      return ["Whitelist sale", access.wallets === null ? null : `${access.wallets.toLocaleString("en-US")} ${access.wallets === 1 ? "wallet" : "wallets"} on the list`];
+      // Not "allowlist only": a sale may open to anyone later (#1082), which is unknown here until the sale opens.
+      return ["Allowlist sale", access.wallets === null ? null : `${access.wallets.toLocaleString("en-US")} ${access.wallets === 1 ? "wallet" : "wallets"} on the list`];
     case "open":
-      return ["Open to everyone", "No whitelist"];
+      return ["Open to everyone", "No allowlist"];
     case "checking":
-      return ["Checking the whitelist…", null];
+      return ["Checking the allowlist…", null];
     default:
-      return ["Can’t check the whitelist", access.wallet === null ? null : `Wallet ${access.wallet}`];
+      return ["Can’t check the allowlist", access.wallet === null ? null : `Wallet ${access.wallet}`];
   }
 }
 
@@ -71,11 +74,11 @@ function PublicOpening({ at, start }: Readonly<{ at: number; start: number }>) {
 
 type Retry = Readonly<{ retry: () => void; retrying: boolean }>;
 
-function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail }>) {
+function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail; amount: boolean }>) {
   const sale = detail.presale;
   switch (access.kind) {
     case "listed":
-      return <Figure label="You can buy up to" note={access.tokens} symbol={sale.symbol} value={access.cap} />;
+      return amount && <Figure label="You can buy up to" note={access.tokens} symbol={sale.symbol} value={access.cap} />;
     case "open":
       return access.range === null ? null : <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
     case "not_listed":
@@ -95,7 +98,7 @@ function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialP
         </p>
       );
     case "checking":
-      return (
+      return amount && (
         <div aria-hidden="true" className={cx("access-figure")}>
           <SkeletonBox className={cx(presaleSlots.accessSkeletonLabel)} />
           <SkeletonBox className={cx(presaleSlots.accessSkeletonHero)} />
@@ -114,17 +117,18 @@ function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialP
 /**
  * The access card's content (approved 2026-11-20): the status line, then the
  * viewer's figure or the one sentence that explains it. The desktop Blast box
- * and the phone card above the bottom bar both draw it.
+ * and the phone card both draw it. `amount` false: only whether they are on
+ * the list, for a live sale, where the ticket says what is left to buy.
  */
-export function SaleAccessContent({ access, detail, retry, retrying }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail }> & Retry): ReactNode {
-  const content = <><Status access={access} /><Body access={access} detail={detail} /></>;
-  if (access.kind === "checking") return <SkeletonRegion className={cx(presaleSlots.accessChecking)} label="Checking the whitelist">{content}</SkeletonRegion>;
+export function SaleAccessContent({ access, detail, amount = true, retry, retrying }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail; amount?: boolean }> & Retry): ReactNode {
+  const content = <><Status access={access} /><Body access={access} amount={amount} detail={detail} /></>;
+  if (access.kind === "checking") return <SkeletonRegion className={cx(presaleSlots.accessChecking)} label="Checking the allowlist">{content}</SkeletonRegion>;
   if (access.kind !== "unknown") return content;
   // The failure is announced whole (title, wallet, sentence, code); Try again sits outside it, so its loading state is not re-announced.
   return (
     <>
       <div className={cx("access-alert")} role="alert">{content}</div>
-      <KitButton className={cx(presaleSlots.accessRetry)} loading={retrying} loadingLabel="Checking the whitelist" onClick={retry} size="xs">Try again</KitButton>
+      <KitButton className={cx(presaleSlots.accessRetry)} loading={retrying} loadingLabel="Checking the allowlist" onClick={retry} size="xs">Try again</KitButton>
     </>
   );
 }
@@ -148,12 +152,21 @@ export function SignInToCheck({ primary }: Readonly<{ primary: boolean }>) {
   );
 }
 
-/** The phone and tablet card in the page body, above the bottom bar (which keeps Notify me). */
-export function SaleAccessCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
+/**
+ * The viewer's access on a phone and tablet, right under the raise: before the sale opens, and while
+ * a live sale still takes only its allowlist. The bottom bar keeps Notify me and Commit.
+ */
+export function SaleAccessCard({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
+  const now = useBoundaryClock(detail.terms?.public_buy?.from_ms ?? null, nowMs);
+  const listOnly = detail.presale.allowlisted && fundingState(detail, nowMs).open && !publicBuyActive(detail, now);
+  return detail.presale.phase === "pending" || listOnly ? <AccessCard detail={detail} /> : null;
+}
+
+function AccessCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { access, retry, retrying } = useSaleAccess(detail);
   return (
     <section aria-label="Your access" className={cx("card access-card only-narrow")}>
-      <SaleAccessContent access={access} detail={detail} retry={retry} retrying={retrying} />
+      <SaleAccessContent access={access} amount={detail.presale.phase === "pending"} detail={detail} retry={retry} retrying={retrying} />
       {access.kind === "signed_out" ? <SignInToCheck primary={false} /> : null}
     </section>
   );

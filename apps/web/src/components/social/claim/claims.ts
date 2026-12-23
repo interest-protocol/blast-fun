@@ -313,7 +313,7 @@ export function claimCanRetry(view: ClaimView): boolean {
 
 /** The button's words: its own label while idle or after a refusal, `Claiming` while it runs. */
 export function claimButtonText(view: ClaimView, label: string, kind?: ClaimKind): string {
-  if (label === "Start your vesting") return { idle: label, failed: label, done: "Vesting started", claiming: "Starting vesting" }[view.state];
+  if (label === "Start vesting") return { idle: label, failed: label, done: "Vesting started", claiming: "Starting vesting" }[view.state];
   return standardClaimButtonText(view, label, kind);
 }
 

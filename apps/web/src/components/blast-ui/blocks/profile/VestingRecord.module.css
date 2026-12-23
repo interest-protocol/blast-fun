@@ -1,4 +1,8 @@
 .wallet { margin-block: .5rem 1rem; color: var(--muted); font-size: .875rem; }
+/* The copy button's icon starts under the title; only its hover tint reaches past. */
+[data-blast-ui] .wallet > button { margin-inline-start: calc(-1 * var(--px)); }
+/* On a small phone the button reaches the screen's edge, so its ring sits inside it. */
+[data-blast-ui] .wallet > button:focus-visible { outline-offset: -.125rem; }
 .record { margin-block-start: 1.5rem; display: grid; gap: 1.5rem; container: vestings / inline-size; font-variant-numeric: tabular-nums; }
 .record h2 { font-size: 1.125rem; margin: 0 0 .75rem; }
 .asset, .available, .schedule { display: flex; align-items: center; gap: .5rem; }

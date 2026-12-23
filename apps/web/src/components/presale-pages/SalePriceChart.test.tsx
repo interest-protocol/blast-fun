@@ -131,14 +131,22 @@ test("the shared chart leads, history is open, and participants get an allocatio
   client.clear();
 });
 
-test("a pending allocation opens the buyer tab with its claim action under the cover", () => {
+test("what the sale still owes sits under the ticket once, and moves to its tab when settled", () => {
   const client = createTestQueryClient();
   const entry = fixtureViewerEntry("kstl");
-  const viewerEntry = { ...entry, mine: { ...entry.mine!, claimed: false, claimable_tokens: "10000" } };
-  const doc = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView
-    detail={sale} nowMs={FIXTURE_NOW} viewerEntry={viewerEntry} tradingClaims={<ButtonBase>Claim tokens</ButtonBase>}
-  />)));
-  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Claim tokens/);
+  const vesting = { schedule_id: `0x${"cd".repeat(32)}`, beneficiary: `0x${"ab".repeat(32)}`, total: "10", claimed: "4", remaining: "6" };
+  function places(mine: Partial<NonNullable<typeof entry.mine>>) {
+    const doc = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView
+      detail={sale} nowMs={FIXTURE_NOW} viewerEntry={{ ...entry, mine: { ...entry.mine!, ...mine } }} tradingClaims={<i data-claims="" />}
+    />)));
+    return ["#coin-trade", "#coin-details"].map((place) => doc.querySelectorAll(`${place} [data-claims]`).length);
+  }
+  assert.deepEqual(places({ claimed: false, claimable_tokens: "10000" }), [1, 0]);
+  assert.deepEqual(places({ claimed: true, buyer_vesting: vesting }), [1, 0], "tokens left in the schedule");
+  assert.deepEqual(places({ claimed: false, claim_wallet_participated: false }), [1, 0], "another linked wallet must claim");
+  assert.deepEqual(places({ claimed: false, claim_wallet_claimed: true, claimable_tokens: "0" }), [1, 0], "this wallet has claimed, another has not");
+  assert.deepEqual(places({ claimed: true, buyer_vesting: { ...vesting, claimed: "10", remaining: "0" } }), [0, 1]);
+  assert.deepEqual(places({ claimed: true }), [0, 1]);
   client.clear();
 });
 
@@ -147,15 +155,15 @@ test("overflow-only buyers see the refund before any refund payment is recorded"
   const entry = fixtureViewerEntry("kstl");
   const detail = { ...sale, presale: { ...sale.presale, raised_atoms: "101", target_atoms: "100" } };
   const mine = { ...entry.mine!, claimed: false, claimable_tokens: "0", refund_atoms: "0" };
-  function visiblePanel(claimed: boolean) {
-    const viewerEntry = { ...entry, mine: { ...mine, claim_wallet_claimed: claimed } };
+  function ticketColumn(claimed: boolean) {
+    const viewerEntry = { ...entry, mine: { ...mine, claimed, claim_wallet_claimed: claimed } };
     const doc = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView
       detail={detail} nowMs={FIXTURE_NOW} viewerEntry={viewerEntry} tradingClaims={<ButtonBase>Claim refund</ButtonBase>}
     />)));
-    return doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "";
+    return doc.querySelector("#coin-trade")?.textContent ?? "";
   }
-  assert.match(visiblePanel(false), /Claim refund/);
-  assert.doesNotMatch(visiblePanel(true), /Claim refund/);
+  assert.match(ticketColumn(false), /Claim refund/);
+  assert.doesNotMatch(ticketColumn(true), /Claim refund/);
   client.clear();
 });
 

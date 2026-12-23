@@ -32,27 +32,44 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   const claims: Claims = { available: true, supports: () => true, view: () => CLAIM_IDLE, run: () => undefined };
   const html = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={detail} entry={entry} now={FIXTURE_NOW} />));
   assert.match(text(html), /440M KSTL/);
-  assert.match(text(html), /Any refund goes to your wallet with your tokens\. Claim tokens/);
+  assert.match(text(html), /Ready to claim 440M KSTL Claim tokens/);
   assert.doesNotMatch(text(html), /Trade KSTL/, "entitlements do not launch a second trade flow");
   assert.doesNotMatch(text(html), /\$0|Your KSTL —/);
-  for (const [state, label] of [["claiming", /Claiming tokens/], ["done", /Claim confirmed\. Updating balances\./]] as const) {
+  for (const [state, label] of [["claiming", /Claiming tokens/], ["done", /Claim confirmed.*440M KSTL.*Updating balances/]] as const) {
     const active = { ...claims, view: () => state === "claiming" ? { state } : { state, digest: "confirmed" } };
-    assert.match(renderToStaticMarkup(signedIn(<SideBox claims={active} detail={detail} entry={entry} now={FIXTURE_NOW} />)), label);
+    const box = text(renderToStaticMarkup(signedIn(<SideBox claims={active} detail={detail} entry={entry} now={FIXTURE_NOW} />)));
+    assert.match(box, label);
+    assert.equal(/Ready to claim/.test(box), state === "claiming", "a confirmed claim is no longer ready");
   }
   const empty = { ...entry, mine: { ...entry.mine, claimable_tokens: "0" } };
   const atTarget = { ...detail, presale: { ...detail.presale, raised_atoms: detail.presale.target_atoms } };
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={atTarget} entry={empty} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
-  const oversubscribed = { ...detail, presale: { ...detail.presale, raised_atoms: (BigInt(detail.presale.target_atoms) + 1n).toString() } };
+  const oversubscribed = { ...detail, presale: { ...detail.presale, raised_atoms: (BigInt(detail.presale.target_atoms) * 2n).toString() } };
+  // One atom over the target rounds every ordinary share of it down to nothing.
+  const atomOver = { ...detail, presale: { ...detail.presale, raised_atoms: (BigInt(detail.presale.target_atoms) + 1n).toString() } };
+  assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={atomOver} entry={empty} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
+  assert.doesNotMatch(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={atomOver} entry={entry} now={FIXTURE_NOW} />))), /Refund included/);
   const refund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={empty} now={FIXTURE_NOW} />));
-  assert.match(refund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim<\/button>/);
-  const alreadyClaimed = { ...empty, mine: { ...empty.mine, claim_wallet_claimed: true } };
-  assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={alreadyClaimed} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
+  assert.match(refund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
+  // Tokens and a refund arrive in one claim, and the card says so.
+  assert.match(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={entry} now={FIXTURE_NOW} />))), /Ready to claim 440M KSTL Refund included Claim tokens/);
+  // This wallet has claimed and another linked one has not: the box says so instead of an empty allocation.
+  const alreadyClaimed = { ...empty, mine: { ...empty.mine, claim_wallet_claimed: true, claim_wallet_participated: true } };
+  assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={alreadyClaimed} now={FIXTURE_NOW} />))).trim(), "Another linked wallet still has a claim here. Switch to it to claim.");
+  // The wallet in use backed the sale with too little to be owed anything, and another backed it with more.
+  const dust = { ...empty, mine: { ...empty.mine, claim_wallet_participated: true, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "0", commitment_atoms: "250000000" } };
+  assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={dust} now={FIXTURE_NOW} />))).trim(), "Another linked wallet still has a claim here. Switch to it to claim.");
   const otherWallet = { ...empty, mine: { ...empty.mine, claim_wallet_participated: false } };
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={oversubscribed} entry={otherWallet} now={FIXTURE_NOW} />)), /data-claim="claim_tokens"/);
   const vesting = { ...oversubscribed, terms: { ...detail.terms!, buyer_vesting: { cliff_ms: "86400000", duration_ms: "604800000" } } };
   const vestingRefund = renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={empty} now={FIXTURE_NOW} />));
-  assert.match(vestingRefund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim<\/button>/);
-  assert.doesNotMatch(text(vestingRefund), /starts vesting|Start your vesting/);
+  assert.match(vestingRefund, /data-claim="claim_tokens" class="k-btn pri[^"]*" type="button">Claim refund<\/button>/);
+  assert.doesNotMatch(text(vestingRefund), /starts your vesting|Start vesting/);
+  const refunded = { ...empty, mine: { ...empty.mine, claimed: true, claim_wallet_claimed: true, claimed_tokens: "0" } };
+  assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={refunded} now={FIXTURE_NOW} />))).trim(), "Refund claimed.", "no tokens start no schedule");
+  // A wallet read that failed says so and can be asked again, instead of a claim without a button.
+  const unread = { ...claims, supports: () => false, retryWallet: () => undefined };
+  assert.match(text(renderToStaticMarkup(signedIn(<SideBox claims={unread} detail={detail} entry={entry} now={FIXTURE_NOW} />))), /Ready to claim 440M KSTL .*Try again Your wallet didn’t load\./);
 });
 
 test("graduated sales leave the shell rail empty for the shared coin ticket", () => {
@@ -170,6 +187,23 @@ test("operator badges stay on the sale and the graduated coin carries its verifi
   assert.match(cancelled, /full refund/);
 });
 
+test("a phone answers whether the viewer is on the list for as long as only the list can buy", () => {
+  const open = fixtureDetail("mrdn");
+  const answers = (sale: Partial<typeof open.presale>, publicFrom: number | null = null) => {
+    const detail = { ...open, presale: { ...open.presale, ...sale },
+      terms: { ...open.terms!, ...(publicFrom === null ? {} : { public_buy: { from_ms: publicFrom, min_atoms: "1", hard_cap_from_ms: null } }) } };
+    const card = renderToStaticMarkup(signedIn(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).split('aria-label="Your access"')[1];
+    if (sale.phase !== "pending") assert.doesNotMatch(card ?? "", /You can buy up to/, "a live sale's ticket says what is left to buy");
+    return card !== undefined;
+  };
+  assert.equal(answers({ allowlisted: true }), true);
+  assert.equal(answers({ allowlisted: true }, FIXTURE_NOW + 1), true);
+  assert.equal(answers({ allowlisted: true }, FIXTURE_NOW), false, "anyone can buy now");
+  assert.equal(answers({ allowlisted: true, end_ms: FIXTURE_NOW }), false, "closed");
+  assert.equal(answers({ allowlisted: false }), false);
+  assert.equal(answers({ allowlisted: false, phase: "pending", start_ms: FIXTURE_NOW + 1 }), true);
+});
+
 test("a trading sale is a coin page, which drops the phone tab bar; an open sale is not", () => {
   const page = (key: string) => renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(page("kstl"), /data-coin-page="" data-graduated-presale=""/);
@@ -181,7 +215,7 @@ test("UI-10: each phase's side box says the design's words", () => {
     signed ? signedIn(<SideBox detail={fixtureDetail(key)} entry={fixtureViewer()[fixtureId(key)]} now={FIXTURE_NOW} />)
       : <SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />,
   ));
-  assert.equal(box("sabl").trim(), "Your access Open to everyone No whitelist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
+  assert.equal(box("sabl").trim(), "Your access Open to everyone No allowlist You can buy 25 USDC to 20,000 USDC Per wallet · ≈ 25,000 to 20M SABL You can buy when the sale opens. Notify me");
   assert.match(box("cblt"), /Allocation Everyone gets 80\.2% of their amount in tokens and the rest back\. You committed 500 USDC Estimated tokens 401,413 CBLT Estimated refund 98\.587026 USDC/);
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");
@@ -217,7 +251,7 @@ test("a cancelled sale's refund is the claiming wallet's own, never the linked w
   };
   // 250 USDC in all, 100 of it from the wallet in use.
   assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "100000000" }), { words: "Your refund 100 USDC Claim refund", button: true });
-  assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: true, claim_wallet_commitment_atoms: "100000000" }), { words: "Refunded 100 USDC", button: false }, "the other wallet's refund is not this one's to claim");
+  assert.deepEqual(box({ claim_wallet_participated: true, claim_wallet_claimed: true, claim_wallet_commitment_atoms: "100000000" }), { words: "Refunded 100 USDC Another linked wallet still has a refund here. Switch to it to claim.", button: false }, "the other wallet's refund is not this one's to claim");
   assert.deepEqual(box({ claim_wallet_participated: false, claim_wallet_claimed: false, claim_wallet_commitment_atoms: "0" }), { words: "Your refund Another linked wallet backed this sale. Use that wallet to claim the refund.", button: false });
   assert.deepEqual(box({ claimed: true, claim_wallet_participated: false }), { words: "Refunded 250 USDC", button: false });
 });
@@ -298,7 +332,7 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   // A launched sale the viewer has not claimed: claim the tokens (OA-13); once claimed, no button.
   const kstl = fixtureViewer()[fixtureId("kstl")]!;
   const unclaimed = { ...kstl, mine: { ...kstl.mine!, claimed: false } };
-  assert.match(text(box("kstl", unclaimed)), /Allocation 600K KSTL Current value \$1,260 Any refund goes to your wallet with your tokens\. Claim tokens/);
+  assert.match(text(box("kstl", unclaimed)), /Ready to claim 600K KSTL \$1,260 Claim tokens/);
   assert.doesNotMatch(box("kstl"), /data-claim=/);
 
   // Without a path (no mainnet deployment, a visitor): the refund stays the disabled button with its note.
@@ -331,17 +365,16 @@ test("buyer vesting distinguishes the initial escrow claim from releases to the 
   const claims: Claims = { available: true, supports: () => true, view: () => CLAIM_IDLE, run: () => {} };
   const render = (position: typeof mine | (Omit<typeof mine, "buyer_vesting"> & { buyer_vesting: { schedule_id: string; beneficiary: string; total: string; claimed: string; remaining: string } })) => renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={detail} entry={{ ...entry, mine: position }} now={FIXTURE_NOW} />));
   const initial = text(render(mine));
-  assert.match(initial, /Your buyer vesting/);
-  assert.match(initial, /Start your vesting/);
+  assert.match(initial, /Ready to vest 440M KSTL Claiming starts your vesting Start vesting/);
   assert.doesNotMatch(initial, /receive your tokens in your wallet|Presale tokens claimed/);
   const active = render({ ...mine, claim_wallet_claimed: true, buyer_vesting: { schedule_id: `0x${"cd".repeat(32)}`, beneficiary: `0x${"ab".repeat(32)}`, total: "440000000000000001", claimed: "100000000000000001", remaining: "340000000000000000" } });
-  assert.match(text(active), /Claimed to date ≈ 100.00M KSTL Unclaimed ≈ 340.00M KSTL/);
+  assert.match(text(active), /Still vesting 340M KSTL 100M KSTL claimed View vesting/);
   assert.match(active, /href="\/vesting\/0xcd/);
-  assert.doesNotMatch(active, /Start your vesting/);
+  assert.doesNotMatch(active, /Start vesting/);
   const otherWallet = text(render({ ...mine, claim_wallet_participated: false, claimable_tokens: null } as unknown as typeof mine));
-  assert.match(otherWallet, /another linked wallet/);
-  assert.doesNotMatch(otherWallet, /Start your vesting|Claimed to date 0/);
+  assert.match(otherWallet, /Another linked wallet/);
+  assert.doesNotMatch(otherWallet, /Start vesting|Ready to vest/);
   const unavailable = text(render({ ...mine, claim_wallet_participated: true, claimable_tokens: null } as unknown as typeof mine));
-  assert.match(unavailable, /Awaiting vesting Unavailable/);
-  assert.doesNotMatch(unavailable, /Start your vesting/);
+  assert.match(unavailable, /Your vesting amount is unavailable/);
+  assert.doesNotMatch(unavailable, /Start vesting/);
 });
