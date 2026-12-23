@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { JSDOM } from "jsdom";
@@ -24,33 +23,27 @@ test("the phone header identifies a partial portfolio and its 24h change", () =>
   const button = new JSDOM(html).window.document.querySelector('button[aria-haspopup="dialog"]')!;
   assert.equal(button.querySelector(".mp-v")?.textContent, "$227*");
   assert.equal(button.querySelector(".mp-d")?.textContent, "−1%");
+  assert.ok(button.querySelector("svg"), "the chevron says it opens");
   assert.equal(button.getAttribute("aria-label"), "Portfolio $227, down 1% over 24 hours. Some assets are unpriced.");
 });
 
-test("Home puts one market row after the header, clear of the account in every state", () => {
+test("the 24h strip is a row of its own after the bar, never between the helmet and the account", () => {
   for (const accountState of ["guest", "loading", "signed-in"] as const) {
     const wallet = accountState === "signed-in" ? { value: "$253", today: null } : null;
-    const html = renderToString(<PhoneHeader accountState={accountState} homeHref="/" tickerBelow
+    const html = renderToString(<PhoneHeader accountState={accountState} homeHref="/"
       ticker={<div data-home-live-trade="">TARD</div>} wallet={wallet} />);
     const doc = new JSDOM(html).window.document;
     const bar = doc.querySelector("[data-shell-topbar]")!;
     assert.ok(bar.querySelector(`[data-header-account="${accountState}"]`));
     assert.equal(doc.querySelectorAll("[data-home-live-trade]").length, 1);
     assert.ok(bar.nextElementSibling?.querySelector("[data-home-live-trade]"));
+    assert.deepEqual([...bar.children].map((part) => part.getAttribute("aria-label") ?? part.getAttribute("data-header-account")), ["Blast home", accountState]);
   }
 });
 
-test("the portfolio button is the same on Home and on every other page", () => {
-  const wallet = { value: "$237", hasUnpricedAssets: true, today: { text: "−<1%", dir: "down" } } as const;
-  const [home, page] = [true, false].map((tickerBelow) => {
-    const html = renderToString(<PhoneHeader accountState="signed-in" homeHref="/" tickerBelow={tickerBelow} wallet={wallet} />);
-    return new JSDOM(html).window.document.querySelector('button[aria-haspopup="dialog"]')!;
-  });
-  assert.ok(home!.querySelector("svg"), "the chevron says it opens");
-  assert.equal(page!.outerHTML, home!.outerHTML);
-  // The look must not hang off Home's own header layout either.
-  const css = readFileSync(new URL("./PhoneHeader.module.css", import.meta.url), "utf8");
-  assert.doesNotMatch(css, /\[data-tape="below"\][^{}]*\.mp/);
+test("a page without a strip keeps no empty row for it", () => {
+  const html = renderToString(<PhoneHeader accountState="guest" homeHref="/" ticker={false} wallet={null} />);
+  assert.equal(new JSDOM(html).window.document.querySelector("[data-shell-topbar]")!.nextElementSibling, null);
 });
 
 test("the unavailable portfolio has a dash, a real zero does not", () => {

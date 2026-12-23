@@ -27,10 +27,9 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
  * A Blast Account's profile, served at `/@<callsign>` (OA-4: the proxy
  * rewrites that address to this page, and `/crew/<callsign>` redirects to
  * it while the feed is on). The identity is read on the server on the replica
- * exactly as its route reads it. No viewer is read: the HTML is the same for
- * every reader. A callsign no account holds (or one that is not a callsign)
- * renders the social not-found view; a Mission Control member who never opened
- * Blast gets its account on this first read.
+ * exactly as its route reads it. No viewer is read here. A callsign no account
+ * holds (or one that is not a callsign) renders the social not-found view; a
+ * Mission Control member who never opened Blast gets its account on this first read.
  */
 export default async function CrewProfilePage({ params }: Readonly<{ params: Params }>) {
   const { callsign } = await params;

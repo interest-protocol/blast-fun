@@ -5,7 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 Object.defineProperty(document, "oninput", { value: null, configurable: true });
@@ -120,7 +120,7 @@ const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
 const photo = () => sheet().querySelector(".av.s89 img")!.getAttribute("src");
 async function clickSave() {
   const save = [...sheet().querySelectorAll("button")].find((button) => button.textContent.trim() === "Save")!;
-  assert.equal(save.disabled, false, "the draft remains recoverable");
+  assert.equal(isOff(save), false, "the draft remains recoverable");
   await act(async () => save.click());
 }
 async function typeName(value: string) {

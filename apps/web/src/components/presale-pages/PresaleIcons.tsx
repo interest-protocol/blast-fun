@@ -12,7 +12,6 @@ function Line({ children, width = 1.8, className }: Readonly<{ children: ReactNo
 type P = Readonly<{ className?: string }>;
 /** The list view: three lines. */
 export const RowsIcon = (p: P) => <Line {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Line>;
-export const StarIcon = (p: P) => <Line {...p}><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" /></Line>;
 export const BellIcon = (p: P) => (
   <Line {...p}>
     <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
@@ -64,16 +63,9 @@ export function XMark({ className }: P) {
     </svg>
   );
 }
-/* R3-28: the sale's links and its cover (the gate's `I.link`, `I.tg`, `I.image`, `I.upload`; `I.doc` and `I.shield` are R3-23's above). */
+/* R3-28: the sale's links and its cover (the gate's `I.link`, `I.tg`, `I.upload`; `I.doc` and `I.shield` are R3-23's above). */
 export const LinkIcon = (p: P) => <Line {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Line>;
 export { TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
-export const ImageIcon = (p: P) => (
-  <Line {...p}>
-    <rect height="16" rx="4" width="16" x="4" y="4" />
-    <circle cx="9.5" cy="9.5" r="1.6" />
-    <path d="m20 15-4.5-4.5L6 20" />
-  </Line>
-);
 /** The boards' share glyph: an arrow out of a tray. */
 export const UploadIcon = (p: P) => (
   <Line {...p}>

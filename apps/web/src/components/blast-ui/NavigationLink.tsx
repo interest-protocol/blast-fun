@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { isHomePath } from "./nav.ts";
-import type { OpeningCoin } from "./opening-coin.ts";
+import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 
@@ -99,7 +99,7 @@ export function IntentLink({
   // Touch generates mouse/focus events too. Starting a route prefetch there races the
   // actual tap. Warm only shared chart code on real hover or keyboard focus.
   const warmCoinChart = useCoinIntent();
-  const coin = props.destinationCoin !== undefined && typeof props.href === "string" && props.href.startsWith("/coin/");
+  const coin = typeof props.href === "string" && opensMarket(props.href, props.destinationCoin);
   // A live ticker can replace the coin without remounting this link.
   const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (

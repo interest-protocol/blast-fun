@@ -38,9 +38,11 @@
 
 /* One action, one place: the figures end on the same line whether or not a row has one. */
 .frame, .inset { --list-action: 3.5rem; }
+.list [data-action="wide"] { --list-action: 6.25rem; }
 .list [data-action] .row { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 .action { position: absolute; inset: 0 .5rem 0 auto; inline-size: var(--list-action); display: flex; align-items: center; justify-content: flex-end; z-index: 1; pointer-events: none; }
 .action > * { pointer-events: auto; }
+[data-blast-ui] .action > .button { inline-size: 100%; block-size: 2.25rem; border-radius: var(--rd-m); }
 
 /* In a panel, rows stand on the panel's own edges and their fill reaches past them. */
 .inset { margin-inline: -.75rem; }

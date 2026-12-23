@@ -63,7 +63,7 @@ test("R3-10: the All-coins screen is one of the sheet's screens, with its own he
   assert.match(text(html), /^Your coins 5 coins · \$3,660 All coins/);
   assert.doesNotMatch(html, /aria-label="Back"/, "the first screen has no back button");
   // Every coin is listed with its star, and the stars are buttons, not decoration.
-  assert.equal(html.match(/aria-label="Pin [^"]+ to favourites" aria-pressed="false"/g)?.length, 5);
+  assert.equal(html.match(/aria-label="Pin [^"]+ to the top" aria-pressed="false"/g)?.length, 5);
   assert.doesNotMatch(html, /disabled/, "nothing is starred yet, so no star is at the limit");
 });
 

@@ -51,7 +51,7 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
   assert.equal(sale.querySelector(".backbar a"), null, "a cold load has no confirmed destination yet");
   const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
   assert.equal(listed.querySelector("[data-page-return]"), null);
-  assert.ok(sale.querySelector(".sale-head .sale-cover"));
+  assert.ok(sale.querySelector(".sale-head h1"));
   assert.equal(sale.querySelector("[data-sale-content], .sale-raise"), null);
   const known = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed={false} />)).window.document;
   assert.equal(known.querySelectorAll(".sale-raise .sale-facts > span").length, 3);

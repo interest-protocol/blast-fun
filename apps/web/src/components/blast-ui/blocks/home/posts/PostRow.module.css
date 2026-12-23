@@ -65,6 +65,9 @@
 .split [data-tone="up"] { color: var(--up); }
 .split [data-tone="down"] { color: var(--down); }
 
+/* On a phone it has a line of its own from the first frame: Sell comes with the balances and would drop the buttons under it. */
+@media (max-width: 760px) { .evidence { flex: 1 0 100%; } }
+
 @media (pointer: coarse) {
   .evidence > button { min-block-size: 44px; }
 }

@@ -27,7 +27,8 @@ or your own environment. Every `NEXT_PUBLIC_*` value is public configuration.
 After installing locked dependencies, fetch the target branch and run
 `npm run check:contributor` to reproduce the dev PR checks locally, in sequence.
 CI runs the same checks in parallel lanes on the GitHub merge commit: quality,
-two catalog shards, two web test shards and the other packages' tests. Locally
+the web build, catalog shards, web test shards, the script and backend tests, and
+the other packages' tests. Locally
 use a clean checkout and update your branch first for equivalent results.
 Use `npm run check:contributor -- main` for the shorter main PR suite.
 Set `CONTRIBUTOR_BASE` to override the default origin/dev or origin/main ref.

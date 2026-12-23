@@ -66,7 +66,9 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number, mask
       quotes.set(key, historyQuote(row, newerHomePrice(latest, row, as_of.checkpoint), as_of.timestamp_ms, now));
     }
   }
-  return { quotes, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
+  // Who is behind a coin does not depend on its price: an old or missing one keeps the mark.
+  const verified = new Set(pages.flatMap(page => page.coins).filter(row => row.verified_team).map(row => coinKey(row.coin_type)));
+  return { quotes, verified, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
     pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => Promise.all(reads.map(read => read.isError && readAgain(read))) };
 }
 
@@ -104,12 +106,12 @@ function LikeRow({ item, now }: Readonly<{ item: HistoryLike; now: number }>) {
   />;
 }
 
-type VisitProps = Readonly<{ item: HistoryRecord; now: number; quote: Quote; hidden: boolean; busy: boolean; onRemove: () => void }>;
+type VisitProps = Readonly<{ item: HistoryRecord; now: number; quote: Quote; verified: boolean; hidden: boolean; busy: boolean; onRemove: () => void }>;
 
-function VisitRow({ item, now, quote, hidden, busy, onRemove }: VisitProps) {
+function VisitRow({ item, now, quote, verified, hidden, busy, onRemove }: VisitProps) {
   const { visit, at } = item;
   const remove = (name: string) => <IconButton size="lg" tone="muted" aria-label={"Remove " + name + " from history"} disabled={busy} onClick={onRemove}><CloseIcon /></IconButton>;
-  if (visit.kind === "coin") return <VisitedCoin visit={visit} at={at} now={now} quote={quote} hidden={hidden} action={remove(visit.symbol)} />;
+  if (visit.kind === "coin") return <VisitedCoin visit={visit} at={at} now={now} quote={quote} verified={verified} hidden={hidden} action={remove(visit.symbol)} />;
   const wallet = visit.kind === "wallet";
   const name = wallet ? shortAddress(visit.key) : "@" + visit.key;
   return <DataRow
@@ -143,16 +145,17 @@ function quoteFigures(quote: Quote, before: string | null): Readonly<{ cap: stri
   };
 }
 
-function VisitedCoin({ visit, at, now, quote, hidden, action }: Readonly<{
-  visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; at: number; now: number; quote: Quote; hidden: boolean; action: ReactNode;
+function VisitedCoin({ visit, at, now, quote, verified, hidden, action }: Readonly<{
+  visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; at: number; now: number; quote: Quote; verified: boolean; hidden: boolean; action: ReactNode;
 }>) {
   const icon = quote?.icon ?? null;
   const { cap, change } = hidden ? HIDDEN_QUOTE : quoteFigures(quote, visit.price);
   return <CoinRow
     action={action}
-    coin={{ type: visit.key, symbol: visit.symbol, icon }}
+    coin={{ type: visit.key, symbol: visit.symbol, icon, verified }}
     href={recentPath({ coinType: visit.key, presaleId: visit.presaleId, symbol: visit.symbol, iconUrl: icon })}
-    note={<span title={change.title}>{change.text}</span>}
+    // Without a price there is one dash, as on a launch without one.
+    note={cap === NO_VALUE && change.text === NO_VALUE ? null : <span title={change.title}>{change.text}</span>}
     noteTone={change.tone}
     sub={<><RowTime at={at} now={now} />{quote?.quiet && !hidden ? " · price " + quote.quiet + " old" : null}</>}
     value={cap}
@@ -161,14 +164,14 @@ function VisitedCoin({ visit, at, now, quote, hidden, action }: Readonly<{
 
 function useHistoryRows(records: HistoryRecord[], items: Row[], tab: Tab, found: (row: Row) => boolean, guest: boolean, now: number, amountsHidden: boolean) {
   const guestCoins = tab === "coins" && guest;
-  const { quotes, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins" && (!amountsHidden || guestCoins), now, amountsHidden);
+  const { quotes, verified, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins" && (!amountsHidden || guestCoins), now, amountsHidden);
   useEffect(() => {
     if (guestCoins && excluded) void pruneGuestVisits(new Set(excluded.split(",")));
   }, [guestCoins, excluded]);
   const rows = items.filter(row => belongs(row, tab) && found(row) &&
     (!guestCoins || ("visit" in row && quotes.has(row.visit.key))));
   const checking = guestCoins && !rows.length;
-  return { rows, quotes, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
+  return { rows, quotes, verified, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
 }
 
 const NOTHING: Readonly<Record<Tab, Readonly<{ title: string; how?: string }>>> = {
@@ -243,7 +246,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
   const guest = user.owner === "guest";
   const likes = tab === "likes";
   const { visits, result } = useBrowsing(user, likes);
-  const { rows, quotes, loadingCoins, failedCoins, retry } = useHistoryRows(
+  const { rows, quotes, verified, loadingCoins, failedCoins, retry } = useHistoryRows(
     visits.data ?? [], result.data ?? [], tab, row => matches(...wordsOf(row)), guest, now, amountsHidden,
   );
   const { busy, failed, forget } = useForget(user, visits.refetch);
@@ -260,7 +263,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
     label={HISTORY_NAMES[tab]}
     pending={pending}
     row={item => "id" in item ? <LikeRow item={item} now={now} />
-      : <VisitRow busy={busy} hidden={amountsHidden} item={item} now={now} onRemove={() => void forget(item.visit.key)} quote={quotes.get(item.visit.key) ?? null} />}
+      : <VisitRow busy={busy} hidden={amountsHidden} item={item} now={now} onRemove={() => void forget(item.visit.key)} quote={quotes.get(item.visit.key) ?? null} verified={verified.has(item.visit.key)} />}
     search={field(!pending)}
   />;
 }
