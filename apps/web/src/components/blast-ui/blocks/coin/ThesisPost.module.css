@@ -275,7 +275,8 @@
   line-height: 1rem;
 }
 
-.stat { align-items: flex-end; text-align: right; }
+/* As tall empty as with its label and figure, so a figure that comes late moves nothing. */
+.stat { min-block-size: 2.25rem; align-items: flex-end; text-align: right; }
 .stat > b { white-space: nowrap; }
 .stat > b.up { color: var(--up); }
 .stat > b.down { color: var(--down); }
