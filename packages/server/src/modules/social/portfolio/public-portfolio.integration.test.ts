@@ -301,23 +301,27 @@ test("a signed trade costs its swap's price: the pool's dollars when it has none
         { ...row, checkpoint: 80_003, event_slot: 4294967295, kind: "trade_sell", coin_amount: "300000000" },
         // Beside another market's trade the balance row takes its pool swap's slot: the swap says $30, not $90.
         { ...row, checkpoint: 80_004, event_slot: 1, part: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "90", usd_price_as_of_ms: at },
+        // Two buys in one transaction: the balance row costs the one swap the event does not stand for, $30.
+        { ...row, checkpoint: 80_006, event_slot: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "40", usd_price_as_of_ms: at },
+        { ...row, checkpoint: 80_006, event_slot: 4294967295, kind: "trade_buy", coin_amount: "100000000000", usd_value: "90", usd_price_as_of_ms: at },
       ],
     });
     await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
       (80002, 0, 3, $2, 'bluefin', 'pool', $1, $3, 20000000000, 60), (80003, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 40),
-      (80004, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 30)`, [AGED_COIN, at, SUI]);
+      (80004, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 30),
+      (80006, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 40), (80006, 0, 2, $2, 'bluefin', 'pool', $1, $3, 20000000000, 30)`, [AGED_COIN, at, SUI]);
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
       ($1, $2, 80002, 0, $3, $4, NULL, 200000000000, 0, true), ($1, $2, 80003, 0, $3, $4, NULL, 99700000000, 0, true),
-      ($1, $2, 80004, 0, $3, $4, NULL, 100000000000, 0, true)`, [KAI_SECOND, AGED_COIN, at, row.digest]);
+      ($1, $2, 80004, 0, $3, $4, NULL, 100000000000, 0, true), ($1, $2, 80006, 0, $3, $4, NULL, 200000000000, 0, true)`, [KAI_SECOND, AGED_COIN, at, row.digest]);
     const aged = async (balance: string) => {
       await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $3 WHERE coin_type = $1 AND owner = $2", [AGED_COIN, KAI_SECOND, balance]);
       const coin = (await portfolio(await own(KAI), "private, no-store")).coins?.find((held) => held.coin_type === AGED_COIN);
       return [coin?.basis_usd, coin?.basis_complete, coin?.value_usd, coin?.pnl_usd];
     };
-    assert.deepEqual(await aged("1399700000000"), ["430.00", true, "699.85", "269.85"]);
+    assert.deepEqual(await aged("1599700000000"), ["500.00", true, "799.85", "299.85"]);
     // Someone else received coins of the $60 swap too: what those 200 cost is not known, the rest stands.
     await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 80002, 0, $3, $4, NULL, 100000000000, 0, true)", [hex("9f1f7"), AGED_COIN, at, row.digest]);
-    assert.deepEqual(await aged("1399700000000"), ["370.00", false, "699.85", null]);
+    assert.deepEqual(await aged("1599700000000"), ["440.00", false, "799.85", null]);
     await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_movements WHERE owner = $1", [hex("9f1f7")]);
     // Buying 100 for $10 and sending 50 away with some USDC: the buy's own swap is no proof of a sale.
     await seedChainRead(admin, {
@@ -328,7 +332,7 @@ test("a signed trade costs its swap's price: the pool's dollars when it has none
     });
     await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES (80005, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 10)", [AGED_COIN, at, SUI]);
     await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 80005, 0, $3, $4, NULL, 100000000000, 50000000000, true)", [KAI_SECOND, AGED_COIN, at, row.digest]);
-    assert.deepEqual(await aged("1449700000000"), [null, false, "724.85", null]);
+    assert.deepEqual(await aged("1649700000000"), [null, false, "824.85", null]);
   }));
 
 test("summary and full positions include untagged trades of the same sale coin", { skip }, () =>
@@ -427,7 +431,12 @@ test("a raw synthetic buy before the PnL period names its missing classification
     assert.equal(aged.value_usd, "500.00");
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
     assert.equal(aged.basis_unavailable_reason, "missing_trade_classification");
-    await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender = actor WHERE checkpoint = 80001");
+    await admin.query(`
+      UPDATE blast_infra_fixture.activity SET tx_sender = actor WHERE checkpoint = 80001;
+      INSERT INTO blast_infra_fixture.dex_swap_volume
+        SELECT checkpoint, tx_slot, 1, timestamp_ms, 'cetus', 'pool', coin_type, quote_type, quote_amount, usd_value
+        FROM blast_infra_fixture.activity WHERE checkpoint = 80001 AND kind = 'trade_buy';
+    `);
     const signed = (await portfolio(await own(KAI), "private, no-store")).coins?.find((coin) => coin.coin_type === AGED_COIN);
     assert.deepEqual([signed?.basis_usd, signed?.basis_complete, signed?.pnl_usd], ["300.00", true, "200.00"]);
   }));

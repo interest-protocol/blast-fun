@@ -36,13 +36,12 @@ export const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 42
 const SAME_TRADE = "(o.actor, o.timestamp_ms, o.checkpoint, o.tx_slot, o.coin_type) = (a.actor, a.timestamp_ms, a.checkpoint, a.tx_slot, a.coin_type)";
 const SAME_SWAP = "(d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type)";
 
-// A pool swap of the coin that no row of the wallet stands for yet.
-const UNCLAIMED_SWAP = `EXISTS (
-    SELECT FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP} AND NOT EXISTS (
-      SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell') AND o.event_slot = d.event_slot))`;
+// The transaction's pool swaps of the coin that no trade row of the wallet stands for yet.
+const UNCLAIMED_SWAPS = `chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP} AND NOT EXISTS (
+      SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell') AND o.event_slot = d.event_slot)`;
 
 // Nobody else received more than 1% of the row's coins, the most a route takes as its fee.
-const NOT_SHARED = `(
+const COINS_STAYED = `(
     SELECT coalesce(sum(m.received - m.sent), 0) <= a.coin_amount * 0.01 FROM chain_read_v1.blast_pnl_receipt_movements m
     WHERE (m.checkpoint, m.tx_slot, m.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type) AND m.owner <> a.actor AND m.received > m.sent)`;
 
@@ -53,18 +52,19 @@ const NOT_SHARED = `(
 // swap: a gift sent while unstaking SUI is not a sale. And the coins stayed with the wallet: buying 100
 // and passing 90 on is not buying 10 for the price of 100.
 export const SIGNED_TRADE = `a.kind IN ('trade_buy','trade_sell') AND a.actor = a.tx_sender AND a.quote_amount > 0
-  AND (a.event_slot <> 4294967295 OR ${UNCLAIMED_SWAP})
-  AND ((a.event_slot <> 4294967295 AND a.part = 0) OR ${NOT_SHARED})`;
+  AND (a.event_slot <> 4294967295 OR EXISTS (SELECT FROM ${UNCLAIMED_SWAPS}))
+  AND ((a.event_slot <> 4294967295 AND a.part = 0) OR ${COINS_STAYED})`;
 
 // The coin's own pool swap behind a row read from balance changes: the one of the event it was matched
-// to, else the transaction's only one when that is the coin's only trade there.
-const POOL_SWAP_USD = `CASE WHEN a.kind NOT IN ('trade_buy','trade_sell') THEN NULL
-  WHEN a.event_slot <> 4294967295 THEN (
-    SELECT d.usd_value FROM chain_read_v1.dex_swap_volume d WHERE a.part > 0 AND ${SAME_SWAP} AND d.event_slot = a.event_slot)
+// to, else the only one left when no other such row could stand for it. Coins shared with someone else
+// did not cost this wallet the swap's dollars.
+const POOL_SWAP_USD = `CASE WHEN a.kind NOT IN ('trade_buy','trade_sell') OR (a.event_slot <> 4294967295 AND a.part = 0) THEN NULL
+  WHEN NOT ${COINS_STAYED} THEN NULL
+  WHEN a.event_slot <> 4294967295 THEN (SELECT d.usd_value FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP} AND d.event_slot = a.event_slot)
   WHEN NOT EXISTS (
-    SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE}
-      AND o.kind IN ('trade_buy','trade_sell','trade_unresolved') AND (o.event_slot, o.part) <> (a.event_slot, a.part)
-  ) THEN (SELECT min(d.usd_value) FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP} HAVING count(*) = 1) END`;
+    SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND (o.kind = 'trade_unresolved'
+      OR (o.kind IN ('trade_buy','trade_sell') AND o.event_slot = 4294967295 AND o.part <> a.part))
+  ) THEN (SELECT min(d.usd_value) FROM ${UNCLAIMED_SWAPS} HAVING count(*) = 1) END`;
 
 // Beside a swap event, a balance row without dollars that repeats the event's payment is not a trade: it
 // is what the route kept of the coin.
