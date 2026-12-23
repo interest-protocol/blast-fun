@@ -270,7 +270,7 @@ const DAY_MS = 86_400_000;
 /** The venues whose every swap the read counts (`dex_swaps`), and the curve. A pool elsewhere may trade unseen. */
 const COUNTED_VENUES: readonly string[] = ["blast_curve", ...MIGRATOR_VENUES];
 
-export type TradedRead = Omit<Parameters<typeof quietForDay>[0], "last_trade_ms">
+export type TradedRead = Omit<Parameters<typeof quietForDay>[0], "last_trade_ms" | "past_line">
   & Pick<HomeCoin, "launched_ms" | "opened_ms"> & Readonly<{ last_trade_ms?: number | null }>;
 
 /** The read proves a trade at or after this time; 0 when it saw none. `activity.latest_ms` also moves when a presale backer claims, so it proves none. */
@@ -293,7 +293,8 @@ function quietDayEnd(read: TradedRead): number {
   const born = read.launched_ms ?? read.opened_ms;
   if (end === undefined || born === null || born > end - DAY_MS) return 0;
   if (!COUNTED_VENUES.includes(venue) || activity.buyers + activity.sellers > 0) return 0;
-  return quietForDay({ ...read, last_trade_ms: read.last_trade_ms ?? null }, end) ? end : 0;
+  // `past_line` knows the pools we chart; a swap in any other pool is a trade too, so only the count can say none.
+  return quietForDay({ ...read, last_trade_ms: read.last_trade_ms ?? null, past_line: undefined }, end) ? end : 0;
 }
 
 /**

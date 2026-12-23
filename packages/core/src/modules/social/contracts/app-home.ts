@@ -3,7 +3,7 @@ import { z } from "zod";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
+import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -166,14 +166,6 @@ export type AppHomeMadeFor = z.infer<typeof appHomeMadeForSchema>;
 /** A row's window counts, over any of Trending's windows (`HOME_TRENDING_WINDOWS`); the lanes send the app Home's. */
 export const appHomeActivitySchema = homeActivitySchema;
 
-/** How many of a pool's last trading minutes `past_line` keeps. */
-export const APP_HOME_PAST_POINTS = 24;
-
-const appHomePastLineSchema = z.looseObject({
-  from_ms: feedItemDefinitions.millis,
-  closes_bps: z.array(z.number().int().min(0)).min(1).max(APP_HOME_PAST_POINTS),
-}).describe("The last trading minutes of the pool in pool_key, sent when last_trade_ms is not in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. last_trade_ms does not count a DEX pool's swaps, so a DEX coin can bring it while it trades. Absent for a pool with no trade on record, and from older servers.");
-
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   activity: appHomeActivitySchema,
@@ -188,7 +180,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   creator: z.xor([z.null(), appHomeCreatorSchema]).optional().describe("Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers."),
   made_for: appHomeMadeForSchema.optional().describe("The X account a coin was launched for, while `creator` is null because that account has not claimed it yet. Absent otherwise and from older servers."),
   pro_traders: z.number().int().min(0).optional().describe("Holders among the public leaderboard's top 1,000 traders in profit, from its daily set. Absent when the set is not loaded yet or on older servers."),
-  past_line: appHomePastLineSchema.optional(),
+  past_line: homePastLineSchema.optional(),
   pool_key: z.xor([z.null(), z.string().regex(POOL_KEY)]).optional().describe("The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers."),
 });
 
@@ -204,23 +196,26 @@ export const appHomeSchema = z.strictObject({
 }).describe("GET /api/app/home 200 (public, s-maxage=10): the app Home's three columns for one window.");
 
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
-export type AppHomePastLine = HomeWire<z.infer<typeof appHomePastLineSchema>>;
+export type AppHomePastLine = HomeWire<z.infer<typeof homePastLineSchema>>;
 export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
 
 /**
  * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
  * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
- * when a 24h read of its trades counted none. Unknown is never quiet.
+ * when a 24h read of its trades counted none, or when its last trades came with their time (`past_line`), which
+ * tells it in any window. Unknown is never quiet.
  */
-export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps">, clockMs: number): boolean {
-  if (coin.last_trade_ms !== null && coin.last_trade_ms > clockMs - HOME_WINDOW_MS["24h"]) return false;
+export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "past_line">, clockMs: number): boolean {
+  const dayAgo = clockMs - HOME_WINDOW_MS["24h"];
+  if (coin.last_trade_ms !== null && coin.last_trade_ms > dayAgo) return false;
+  if (coin.past_line?.to_ms !== undefined && coin.past_line.to_ms <= dayAgo) return true;
   // A curve's trade time is its newest non-tiny trade; with none, only a 24h read proves the day was quiet.
   if (coin.venue === "blast_curve") return coin.last_trade_ms !== null || coin.activity.window === "24h";
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
 
 /** The coin without the 24h change when {@link quietForDay}. */
-export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
+export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "past_line" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
   if (coin.change_24h_bps === null || !quietForDay(coin, clockMs)) return coin;
   const { change_24h_from_ms, ...rest } = coin;
   return { ...(change_24h_from_ms === undefined ? coin : rest), change_24h_bps: null } as T;

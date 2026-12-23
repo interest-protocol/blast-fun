@@ -13,7 +13,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -54,6 +54,7 @@ import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import { discoverPastLineOf, readPastLines } from "./past-lines.ts";
 import { SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
@@ -970,6 +971,8 @@ export type HomeReadContext = Readonly<{
   includePresales?: boolean | "raising";
   /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
   includeTraderStats?: boolean;
+  /** Carry `HomeCoin.past_line` on a coin nobody traded for a day (`HOME_PAST_LINE_PARAM`). */
+  includePastLine?: boolean;
   /** Each coin's last good holder health, served when a page's read misses `HOLDER_HEALTH_BUDGET_MS`; without it a miss drops the page's trader stats. */
   holderHealth?: HolderHealthHold;
 }>;
@@ -1067,6 +1070,20 @@ function withTrackedPoolMarket(
   };
 }
 
+/** Every pool the coin trades or traded in, the live one first: once migrated, its curve too, and every pool a tracked coin trades in. All share one quote coin. */
+export function tradedPoolKeys(facts: Parameters<typeof livePoolKey>[0] & Pick<FactsRow, "coin_type">): string[] {
+  const live = livePoolKey(facts);
+  if (live === null) return [];
+  const curve = facts.launch_id !== null && facts.curve_lifecycle === "migrated" ? [`blast_curve:${facts.launch_id}`] : [];
+  return [...new Set([live, ...curve, ...indexedPoolCoin(facts.coin_type)?.poolKeys ?? []])];
+}
+
+/** Each trading coin's last trades, for a read that asks. Optional: without them a quiet coin keeps its day line. */
+function readAskedPastLines(db: ReadableDatabase, trading: readonly FactsRow[], context: HomeReadContext, step: ReadSteps) {
+  if (!context.includePastLine) return null;
+  return optionalSource("home_past_lines", () => step("past_lines", () => readPastLines(db, trading.map(tradedPoolKeys))), null);
+}
+
 /**
  * The page's coins: their previews (the newest participants, a seller kept),
  * their people, their supplies, and each coin assembled. `actors` scopes the
@@ -1137,11 +1154,12 @@ export async function assembleCoins(
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
-  const [people, supplies, posts, sparks, mobileMarket, trackedMarkets] = await Promise.all([
+  const [people, supplies, posts, sparks, pastLines, mobileMarket, trackedMarkets] = await Promise.all([
     step("people", () => readPeople(db, [...grouped.flatMap((row) => (row.account_id === null ? [] : [row.account_id])), ...holderAccounts])),
     termsReader ? step("supplies", () => readSupplies(termsReader, missingSupply, context.signal)) : null,
     step("posts", () => readDiscussionCounts(db, presaleIds)),
     step("sparks", () => readSparks(db, trading, context.nowMs)),
+    readAskedPastLines(db, trading, context, step),
     context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeLiveMetrics === true)) : null,
     trackedMarketRead,
   ]);
@@ -1178,9 +1196,10 @@ export async function assembleCoins(
       rollingChangeClockMs: context.includeRollingChange ? bounds.clockMs : undefined,
       sale: candidate.sale,
     });
-    const coin = candidate.facts.tracked_pool_only
+    const priced = candidate.facts.tracked_pool_only
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
+    const coin = { ...priced, ...discoverPastLineOf(pastLines, livePoolKey(candidate.facts), priced, candidate.lastTradeMs ?? 0, bounds.clockMs) };
     const dex = dexVolumes?.get(candidate.coinType);
     // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
