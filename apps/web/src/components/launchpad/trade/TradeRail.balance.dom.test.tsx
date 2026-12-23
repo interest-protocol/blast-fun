@@ -75,7 +75,7 @@ async function field(
   const button = container.querySelector<HTMLButtonElement>("button[data-trade]")!;
   const help = container.querySelector("[id$='-help']");
   return {
-    tradeFacts: [...container.querySelectorAll('dl[aria-label="Trade costs"] > div')].map(row => row.textContent),
+    tradeFacts: [...container.querySelectorAll('dl[aria-label="Trade facts"] > div')].map(row => row.textContent),
     invalid: input?.getAttribute("aria-invalid") ?? null,
     off: isOff(button),
     action: button.textContent,
@@ -87,8 +87,8 @@ async function field(
     /* The tone attribute, not a class: the CSS-module stub hands back any name asked for, so a class
        check passed when the mark was switched to the one the stylesheet forbids. */
     helpTone: help?.getAttribute("data-tone") ?? null,
-    /* The live region above the button. */
-    said: container.querySelector("div.feedback[aria-live]")!.textContent,
+    /* What went wrong, above the button. */
+    said: container.querySelector("section [role='alert']")?.textContent ?? "",
     cleanup: () => { root.unmount(); container.remove(); window.matchMedia = realMatchMedia; },
   };
 }

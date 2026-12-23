@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_MOVED, curveAmount, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
+  curveAmount, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -112,30 +112,28 @@ test("dollars: the quote amount at its rate, the dash without one", () => {
 
 const editing: ActionState<unknown> = { phase: "editing", input: {}, attempt: 0, notice: null };
 const input: CurveControlsInput = {
-  pair: { pay: SUI_COIN, get: MOON }, direction: "buy", signedIn: true, typed: "10", refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n,
-  curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290", minText: "648,737" }, unpriced: false, state: editing, moved: false,
+  pair: { pay: SUI_COIN, get: MOON }, direction: "buy", signedIn: true, refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n,
+  curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290" }, unpriced: false, state: editing, moved: false,
+  rows: { facts: { minimum: { text: "648,737 MOON", exact: "648,737 MOON" }, blastFee: "1%", network: "Paid by Blast", rate: null, slippage: "0.5%", route: "Blast curve" }, feeLabel: "Curve fee" },
 };
 const pair = input.pair;
 
-test("ready: the get line, the board's money sentence and Buy", () => {
+test("ready: the get line, the rows and Buy", () => {
   const controls = curveControls(input);
   assert.deepEqual(controls.out, { text: "655,290", muted: false });
-  assert.deepEqual(actionView(pair, controls), {
-    action: { verb: "Buy MOON" },
-    line: { text: "Buy at least 648,737 MOON for 10 SUI.", strong: false },
-  });
-  assert.equal(actionView({ pay: MOON, get: SUI_COIN }, curveControls({ ...input, pair: { pay: MOON, get: SUI_COIN }, direction: "sell", balance: null })).line?.text, "Sell 10 MOON for at least 648,737 SUI.");
+  assert.deepEqual(actionView(pair, controls), { action: { verb: "Buy MOON" }, error: null, notice: null });
+  assert.equal(controls.rows.facts, input.rows.facts);
 });
 
 test("off: no amount, not enough, no price, reading, closed curve", () => {
-  assert.equal(actionView(pair, curveControls({ ...input, typed: "", refusal: "empty", amountAtoms: null, estimate: null })).action.block?.reason, "Enter an amount");
+  assert.equal(actionView(pair, curveControls({ ...input, refusal: "empty", amountAtoms: null, estimate: null })).action.block?.reason, "Enter an amount");
   assert.equal(actionView(pair, curveControls({ ...input, balance: 1n })).action.block?.reason, "Not enough SUI");
   assert.equal(actionView(pair, curveControls({ ...input, estimate: null, unpriced: true })).action.block?.reason, "Try another amount");
   const reading = curveControls({ ...input, curve: { status: "reading" }, estimate: null });
   assert.equal(reading.cta.enabled, false);
   assert.deepEqual(reading.out, { text: "", muted: true });
   for (const signedIn of [true, false]) {
-    assert.deepEqual(actionView(pair, curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, typed: "", refusal: "empty", amountAtoms: null, estimate: null })).action.block, { reason: "This coin isn’t trading right now", tone: "wrong" }, "neither signing in nor an amount opens it");
+    assert.deepEqual(actionView(pair, curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, refusal: "empty", amountAtoms: null, estimate: null })).action.block, { reason: "This coin isn’t trading right now", tone: "wrong" }, "neither signing in nor an amount opens it");
   }
   assert.equal(actionView(pair, curveControls({ ...input, refusal: "precision", amountAtoms: null, estimate: null })).action.block?.field, "pay");
   assert.equal(actionView(pair, reading).action.waiting, true);
@@ -154,12 +152,14 @@ test("in flight: Buying; confirmed: Bought; pending: Trade sent", () => {
   assert.deepEqual(actionView(pair, pending).action, { verb: "Buy MOON", block: { reason: "Status unknown", tone: "wrong" } });
 });
 
-test("curve read errors carry a support code and a moved price asks for another press", () => {
+test("curve read errors carry a support code; a moved price is confirmed on the button", () => {
   const failed = curveControls({ ...input, state: { phase: "failed", stage: "execution", message: "The curve refused. Code: x. Reference: ref1.", digest: null, explorerUrl: null, input: {}, attempt: 1 } });
-  assert.deepEqual(actionView(pair, failed).line, { text: "The curve refused. Code: x. Reference: ref1.", strong: true });
+  assert.equal(actionView(pair, failed).error, "The curve refused. Code: x. Reference: ref1.");
   assert.equal(failed.cta.enabled, true, "a failed press can be pressed again");
   const blocked = curveControls({ ...input, state: { phase: "blocked", block: { stage: "preview", code: "insufficient-balance", message: "Your wallet holds 1 SUI, less than this buy.", details: [] }, input: {}, attempt: 1 } });
   assert.equal(blocked.quoteError, "Your wallet holds 1 SUI, less than this buy.");
-  assert.equal(curveControls({ ...input, moved: true }).quoteError, CURVE_MOVED);
+  const moved = curveControls({ ...input, moved: true });
+  assert.deepEqual([actionView(pair, moved).action.verb, actionView(pair, moved).error, moved.rows.priceChanged], ["Price changed. Confirm buy", null, true]);
+  assert.equal(curveControls({ ...input, moved: true, balance: 1n }).review, null, "nothing to confirm while the button is off");
   assert.equal(curveControls({ ...input, curve: { status: "unavailable" }, estimate: null }).quoteError, "The launch could not be read from Sui. Code: service_unavailable.");
 });

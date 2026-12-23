@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import styles from "./coins.module.css";
 
@@ -20,14 +21,15 @@ function LoadingAmount({ label, presets }: Readonly<{ label: string; presets?: R
  * 300 ms. Assistive technology hears the operation's name; nothing reads it on screen.
  */
 export function SwapLoading() {
-  // Inside the Swap board's frame, as the form draws itself, so its amounts, presets and slot take the form's sizes.
-  return <div className={clsx(styles.screen, styles.swapDialog)}><div aria-busy="true" aria-label="Loading trading form" className={clsx(styles.tradeBody, styles.swapLoading)} role="status">
-    <div aria-hidden="true" className={styles.swapPair}>
-      <LoadingAmount label="You pay" presets={<AmountPresets />} />
-      <div className={styles.flipSlot}><span className={styles.swapFlip} /></div>
-      <LoadingAmount label="You get" />
+  const nothing = { minimum: null, blastFee: null, network: null, rate: null, slippage: null, route: null };
+  // Inside the Swap board's frame, as the form draws itself, so its amounts and presets take the form's sizes.
+  return <div className={clsx(styles.screen, styles.swapDialog)}><div aria-busy="true" aria-label="Loading trading form" className={styles.swapLoading} role="status">
+    <div aria-hidden="true" inert>
+      <TransactionForm aria-label="Swap" waiting {...quoteRows({ facts: nothing })} action={{ verb: "Swap", waiting: true, onPress() {} }} inputs={<div className={styles.swapPair}>
+        <LoadingAmount label="You pay" presets={<AmountPresets />} />
+        <div className={styles.flipSlot}><span className={styles.swapFlip} /></div>
+        <LoadingAmount label="You get" />
+      </div>} />
     </div>
-    <div aria-hidden="true" className={styles.validationSlot} />
-    <div aria-hidden="true"><KitButton variant="primary" size="xl" block data-trade="" disabled><SkeletonText>Swap</SkeletonText></KitButton></div>
   </div></div>;
 }

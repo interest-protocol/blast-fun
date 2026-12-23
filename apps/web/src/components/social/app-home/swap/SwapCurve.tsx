@@ -20,6 +20,8 @@ import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTra
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
+import { curveQuoteRows, curveRate } from "#web/components/launchpad/trade/curve-quote-rows.ts";
+import { indicativeEstimate } from "#web/components/launchpad/trade/curve-trade-rail-model.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
@@ -31,7 +33,7 @@ import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast.tsx";
 import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
-import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
+import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 type CurveSwapProps = Readonly<{
@@ -88,6 +90,7 @@ function keepLive() {}
 function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, onCurve, onFlip, onEnd, onReset, retryRoute, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
+  const signers = useLaunchpadSigners();
   const session = useCurveTrade();
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
@@ -139,10 +142,14 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
   const base = curveControls({
-    pair, direction, signedIn: viewer.signedIn, typed: amount,
+    pair, direction, signedIn: viewer.signedIn,
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
-    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved,
+    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved: moved || updated,
+    rows: curveQuoteRows({
+      estimate: estimate === null || curve === null || bps === null ? null : indicativeEstimate(curve, { ...state.input, amount, slippageBps: bps }, direction),
+      asset: curve, direction, rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null), slippageBps: bps, signers, priceChanged: false,
+    }),
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
@@ -179,18 +186,11 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
       onFlip(flippedField(estimate?.out ?? null, outDecimals));
     },
   };
-  return children(withCurveQuoteFeedback(controls, { read, retryRoute, updated, pair }));
+  return children(withRetry(controls, { read, retryRoute }));
 }
 
-function withCurveQuoteFeedback(controls: SwapControls, { read, retryRoute, updated, pair }: Readonly<{
-  read: SelectedCurveRead;
-  retryRoute: (() => void) | null;
-  updated: boolean;
-  pair: SwapPair;
-}>): SwapControls {
-  if (updated && controls.cost !== null) {
-    return { ...controls, quoteError: `Quote updated. ${boardLine(controls.cost, swapKind(pair))}` };
-  }
+/** A curve that could not be read is asked for again from the button. */
+function withRetry(controls: SwapControls, { read, retryRoute }: Readonly<{ read: SelectedCurveRead; retryRoute: (() => void) | null }>): SwapControls {
   if (read.status === "ok" || read.status === "reading" || controls.locked || retryRoute === null) return controls;
   return { ...controls, cta: { label: "Retry", enabled: true, busy: false, action: "retry" }, press: retryRoute };
 }
@@ -302,7 +302,7 @@ function curveEstimate(curve: Curve | null, direction: CurveDirection, atoms: bi
     const out = direction === "buy" ? previewBuy(curve.launch, atoms).memeOutNet : previewSell(curve.launch, atoms, curve.launch.sellBurnBps).quoteOutNet;
     const decimals = direction === "buy" ? curve.decimals : curve.quote.decimals;
     const min = minimumOut(out, slippageBps);
-    return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }, "floor") };
+    return { out, min, outText: amtExact({ n: out, scale: decimals }) };
   } catch {
     return null;
   }

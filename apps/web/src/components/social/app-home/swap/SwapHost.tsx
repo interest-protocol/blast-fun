@@ -46,7 +46,7 @@ import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, canPress, choosePair, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
-  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_ERROR, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
+  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
@@ -64,7 +64,8 @@ const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
 function CurveUnavailable({ pair, children }: React.ComponentProps<typeof import("./SwapCurve.tsx").CurveSwap>) {
   return <>{children({
     ...waitingControls(pair),
-    warning: "Couldn’t load trading. Reload the page to try again.",
+    reading: false,
+    quoteError: "Couldn’t load trading.",
     cta: { label: "Reload page", enabled: true, busy: false, action: "retry" },
     press: () => window.location.reload(),
   })}</>;
@@ -299,11 +300,13 @@ function curveLookupResult(lookup: UseQueryResult<string | null>, retrying: bool
   };
 }
 
+const NO_FACTS = { minimum: null, blastFee: null, network: null, rate: null, slippage: null, route: null };
+
 /** Draw the pair without allowing execution until the route is known. */
 function waitingControls(pair: SwapPair): SwapControls {
   return {
     cta: { label: "", enabled: false, busy: false, action: "trade" },
-    successful: false, pending: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
+    successful: false, pending: false, waiting: false, review: null, quoteError: null, rows: { facts: NO_FACTS }, reading: pair.get !== null,
     locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
     panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
@@ -377,7 +380,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const kind = swapKind(pair);
   const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
-  const { action, line } = actionView(pair, controls);
+  const { action, error, notice } = actionView(pair, controls);
   const shownAmount = controls.successful ? "" : field.typed;
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
@@ -390,7 +393,10 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     locked: choosingLocked,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
     empty: controls.inBalanceShown && !controls.inCoin.atoms,
-    ...slippageView(state, controls, choosingLocked, action, line),
+    error, notice,
+    rows: controls.rows,
+    waiting: controls.reading,
+    ...slippageView(state, controls, choosingLocked, action),
   };
 
   const onPress = () => {
@@ -424,16 +430,15 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
 }
 
 function slippageView(
-  state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"], line: SwapDialogView["line"],
-): Pick<SwapDialogView, "slippage" | "line" | "action"> {
+  state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"],
+): Pick<SwapDialogView, "slippage" | "action"> {
   const valid = state.slippageBps !== null;
   return {
     slippage: {
       value: state.slippage,
-      error: valid ? null : SLIPPAGE_ERROR,
-      readOnly: locked || controls.waiting || controls.review !== null,
+      invalid: !valid,
+      readOnly: locked || controls.review?.sealed === true,
     },
-    line: valid ? line : null,
     action: valid ? action : { ...action, block: { reason: SLIPPAGE_REASON, field: "slippage" } },
   };
 }

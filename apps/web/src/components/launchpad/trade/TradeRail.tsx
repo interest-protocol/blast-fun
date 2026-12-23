@@ -4,23 +4,23 @@ import { useTradeSideRequest } from "#web/components/social/coins/coin-trade-vis
 import { useOrderTabs } from "./orders/OrderModeTabs.tsx";
 import { useOrderTicket } from "./orders/use-order-ticket.tsx";
 import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
-import { CoinQuote, type QuoteExtra, type QuoteFacts } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
+import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
-import { blastPaysGas } from "../transaction/signer.ts";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeDock, TradeCoin, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { useMarketFigures } from "./orders/order-store.ts";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import clsx from "clsx";
-import { useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useId, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
 import { WAITING } from "#web/components/social/trade/trade-ticket.ts";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { compactTradeText, pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
+import { pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
@@ -30,7 +30,6 @@ import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
-import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { balanceFigure } from "#web/lib/market-format.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
@@ -40,13 +39,13 @@ import { unresolvedTrade } from "./curve-trade-provider-model";
 import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
+import { curveQuoteRows, curveRate, quoteSymbol } from "./curve-quote-rows.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import type { CurvePayment } from "./CurvePayment";
 import { curveBlock, stepBlock } from "./curve-trade-block";
 import styles from "./coin-trade.module.css";
 import { atomsGrouped } from "@blast/core/web/format.ts";
-import { bpsPercent } from "@blast/core/lib/bps.ts";
 
 type TradeInput = Readonly<{
   amount: string;
@@ -71,7 +70,7 @@ type Session<Input> = Readonly<{
 }>;
 
 function quoteCoin(quote: QuoteAsset): UnitCoin {
-  const symbol = coinDisplay(quote.coinType, quote.symbol, quote.symbol).symbol;
+  const symbol = quoteSymbol(quote);
   const key =
     quote.symbol === "SUI"
       ? "sui"
@@ -87,23 +86,6 @@ function tradedCoin(asset: Asset | null, known: KnownCoin | null | undefined): U
   if (!symbol) return null;
   const coinType = asset?.coinType ?? known?.coinType;
   return { key: coinType ?? symbol, coinType, round: false, symbol, name: symbol, iconUrl: asset?.iconUrl ?? known?.iconUrl ?? null };
-}
-
-/** Replace amount units only: a quote symbol inside a meme name is not a quote. */
-function quoteUnitPosition(text: string, asset: Asset | null): number {
-  if (!asset || asset.symbol === asset.quote.symbol) return -1;
-  let position = text.indexOf(asset.quote.symbol);
-  while (position >= 0) {
-    const before = text.slice(0, position);
-    const after = text.slice(position + asset.quote.symbol.length);
-    if (/(?:^|\s)[\d.,₀-₉]+\s+$/.test(before) && /^(?:$|[\s,;)])/.test(after))
-      return position;
-    position = text.indexOf(
-      asset.quote.symbol,
-      position + asset.quote.symbol.length,
-    );
-  }
-  return -1;
 }
 
 function amountView<Input extends TradeInput>(
@@ -266,6 +248,17 @@ export function TradeRail<Input extends TradeInput>({
   const bonded = useConfirmedBondPreview(shownEstimate?.bond);
   const orders = useOrderTabs(asset, coin, direction, session.setDirection);
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
+  const action = useCurveAction({
+    state, controller,
+    conditions: { side: direction, unresolved, reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
+    paths: { toAmount: () => amountRef.current?.focus(), openSide: session.setDirection, refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
+    label: curveLabel(direction, state.input.amount, asset, received, traded?.symbol),
+    ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
+  });
+  const rows = curveQuoteRows({
+    estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(),
+    priceChanged: state.phase === "review", bonded, payment: payment.details,
+  });
   const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
   return (
     <CoinTradeCard id={id} side={orders.side} sideLocked={orders.locked} onSide={session.setDirection} modes={orders.tabs} className={clsx(styles.rail, swapStyles.swapDialog)}
@@ -276,26 +269,15 @@ export function TradeRail<Input extends TradeInput>({
         id={`${id}-panel-${direction}`}
         role="tabpanel"
         aria-labelledby={`${id}-tab-${direction}`}
-        className={swapStyles.tradeBody}
       >
-        <TradePair>
+        <TransactionForm aria-label={direction === "buy" ? "Buy" : "Sell"} inputs={<TradePair>
           <CurvePay id={id} inputRef={amountRef} amount={amount} amountAsset={amountAsset} state={state} controller={controller} ready={ready}
             coin={payment.control ?? <FixedCoin coin={units.pay} />} usd={usd.pay} />
           <TradeReceive id={id} asset={asset} unit={units.receive} received={received} buying={amount.buying} balances={session.balances} pending={session.balancesPending === true} usd={usd.receive} />
-        </TradePair>
-        <CurveCosts id={id} estimate={shownEstimate} asset={asset} direction={direction} rate={rate} state={state}
-          controller={controller} editable={amount.editable} bonded={bonded} note={payment.details}>
-          <TradeFooter docked={docked} pinned={pinned}>
-            <div className={clsx(styles.actions, styles.curveActions)}>
-              <CurveTradeFeedback state={state} direction={direction} line={problem ?? payment.notice} />
-              <CurveTradeButton state={state} controller={controller}
-                conditions={{ side: direction, unresolved, reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable }}
-                paths={{ toAmount: () => amountRef.current?.focus(), openSide: session.setDirection, refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } }}
-                label={curveLabel(direction, state.input.amount, asset, received, traded?.symbol)}
-                ready={tradable} waitsFor={waitsFor(reading, payment)} minimumOut={preview?.minimumAtomic} />
-            </div>
-          </TradeFooter>
-        </CurveCosts>
+        </TradePair>}
+          {...quoteRows(rows, <SlippageChoices bps={Number(state.input.slippageBps)} disabled={!amount.editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />)}
+          waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice)} {...action}
+          dock={(end) => <TradeFooter docked={docked} pinned={pinned}>{end}</TradeFooter>} />
       </div>
       </OrderSwitch>
     </CoinTradeCard>
@@ -325,22 +307,6 @@ function CurvePay<Input extends TradeInput>({ id, inputRef, amount, amountAsset,
     coin={coin}
     usd={usd}
     presets={<TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />} />;
-}
-
-/** The curve's three cost rows, Trade details with its own facts and max slippage, then the action. */
-function CurveCosts<Input extends TradeInput>({ id, estimate, asset, direction, rate, state, controller, editable, bonded, note, children }: Readonly<{
-  id: string; estimate: IndicativeEstimate | null | undefined; asset: Asset | null; direction: TradeDirection; rate: string | null;
-  state: ActionState<Input>; controller: ActionController<Input>; editable: boolean;
-  bonded: string | null | undefined; note: ReactNode; children: ReactNode;
-}>) {
-  const signers = useLaunchpadSigners();
-  const [detail, setDetail] = useState(false);
-  return <CoinQuote id={`${id}-quote`} facts={curveFacts(estimate, asset, direction, rate, state.input.slippageBps, signers)}
-    feeLabel="Curve fee" open={detail} onOpenChange={setDetail}
-    extra={curveExtras(estimate, bonded, asset, note)}
-    slippageControl={<SlippageChoices bps={Number(state.input.slippageBps)} disabled={!editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />}>
-    {children}
-  </CoinQuote>;
 }
 
 function TradeFooter({ docked, pinned, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
@@ -396,47 +362,6 @@ function railUsd(figures: ReturnType<typeof useMarketFigures>, asset: Asset | nu
 
 function sameQuote(a: string, b: string) {
   return a.replace(/^0x0+/, "0x") === b.replace(/^0x0+/, "0x");
-}
-
-/** The card's three cost rows and its details, from the curve estimate (or the reviewed trade). */
-function curveFacts(preview: IndicativeEstimate | null | undefined, asset: Asset | null, direction: TradeDirection, rate: string | null, bps: bigint, signers: ReturnType<typeof useLaunchpadSigners>): QuoteFacts {
-  const minimum = preview && preview.minimum !== "Unavailable" ? preview.minimum : null;
-  const unit = direction === "buy" ? asset?.symbol : asset?.quote.symbol;
-  const short = minimum && asset ? compactTradeText(minimum, asset) : minimum;
-  return {
-    minimum: minimum && short ? { text: displayUnits(short, asset), exact: displayUnits(minimum, asset) } : null,
-    blastFee: preview?.detail ? displayUnits(compactTradeText(preview.detail, asset), asset) : null,
-    network: curveNetworkFee(signers),
-    rate: rate && unit ? displayUnits(rate, asset) : null,
-    impact: null,
-    slippage: bpsPercent(bps),
-    route: "Blast curve",
-  };
-}
-
-/** Who pays the network fee for the wallet this card signs with: Blast for its own wallet, else the wallet's SUI. */
-function curveNetworkFee(signers: ReturnType<typeof useLaunchpadSigners>): string | null {
-  const signer = signers.current();
-  // Before a wallet is chosen, a Blast account's own wallet is the default, and Blast pays for it.
-  if (!signer) return signers.kinds.includes("privy") ? "Paid by Blast" : null;
-  return blastPaysGas(signer) ? "Paid by Blast" : "Paid from your SUI";
-}
-
-/** The facts only a curve trade has, under Trade details. */
-function curveExtras(preview: IndicativeEstimate | null | undefined, bonded: string | null | undefined, asset: Asset | null, note: ReactNode): QuoteExtra[] {
-  const rows: QuoteExtra[] = [];
-  if (bonded) rows.push({ label: "Bonded after buy", value: bonded });
-  if (preview?.refund) rows.push({ label: "Refund", value: displayUnits(preview.refund, asset) });
-  if (preview?.burn) rows.push({ label: "Burned", value: displayUnits(preview.burn, asset) });
-  if (note) rows.push({ label: "Payment", value: note });
-  return rows;
-}
-
-/** The displayed ticker for the quote coin ("SUI", never the raw test symbol). */
-function displayUnits(text: string, asset: Asset | null): string {
-  if (!asset) return text;
-  const shown = quoteCoin(asset.quote).symbol;
-  return shown === asset.quote.symbol || quoteUnitPosition(text, asset) < 0 ? text : text.split(asset.quote.symbol).join(shown);
 }
 
 function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, controller }: Readonly<{
@@ -502,15 +427,6 @@ function curveLabel(direction: TradeDirection, input: string, asset: Asset | nul
   return `${verb} ${atoms === null ? "" : `${amtExact({ n: atoms, scale: asset.decimals })} `}${asset.symbol}`;
 }
 
-function curveRate(input: string, payment: Asset | null, asset: Asset | null, direction: TradeDirection, received: bigint | null): string | null {
-  if (!payment || !asset || received === null) return null;
-  const buying = direction === "buy";
-  const given = parseTradeAmount(input, buying ? payment.quote.decimals : asset.decimals);
-  if (!given.ok) return null;
-  const rate = ratioText(received * 10n ** BigInt(buying ? payment.quote.decimals : asset.decimals), given.atomic * 10n ** BigInt(buying ? asset.decimals : asset.quote.decimals));
-  return `1 ${buying ? payment.quote.symbol : asset.symbol} = ${rate} ${buying ? asset.symbol : asset.quote.symbol}`;
-}
-
 /** What the button says while a started trade runs; null in every other step. */
 function workingWords<Input>(state: ActionState<Input>, direction: TradeDirection): string | null {
   switch (state.phase) {
@@ -535,7 +451,7 @@ function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
 }
 
 /** The one button of a curve trade: it stays in place through every step. */
-function CurveTradeButton<Input extends TradeInput>({ state, controller, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
+function useCurveAction<Input extends TradeInput>({ state, controller, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
   state: ActionState<Input>;
   controller: ActionController<Input>;
   conditions: Omit<Parameters<typeof curveBlock>[0], "wallet">;
@@ -546,81 +462,56 @@ function CurveTradeButton<Input extends TradeInput>({ state, controller, conditi
   /** What it waits for until then, read out. */
   waitsFor: string;
   minimumOut?: bigint;
-}>) {
+}>): Readonly<{ action: MainActionProps | Readonly<{ link: ReactNode }>; second?: ReactNode }> {
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
   const choosing = state.phase === "choosing-signer";
   // A sent trade with no known result on the other side stops both, so its reason takes the place of the wallets.
-  if (choosing && conditions.unresolved === null) return <SignerChoice controller={controller} />;
+  if (choosing && conditions.unresolved === null) return { action: { link: <SignerChoice controller={controller} /> } };
+  const reviewing = state.phase === "review";
   const trade = () => {
     if (state.phase === "review") return controller.approve(state.review.id);
     controller.edit({ ...state.input, minimumOut });
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const waiting = wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor;
-  const block = stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths);
-  return <>
-    <MainAction data-trade="" verb={visitor ? "Sign in" : label} onPress={visitor ? openSignIn : trade}
-      block={block} waiting={waiting} working={workingWords(state, conditions.side)} />
-    {choosing || state.phase === "review" ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null}
-  </>;
+  const verb = reviewing ? `Trade updated. Confirm ${conditions.side}` : label;
+  return {
+    action: {
+      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade,
+      block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
+      waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
+      working: workingWords(state, conditions.side),
+    },
+    second: choosing || reviewing ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null,
+  };
 }
 
-/** The line above the button: what happened to the last press, else `line`. Why the button is off stands on the button. */
-function CurveTradeFeedback<Input extends TradeInput>(props: Parameters<typeof feedbackLine<Input>>[0]) {
-  return (
-    <div className={styles.feedback} aria-live="polite" aria-atomic="true">
-      {feedbackLine(props)}
-    </div>
-  );
-}
-
-function feedbackLine<Input extends TradeInput>({ state, direction, line }: Readonly<{ state: ActionState<Input>; direction: TradeDirection; line: string | null }>) {
+/** What the last press came to, else `problem`, which kept the coin from being read. Why the button is off stands on the button. */
+function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direction: TradeDirection, problem: string | null): Readonly<{ error?: string | null; notice?: ReactNode }> {
   switch (state.phase) {
     case "succeeded":
-      return <>
-        <p className={styles.note}>{{ buy: "Buy", sell: "Sell" }[direction]} confirmed.</p>
-        {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}
-      </>;
+      return { notice: <>{{ buy: "Buy", sell: "Sell" }[direction]} confirmed. {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}</> };
     case "ambiguous":
-      return <p role="alert" className={styles.note}>
-        {state.message} <span className={styles.digest}>{state.digest}</span>
-      </p>;
+      return { error: `${state.message} ${state.digest}` };
     case "review":
-      return <p className={styles.note}>Check the updated trade before confirming.</p>;
+      return {};
+    // A no in the wallet is a cancel, not a failure.
     case "rejected":
-      // A no in the wallet is a cancel, not a failure: a status, on its own node so it is announced.
-      return <p key="cancelled" role="status" className={styles.note}>{state.message}</p>;
-    default: {
-      const message = entryMessage(state) ?? line;
-      return message ? <p key="alert" role="alert" className={styles.note}>{message}</p> : null;
-    }
+      return { notice: state.message };
+    default:
+      return { error: entryMessage(state) ?? problem };
   }
 }
 
-function SignerChoice<Input>({
-  controller,
-}: Readonly<{ controller: ActionController<Input> }>) {
+function SignerChoice<Input>({ controller }: Readonly<{ controller: ActionController<Input> }>) {
   const signers = useLaunchpadSigners();
-  return (
-    <div className={styles.actions}>
-      {signers.kinds.map((kind) => (
-        <KitButton
-          key={kind}
-          size="xl"
-          onClick={() => controller.chooseSigner(kind)}
-        >
-          {kind === "privy"
-            ? "Continue with Blast wallet"
-            : "Connect Sui wallet"}
-        </KitButton>
-      ))}
-      <KitButton variant="text" onClick={controller.cancel}>
-        Cancel
-      </KitButton>
-    </div>
-  );
+  return <div className={styles.actions}>
+    {signers.kinds.map((kind) => <KitButton key={kind} size="xl" onClick={() => controller.chooseSigner(kind)}>
+      {kind === "privy" ? "Continue with Blast wallet" : "Connect Sui wallet"}
+    </KitButton>)}
+    <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton>
+  </div>;
 }
 
 function entryMessage<Input>(state: ActionState<Input>): string | undefined {

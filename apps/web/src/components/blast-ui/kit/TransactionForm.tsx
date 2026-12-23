@@ -60,22 +60,23 @@ export type TransactionFormProps = Readonly<{
 export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked = false, error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
   const message = `${id}-message`;
+  const costs = `${id}-facts`;
   const link = "link" in action ? action.link : null;
   const button = "link" in action ? null : action;
   const end = <div>
     <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
     <SmoothHeight className={clsx(styles.actions, second && styles.pair)}>
-      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], message)} /> : null}</div>
+      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], costs, message)} /> : null}</div>
       {second}
     </SmoothHeight>
   </div>;
-  return <section {...props} className={styles.form}>
+  return <section {...props} className={styles.form} data-transaction-form="">
     <fieldset className={styles.fields} disabled={locked || Boolean(button?.working)}>
       <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight>
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset>
     <div className={styles.rows}>
-      <SmoothHeight><FactRows aria-label="Trade facts" rows={facts} waiting={waiting} /></SmoothHeight>
+      <SmoothHeight><FactRows aria-label="Trade facts" id={costs} rows={facts} waiting={waiting} /></SmoothHeight>
       {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}
     </div>
     {dock ? dock(end) : end}
@@ -100,7 +101,7 @@ function Message({ id, error, notice }: Readonly<{ id: string; error: string | n
 const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticText message={said} /> : said);
 
 /** Facts as rows, alone, for a receipt or a review. */
-export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
+export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; id?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
   return <dl {...props} className={styles.facts}>
     {rows.map(({ label, value, tone }) => <div key={label}>
       <dt>{label}</dt>

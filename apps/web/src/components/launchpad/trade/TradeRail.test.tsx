@@ -129,7 +129,7 @@ test("quote marks preserve meme symbols that contain the quote symbol", () => {
     { key: "amount-out", label: "You receive", value: "20 SUICAT" },
   ] } };
   const rendered = render(state, { asset: collision });
-  assert.match(rendered.text, /Check the updated trade/);
+  assert.equal(main(rendered.html).words, "Trade updated. Confirm buy");
   assert.doesNotMatch(rendered.text, /Your quote balance|20 SUICAT/);
   assert.match(rendered.text, /\bSUI\b/);
   const chips = [...rendered.html.matchAll(/data-trade-coin=""[^]*?class="[^"]*ticker[^"]*">([^<]+)</g)].map((match) => match[1]);
@@ -228,5 +228,5 @@ test("Buy and Sell draw the same rows, so switching sides never moves the button
   const buy = render(editing);
   const sell = render(editing, { direction: "sell" });
   assert.equal(rows(buy.html), rows(sell.html));
-  assert.match(sell.text, /You get Balance 20 TSUI .* TSUI Minimum received/, "a curve sell receives the quote, named as the card names it");
+  assert.match(sell.text, /You get Balance 20 TSUI .* TSUI You get at least/, "a curve sell receives the quote, named as the card names it");
 });

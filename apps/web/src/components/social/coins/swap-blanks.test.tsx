@@ -127,7 +127,7 @@ for (const coin of [SUI, PIP]) {
     assert.match(pay!, /Balance 50 USDC/);
     assert.match(receive!, new RegExp(`Balance 7 ${coin.symbol}`));
     assert.match(receive!, /≈ \$8\.00/);
-    assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
+    assert.match(screen.container.textContent!, /Low payoutAbout 20% less than you put in/);
     assert.deepEqual([...api.balanceReads].sort(), [USDC.coinType, coin.coinType].sort());
     assert.deepEqual(api.priceReads, [coin.coinType], "one price read, for the coin without a price only");
 
@@ -136,7 +136,7 @@ for (const coin of [SUI, PIP]) {
     assert.match(pay!, new RegExp(`Balance 7 ${coin.symbol}`));
     assert.match(pay!, /≈ \$8\.00/);
     assert.match(receive!, /Balance 50 USDC/);
-    assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
+    assert.match(screen.container.textContent!, /Low payoutAbout 20% less than you put in/);
   });
 }
 
@@ -275,7 +275,7 @@ test("once a sealed quote asks for a payout review, a price that later goes miss
   await reprice("2", () => screen.container.textContent!.includes("Low payout"));
   await act(async () => answer());
   await screen.settle();
-  assert.match(screen.container.textContent!, /Review the payout before confirming\./);
+  assert.equal(screen.swap().textContent, "Low payout. Confirm swap");
 
   await reprice(null, () => screen.panels()[1]!.endsWith("SUI "));
   // The balances are read again while the question is on screen.
@@ -287,8 +287,8 @@ test("once a sealed quote asks for a payout review, a price that later goes miss
   await screen.settle();
 
   assert.equal(sent, 0);
-  assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
-  assert.match(screen.container.textContent!, /Review the payout before confirming\./);
+  assert.match(screen.container.textContent!, /Low payoutAbout 20% less than you put in/);
+  assert.equal(screen.swap().textContent, "Low payout. Confirm swap");
   await act(async () => screen.swap().click());
   await screen.settle();
   assert.equal(sent, 1);
@@ -302,7 +302,7 @@ test("a low payout already on screen at the press needs no second press when the
     trade: async () => { sent += 1; return { status: "traded" }; },
   });
   await screen.type("10");
-  assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
+  assert.match(screen.container.textContent!, /Low payoutAbout 20% less than you put in/);
 
   await act(async () => screen.swap().click());
   await screen.settle();

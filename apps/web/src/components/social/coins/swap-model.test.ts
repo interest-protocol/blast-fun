@@ -12,7 +12,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, coinQuoteFacts, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, txRows, txSummary, usdText, type SwapWalletFee } from "./swap-model";
+import { canTrade, curveBuyOf, coinQuoteFacts, ECOSYSTEM_COIN_VIEWS, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -68,9 +68,12 @@ const answered = (quote: SocialTradeQuote, extra: Partial<TradeQuoteSnapshot> = 
 const cta = (input: Partial<Parameters<typeof swapCta>[0]>) =>
   swapCta({ signedIn: true, inCoin: SUI, outCoin: USDC, atoms: 100_000_000_000n, snapshot: answered(quoteOf()), nowMs: NOW, busy: false, failed: false, ...input });
 
+const factsOf = (quote: SocialTradeQuote | null, walletFee: SwapWalletFee = "sponsored", inCoin = SUI, outCoin = USDC) =>
+  coinQuoteFacts({ inCoin, outCoin, quote, walletFee });
+
 test("the payout warning uses quoted values without rounding away precision", () => {
-  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "0.019", amount_out_usd: "0.009" })) ?? "", /52% below/);
-  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "10.00", amount_out_usd: "9.00" })) ?? "", /10% below/);
+  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "0.019", amount_out_usd: "0.009" })) ?? "", /About 52% less than you put in/);
+  assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: "10.00", amount_out_usd: "9.00" })) ?? "", /About 10% less than you put in/);
   assert.equal(swapPayoutWarning(quoteOf({ amount_in_usd: "10.00", amount_out_usd: "9.01" })), null);
   assert.match(swapPayoutWarning(quoteOf({ amount_in_usd: null, price_impact_bps: 1_250 })) ?? "", /High price impact/);
 });
@@ -203,36 +206,20 @@ test("R3-33-AC-1: the panels and the detail are the quote's figures, formatted; 
   assert.deepEqual(swapPanels({ inCoin: SUI, outCoin: USDC, snapshot: failed, hidden: false }).out, { text: "—", muted: true, pending: false });
 
   // Owner (2026-10-06): the gate's line, the quote's own exact rate — 341.997073 USDC for 100 SUI is `1 SUI = $3.42`.
-  assert.deepEqual(txSummary({ inCoin: SUI, outCoin: USDC, quote: quoteOf() }), { price: "1\u00a0SUI = $3.42" });
-  assert.deepEqual(txRows({ outCoin: USDC, quote: quoteOf(), walletFee: "sponsored" }).map((row) => [row.label, row.value]), [
-    ["Price impact", "<0.01%"],
-    ["Max slippage", "Auto · 0.5%"],
-    ["Network fee", "Paid by Blast"],
-    ["Route", "SUI → USDC · Sui pools"],
-  ]);
-  // Before any quote: the helper copy only. No impact or route row, never a dash, never a number.
-  assert.deepEqual(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" }).map((row) => row.value), ["Auto · 0.5%", "Paid by Blast"]);
+  assert.equal(factsOf(quoteOf()).rate, "1\u00a0SUI = $3.42");
+  // Before any quote: who pays the fee only, never a number.
+  assert.deepEqual(factsOf(null), { minimum: null, blastFee: null, network: "Paid by Blast", rate: null, impact: null, slippage: null, route: null });
 });
 
-test("the cost sentence beside the button is the live quote's amount, minimum and Blast fee, in plain words", () => {
-  assert.equal(costSentence({ inCoin: SUI, outCoin: USDC, quote: quoteOf(), focus: null, atoms: null }), "Sell 100\u00a0SUI for at least 340.28\u00a0USDC. Blast fee 0.5%.");
-  const buy = quoteOf({ in_coin: USDC_COIN_TYPE, out_coin: KSTL.coinType, amount_in: "100000000", amount_out: "47604447534729", min_out: "47366425297055" });
-  assert.equal(costSentence({ inCoin: USDC, outCoin: KSTL, quote: buy, focus: KSTL.key, atoms: null }), "Pay 100\u00a0USDC for at least 47,366\u00a0KSTL. Blast fee 0.5%.");
-  // No sentence without a live answer for this pair: before a quote, an unavailable one, or another pair's.
-  assert.equal(costSentence({ inCoin: SUI, outCoin: USDC, quote: null, focus: null, atoms: null }), null);
-  assert.equal(costSentence({ inCoin: SUI, outCoin: USDC, quote: quoteOf({ unavailable_reason: "no_pool" }), focus: null, atoms: null }), null);
-  assert.equal(costSentence({ inCoin: USDC, outCoin: SUI, quote: quoteOf(), focus: null, atoms: null }), null);
-  // A short wallet: the field shows the balance and the button says "Not enough SUI", so the line stays empty.
-  assert.equal(costSentence({ inCoin: SUI, outCoin: USDC, quote: quoteOf(), focus: null, atoms: SUI.atoms + 1n }), null);
+test("a wallet that cannot pay the network fee reads what it needs and what it has", () => {
   const short = (reason: "input" | "gas") => quoteOf({ offer_refused: "insufficient_balance", balance_failure: { reason, coin_type: SUI.coinType, required_atoms: "1000000000000", available_atoms: "412380000000" } });
-  assert.equal(costSentence({ inCoin: SUI, outCoin: USDC, quote: short("input"), focus: null, atoms: null }), null);
-  // The network fee's need shows nowhere else, so the line keeps it.
-  assert.equal(costSentence({ inCoin: SUI, outCoin: USDC, quote: short("gas"), focus: null, atoms: null }), "The network fee needs 1,000\u00a0SUI. You have 412.38\u00a0SUI.");
+  assert.equal(factsOf(short("input")).networkShort, undefined, "the button says which coin is short");
+  assert.deepEqual([factsOf(short("gas")).network, factsOf(short("gas")).networkShort], ["Needs 1,000\u00a0SUI, you have 412.38\u00a0SUI", true]);
 });
 
-test("owner (2026-10-06): the collapsed line is the gate's `1 <sell> = <rate> <get>`, the quote's exact rate rounded as the gate rounds", () => {
+test("owner (2026-10-06): the exchange rate is the gate's `1 <sell> = <rate> <get>`, the quote's exact rate rounded as the gate rounds", () => {
   const line = (inCoin: WalletCoinView, outCoin: WalletCoinView, amountIn: string, amountOut: string) =>
-    txSummary({ inCoin, outCoin, quote: quoteOf({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, amount_in: amountIn, amount_out: amountOut }) }).price;
+    factsOf(quoteOf({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, amount_in: amountIn, amount_out: amountOut }), "sponsored", inCoin, outCoin).rate;
   // The flip of the gate's sample: 342 USDC → 99.999146198 SUI.
   assert.equal(line(USDC, SUI, "342000000", "99999146198"), "1\u00a0USDC = 0.292\u00a0SUI");
   // 100 USDC → 47,604.447534729 KSTL: two places, rounded down (the gate's amtFmt), never the price feed's 476.19.
@@ -245,17 +232,10 @@ test("owner (2026-10-06): the collapsed line is the gate's `1 <sell> = <rate> <g
   // From 10,000 whole units only; between two sale coins too.
   assert.equal(line(SUI, KSTL, "100000000", "332001975262684891"), "1\u00a0SUI = 3,320,019,752\u00a0KSTL");
   assert.equal(line(KSTL, LUMN, "1000000000000", "1615384615384"), "1\u00a0KSTL = 1.61\u00a0LUMN");
-  // Before any answer for the pair: no rate line at all (never a dash), except a coin sold for USDC shows its price.
-  const empty = (inCoin: WalletCoinView, outCoin: WalletCoinView) => txSummary({ inCoin, outCoin, quote: null }).price;
-  assert.equal(empty(SUI, USDC), "1\u00a0SUI = $3.42");
-  assert.equal(empty(USDC, SUI), null);
-  assert.equal(empty({ ...KSTL, price: null }, USDC), null);
-  // While a new amount is asked, the last answer's rate for the same pair stays; another pair's never does.
-  const last = quoteOf();
-  assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: null, shown: last }).price, "1\u00a0SUI = $3.42");
-  assert.equal(txSummary({ inCoin: USDC, outCoin: SUI, quote: null, shown: last }).price, null);
-  // An answer with no route has no rate.
-  assert.equal(txSummary({ inCoin: USDC, outCoin: SUI, quote: quoteOf({ in_coin: USDC_COIN_TYPE, out_coin: SUI_COIN_TYPE, unavailable_reason: "no_pool" }) }).price, null);
+  // No answer for this pair, no rate.
+  assert.equal(factsOf(null).rate, null);
+  assert.equal(factsOf(quoteOf(), "sponsored", USDC, SUI).rate, null);
+  assert.equal(factsOf(quoteOf({ unavailable_reason: "no_pool" })).rate, null);
   assert.equal(ratioText(0n, 1n), "0");
   assert.equal(pxRatio(5n, 1n), "$5.00");
 });
@@ -272,32 +252,28 @@ test("dollar rates and prices never print in exponent form: tiny ones take the s
 });
 
 test("price impact: the quote's, with the gate's amber above 3% and red above 10%; OA-29's unavailable reasons say why, never a figure", () => {
-  const impact = (extra: Partial<SocialTradeQuote>) => txRows({ outCoin: USDC, quote: quoteOf(extra), walletFee: "sponsored" })[0]!;
-  assert.deepEqual(impact({ price_impact_bps: 11 }), { label: "Price impact", value: "0.11%", tone: null, numeric: true });
-  assert.equal(impact({ price_impact_bps: 301 }).tone, "warn");
-  assert.equal(impact({ price_impact_bps: 8_233 }).tone, "down");
-  assert.equal(impact({ price_impact_bps: 8_233 }).value, "82.33%");
-  assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "too_small" }).value, "Too small to measure");
-  assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "reference_failed" }).value, "Not available right now");
-  const rows = txRows({ outCoin: USDC, quote: quoteOf({ price_impact_bps: null, price_impact_unavailable: "no_dry_run" }), walletFee: "sponsored" });
-  assert.equal(rows.find((row) => row.label === "Price impact"), undefined, "a reason with no words leaves the row out, never a dash");
+  const impact = (extra: Partial<SocialTradeQuote>) => factsOf(quoteOf(extra)).impact;
+  assert.deepEqual(impact({ price_impact_bps: 11 }), { value: "0.11%", tone: null });
+  assert.deepEqual(impact({ price_impact_bps: 301 }), { value: "3.01%", tone: "warn" });
+  assert.deepEqual(impact({ price_impact_bps: 8_233 }), { value: "82.33%", tone: "down" });
+  assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "too_small" })?.value, "Too small to measure");
+  assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "reference_failed" })?.value, "Not available right now");
+  assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "no_dry_run" }), null);
   assert.equal(impactUnavailableText(null), "—");
 });
 
 test("R3-33-AC-7: the network fee tells the truth — Paid by Blast while sponsored; a wallet the server answers wallet-pays pays from its SUI", () => {
   const session = quoteOf({ network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2565136" } });
-  assert.equal(txRows({ outCoin: USDC, quote: session, walletFee: "wallet" }).find((row) => row.label === "Network fee")!.value, "Paid from your SUI");
+  assert.equal(factsOf(session, "wallet").network, "≈ 0.00256\u00a0SUI");
   // Before a quote, the wallet read says who pays.
-  assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "wallet" }).find((row) => row.label === "Network fee")!.value, "Paid from your SUI");
-  assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" }).find((row) => row.label === "Network fee")!.value, "Paid by Blast");
+  assert.equal(factsOf(null, "wallet").network, "Paid from your SUI");
+  assert.equal(factsOf(null, "sponsored").network, "Paid by Blast");
 });
 
-test("before the wallet read lands nobody is promised to pay the fee: a same-size placeholder, or no row without a wallet", () => {
+test("before the wallet read lands nobody is promised to pay the fee", () => {
   const unpriced = quoteOf({ network_fee: null });
-  const feeRow = (walletFee: SwapWalletFee) => txRows({ outCoin: USDC, quote: unpriced, walletFee }).find((row) => row.label === "Network fee");
-  assert.deepEqual(feeRow("reading"), { label: "Network fee", value: "Paid by Blast", tone: null, numeric: false, placeholder: true }, "the value only sizes the placeholder");
-  assert.equal(feeRow(null), undefined, "a visitor or a failed read gets no fee line");
-  assert.equal(feeRow("wallet")!.placeholder, undefined);
+  assert.equal(factsOf(unpriced, "reading").network, null);
+  assert.equal(factsOf(unpriced, null).network, null, "a visitor or a failed read");
   // Home and the coin sheet map their wallet reads the same way.
   assert.equal(swapWalletFeeOf(null, true), "reading");
   assert.equal(swapWalletFeeOf(null, false), null, "a visitor or a failed read");
@@ -305,7 +281,7 @@ test("before the wallet read lands nobody is promised to pay the fee: a same-siz
   assert.equal(swapWalletFeeOf("sponsored", false), "sponsored");
   // A quote that priced the fee answers for itself, read or not.
   const priced = quoteOf({ network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2565136" } });
-  assert.equal(txRows({ outCoin: USDC, quote: priced, walletFee: "reading" }).find((row) => row.label === "Network fee")!.value, "Paid from your SUI");
+  assert.equal(factsOf(priced, "reading").network, "≈ 0.00256\u00a0SUI");
 });
 
 test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", () => {
@@ -568,8 +544,6 @@ test("amounts stay on one line while coin tickers can wrap", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css.match(/^\.amtVal \{[^}]*\}/m)![0], /white-space: nowrap/);
   assert.doesNotMatch(css.match(/^\.tokSymbol \{[^}]*\}/m)![0], /ellipsis|nowrap|overflow: hidden/, "a chip's ticker wraps, never cut");
-  // The rate stays readable while it is asked again.
-  assert.match(css, /\.txSum \.pending \{ color: var\(--muted\); \}/);
 });
 
 test("a Home curve Buy keeps its launch through the shell action and opens the curve sheet; a Sell or a plain coin does not", () => {

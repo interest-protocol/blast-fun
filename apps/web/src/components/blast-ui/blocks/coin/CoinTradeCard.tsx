@@ -149,8 +149,9 @@ export function TradeCoin({ coin }: Readonly<{ coin: Parameters<typeof CoinMark>
  * it scrolls with the card.
  */
 export function TradeDock({ docked, pinned = true, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
-  if (docked) return <div className={styles.dock}>{children}</div>;
-  return pinned ? <div className={styles.action} data-trade-action="">{children}</div> : children;
+  // One element through every step, so what stands in it changes in place.
+  const place = docked ? styles.dock : pinned ? styles.action : undefined;
+  return <div className={place} data-trade-action={!docked && pinned ? "" : undefined}>{children}</div>;
 }
 
 const SLIPPAGE_STEPS = [50, 100, 200] as const;
