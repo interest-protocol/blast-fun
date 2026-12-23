@@ -34,13 +34,16 @@ import type { SparkPoint } from "#web/components/charts/spark-model.ts";
  * empty, never a made-up line, and is not kept (the next mount asks again).
  */
 
+/** A stalled read with no signal of its own ends as a failed one: what waits for a price must be able to say it has none. */
+const PRICE_READ_TIMEOUT_MS = 8_000;
+
 /** One page of prices, or null on any failure. */
 export async function fetchPrices(
   query: Readonly<{ presales?: readonly string[]; coins?: readonly string[]; window?: PriceWindow; points?: number; interval?: PriceTier; opens?: boolean }>,
   signal?: AbortSignal,
 ): Promise<SocialPricesResponse | null> {
   try {
-    const response = await fetch(socialPricesPath(query), { credentials: "same-origin", signal });
+    const response = await fetch(socialPricesPath(query), { credentials: "same-origin", signal: signal ?? AbortSignal.timeout(PRICE_READ_TIMEOUT_MS) });
     if (!response.ok) return null;
     const body: unknown = await response.json();
     const parsed = socialPricesResponseSchema.safeParse(body);
