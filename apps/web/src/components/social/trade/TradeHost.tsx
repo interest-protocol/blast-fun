@@ -6,7 +6,6 @@ import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { useFeelSound } from "#web/components/blast-feel/index.ts";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -19,6 +18,7 @@ import { loadPrivyKey } from "../coins/load-privy-key";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { quoteWalletQuery } from "../commit/commit-quote";
 import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
+import { claimOwnTrade } from "../app-home/own-trades";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import type { TradeKit, TradeSendResult } from "./trade-kit";
@@ -46,7 +46,7 @@ const findBrowserRoute: TradeRouteFinder = (request) => import("./trade-estimate
  *   signs in Slush, and Blast's gas pool sponsors both. Where the server answers
  *   wallet-pays, the wallet session pays its own fee. It plays the Feel layer's `land` on
  *   a fill and `error` on a refusal (FEEL-LAYER.md: the gate wraps
- *   `executeTrade` with `land`), toasts `Traded 100 USDC for 47,566 KSTL`
+ *   `executeTrade` with `land`), toasts `Bought 47,566 KSTL for 100 USDC`
  *   with the route and the viewer's explorer, and moves the balances.
  *
  * Trading is not gated on the presale deployment: the route builds and the
@@ -71,7 +71,6 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   const captureViewer = useCaptureViewerScope();
   const run = useShellActions();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const feel = useFeelSound();
   const contextBalances = useBalancesContext();
   const balances = shellBalances ?? contextBalances;
@@ -109,10 +108,10 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
 
   // The kit's send runs with the shell as it is at the call.
   const readyViewer = signedIn && !viewer.sessionPending ? viewerKey : null;
-  const latest = useRef({ toast, explorer, feel, balances, readyViewer });
+  const latest = useRef({ toast, feel, balances, readyViewer });
   useLayoutEffect(() => {
-    latest.current = { toast, explorer, feel, balances, readyViewer };
-  }, [toast, explorer, feel, balances, readyViewer]);
+    latest.current = { toast, feel, balances, readyViewer };
+  }, [toast, feel, balances, readyViewer]);
 
   const tradeKit = useMemo<TradeKit>(
     () => ({
@@ -156,8 +155,10 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
             flow: () => Promise.resolve(flow),
             key: () => crypto.randomUUID(),
             play: (cue) => shell.feel.play(cue),
-            toast: shell.toast,
-            explorer: shell.explorer,
+            toast: (title, options) => {
+              if (sameViewer()) shell.toast(title, options);
+            },
+            own: claimOwnTrade,
             // A trade can settle after another account signed in: its balances did not move.
             moved: () => {
               if (!sameViewer()) return;

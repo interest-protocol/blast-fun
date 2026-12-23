@@ -11,9 +11,12 @@ import { VERIFIED_MARK_LABEL } from "./kit/Tag.tsx";
  * circle keeps the old mark's height in the same box. It says its words on hover in the same styled
  * tip as Home's marks; inside a link a press still opens the link. `tip={false}` where the mark
  * already sits inside a tip. It is never a tab stop: its words are its accessible name.
+ * `account` after a person's name: the account has a linked X (OA-8).
  */
-export function CoinVerifiedMark({ size = "md", decorative = false, community = false, tip = true }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean; community?: boolean; tip?: boolean }>) {
-  const label = community ? "Verified community" : VERIFIED_MARK_LABEL;
+export function CoinVerifiedMark({ size = "md", decorative = false, community = false, account = false, tip = true }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean; community?: boolean; account?: boolean; tip?: boolean }>) {
+  let label: string = VERIFIED_MARK_LABEL;
+  if (community) label = "Verified community";
+  if (account) label = "X account linked";
   const mark = (
     <svg
       aria-hidden={decorative || undefined}

@@ -64,6 +64,9 @@ export type ProfileScreenData = Readonly<{
   hidden?: boolean;
 }>;
 
+/** What the page still waits for: the profile itself, or only who is reading it. */
+type Loading = false | "profile" | "viewer";
+
 /** Share: the phone's own share sheet, otherwise the link on the clipboard, confirmed in place. */
 function ShareButton({ onShare }: Readonly<{ onShare: ShareAction }>) {
   const phone = usePhoneLayout();
@@ -110,14 +113,14 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
 }
 
 /** Their thesis, in their words. Yours is one press away until you write it, once we know you have none. */
-function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: boolean, onEdit: EditAction) {
+function thesisOf({ bio }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
   if (bio) return bio;
-  if (own && loading && bio === undefined) return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
+  if (own && loading === "profile") return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
   return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add your thesis</KitButton> : null;
 }
 
 function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
-  data: ProfileScreenData; tool: ReturnType<typeof useProfileTool>; loading: boolean; onEdit: EditAction; onShare: ShareAction; profile: ProfileScreenProfile;
+  data: ProfileScreenData; tool: ReturnType<typeof useProfileTool>; loading: Loading; onEdit: EditAction; onShare: ShareAction; profile: ProfileScreenProfile;
 }>) {
   const { own, preview, onPreview, wallets, hidden = false } = data;
   const { callsign } = profile;
@@ -155,14 +158,14 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading =
   nowMs: number;
   onEdit: EditAction;
   onShare: ShareAction;
-  loading?: boolean;
+  loading?: Loading;
 }>) {
   const { own, portfolio, read, wallets, hidden = false } = data;
   const { callsign } = profile;
   const tool = useProfileTool(own && !loading);
   const warm = use(WarmAccountSettingsContext);
   return <ProfileBoard
-    busy={loading}
+    busy={!!loading}
     coverUrl={profile.cover_url}
     identity={<Identity data={data} tool={tool} loading={loading} onEdit={onEdit} onShare={onShare} profile={profile} />}
     label={loading ? "Loading profile" : own ? "Your profile" : `${personName(profile)}'s profile`}
@@ -173,7 +176,7 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading =
       <div hidden={!!tool} className={styles.overview}>
         <ProfileRecordCard callsign={callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool} period={read.period}
           pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={!!wallets.selected} withheld={read.withheld} worth={read.worth} />
-        <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={loading} nowMs={nowMs} own={own}
+        <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={!!loading} nowMs={nowMs} own={own}
           portfolio={portfolio} read={read} wallets={wallets} />
       </div>
     </PnlCardDialog>

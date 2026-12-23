@@ -822,6 +822,11 @@ pink active tab underline, neutral focus and meaningful live feedback.
     subtitle and its scene no caption (the title, banner and steps say the
     state; words in the scaled scene would fall under 12px). The error, the steps, the
     note and the button show without scrolling at 390x844 and 1280x800.
+    There is one toast, `blast-ui/Toasts.tsx`. The viewer's own transaction
+    passes `transaction: { digest, status }`: a green check, what happened and
+    "View transaction" for ten seconds; `pending` until Sui shows it. Later
+    news of the same transaction reuses its id. Everybody's trades belong to
+    the header's live tape, never to a toast.
 20. Reserve the incoming rows, cards or chart from the first frame. Show
     their skeleton after 300 ms (`--t4`). Keep loading messages in the
     accessible status. Leave confirmed rows in place during a refresh.

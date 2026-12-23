@@ -25,8 +25,7 @@ import { HomeDock } from "./HomeDock.tsx";
 
 import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -83,7 +82,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   const logOut = () => {
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
-      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
+      showToast(message, { tone: "error" });
     });
   };
 

@@ -8,7 +8,7 @@ const examples: KitExample[] = [
   { id: "follow-loading", title: "Checking status", frame: "both", render: () => <ProfileFollowView callsign="kai" signInHref={null} following={undefined} /> },
   { id: "follow-retry", title: "Read failed", frame: "both", render: () => <ProfileFollowView callsign="kai" signInHref={null} following={undefined} readFailed /> },
   { id: "follow-undo", title: "Undo unfollow", frame: "both", render: () => <ProfileFollowView callsign="kai" signInHref={null} following={false} undo /> },
-  { id: "follow-failed", title: "Write failed", frame: "both", render: () => <ProfileFollowView callsign="kai" signInHref={null} following={false} error="Could not follow. Try again." /> },
+  { id: "follow-failed", title: "Write failed: the button is back as it was, a toast says why", frame: "both", render: () => <ProfileFollowView callsign="kai" signInHref={null} following={false} /> },
 ];
 
 export default examples;

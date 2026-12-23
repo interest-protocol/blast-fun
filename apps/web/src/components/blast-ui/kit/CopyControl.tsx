@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import styles from "./CopyControl.module.css";
 import { KitButton } from "./KitButton.tsx";
-import { kitToast } from "./kit-toast.tsx";
+import { showToast } from "../show-toast.tsx";
 
 /** How long the button face reads "Copied", as the board holds its check. */
 const HOLD_MS = 1400;
@@ -45,7 +45,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      kitToast({ tone: "err", text: "Couldn’t copy the address." });
+      showToast("Couldn’t copy the address.", { tone: "error" });
       return;
     }
 
