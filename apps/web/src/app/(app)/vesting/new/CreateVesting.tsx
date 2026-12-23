@@ -1,5 +1,8 @@
 "use client";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { pressEnterOnce } from "#web/components/blast-ui/kit/double-tap.ts";
+import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
@@ -13,9 +16,9 @@ import { useRouter } from "next/navigation";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
-import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffectEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSignInGate } from "#web/components/social/SignInGate.tsx";
+import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
   CloseIcon,
@@ -45,6 +48,7 @@ import {
 import { resolveVestingCoin } from "#web/components/vesting/creation-coins.ts";
 import { pendingCreation, recordCreation, forgetCreation, type CreationReceipt } from "#web/components/vesting/creation-recovery.ts";
 import { useVestingWallet } from "#web/components/vesting/use-vesting-wallet.tsx";
+import { walletBlock } from "#web/components/social/wallet-block.ts";
 import { useVestingAccountState, vestingAccountKey } from "#web/components/vesting/use-account-state.ts";
 import { VestingReviewRequiredError, VestingSubmissionPendingError } from "#web/components/vesting/vesting-errors.ts";
 import { CoinFacts, type BalanceFact } from "#web/components/blast-ui/blocks/vesting/CoinFacts.tsx";
@@ -86,7 +90,7 @@ function creationIssue(
   sponsored = false,
 ): CreationFieldError | null {
   if (!coin)
-    return new CreationFieldError("coin", "Select a coin to continue.");
+    return new CreationFieldError("coin", "Select a coin to continue.", "Select a coin", true);
   try {
     if (
       available !== null &&
@@ -98,6 +102,7 @@ function creationIssue(
         sponsored
           ? "This exceeds your available balance."
           : "This exceeds your available balance. Use Max to keep SUI for gas.",
+        `Not enough ${coin.symbol}`,
       );
     }
     createIntent(draft);
@@ -105,7 +110,7 @@ function creationIssue(
   } catch (caught) {
     return caught instanceof CreationFieldError
       ? caught
-      : new CreationFieldError("releases", "Check the schedule values.");
+      : new CreationFieldError("releases", "Check the schedule values.", "Check the schedule");
   }
 }
 
@@ -231,8 +236,12 @@ function useCreationForm(initialCoin?: string) {
     balance?.atoms ?? null,
     true,
   );
-  async function prepare(event: FormEvent) {
-    event.preventDefault();
+  /** Marks the field and moves to it. */
+  function showIssue(field: string) {
+    setSubmitted(true);
+    document.getElementById(`vesting-${field}`)?.focus();
+  }
+  async function prepare() {
     if (pendingReview) {
       setReview(pendingReview);
       return;
@@ -246,21 +255,11 @@ function useCreationForm(initialCoin?: string) {
       return;
     }
     setReceipt(null);
-    setSubmitted(true);
-    if (preparing || !wallet.viewer.signedIn) return;
-    if (!coin) {
-      document.getElementById("vesting-coin")?.focus();
-      return;
-    }
-    if (!balance) return;
-    const currentIssue = creationIssue(
-      draft,
-      coin,
-      balance.atoms,
-      true,
-    );
+    if (preparing || !wallet.viewer.signedIn || !coin || !balance) return;
+    // A start date can pass while the form is open.
+    const currentIssue = creationIssue(draft, coin, balance.atoms, true);
     if (currentIssue) {
-      document.getElementById(`vesting-${currentIssue.field}`)?.focus();
+      showIssue(currentIssue.field);
       return;
     }
     setError(null);
@@ -339,6 +338,9 @@ function useCreationForm(initialCoin?: string) {
     hidden,
     balance,
     selectedBalance,
+    /** What stops a review, whether its field is marked yet or not. */
+    blocker: issue,
+    showIssue,
     issue: issue && (submitted || touched.has(issue.field)) ? issue : null,
     submitted,
     touch,
@@ -364,7 +366,8 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
       <PageHeader title="Create vesting" />
       <form
         className={createStyles.layout}
-        onSubmit={(event) => void form.prepare(event)}
+        onKeyDown={pressEnterOnce}
+        onSubmit={(event) => event.preventDefault()}
         noValidate
       >
         <fieldset
@@ -409,20 +412,38 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
   );
 }
 
+/** The step under way, in the button's words. */
+function creationStep({ preparing, checking, wallet }: CreationForm): string | null {
+  if (preparing) return "Preparing your review…";
+  if (checking) return "Checking transaction status…";
+  return wallet.busy ? wallet.phase : null;
+}
+
+/** Why a new schedule cannot be reviewed yet: the wallet first, then its balance, then the first field down the page. */
+function creationBlock({ wallet, selectedBalance, blocker, showIssue }: CreationForm): ActionBlock | null {
+  const noWallet = walletBlock(wallet);
+  if (noWallet || wallet.walletLoading) return noWallet;
+  if (selectedBalance.status === "unavailable" && selectedBalance.retry) return { reason: BALANCE_FAILED, fix: selectedBalance.retry };
+  return blocker && { reason: blocker.action, tone: blocker.missing ? "fill" : "wrong", goTo: () => showIssue(blocker.field) };
+}
+
+function creationAction(form: CreationForm, signIn: () => void): Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress"> {
+  const { viewer } = form.wallet;
+  if (!viewer.sessionPending && !viewer.signedIn) return { verb: "Sign in", onPress: signIn };
+  const onPress = () => void form.prepare();
+  const working = creationStep(form);
+  if (form.pending) return { verb: "Check transaction status", working, onPress };
+  return {
+    verb: form.error ? "Try again" : "Review vesting",
+    working,
+    block: viewer.sessionPending || form.linking ? null : creationBlock(form),
+    waiting: form.balance ? false : "Checking your wallet",
+    onPress,
+  };
+}
+
 function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
-  const gate = useSignInGate();
-  if (form.wallet.viewer.sessionPending) return <KitButton aria-busy disabled variant="primary" block size="xl"><SkeletonLine label="Restoring your session" /></KitButton>;
-  if (!form.wallet.viewer.signedIn) return <KitButtonLink variant="primary" block size="xl" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in</KitButtonLink>;
-  return <KitButton
-    variant="primary" block size="xl"
-    id="vesting-review"
-    disabled={form.preparing || form.checking || form.wallet.busy || (!!form.coin && !form.balance && !form.pending)}
-    loading={form.preparing}
-    loadingLabel="Preparing and simulating vesting"
-    type="submit"
-  >
-    {form.pending ? "Check transaction status" : form.error ? "Retry preparation" : "Review vesting"}
-  </KitButton>;
+  return <MainAction {...creationAction(form, useOpenSignIn())} id="vesting-review" type="submit" />;
 }
 
 function CreationGas({ form }: Readonly<{ form: CreationForm }>) {
