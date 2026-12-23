@@ -4,6 +4,7 @@ import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.t
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+import { coinTypeStartsWith, normalizeTradeCoinQuery } from "@blast/core/web/contracts/trades.ts";
 import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/presales.ts";
 
 import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
@@ -38,8 +39,9 @@ export function homeCoinMatches(coins: readonly HomeCoinView[], term: string): H
   const seen = new Set<string>();
   const unique = coins.filter((coin) => !seen.has(coin.address) && seen.add(coin.address));
   if (!term) return unique;
+  const type = normalizeTradeCoinQuery(term);
   const hit = unique.filter((coin) => has(coin.symbol, term) || has(coin.name, term)
-    || (term.length >= 4 && term.startsWith("0x") && coin.address.toLowerCase().startsWith(term)));
+    || coinTypeStartsWith(coin.address, type));
   const lead = (coin: HomeCoinView) => (coin.symbol.toLowerCase().startsWith(term) ? 0 : 1);
   return hit.sort((a, b) => lead(a) - lead(b));
 }
@@ -51,13 +53,18 @@ export type CoinMatch = Readonly<{ home: HomeCoinView }> | Readonly<{ found: Sea
  * One list of the coins that match, real ones first (`realCoinsFirst`). The coins route's order stands, by 24-hour
  * volume, and Home's own matches it did not name follow. A found coin with no page is left out.
  */
-export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string): CoinMatch[] {
+export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string, answered = true): CoinMatch[] {
   const term = coinQuery.toLowerCase();
-  // A whole coin type names one coin, in its own letter case; anything shorter is text.
-  const homeMatches = exactCoinSearchTerm(coinQuery) === null ? homeCoinMatches(coins, term) : coins.filter((coin) => coin.address === coinQuery);
+  // A whole coin type names one coin, in its own letter case. `…::qsui::QSU` is a whole type too: once the service
+  // answered that it names none, it is text. Until then a coin that only starts with it must not be one press away.
+  const namedOnHome = coins.filter((coin) => coin.address === coinQuery);
+  const namedFound = found.filter((listing) => listing.coinType === coinQuery);
+  const unanswered = !answered && exactCoinSearchTerm(coinQuery) !== null;
+  const whole = unanswered || namedOnHome.length > 0 || namedFound.length > 0;
+  const homeMatches = whole ? namedOnHome : homeCoinMatches(coins, term);
   const onHome = new Map(coins.map((coin) => [coin.address, coin]));
   const matches = new Map<string, CoinMatch>();
-  for (const listing of found) {
+  for (const listing of whole ? namedFound : found) {
     const home = onHome.get(listing.coinType);
     const href = searchCoinHref(listing);
     if (home) matches.set(listing.coinType, { home: withMarks(home, listing) });

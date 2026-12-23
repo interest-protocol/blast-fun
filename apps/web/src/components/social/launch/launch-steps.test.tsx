@@ -180,7 +180,7 @@ test("Launch uses par for both dollars, fresh Pyth for WAL and no spot fallback 
 test("Curve stays open and the rest fold into rows that show their values; a shown error opens its row", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const rowsOf = (html: string) => [...html.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="lc-[a-z]+-title">([^<]+)<\/span> <span[^>]*>· ([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
+  const rowsOf = (html: string) => [...html.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="lc-[a-z]+-title">([^<]+)<\/span> <span[^>]*><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
   const html = renderToStaticMarkup(<CurveStep form={form(ready())} />);
   assert.match(html, /<h2 id="lc-curve-title">Curve<\/h2>/);
   assert.deepEqual(rowsOf(html), [
@@ -226,7 +226,7 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   for (const group of ["Coin", "Curve", "Splits", "Pool", "Details"]) assert.match(review, new RegExp(group), group);
   // Each group is one folded row with its short value; a finished draft opens none, so Review and Launch fit one phone screen.
   const html = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review" }} />);
-  assert.deepEqual([...html.matchAll(/<span id="lc-rv-[a-z]+-title">([^<]+)<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· ([^<]+)<\/span>/g)].map((match) => `${match[1]} · ${match[2]}`), [
+  assert.deepEqual([...html.matchAll(/<span id="lc-rv-[a-z]+-title">([^<]+)<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map((match) => `${match[1]} · ${match[2]}`), [
     `Coin · ${done.draft.burnable ? "Burn only" : "Fixed supply"}, 9 decimals`,
     `Curve · Raise ${done.draft.graduation_target.toLocaleString("en-US")} SUI`,
     `Splits · Curve ${done.draft.curve_bps / 100}%, pool ${done.draft.pool_bps / 100}%`,
@@ -239,13 +239,13 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // Review opens no group by itself: a wrong value is named in its row, in the attention ink, and a press opens it.
   const badSite = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", draft: { ...done.draft, site: "not a website" } }} />);
   assert.equal(badSite.match(/aria-expanded="true"/g)?.length ?? 0, 0);
-  assert.match(badSite, /<span id="lc-rv-details-title">Details<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· <span class="[^"]*cr-fold-attn[^"]*">Website isn&#x27;t a web address<\/span>/);
+  assert.match(badSite, /<span id="lc-rv-details-title">Details<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span><span class="[^"]*cr-fold-attn[^"]*">Website isn&#x27;t a web address<\/span>/);
   // The first buy is a folded row too: its amount when set, closed until pressed; a wrong amount is named in the row in the attention ink.
   const bought = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", draft: { ...done.draft, first_buy: 100 } }} />);
-  assert.match(bought, /<span id="lc-rv-buy-title">First buy<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· 100\u00a0SUI<\/span>/);
+  assert.match(bought, /<span id="lc-rv-buy-title">First buy<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span>100\u00a0SUI<\/span>/);
   assert.equal(bought.match(/aria-expanded="true"/g)?.length ?? 0, 0);
   const tiny = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", draft: { ...done.draft, first_buy: -1 } }} />);
-  assert.match(tiny, /<span id="lc-rv-buy-title">First buy<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· <span class="[^"]*cr-fold-attn[^"]*">The first buy can&#x27;t be negative<\/span>/);
+  assert.match(tiny, /<span id="lc-rv-buy-title">First buy<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span><span class="[^"]*cr-fold-attn[^"]*">The first buy can&#x27;t be negative<\/span>/);
   // No estimate line repeats the money sentence ("≈ 9.5M PIP").
   assert.doesNotMatch(bought, /≈/);
   // A value with a ticker is one inline run: one space before the ticker, never the cell's flex gap.
@@ -432,5 +432,5 @@ test("loading reserves the single-column form and its final action", () => {
   const html = renderToStaticMarkup(<LaunchLoadingFields />);
   assert.match(html, /lc-wait/);
   assert.match(html, /summary.*identity.*names.*pair.*advanced.*finish/);
-  assert.doesNotMatch(html, /cr-aside|How it appears/);
+  assert.doesNotMatch(html, /How it appears/);
 });

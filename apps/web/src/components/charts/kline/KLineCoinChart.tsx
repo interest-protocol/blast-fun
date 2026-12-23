@@ -136,15 +136,16 @@ function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
   return { precision, axisName };
 }
 
-function chartSpacing({ phone, hasMarkers, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
-  phone: boolean; hasMarkers: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
+function chartSpacing({ phone, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
+  phone: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
 }>) {
-  // Headroom above the highest price for a trader's bubble and its gap over the top bar, so it never sits on the price;
-  // on a phone, room under the lowest price for the floor volume bars, so they never sit on a candle.
+  // Room at both ends of the prices for a trader's bubble and its gap, held whether or not one is drawn: turning an
+  // overlay on, or a trade arriving, never moves a candle (Jose, 2026-12-23). A phone holds only the high and low
+  // labels' clearance, and a bubble with no room beyond its candle takes the candle's other side (`stackColumn`).
+  // On a phone, also room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
-  // A bare phone chart only needs clearance for the high and low labels.
-  const traderRoom = hasMarkers ? bubbleHeadroom(BUBBLE_SIZE) : phone ? 10 : 0;
+  const traderRoom = phone ? 10 : bubbleHeadroom(BUBBLE_SIZE);
   return { floor, readoutSpace, bubbleInset, traderRoom };
 }
 
@@ -428,7 +429,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
 
   const showReadout = coinTrades === null;
   const { floor, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
-    phone, hasMarkers, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
+    phone, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
   });
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.

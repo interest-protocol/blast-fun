@@ -8,21 +8,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { utc } from "@blast/core/lib/format.ts";
-import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 
 import { SocialViewerProvider } from "../SignInGate";
 import { parseAllowlist } from "./allowlist-csv";
 import { createStore, issuesOf, type CreateState } from "./create-store";
-import { CreateAside } from "./CreatePreview";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { checklistOf } from "./create-preview-model";
+import { checklistOf } from "./readiness-model";
 import { pickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowHelp, quoteRowStep, quoteSwitchMessage } from "./quote-coins";
 import { QuotePicker } from "./QuoteSheet";
 
-import { createBlockedReason, publishCostSentence, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
+import { createBlockedReason, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
 
-import { networkFeesOf, selfAddressOf } from "./create-screen-model";
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
 import { CreateLoading } from "./CreateLoading";
@@ -89,6 +86,7 @@ function ready(patch: Partial<CreateState> = {}): CreateState {
     cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]] },
     bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
     publish: { available: false, reasons: ["presale_not_deployed", "coin_template_missing"] },
+    presaleFeeMist: 10_000_000_000n,
     selfAddress: WALLET,
     nowMs: NOW,
     ...patch,
@@ -98,9 +96,9 @@ function ready(patch: Partial<CreateState> = {}): CreateState {
 
 const view = (state: CreateState) =>
   renderToStaticMarkup(<SocialViewerProvider signedIn={state.phase !== "visitor"} sessionPending={state.phase === "loading"}><CreateView onList={() => undefined} onLogo={() => undefined} onRetry={() => undefined} signIn={<a href="/sign-in">Sign in</a>} state={state} /></SocialViewerProvider>);
-/** The right column as the shell's slot draws it. */
-const aside = (state: CreateState) =>
-  renderToStaticMarkup(<SocialViewerProvider signedIn={state.phase !== "visitor"}><CreateAside placement="rail" state={state} /></SocialViewerProvider>);
+/** Review's end: the payment, the reason and Publish. */
+const publishing = (state: CreateState) => view({ ...state, step: "review" }).split('<section aria-label="Publishing"')[1] ?? "";
+const publishButton = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Publish for 10 SUI(?:(?!<\/button>).)*<\/button>/s)?.[0] ?? "";
 const errors = (html: string) => [...html.matchAll(/data-err="([^"]+)" id="[^"]+" role="status">([^<]+)</g)].map((match) => `${match[1]}:${match[2]}`);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const section = (html: string, id: string) => html.match(new RegExp(`<section[^>]*data-sec="${id}" id="cr-${id}"[^>]*>(.*?)</section>`, "s"))?.[1] ?? "";
@@ -132,7 +130,6 @@ test("the presale raise minimum uses the selected coin’s price and the form’
   assert.match(view(priced), /Set a target of at least 0\.0105\shashiBTC/i);
   const funded = { ...priced, draft: { ...priced.draft, target: 0.0105 } };
   assert.equal(issuesOf(funded).some((issue) => issue.path === "target"), false);
-  assert.match(aside({ ...funded, step: "details" }), /of 0\.0105 target/);
 });
 
 test("presale creation flags slurs in public text and allows an ordinary name after correction", () => {
@@ -147,7 +144,7 @@ test("presale creation flags slurs in public text and allows an ordinary name af
     "symbol:Remove the slur from the ticker.",
   ]);
   assert.deepEqual(errors(view({ ...state, step: "details" })), ["tagline:Remove the slur from the short description."]);
-  assert.match(aside({ ...state, step: "review" }), /Fix the coin and the short description to publish\./);
+  assert.match(publishing(state), /Fix the coin and the short description to publish\./);
   const corrected = { ...state, draft: { ...state.draft, name: "Spice and Sniggers", symbol: "SPICE", tagline: "A community coin" } };
   assert.deepEqual(issuesOf(corrected), []);
 });
@@ -163,18 +160,18 @@ test("the four steps, as the boards name them: the step bar checks each finished
   }
   // Passing a step is not finishing it: a coin with no name stays unchecked.
   assert.deepEqual(checked(view(ready({ draft: { ...filledSample(), name: "" }, step: "details" }))), ["Raise"]);
-  // The page asks the shell for its 320px right column.
-  assert.match(view(ready()), /data-create-page="" data-shell-aside="medium"/);
+  // One column: the page asks the shell for no right column.
+  assert.doesNotMatch(view(ready()), /data-shell-aside/);
 });
 
 test("each step holds its board's cards, in order, with no error shown before a field is left", () => {
   const titles = (html: string) => [...html.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*>/g)].map((match) => match[1]);
-  assert.deepEqual(titles(view(ready({ step: "token" }))), ["token"]);
+  assert.deepEqual(titles(view(ready({ step: "token" }))), ["token", "decimals"]);
   const raise = view(ready({ step: "raise" }));
   assert.deepEqual(titles(raise), ["raise", "advanced", "join", "launch", "vesting", "split", "rsplit", "fees"]);
-  assert.deepEqual([...raise.matchAll(/id="cr-[a-z]+-title">([^<]+)</g)].map((match) => match[1]), ["Raise", "Advanced", "Who can join", "Launch", "Buyer vesting", "Token split", "Raise split", "Trading fees"]);
+  assert.deepEqual([...raise.matchAll(/id="cr-[a-z]+-title">([^<]+)</g)].map((match) => match[1]), ["Advanced", "Who can join", "Launch", "Buyer vesting", "Token split", "Raise split", "Trading fees"]);
   // Raise stays open; every other card is one folded row (Advanced first) that shows its value on one short line, its label at most six words.
-  const rows = [...raise.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="cr-[a-z]+-title">([^<]+)<\/span> <span[^>]*>· ([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
+  const rows = [...raise.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="cr-[a-z]+-title">([^<]+)<\/span> <span[^>]*><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
   assert.deepEqual(rows, [
     "advanced folded: Advanced · 1% pool fee, opens at publish",
     "join folded: Who can join · Anyone, 30,000 max",
@@ -189,8 +186,7 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.deepEqual(errors(erring).map((error) => error.split(".")[0]), ["token_recipients", "token_recipients", "raise_recipients"]);
   assert.deepEqual([...erring.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="true"/g)].map((match) => match[1]), ["split", "rsplit"]);
   for (const row of rows) assert.ok(row.split(": ")[1]!.split(" · ")[0]!.split(" ").length <= 6, row);
-  assert.deepEqual(titles(view(ready({ step: "details" }))), ["details"]);
-  assert.match(view(ready({ step: "details" })), /data-sec="links" id="cr-links"/);
+  assert.deepEqual(titles(view(ready({ step: "details" }))), ["details", "links"]);
   assert.deepEqual(errors(raise), []);
   assert.ok(raise.indexOf("Raised in") < raise.indexOf('aria-label="Pool venue"'));
   assert.ok(raise.indexOf('aria-label="Pool venue"') < raise.indexOf('aria-label="Pool fee"'));
@@ -252,8 +248,8 @@ test("Launch exposes both timings without lifting limits and review shows the se
 
 test("Advanced offers only 6 and 9 decimals, defaults to 9, and keeps the selected precision in review", () => {
   const defaults = view(ready());
-  assert.match(defaults, /Advanced <span class="[^"]*cr-disclosure-note[^"]*">· 9 decimals<\/span>/);
-  assert.match(defaults, /aria-expanded="false"[^>]*data-ui-disclosure=""/);
+  assert.match(words(defaults), /Advanced · 9 decimals/);
+  assert.match(section(defaults, "decimals"), /^<h2[^>]*><button[^>]*aria-expanded="false"/);
   const group = defaults.match(/<div aria-label="Coin decimals"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
   assert.deepEqual([...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(\d+)<\/button>/g)].map((match) => [match[2], match[1]]), [["6", "false"], ["9", "true"]]);
   const selected = view(ready({ draft: { ...filledSample(), decimals: 6 }, step: "review" }));
@@ -288,45 +284,26 @@ test("UI-20: a left field shows its error; after Review every error shows (the d
   ]);
 });
 
-test("the right column per step: how it appears, the Summary and Continue, the preview and what is left, publishing", () => {
-  const token = aside(ready());
-  assert.match(token, /How it appears/);
-  // No sample name or ticker rendered as data: the muted dash for each until there is one.
-  assert.match(token, /<b class="[^"]*cr-none[^"]*">—<\/b><span class="[^"]*cr-none[^"]*">—<\/span>/);
-  assert.doesNotMatch(token, /Your coin/);
-  assert.doesNotMatch(token, /Ticker · Presale/);
-  assert.match(token, /data-aside-card=""/);
-  const summary = aside(ready({ step: "raise" }));
-  assert.match(summary, />Summary</);
-  assert.doesNotMatch(summary, /<span>target<\/span>|Blast fee/, "the target and the Blast fee stay in their field and tile");
+test("the figures sit on top of Raise, what is left sits above Details' buttons, and Review ends with the payment", () => {
+  const raise = view(ready({ step: "raise" }));
   // Market caps, never per-token prices (owner ruling, 2026-12-17).
-  assert.match(summary, /<dt>Backers’ entry MCap<\/dt><dd class="num">\$556K<\/dd>/);
-  assert.match(summary, /<dt>Launch MCap<\/dt><dd class="num">\$625K <span class="[^"]*muted[^"]*">\+13%<\/span><\/dd>/);
-  assert.doesNotMatch(summary, /price|FDV/i);
-  assert.doesNotMatch(summary, /Who can join|<dt>Pool<\/dt>/, "the form beside it already states who can join and the pool");
-  assert.match(summary, />Continue<\/button>/);
-  const details = aside(ready({ step: "details" }));
-  assert.match(details, />Preview</);
-  assert.match(details, /<b class="num">\$0<\/b><span>of \$250,000 target<\/span>/);
+  assert.match(words(raise), /Entry MCap \$556K Launch MCap \$625K \+13% Presale fee 10 SUI/);
+  assert.doesNotMatch(raise, /FDV/);
+  assert.match(raise, />Back<\/button>.*>Continue to details<\/button>/s);
+  const details = view(ready({ step: "details" }));
   assert.match(details, /<span role="status">Complete required fields<\/span>/);
-  assert.doesNotMatch(details, /\d of \d|cr-meter/, "the stepper shows progress; no meter or count repeats it (TS-2)");
-  const issueLabels = [...details.matchAll(/<button aria-label="([^"]+)"[^>]*>/g)].map((match) => match[1]);
+  assert.doesNotMatch(details, /cr-meter/, "the step bar shows progress; no meter repeats it (TS-2)");
   // Each to-do once (TS-2): the team's address both splits need is listed under the first.
-  assert.deepEqual(issueLabels, [
+  const todo = details.match(/<ul aria-label="Before publishing"[^>]*>(.*?)<\/ul>/s)?.[1] ?? "";
+  assert.deepEqual([...todo.matchAll(/<button aria-label="([^"]+)"[^>]*>/g)].map((match) => match[1]), [
     "Coin: Add a name", "Coin: Add a ticker",
     "Token split: Add Team&#x27;s Sui address", "Token split: Add Treasury&#x27;s Sui address",
   ]);
-  // The preview card shows at most three numbers (TS-4): progress, target and backers’ entry market cap.
-  const card = details.match(/<div class="[^"]*cr-preview[^"]*">(.*?)<\/dl><\/div>/)?.[1] ?? "";
-  assert.deepEqual([...card.replace(/<[^>]+>/g, " ").matchAll(/[$\d][\d,.]*/g)].map((match) => match[0]), ["$0", "$250,000", "$556"]);
-  assert.equal([...details.matchAll(/<li class="[^"]*\bok\b[^"]*">/g)].length, 0, "done sections are not listed: only the to-do list");
-  assert.doesNotMatch(aside(ready({ phase: "loading", step: "details" })), /Before publishing/, "while the draft loads only the heading shows");
+  assert.doesNotMatch(view(ready({ phase: "loading", step: "details" })), /Before publishing|Ready to publish/, "an empty draft's to-do list never flashes while the draft loads");
   assert.deepEqual(issuesOf(ready({ draft: filledSample() })), []);
-  assert.match(aside(ready({ draft: filledSample(), step: "details" })), /<span role="status">Ready to publish<\/span>/);
-  // The signatures are Review's last folded row; the card keeps Publish, and no warning card (the money sentence says the terms lock).
-  const publishing = aside(ready({ draft: filledSample(), step: "review", networkFees: "blast" }));
-  assert.match(publishing, /aria-label="Publishing"[^>]*>.*Publish presale<\/button>/);
-  assert.doesNotMatch(publishing, /cr-warn|can’t change/);
+  assert.match(view(ready({ draft: filledSample(), step: "details" })), /<span class="sr-only" role="status">Nothing left to fix<\/span>/);
+  const review = publishing(ready({ draft: filledSample(), publish: { available: true } }));
+  assert.match(words(review), /Network fees Paid by Blast Presale fee 10 SUI Available balance .*The fee is not refunded\. Publishing locks these terms\. .*Publish for 10 SUI/);
   // An allowlist just read in the browser (no root yet) counts for the form; the chain's checks wait for the server's summary.
   const listed = ready({ draft: { ...filledSample(), eligibility: "allowlist", allowlist_id: "00000000-0000-4000-8000-000000000a11" }, localAllowlist: { n: 1_200, min: 100, max: 5_000, quoteType: CREATE_QUOTE_TYPE }, step: "raise" });
   assert.deepEqual(issuesOf(listed), []);
@@ -335,10 +312,10 @@ test("the right column per step: how it appears, the Summary and Continue, the p
 
 test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); nothing is sent", () => {
   const html = view(ready({ draft: filledSample(), step: "review" }));
-  assert.match(html, /role="status">Publishing opens once the presale contract is live on Sui mainnet\. Your draft is saved, so you can publish it from here then\.<\/p>/);
-  const publish = html.match(/<button[^>]*>Publish presale<\/button>/)?.[0] ?? "";
-  for (const attribute of [/aria-describedby="[^"]+-off"/, /class="k-btn[^"]* pri/, /disabled=""/, /aria-disabled="true"/]) assert.match(publish, attribute);
-  assert.doesNotMatch(html, /cr-warn|can’t change/, "the lock fact rides the money sentence, which waits until Publish can be pressed");
+  assert.match(html, /role="status">Publishing opens once the presale contract is live on Sui mainnet\. Your draft is saved, so you can publish it from here then\.<\/div>/);
+  const publish = publishButton(html);
+  for (const attribute of [/aria-describedby="[^"]+-reason [^"]+-cost"/, /disabled=""/]) assert.match(publish, attribute);
+  assert.doesNotMatch(html, /Available balance/, "nothing to pay yet, so no balance is read");
   // An empty optional row stays blank: no filler rendered as data.
   assert.match(html, /<dt>Links<\/dt><dd class="num"><\/dd>/);
   const text = words(html);
@@ -352,32 +329,27 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
   assert.equal(publishOffLine(["quote_unavailable"], false), "No allowed raise coin is available right now.", "the paused sheet's note says it instead");
 });
 
-test("UI-20: the form and right column stay visible for every session state but a failed load", () => {
+test("UI-20: the form stays visible for every session state but a failed load", () => {
   assert.match(view(ready({ phase: "visitor" })), />Sign in to save your draft<\/p>.*<a href="\/sign-in">Sign in<\/a>/s);
   assert.match(view(ready({ phase: "error" })), /role="alert"><p class="[^"]*">Your draft couldn’t load<\/p>.*Try again<\/button>/s);
   assert.match(view(ready({ phase: "error" })), /<span class="err-code">Code: request_failed\.<\/span>/, "the draft-load error is its title and the code line only");
   assert.doesNotMatch(view(ready({ phase: "error" })), /Check your connection/);
   for (const step of ["token", "raise", "details", "review"] as const) {
-    // A draft that could not load replaces the step and its column (as Launch does): nothing to fill in or continue.
+    // A draft that could not load replaces the step (as Launch does): nothing to fill in or continue.
     const failed = view(ready({ phase: "error", step }));
     assert.match(failed, /Your draft couldn’t load/);
-    assert.doesNotMatch(failed, /data-sec=|<fieldset|Continue to|>Continue<|Presale preview and publishing/, `no form or column on ${step}`);
-    assert.equal(aside(ready({ phase: "error", step })), "", `the rail column is empty on ${step}`);
+    assert.doesNotMatch(failed, /data-sec=|<fieldset|Continue to|aria-label="Publishing"/, `no form on ${step}`);
   }
   assert.match(view(ready({ phase: "error", errorMessage: "Your account could not load. Try again." })), /Your account could not load\. Try again\./, "a sentence that says more than the title stays");
   const loading = view(ready({ phase: "loading" }));
   assert.match(loading, /<fieldset[^>]*aria-busy="true"[^>]*disabled=""[^>]*inert=""/);
-  assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token"]);
-  assert.match(loading, /<button(?=[^>]*disabled="")(?=[^>]*aria-busy="true")[^>]*><span aria-label="Loading your draft"[^>]*role="status">/);
+  assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token", "decimals"]);
+  assert.match(loading, /<button aria-disabled="true"[^>]*aria-busy="true"><span aria-label="Loading your draft"[^>]*role="status">/);
   assert.doesNotMatch(view(ready()), /<fieldset[^>]*disabled/);
   const visitor = view(ready({ phase: "visitor", step: "raise" }));
   assert.ok(visitor.includes("data-sec="));
   assert.doesNotMatch(visitor, /<fieldset[^>]*disabled/);
   assert.match(visitor, /Sign in to save/);
-  const preview = aside(ready({ phase: "visitor", step: "raise" }));
-  assert.match(preview, /Summary/);
-  assert.doesNotMatch(preview, /inert=""|disabled=""/);
-  assert.match(aside(ready({ phase: "loading", step: "details" })), /class="[^"]*cr-ready[^"]*" inert=""/);
 });
 
 
@@ -441,59 +413,14 @@ test("Raise's Opens: a scheduled start shows in the field, its help, the close a
   assert.equal(rows(start)["Closes"], utc(start + draft.days * DAY));
 });
 
-test("UI-20: the creator's own fee row shows the Blast wallet, else Slush, else any linked wallet", () => {
-  const account = (wallets: SocialMeAccount["wallets"]) => ({ wallets }) as SocialMeAccount;
-  assert.equal(selfAddressOf(account([{ address: addr("e1"), kind: "external", linked_at_ms: 1 }, { address: addr("51"), kind: "slush", linked_at_ms: 2 }])), addr("51"));
-  assert.equal(selfAddressOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }, { address: addr("b1"), kind: "embedded", linked_at_ms: 3 }])), addr("b1"));
-  assert.equal(selfAddressOf(account([])), null);
-  assert.equal(selfAddressOf(null), null);
-  assert.ok(blankDraft().fee_recipients[0]!.self);
-});
-
-
-test("Publish is disabled for incomplete drafts, and Review has one fixed-terms sentence and no checkbox", () => {
-  const button = (html: string) => html.match(/<button[^>]*>(?=Publish presale)/)?.[0] ?? "";
+test("Publish is disabled for incomplete drafts and says why once; a complete one can publish with no checkbox", () => {
   const open = { publish: { available: true } as const };
-  const pending = aside(ready({ ...open, step: "review" }));
-  assert.match(button(pending), /disabled=""/);
-  assert.match(words(pending), /Add a name, a ticker, a team wallet and a treasury wallet to publish\./);
-  const complete = aside(ready({ ...open, draft: filledSample(), step: "review", networkFees: "blast" }));
-  assert.doesNotMatch(complete, /type="checkbox"|I understand|cr-warn|can’t change/);
-  // The one fixed-terms sentence is the money sentence's clause (CreateScreen.test reads it above a live Publish).
-  assert.equal(publishCostSentence("blast"), "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.");
-});
-
-/**
- * One main action per screen width. Wide (>= 1220px): the shell shows the rail
- * card, and the page's folded column and action row are display: none. Narrow:
- * the shell's rail is display: none and the page's action row is the only one.
- * display: none also drops the hidden copy from the accessibility tree.
- */
-test("each width shows exactly one primary action and one reason line", () => {
-  const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const create = strip(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"));
-  const shell = strip(readFileSync(new URL("../../blast-ui/AppShell.module.css", import.meta.url), "utf8"));
-  const hide = create.search(/@media \(min-width: 1220px\) \{ :global\(\[data-blast-ui\]\) :is\(\.cr-aside-inline, \.cr-aside-action\) \{ display: none; \} \}/);
-  assert.ok(hide > create.indexOf(":global([data-blast-ui]) .cr-actions { display: flex;"), "the hide follows the action row's display: flex, so it wins the cascade");
-  assert.match(shell.match(/@media \(max-width: 1219px\) \{[\s\S]*?\n\}/)?.[0] ?? "", /\n\s*\.aside \{ display: none; \}/);
-  const primary = (html: string) => html.match(/class="k-btn[^"]* pri\b/g)?.length ?? 0;
-  const reasons = (html: string) => html.match(/to publish\.<\/p>/g)?.length ?? 0;
-  const blocked = ready({ publish: { available: true }, step: "review" });
-  const rail = aside(blocked);
-  const page = renderToStaticMarkup(<SocialViewerProvider signedIn><CreateAside placement="page" state={blocked} /></SocialViewerProvider>);
-  const [, row = ""] = page.match(/^(<div class="[^"]*cr-aside-action[^"]*">[\s\S]*<\/div>)$/) ?? [];
-  assert.ok(row, "with publishing open the page placement is the action row alone: no empty card above the sticky bar");
-  assert.doesNotMatch(page, /<aside|cr-publish"/);
-  // Off: the folded card holds only the off line, above the action row.
-  const off = renderToStaticMarkup(<SocialViewerProvider signedIn><CreateAside placement="page" state={{ ...blocked, publish: { available: false, reasons: ["presale_not_deployed"] } }} /></SocialViewerProvider>);
-  assert.match(off, /^<aside[^>]*cr-aside-inline[^>]*><div[^>]*><section aria-label="Publishing" class="[^"]*cr-publish[^"]*"><p class="[^"]*cr-soon[^"]*"[^>]*>[^<]+<\/p><\/section><\/div><\/aside><div class="[^"]*cr-aside-action/);
-  // Wide: the rail alone.
-  assert.equal(primary(rail), 1);
-  assert.equal(reasons(rail), 1);
-  // Narrow: the page's action row alone.
-  assert.equal(primary(row), 1);
-  assert.equal(reasons(row), 1);
-  assert.match(row, /aria-describedby="([^"]+-checks)"[^>]*>[^<]*<\/button><p class="[^"]*cr-note[^"]*" id="\1" role="status">/, "the reason sits under the button");
+  const pending = publishing(ready(open));
+  assert.match(publishButton(pending), /disabled=""/);
+  assert.equal(words(pending).match(/Add a name, a ticker, a team wallet and a treasury wallet to publish\./g)?.length, 1);
+  const complete = view(ready({ ...open, draft: filledSample(), step: "review" }));
+  assert.doesNotMatch(complete, /type="checkbox"|I understand|can’t change/);
+  assert.equal(complete.match(/Publishing locks these terms/g)?.length, 1);
 });
 
 test("the review's coin rows show a long name and ticker in full: the ticker breaks only when it cannot fit, nothing is cut to an ellipsis", () => {
@@ -514,7 +441,6 @@ test("the review's coin rows show a long name and ticker in full: the ticker bre
   assert.equal(renderToStaticMarkup(<TickerText symbols={[symbol, "SUI"]} text={`You pay 1 SUI, and get at least 89.9M ${symbol}.`} />),
     `You pay 1 <span class="ticker">SUI</span>, and get at least 89.9M <span class="ticker">${symbol}</span>.`);
   assert.equal(renderToStaticMarkup(<TickerText symbols={["PI"]} text="PIP costs 1 PI." />), 'PIP costs 1 <span class="ticker">PI</span>.');
-  assert.match(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"), /\.cr-cost \{ min-width: 0; overflow-wrap: anywhere;/);
 });
 
 test("the publish reason names each empty wallet, also beside Sign in, and the review leaves those rows blank", () => {
@@ -523,8 +449,8 @@ test("the publish reason names each empty wallet, also beside Sign in, and the r
   const open = { publish: { available: true } as const, step: "review" as const };
   const state = ready({ ...open, draft });
   assert.equal(createBlockedReason(state, issuesOf(state)), "Add a team wallet and a treasury wallet to publish.");
-  const signedOut = aside(ready({ ...open, draft, phase: "visitor" }));
-  assert.match(words(signedOut), /Sign in Add a team wallet and a treasury wallet to publish\./);
+  const signedOut = publishing(ready({ ...open, draft, phase: "visitor" }));
+  assert.match(words(signedOut), /Add a team wallet and a treasury wallet to publish\. Sign in/);
   const splits = reviewGroups({ ...state, allowlistWallets: null }).find((group) => group.title === "Splits")!.rows;
   assert.deepEqual(splits.filter((row) => /wallet$/.test(row.key)).map((row) => [row.key, row.value]), [["Team wallet", ""], ["Treasury wallet", ""], ["Team wallet", ""]]);
   const nameless = ready({ ...open, draft: { ...sample, name: "", symbol: "" } });
@@ -534,7 +460,7 @@ test("the publish reason names each empty wallet, also beside Sign in, and the r
   const review = view(state);
   assert.match(review, /<dt>Team wallet<\/dt><dd[^>]*><span class="[^"]*cr-none[^"]*">—<\/span>/);
   assert.equal(review.match(/aria-expanded="true"/g)?.length ?? 0, 0);
-  assert.match(review, /<span id="cr-rv-splits-title">Splits<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· <span class="[^"]*cr-fold-attn[^"]*">Team wallet missing, 1 more<\/span>/);
+  assert.match(review, /<span id="cr-rv-splits-title">Splits<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span class="[^"]*cr-fold-dot[^"]*">· <\/span><span class="[^"]*cr-fold-attn[^"]*">Team wallet missing, 1 more<\/span>/);
   assert.match(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"), /\.cr-fold-attn \{ color: var\(--warn\); \}/);
   assert.equal(createBlockedReason(ready({ ...open, draft: sample }), []), "Wait for your draft to finish saving.");
 });
@@ -558,25 +484,13 @@ test("disabled words, the current step and the switch's off edge stay readable",
   assert.match(create, /\.switch\[aria-checked="true"\] \{ background: var\(--ink\); box-shadow: none; \}/);
 });
 
-test("the publish card lists the three signatures; the money sentence says who pays the network fees", () => {
-  // The signatures are Review's last folded row, "Signatures · 3 in your wallet"; pressing it lists them.
-  const html = view(ready({ draft: filledSample(), step: "review", networkFees: "blast" }));
-  assert.match(html, /<span id="cr-rv-signatures-title">Signatures<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· 3 in your wallet<\/span>/);
+test("Review's last row lists the three signatures", () => {
+  // "Signatures · 3 in your wallet"; pressing it lists them.
+  const html = view(ready({ draft: filledSample(), step: "review" }));
+  assert.match(html, /<span id="cr-rv-signatures-title">Signatures<\/span>/);
+  assert.match(words(html), /Signatures · 3 in your wallet/);
   assert.deepEqual([...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, "")), ["Publish $MRDN", "Register the currency", "Create the presale"]);
   assert.match(html, /<b>Publish <span class="ticker">\$MRDN<\/span><\/b>/, "the ticker, as Launch writes it, and no title");
-  assert.doesNotMatch(html + aside(ready({ draft: filledSample(), step: "review", networkFees: "blast" })), /cr-fee-row|Three signatures/, "the money sentence above Publish says it once");
-  for (const fees of ["blast", "wallet"] as const) {
-    const sentence = publishCostSentence(fees)!;
-    assert.ok(sentence.split(/\s+/).length <= 25, sentence);
-    assert.match(sentence, /^Publishing moves no coins and locks the sale’s terms\. /);
-  }
-  assert.match(publishCostSentence("blast")!, /Blast pays the network fees\.$/);
-  assert.match(publishCostSentence("wallet")!, /Your wallet pays the network fees\.$/);
-  assert.equal(publishCostSentence(null), null);
-  const account = (wallets: SocialMeAccount["wallets"]) => ({ wallets }) as SocialMeAccount;
-  assert.equal(networkFeesOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }, { address: addr("b1"), kind: "embedded", linked_at_ms: 3 }])), "blast");
-  assert.equal(networkFeesOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }])), "blast", "Blast pays a wallet session's publishing too (owner ruling 2026-11-20)");
-  assert.equal(networkFeesOf(null), null);
 });
 
 test("Review shows the coin over its cover and every group; the stepper is the one way back to edit", () => {
@@ -585,7 +499,7 @@ test("Review shows the coin over its cover and every group; the stepper is the o
   assert.match(html, /<div class="[^"]*cr-hero[^"]*has-cover[^"]*" data-surface=""><img alt="Meridian cover"[^>]*src="https:\/\/blob\.example\/c\.webp"/);
   assert.match(html, /<b>Meridian<\/b><span><span class="ticker">\$MRDN<\/span> · Presale on Blast<\/span>/);
   // Each group is one folded row with its short value; a finished draft opens none, so Review and Publish fit one phone screen.
-  const groups = [...html.matchAll(/<span id="cr-rv-[a-z-]+-title">([^<]+)<\/span> <span class="[^"]*cr-disclosure-note[^"]*">· ([^<]+)<\/span>/g)];
+  const groups = [...html.matchAll(/<span id="cr-rv-[a-z-]+-title">([^<]+)<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span>([^<]+)<\/span>/g)];
   assert.deepEqual(groups.map((match) => match[1]), ["Coin", "Raise", "Splits", "Launch", "Trading fees", "Details", "Signatures"]);
   assert.equal(groups[2]![2], "Buyers 45%, pool 30%");
   assert.equal(groups[6]![2], "3 in your wallet");
@@ -605,7 +519,7 @@ test("R3-25: Details carries the cover at 3:1 with its safe area, the descriptio
   for (const placeholder of ["meridian.finance", "handle", "meridianfx", "docs.meridian.finance", "Link to the PDF or page"]) assert.match(links, new RegExp(`placeholder="${placeholder.replace(/\./g, "\\.")}"`));
   assert.match(links, /<span class="[^"]*pre[^"]*">@<\/span><input[^>]*aria-label="X handle"/);
   assert.match(links, /<span class="[^"]*pre[^"]*">t\.me\/<\/span><input[^>]*aria-label="Telegram"/);
-  assert.match(html, /Links <span class="[^"]*cr-disclosure-note[^"]*">· Optional<\/span>/);
+  assert.match(words(html), /Links · Optional/);
   assert.match(html, /<span class="[^"]*cr-label[^"]*">Cover<\/span>/);
   assert.match(html, /<b>3072 × 1024 px<\/b> \(3:1\), at least 1536 × 512 · JPG, PNG or WebP, up to 4 MB<\/span><span>Keep logos and text inside the safe area\./, "the cover guidance matches the stored 3:1 banner and names the enforced 4 MB limit");
   assert.match(html, /<button aria-label="Upload cover image"[^>]*>.*?Upload<\/button>/);
@@ -638,14 +552,6 @@ test("R3-25-AC-2: each wrong link shows the gate's words once tried, and is a Li
     "X handles are up to 15 letters, digits or _",
     "Telegram names are 5 to 32 letters, digits or _",
   ]);
-});
-
-test("the empty cover is quiet and uploaded artwork remains in the preview", () => {
-  const plain = aside(ready({ draft: filledSample() }));
-  assert.match(plain, /cr-cover-slot"><span>Cover image · not added<\/span>/);
-  assert.doesNotMatch(plain, /gradient/);
-  const covered = aside(ready({ cover: { url: "https://blob.example/c.webp", width: 1_536, height: 512 }, step: "details" }));
-  assert.match(covered, /cr-cover-slot[^"]*has-cover[^"]*"><img alt="" height="512" src="https:\/\/blob\.example\/c\.webp" width="1536"\/><\/div>/);
 });
 
 test("R3-25-AC-5: the review lists the stored links, or None yet", () => {
@@ -808,16 +714,13 @@ test("the readiness checklist includes launch policy issues in its count and nav
   const issues = issuesOf(state);
   assert.equal(issues.length, 1);
   assert.equal(checklistOf(issues).flatMap((group) => group.open).length, issues.length);
-  const preview = aside(state);
-  assert.match(preview, /<button aria-label="Raise: Pick a fee Bluefin offers"/);
-  assert.equal([...preview.matchAll(/<li class="[^"]*\btodo\b[^"]*">/g)].length, 1, "only the Raise section is left to do");
+  const details = view(state);
+  assert.match(details, /<button aria-label="Raise: Pick a fee Bluefin offers"/);
+  assert.equal([...details.matchAll(/<li class="[^"]*\btodo\b[^"]*">/g)].length, 1, "only the Raise section is left to do");
   assert.match(view({ ...state, step: "raise" }), /<select aria-label="Pool fee" data-f="pool_fee"/);
 });
 
-test("the preview card and the readiness card stay separate; the blank form keeps its placeholders", () => {
-  const html = aside(ready({ step: "details" }));
-  assert.match(html, /<\/dl><\/div><div class="[^"]*cr-ready[^"]*"/);
-  assert.equal([...html.matchAll(/Complete required fields/g)].length, 1);
+test("the blank form keeps its placeholders", () => {
   const blank = view(ready());
   assert.match(blank, /placeholder="e.g. Meridian"/);
   assert.match(blank, /placeholder="e.g. MRDN"/);
@@ -843,8 +746,6 @@ test("the fake quote is visibly labeled and uses configured DEX availability", (
   const picker = renderToStaticMarkup(<QuotePicker state={state} />);
   assert.match(picker, /Buyers need TSUI/);
   assert.match(picker, /has no real value/);
-  assert.match(words(aside(state)), /TSUI/);
-  assert.doesNotMatch(words(aside(state)), /TEST_SUI/);
 });
 
 

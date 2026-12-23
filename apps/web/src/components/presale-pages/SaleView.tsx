@@ -57,7 +57,7 @@ import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
-import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinFollow, CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
@@ -75,12 +75,14 @@ import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
+import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
 import type { PresaleMomentumWindow, SocialPresaleBacker, SocialPresaleDetail, SocialPresaleRecipient, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
+import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { RelTag, TimeLeft, WalletAvatar } from "./bits";
@@ -133,7 +135,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   </div>;
 }
 
-function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresaleDetail; coinPage?: boolean }>) {
+function FollowSale({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const sale = detail.presale;
@@ -149,10 +151,9 @@ function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresa
       })
       .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
   }
-  const size = coinPage ? "md" : "lg";
   return gate.signedIn
-    ? <CoinFollow following={on} onToggle={toggle} size={size} />
-    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size={size}>Follow</KitButtonLink>;
+    ? <CoinFollow following={on} onToggle={toggle} size="lg" />
+    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Follow</KitButtonLink>;
 }
 
 /**
@@ -188,17 +189,7 @@ function SaleCreator({ creator, coinHeader = false }: Readonly<{ creator: Social
   return (
     <span className={coinHeader ? coinStyles.creator : cx("sale-creator")}>
       <CopyAddress inline={coinHeader} fullValueTip={coinHeader} value={wallet} label={coinHeader ? "Dev" : "Created by"} copyLabel={`Copy ${coinHeader ? "dev" : "creator"} wallet address`} name={name} />
-      {account ? (
-        <IconButtonLink
-          aria-label={`View profile for ${name}`}
-          href={`/@${account.callsign}`}
-          prefetch={false}
-          size="xs"
-          title="View profile"
-        >
-          <PersonAvatar person={account} size={18} />
-        </IconButtonLink>
-      ) : null}
+      {account ? <CreatorProfileLink person={account} /> : null}
     </span>
   );
 }
@@ -364,12 +355,12 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
       <CoinPromoteLink coin={promotedSale(sale)} />
     </span>
-    <CoinProjectLinks links={links}>
-      {editable ? <>
+    <CoinProjectLinks links={links} follow={<FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />}>
+      {editable && <>
         <CoverButton details={details} sale={sale} />
         <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></IconButton>
         <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
-      </> : <FollowSale coinPage detail={detail} />}
+      </>}
     </CoinProjectLinks>
   </>;
 }

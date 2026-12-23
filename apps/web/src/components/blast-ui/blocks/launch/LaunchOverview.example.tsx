@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { kitSlots } from "../../kit/board-slots.ts";
 import { requiredBalance, valuation } from "./launch-values.tsx";
-import { LaunchOverview } from "./LaunchOverview.tsx";
+import { LaunchUnit } from "./LaunchUnit.tsx";
+import { LaunchOverview, OverviewFigures } from "./LaunchOverview.tsx";
 import styles from "./LaunchOverview.example.module.css";
 
 function frame(children: ReactNode) {
@@ -68,6 +69,10 @@ const examples: KitExample[] = [
   {
     id: "launch-overview-valuations-pending", title: "Waiting for valuations", frame: "both",
     render: () => frame(<LaunchOverview opening="—" graduation="—" required={required()} />),
+  },
+  {
+    id: "launch-overview-presale", title: "Presale terms", frame: "both",
+    render: () => frame(<OverviewFigures figures={[["Entry MCap", "$500K"], ["Launch MCap", "$650K"], ["Presale fee", <>10 <LaunchUnit symbol="SUI" /></>]]} label="Presale overview" />),
   },
 ];
 

@@ -85,14 +85,13 @@ export async function fetchCreatorChartTrades(coinType: string, signal: AbortSig
 
 /** The signed-in viewer's own trades of the coin in `(fromMs, toMs]`, from every linked wallet. */
 export async function fetchMyChartTrades(getAccessToken: AccessTokenSource, coinType: string, fromMs: number, toMs: number, signal: AbortSignal): Promise<HomeChartTradesPage> {
-  const result = await callSocialApi(
+  // A refusal (a listed coin has no such read) keeps its status, so it is not retried at once.
+  return unwrapApiResult(await callSocialApi(
     { getAccessToken, signal },
     socialHomeChartTradesPath(coinType, fromMs, toMs, "mine"),
     { method: "GET" },
     homeChartTradesPageSchema,
-  );
-  if (result.status !== "ok") throw new Error("Your trades could not load.");
-  return result.body;
+  ));
 }
 
 /** A page of a listed coin's theses: one row per author, or one `author`'s. A 404 (not listed, or not served yet) is final. */

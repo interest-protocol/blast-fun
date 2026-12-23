@@ -5,7 +5,7 @@ import { INITIAL_LAUNCH_GAS_RESERVE_MIST, launchPostQuantumTermsSchema, type Lau
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { roundedShortfall } from "./launch-funding";
+import { shortfallText } from "./launch-funding";
 import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { walletQuery } from "../queries";
@@ -43,10 +43,6 @@ export function launchCosts(state: LaunchState) {
   if (required > 2n ** 64n - 1n) return null;
   const separate = buy > 0n && quote.quote_type !== SUI_COIN_TYPE;
   return { fee, minimum, gas, buy, quote, separate, own, required, valid, worker };
-}
-
-function shortfallText(atoms: bigint, decimals: number, symbol: string) {
-  return `Add ${roundedShortfall(atoms, decimals)} ${symbol} to continue.`;
 }
 
 type Costs = ReturnType<typeof launchCosts>;

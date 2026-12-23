@@ -65,7 +65,7 @@ export function retainCreatorTrades(previous: readonly PersonTrade[], trades: re
 
 /** Match events by their full cursor. The public history owns naming and execution
  * dollars for covered events, including unknown dollars. Preserve live labels. */
-export function includeCreatorTrades(activity: PersonTrade[], history: readonly HomeChartTrade[] | undefined, launcher: string | null, retained: readonly PersonTrade[] = []): PersonTrade[] {
+export function includeCreatorTrades(activity: readonly PersonTrade[], history: readonly HomeChartTrade[] | undefined, launcher: string | null, retained: readonly PersonTrade[] = []): readonly PersonTrade[] {
   if (!launcher) return activity;
   const merged = new Map([...retained, ...activity].map(trade => [trade.id, trade]));
   for (const trade of history ?? []) {
@@ -110,6 +110,14 @@ function barIndex(bars: readonly Bar[], timestampMs: number): number | null {
 }
 
 const addUsd = (total: number | null, usd: number | null) => total === null || usd === null ? null : total + usd;
+
+/**
+ * Whether a trade is the viewer's own: from one of their account's wallets, or under their account's name. A read that
+ * names its traders sends the name in place of the wallet, so a wallet match alone would lose the viewer's trade.
+ */
+export function isOwnTrade(trader: TraderIdentity, wallets: ReadonlySet<string>, callsign: string | undefined): boolean {
+  return trader.address === null ? trader.profile.callsign === callsign : wallets.has(trader.address.toLowerCase());
+}
 
 export function traderKey(trader: TraderIdentity) {
   return trader.address ?? trader.profile.callsign;
@@ -156,7 +164,7 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
       ...person.identity, bar: bar.timestamp, side: person.side, high: bar.high, low: bar.low,
       bought: buy ? person.total : null, sold: buy ? null : person.total, buys: buy ? person.count : 0, sells: buy ? 0 : person.count,
       labels: LABEL_ORDER.filter((label) => person.labels.has(label)),
-      own: person.identity.address === null ? person.identity.profile.callsign === callsign : own.has(person.identity.address.toLowerCase()),
+      own: isOwnTrade(person.identity, own, callsign),
       firstMs: person.firstMs,
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),

@@ -1235,6 +1235,9 @@ Reserve the market and execution columns without a quote, account or action.
 | `coin-details` | Token details | both |
 | `coin-project-links` | Project links | both |
 | `coin-project-links-share` | Project links with share card and short link | both |
+| `coin-project-links-followed` | Project links, coin followed | both |
+| `coin-project-links-follow-retry` | Project links, followed coins failed to load | both |
+| `coin-follow-alone` | Follow on a coin with no share card or links | both |
 
 ### CoinNameForm
 
@@ -2601,6 +2604,7 @@ Launch market caps and required funds.
 | `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
 | `launch-overview-payment-pending` | Waiting for payment | both |
 | `launch-overview-valuations-pending` | Waiting for valuations | both |
+| `launch-overview-presale` | Presale terms | both |
 
 ### LaunchPair
 
@@ -2623,6 +2627,17 @@ Launch market caps and required funds.
 | `launch-unit-usdc` | Quote icon | both |
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
+
+### PaymentLines
+
+[blocks/launch/PaymentLines.tsx](blocks/launch/PaymentLines.tsx) · examples [blocks/launch/PaymentLines.example.tsx](blocks/launch/PaymentLines.example.tsx) · `/dev/ui#blocks/launch/PaymentLines`
+
+What creating a coin or a presale costs, one line each, above its button.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `payment-lines` | Coin launch | both |
+| `payment-lines-presale` | Presale, balance not read yet | both |
 
 ### Face
 
