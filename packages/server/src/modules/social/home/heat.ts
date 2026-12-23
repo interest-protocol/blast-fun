@@ -1,6 +1,7 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { tradeAtLeastUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 
 /**
  * The HOT flame: does this coin have attention **right now**?
@@ -137,7 +138,7 @@ const HEAT_SQL = `SELECT heat.* FROM (
     FROM chain_read_v1.activity a
     WHERE a.coin_type = ANY($1::text[])
       AND a.timestamp_ms > $2::bigint - ${HOT_BASE_WINDOW_MS} AND a.timestamp_ms <= $2::bigint
-      AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint
+      AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint AND NOT ${UNSOLD_LEFTOVER}
   ),
   round_trip AS (
     SELECT w.coin_type, w.digest, w.actor FROM heat_window w

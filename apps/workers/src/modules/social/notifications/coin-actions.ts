@@ -11,6 +11,7 @@ import {
   type SocialWorkerStep,
   type SocialWorkerStepReport,
 } from "../worker/steps.ts";
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 
 /**
  * Coin actions to the people who follow the actor or the coin (Jose,
@@ -158,7 +159,7 @@ const NOT_DUST = `NOT ${tradeUnderUsdSql("a", `${TINY_TRADE_USD}::numeric`)}`;
 const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
     AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::bigint, $5::bigint, $6::bigint)
     AND a.kind IN ('trade_buy', 'trade_sell') AND a.coin_type IS NOT NULL
-    AND ${NOT_DUST}`;
+    AND ${NOT_DUST} AND NOT ${UNSOLD_LEFTOVER}`;
 
 const PASS = `${IN_RANGE}
     AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;

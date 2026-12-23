@@ -5,6 +5,7 @@ import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.t
 import { isHomeV1Window, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { invalidCursor } from "./codec.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
 
 export type ActivityStreamQuery = Readonly<{
   window: HomeV1Window;
@@ -182,7 +183,7 @@ async function readPage(
     FROM chain_read_v1.activity a JOIN ${recent ? HOME_MARKET_COIN_SOURCES : HOME_COIN_SOURCES} c
       ON (a.presale_id IS NOT NULL AND c.presale_id=a.presale_id) OR (a.presale_id IS NULL AND c.sale_token=a.coin_type)
     WHERE a.timestamp_ms > ${from}::bigint AND a.timestamp_ms <= ${to}::bigint AND a.kind=ANY(${kinds}::text[])
-      AND a.checkpoint <= CASE WHEN a.kind='presale_commit' THEN ${presale}::bigint ELSE ${market}::bigint END AND NOT ${tinyTradeSql("a")}${after}
+      AND a.checkpoint <= CASE WHEN a.kind='presale_commit' THEN ${presale}::bigint ELSE ${market}::bigint END AND NOT ${tinyTradeSql("a")} AND NOT ${UNSOLD_LEFTOVER}${after}
       ${recent ? "AND a.quote_amount > 0" : ""}
     ORDER BY ${ROW_ORDER("a")} LIMIT ${size}::int
   )`,

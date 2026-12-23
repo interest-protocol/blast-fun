@@ -23,6 +23,7 @@ import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { HOME_MARKET_COIN_SOURCES, HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 
 /**
  * Redesign gap 7: the chart's trade overlays (`HomeChartTradesPage`,
@@ -87,7 +88,7 @@ function chartTradesSql(filter: string): string {
     FROM chain_read_v1.activity a
     WHERE a.coin_type = $1 AND a.timestamp_ms > $2::bigint AND a.timestamp_ms <= $3::bigint
       AND a.kind = ANY($5::text[]) AND a.checkpoint <= $4::bigint AND NOT ${tinyTradeSql("a")}
-      AND ${filter}
+      AND ${filter} AND NOT ${UNSOLD_LEFTOVER}
     ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC
     LIMIT $7::int
   ), chart_named AS MATERIALIZED (

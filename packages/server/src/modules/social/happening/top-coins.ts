@@ -14,6 +14,7 @@ import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { positionWalletSql } from "@blast/server/modules/social/home/trader-stats.ts";
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { TopCoinCount, TopCoinCounts, TopCoinCountsHold } from "@blast/server/modules/social/happening/top-coin-counts.ts";
+import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
 
 /** Runtime uses a dedicated read for counts. Callers with a single transaction keep that snapshot. */
 export type HappeningDatabase = ReadableDatabase & { readonly countReader?: ReadableDatabase };
@@ -119,7 +120,10 @@ const topCoinCountsSql = (services: boolean) => `SELECT counted.* FROM (${PRICED
   FROM (
     -- Keep this subquery and its OFFSET 0: without it Postgres may join every trade to every holder of its coin, and only then compare who they are.
     SELECT c.coin_key, (${identitySql("n.account_id", "a.actor")}) COLLATE "C" AS who, a.kind,
-      CASE WHEN a.kind = 'trade_sell' THEN ${sellUsdSql("a", "c")} WHEN NOT ${tinyTradeSql("a")} THEN ${tradeUsdSql("a")} END AS usd
+      -- What a swap's route kept or sent on was sold for nothing. A filter would make Postgres expect half the trades.
+      CASE WHEN a.kind = 'trade_sell' AND ${UNSOLD_LEFTOVER} THEN 0
+        WHEN a.kind = 'trade_sell' THEN ${sellUsdSql("a", "c")}
+        WHEN NOT ${tinyTradeSql("a")} THEN ${tradeUsdSql("a")} END AS usd
     FROM chain_read_v1.activity a
     JOIN counted_coins c ON c.coin_type = a.coin_type
     LEFT JOIN named n ON n.address = a.actor

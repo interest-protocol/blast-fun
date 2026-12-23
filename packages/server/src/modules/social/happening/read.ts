@@ -37,6 +37,7 @@ import { liveOriginSql } from "@blast/core/modules/social/read-model/test-market
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { DISCOVERY_PARTICIPANT_CAP, DISCOVERY_PRESALE_GOAL_FRACTION, DISCOVERY_VOLUME_CAP, DISCOVERY_WEIGHTS } from "@blast/core/modules/social/discovery/relevance.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 
 /**
  * Home's live public reads (contract in `contracts/happening.ts`), every one
@@ -109,7 +110,7 @@ FROM (
   SELECT a.activity_id, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.kind, a.timestamp_ms, a.actor, a.presale_id,
     a.coin_type, a.usd_value, a.coin_amount, a.quote_refund
   FROM ${PUBLIC_ACTIVITY} a
-  WHERE a.timestamp_ms <= $1::bigint AND a.kind = ANY($2::text[]) AND NOT ${tinyTradeSql("a")}
+  WHERE a.timestamp_ms <= $1::bigint AND a.kind = ANY($2::text[]) AND NOT ${tinyTradeSql("a")} AND NOT ${UNSOLD_LEFTOVER}
     AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $3::bigint ELSE $4::bigint END
   ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC
   LIMIT $5::int
