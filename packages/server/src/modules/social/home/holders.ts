@@ -18,6 +18,7 @@ import {
   type HomeHolderPosition,
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
+import type { CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { atomsOf } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
@@ -631,6 +632,17 @@ async function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<R
   return { insights: await readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead, context.allTraders === true) };
 }
 
+/** The average entry over the coins the holder bought, and with `received=1` how many somebody sent. */
+function boughtPartFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, figures: CostBasisFigures, key: string, decimals: number) {
+  if (!book || !figures.basis_complete) return { average_entry_usd: null };
+  const balance = BigInt(row.balance);
+  const bought = boughtAtoms(book, key, balance);
+  return {
+    average_entry_usd: bought && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, bought.toString(), decimals) : null,
+    ...(context.received ? { received_atoms: (balance - bought).toString() } : {}),
+  };
+}
+
 function holderPageSize(limit: number, afterRank?: number) {
   return afterRank === undefined ? limit : limit + 1;
 }
@@ -691,7 +703,6 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     const book = bookOf(row);
     const why = row.account_id === null ? null : whyOf.get(row.account_id) ?? null;
     const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
-    const bought = book && figures.basis_complete ? boughtAtoms(book, key, BigInt(row.balance)) : null;
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
       // A grouped row's MIN(owner) is not an account address. Require a sole holder
@@ -704,12 +715,11 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       share_bps: shareBps(row.balance, supply),
       ...serviceOf(row),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
-      average_entry_usd: bought && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, bought.toString(), coin.sale_decimals) : null,
       why: why === null ? null : why.text,
       ...(context.why ? whyFields(why) : {}),
       ...buyFields(context, row, book ? ledgers : null, namedFrom, coin.sale_decimals),
       ...figures,
-      ...(context.received && bought !== null ? { received_atoms: (BigInt(row.balance) - bought).toString() } : {}),
+      ...boughtPartFields(context, row, book, figures, key, coin.sale_decimals),
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
       ...boughtFields(context, row, book, ledgers?.rows.get(row.who) ?? [], namedFrom, key),
     };

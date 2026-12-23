@@ -40,7 +40,7 @@ function fixture(count: number, publicCount = count) {
     }
     if (sql.includes("AS coins_total")) return ids.map((id) => ({ sale: "", who: `a:${id}`, account_id: id, wallet: id, events_total: "1", latest_ms: "1000", latest_kind: "trade_buy", coins_total: 1 }));
     if (sql.includes("FROM social_account_identities")) return ids.map((id) => ({ account_id: id, callsign: callsign(id), display_name: null, avatar_url: null, x_handle: null, verified: false }));
-    if (sql.includes("FROM social_follows")) return [];
+    if (["FROM social_follows", "vault_reward_payouts"].some((table) => sql.includes(table))) return [];
     if (sql.includes("a.portfolio_public")) return ids.slice(0, publicCount).filter((id) => (values[0] as string[]).includes(id)).map((id) => ({ account_id: id }));
     if (sql.includes("WHERE w.who = ANY")) {
       detailReads++;
@@ -58,7 +58,6 @@ function fixture(count: number, publicCount = count) {
         asset_id: "c", presale_id: "c", coin_type: "0x1::c::C", presale_origin: true, actor: (values[1] as string[])[i],
         coin_amount: "1", quote_amount: "1", usd_value: "1", checkpoint: "1", tx_slot: "1", timestamp_ms: "1000" }));
     }
-    if (sql.includes("vault_reward_payouts")) return [];
     if (sql.includes("wallet_balances")) {
       holdingsReads++;
       await setImmediate();
