@@ -43,7 +43,7 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount 
   claimOwnTrade(receiptId, coin.coinType, side);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid, amount });
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, status } });
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side } });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */

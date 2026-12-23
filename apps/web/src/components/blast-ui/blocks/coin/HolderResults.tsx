@@ -16,35 +16,41 @@ import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
 import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
+import { MissingFigure, WaitingFigure } from "./WaitingFigure.tsx";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-/** `balance: null` is a balance not known: not read yet, or its last read failed or is too old to show. */
-type DevHolding = Readonly<{ address: string; symbol: string } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
+/** `balance: null` is a balance not known: `waiting` while its first read is out, else that read failed or is too old to show. */
+type WalletHolding = Readonly<{ address: string; symbol: string; waiting?: boolean } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
 
-function DevAmount({ dev }: Readonly<{ dev: DevHolding }>) {
+type NamedHolding = Readonly<{ name: "Dev" | "Launcher"; wallet: WalletHolding }>;
+
+function HoldingAmount({ name, wallet }: NamedHolding) {
   const { amountsHidden } = useShellPrefs();
-  if (dev.balance === null) return <div><span aria-hidden="true">—</span><span className="sr">Balance not available</span></div>;
-  const amount = atomsGrouped(dev.balance, dev.decimals);
-  return <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label="dev balance" value={amount}>
+  if (wallet.balance === null) return <div>
+    {wallet.waiting ? <WaitingFigure key={wallet.address} sample={`000.0K ${wallet.symbol}`} label="Reading balance" /> : <MissingFigure />}
+  </div>;
+  const amount = atomsGrouped(wallet.balance, wallet.decimals);
+  return <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label={`${name.toLowerCase()} balance`} value={amount}>
     {compactBalance(amount)}
   </CopyValue>}
-    <span>{dev.symbol}</span>
-    {dev.share !== null && dev.balance > BigInt(0) && <strong>{holderShare({ share_bps: dev.share })}</strong>}
+    <span>{wallet.symbol}</span>
+    {wallet.share !== null && wallet.balance > BigInt(0) && <strong>{holderShare({ share_bps: wallet.share })}</strong>}
   </div>;
 }
 
-function DevBalance({ dev }: Readonly<{ dev: DevHolding }>) {
+function HoldingLine({ name, wallet }: NamedHolding) {
   return <div className={styles.devHolding}>
-    <div><strong>Dev holding</strong>
-      <CopyAddress inline name={holderAddress(dev.address)} value={dev.address} copyLabel="Copy dev wallet address" />
+    <div><strong>{name} holding</strong>
+      <CopyAddress inline name={holderAddress(wallet.address)} value={wallet.address} copyLabel={`Copy ${name.toLowerCase()} wallet address`} />
     </div>
-    <DevAmount dev={dev} />
+    <HoldingAmount name={name} wallet={wallet} />
   </div>;
 }
 
-export function HolderResults({ mode, dev, ...props }: HolderResultsProps) {
+export function HolderResults({ mode, dev, launcher, ...props }: HolderResultsProps) {
   return <>
-    {dev && <DevBalance dev={dev} />}
+    {dev && <HoldingLine name="Dev" wallet={dev} />}
+    {launcher && <HoldingLine name="Launcher" wallet={launcher} />}
     {mode && <div className={styles.holderModes}>
       <Seg aria-label="Group holders by" size="md" className={clsx(styles.modePicker, toolbar.control)}
         items={[
@@ -87,7 +93,10 @@ function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply
 }
 
 type HolderResultsProps = Readonly<{
-  dev?: DevHolding;
+  /** The wallet that owns the creator fees now. */
+  dev?: WalletHolding;
+  /** The wallet that launched the coin, when that is another one. */
+  launcher?: WalletHolding;
   spans?: boolean;
   changed?: boolean;
   mode?: { accounts: boolean; setAccounts: (accounts: boolean) => void; count?: string; accountCount?: string };

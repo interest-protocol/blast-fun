@@ -79,7 +79,7 @@ export function Curve({ percent }: Readonly<{ percent: number }>) {
 }
 
 /** Buys against sells (or buyers against sellers), then the tap that shows more. */
-export function Evidence({ up, down, children }: Readonly<{ up: string; down: string; children?: ReactNode }>) {
+export function Evidence({ up, down, children }: Readonly<{ up: ReactNode; down: ReactNode; children?: ReactNode }>) {
   return (
     <div className={styles.evidence}>
       <span className={styles.split}>

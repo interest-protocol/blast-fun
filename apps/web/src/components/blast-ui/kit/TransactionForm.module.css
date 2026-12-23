@@ -13,6 +13,8 @@
 
 .fields { --ticket-inset: var(--amount-inset); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-4); margin: 0; border: 0; padding: 0; }
 .inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
+/* On a phone the button is docked over the form: a field that is typed in stops above it. */
+@media (max-width: 760px) { .form input { scroll-margin-block-end: 6rem; } }
 
 /* One setting a line: its name, then its field or its choices. */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-2); padding-inline: var(--amount-inset); }
@@ -27,6 +29,9 @@
 .setting > :last-child > :nth-child(2):last-child { min-inline-size: 11.75rem; justify-content: space-between; }
 
 .more { padding-block-start: var(--blast-space-2); }
+
+/* What a panel moves as it opens never holds the page's scroll. */
+.settings, .rows { overflow-anchor: none; }
 
 .facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-1); margin: 0; padding-inline: var(--amount-inset); font-size: .8125rem; line-height: 1.25rem; }
 /* One line a row, always. Only a coin's own name can be too long for it, and that alone is cut. */

@@ -22,7 +22,7 @@ export const WALLET_TAG_NAMES: Readonly<Record<WalletTag, string>> = {
 };
 
 const GENERIC: Readonly<Record<Exclude<WalletTag, "smart-money">, string>> = {
-  deployer: "This wallet launched the coin.",
+  deployer: "This wallet owns the coin\u2019s creator fees now.",
   whale: "A trade met Blast’s large-trade size, or the wallet held a large share of the coin’s supply when it traded.",
   sniper: "This wallet’s first buy came soon after public trading opened.",
 };

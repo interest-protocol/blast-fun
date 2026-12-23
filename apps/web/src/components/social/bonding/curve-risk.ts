@@ -37,6 +37,8 @@ type CurveInput = Readonly<{
   burns: BurnFigures;
   quote: string;
   amount: (n: bigint) => string;
+  /** The wallet that owns the creator fees now, and the one that launched the coin. */
+  dev: string | null;
   launcher: string | null;
 }>;
 
@@ -90,14 +92,17 @@ function allocation(name: string, tokens: bigint, quote: bigint): Allocation {
 
 const keyOf = (address: string) => address.toLowerCase().replace(/^0x0*/, "0x");
 
-function recipientName(key: string, address: string, launcher: string | null) {
+type MakerWallets = Readonly<{ dev: string | null; launcher: string | null }>;
+
+function recipientName(key: string, address: string, { dev, launcher }: MakerWallets) {
   if (key === "0x") return "0x0";
   if (key === keyOf(LAUNCH_DEAD_ADDRESS)) return "0xdead";
-  return launcher && key === keyOf(launcher) ? "Dev" : shortAddress(address);
+  if (dev && key === keyOf(dev)) return "Dev";
+  return launcher && key === keyOf(launcher) ? "Launcher" : shortAddress(address);
 }
 
 /** Combine split payouts by address. Keep the automatic remainder separate from wallets and burns. */
-function payouts(plan: CurveRead["plan"], launcher: string | null) {
+function payouts(plan: CurveRead["plan"], makers: MakerWallets) {
   const allocations: Allocation[] = [
     allocation("Curve", plan.curveMemeBps, 0n),
     allocation("Pool", plan.lpMemeBps, plan.lpQuoteBps),
@@ -113,7 +118,7 @@ function payouts(plan: CurveRead["plan"], launcher: string | null) {
     allocated += memeBps;
     const address = recipient.destination;
     const key = keyOf(address);
-    const name = recipientName(key, address, launcher);
+    const name = recipientName(key, address, makers);
     const id = key + "-" + allocations.length;
     allocations.push({ ...allocation(name, memeBps, quoteBps), id, address, vested: recipient.vestingTerms !== null });
     if (key === keyOf(LAUNCH_DEAD_ADDRESS) || key === "0x") {
@@ -237,8 +242,8 @@ function burnFacts(burns: BurnFigures) {
 }
 
 export function curveRisk(input: CurveInput): CurveRisk {
-  const { plan, launcher, virtual, target, raised, quote, amount } = input;
-  const { allocations, facts: split, complete } = plan ? payouts(plan, launcher) : { allocations: [], facts: [], complete: false };
+  const { plan, dev, launcher, virtual, target, raised, quote, amount } = input;
+  const { allocations, facts: split, complete } = plan ? payouts(plan, { dev, launcher }) : { allocations: [], facts: [], complete: false };
   const estimate = graduation(input);
   const start = virtual && target ? shapeCheck(virtual, target) : null;
   // A routine pricing setting belongs in the details. A flagged one must

@@ -200,6 +200,7 @@ test("trade counts and the dev wallet stream on the row and only reach clients t
   assert.deepEqual([next.n, next.nt], [{ "5m": [4, 1] }, 11], "newer counts replace the set: a window they lack is not kept with a new time");
   assert.deepEqual(next.dw, [1_250, false], "an unknown dev field keeps the last known");
   assert.deepEqual(mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99, dw: [null, null] }).dw, [null, null]);
+  assert.deepEqual(mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99, dw: [460, null] }).dw, [460, null], "a new Dev's share never keeps the launcher's sale");
   const later = mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99 });
   assert.deepEqual([later.n, later.nt], [next.n, 11], "a stat without counts moves on in time, its counts do not");
   const variants = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), n: lane.n, nt: lane.nt, dw: lane.dw, i: 0 }] });
@@ -414,4 +415,6 @@ test("a raising presale's lane coin carries its raise and opening; a migrated on
   assert.deepEqual([raising.born, raising.g, raising.s.p, raising.sale], [opened, undefined, 7_310, presale.presale_id]);
   const migrated = homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null }, 0, "24h", opened + 90_000_001));
   assert.deepEqual([migrated.r, migrated.born, migrated.g], [undefined, opened + 90_000_000, opened + 90_000_000]);
+  const moved = (change_24h_bps: number) => homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, change_24h_bps }, 0, "24h", opened + 5)).s.c;
+  assert.deepEqual([moved(204), moved(1_999_990_000)], [204, null], "one move past the lane's limit is blank: it never stops the whole snapshot");
 });

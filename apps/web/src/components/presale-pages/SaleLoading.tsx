@@ -98,7 +98,7 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
               <section className={clsx(cx("card sale-card", folded && "skeleton-folded"), fade.surface)} key={title}>
                 <div className={cx("sec-title")}><h2>{title}</h2></div>
                 <dl className={cx("kv")}>
-                  {Array.from({ length: rows }, (_, key) => <div key={key}><dt><Text>Details</Text></dt><dd><Text>Reading</Text></dd></div>)}
+                  {Array.from({ length: rows }, (_, key) => <div key={key}><dt><Text>Details</Text></dt><dd><Text>Details</Text></dd></div>)}
                 </dl>
               </section>
             ))}

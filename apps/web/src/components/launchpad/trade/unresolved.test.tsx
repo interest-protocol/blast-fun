@@ -67,6 +67,9 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   const { createRoot } = await import("react-dom/client");
   const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
   const { toast } = await import("sonner");
+  const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
+  const heard: string[] = [];
+  t.after(answerFeel(({ kind }, options) => { if (options?.id) heard.push(kind); }));
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -148,6 +151,19 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   await waitFor(() => session!.completed[sold.digest], "the sell receipt", 750);
   assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 1);
   assert.equal(fixture.calls.execute, 2);
+
+  fixture.state.execution = "abort";
+  await act(async () => {
+    controllers.sell.edit({ ...controllers.sell.getState().input, amount: "1" });
+    controllers.sell.submit();
+  });
+  const failing = await waitFor(() => {
+    const state = controllers.sell.getState();
+    return state.phase === "review" ? state : null;
+  }, "the failing sell's review", 750);
+  await act(async () => controllers.sell.approve(failing.review.id));
+  await waitFor(() => controllers.sell.getState().phase === "failed", "the failed sell", 750);
+  assert.deepEqual(heard, ["buy", "sell", "error"], "each trade sounds once, when Sui says how it ended");
 });
 
 test("a curve confirmation follows its signer across navigation and stays out of a new account", async (t) => {
@@ -158,9 +174,11 @@ test("a curve confirmation follows its signer across navigation and stays out of
   const { createRoot } = await import("react-dom/client");
   const { document } = installTestDom();
 
-  for (const scenario of ["navigate", "switch before confirmation", "switch before receipt"] as const) {
+  for (const scenario of ["navigate", "navigate before a late one", "switch before confirmation", "switch before receipt"] as const) {
     await t.test(scenario, async (subtest) => {
+      const late = scenario === "navigate before a late one";
       const fixture = createTradeFixtureChain();
+      if (late) fixture.state.confirmation = "pending";
       const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
       const signer = fixtureWalletSigner();
       const signers: SignerSource = { kinds: ["wallet"], current: () => signer, connect: async () => signer };
@@ -197,7 +215,7 @@ test("a curve confirmation follows its signer across navigation and stays out of
         <SocialViewerProvider signedIn accountId={account}>
           <ToastProvider>
             {showTrade && <LaunchpadSignerSourceProvider source={signers}>
-              <CurveTradeProvider chain={chain} launchId={TRADE_LAUNCH_ID} report={() => {}} commitOutcome={() => {}} reportOutcome={() => {}}>
+              <CurveTradeProvider chain={chain} launchId={TRADE_LAUNCH_ID} report={() => {}} commitOutcome={() => {}} reportOutcome={() => {}} showPendingReceipt={late}>
                 <Trade />
               </CurveTradeProvider>
             </LaunchpadSignerSourceProvider>}
@@ -212,17 +230,26 @@ test("a curve confirmation follows its signer across navigation and stays out of
       });
       await waitFor(() => buy.getState().phase === "reconciling", "the broadcast buy", 750);
 
-      if (scenario === "navigate") await act(async () => render("first", false));
+      if (late || scenario === "navigate") await act(async () => render("first", false));
       if (scenario === "switch before confirmation") await act(async () => render("second", false));
       await act(async () => confirmation.resolve());
-      await waitFor(() => buy.getState().phase === "succeeded", "the confirmed buy", 750);
+      if (late) {
+        await waitFor(() => buy.getState().phase === "ambiguous", "the buy Sui does not show yet", 750);
+        const sent = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the sent toast", 750);
+        assert.doesNotMatch(sent.textContent!, /Bought/);
+        fixture.state.confirmation = "checkpointed";
+        receipt.resolve();
+      }
+      await waitFor(() => buy.getState().phase === "succeeded", "the confirmed buy", late ? 5_000 : 750);
       assert.equal(fixture.calls.execute, 1);
 
       if (scenario === "switch before confirmation") {
         assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 0);
       } else {
-        const toast = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the buy toast", 750);
-        assert.match(toast.textContent!, /Bought\s+TOAD/);
+        const toast = await waitFor(() => [...container.querySelectorAll("[data-sonner-toast]")].find(
+          (shown) => /Bought\s+TOAD/.test(shown.textContent ?? ""),
+        ), "the buy toast", 750);
+        assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 1);
         if (scenario === "switch before receipt") {
           await act(async () => render("second"));
           await act(async () => receipt.resolve());

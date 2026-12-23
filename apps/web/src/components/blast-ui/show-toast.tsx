@@ -1,5 +1,6 @@
 import { toast as sonner } from "sonner";
 
+import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import styles from "./Toasts.module.css";
 import { ToastBody, type ShowToast, type ToastOptions } from "./Toasts.tsx";
 import { currentTransactionUrl } from "./use-wallet-explorer.ts";
@@ -22,6 +23,13 @@ function toastClass({ tone, sub, href, action, transaction }: ToastOptions): str
   return sub || href || action || transaction ? styles.rich : undefined;
 }
 
+/** The viewer's own trade sounds with the toast that says how it ended, once for each transaction. */
+function soundResult({ tone, transaction }: ToastOptions): void {
+  if (transaction?.status !== "confirmed" || tone === "neutral") return;
+  const kind = tone === "error" ? "error" : transaction.side;
+  if (kind) playFeel({ kind }, transaction.digest ? { id: transaction.digest } : undefined);
+}
+
 /**
  * Shows one toast in the shell's region, from an event handler or code outside React; a component
  * calls `useToast()`, which a `ToastRoute` can redirect. `dismissible: false` turns off sonner's
@@ -36,4 +44,5 @@ export const showToast: ShowToast = (title, given = {}) => {
     duration: toastLife(options),
     id: options.id,
   });
+  soundResult(options);
 };

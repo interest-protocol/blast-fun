@@ -435,9 +435,10 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
   const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed });
   const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
   const signing = phase.kind === "signing";
+  const refused = action.block?.field === "amount" && action.block.wrong === true;
   return {
     id,
-    amount: <OrderAmount id={id} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
+    amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
       unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} purchase={false} inField {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
       usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
@@ -594,15 +595,18 @@ function actionBlock(form: OrderForm, pay: PayCoin, phase: Phase): OrderTicketAc
   return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, pay.decimals)) };
 }
 
-function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
-  id: string; label: string; form: OrderForm; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
+function OrderAmount({ id, invalid, short, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
+  id: string;
+  /** The amount cannot go through; `short` when that is for want of balance. */
+  invalid: boolean; short: boolean;
+  label: string; form: OrderForm; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
   /** Dollars per paid coin, for the dollar line; null leaves the line blank. */
   usdEach: number | null;
 }>) {
   const { amount, setAmount, funds: { balance, spendable } } = form;
   return <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
-      balance={balance === null ? null : <TradeBalance figure={balanceFigure(balance, decimals)} unit={symbol} />}
-      amount={<TextField line id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+      balance={balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />}
+      amount={<TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}

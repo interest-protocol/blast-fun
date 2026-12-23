@@ -16,6 +16,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 
+/** A wallet Holders names above the list, whatever its rank. */
+type NamedWallet = Readonly<{ address: string; symbol: string; node?: Pick<SigningChainConfig, "network" | "baseUrl"> | null }>;
+
 export type WalletSource = Readonly<{
   launchId: string;
   symbol?: string;
@@ -23,10 +26,13 @@ export type WalletSource = Readonly<{
   expected: ExpectedDeployment | null;
   supply: string | null;
   decimals?: number;
-  dev?: { address: string; symbol: string; node?: Pick<SigningChainConfig, "network" | "baseUrl"> | null };
+  /** The wallet that owns the creator fees now. */
+  dev?: NamedWallet;
+  /** The wallet that launched the coin, when that is another one. */
+  launcher?: NamedWallet;
 }>;
 
-async function readLauncherBalance(node: Pick<SigningChainConfig, "network" | "baseUrl">, owner: string, coinType: string, signal: AbortSignal) {
+async function readWalletBalance(node: Pick<SigningChainConfig, "network" | "baseUrl">, owner: string, coinType: string, signal: AbortSignal) {
   const { SuiGrpcClient } = await import("@mysten/sui/grpc");
   const client = new SuiGrpcClient({ ...node, format: "text" });
   const at = Date.now();
@@ -45,27 +51,40 @@ function useLastVerifiedAt(key: string, at: number) {
   return last.at;
 }
 
-export function useDevHolding(
-  source: WalletSource | null | undefined, coin: string, visible: boolean,
+/**
+ * No balance is a wait only until the first answer. A read that failed, or one too old to show, has none.
+ * The direct read starts once the rows are in view, and a list that failed has no rows to bring into view.
+ */
+function isFirstRead({ known, asks, failed, list, direct }: Readonly<{
+  known: boolean; asks: boolean; failed: boolean; list: { isLoading: boolean }; direct: { isLoading: boolean; isPending: boolean };
+}>): boolean {
+  if (known) return false;
+  if (list.isLoading) return true;
+  return asks && (failed ? direct.isLoading : direct.isPending);
+}
+
+export function useWalletHolding(
+  source: WalletSource | null | undefined, role: "dev" | "launcher", coin: string, visible: boolean,
   snapshot: ReturnType<typeof useWalletHolders>, accounts: Parameters<typeof indexedDevBalance>[2], failed: boolean,
 ) {
-  const dev = source?.dev;
-  const node = dev?.node;
-  const indexed = dev && indexedDevBalance(dev.address, snapshot.data?.pages ?? [], accounts);
+  const wallet = source?.[role];
+  const node = wallet?.node;
+  const indexed = wallet && indexedDevBalance(wallet.address, snapshot.data?.pages ?? [], accounts);
   const fresh = useWalletReadFresh(indexed?.at);
-  const verified = useLastVerifiedAt(coin + "/" + dev?.address, fresh && indexed ? indexed.at : 0);
-  // Read exactly one public balance when the dev is outside the snapshot window, or its read fails.
-  const wallet = useQuery({
-    queryKey: [...queryKeys.public, "launcher-balance", coin, dev?.address, node?.network, node?.baseUrl],
+  const verified = useLastVerifiedAt(coin + "/" + wallet?.address, fresh && indexed ? indexed.at : 0);
+  // Read exactly one public balance when the wallet is outside the snapshot window, or its read fails.
+  const direct = useQuery({
+    queryKey: [...queryKeys.public, "launcher-balance", coin, wallet?.address, node?.network, node?.baseUrl],
     enabled: visible && !!node && (failed || !fresh || indexed?.at !== verified),
-    queryFn: ({ signal }) => node && dev ? readLauncherBalance(node, dev.address, coin, signal) : null,
+    queryFn: ({ signal }) => node && wallet ? readWalletBalance(node, wallet.address, coin, signal) : null,
     retry: false, staleTime: 0, gcTime: 0, refetchInterval: query => pollInterval(60_000, query),
   }, useAppQueryClient());
-  const rpcFresh = useWalletReadFresh(wallet.data?.at);
-  const rpc = rpcFresh ? wallet.data : null;
-  const floor = Math.max(verified, rpcFresh ? wallet.data?.at ?? 0 : 0);
+  const rpcFresh = useWalletReadFresh(direct.data?.at);
+  const rpc = rpcFresh ? direct.data : null;
+  const floor = Math.max(verified, rpcFresh ? direct.data?.at ?? 0 : 0);
   const balance = newestDevBalance(fresh ? indexed : undefined, rpc, floor);
-  return dev && devPosition(dev, balance, source.decimals, source.supply);
+  const waiting = isFirstRead({ known: verified > 0, asks: !!node, failed, list: snapshot, direct });
+  return wallet && { ...devPosition(wallet, balance, source.decimals, source.supply), waiting };
 }
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {

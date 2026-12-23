@@ -14,7 +14,7 @@ const plan = {
   curveMemeBps: 8_194n, lpMemeBps: 1_556n, protocolMemeBps: 250n, lpQuoteBps: 9_850n, protocolQuoteBps: 150n, recipients: [],
 };
 const input = {
-  plan, virtual: 600n * unit, target: 1700n * unit, raised: 1n, launcher: null, amount: String, quote: "SUI",
+  plan, virtual: 600n * unit, target: 1700n * unit, raised: 1n, dev: null, launcher: null, amount: String, quote: "SUI",
   burns: { sell: null, supply: atomicSupply, burned: null, toBurn: null }, quoteDecimals: 9,
   economics: deriveLaunchEconomics({ atomicSupply, allocationPlan: plan, virtualQuote: 600n * unit, graduationTarget: 1700n * unit }),
 };
@@ -26,6 +26,14 @@ test("a default curve with no buyers or one atom raised is neutral", () => {
     assert.equal(curve.facts.some(f => /virtual|starting price/i.test(f.label)), false);
     assert.equal(coinChecks({ curve })?.worst, undefined);
   }
+});
+
+test("a payout says whether it goes to the Dev, the launcher or somebody else", () => {
+  const [dev, launcher, other] = ["d", "a", "b"].map((digit) => `0x${digit.repeat(64)}`) as [string, string, string];
+  const paid = { ...plan, recipients: [dev, launcher, other].map((destination) => ({ recipient: { destination, vestingTerms: null }, memeBps: 100n, quoteBps: 0n })) };
+  const names = (wallets: Readonly<{ dev: string | null; launcher: string | null }>) => curveRisk({ ...input, plan: paid, ...wallets }).allocations.filter((row) => row.address).map((row) => row.name);
+  assert.deepEqual(names({ dev, launcher }), ["Dev", "Launcher", "0xbbbb…bbbb"]);
+  assert.deepEqual(names({ dev: launcher, launcher }), ["0xdddd…dddd", "Dev", "0xbbbb…bbbb"], "one wallet has one name");
 });
 
 test("a coin launched on the form's defaults is Low in every quote coin, before anyone buys it", () => {

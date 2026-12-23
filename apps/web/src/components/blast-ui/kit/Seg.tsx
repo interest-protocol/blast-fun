@@ -122,6 +122,8 @@ export type SegProps<V extends string> = SegLook &
     hotkey?: Readonly<{ key: string; placement?: "above" | "below" }>;
     "aria-keyshortcuts"?: string;
     disabled?: boolean;
+    /** The picked choice was pressed again, for a value that is only a default until it is pressed. */
+    onRepick?: (value: V) => void;
     /** Words at the end of a form's line, a fill under the picked one only, as `Presets` draws them with `surface="toolbar"`. */
     plain?: boolean;
     ref?: Ref<HTMLDivElement>;
@@ -137,6 +139,7 @@ export function Seg<V extends string>({
   value,
   defaultValue,
   onValueChange,
+  onRepick,
   hotkey,
   size,
   fit,
@@ -167,7 +170,8 @@ export function Seg<V extends string>({
       onValueChange={(next) => { if (!items.some((item) => item.value === next && item.disabled)) select(next as V); }}
       value={current}
     >
-      <span aria-hidden="true" className="k-thumb" />
+      {/* While no choice is the value, none is marked. */}
+      {items.some((item) => item.value === current) ? <span aria-hidden="true" className="k-thumb" /> : null}
       {hotkey ? (
         <KeyChip placement={hotkey.placement ?? "above"}>{hotkey.key}</KeyChip>
       ) : null}
@@ -182,6 +186,7 @@ export function Seg<V extends string>({
             key={item.value}
             title={item.label == null ? item["aria-label"] : undefined}
             nativeButton
+            onClick={item.value === current && onRepick ? () => onRepick(item.value) : undefined}
             render={<button type="button" />}
             tabIndex={item === tabStop ? 0 : -1}
             value={item.value}

@@ -63,6 +63,7 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "coin-risk-dead", title: "Risk: one holder and no trades for a day", frame: "both", height: 900, render: () => <CoinRiskWarning of="dead" /> },
     { id: "coin-risk-fresh", title: "Risk: a new coin with four holders", frame: "both", height: 900, render: () => <CoinRiskWarning of="fresh" /> },
     { id: "coin-risk-launch", title: "Risk: launched on the defaults, nobody holds it yet", frame: "both", height: 900, render: () => <CoinRiskWarning of="launch" /> },
+    { id: "coin-risk-handed", title: "Risk: the launcher passed the creator fees to another wallet", frame: "both", height: 900, render: () => <CoinRiskWarning of="handed" /> },
     { id: "coin-risk-drop", title: "Risk: a new coin whose pool opens well under the curve", frame: "both", height: 900, render: () => <CoinRiskWarning of="drop" /> },
     { id: "coin-risk-thin", title: "Risk: a graduated coin with a thin pool and a quiet day", frame: "both", height: 900, render: () => <CoinRiskWarning of="thin" /> },
   ]),

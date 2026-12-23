@@ -4,11 +4,13 @@ import { PRICE_CHANGE, type CurveRisk } from "./curve-risk.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
 /** Exclusive upper bounds in basis points, from the Coin checks board. */
-const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", readonly [number, number]>> = {
+const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "launcher" | "snipers", readonly [number, number]>> = {
   top10: [2_500, 4_000],
   // Jose, 2026-12-19: one holder above 10% of supply is High. Low under 5%, Medium from 5% to 10%.
   largest: [500, HIGH_HOLDER_BPS],
   dev: [500, 1_200],
+  // The dev's: handing the creator fees to another wallet never makes the launcher's own coins safer.
+  launcher: [500, 1_200],
   // The board's own bands for snipers (note n1): low under 3%, medium under 8%, high at or above.
   // Tighter than the creator's because a sniper has already shown what it does with the coin.
   snipers: [300, 800],
@@ -25,7 +27,7 @@ export const THIN_POOL_USD = { high: 1_000, medium: 5_000 } as const;
  * buyer share is descriptive and has its own coverage and UTC boundary.
  * Mint authority stays with supply in Tokenomics.
  */
-const CHECK_KEYS = ["top10", "holders", "trades", "largest", "dev", "snipers", "liq"] as const;
+const CHECK_KEYS = ["top10", "holders", "trades", "largest", "dev", "launcher", "snipers", "liq"] as const;
 type CheckKey = (typeof CHECK_KEYS)[number];
 
 /**
@@ -35,6 +37,8 @@ type CheckKey = (typeof CHECK_KEYS)[number];
 export type CheckStats = CoinStats & Readonly<{
   curve?: CurveRisk;
   largest?: CoinStat;
+  /** The wallet that launched the coin, once another wallet owns the creator fees. Absent while `dev` is that wallet. */
+  launcher?: CoinStat;
   /** Fewer than `FEW_HOLDERS` hold the coin. Absent with more, and while the count is unknown. */
   holders?: CoinStat;
   /** Nobody traded the coin for a day. Absent when somebody did, and while that is unknown. */
@@ -51,7 +55,7 @@ export type CheckStats = CoinStats & Readonly<{
 }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
-export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder" };
+export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder", launcher: "Launcher" };
 
 /** Largest when it leaves out service wallets, as Top 10 does when the read says so. */
 export const LARGEST_SERVICES_WORD = "Largest excl. services";
@@ -75,8 +79,15 @@ const WARNING_NOTE = {
   trades: "No trades in the last 24 hours, so there may be nobody to sell to",
 } as const;
 
-/** What a check's label opens: Top 10's supply rule, what a share leaves out of the holders, and why a warning is one. */
+/** Which wallet each row is, since a coin can have both. */
+const WALLET_NOTE = {
+  dev: "The wallet that owns this coin\u2019s creator fees now",
+  launcher: "The wallet that launched this coin. It no longer owns the creator fees",
+} as const;
+
+/** What a check's label opens: Top 10's supply rule, what a share leaves out of the holders, whose wallet a row is, and why a warning is one. */
 export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
+  if (key === "dev" || key === "launcher") return WALLET_NOTE[key];
   if (key === "holders" || key === "trades") return WARNING_NOTE[key];
   if (key === "top10") return stat.excludesServices ? `${TOP10_SERVICES_NOTE}. ${SUPPLY_NOTE}` : SUPPLY_NOTE;
   if (!stat.excludesServices) return undefined;
@@ -103,18 +114,18 @@ function holdingBand(key: ShareKey, stat: CoinStat): RiskState {
 }
 
 /**
- * The Dev row's state: the worse of what it holds and how much of its buy it sold. A dev that sold an
- * amount nobody measured is not cleared by holding little: that is what is left after the sale.
+ * The Dev or Launcher row's state: the worse of what it holds and how much of its buy it sold. A wallet that sold
+ * an amount nobody measured is not cleared by holding little: that is what is left after the sale.
  */
-function devBand(stat: CoinStat): RiskState | undefined {
-  const held = holdingBand("dev", stat);
+function walletBand(key: "dev" | "launcher", stat: CoinStat): RiskState | undefined {
+  const held = holdingBand(key, stat);
   if (stat.sellPercent === undefined) return stat.sold && held === "ok" ? undefined : held;
   const selling = sellBand(stat.sellPercent);
   return RISK_RANK[selling] > RISK_RANK[held] ? selling : held;
 }
 
 function shareBand(key: ShareKey, stat: CoinStat): RiskState | undefined {
-  return key === "dev" ? devBand(stat) : holdingBand(key, stat);
+  return key === "dev" || key === "launcher" ? walletBand(key, stat) : holdingBand(key, stat);
 }
 
 /**
@@ -145,11 +156,11 @@ function bandOf(key: CheckKey, stat: CoinStat, stats: CheckStats): RiskState | u
   return band === "ok" && stats.holders && !stats.holders.unbanded ? undefined : band;
 }
 
-/** The part of the Dev row that set its state: the holding unless only the selling reaches it. */
-function devReason(stat: CoinStat, state: RiskState): string {
+/** The part of the Dev or Launcher row that set its state: the holding unless only the selling reaches it. */
+function walletReason(key: "dev" | "launcher", stat: CoinStat, state: RiskState): string {
   const [holding, selling] = stat.text.split(" \u00b7 ");
-  const sellingSetIt = stat.sellPercent !== undefined && holdingBand("dev", stat) !== state;
-  return sellingSetIt && selling ? `dev ${selling}` : `dev ${holding!.toLowerCase()}`;
+  const sellingSetIt = stat.sellPercent !== undefined && holdingBand(key, stat) !== state;
+  return `${REASON_WORD[key]} ${sellingSetIt && selling ? selling : holding!.toLowerCase()}`;
 }
 
 /**
@@ -158,6 +169,11 @@ function devReason(stat: CoinStat, state: RiskState): string {
  */
 function cleanLaunch({ curve, holders }: CheckStats): RiskState | undefined {
   return holders?.unbanded && curve && !curve.incomplete && !curve.warning ? "ok" : undefined;
+}
+
+/** The wallet sold, and nobody could say how much of its buy. */
+export function soldUnmeasured(stat: CoinStat | undefined): boolean {
+  return stat?.sold === true && stat.sellPercent === undefined;
 }
 
 export type CheckRow = Readonly<{ key: CheckKey; stat: CoinStat; state: RiskState | undefined }>;
@@ -187,7 +203,7 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
   // An answered Bundle keeps the card (and its New to Blast row) even when no share has a figure.
   if (rows.length === 0 && !bundle && !stats.curve) return null;
   // Few holders is no warning on the first day, so nothing else would hold back a Low over a dev that may have sold it all.
-  const saleUnmeasured = stats.saleUnmeasured || (stats.holders?.unbanded && stats.dev?.sold && stats.dev.sellPercent === undefined);
+  const saleUnmeasured = stats.saleUnmeasured || (stats.holders?.unbanded && [stats.dev, stats.launcher].some(soldUnmeasured));
   // Bundle is read outside the stats and counts once it has a band.
   const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state, cleanLaunch(stats)];
   const worst = (["extreme", "risk", "watch", "ok"] as const).find((state) => states.includes(state));
@@ -233,12 +249,12 @@ function checkValue(stat: CoinStat): string | null {
   return stat.none ? null : stat.text;
 }
 
-/** Which check names the level when several share its band: the dev first, then one holder, then the ten. */
-const REASON_ORDER: readonly CheckKey[] = ["dev", "largest", "top10", "snipers", "holders", "trades", "liq"];
+/** Which check names the level when several share its band: the dev and the launcher first, then one holder, then the ten. */
+const REASON_ORDER: readonly CheckKey[] = ["dev", "launcher", "largest", "top10", "snipers", "holders", "trades", "liq"];
 
 /** The check a level names as its cause, as the start of a short phrase. */
 const REASON_WORD: Readonly<Record<CheckKey, string>> = {
-  top10: "top 10 hold", largest: "largest holder", dev: "dev", snipers: "snipers",
+  top10: "top 10 hold", largest: "largest holder", dev: "dev", launcher: "launcher", snipers: "snipers",
   holders: "holders", trades: "24h trades", liq: "liquidity",
 };
 
@@ -253,8 +269,8 @@ export function levelReason(checks: CoinChecks | null, level: RiskState | null, 
   if (warning?.state === level) return `${warning.label.toLowerCase()} ${warning.value}`;
   const row = REASON_ORDER.map((key) => checks.rows.find((item) => item.key === key && item.state === level)).find(Boolean);
   if (row) {
-    // The dev row is "Holds 34.8% · sold 56% of buy": the reason names the part that set the band.
-    if (row.key === "dev") return devReason(row.stat, level);
+    // The row is "Holds 34.8% · sold 56% of buy": the reason names the part that set the band.
+    if (row.key === "dev" || row.key === "launcher") return walletReason(row.key, row.stat, level);
     return `${REASON_WORD[row.key]} ${row.stat.text}`;
   }
   return bundle?.state === level ? `bundle ${bundle.value.replace(/^Yes \u00b7 /, "")}` : null;
@@ -275,17 +291,18 @@ export function verdictFacts(checks: CoinChecks | null, bundle?: CoinRiskFact | 
 }
 
 /**
- * A fact as the share card's narrow cell writes it. The Dev row's "Holds 34.8% · hasn't sold" would
+ * A fact as the share card's narrow cell writes it. The Dev or Launcher row's "Holds 34.8% · hasn't sold" would
  * shrink to a third of its neighbours there, so the cell reads "Dev holds 34.8%", with "· sold"
  * only when the dev has sold (the percent stays on the coin page's row).
  */
 function shareCardFact(fact: CoinRiskFact): CoinRiskFact {
   // The full label runs into its neighbour's there.
   if (fact.label === PRICE_CHANGE) return { ...fact, label: "At graduation" };
-  if (fact.label !== CHECK_WORD.dev || !fact.value.startsWith("Holds ")) return fact;
+  const wallet = fact.label === CHECK_WORD.dev || fact.label === CHECK_WORD.launcher;
+  if (!wallet || !fact.value.startsWith("Holds ")) return fact;
   const [held, selling] = fact.value.slice("Holds ".length).split(" \u00b7 ");
   // "sold 56% of buy" shrinks the cell's figure to half its neighbours'; the cell keeps "sold".
-  return { ...fact, label: "Dev holds", value: selling?.startsWith("sold") ? `${held} \u00b7 sold` : held! };
+  return { ...fact, label: `${fact.label} holds`, value: selling?.startsWith("sold") ? `${held} \u00b7 sold` : held! };
 }
 
 /**

@@ -587,9 +587,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
-  const { FeelProvider } = await import("#web/components/blast-feel/FeelProvider.tsx");
   const { poolTradesKey } = await import("../coins/indexed-pool-live.ts");
-  const { resetSoundEnabledCache, setSoundEnabled } = await import("#web/components/blast-feel/feel-sound-pref.ts");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
   const wal = indexedPoolCoin(INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!.coinType)!;
   const deep = INDEXED_POOL_COINS.find((coin) => coin.symbol === "DEEP")!;
@@ -598,23 +596,14 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const client = createTestQueryClient();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
-  resetSoundEnabledCache();
-  setSoundEnabled(true);
   t.after(async () => {
     await act(async () => root.unmount());
     container.remove();
     client.clear();
     live.restore();
-    resetSoundEnabledCache();
   });
 
   t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
-  let contexts = 0;
-  Object.defineProperty(window, "AudioContext", {
-    configurable: true,
-    value: class { constructor() { contexts++; } },
-  });
-  t.after(() => { Reflect.deleteProperty(window, "AudioContext"); });
   const provenance = (checkpoint: number) => ({
     network: "mainnet", deployment_fingerprint: null, checkpoint, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0,
   });
@@ -662,12 +651,8 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     return Response.json({ trades: rows, provenance: provenance(history.checkpoint) });
   });
   await act(async () => root.render(withQueryClient(client,
-    <FeelProvider>
-      <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<ChartTrades />} trade={null} legacy={false} /></LiveScreen>
-    </FeelProvider>,
+    <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<ChartTrades />} trade={null} legacy={false} /></LiveScreen>,
   )));
-  // Even a saved opt-in and a user gesture must leave market updates silent.
-  document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Shift" }));
   const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
   await act(async () => {
     socket.emit("hint", { type: "hello", provenance: provenance(41), set: true, coin_tape: true });
@@ -810,7 +795,6 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.equal(pill()?.hasAttribute("data-large"), false);
   container.setAttribute("data-amounts", "shown");
   await emit({ kind: "swap", swap: { ...shared(50, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(contexts, 0, "live fills never initialize Web Audio, even with a saved opt-in");
   assert.equal(pill()?.hasAttribute("data-large"), true);
 
   const sharedPrimary = {

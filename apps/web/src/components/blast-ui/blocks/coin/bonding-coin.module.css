@@ -1536,12 +1536,12 @@
 .page[data-coin-page] .checkRows dd:has(> .checkParts) { overflow-x: clip; }
 .page[data-coin-page] .checkRows [data-state="ok"] dd { color: var(--up); }
 /* Reserve the lines for the sale percentage before the first live frame arrives. */
-.page[data-coin-page] .checkRows > [data-check="dev"] { container-type: inline-size; }
+.page[data-coin-page] .checkRows > :is([data-check="dev"], [data-check="launcher"]) { container-type: inline-size; }
 @container (width < 17rem) {
-  .page[data-coin-page] .checkRows > [data-check="dev"] dd { min-block-size: 2lh; }
+  .page[data-coin-page] .checkRows > :is([data-check="dev"], [data-check="launcher"]) dd { min-block-size: 2lh; }
 }
 @container (width < 9rem) {
-  .page[data-coin-page] .checkRows > [data-check="dev"] dd { min-block-size: 3lh; }
+  .page[data-coin-page] .checkRows > :is([data-check="dev"], [data-check="launcher"]) dd { min-block-size: 3lh; }
 }
 /* Top 10 leads the checks across both columns, its share of the supply drawn under it. */
 .page[data-coin-page] .checkRows > [data-check="top10"] {
