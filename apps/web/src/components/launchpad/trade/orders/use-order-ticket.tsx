@@ -95,7 +95,7 @@ const UNITS = [[String(MINUTE), "min"], [String(HOUR), "hour"], [String(DAY), "d
 const options = (list: readonly (readonly [string, string])[]) => list.map(([value, label]) => ({ value, label }));
 
 /** `step`: what the wallet is asked for now, a swap first when paying with another coin. */
-type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort }>;
+type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort; /** A no in the wallet, before anything was sent. */ declined?: boolean }>;
 const IDLE: Phase = { kind: "idle" };
 
 /** A swap refused for bringing too little for a limit order: who was to pay with what, and whether an amount would do at the price it was quoted. */
@@ -300,7 +300,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
    * `unsure`: the order or the swap may have landed after all, so nothing is said to be left over.
    */
   const fail = (message: string, unsure = false, short?: SwapShort) => {
-    setPhase({ kind: "failed", message, short });
+    setPhase({ kind: "failed", message, short, declined: message === DECLINED });
     const held = swapped !== null && !unsure ? `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}` : null;
     if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
     else if (!placing.watched()) toast(message, { tone: "error" });
@@ -422,7 +422,8 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
     facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(market, form, pay)],
-    failure: phase.kind === "failed" ? phase.message : null,
+    failure: phase.kind === "failed" && !phase.declined ? phase.message : null,
+    cancelled: phase.kind === "failed" && phase.declined ? phase.message : null,
     action,
   };
 }
@@ -503,7 +504,8 @@ function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }
   return [
     { label: `Each ${side} of ${market.symbol}`, value: side === "buy" ? <>Spends {each}</> : each },
     { label: "How often", value: every === null ? null : `Every ${everySpan(every)}` },
-    { label: `First ${side}`, value: "Now" },
+    // A market cap to stay within can skip the first trade too, so only the start is promised.
+    { label: bounded ? "Starts" : `First ${side}`, value: "Now" },
     ...(bounded ? [
       { label: `Number of ${side}s`, value: `Up to ${count ?? "all"}` },
       { label: "Only while market cap", value: `Is ${side === "buy" ? "below" : "above"} ${aboutCap(market, limit)}` },
@@ -643,12 +645,14 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
   };
 }
 
+const DECLINED = "You declined in your wallet. Nothing was sent.";
+
 /** `swapped`: the swap that pays for the order already landed, so something was sent. */
 function orderFailure(error: unknown, swapped: boolean): string {
   if (error instanceof OrderUncertainError || error instanceof OrderSignError || error instanceof PaySwapError) return error.message;
   if (swapped) return "The swap went through, but the order was not placed.";
   const text = error instanceof Error ? error.message : "";
-  if (/reject|denied|cancel/i.test(text)) return "You declined in your wallet. Nothing was sent.";
+  if (/reject|denied|cancel/i.test(text)) return DECLINED;
   return "The order could not be placed. Nothing was sent. Try again.";
 }
 

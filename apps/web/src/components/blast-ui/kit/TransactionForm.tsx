@@ -38,6 +38,8 @@ export type TransactionFormProps = Readonly<{
   onDetailsOpen?: (open: boolean) => void;
   /** The rows are being read. */
   waiting?: boolean;
+  /** What the wallet signs cannot change under it: nothing can be set, whatever the button is by then. */
+  locked?: boolean;
   /** Why the last press failed. Why the form cannot be sent yet belongs in `action.block`. */
   error?: string | null;
   /** What came of a press that did not fail: cancelled in the wallet, or a link to the transaction on its way. */
@@ -55,7 +57,7 @@ export type TransactionFormProps = Readonly<{
  * settings, the facts, what went wrong, the button. A trader who knows one form knows them all (Jose, 2026-12-23).
  * A place that changes height moves there, and what changes in it fades: nothing in a form jumps.
  */
-export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
+export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked = false, error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
   const message = `${id}-message`;
   const link = "link" in action ? action.link : null;
@@ -68,12 +70,11 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
     </SmoothHeight>
   </div>;
   return <section {...props} className={styles.form}>
-    {/* What the wallet is signing cannot change under it. */}
-    <fieldset className={styles.fields} disabled={Boolean(button?.working)}>
+    <fieldset className={styles.fields} disabled={locked || Boolean(button?.working)}>
       <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight>
-      {settings ? <SmoothHeight className={styles.settings}>{settings}</SmoothHeight> : null}
+      {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset>
-    <div>
+    <div className={styles.rows}>
       <SmoothHeight><FactRows aria-label="Trade facts" rows={facts} waiting={waiting} /></SmoothHeight>
       {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}
     </div>
@@ -86,15 +87,17 @@ function Message({ id, error, notice }: Readonly<{ id: string; error: string | n
   const shown = useRef<HTMLDivElement>(null);
   const gone = useRef<HTMLDivElement>(null);
   const told = notice !== null && notice !== undefined && notice !== false;
-  const content = error !== null ? <DiagnosticText message={error} /> : told ? notice : null;
   const state = error ?? (typeof notice === "string" ? notice : told ? "notice" : "");
   useStateReveal(state, shown, 4);
-  const left = useLeaving(state, content === null ? null : { content, failed: error !== null }, gone);
+  const left = useLeaving(state, error ?? notice, error !== null, gone);
   return <div className={styles.message} id={id}>
-    {content !== null ? <div data-failed={error !== null || undefined} key={error !== null ? "error" : "notice"} ref={shown} role={error !== null ? "alert" : "status"}>{content}</div> : null}
-    {left ? <div aria-hidden="true" className={styles.leaving} data-failed={left.failed || undefined} inert key="leaving" ref={gone}>{left.content}</div> : null}
+    {state ? <div data-failed={error !== null || undefined} key={error !== null ? "error" : "notice"} ref={shown} role={error !== null ? "alert" : "status"}>{saidWords(error ?? notice)}</div> : null}
+    {left ? <div aria-hidden="true" className={styles.leaving} data-failed={left.failed || undefined} inert key="leaving" ref={gone}>{saidWords(left.shown)}</div> : null}
   </div>;
 }
+
+/** An error's code and reference take their own quiet line. */
+const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticText message={said} /> : said);
 
 /** Facts as rows, alone, for a receipt or a review. */
 export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
@@ -125,9 +128,18 @@ function Details({ rows, waiting, open: held, onOpen }: Readonly<{ rows: readonl
 }
 
 /** One setting on one line: its name, then its field or its choices. */
-export function FormSetting({ label, htmlFor, children }: Readonly<{ label: string; /** The field it names; a row of choices carries its own name. */ htmlFor?: string; children: ReactNode }>) {
-  return <div className={styles.setting}>
+export function FormSetting({ label, htmlFor, children, more, open = false }: Readonly<{
+  label: string;
+  /** The field it names; a row of choices carries its own name. */
+  htmlFor?: string;
+  children: ReactNode;
+  /** What a switch opens under it. It opens in one move, so the settings below slide down with it. */
+  more?: ReactNode;
+  open?: boolean;
+}>) {
+  const setting = <div className={styles.setting}>
     {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}
     <div>{children}</div>
   </div>;
+  return more === undefined ? setting : <div>{setting}<Collapse keepMounted={false} open={open}><div className={styles.more}>{more}</div></Collapse></div>;
 }

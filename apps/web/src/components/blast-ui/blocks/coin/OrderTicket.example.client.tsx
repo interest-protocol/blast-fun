@@ -187,7 +187,7 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     limit={isDca ? null : limit}
     dca={isDca ? dca : null}
     facts={[...(isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))), ...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
-    failure={story === "failure" ? "You declined in your wallet. Nothing was sent." : null}
+    failure={story === "failure" ? "The order could not be placed. Nothing was sent. Try again." : null}
     action={{
       verb: VERBS[kind],
       signIn: story === "signed-out" ? { href: "/sign-in", onClick: (event) => event.preventDefault() } : null,

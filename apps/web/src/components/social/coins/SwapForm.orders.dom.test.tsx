@@ -196,6 +196,7 @@ test("a DCA says what it will do in its own figures", async (t) => {
   assert.deepEqual([each(), row("How often"), row("Last buy")], [`Spends 2 ${usd.symbol}`, "Every 2 hours", "In 8 hours"]);
   await press('[role="switch"][id$="-order-limit-on"]');
   assert.deepEqual([row("Number of buys"), row("Only while market cap"), row("Last buy")], ["Up to 5", "Is below $3.2M", null], "a limit makes the buys a most and names no last one");
+  assert.deepEqual([row("Starts"), row("First buy")], ["Now", null], "the limit may skip the first one too");
   // Astra, 2026-12-23: $1,950,001 read as "only below $2M".
   await type("limit", "1950001");
   assert.equal(row("Only while market cap"), "Is below about $1.95M", "a rounded figure says so, in dollars too");
@@ -377,6 +378,15 @@ test("a wallet that could not be read is asked for again from the button, then t
   assert.deepEqual([text("[data-trade]"), asked.length], ["Place limit sell", 0]);
   await press("[data-trade]");
   assert.equal(asked.length, 1);
+});
+
+test("a no in the wallet is a cancel, not a failure", async (t) => {
+  const { signers } = orderDesk(t, () => Promise.reject(new Error("User rejected the request")));
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]')], [null, "You declined in your wallet. Nothing was sent."]);
+  assert.equal(text("[data-trade]"), "Place limit sell", "and it can be pressed again");
 });
 
 for (const watched of [true, false]) test(`a wallet that never connects is told ${watched ? "on the ticket" : "in a toast once the ticket is gone"}`, async (t) => {

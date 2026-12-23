@@ -39,6 +39,17 @@ test("every form shows its parts in one order, and what went wrong right above t
   assert.doesNotMatch(host.querySelector("dl")!.textContent, /—/, "a value on its way is a placeholder, not a dash");
 });
 
+test("a cleared message leaves as it last was, and nothing can be set while the wallet signs, whatever the button is by then", async (t) => {
+  const { host, render } = mount(t);
+  t.mock.method(window.HTMLElement.prototype, "animate", () => ({ cancel() {}, finished: new Promise(() => {}) }));
+  await render(form({ notice: <a href="/a">First swap</a> }));
+  await render(form({ notice: <a href="/b">Second swap</a> }));
+  await render(form());
+  assert.equal(host.querySelector("[inert]")!.textContent, "Second swap");
+  await render(form({ locked: true, action: { link: <a href="/in">Sign in</a> } }));
+  assert.equal(host.querySelector("fieldset")!.disabled, true);
+});
+
 test("a state fades in once, and a quote that only refreshes never does", async (t) => {
   const { host, render } = mount(t);
   const played: Element[] = [];
@@ -76,4 +87,9 @@ test("a new height is reached in one move, from where the box is; a new width la
   t.mock.method(window, "matchMedia", () => ({ matches: true }));
   resize({ height: 10 });
   assert.equal(moves.length, 2, "reduced motion moves nothing");
+  t.mock.method(window, "matchMedia", () => ({ matches: false }));
+  resize({ height: 40 });
+  assert.ok("moving" in (host.firstElementChild as HTMLElement).dataset);
+  resize({ width: 250 });
+  assert.ok(!("moving" in (host.firstElementChild as HTMLElement).dataset), "a new width ends a move on its way");
 });

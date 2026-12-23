@@ -25,10 +25,16 @@ export function useStateReveal(state: string, target: RefObject<HTMLElement | nu
   }, [state, target, rise]);
 }
 
-/** What has just gone, kept for the moment it takes to fade. `state` names what shows, "" for nothing. */
-export function useLeaving<T extends object>(state: string, shown: T | null, target: RefObject<HTMLElement | null>): T | null {
-  const [seen, setSeen] = useState<Readonly<{ state: string; shown: T | null; left: T | null }>>({ state, shown, left: null });
-  if (seen.state !== state) setSeen({ state, shown, left: state === "" ? seen.shown : null });
+type Said = Readonly<{ state: string; shown: ReactNode; failed: boolean }>;
+
+/** What has just gone, as it last was, kept for the moment it takes to fade. `state` names what shows, "" for nothing. */
+export function useLeaving(state: string, shown: ReactNode, failed: boolean, target: RefObject<HTMLElement | null>): Said | null {
+  const [seen, setSeen] = useState<Said & Readonly<{ left: Said | null }>>({ state, shown, failed, left: null });
+  // `shown` is what the form was given, so it only differs when the form was given something else.
+  if (seen.state !== state || seen.shown !== shown) {
+    const last = seen.state === "" ? seen.left : seen;
+    setSeen({ state, shown, failed, left: state === "" ? last : null });
+  }
   const { left } = seen;
   useLayoutEffect(() => {
     if (left === null) return;
@@ -55,15 +61,18 @@ export function SmoothHeight({ className, children }: Readonly<{ className?: str
     if (!outer || !inner || typeof ResizeObserver === "undefined") return;
     let last: Readonly<{ width: number; height: number }> | null = null;
     let moving: Animation | null = null;
+    const stop = () => {
+      moving?.cancel();
+      moving = null;
+      delete outer.dataset.moving;
+    };
     const observer = new ResizeObserver(() => {
       const now = { width: inner.offsetWidth, height: inner.offsetHeight };
       const before = last;
       last = now;
-      if (before === null || before.height === now.height) return;
+      if (before === null || (before.height === now.height && before.width === now.width)) return;
       const from = moving ? Number.parseFloat(getComputedStyle(outer).height) : before.height;
-      moving?.cancel();
-      moving = null;
-      delete outer.dataset.moving;
+      stop();
       // A box that was hidden, or is about to be, has no width either.
       if (before.width !== now.width || prefersReducedMotion()) return;
       // react-doctor-disable-next-line react-doctor/no-layout-property-animation -- What stands below must follow the edge as it moves, which no transform does. One box, 280 ms.
@@ -76,7 +85,7 @@ export function SmoothHeight({ className, children }: Readonly<{ className?: str
     observer.observe(inner);
     return () => {
       observer.disconnect();
-      moving?.cancel();
+      stop();
     };
   }, []);
   return <div className={styles.box} ref={box}><div className={clsx(styles.content, className)} ref={content}>{children}</div></div>;

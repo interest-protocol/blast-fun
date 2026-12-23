@@ -77,7 +77,7 @@ export type OrderTicketAction = Readonly<{
  * Limit and DCA under Buy and Sell: what you pay, then what sets the order off at the same size, its settings,
  * and as rows what all that will do and cost. The form itself is every trade's own (`TransactionForm`).
  */
-export function OrderTicket({ id, amount, limit, dca, facts, failure, action, dock }: Readonly<{
+export function OrderTicket({ id, amount, limit, dca, facts, failure, cancelled = null, action, dock }: Readonly<{
   id: string;
   /** The market ticket's amount panel, shared so both read the same. */
   amount: ReactNode;
@@ -87,6 +87,8 @@ export function OrderTicket({ id, amount, limit, dca, facts, failure, action, do
   facts: readonly FormFact[];
   /** What a press came to, when it failed. */
   failure: string | null;
+  /** The trader said no in the wallet: that is no failure. */
+  cancelled?: string | null;
   action: OrderTicketAction;
   /** Wraps the action so it stays in reach (`TradeDock`). */
   dock?: (action: ReactNode) => ReactNode;
@@ -98,6 +100,8 @@ export function OrderTicket({ id, amount, limit, dca, facts, failure, action, do
     settings={limit ? <LimitSettings id={id} limit={limit} /> : dca && <DcaSettings id={id} dca={dca} />}
     facts={facts}
     error={failure}
+    notice={cancelled}
+    locked={action.working !== null}
     action={orderAction(id, action)}
     dock={dock && ((end) => dock(<div className={styles.end}>{end}</div>))}
   />;
@@ -157,15 +161,16 @@ function CapSetting({ id, label, name, field }: Readonly<{ id: string; label: st
   </FormSetting>;
 }
 
-/** A setting that is off until it is wanted: its name and its switch. */
-function SwitchSetting({ id, label, on, onToggle }: Readonly<{ id: string; label: string }> & Optional) {
-  return <FormSetting label={label}><Switch id={id} aria-label={label} checked={on} onCheckedChange={onToggle} /></FormSetting>;
+/** A setting that is off until it is wanted: its name and its switch, then what it opens. */
+function SwitchSetting({ id, label, on, onToggle, children }: Readonly<{ id: string; label: string; children: ReactNode }> & Optional) {
+  return <FormSetting label={label} more={children} open={on}><Switch id={id} aria-label={label} checked={on} onCheckedChange={onToggle} /></FormSetting>;
 }
 
 function LimitSettings({ id, limit: { stop, expiry } }: Readonly<{ id: string; limit: LimitTicket }>) {
   return <>
-    {stop && <SwitchSetting id={`${id}-order-stop-on`} label="Also sell if it drops (stop loss)" on={stop.on} onToggle={stop.onToggle} />}
-    {stop?.on && <CapSetting id={`${id}-order-stop`} label="Stop at market cap" name="Sell when market cap falls to" field={stop} />}
+    {stop && <SwitchSetting id={`${id}-order-stop-on`} label="Also sell if it drops (stop loss)" on={stop.on} onToggle={stop.onToggle}>
+      <CapSetting id={`${id}-order-stop`} label="Stop at market cap" name="Sell when market cap falls to" field={stop} />
+    </SwitchSetting>}
     <SpanSetting id={`${id}-order-expiry`} label="Expires in" unitLabel="Time until it expires" field={expiry} />
   </>;
 }
@@ -178,13 +183,13 @@ function DcaSettings({ id, dca: { countLabel, count, counts, every, limitLabel, 
       <Presets surface="toolbar" num aria-label={countLabel} options={counts} value={count.value} onPick={count.onChange} />
     </FormSetting>
     <SpanSetting id={`${id}-order-every`} label="One every" unitLabel="Time between trades" field={every} />
-    <SwitchSetting id={`${id}-order-limit-on`} label={limitLabel} on={limit.on} onToggle={limit.onToggle} />
-    {limit.on && <CapSetting id={`${id}-order-limit`} label="Market cap" name={limitLabel} field={limit} />}
-    {onRecipient && <SwitchSetting id={`${id}-order-recipient-on`} label="Send to another wallet" on={recipient !== undefined} onToggle={(on) => onRecipient(on ? "" : undefined)} />}
-    {onRecipient && recipient !== undefined && <FieldBox surface="toolbar">
-      <FieldBoxInput id={`${id}-order-recipient`} aria-label="Recipient for every trade" value={recipient} placeholder="0x…" autoComplete="off" spellCheck={false}
-        onChange={(event) => onRecipient(event.target.value.trim())} />
-    </FieldBox>}
+    <SwitchSetting id={`${id}-order-limit-on`} label={limitLabel} on={limit.on} onToggle={limit.onToggle}>
+      <CapSetting id={`${id}-order-limit`} label="Market cap" name={limitLabel} field={limit} />
+    </SwitchSetting>
+    {onRecipient && <SwitchSetting id={`${id}-order-recipient-on`} label="Send to another wallet" on={recipient !== undefined} onToggle={(on) => onRecipient(on ? "" : undefined)}>
+      <FieldBox surface="toolbar"><FieldBoxInput id={`${id}-order-recipient`} aria-label="Recipient for every trade" value={recipient ?? ""} placeholder="0x…" autoComplete="off" spellCheck={false}
+        onChange={(event) => onRecipient(event.target.value.trim())} /></FieldBox>
+    </SwitchSetting>}
   </>;
 }
 

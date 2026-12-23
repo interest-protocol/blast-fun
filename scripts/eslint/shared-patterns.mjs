@@ -2,7 +2,6 @@ import { relative } from 'node:path';
 import legacy from './shared-patterns-legacy.json' with { type: 'json' };
 
 const primitive = /^apps\/web\/src\/components\/blast-ui\//;
-const kit = /^apps\/web\/src\/components\/blast-ui\/kit\//;
 // The 16px disclosure chevron ("m6 9 6 6 6-6") belongs to ControlChevron, DisclosureButton and SelectField.
 const chevronPath = /^\s*m\s*6\s+(?:9\s*6\s+6\s*6\s*-6|15\s+6\s*-6\s+6\s+6)\s*$/i;
 const verticalChevrons = new Set(['ControlChevron', 'ChevronUpIcon', 'ChevronDownIcon']);
@@ -39,6 +38,27 @@ function classTokens(attr) {
   return strings.flatMap((text) => text.split(/\s+/));
 }
 
+/** Design-system rule 30: beside a TransactionForm, a paragraph is the free text the form has no place for. */
+function freeTextCheck(context) {
+  const paragraphs = [];
+  let transaction = false;
+  // The form by the name it has here: `import { TransactionForm as Form }`, or `Kit.TransactionForm`.
+  const forms = new Set(['TransactionForm']);
+  for (const statement of context.sourceCode.ast.body) {
+    if (statement.type !== 'ImportDeclaration') continue;
+    for (const { imported, local } of statement.specifiers) if (imported?.name === 'TransactionForm') forms.add(local.name);
+  }
+  return {
+    JSXOpeningElement(node) {
+      if (node.name.name === 'p') paragraphs.push(node);
+      if (forms.has(node.name.name ?? node.name.property?.name)) transaction = true;
+    },
+    'Program:exit'() {
+      if (transaction) for (const node of paragraphs) context.report({ node, messageId: 'formText' });
+    },
+  };
+}
+
 /** Page-level parts have one owner; new screens cannot start another tab, empty-state or chevron system. */
 export const sharedPatterns = {
   meta: {
@@ -54,19 +74,7 @@ export const sharedPatterns = {
   },
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
-    if (kit.test(file)) return {};
-    const paragraphs = [];
-    let transaction = false;
-    /** Design-system rule 30: beside a TransactionForm, a paragraph is the free text the form has no place for. */
-    const freeText = {
-      JSXOpeningElement(node) {
-        if (node.name.name === 'p') paragraphs.push(node);
-        if (node.name.name === 'TransactionForm') transaction = true;
-      },
-      'Program:exit'() {
-        if (transaction) for (const node of paragraphs) context.report({ node, messageId: 'formText' });
-      },
-    };
+    const freeText = freeTextCheck(context);
     if (primitive.test(file)) return freeText;
     const found = [];
     const chevrons = new Set(verticalChevrons);
