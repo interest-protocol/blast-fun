@@ -1,0 +1,18 @@
+/* The words are the reason, so they take the ink on the off button's fill, with the edge of a field: a press may lead somewhere. */
+button:global(.k-btn).blocked:global(:is([data-blast-ui] *)) {
+  color: var(--ink);
+  background: var(--c-fill);
+  box-shadow: var(--control-field-edge);
+}
+
+.words { min-width: 0; text-wrap: balance; }
+
+/* Beside the first word, also when the reason takes two lines. */
+.warning {
+  display: inline-block;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-end: .5rem;
+  vertical-align: -.25rem;
+  color: var(--down);
+}

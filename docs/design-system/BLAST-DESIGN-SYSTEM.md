@@ -87,6 +87,7 @@ to find existing patterns. Import the specific kit module directly.
 | Need | Use |
 | --- | --- |
 | Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
+| The main button of a form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
@@ -715,8 +716,7 @@ pink active tab underline, neutral focus and meaningful live feedback.
 1. Never use inline expansion to reveal a full address, identifier, exact
    amount, or alternate timestamp. Use a shared inspection overlay.
 2. Keep essential information and the primary action visible without disclosure.
-   A disabled primary action says why in one line beside it, naming only what
-   is missing.
+   A main button that is off says why on the button itself (rule 18).
 3. Reserve disclosure for meaningful secondary groups, such as contract details
    or longer history. The vesting detail page has no nested accordions. Rarely
    changed form options sit behind one collapsed "Advanced" disclosure that
@@ -777,17 +777,28 @@ pink active tab underline, neutral focus and meaningful live feedback.
     under it softens instead of being sliced. At 390 × 844 the last field
     above the bar ends at least 8px above the fade: the folded column's card
     drops its chrome on phones and renders nothing when it would be empty.
-18. A disabled primary action keeps its short verb ("Swap", "Publish") and
-    says why in one line next to it that names what is missing ("Add a team
-    wallet and a treasury wallet to publish.", "Not enough SUI for this
-    amount."). This holds in every off state: no amount ("Enter an amount."),
-    a failure (its sentence and code), no route, a wallet that did not load
-    or is not ready; while a sent trade waits, the button reads its running
-    verb ("Swapping…") and the line says what it waits for. Empty optional review rows stay blank. Signed out, the button
-    reads "Sign in" and the line still names what is missing. A fee the
-    wallet pays goes in the money sentence ("Network fee ≈ 0.002 SUI."),
-    never in the button label. Labels carry no "+" or "↑" glyphs ("Add
-    recipient", "Upload").
+18. <a id="main-button"></a>A main button that is off says why on the button
+    itself, where the trader already looks, never in small print beside it
+    (Jose, 2026-12-23). `MainAction` replaces the verb with the first thing
+    in the way, as an instruction with no full stop: "Enter an amount",
+    "Add a picture", "Not enough SUI". The words are full ink on a quiet
+    fill with a field's edge, and a screen reader hears each new reason.
+    `tone="wrong"` adds a warning mark for a value that cannot go through;
+    the default is for a form that is not filled in yet. A press always
+    leads somewhere if it can: `fix` solves it ("Use $5 minimum") and is
+    drawn in ink, never in the trade's pink; `goTo` moves to the missing
+    field. A press does only what the button said when it began, so one that
+    starts on a reason or on "Sign in" never trades. It is never a submit
+    button: Enter in a field does not trade. Nothing beside the button
+    repeats the reason. A failure with a code keeps its sentence and code on
+    the line above. While a balance or quote is read the verb stays and no
+    reason shows (`waiting`); a sent trade shows its running verb
+    (`working`, "Swapping…") with no ring. Keep a reason under 34 characters
+    so it fits one line at 390px; a longer one takes a second line and is
+    never cut. Empty optional review rows stay blank. Signed out, the button
+    reads "Sign in". A fee the wallet pays goes in the money sentence
+    ("Network fee ≈ 0.002 SUI."), never in the button label. Labels carry no
+    "+" or "↑" glyphs ("Add recipient", "Upload").
 19. Every error shown carries its code (and reference when there is one,
     `docs/errors.md`), as a smaller muted second line under the plain
     sentence: build it with `diagnosticMessage`/`publicErrorMessage` and
@@ -870,9 +881,9 @@ pink active tab underline, neutral focus and meaningful live feedback.
 27. A fee or token share reads as set, never rounded to a different number:
     Blast's 2.5% shows 2.5%, not 3% (`pct`, `pctText`). Whole-percent
     rounding (`share`) is only for figures the curve projects.
-28. A disabled primary button's words are often the only reason it is off,
-    so they meet 4.5:1: `--muted` on `--track` (4.77:1 light, 5.85:1 dark),
-    never `--faint` (2.18:1, 2.81:1). Text that refreshes in place (a rate
+28. The words of any other disabled button still meet 4.5:1: `--muted` on
+    `--track` (4.77:1 light, 5.85:1 dark), never `--faint` (2.18:1, 2.81:1).
+    A main button's reason takes `--ink` (rule 18). Text that refreshes in place (a rate
     being asked again) stays `--muted` too. A switch's off track carries a
     `--muted` edge so it reaches 3:1 against the card.
 29. In a step list (signing and publishing sheets) the current step's icon

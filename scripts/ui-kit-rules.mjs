@@ -26,6 +26,7 @@ const appearance = /color|background|border|shadow|outline|fill|stroke|gradient|
 const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]*)?|icon-btn|k-(?:btn|field|sw|switch|seg|check|ib|ico-btn|ibtn|qbuy|chip|sheet|dialog|tooltip|popover))(?=\s|$|[.:)])/;
 const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slider|spinbutton|searchbox)$/;
 const fieldMessage = 'A field draws its own box: use FieldInput, FieldBox, TextArea or SelectField from blast-ui/kit.';
+const mainMessage = 'A main button says why it is off: use MainAction from blast-ui/kit.';
 const radiusMessage = 'Use a shared --rd-* corner, circle or pill.';
 const sharedRadius = /^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/;
 const native = /^(?:button|input|textarea|select|dialog|summary)$/;
@@ -279,6 +280,14 @@ function jsIssues(file, code, tokens, report) {
     for (const message of text === null ? [] : typeIssues(prop, text)) flag(value, message, node.name.text + ': ' + text);
   }
 
+  /** The pink 48px button of a form, off without a word: `MainAction` draws the reason on it. */
+  function checkMainButton(node) {
+    if (node.tagName.getText(source) !== 'KitButton') return;
+    const props = new Map(node.attributes.properties.filter(ts.isJsxAttribute).map(prop => [prop.name.getText(source), prop.initializer?.getText(source).replace(/[{}'"`\s]/g, '')]));
+    if (props.get('variant') !== 'primary' || props.get('size') !== 'xl') return;
+    if (['disabled', 'aria-disabled'].some(name => props.has(name) && props.get(name) !== 'false')) flag(node, mainMessage, 'KitButton');
+  }
+
   function checkAttribute(node) {
     const name = node.name.text;
     const style = name === 'style' && node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : undefined;
@@ -302,6 +311,7 @@ function jsIssues(file, code, tokens, report) {
       const tag = node.tagName.getText(source);
       if (native.test(tag) || imports.has(tag.split('.')[0])) flag(node, control, '<' + tag + '>');
     }
+    if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) checkMainButton(node);
     if (ts.isCallExpression(node)) checkCall(node);
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) checkValue(node);
     if (ts.isPropertyAssignment(node)) {
