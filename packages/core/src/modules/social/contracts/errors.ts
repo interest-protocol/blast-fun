@@ -162,7 +162,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   invalid_reaction: "That reaction is not available.",
   cannot_follow_self: "You cannot follow yourself.",
   follow_limit: "You follow the most accounts and presales allowed. Unfollow one first.",
-  watchlist_limit: "Your watchlist is full. Remove a presale first.",
+  watchlist_limit: "You follow as many coins as you can. Unfollow one first.",
   invalid_callsign: "Use 3 to 20 lowercase letters, digits or underscores, starting and ending with a letter or digit.",
   invalid_display_name: "Use a display name of 1 to 32 characters.",
   callsign_reserved: "That callsign is reserved.",

@@ -30,11 +30,11 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *
  * | kind | source | switch |
  * | --- | --- | --- |
- * | `fill` | a followed or backed sale passes a backer milestone (`participant_milestones`) or 80% of its target | `almost_full` |
+ * | `fill` | a backed sale passes a backer milestone (`participant_milestones`) or 80% of its target | `almost_full` |
  * | `follow` | an account the recipient follows commits, named by the naming rule | `people_you_follow` |
  * | `claim` | a backed sale migrates (tokens) or is cancelled (refunds), not yet claimed | `claims_open` |
  * | `funded` | a backed sale is funded | `funded` |
- * | `soon` | a followed sale opens within the hour (`opens_soon`); a backed open sale closes within the hour (`last_hour`) | `opens_soon`, `last_hour` |
+ * | `soon` | a followed sale opened (always sent); a backed open sale closes within the hour | `last_hour` |
  * | `unlock` | a backed sale's team vesting starts within the lead time | `unlocks` |
  * | `call_up` | a sale the recipient called (a named commit, OA-9) trades past +50%, +100%, +200%, +500% or +1,000% over its entry price, the highest threshold crossed and only once each | `call_moves` |
  */

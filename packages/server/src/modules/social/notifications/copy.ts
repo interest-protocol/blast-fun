@@ -266,6 +266,11 @@ function soonLines(row: NotificationRow, name: string, youHave: string | null, n
     const status = row.lifecycle === "open" ? `${fillPercent(Number(row.total_commitments ?? 0), Number(row.raise_target ?? 0))}% filled` : saleStatus(row, nowMs);
     return { title: `Last hour for ${name}`, sub: [youHave, status].filter(Boolean).join(" · ") };
   }
+  if (row.data.at === "open") {
+    const live = row.lifecycle === "open" && nowMs < Number(row.end_ms ?? 0);
+    return { title: live ? `${name} is open` : `${name} opened`, sub: saleStatus(row, nowMs) };
+  }
+  // Rows written before 2026-12-23, an hour before the sale opened.
   return {
     // A pending sale's start is 0 until it opens (blast-infra T-034).
     title: Number(row.start_ms) > 0 ? `${name} opens ${utc(Number(row.start_ms))}` : `${name} opens soon`,

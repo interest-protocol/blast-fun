@@ -54,12 +54,23 @@ export async function follow(
   );
 }
 
+/**
+ * A followed sale is one follow, whichever list holds it. Both lists let go of it, the watchlist first as `unstar`
+ * does, so the two buttons pressed at once never wait on each other.
+ */
 export async function unfollow(
   social: Social,
   followerId: string,
   kind: SocialFollowTargetKind,
   targetId: string,
 ): Promise<void> {
+  if (kind === "presale") {
+    await social.write(
+      "social_watchlist",
+      "DELETE FROM social_watchlist WHERE account_id = $1 AND presale_id = $2",
+      [followerId, targetId],
+    );
+  }
   await social.write(
     "social_follows",
     "DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = $2 AND target_id = $3",

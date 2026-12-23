@@ -112,7 +112,7 @@ const item = (id: string) => `/api/social/me/watchlist/${id}`;
 
 test("UI-12 (OA-11): star and unstar idempotently; ids and keyset pages, newest first; private", { skip }, () =>
   withFixture(async ({ admin, story, send }) => {
-    const { MRDN, SABL, KSTL } = story.presaleIds;
+    const { MRDN, SABL, KSTL, CBLT } = story.presaleIds;
     for (const id of [MRDN, SABL, KSTL]) {
       const response = await send("PUT", item(id!), KAI);
       assert.equal(response.status, 204);
@@ -124,7 +124,7 @@ test("UI-12 (OA-11): star and unstar idempotently; ids and keyset pages, newest 
     assert.deepEqual((await admin.query("SELECT created_at FROM social_watchlist WHERE presale_id = $1", [MRDN])).rows, before.rows);
 
     const ids = await ok<SocialWatchlistIds>(await send("GET", "/api/social/me/watchlist/ids", KAI), "watchlist-ids-response");
-    assert.deepEqual(ids.presale_ids, [KSTL, SABL, MRDN]);
+    assert.deepEqual(ids.presale_ids, [KSTL, SABL, CBLT, MRDN], "Cobalt is followed from the older button");
     // Luca's list is his own.
     assert.deepEqual((await ok<SocialWatchlistIds>(await send("GET", "/api/social/me/watchlist/ids", LUCA), "watchlist-ids-response")).presale_ids, []);
 
@@ -150,8 +150,8 @@ test("UI-12 (OA-11): star and unstar idempotently; ids and keyset pages, newest 
     assert.deepEqual(after.items.map((row) => row.presale.name), ["Kestrel", "Meridian"]);
     assert.equal(after.total, 2);
 
-    // Starring is not following (the bell): no follow row was written.
-    assert.equal((await admin.query("SELECT 1 FROM social_follows WHERE follower_account_id = $1 AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, KSTL])).rowCount, 0);
+    // Starring a sale is following it, so the sale's "Interested" counts it.
+    assert.equal((await admin.query("SELECT 1 FROM social_follows WHERE follower_account_id = $1 AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, KSTL])).rowCount, 1);
   }));
 
 test("The watchlist keeps a starred sale but hides its multiple past 30 seconds of market lag", { skip }, () =>
@@ -166,7 +166,8 @@ test("The watchlist keeps a starred sale but hides its multiple past 30 seconds 
   }));
 
 test("Only a configured exact pool is watchable ahead of catalog publication", { skip }, () =>
-  withFixture(async ({ send }) => {
+  withFixture(async ({ story, send }) => {
+    const { MRDN, CBLT } = story.presaleIds;
     const coin = exactPool?.coinType ?? `0x${"b4".repeat(32)}::future::FUTURE`;
     const path = item(encodeURIComponent(coin));
     const saved = () => send("GET", "/api/social/me/watchlist/keys", KAI)
@@ -176,12 +177,12 @@ test("Only a configured exact pool is watchable ahead of catalog publication", {
     if (exactPool) {
       assert.equal((await send("PUT", path, KAI)).status, 204);
       assert.equal((await send("PUT", path, KAI)).status, 204);
-      assert.deepEqual((await saved()).keys, [coin]);
+      assert.deepEqual((await saved()).keys, [coin, CBLT, MRDN]);
       assert.equal((await send("DELETE", path, KAI)).status, 204);
     } else {
       await refused(await send("PUT", path, KAI), 404, "not_found");
     }
-    assert.deepEqual((await saved()).keys, []);
+    assert.deepEqual((await saved()).keys, [CBLT, MRDN]);
   }));
 
 test("A curve coin and a tracked pool coin are saved by type and stay off the sales page", { skip }, () =>
@@ -191,14 +192,14 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     await admin.query(`INSERT INTO blast_infra_fixture.vaults
       (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
       VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,40000,0)`, [`0x${"c8".repeat(32)}`, curve, `0x${"f".repeat(64)}::cetus::Venue`, `0x${"2".padStart(64, "0")}::sui::SUI`]);
-    const { MRDN } = story.presaleIds;
+    const { MRDN, CBLT } = story.presaleIds;
     for (const key of [MRDN!, curve, tracked]) assert.equal((await send("PUT", item(encodeURIComponent(key)), KAI)).status, 204);
     assert.equal((await send("PUT", item(encodeURIComponent(curve)), KAI)).status, 204);
     const keys = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
-    assert.deepEqual(keys.keys, [tracked, curve, MRDN]);
+    assert.deepEqual(keys.keys, [tracked, curve, CBLT, MRDN], "Cobalt is followed from the older button");
     // The ids reply keeps its published shape: sales only.
     const ids = await ok<SocialWatchlistIds>(await send("GET", "/api/social/me/watchlist/ids", KAI), "watchlist-ids-response");
-    assert.deepEqual(ids, { presale_ids: [MRDN] });
+    assert.deepEqual(ids, { presale_ids: [CBLT, MRDN] });
     const page = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
     assert.deepEqual([page.items.map((row) => row.presale.presale_id), page.total], [[MRDN], 1]);
     // With follows (the story: Kai follows Meridian and Cobalt) the curve coin is still not counted.
@@ -206,7 +207,7 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     assert.deepEqual([card.items.map((row) => row.presale.presale_id), card.total], [[MRDN, story.presaleIds.CBLT], 2]);
     await admin.query("UPDATE blast_infra_fixture.vaults SET quote_type = $1 WHERE meme_type = $2", [TEST_SUI_COIN_TYPES[1], curve]);
     await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2", [TEST_SUI_COIN_TYPES[0], MRDN]);
-    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [tracked]);
+    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [tracked, CBLT]);
     const remaining = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
     assert.deepEqual([remaining.items.map((row) => row.presale.presale_id), remaining.total], [[story.presaleIds.CBLT], 1]);
     await refused(await send("PUT", item(encodeURIComponent(curve)), KAI), 404, "not_found");
@@ -215,11 +216,11 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     await refused(await send("PUT", item(encodeURIComponent(`0x${"c9".repeat(32)}::curve::NONE`)), KAI), 404, "not_found");
     await refused(await send("PUT", item(encodeURIComponent("0x2::sui::SUI")), KAI), 400, "invalid_parameter");
     for (const key of [tracked, curve]) assert.equal((await send("DELETE", item(encodeURIComponent(key)), KAI)).status, 204);
-    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [MRDN]);
+    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [CBLT, MRDN]);
   }));
 
 test("A curve coin is saved from its opening round and Home lists it once it trades; a test-SUI one is refused", { skip }, () =>
-  withFixture(async ({ admin, send }) => {
+  withFixture(async ({ admin, story, send }) => {
     const sui = `0x${"2".padStart(64, "0")}::sui::SUI`;
     const curve = `0x${"d1".repeat(32)}::curve::CURVE`;
     const onTestSui = `0x${"d2".repeat(32)}::curve::TEST`;
@@ -241,11 +242,12 @@ test("A curve coin is saved from its opening round and Home lists it once it tra
     }
     assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", LUCA), "watchlist-keys-response")).keys.toSorted(), [sui, gold].toSorted());
     const saved = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
-    assert.deepEqual(saved.keys, [curve]);
+    const { MRDN, CBLT } = story.presaleIds;
+    assert.deepEqual(saved.keys, [curve, CBLT, MRDN]);
     // Home keeps an opening round's price private, so the saved coin joins its list when trading starts.
     await admin.query("UPDATE pools SET lifecycle = 'live' WHERE coin_type = $1", [curve]);
     assert.equal((await send("PUT", item(encodeURIComponent(curve)), LUCA)).status, 204);
-    const listed = await admin.query(`SELECT c.source_id FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = ANY($1::text[])`, [saved.keys]);
+    const listed = await admin.query(`SELECT c.source_id FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = $1`, [curve]);
     assert.deepEqual(listed.rows, [{ source_id: curve }]);
   }));
 
@@ -293,6 +295,20 @@ test("UI-12: the watchlist limit holds under concurrency; a star already there i
     assert.ok(page.items.length >= 2 && page.items.length <= 50);
   }));
 
+test("A sale followed from the older button is the same follow: its key is listed once and unfollowing takes both away", { skip }, () =>
+  withFixture(async ({ admin, story, send }) => {
+    const { MRDN, CBLT, SABL } = story.presaleIds;
+    const kai = PRESALE_STORY_ACCOUNTS.kai;
+    // The story: Kai follows Meridian and Cobalt by the older button.
+    await admin.query("UPDATE social_follows SET created_at = now() - CASE target_id WHEN $2 THEN interval '2 hours' ELSE interval '1 hour' END WHERE follower_account_id = $1", [kai, MRDN]);
+    for (const id of [MRDN, SABL]) assert.equal((await send("PUT", item(id!), KAI)).status, 204);
+    const keys = async () => (await ok<{ keys: string[] }>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys;
+    assert.deepEqual(await keys(), [SABL, CBLT, MRDN]);
+    for (const id of [MRDN, CBLT]) assert.equal((await send("DELETE", item(id!), KAI)).status, 204);
+    assert.deepEqual(await keys(), [SABL]);
+    assert.equal((await admin.query("SELECT target_id FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale'", [kai])).rows.map((row) => row.target_id).join(), SABL);
+  }));
+
 test("UI-12b (OA-17): include=follows lists the stars, then followed presales not starred, in keyset pages; the list filter stays stars only", { skip }, () =>
   withFixture(async ({ admin, story, send }) => {
     const { MRDN, SABL, CBLT } = story.presaleIds;
@@ -307,12 +323,12 @@ test("UI-12b (OA-17): include=follows lists the stars, then followed presales no
 
     // The design's card: Sable and Meridian starred (newest first), then Cobalt followed; Meridian counted once.
     const card = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
-    assert.deepEqual(shown(card), [["Sable", true, false], ["Meridian", true, true], ["Cobalt", false, true]]);
+    assert.deepEqual(shown(card), [["Sable", true, true], ["Meridian", true, true], ["Cobalt", false, true]]);
     assert.equal(card.total, 3);
     assert.equal(card.next_cursor, null);
     // The presale list's filter: the stars only (each still says whether it is followed).
     const stars = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
-    assert.deepEqual(shown(stars), [["Sable", true, false], ["Meridian", true, true]]);
+    assert.deepEqual(shown(stars), [["Sable", true, true], ["Meridian", true, true]]);
     assert.equal(stars.total, 2);
 
     // Keyset pages of one cross from the stars into the follows; of two, the second page starts the follows.
@@ -348,21 +364,21 @@ test("UI-12b (OA-17): include=follows lists the stars, then followed presales no
     await refused(await send("GET", `/api/social/me/watchlist?cursor=${followedCursor}`, KAI), 400, "invalid_parameter");
     await refused(await send("GET", "/api/social/me/watchlist?include=stars", KAI), 400, "invalid_parameter");
 
-    // Unstarring a followed presale removes it from the saved list and preserves its follow.
+    // There is one follow: letting go of Meridian takes it off both lists.
     assert.equal((await send("DELETE", item(MRDN!), KAI)).status, 204);
     const saved = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
-    assert.deepEqual(shown(saved), [["Sable", true, false]]);
+    assert.deepEqual(shown(saved), [["Sable", true, true]]);
     assert.equal(saved.total, 1);
     const keys = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
-    assert.deepEqual(keys.keys, [SABL]);
+    assert.deepEqual(keys.keys, [SABL, CBLT]);
     const unstarred = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
-    assert.deepEqual(shown(unstarred), [["Sable", true, false], ["Cobalt", false, true], ["Meridian", false, true]]);
-    assert.equal(unstarred.total, 3);
+    assert.deepEqual(shown(unstarred), [["Sable", true, true], ["Cobalt", false, true]]);
+    assert.equal(unstarred.total, 2);
     // Unfollowing a presale not starred takes it out.
     await admin.query("DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, CBLT]);
     const unfollowed = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
-    assert.deepEqual(shown(unfollowed), [["Sable", true, false], ["Meridian", false, true]]);
-    assert.equal(unfollowed.total, 2);
+    assert.deepEqual(shown(unfollowed), [["Sable", true, true]]);
+    assert.equal(unfollowed.total, 1);
     // Luca follows nothing and starred nothing: an empty card with its total.
     const empty = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", LUCA), "watchlist-page");
     assert.deepEqual([empty.items, empty.total, empty.next_cursor], [[], 0, null]);

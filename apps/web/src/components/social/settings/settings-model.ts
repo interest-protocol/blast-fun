@@ -16,7 +16,6 @@ import { SETTINGS_PATH, pageLabel, profileCallsignOf } from "#web/components/bla
 
 /** The notification switches, in the design's order, with their title and line. */
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
-  { key: "opens_soon", title: "Opens soon" },
   { key: "almost_full", title: "80% filled" },
   { key: "last_hour", title: "Last hour" },
   { key: "funded", title: "Funded" },
@@ -27,8 +26,8 @@ export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceK
   // A coin you called rising past +50%, +100%, +200%, +500% or +1,000% ("WAL is up 100% since your call").
   { key: "call_moves", title: "Up since your call" },
 ];
-// Every stored switch has a row, and only those.
-if (NOTIFICATION_ROWS.map((row) => row.key).join() !== NOTIFICATION_PREFERENCE_KEYS.join()) {
+// Every stored switch that decides something has a row: `opens_soon` no longer does, a follow always sends its alert.
+if (NOTIFICATION_ROWS.map((row) => row.key).join() !== NOTIFICATION_PREFERENCE_KEYS.filter((key) => key !== "opens_soon").join()) {
   throw new Error("NOTIFICATION_ROWS must list every notification preference in order.");
 }
 

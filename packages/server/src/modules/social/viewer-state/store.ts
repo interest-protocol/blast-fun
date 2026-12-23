@@ -38,11 +38,16 @@ export const FOLLOWERS_OF_CALLER = `
     ON f.follower_account_id = c.account_id AND f.target_kind = 'account' AND f.target_id = $1::text
   WHERE c.callsign = ANY($2::text[]) AND c.account_id <> $1::uuid`;
 
+/** A followed sale is a row of either list (`watchlist/store.ts`). */
 const FOLLOWED_PRESALES = `
-  SELECT target_id
-  FROM social_follows
-  WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = ANY($2::text[])
-    AND ${visibleSaleSql("social_follows.target_id")}`;
+  SELECT f.target_id
+  FROM (
+    SELECT target_id FROM social_follows
+    WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = ANY($2::text[])
+    UNION
+    SELECT presale_id FROM social_watchlist WHERE account_id = $1 AND presale_id = ANY($2::text[])
+  ) AS f
+  WHERE ${visibleSaleSql("f.target_id")}`;
 
 /**
  * The named backers of each presale that the caller follows: the same rule
