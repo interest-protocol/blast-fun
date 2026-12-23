@@ -1,7 +1,8 @@
-import { atomsValue, bxUsd, countWords, dollarsText, fillPercent, px, qm, qty, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
+import { atomsText, atomsValue, bxUsd, countWords, dollarsText, fillPercent, px, qm, qty, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { saleLifecycleAt } from "@blast/core/modules/social/contracts/presales.ts";
 import { vestingDurationText } from "@blast/core/modules/social/contracts/vesting.ts";
+import type { ReferralPaymentAsset } from "@blast/core/modules/social/referrals/contracts.ts";
 import type { NotificationActor, NotificationKind, NotificationPresale, SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 
 /**
@@ -53,6 +54,8 @@ export type NotificationRow = Readonly<{
   /** The sale coin's latest USD price and when it was observed (`call_up` only). */
   price_usd?: string | null;
   price_as_of_ms?: string | null;
+  /** What the month's referral payment sent (`referral_paid` in the grouped read), null when none is recorded. */
+  paid?: readonly Pick<ReferralPaymentAsset, "symbol" | "decimals" | "amount_atoms">[] | null;
 }>;
 
 const grouped = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -310,6 +313,14 @@ function graduatedLines(row: NotificationRow, name: string): NotificationLines {
   return { title: `${name} bonded`, sub: venue ? `Now trading on ${venue}` : "" };
 }
 
+/** What a referral payment sent: `1.74 USDC`, or `1.74 USDC and 2 more`; under a cent it reads `<0.01 USDC`. */
+function paidWords([first, ...more]: NonNullable<NotificationRow["paid"]>): string {
+  if (!first) return "";
+  const atoms = first.amount_atoms;
+  const amount = qm(first, { usd: atomsText(atoms, first.decimals), atoms }, 2);
+  return more.length ? `${amount} and ${more.length} more` : amount ?? "";
+}
+
 function lines(row: NotificationRow, nowMs: number): NotificationLines {
   const name = row.launch_id ? row.coin_name || row.coin_symbol || "A coin" : row.sale_name ?? "A presale";
   const mine = saleAmount(row, row.data.c);
@@ -329,7 +340,7 @@ function lines(row: NotificationRow, nowMs: number): NotificationLines {
     case "soon": return soonLines(row, name, youHave, nowMs);
     case "unlock": return unlockLines(row, name, nowMs);
     case "call_up": return callUpLines(row, name, nowMs);
-    case "referral_paid": return { title: "We contributed your share", sub: "" };
+    case "referral_paid": return { title: "We contributed your share", sub: paidWords(row.paid ?? []) };
   }
 }
 

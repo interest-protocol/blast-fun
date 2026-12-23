@@ -75,8 +75,14 @@ export const LAUNCH_COIN = `(
 /** The same watermark for coin rows, which only clients asking for coins move. */
 export const CURVE_THROUGH = "(SELECT COALESCE(max(r.curve_read_through), 0) FROM social_notification_reads r WHERE r.account_id = $1)";
 
+/** What the month's referral payment sent. Only the grouped read says it: the list keeps its own words. */
+const PAID = `(
+    SELECT coalesce(pay.assets, jsonb_build_array(jsonb_build_object('symbol', 'SUI', 'decimals', 9, 'amount_atoms', pay.amount_atoms::text)))
+    FROM social_referral_payments pay
+    WHERE n.kind = 'referral_paid' AND pay.account_id = n.account_id AND to_char(pay.month, 'YYYY-MM') = n.data->>'month')`;
+
 /** Every shown notification of account `$1` with what its words need; `$2` includes coins. A caller adds its own bound. */
-const SHOWN_ROWS = `
+const shownRows = (paid: string) => `
   SELECT n.notification_id::text AS id, n.kind, n.presale_id, n.launch_id, c.name AS coin_name, c.symbol AS coin_symbol,
     c.icon_url AS coin_icon_url, c.coin_type, n.occurred_at_ms::text AS occurred_at_ms, n.data,
     (n.read_at IS NOT NULL OR n.notification_id <= CASE WHEN n.launch_id IS NULL THEN through.id ELSE ${CURVE_THROUGH} END) AS read,
@@ -86,7 +92,7 @@ const SHOWN_ROWS = `
     i.callsign, i.display_name, i.avatar_url, i.verified,
     (SELECT w.text FROM social_whys w
      WHERE n.kind = 'follow' AND w.entry_id = n.entry_id AND w.state = 'active' AND w.author_account_id = n.actor_account_id) AS why,
-    price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms
+    price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms, ${paid} AS paid
   FROM social_notifications n
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
@@ -98,12 +104,12 @@ const SHOWN_ROWS = `
     AND (n.kind = 'referral_paid' OR p.presale_id IS NOT NULL OR c.coin_type IS NOT NULL)
     AND ${STILL_NAMED}`;
 
-const PAGE_SQL = `${SHOWN_ROWS}
+const PAGE_SQL = `${shownRows("NULL::jsonb")}
     AND ($3::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($3::bigint, $4::bigint))
   ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
   LIMIT $5`;
 
-const BY_ID_SQL = `${SHOWN_ROWS} AND n.notification_id = ANY($3::bigint[])`;
+const BY_ID_SQL = `${shownRows(PAID)} AND n.notification_id = ANY($3::bigint[])`;
 
 /**
  * An account's unread, shown notifications (`n`), shared by the count and the
