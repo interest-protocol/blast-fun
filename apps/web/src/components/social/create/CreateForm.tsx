@@ -482,7 +482,7 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
           </div>
           {liftReach !== null ? (
             <ReachLine ok={liftReach >= draft.target}>
-              <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach, Number.isInteger(liftReach) ? 0 : 2)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
+              <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
             </ReachLine>
           ) : null}
         </>
