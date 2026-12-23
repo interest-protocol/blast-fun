@@ -11,9 +11,8 @@
 
 .rows { margin: 0; padding: 0; list-style: none; }
 .row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: .75rem; border-radius: var(--rd-m); }
-.row > :first-child:not(.main) { flex: 0 0 var(--list-mark); }
-[data-blast-ui] .row > [data-coin-mark] { inline-size: var(--list-mark); block-size: var(--list-mark); }
-.pendingMark { inline-size: var(--list-mark); block-size: var(--list-mark); }
+/* A coin, a face or a pending mark: one square on every row. */
+[data-blast-ui] .row > :first-child:not(.main) { flex: none; inline-size: var(--list-mark); block-size: var(--list-mark); }
 
 .main { flex: 1 1 0; min-width: 0; }
 .name { display: flex; align-items: center; gap: .25rem; min-width: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 700; color: var(--ink); }

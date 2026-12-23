@@ -26,8 +26,7 @@ export function HistoryRow({ event, nowMs, icon }: Readonly<{ event: HistoryEven
     coin={{ type: event.coin_type, symbol: event.symbol, icon }}
     href={coinPagePath(event.coin_type)}
     note={under}
-    sub={<><RowTime at={Number(event.timestamp_ms)} now={nowMs} />{peer
-      ? <span title={peer}>{event.kind === "transfer_in" ? " · from " : " · to "}{shortAddress(peer, 4, 3)}</span> : null}</>}
+    sub={<><RowTime at={Number(event.timestamp_ms)} now={nowMs} />{peer ? <span title={peer}> · {shortAddress(peer, 4, 3)}</span> : null}</>}
     tag={{ text, tone }}
     value={value ?? NO_VALUE}
   />;

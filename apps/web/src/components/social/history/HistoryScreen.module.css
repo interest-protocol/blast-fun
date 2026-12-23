@@ -1,6 +1,2 @@
 .page { color: var(--ink); }
-/* The export button comes and goes with its tab; the title row keeps its height. */
-@media (max-width: 760px), (pointer: coarse) {
-  .page [data-page-head] > :last-child { display: flex; align-items: center; min-height: 44px; }
-}
 .liked { display: inline-flex; align-items: center; gap: .375rem; vertical-align: bottom; }

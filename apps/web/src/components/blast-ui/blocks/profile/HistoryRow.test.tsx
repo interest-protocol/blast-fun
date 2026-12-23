@@ -27,6 +27,6 @@ test("the row copies its coin, opens it, says when and with whom, and links the 
   assert.match(html, /aria-label="Copy [^"]*KITE[^"]*"/);
   assert.match(html, /href="\/coin\//);
   assert.match(html, />Received<\/b> · <time[^>]*>19h ago<\/time>/);
-  assert.match(html, /from 0xaa…aaa</);
+  assert.match(html, / · 0xaa…aaa</);
   assert.match(html, /<a [^>]*aria-label="View the KITE transaction/);
 });

@@ -117,7 +117,7 @@ function PendingRows({ label, count }: Readonly<{ label: string; count: number }
   return <SkeletonRegion label={"Loading " + label.toLowerCase()}>
     <div aria-hidden="true" className="k-sk-visual">
       {Array.from({ length: count }, (_, index) => <div className={styles.row} key={index}>
-        <SkeletonBox className={styles.pendingMark} />
+        <SkeletonBox />
         <span className={styles.main}>
           <span className={styles.name}><SkeletonText>Ticker</SkeletonText></span>
           <span className={styles.sub}><SkeletonText>Second line</SkeletonText></span>

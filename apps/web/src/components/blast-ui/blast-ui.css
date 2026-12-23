@@ -1202,6 +1202,8 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --toolbar-selected: var(--c-selection);
   --toolbar-action: var(--c-selection);
   --toolbar-hover: var(--c-seg-edge);
+  --home-control: var(--c-seg-track);
+  --home-control-on: var(--c-selection);
   --ink: var(--on-art);
   --ink-2: var(--on-art);
   --muted: var(--on-art-muted);

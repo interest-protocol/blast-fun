@@ -192,7 +192,7 @@ test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
 test("OA-46: the page — back to Portfolio, the two figures, By coin with one collapsed row per coin", () => {
   const html = page();
   assert.doesNotMatch(html, /See all|Latest|Back to Portfolio/);
-  assert.match(text(html), /Received ≈ \$21\.23 Last payout 18 h ago Kestrel · Round 6 By coin 2 coins Kestrel 18 h ago · 6 payouts \+\$17\.80 USDC/);
+  assert.match(text(html), /Received ≈ \$21\.23 Last payout 18h ago Kestrel · Round 6 By coin 2 coins Kestrel 18h ago · 6 payouts \+\$17\.80 USDC/);
   assert.doesNotMatch(html, /Round 6<\/b>/, "collapsed histories do not block asynchronous scroll restoration");
   // Two coins: both start collapsed, each a button that controls its region.
   assert.equal([...html.matchAll(/aria-expanded="false"/g)].length, 2);
@@ -228,7 +228,7 @@ test("a single coin starts collapsed and opens its waiting share and payout hist
   assert.doesNotMatch(html, /hidden=""[^>]*role="region"/);
   assert.match(
     text(html),
-    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago/,
+    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18h ago .*Round 2 5d ago/,
   );
   // Five, then a press for the rest: the button counts what is left and goes once every round shows.
   assert.match(text(html), /Show more \(1 left\)/);
@@ -307,7 +307,7 @@ test("OA-45: Portfolio's rewards side card", () => {
   // Holder rewards arrive on their own, so there is no Claim rewards (REDESIGN-DATA-GAPS).
   assert.match(
     text(renderToStaticMarkup(<Side />)),
-    /^Rewards \$21\.23 Received · \d+ payouts? \+\$2\.10 USDC Last payout · Kestrel · 18 h ago Queued for automatic delivery Open Claims$/,
+    /^Rewards \$21\.23 Received · \d+ payouts? \+\$2\.10 USDC Last payout · Kestrel · 18h ago Queued for automatic delivery Open Claims$/,
   );
   assert.doesNotMatch(renderToStaticMarkup(<Side />), /Claim rewards|Ready to claim/);
   assert.match(

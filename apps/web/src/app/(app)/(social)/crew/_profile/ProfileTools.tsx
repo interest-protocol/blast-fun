@@ -8,6 +8,7 @@ import { unstable_rethrow } from "next/navigation";
 import { Component, lazy, Suspense, useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import type { useProfileTool } from "#web/components/social/profile/profile-tool.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { InvitesFrame } from "#web/components/social/referrals/InvitesFrame.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { showProfileStart } from "#web/components/blast-ui/nav.ts";
@@ -37,10 +38,10 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 
 const TITLES: Record<NonNullable<ReturnType<typeof useProfileTool>>, string> = {
   "#history": "History", "#presales": "Presales", "#theses": "Theses", "#settings": "Settings",
-  "#invites": "Invites", "#vesting": "My vestings", "#claims": "Claims",
+  "#invites": "Invites", "#vesting": "Vesting", "#claims": "Claims",
 };
 
-const FRAMES: Partial<Record<keyof typeof TITLES, ComponentType>> = { "#history": HistoryFrame, "#presales": PresalesFrame, "#vesting": VestingFrame };
+const FRAMES: Partial<Record<keyof typeof TITLES, ComponentType>> = { "#history": HistoryFrame, "#presales": PresalesFrame, "#vesting": VestingFrame, "#invites": InvitesFrame };
 
 /** While a menu page's code arrives: its title and its own tabs and list, so it lands without a jump. */
 function ToolSkeleton({ tool }: Readonly<{ tool: keyof typeof TITLES }>) {

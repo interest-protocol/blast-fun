@@ -28,6 +28,12 @@ export const VESTING_COLUMNS = {
 /** Each vesting list's own name, also what its search is over. */
 export const VESTING_LABELS = { receiving: "Vestings", created: "Vestings", history: "Vesting history" } as const;
 
+export const INVITE_TABS = ["people", "payments"] as const;
+export type InviteTab = (typeof INVITE_TABS)[number];
+export const INVITE_NAMES = { people: "People", payments: "Payments" } as const;
+export const INVITE_COLUMNS = { people: ["Person", "Joined"], payments: ["Coin", "Paid"] } as const;
+export const INVITE_LABELS = { people: "People you invited", payments: "Referral payments" } as const;
+
 /** A list with no row in it: still reading, or why it shows none. */
 export function ListFrame({ label, columns, action, filter, empty }: Readonly<{
   /** What the list holds, "Presales": its name and what its search is over. */
