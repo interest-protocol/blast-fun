@@ -36,6 +36,7 @@ export type BuyModeView =
 /** One coin on screen: its trades as they are now, where it stands, and what it shows. */
 export type BuyModeFaceHandle = Readonly<{
   coin: () => BuyModeCoin;
+  /** Its place in the page, whatever is scrolled. */
   box: () => Readonly<{ left: number; top: number }>;
   show: (view: BuyModeView) => void;
 }>;

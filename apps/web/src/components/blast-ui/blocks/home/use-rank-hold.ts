@@ -5,7 +5,7 @@ import { use, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, typ
 import { rankAnchor, type RankAnchor } from "../../use-rank-motion.ts";
 import { BuyModeFaces } from "./desktop/buy-mode-faces.ts";
 
-type Slot<T> = RankAnchor & Readonly<{ group: string; key: string; index: number; row: T; rows: readonly T[] }>;
+type Slot<T> = RankAnchor & Readonly<{ group: string; key: string; index: number; row: T }>;
 
 function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>, rows: readonly T[], group: string) {
   const element = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-list-row]") : null;
@@ -13,7 +13,7 @@ function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>,
   const index = Array.prototype.indexOf.call(event.currentTarget.children, element);
   const row = rows[index];
   const key = element.dataset.listRow;
-  return row && key ? { group, key, index, row, rows, ...rankAnchor(element) } : null;
+  return row && key ? { group, key, index, row, ...rankAnchor(element) } : null;
 }
 
 /** Reserve one displayed slot. Every other coin follows the live order, including new arrivals. */
@@ -30,17 +30,26 @@ function orderedRows<T>(rows: readonly T[], keyOf: (row: T) => string, slot: Slo
   return { rows: shown, inactive };
 }
 
-/** Buy mode: no coin moves while the mouse is over the list. One that left stays, inert, and new ones wait at the end. */
-function stillRows<T>(rows: readonly T[], keyOf: (row: T) => string, slot: Slot<T>) {
+/**
+ * Buy mode: no coin moves while the mouse is over the list. It keeps the order on screen when it stops, a coin
+ * that left stays, inert, and a new one takes the next place at the end and keeps it.
+ */
+function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: string, start: readonly T[] | null) {
+  const [held, setHeld] = useState<Readonly<{ group: string; rows: readonly T[] }> | null>(null);
+  const kept = held?.group === group ? held.rows : null;
+  if (!start) {
+    if (held) setHeld(null);
+    return null;
+  }
+  const before = kept ?? start;
+  const known = new Set(before.map(keyOf));
+  const order = [...before, ...rows.filter((row) => !known.has(keyOf(row)))];
+  if (!kept || order.length > kept.length) setHeld({ group, rows: order });
   const live = new Map(rows.map((row) => [keyOf(row), row]));
-  const inactive = new Set<string>();
-  const shown = slot.rows.map((row) => {
-    const key = keyOf(row);
-    const now = live.get(key);
-    if (!live.delete(key)) inactive.add(key);
-    return now ?? row;
-  });
-  return { rows: [...shown, ...live.values()], inactive };
+  return {
+    rows: order.map((row) => live.get(keyOf(row)) ?? row),
+    inactive: new Set(order.map(keyOf).filter((key) => !live.has(key))),
+  };
 }
 
 export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string) {
@@ -66,7 +75,8 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     if (active.focus && !active.focus.element.contains(document.activeElement)) update("focus", null);
   });
   const pinned = slot?.group === group ? slot : null;
-  const shown = still && pinned ? stillRows(rows, keyOf, pinned) : orderedRows(rows, keyOf, pinned);
+  const ordered = orderedRows(rows, keyOf, pinned);
+  const shown = useStillRows(rows, keyOf, group, still && pinned ? ordered.rows : null) ?? ordered;
   const endPress = () => {
     if (!interaction.current.press) return;
     cancelAnimationFrame(releaseFrame.current);

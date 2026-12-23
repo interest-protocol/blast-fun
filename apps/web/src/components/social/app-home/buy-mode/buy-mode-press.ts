@@ -6,16 +6,16 @@
  */
 import { BUY_MODE_COIN, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { FeelHoldGesture, type HoldOutcome, type HoldScope } from "#web/components/blast-feel/feel-hold-gesture.ts";
-import type { FeelEventTarget } from "#web/components/blast-feel/feel-scope.ts";
+import type { FeelEventTarget, FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
 /** A coin that just came or moved, and a window just clicked back to life, take no press this long. */
 export const SETTLE_MS = 500;
-/** Nor does a page that just scrolled. Longer than `LOOK_MS`, so every coin was seen again first. */
+/** Nor does a page that just scrolled. */
 export const SCROLL_MS = 300;
 const LOOK_MS = 250;
 /** Less than this is a hover's own lift, not a move. */
 const MOVED_PX = 8;
-/** Nobody reads a new step faster than this: a release right on it was meant for the step before, so neither goes. */
+/** Nobody reads a new step faster than this: a release right on it was meant for the step before, so neither goes. Counted from the moment it was on screen. */
 export const UNREAD_STEP_MS = 150;
 /** A hold this long lost its release. */
 export const LONGEST_HOLD_MS = 10_000;
@@ -34,12 +34,12 @@ type Side = "buy" | "sell";
 /** `MouseEvent.buttons` for the one button that trades each side. */
 const HELD: Readonly<Record<Side, number>> = { buy: 1, sell: 2 };
 
-type Press = Readonly<{ face: BuyModeFaceHandle; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string }>;
+type Press = Readonly<{ face: BuyModeFaceHandle; root: Element; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string }>;
 type Place = Readonly<{ key: string; left: number; top: number; since: number }>;
 type Shown = Readonly<{ timer: number | undefined; dismiss: boolean }>;
 
 export type BuyModePressHost = Readonly<{
-  scope: HoldScope;
+  scope: HoldScope & Pick<FeelScope, "raf">;
   /** The window: every event is heard here before the page's own handlers. */
   events: FeelEventTarget;
   clicks: FeelEventTarget;
@@ -69,6 +69,14 @@ export function faceIn(faces: ReadonlyMap<Element, BuyModeFaceHandle>, node: Eve
   return ownJob ? null : face;
 }
 
+/** The mouse was off the coin at some point of this move. The browser hands over a fast one as a single event, with the points in between inside it. */
+function crossed(event: PointerEvent, root: Element): boolean {
+  const points = event.getCoalescedEvents?.() ?? [];
+  if (points.length < 2) return false;
+  const { left, right, top, bottom } = root.getBoundingClientRect();
+  return points.some(({ clientX, clientY }) => clientX < left || clientX > right || clientY < top || clientY > bottom);
+}
+
 function modified(event: MouseEvent): boolean {
   return event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 }
@@ -85,13 +93,14 @@ export class BuyModePress {
   #press: Press | null = null;
   /** What the coin says when the press being called off ends. */
   #off = NOTHING_SENT;
-  #climbedAt = 0;
+  /** The step a hold climbed to, and when it was on screen. The first one is what the press itself showed. */
+  #climb: { seenAt: number } | null = null;
+  /** When the mouse let go, however late the page hears it. */
+  #releasedAt = 0;
   /** No press before this: the page scrolled, or the window just came back. */
   #calmAt = 0;
   /** Where each coin stands, and since when. */
   #places = new Map<BuyModeFaceHandle, Place>();
-  #scrolled = false;
-  #sentKey: string | null = null;
   /** Linux and Windows open the browser's menu at the release, wherever that is. */
   #menuIsOurs = false;
   readonly #shown = new Map<BuyModeFaceHandle, Shown>();
@@ -142,18 +151,18 @@ export class BuyModePress {
     const places = new Map<BuyModeFaceHandle, Place>();
     for (const face of faces.values()) places.set(face, this.#place(face));
     this.#places = places;
-    this.#scrolled = false;
-    if (this.#press && (!places.has(this.#press.face) || now() - this.#press.at >= LONGEST_HOLD_MS)) this.#callOff(NOTHING_SENT);
+    const press = this.#press;
+    if (press && (!places.has(press.face) || now() - press.at >= LONGEST_HOLD_MS)) this.#callOff(NOTHING_SENT);
+    else if (press && (press.face.coin()[press.side].blocked || this.#changed(press))) this.#callOff(CHANGED);
     scope.after(() => this.#look(), LOOK_MS);
   }
 
-  /** Where the coin stands now. `since` starts again when it came, moved or became another coin; a scroll carries them all, so it does not count. */
+  /** Where the coin stands now. `since` starts again when it came, moved or became another coin. */
   #place(face: BuyModeFaceHandle): Place {
     const before = this.#places.get(face);
     const { key } = face.coin();
     const { left, top } = face.box();
     if (before?.key !== key) return { key, left, top, since: this.#host.now() };
-    if (this.#scrolled) return { ...before, left, top };
     const moved = Math.abs(left - before.left) > MOVED_PX || Math.abs(top - before.top) > MOVED_PX;
     return moved ? { key, left, top, since: this.#host.now() } : before;
   }
@@ -171,7 +180,7 @@ export class BuyModePress {
     if (press?.pointerId !== event.pointerId) return;
     // Only a real move knows the buttons: Chrome also makes up a `pointerover`, with none, when the page changes under a still mouse.
     const released = event.type === "pointermove" && event.buttons !== HELD[press.side];
-    if (released || this.#faceOf(event.target) !== press.face) this.#callOff(NOTHING_SENT);
+    if (released || this.#faceOf(event.target) !== press.face || crossed(event, press.root)) this.#callOff(NOTHING_SENT);
   }
 
   #moved(): void {
@@ -183,7 +192,6 @@ export class BuyModePress {
   #scroll(event: Event): void {
     const scroller = event.target;
     if (scroller instanceof Element && !scroller.querySelector(`[${BUY_MODE_COIN}]`)) return;
-    this.#scrolled = true;
     this.#moved();
   }
 
@@ -203,24 +211,33 @@ export class BuyModePress {
     if (side === null) return this.#note(face, event.pointerType === "mouse" ? LEAVE_FIRST : MOUSE_ONLY);
     if (this.#refused(event, face, side)) return;
     const coin = face.coin();
-    const press: Press = { face, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms };
+    const root = (event.target as Element).closest(`[${BUY_MODE_COIN}]`)!;
+    const press: Press = { face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms };
     const gesture = new FeelHoldGesture({
       scope, events, clicks,
       amounts: press.steps.map((_, at) => at + 1),
       availableUsd: () => face.coin()[side].covered,
       onCharge: (level) => {
         if (level === null) return;
-        this.#climbedAt = level > 0 ? this.#host.now() : Number.NEGATIVE_INFINITY;
         this.#show(face, this.#view(press, level));
+        if (level > 0) this.#climbed();
       },
       onRelease: ({ level }) => this.#commit(press, level),
       onEnd: (outcome) => this.#ended(press, outcome),
     });
     this.#press = press;
     this.#gesture = gesture;
-    this.#climbedAt = Number.NEGATIVE_INFINITY;
+    this.#climb = null;
     this.#show(face, this.#view(press, 0));
     gesture.press({ pointerId: event.pointerId, x: event.clientX, y: event.clientY, contains: (node) => this.#faceOf(node as EventTarget | null) === face });
+  }
+
+  /** A new step counts from the frame after the one that drew it: a busy page can be late to show it. */
+  #climbed(): void {
+    const { scope, now } = this.#host;
+    const climb = { seenAt: Number.POSITIVE_INFINITY };
+    this.#climb = climb;
+    scope.raf(() => scope.raf(() => { climb.seenAt = now(); }));
   }
 
   /** Says why this press trades nothing, on the coin. False lets it through. */
@@ -242,13 +259,14 @@ export class BuyModePress {
   #up(event: PointerEvent): void {
     const press = this.#press;
     if (press?.pointerId !== event.pointerId) return;
+    this.#releasedAt = event.timeStamp;
     if (modified(event) || event.buttons !== 0 || this.#faceOf(event.target) !== press.face) this.#callOff(NOTHING_SENT);
   }
 
-  /** The system counts a double click by the trader's own speed: its second click is no second trade. */
+  /** The system counts a double click by the trader's own speed: its second click trades nothing, whatever the first one did. */
   #second(event: MouseEvent): void {
     if (this.#faceOf(event.target)) event.preventDefault();
-    if (event.detail > 1 && this.#press && this.#press.key === this.#sentKey) this.#callOff(CLICK_AGAIN);
+    if (event.detail > 1) this.#callOff(CLICK_AGAIN);
   }
 
   /** The mouse opens no coin while it trades. A key's click has no count, and still does. */
@@ -277,23 +295,29 @@ export class BuyModePress {
   }
 
   #commit(press: Press, step: number): void {
-    const { face, key, side } = press;
+    const { face, side } = press;
     const trade = face.coin()[side];
     const problem = this.#problem(press, step);
     if (problem) return this.#note(face, problem);
-    this.#sentKey = key;
     this.#show(face, { ...this.#view(press, step), sent: true }, { ms: SENT_MS, dismiss: false });
     trade.send(step);
   }
 
   /** What stands between the release and the trade the coin shows. */
-  #problem({ face, key, side, steps, terms }: Press, step: number): string | undefined {
-    const { faces, focused, taken, now } = this.#host;
+  #problem(press: Press, step: number): string | undefined {
+    const { faces, focused, taken } = this.#host;
+    const { face, side, steps } = press;
     if (taken(null) || !focused() || ![...faces.values()].includes(face)) return NOTHING_SENT;
-    const coin = face.coin();
-    const { steps: latest, blocked, covered } = coin[side];
-    if (coin.key !== key || coin.terms !== terms || latest[step] !== steps[step] || now() - this.#climbedAt < UNREAD_STEP_MS) return CHANGED;
+    const { steps: latest, blocked, covered } = face.coin()[side];
+    const unread = this.#climb !== null && this.#releasedAt - this.#climb.seenAt < UNREAD_STEP_MS;
+    if (unread || this.#changed(press) || latest[step] !== steps[step]) return CHANGED;
     return blocked ?? (step >= covered ? NOT_ENOUGH : undefined);
+  }
+
+  /** The place holds another coin now, or what a trade there stands on is no longer the same. */
+  #changed({ face, key, terms }: Press): boolean {
+    const coin = face.coin();
+    return coin.key !== key || coin.terms !== terms;
   }
 
   #view({ face, side, steps }: Press, step: number): Extract<BuyModeView, { side: Side }> {

@@ -6,9 +6,11 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { RowBuy } from "../phone-home-model.ts";
 import { buyModeCoin } from "./buy-mode-coin.ts";
 
+type Input = Parameters<typeof buyModeCoin>[0];
+
 const QUICK = { amount: "0.25", pay: "sui", slippageBps: 100 } as const;
 const RICH = { sui: "5000000000", usdc: "0" };
-const HELD = { held: true, out: "SUI", slippagePct: 1, onSell: () => {} };
+const HELD: Input["sell"] = { held: true, out: "SUI", slippagePct: 1, onSell: () => {} };
 
 function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
   return {
@@ -18,7 +20,6 @@ function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
   } as unknown as AppHomeCoin;
 }
 
-type Input = Parameters<typeof buyModeCoin>[0];
 const coin = (over: Partial<Input> = {}) => buyModeCoin({
   key: "cat", symbol: "CAT", href: "/coin/cat", wallet: "0xme", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
 });

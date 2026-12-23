@@ -19,6 +19,16 @@ export function BuyModeFace({ coin }: Readonly<{ coin: BuyModeCoin | undefined }
   return coin && register ? <Face coin={coin} register={register} /> : null;
 }
 
+/** A scroll carries a coin along: its place in the page stays the same. */
+function standsAt(root: Element): Readonly<{ left: number; top: number }> {
+  let { left, top } = root.getBoundingClientRect();
+  for (let node = root.parentElement; node; node = node.parentElement) {
+    left += node.scrollLeft;
+    top += node.scrollTop;
+  }
+  return { left, top };
+}
+
 function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyModeRegister }>) {
   const element = useRef<HTMLSpanElement>(null);
   const latest = useRef(coin);
@@ -29,7 +39,7 @@ function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyMod
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
     if (!root) return;
-    const remove = register(root, { coin: () => latest.current, box: () => root.getBoundingClientRect(), show: setView });
+    const remove = register(root, { coin: () => latest.current, box: () => standsAt(root), show: setView });
     return () => {
       remove();
       root.removeAttribute(BUY_MODE_COIN);
@@ -80,10 +90,15 @@ function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
 
 /** Says the mode is on and how to leave it: a pink frame around the window and a bar above the dock, which also repeats the trade being held. */
 export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: boolean; news: StoreApi<BuyModeNews>; amount: string; coin: string; onExit: () => void }>) {
+  // On the page itself, for the toasts: Firefox 111 to 120 has no `:has()`.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-buy-mode", on);
+    return () => document.documentElement.removeAttribute("data-buy-mode");
+  }, [on]);
   if (!on) return null;
   return <>
     <div aria-hidden="true" className={styles.frame} />
-    <div aria-label="Buy mode" className={styles.bar} data-buy-mode-bar="" role="group">
+    <div aria-label="Buy mode" className={styles.bar} role="group">
       <strong className={styles.name}><BoltIcon />Buy mode</strong>
       <BarText news={news}>
         <span><b>Click</b> buys {amount ? `${amount} ${coin}` : "your preset"}</span>

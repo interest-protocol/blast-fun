@@ -210,7 +210,7 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 @media (min-width: 761px) {
   :global(html):has(:global([data-shell-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; }
   /* Buy mode keeps its bar, and its Exit, above the dock. */
-  :global(html):has(:global([data-buy-mode-bar])) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
+  :global(html[data-buy-mode]) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
   /* A narrow coin page keeps its trade bar above the dock. */
   :global(html):has(:global([data-coin-trade-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
   /* The portfolio drawer (`DesktopPortfolio.module.css`) covers the right side: a sale made there shows its result

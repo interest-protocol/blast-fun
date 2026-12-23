@@ -36,6 +36,8 @@ const DRAWN = {
   "table row": <DesktopTrending label="Trending" liquidity onQuickBuy={none} onSort={none} other="1h" rows={[{ ...BOARD_TRENDING[0]!, coin, quickBuy: QUICK_BUY_2_SUI, quickSell, buyMode }]} sort={null} timeframe="24h" />,
 };
 
+const UNTRADED = { ...coin, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+
 async function draw(t: { after: (run: () => unknown) => void }, drawn: import("react").ReactNode, register: Register | null): Promise<HTMLElement> {
   const page = document.createElement("div");
   document.body.replaceChildren(page);
@@ -59,6 +61,53 @@ test("on every real coin, its page link and its figures trade, and each other co
     assert.ok(others.length >= (name === "table row" ? 1 : 2), `${name}: Copy and the links`);
     for (const control of others) assert.equal(faceIn(faces, control), null, `${name}: ${control.outerHTML}`);
   }
+});
+
+test("a coin nobody traded has no First buy button of its own in the mode: the whole coin is the button", async (t) => {
+  const drawnIn = (mode: typeof buyMode | undefined) => {
+    const all = { ...shared, coin: UNTRADED, buyMode: mode };
+    return {
+      row: <DesktopCoinRow {...all} lane="new" />,
+      card: <DesktopCoinGrid label="New"><DesktopCoinCard {...all} /></DesktopCoinGrid>,
+      "table row": <DesktopTrending label="Trending" liquidity onQuickBuy={none} onSort={none} other="1h" rows={[{ ...BOARD_TRENDING[0]!, coin: UNTRADED, quickBuy: QUICK_BUY_2_SUI, quickSell, buyMode: mode }]} sort={null} timeframe="24h" />,
+    };
+  };
+  for (const [mode, buttons] of [[undefined, 1], [buyMode, 0]] as const) {
+    for (const [name, drawn] of Object.entries(drawnIn(mode))) {
+      const page = await draw(t, drawn, mode ? () => none : null);
+      assert.equal(page.querySelectorAll('button[aria-label^="First buy"]').length, buttons, name);
+      assert.equal(/<svg[^>]*><path[^>]*><\/path><\/svg>First buy/.test(page.innerHTML), Boolean(buttons), `${name}: the bolt means a button that buys`);
+    }
+  }
+});
+
+test("a held coin's Sell is back the moment the mode ends, with the mouse still on the card", async (t) => {
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  const root = createRoot(page);
+  t.after(() => act(async () => root.unmount()));
+  const card = (mode: typeof buyMode | undefined) => act(async () => root.render(<AppRouterContext value={router}><BuyModeFaces value={mode ? () => none : null}>
+    <DesktopCoinGrid label="New"><DesktopCoinCard {...shared} buyMode={mode} pinned /></DesktopCoinGrid>
+  </BuyModeFaces></AppRouterContext>));
+  const sells = () => page.querySelectorAll('button[aria-label*="Sell"]').length;
+  await card(buyMode);
+  assert.equal(sells(), 0);
+  await card(undefined);
+  assert.ok(sells() > 0);
+});
+
+test("a coin's place counts the scroll of every list around it, so only a real move is one", async (t) => {
+  const faces = new Map<Element, Handle>();
+  const page = await draw(t, DRAWN.row, (element, face) => { faces.set(element, face); return none; });
+  const [[root, face]] = [...faces] as [[Element, Handle]];
+  let top = 500;
+  root.getBoundingClientRect = () => ({ left: 0, top }) as DOMRect;
+  const before = face.box().top;
+  page.scrollTop = 120;
+  top -= 120;
+  assert.equal(face.box().top, before);
+  top += 72;
+  assert.equal(face.box().top, before + 72);
 });
 
 test("the hover card stays shut in Buy mode, where it would hide the coin beside it", async (t) => {

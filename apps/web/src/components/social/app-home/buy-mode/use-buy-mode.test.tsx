@@ -46,13 +46,16 @@ async function open(t: Test) {
   t.after(() => act(async () => root.unmount()));
   const draw = (props: Draw = {}) => act(async () => root.render(<Page {...props} />));
   await draw();
+  /** Every note, kept: on screen each one goes by itself after a moment. */
+  const notes: string[] = [];
+  mode.news.subscribe((news) => { if (news && "note" in news.view) notes.push(`${news.view.note} · ${news.symbol}`); });
   const mouse = (at: Element, type: string, buttons = 0, button = 0) => {
     const event = new window.Event(type, { bubbles: true, cancelable: true });
     Object.assign(event, { pointerId: 1, pointerType: "mouse", clientX: 5, clientY: 5, button, buttons });
     at.dispatchEvent(event as unknown as Event);
   };
   return {
-    draw, mouse, page, said, sent,
+    draw, mouse, notes, page, said, sent,
     on: () => mode.on,
     row: (key: string) => page.querySelector(`[data-list-row="${key}"]`)!,
     order: () => [...page.querySelectorAll("[data-list-row]")].map((row) => row.getAttribute("data-list-row") + (row.hasAttribute("inert") ? " gone" : "")),
@@ -66,16 +69,16 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
-  const { face, mouse, on, page, row, sent, status, toggle } = await open(t);
+  const { face, mouse, notes, on, page, row, sent, status, toggle } = await open(t);
   assert.equal(face(), null);
   assert.equal(await toggle(), "Buy mode on");
   assert.ok(face());
   const copy = page.querySelector("[data-copy]")!;
   // Whoever pressed T by accident and clicks to open a coin: the bar is up and that click trades nothing.
-  assert.match(page.querySelector("[data-buy-mode-bar]")?.textContent ?? "", /Buy mode.*Click buys 2 SUI/);
+  assert.match(page.querySelector("[aria-label='Buy mode']")?.textContent ?? "", /Buy mode.*Click buys 2 SUI/);
   await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
   assert.deepEqual(sent, []);
-  assert.equal(status(), "Click again · CAT");
+  assert.deepEqual(notes, ["Click again · CAT"]);
   now += SETTLE_MS;
   await waitFor(() => status() === "", "the refusal to clear");
   await act(async () => mouse(row("cat"), "pointerdown", 1));
@@ -87,7 +90,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   await waitFor(() => status() === "", "the sent trade to clear");
   assert.equal(copy.hasAttribute("inert"), false);
   await act(async () => mouse(row("cat"), "pointerdown", 2, 2));
-  assert.equal(status(), "You don’t hold this coin · CAT");
+  assert.equal(notes.at(-1), "You don’t hold this coin · CAT");
   assert.equal(await toggle(), "Buy mode off");
   assert.equal(on(), false);
   assert.equal(face(), null);
@@ -117,6 +120,33 @@ test("no coin moves while the mouse is over the list: a new order, a new coin an
     row("fox").dispatchEvent(out as unknown as Event);
   });
   assert.deepEqual(order(), ["frog", "fox", "cat"]);
+});
+
+test("the list stops in the order on screen, and a coin that came keeps its place", async (t) => {
+  const { draw, mouse, order, row, toggle } = await open(t);
+  await draw({ coins: ["cat", "dog", "fox"] });
+  await act(async () => mouse(row("cat"), "pointerover"));
+  await draw({ coins: ["cat", "frog", "dog"] });
+  assert.deepEqual(order(), ["cat", "frog", "dog"], "before the mode, one place is held");
+  await toggle();
+  assert.deepEqual(order(), ["cat", "frog", "dog"], "a coin that had left does not come back");
+  await draw({ coins: ["cat", "owl", "frog", "dog"] });
+  await draw({ coins: ["ant", "frog", "owl", "cat", "dog"] });
+  assert.deepEqual(order(), ["cat", "frog", "dog", "owl", "ant"]);
+  await toggle();
+  await toggle();
+  assert.deepEqual(order().length, 5);
+});
+
+test("the page itself says the mode is on, for the toasts in a browser without :has()", async (t) => {
+  const { toggle } = await open(t);
+  const marked = () => document.documentElement.hasAttribute("data-buy-mode");
+  await toggle();
+  assert.equal(marked(), true);
+  await toggle();
+  assert.equal(marked(), false);
+  const css = readFileSync(new URL("../../../blast-ui/Toasts.module.css", import.meta.url), "utf8");
+  assert.match(css, /^\s+:global\(html\[data-buy-mode\]\) ol\.toasts\S+ \{ --dock-clear: 7\.75rem; \}/m);
 });
 
 test("signing out, a wallet not known, another tab and a hidden page turn it off, and it stays off after", async (t) => {

@@ -81,7 +81,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   // In Buy mode the whole card trades, so its ⚡, Sell and First buy step out.
   const bolt = buyMode ? null : quickBuy;
-  const sellAction = useCardSell(coin.name, buyMode ? undefined : quickSell, pinned);
+  const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   const age = coin.presale?.clock ?? coin.age;
   const paid = usePaidCoin(coin.key);
@@ -93,7 +93,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = f
       <TradeFlash pop={pop} />
       <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={sellAction} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={buyMode ? null : sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
           <span className={styles.heading}>
             <span className={styles.title}>

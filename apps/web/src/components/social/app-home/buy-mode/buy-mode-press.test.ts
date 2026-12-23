@@ -5,13 +5,16 @@ import { BUY_MODE_COIN, type BuyModeCoin, type BuyModeFaceHandle, type BuyModeNe
 import { FEEL_HOLD_ARM_MS, FEEL_HOLD_STEP_MS } from "#web/components/blast-feel/feel-hold.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
-import { BuyModePress, CHANGED, CLICK_AGAIN, LEAVE_FIRST, LONGEST_HOLD_MS, MOUSE_ONLY, NOT_ENOUGH, NOTHING_SENT, SENT_MS, SETTLE_MS, UNREAD_STEP_MS } from "./buy-mode-press.ts";
+import { BuyModePress, CHANGED, CLICK_AGAIN, LEAVE_FIRST, LONGEST_HOLD_MS, MOUSE_ONLY, NOT_ENOUGH, NOTHING_SENT, SCROLL_MS, SENT_MS, SETTLE_MS, UNREAD_STEP_MS } from "./buy-mode-press.ts";
 
 const { document, window } = installTestDom();
 
 type Fields = Record<string, unknown>;
 const LEFT = { button: 0, buttons: 1 };
 const RIGHT = { button: 2, buttons: 2 };
+const FRAME_MS = 16;
+/** A step counts this long after it was drawn: the frame that shows it, then the time to read it. */
+const READ_MS = 2 * FRAME_MS + UNREAD_STEP_MS;
 const SOLD_OUT = "You don’t hold this coin";
 
 /** Two coins on a page, a mouse, and a clock that moves only when told. */
@@ -22,7 +25,8 @@ function home({ rested = SETTLE_MS, ...change }: Partial<{ covered: number; sell
   const clock = {
     setTimeout(run: () => void, ms: number) { timers.set(++id, { at: now + ms, run }); return id; },
     clearTimeout(timer: number) { timers.delete(timer); },
-    setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+    setInterval: () => 0, clearInterval() {}, cancelAnimationFrame() {},
+    requestAnimationFrame(run: (time: number) => void) { return clock.setTimeout(() => run(now), state.busy + FRAME_MS); },
   };
   const wait = (ms: number) => {
     const until = now + ms;
@@ -37,13 +41,14 @@ function home({ rested = SETTLE_MS, ...change }: Partial<{ covered: number; sell
   };
 
   const sent: string[] = [];
-  const state = { taken: false, focused: true, left: 0, amount: 2, covered: 4, terms: "0xme,SUI", buyBlocked: undefined as string | undefined, ...change };
+  const state = { busy: 0, taken: false, focused: true, left: 0, amount: 2, covered: 4, terms: "0xme,SUI", buyBlocked: undefined as string | undefined, ...change };
   const news: { now: BuyModeNews } = { now: null };
   const faces = new Map<Element, BuyModeFaceHandle>();
   const page = document.createElement("main");
   document.body.replaceChildren(page);
   const add = (first: string, left: number) => {
     const element = document.createElement("div");
+    element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 72 }) as DOMRect;
     const box = { left, top: 0 };
     const name = { key: first };
     element.setAttribute(BUY_MODE_COIN, "");
@@ -68,7 +73,8 @@ function home({ rested = SETTLE_MS, ...change }: Partial<{ covered: number; sell
 
   const fire = (target: EventTarget, type: string, fields: Fields = {}) => {
     const event = new window.Event(type, { bubbles: true, cancelable: true });
-    Object.assign(event, { pointerId: 1, pointerType: "mouse", clientX: 10, clientY: 10, button: 0, buttons: 0, detail: 1, ...fields });
+    const all: Fields = { pointerId: 1, pointerType: "mouse", clientX: 10, clientY: 10, button: 0, buttons: 0, detail: 1, timeStamp: now, ...fields };
+    for (const [field, value] of Object.entries(all)) Object.defineProperty(event, field, { value });
     target.dispatchEvent(event as unknown as Event);
     return event;
   };
@@ -110,7 +116,7 @@ test("a hold climbs one step at a time and sends the step on the coin", () => {
   for (const [button, words, trade] of [[LEFT, "Buy 6 SUI", "cat buy 6"], [RIGHT, "Sell 75%", "cat sell 75%"]] as const) {
     const page = home();
     page.down(page.cat.element, button);
-    page.wait(FEEL_HOLD_ARM_MS + 2 * FEEL_HOLD_STEP_MS + UNREAD_STEP_MS);
+    page.wait(FEEL_HOLD_ARM_MS + 2 * FEEL_HOLD_STEP_MS + READ_MS);
     assert.equal(page.cat.says(), words);
     page.up(page.cat.element, button);
     assert.deepEqual(page.sent, [trade]);
@@ -122,7 +128,7 @@ test("a sale held with a still mouse goes on when the coin's words appear under 
   down(cat.element, RIGHT);
   // Chrome says the mouse entered the words, and leaves the held button out.
   fire(cat.element, "pointerover", { buttons: 0 });
-  wait(FEEL_HOLD_ARM_MS + FEEL_HOLD_STEP_MS + UNREAD_STEP_MS);
+  wait(FEEL_HOLD_ARM_MS + FEEL_HOLD_STEP_MS + READ_MS);
   up(cat.element, RIGHT);
   assert.deepEqual(sent, ["cat sell 50%"]);
 });
@@ -130,17 +136,37 @@ test("a sale held with a still mouse goes on when the coin's words appear under 
 test("a release right on a new step sends neither that step nor the one before", () => {
   const { cat, down, up, sent, wait } = home();
   down(cat.element, LEFT);
-  wait(FEEL_HOLD_ARM_MS + FEEL_HOLD_STEP_MS + UNREAD_STEP_MS - 1);
+  wait(FEEL_HOLD_ARM_MS + FEEL_HOLD_STEP_MS + READ_MS - 1);
   assert.equal(cat.says(), "Buy 4 SUI");
   up(cat.element, LEFT);
   assert.deepEqual(sent, []);
   assert.equal(cat.says(), CHANGED);
 });
 
+test("a release the page hears late, or a step the page draws late, trades nothing the trader had not read", () => {
+  const late = home();
+  late.down(late.cat.element, RIGHT);
+  late.wait(FEEL_HOLD_ARM_MS + 3 * FEEL_HOLD_STEP_MS);
+  assert.equal(late.cat.says(), "Sell 100%");
+  // Let go 10 ms after the step came, while the page was busy: heard long after.
+  const at = FEEL_HOLD_ARM_MS + 3 * FEEL_HOLD_STEP_MS + SETTLE_MS + 10;
+  late.wait(READ_MS + 60);
+  late.up(late.cat.element, RIGHT, { timeStamp: at });
+  assert.deepEqual(late.sent, []);
+  assert.equal(late.cat.says(), CHANGED);
+
+  const slow = home();
+  slow.state.busy = 200;
+  slow.down(slow.cat.element, RIGHT);
+  slow.wait(FEEL_HOLD_ARM_MS + 3 * FEEL_HOLD_STEP_MS + READ_MS + 60);
+  slow.up(slow.cat.element, RIGHT);
+  assert.deepEqual(slow.sent, []);
+});
+
 test("a buy never climbs past the wallet", () => {
   const { cat, down, up, sent, wait } = home({ covered: 2 });
   down(cat.element, LEFT);
-  wait(FEEL_HOLD_ARM_MS + 5 * FEEL_HOLD_STEP_MS + UNREAD_STEP_MS);
+  wait(FEEL_HOLD_ARM_MS + 5 * FEEL_HOLD_STEP_MS + READ_MS);
   assert.equal(cat.says(), "Buy 4 SUI");
   up(cat.element, LEFT);
   assert.deepEqual(sent, ["cat buy 4"]);
@@ -177,6 +203,9 @@ const CALLED_OFF: Readonly<Record<string, readonly [(page: Page) => void, string
   "a slide onto another coin": [({ fire, dog }) => fire(dog.element, "pointerover", { buttons: 1 }), NOTHING_SENT],
   "a slide off and back": [({ fire, page, cat }) => { fire(page, "pointerover", { buttons: 1 }); fire(cat.element, "pointerover", { buttons: 1 }); }, NOTHING_SENT],
   "a slide onto its Copy": [({ fire, cat }) => fire(cat.part("[data-copy]"), "pointerover", { buttons: 1 }), NOTHING_SENT],
+  "a slide off and back inside one move": [({ fire, cat }) => fire(cat.element, "pointermove", {
+    buttons: 1, getCoalescedEvents: () => [{ clientX: 10, clientY: -2 }, { clientX: 10, clientY: 1 }],
+  }), NOTHING_SENT],
   "a long slide on the coin": [({ fire, cat }) => fire(cat.element, "pointermove", { clientX: 60, buttons: 1 }), NOTHING_SENT],
   "a second button": [({ fire, cat }) => fire(cat.element, "pointermove", { buttons: 3 }), NOTHING_SENT],
   "a release the page never heard": [({ fire, cat }) => fire(cat.element, "pointermove", { buttons: 0 }), NOTHING_SENT],
@@ -196,7 +225,7 @@ const CALLED_OFF: Readonly<Record<string, readonly [(page: Page) => void, string
 
 test("anything that comes between the press and the release sends nothing, and the coin says so", () => {
   for (const [name, [between, words]] of Object.entries(CALLED_OFF)) {
-    for (const held of [0, FEEL_HOLD_ARM_MS + UNREAD_STEP_MS]) {
+    for (const held of [0, FEEL_HOLD_ARM_MS + READ_MS]) {
       const page = home();
       page.down(page.cat.element, LEFT);
       page.wait(held);
@@ -231,6 +260,30 @@ test("a release that never comes sends nothing, and leaves nothing running", () 
   assert.equal(cat.says(), NOTHING_SENT);
   up(cat.element, LEFT);
   assert.deepEqual(sent, []);
+});
+
+test("a hold ends by itself, with words, when its coin leaves the list or what it stands on changes", () => {
+  for (const [change, held] of [
+    [({ state }: Page) => { state.buyBlocked = "Can’t trade this coin here"; }, 0],
+    [({ state }: Page) => { state.terms = "0xother,SUI"; }, FEEL_HOLD_ARM_MS + READ_MS],
+  ] as const) {
+    const page = home();
+    page.down(page.cat.element, LEFT);
+    page.wait(held);
+    change(page);
+    page.wait(250);
+    assert.equal(page.cat.says(), CHANGED);
+    page.up(page.cat.element, LEFT);
+    assert.deepEqual(page.sent, []);
+  }
+});
+
+test("a small move inside the coin keeps the hold", () => {
+  const { cat, down, fire, up, sent } = home();
+  down(cat.element, LEFT);
+  fire(cat.element, "pointermove", { clientX: 12, buttons: 1, getCoalescedEvents: () => [{ clientX: 11, clientY: 10 }, { clientX: 12, clientY: 10 }] });
+  up(cat.element, LEFT);
+  assert.deepEqual(sent, ["cat buy 2"]);
 });
 
 test("only a plain mouse press trades", () => {
@@ -291,11 +344,21 @@ test("a click already on its way when the mode comes on trades nothing", () => {
   }
 });
 
-test("coins carried by a scroll, a hover's own lift and a ticker elsewhere stop nothing", () => {
-  const { cat, dog, click, sent, fire, page, wait } = home();
+test("a coin that changed places during a scroll is new there, however short the scroll", () => {
+  const { dog, click, sent, fire, page, wait } = home();
   fire(page, "scroll");
-  for (const { box } of [cat, dog]) box.top -= 200;
-  wait(SETTLE_MS - 100);
+  wait(200);
+  dog.box.top = 72;
+  wait(110);
+  click(dog.element, LEFT);
+  assert.deepEqual(sent, []);
+  assert.equal(dog.says(), CLICK_AGAIN);
+});
+
+test("a scroll that is over, a hover's own lift and a ticker elsewhere stop nothing", () => {
+  const { dog, click, sent, fire, page, wait } = home();
+  fire(page, "scroll");
+  wait(SCROLL_MS);
   dog.box.top -= 3;
   const ticker = document.createElement("div");
   page.append(ticker);
@@ -322,6 +385,24 @@ test("a double click is one trade, however slow the system's double click is", (
   wait(2_000);
   click(cat.element, LEFT);
   assert.deepEqual(sent, ["cat buy 2", "cat buy 2"]);
+});
+
+test("the second click of a double click never trades, whatever the first one did", () => {
+  const refused = home({ sellBlocked: SOLD_OUT });
+  refused.click(refused.cat.element, RIGHT);
+  refused.click(refused.cat.element, LEFT);
+  refused.click(refused.cat.element, LEFT, { detail: 2 });
+  assert.deepEqual(refused.sent, []);
+  assert.equal(refused.cat.says(), CLICK_AGAIN);
+
+  const early = home({ rested: SETTLE_MS / 2 });
+  early.click(early.cat.element, LEFT);
+  early.wait(SETTLE_MS - 150);
+  early.click(early.cat.element, LEFT, { detail: 2 });
+  assert.deepEqual(early.sent, []);
+  early.wait(2_000);
+  early.click(early.cat.element, LEFT);
+  assert.deepEqual(early.sent, ["cat buy 2"]);
 });
 
 test("a button already down when the mode starts trades nothing", () => {
