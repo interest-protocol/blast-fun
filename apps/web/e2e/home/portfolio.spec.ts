@@ -692,14 +692,38 @@ test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops
   assert.equal(await august.isEnabled(), true);
   assert.equal(await sellBlinks(page), 0, "Sell never left the page");
 
-  // A press now waits for a finished read rather than selling from the old balance.
-  const quote = page.waitForRequest(/\/api\/social\/trades\/quote$/, { timeout: 15_000 });
-  await august.click();
-  await page.getByRole("menuitem", { name: /Sell 25% of August/ }).click();
-  await assertEventually(async () => (await august.getAttribute("aria-busy")) === "true", "Sell waits for the balance");
-  status = "ready";
-  assert.equal((await quote).postDataJSON().side, "sell");
+  // The board is still behind. A press sells from the wallet's own balance, and only once that is in.
+  const quotes = await watch(page, /\/api\/social\/trades\/quote$/);
+  const answer = Promise.withResolvers<void>();
+  let refused = true;
+  let pressed = 0;
+  await page.route((url) => url.pathname === "/api/social/me/wallet" && url.searchParams.has("balance_coin"), async (route) => {
+    pressed += 1;
+    if (refused) return route.fulfill({ status: 400, json: { error: { code: "bad_request", message: "no" } } });
+    await answer.promise;
+    const coinType = new URL(route.request().url()).searchParams.get("balance_coin");
+    return route.fulfill({ json: { address: VIEWER.address, coin_type: coinType, atoms: "8000000000000", as_of_ms: Date.now() } });
+  });
+  const sellQuarter = async () => {
+    await august.click();
+    await sellPreset(page, 25).click();
+  };
+  await sellQuarter();
+  await page.getByText("Could not read your balance. Nothing was sold. Try again.").waitFor();
+  await assertEventually(() => august.isEnabled(), "Sell is free again after the failed read");
+  assert.equal(quotes.length, 0, "nothing is quoted without a balance");
+
+  refused = false;
+  pressed = 0;
+  await sellQuarter();
+  await assertEventually(() => pressed > 0, "the press reads the wallet's balance");
+  await page.waitForTimeout(500);
+  assert.equal(quotes.length, 0, "nothing is quoted before the balance is in");
+  answer.resolve();
+  await assertEventually(() => quotes.length > 0, "the sale's quote");
+  assert.equal((quotes[0]!.postDataJSON() as { amount_in: string }).amount_in, "2000000000000", "25% of the balance just read, not of the board's");
   await wallet.next(15_000);
+  status = "ready";
   gone = true;
   await wallet.approve();
   await page.mouse.move(0, 0);

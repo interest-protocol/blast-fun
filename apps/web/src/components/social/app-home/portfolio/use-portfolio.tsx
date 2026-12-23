@@ -35,7 +35,8 @@ import { useWalletSuiName } from "../../account-wallets";
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useLastFinished } from "./use-last-finished.ts";
-import { currentWalletSync, readHoldingsNow, warmHoldings } from "./warm-holdings.ts";
+import { exactBalance, withinPress } from "./exact-balance.ts";
+import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
 import { shellPortfolioSummary } from "../../use-shell-portfolio";
@@ -225,17 +226,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     });
   });
 
-  /**
-   * What a sale is cut from, in atoms, and when that was read. The button outlives a refresh but the amount
-   * never does: while the screen's read is behind, a press waits for a finished one. Null when none came.
-   */
-  const balanceNow = async (coin: PortfolioCoin, wallet: string) => {
-    if (holdingsReady) return { from: coin.balance, readAt };
-    const now = await readHoldingsNow(client, viewer.getAccessToken ?? noToken, wallet);
-    if (!now) return null;
-    return { from: now.coins.find((each) => coinKey(each.coin_type) === coinKey(coin.coin_type))?.balance ?? "0", readAt: now.readAt };
-  };
-
   const onSell = async (key: string, pct: PortfolioSellPct, source?: AppHomeCoin) => {
     const coin = held(key) ?? listed(key);
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
@@ -246,11 +236,15 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
-    const balance = await balanceNow(coin, address);
-    const plan = balance && (planNow(coin, source) ?? await resolve(coin));
-    if (!balance || !plan || !isCurrentViewer()) {
+    // The button stands on the last finished read. The amount never does.
+    const known = await withinPress(Promise.all([
+      exactBalance(client, viewer.getAccessToken ?? noToken, captureViewer, address, coin.coin_type),
+      planNow(coin, source) ?? resolve(coin),
+    ]));
+    const [from, plan] = known ?? [];
+    if (!from || !plan || !isCurrentViewer()) {
       clearBusy(scopedKey);
-      if (!balance && isCurrentViewer()) kitToast({ text: "Your balance is still updating. Try again in a moment." }, { id: `sell:${key}` });
+      if (isCurrentViewer()) kitToast({ text: "Could not read your balance. Nothing was sold. Try again." }, { id: `sell:${key}` });
       return;
     }
     if (plan.route === "sheet") {
@@ -258,7 +252,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${key}` });
       return;
     }
-    const left = unsold(balance.from, spent.get(scopedKey));
+    const left = unsold(from, spent.get(scopedKey));
     if (left === "0") {
       kitToast({ text: `No ${coin.symbol} available to sell. Check your activity.` }, { id: `sell:${key}` });
       clearBusy(scopedKey);
@@ -283,7 +277,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       payout: quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: quick.slippageBps,
-      ...balance,
+      from, readAt,
     };
     if (plan.route === "swap") {
       void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
@@ -530,10 +524,12 @@ function useHoldings(input: Readonly<{
     staleTime: 0,
     retry: false,
   }, client);
-  const holdings = address && summary ? data ?? (isError ? summary : null) : null;
   const holdingsReady = !isError && currentWalletSync(summary, data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
-  // What the Positions filter and each Sell button go by. A sale's amount always comes from a current read (`balanceNow`).
-  const confirmed = useLastFinished(holdingsReady ? data?.coins ?? null : null, address);
+  // What the lists, the Positions filter and each Sell button go by. A sale's amount never does (`exactBalance`).
+  const finished = useLastFinished(holdingsReady && data?.coins ? data : null, address);
+  const confirmed = finished?.coins ?? null;
+  const shown = finished ?? data ?? (isError ? summary : null);
+  const holdings = address && summary ? shown ?? null : null;
   const preview = useContext(HeaderWalletPreview);
   const positions = useMemo<Positions>(() => {
     if (confirmed) return new Set(confirmed.filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));

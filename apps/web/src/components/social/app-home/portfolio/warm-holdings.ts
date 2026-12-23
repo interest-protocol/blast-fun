@@ -33,24 +33,3 @@ export function warmHoldings(client: QueryClient, token: AccessTokenSource, addr
     },
   });
 }
-
-/** Waits before each read a pressed Sell makes: a buy the index has not caught up with usually lands within seconds. */
-const NOW_WAITS_MS = [0, 1_500, 3_000];
-
-/**
- * The wallet's holdings from a finished read, for a sale pressed while the screen's own read is behind.
- * It fills the shared query, so every surface moves with it. Null when the read fails or stays behind.
- */
-export async function readHoldingsNow(client: QueryClient, token: AccessTokenSource, address: string, waits: readonly number[] = NOW_WAITS_MS) {
-  const full = portfolioQuery(token, undefined, false, address);
-  const summaryKey = portfolioQuery(token, undefined, true, address).queryKey;
-  for (const wait of waits) {
-    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
-    const holdings = await client.fetchQuery({ ...full, staleTime: 0, retry: false }).catch(() => null);
-    const readAt = client.getQueryState(full.queryKey)?.dataUpdatedAt ?? 0;
-    const seen = client.getQueryData(summaryKey)?.wallet_sync?.checkpoint;
-    const sync = holdings?.wallet_sync;
-    if (holdings?.coins && sync?.status === "ready" && (!seen || !sync.checkpoint || BigInt(sync.checkpoint) >= BigInt(seen))) return { coins: holdings.coins, readAt };
-  }
-  return null;
-}

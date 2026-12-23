@@ -91,7 +91,7 @@ function ownRecord({ selected, inHeader, header, other, account, portfolio, held
 }
 
 /** What the shown wallets hold: the header's from the shell, any other choice from a read of its own. */
-function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: string | undefined, hidden: boolean) {
+function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: string | undefined, scope: string, hidden: boolean) {
   const viewer = useSocialViewer();
   const read = useQuery({
     ...portfolioQuery(viewer.getAccessToken ?? noToken, undefined, false, selected),
@@ -99,7 +99,7 @@ function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: st
   }, useAppQueryClient());
   const { data } = read;
   const current = data?.coins && (!data.wallet_sync || data.wallet_sync.status === "ready") ? data : null;
-  const finished = useLastFinished(inHeader ? null : current, `${portfolio.address}:${selected ?? "all"}`);
+  const finished = useLastFinished(inHeader ? null : current, scope);
   const held = useMarkedHoldings(inHeader ? null : finished ?? data ?? null, hidden);
   if (inHeader) {
     const summary = portfolio.state.status === "ready" ? portfolio.state.summary : null;
@@ -121,7 +121,7 @@ export function useOwnRead(portfolio: OwnPortfolio, { addresses, selected }: Pro
   const accountPeriod = usePeriodPnl(hidden);
   const walletPeriod = useWalletPeriod(selected, { enabled: !hidden });
   const other = useWalletPnl(selected && !inHeader ? selected : undefined);
-  const { live, worth, holdings } = useOwnHoldings(portfolio, inHeader, selected || undefined, hidden);
+  const { live, worth, holdings } = useOwnHoldings(portfolio, inHeader, selected || undefined, selected || addresses.toSorted().join(), hidden);
   return {
     ...ownRecord({ selected: !!selected, inHeader, header, other, account, portfolio, held: live }),
     period: selected ? walletPeriod : accountPeriod, worth, holdings,
