@@ -11,7 +11,7 @@ const { SocialViewerProvider } = await import("../SignInGate");
 const { ViewerStateStore } = await import("../viewer-state-store");
 const { ProfileFollow } = await import("#web/app/(app)/(social)/crew/_profile/ProfileFollow.tsx");
 const { PostFollow } = await import("../post/PostFollow");
-const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { ToastProvider, ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { toast } = await import("sonner");
 
 for (const Follow of [ProfileFollow, PostFollow]) {
@@ -62,6 +62,7 @@ test("a rejected follow clears busy and lets the user retry", async (t) => {
   const original = ViewerStateStore.prototype.setFollowing;
   const originalFetch = globalThis.fetch;
   let attempts = 0;
+  const toasts: string[] = [];
   ViewerStateStore.prototype.setFollowing = async () => { attempts++; throw new Error("offline"); };
   globalThis.fetch = async () => new Response(null, { status: 503 });
   const client = createTestQueryClient();
@@ -70,14 +71,15 @@ test("a rejected follow clears busy and lets the user retry", async (t) => {
   const root = createRoot(container as unknown as Element);
   try {
     await act(async () => root.render(<QueryProvider client={client}>
-      <SocialViewerProvider callsign="nova" signedIn><ProfileFollow callsign="kai" /></SocialViewerProvider>
+      <SocialViewerProvider callsign="nova" signedIn><ToastRoute show={title => toasts.push(title)}><ProfileFollow callsign="kai" /></ToastRoute></SocialViewerProvider>
     </QueryProvider>));
     const button = container.querySelector("button")!;
     for (let attempt = 1; attempt <= 2; attempt++) {
       await act(async () => button.click());
       assert.equal(attempts, attempt);
       assert.equal(button.getAttribute("aria-busy"), null);
-      assert.match(container.querySelector('[role="alert"]')!.textContent, /Try again/);
+      assert.equal(toasts.length, attempt);
+      assert.match(toasts.at(-1)!, /Try again/);
     }
   } finally {
     await act(async () => root.unmount());

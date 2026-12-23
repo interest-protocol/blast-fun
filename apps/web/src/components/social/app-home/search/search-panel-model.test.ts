@@ -227,8 +227,10 @@ test("a picked coin shows Home's live figures, or the market read's when Home do
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
   assert.equal(livePicks([stale], [live], () => undefined)[0]!.figures?.value, "$60K");
   assert.equal(livePicks([stale], [], () => undefined)[0]!.figures, undefined);
+  const graduated = rememberPick(store(), [], homeCoinRow({ ...SNOW, kind: "graduated" }))[0]!;
+  assert.equal(livePicks([graduated], [], () => undefined)[0]!.kind, "graduated", "known before its market is read");
   const market = (coinType: string): DatedMarket => ({
-    coin_type: coinType, presale_id: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
+    coin_type: coinType, presale_id: null, lifecycle: "live", change_24h_bps: 340, launched_ms: null, readAtMs: 0,
     mobile_market: { market_cap_usd: "479000" } as DatedMarket["mobile_market"],
   });
   const read = livePicks([stale], [], () => market(SNOW.address))[0]!;
@@ -316,7 +318,7 @@ test("two JOEYs use their own market cap or no figure, never the other coin or t
   const coinType = "0x" + "ab".repeat(32) + "::joey::JOEY";
   const second = "0x" + "cd".repeat(32) + "::joey::JOEY";
   const joey = { coinType, key: coinType, symbol: "JOEY", name: "Joey", price: 0.00000152, iconUrl: null, presaleId: null, changePct: null };
-  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150, launched_ms: null, readAtMs: 3 * 3_600_000 + 1 };
+  const market = { coin_type: coinType, presale_id: null, mobile_market: { market_cap_usd: "16700.00", change_1h_bps: null }, change_24h_bps: 150, lifecycle: "live", launched_ms: null, readAtMs: 3 * 3_600_000 + 1 };
   const row = listedCoinRow(joey, "/coin/one", market);
   assert.match(row.label, /market cap.*16.*7.*over 24 hours/);
   const threeHours = listedCoinRow(joey, "/coin/one", { ...market, change_24h_from_ms: 1 });

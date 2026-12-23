@@ -7,6 +7,7 @@ import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
@@ -23,9 +24,10 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 // A coin page's name and price rows, apart from the page's panels: the frame shown while a coin opens draws them too.
 
 /** A label whose meaning needs a sentence: hover, focus or tap opens it. Nothing to copy. */
-export function Explained({ note, children }: Readonly<{ note: string; children: string }>) {
+export function Explained({ note, rule, children }: Readonly<{ note: string; /** What the label leaves out. A phone's narrow cell says it in the note only. */ rule?: string; children: string }>) {
+  const said = rule ? `${children} ${rule}` : children;
   return <KitPopover>
-    <KitPopoverTrigger className={styles.explained} openOnHover aria-label={`${children}. ${note}`}>{children}</KitPopoverTrigger>
+    <KitPopoverTrigger className={styles.explained} openOnHover aria-label={`${said}. ${note}`}>{children}{rule && <span className={styles.labelRule}> {rule}</span>}</KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }
@@ -99,7 +101,9 @@ export function useLastPrice(price: string | null | undefined): string | null {
   return price ?? last;
 }
 
-function PriceSlot({ price, reserve }: Readonly<{ price: ReactNode; reserve?: ReactNode }>) {
+/** `price` undefined is a figure on its way: a skeleton in its place. */
+function PriceSlot({ price: figure, reserve }: Readonly<{ price: ReactNode; reserve?: ReactNode }>) {
+  const price = figure === undefined ? <WaitingFigure sample="00.0K" /> : figure;
   if (reserve == null) return <strong>{price}</strong>;
   return <div className={styles.priceHold}><strong>{price}</strong><strong aria-hidden="true">{reserve}</strong></div>;
 }
@@ -110,7 +114,8 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden:
 }
 
 /**
- * `reserve` is the last confirmed figure. While `price` waits with "—", the
+ * `price` undefined is on its way (a skeleton), "—" is a price the page has no answer for, null draws no price.
+ * `reserve` is the last confirmed figure. While `price` waits, the
  * row keeps that figure's space, unseen, so the content below does not move.
  * `priceNamesUnit`: the price is a figure that shows its unit ($ or the quote symbol), not a placeholder.
  */
@@ -137,7 +142,7 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
 
 /**
  * `cap`: the market cap leads, the price small beside it in the chosen currency; while the rate is
- * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
+ * read its figure is a skeleton. Null once the rate read ends with no rate: the price leads. Left out on
  * a page with no supply, or none in circulation: the price alone.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
  * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
@@ -155,7 +160,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const displayCurrency = useCoinPriceCurrency();
   const currency = showCurrency ? displayCurrency : null;
   const quoteSymbol = currency?.quoteSymbol ?? reserveCurrency;
-  const hasPrice = price != null;
+  const hasPrice = price !== null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
     {hasPrice || activity ? <div className={styles.marketPrice} data-delayed={delayed || undefined} {...numberTiming(amountsHidden ? undefined : timing)}>
@@ -217,5 +222,5 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
     </>}
   </span>;
   if (!coinHeader) return <>{headline}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && price === NO_VALUE}>{headline}</div>{detail}{facts}{cap && holder}</>;
+  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}>{headline}</div>{detail}{facts}{cap && holder}</>;
 }

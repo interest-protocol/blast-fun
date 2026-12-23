@@ -1042,7 +1042,7 @@ test("Trending keeps trend, cap and change together, labels the real period and 
   const rows = [
     { ...base, coin: { ...base.coin, progress: 99.99, sparkPeriod: "24h" as const }, chartTrend: "flat" as const },
     { ...BOARD_TRENDING[1]!, coin: { ...BOARD_TRENDING[1]!.coin, spark: undefined } },
-    BOARD_TRENDING[5]!,
+    { ...BOARD_TRENDING[5]!, coin: { ...BOARD_TRENDING[5]!.coin, sparkPeriod: "24h" as const, sparkSpan: "3h" } },
   ];
   const sorts: string[] = [];
   await act(async () => root.render(
@@ -1050,19 +1050,35 @@ test("Trending keeps trend, cap and change together, labels the real period and 
       sort={{ key: "vol", asc: false }} onSort={(key) => sorts.push(key)} onQuickBuy={() => {}} />,
   ));
   const headers = [...container.querySelectorAll('[role="columnheader"]')];
-  assert.deepEqual(headers.slice(2, 8).map((header) => header.textContent), ["Trend", "Market cap", "1h", "24h", "Vol 1h", "Holders"]);
+  assert.deepEqual(headers.slice(2, 8).map((header) => header.textContent), ["Trend 24h", "Market cap", "1h", "24h", "Vol 1h", "Holders"]);
   assert.equal(headers[6]?.getAttribute("aria-sort"), "descending");
   await act(async () => {
     for (const index of [3, 4, 6, 7]) headers[index]!.querySelector("button")!.click();
   });
   assert.deepEqual(sorts, ["mc", "c1", "vol", "hold"]);
   const [curve, pool, launch] = container.querySelectorAll("[data-tr]");
-  assert.match(curve!.querySelector(".tr-sp")!.textContent!, /24h/);
+  assert.equal(curve!.querySelector(".tr-sp > [aria-hidden]:not(svg)"), null, "the head already says 24h");
+  assert.equal(launch!.querySelector(".tr-sp > [aria-hidden]:not(svg)")?.textContent, "3h", "a shorter line names its own span");
   assert.equal(curve!.querySelector(".k-spark")?.getAttribute("data-trend"), "flat");
   assert.match(curve!.querySelector(".tr-cap")!.textContent!, /Bonding 99%/);
   assert.equal(pool!.querySelector(".k-spark"), null);
   assert.doesNotMatch(pool!.textContent!, /Graduated|Bonding/);
   assert.match(launch!.textContent!, /Graduated/);
+  const show = (timeframe: "1h" | "6h", row: Parameters<typeof DesktopTrending>[0]["rows"][number]) => act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe={timeframe} other="24h" liquidity={false} rows={[row]} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  const spanOf = () => container.querySelector(".tr-r .tr-sp > [aria-hidden]:not(svg)")?.textContent;
+  await show("6h", { ...base, coin: { ...base.coin, sparkPeriod: "6h" } });
+  assert.equal(container.querySelector('[role="columnheader"].tr-sp')?.textContent, "Trend 6h");
+  assert.equal(spanOf(), undefined);
+  await show("6h", { ...base, coin: { ...base.coin, sparkPeriod: "24h" } });
+  assert.equal(spanOf(), "24h", "a day's line on the 6h timeframe says so");
+  // A launch keeps the second line before its progress lands; an outside coin has none to keep.
+  const capLines = () => container.querySelector(".tr-r .tr-cap")!.querySelectorAll('[class*="stage"]').length;
+  await show("1h", { ...base, blast: true, coin: { ...base.coin, kind: "bonding", presale: undefined, progress: null } });
+  assert.equal(capLines(), 1);
+  await show("1h", { ...base, blast: false, coin: { ...base.coin, kind: "graduated", presale: undefined, progress: null } });
+  assert.equal(capLines(), 0);
 });
 
 test("phone Trending keeps rank, window and stage in the Launches row", async (t) => {

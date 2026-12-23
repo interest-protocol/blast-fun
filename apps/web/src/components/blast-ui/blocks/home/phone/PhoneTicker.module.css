@@ -189,22 +189,3 @@
   [data-blast-ui] .quiet .mover { font-size: .75rem; }
   [data-blast-ui] .quiet .mover > :global(.k-tile) { flex-basis: 1rem; width: 1rem; height: 1rem; font-size: .75rem; }
 }
-
-/* Inside the header the strip is a third of a phone: the coin's name sits over its move, as a trade's
-   two lines do there, and the picture gives its room to the name. */
-[data-blast-ui] .wrap { container-type: inline-size; }
-@container (max-width: 14rem) {
-  [data-blast-ui] .mover {
-    display: grid;
-    grid-template: repeat(2, 1rem) / auto 1fr;
-    align-content: center;
-    gap: 0 .25rem;
-    font-size: .75rem;
-    line-height: 1rem;
-  }
-  [data-blast-ui] .mover > .moverSymbol { grid-column: 1 / -1; }
-  [data-blast-ui] .mover > :global(.k-tile) { display: none; }
-  /* Whole coins only: one in view, and a swipe brings the next. */
-  [data-blast-ui] .movers { padding-inline-end: 0; mask-image: none; scroll-snap-type: x mandatory; }
-  [data-blast-ui] .movers > li { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; }
-}

@@ -4,13 +4,13 @@
 .crewCardPreviewArtwork { flex: 1; min-height: 0; border-radius: var(--rd-l); background: var(--chip); }
 .crewCardPreviewDetails { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; }
 /* Follow on a profile: 40 high, ink; "Following" and hover "Unfollow" (§3.3). */
-.follow { min-width: 7.25rem; }
+/* One width for Follow, Following, Undo and a retry: the word changes, the button stands still. */
+[data-blast-ui] .follow.follow { min-width: 6.25rem; }
 .follow .lHover { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .follow[data-state="following"]:not([aria-disabled="true"]):hover .lOn { display: none; }
   .follow[data-state="following"]:not([aria-disabled="true"]):hover .lHover { display: inline; }
 }
-.followError { font-size: 0.75rem; color: var(--down); margin: 0.25rem 0 0; text-align: right; overflow-wrap: anywhere; }
 
 /* The share sheet's quiet line (`PnlCardSheet`). */
 .pnlNote { margin: 0; font-size: 0.75rem; line-height: 1.25rem; color: var(--muted); }

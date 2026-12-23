@@ -191,12 +191,12 @@ test("aggregate vesting dates do not imply a shared recipient schedule", () => {
   client.clear();
 });
 
-test("the coin page shows a dash while the pool and current price are unconfirmed", () => {
+test("the coin page shows a skeleton while the pool and current price are unconfirmed", () => {
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), null);
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const market = html.slice(html.indexOf("data-coin-chart-header"), html.indexOf('id="coin-details"'));
-  assert.equal(JSDOM.fragment(market).querySelector("[data-no-price] strong")?.textContent, "—");
+  assert.equal(JSDOM.fragment(market).querySelector("[data-no-price] strong")?.textContent, "00.0K");
   assert.doesNotMatch(market, /\$0\.0021/);
   assert.match(market, /data-compact-chart/);
   assert.match(market, /aria-label="Loading price history"/);

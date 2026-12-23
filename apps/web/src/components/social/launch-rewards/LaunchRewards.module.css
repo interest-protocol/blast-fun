@@ -76,6 +76,15 @@
   text-overflow: ellipsis;
 }
 
+/* A phone has room for one of the two, and a claim is made from a wallet. */
+@media (max-width: 460px) {
+  .state { display: none; }
+}
+/* The widest address is a pixel over the smallest phone's column. */
+@media (max-width: 374px) {
+  .sub { letter-spacing: -.02em; }
+}
+
 /* Earned and Claimed are always in view on wide screens: the label is plain text there, the toggle is for phones. */
 .figures .more {
   display: none;

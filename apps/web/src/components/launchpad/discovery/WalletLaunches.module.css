@@ -5,6 +5,11 @@
   min-width: 0;
 }
 
+/* A phone's row names the coin once, by its ticker, so the wallet's address fits whole. */
+@media (max-width: 760px) {
+  .named { display: none; }
+}
+
 .note {
   display: flex;
   flex-wrap: wrap;

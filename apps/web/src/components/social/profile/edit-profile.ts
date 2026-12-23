@@ -24,7 +24,13 @@ export type PictureChange =
 
 const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
-export type NameCheck = Readonly<{ state: "ok" | "bad"; length: number; message: string }>;
+export type NameCheck = Readonly<{
+  state: "ok" | "bad";
+  length: number;
+  message: string;
+  /** What the main button says while it cannot be saved. */
+  action?: string;
+}>;
 
 /**
  * The name as typed: its length in code points after trimming, whether it can
@@ -34,9 +40,9 @@ export type NameCheck = Readonly<{ state: "ok" | "bad"; length: number; message:
 export function nameCheck(value: string, handle?: string): NameCheck {
   const name = value.trim().replace(/\s+/gu, " ");
   const length = [...name].length;
-  if (length === 0) return { state: "bad", length, message: "Your name can’t be empty." };
-  if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.` };
-  if (CONTROL.test(name)) return { state: "bad", length, message: "Use letters, numbers, spaces and punctuation only." };
+  if (length === 0) return { state: "bad", length, message: "Your name can’t be empty.", action: "Enter a name" };
+  if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.`, action: "Shorten your name" };
+  if (CONTROL.test(name)) return { state: "bad", length, message: "Use letters, numbers, spaces and punctuation only.", action: "Check your name" };
   return { state: "ok", length, message: handle ? `Your handle stays @${handle}.` : "" };
 }
 

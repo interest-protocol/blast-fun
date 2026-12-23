@@ -17,6 +17,7 @@ import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { formatAmountShort, formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "../activity/small-trades.ts";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { lastTradeUsd, recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 import { ChartTradeContext, type ChartTradeCue, type ChartTradeSource, type TradePlacement } from "./chart-trade-context.ts";
@@ -60,7 +61,7 @@ export function ChartLastTrade({ placement = "chart", playSound = false, showAge
  * The trade in dollars when the page shows USD. A trade in another quote coin than the page's (a SUI
  * swap on a USDsui pool) with no recorded value takes that coin's own rate: the tab's shared stream or
  * its 60 s read, never the page's rate. While the rate that prices it is read (the page's for its own
- * quote, the trade's own for another), the amount holds a dash rather than show the quote coin first.
+ * quote, the trade's own for another), the amount holds a skeleton rather than show the quote coin first.
  * `ownRate`: that other quote's rate, for the large-buy cue.
  */
 function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
@@ -184,7 +185,7 @@ function LastTradeValue({ trade, usd, decimals, symbol, hidden, highlight, fill 
   const amount = shown !== null && hidden ? HIDDEN_AMOUNT : shown;
   return <span className={styles.value} data-trade-cue={trade.side}>
     <span aria-hidden="true" className={styles.fill} ref={fill} />
-    <span className={styles.text}>{side}{amount === null ? null : " · " + amount}</span>
+    <span className={styles.text}>{side}{amount !== null && <>{" · "}{amount === NO_VALUE ? <WaitingFigure sample="00.0K" /> : amount}</>}</span>
   </span>;
 }
 

@@ -12,7 +12,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
 import { launchCosts } from "./launch-payment.ts";
 import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
-import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, showCompletedLaunch, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
+import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, showCompletedLaunch, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -562,3 +562,41 @@ test("a confirmed coin with an empty wallet can finish saving without another la
   assert.equal(launchStore.get().draftId, fresh.draftId);
   assert.equal(calls.length, 1);
 });
+
+for (const { newest, version, opens, again } of [
+  { newest: DRAFT_ID, version: 9, opens: "and opens it", again: [] },
+  { newest: DRAFT_ID, version: 10, opens: "and reads it again when another tab saved meanwhile", again: [DRAFT_ID] },
+  { newest: "00000000-0000-4000-8000-000000000302", version: 1, opens: "and still opens a newer one", again: ["00000000-0000-4000-8000-000000000302"] },
+]) {
+  test(`Launch reads the draft last open here beside the list, ${opens}`, async (t) => {
+    window.localStorage.clear();
+    const context = { rules: RULES, publish: { available: true, reasons: [] } };
+    const draft = { ...stored(), publishing: false };
+    launchStore.reset({ ...initialLaunchState(context), accountId: "a1" });
+    adoptLaunchDraft(draft, "read");
+    const list = Promise.withResolvers<Response>();
+    const reads: string[] = [];
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (url: RequestInfo | URL) => {
+        const id = new URL(String(url), "https://blast.test").pathname.split("/").at(-1)!;
+        reads.push(id);
+        return id === "launches" ? list.promise : Response.json({ ...draft, draft_id: id });
+      },
+    });
+    function Loader() {
+      useLaunchLoad({ context, signedIn: true, sessionPending: false, ready: true, accountId: "a1", api });
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    t.after(async () => { await act(async () => root.unmount()); window.localStorage.clear(); });
+    await act(async () => root.render(<Loader />));
+    await waitFor(() => reads.length === 2, "both reads leave together");
+    assert.equal(launchStore.get().phase, "loading", "the list still says which draft opens");
+    await act(async () => list.resolve(Response.json({ drafts: [{ draft_id: newest, version, updated_at_ms: 1, name: "", symbol: "", logo_url: null }] })));
+    await waitFor(() => launchStore.get().phase === "ready", "the draft opens");
+    assert.equal(launchStore.get().draftId, newest);
+    assert.deepEqual(reads, ["launches", DRAFT_ID, ...again]);
+  });
+}

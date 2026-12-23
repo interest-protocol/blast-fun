@@ -4,6 +4,7 @@
 .disclosure > summary { width: 100%; justify-content: space-between; }
 .group { display: flex; flex-direction: column; gap: 0.5rem; }
 .label { margin: 0 0 0 0.25rem; font-size: 0.8125rem; font-weight: 600; line-height: 1.45; color: var(--muted); }
+@media not all and (pointer: coarse) { .touch { display: none; } }
 .box {
   composes: surface from "../../blast-ui/FadeCard.module.css";
   --box-px: 1rem;
@@ -34,6 +35,10 @@
 /* Wallets: a tonal tile, identity and adjacent wallet actions. */
 .row.wallet { justify-content: flex-start; gap: .75rem; }
 .row.wallet .text { padding-block: 0.5rem; }
+/* That it cannot open here is known after the wallet is: said beside its name, it moves nothing. */
+.walletName { display: flex; align-items: baseline; gap: .5rem; min-width: 0; white-space: nowrap; }
+.walletName > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.walletName > span { flex: none; }
 /* The address copies itself: it keeps its own width, so the tooltip sits over it and the row's empty space stays inert. */
 .row.wallet .text > [data-copy-value] { align-self: flex-start; }
 .walletActions { display: flex; align-items: center; gap: 0.25rem; flex: none; }
@@ -76,7 +81,8 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 /* Match the kit switch track and the Explorer picker. */
 .switchSize.switchSize { flex: none; width: 2.75rem; height: 1.75rem; border-radius: var(--rd-f); }
 .fieldSize.fieldSize { flex: none; width: 11.25rem; height: 2.5rem; border-radius: var(--rd-m); }
-.line { width: 8.75rem; height: .75rem; }
+/* As tall as the address it becomes, so the name over it stays. */
+.line { width: 8.75rem; height: .75rem; margin-block: .25rem; }
 
 @media (max-width: 760px), (pointer: coarse) {
   .fieldSize.fieldSize { height: 44px; }
@@ -84,6 +90,10 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 
 @media (max-width: 760px) {
   .set { gap: 0.5rem; }
+  /* The server cannot tell a phone, so its first frame has the desktop groups: show them as the closed rows they become. */
+  .label { display: flex; align-items: center; min-height: 2.5rem; margin: 0; font: 600 0.875rem/1.25rem var(--font); }
+  .label + .box { display: none; }
+  @media (pointer: coarse) { .label { min-height: 44px; } }
   .disclosure { scroll-margin-block: var(--stick-top, 4rem) calc(var(--shell-phone-nav-height, 4.5rem) + 1rem); }
   :global([data-profile-board]) .disclosure { scroll-margin-block-end: calc(var(--shell-phone-nav-height, 4.5rem) + 4.5rem); }
   /* A section's name and arrow end where the title and its card do; only the pressed tint reaches past. */

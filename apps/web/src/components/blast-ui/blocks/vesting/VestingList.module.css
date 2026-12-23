@@ -107,7 +107,10 @@
 }
 .pendingCoin { width: 2rem; height: 2rem; }
 .row[aria-hidden] .asset { min-height: 2.75rem; }
+/* Green is an amount on its way, so a waiting row has none. */
+.row[aria-hidden] .next { background: none; }
 .row[aria-hidden] .route { min-height: 2rem; }
+@media (pointer: coarse), (max-width: 760px) { .row[aria-hidden] .route { min-height: 2.75rem; } }
 .list[data-explore] .row {
   position: relative; isolation: isolate; border: 0; padding: .75rem 1rem;
   transition: background-color var(--t1) var(--ease-std);

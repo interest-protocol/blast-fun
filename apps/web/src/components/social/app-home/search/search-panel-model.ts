@@ -97,6 +97,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
+    kind: coin.kind,
     name: coin.name,
     sub: coin.symbol,
     label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null].filter(Boolean).join(", "),
@@ -123,6 +124,7 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       symbol: coin.symbol,
       logo: coin.logo,
       toneKey: coin.address,
+      kind: coin.kind,
       verified: coin.verified || !!coin.verifiedCommunity,
       ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
       spark: coin.spark,
@@ -164,6 +166,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
+    ...(match?.lifecycle === "migrated" && { kind: "graduated" }),
     name: coin.name,
     sub: coin.symbol,
     label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", match.readAtMs)}` : null].filter(Boolean).join(", "),
@@ -324,7 +327,9 @@ export function readPicks(storage: PickStorage | null): SearchPanelRow[] {
 export function rememberPick(storage: PickStorage | null, picks: readonly SearchPanelRow[], row: SearchPanelRow): SearchPanelRow[] {
   if (!/^[cp]:/.test(row.key)) return [...picks];
   const label = row.key.startsWith("c:") ? `${row.name}, ${row.sub}` : row.label;
-  const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label };
+  const kept: SearchPanelRow = { key: row.key, href: row.href, face: row.face, name: row.name, sub: row.sub, label,
+    // The one stage that never changes.
+    ...(row.kind === "graduated" && { kind: row.kind }) };
   const next = [kept, ...picks.filter((pick) => pick.key !== row.key)].slice(0, PICKS_MAX);
   try {
     storage?.setItem(PICKS_KEY, JSON.stringify(next));
@@ -361,7 +366,7 @@ export function livePicks(
     const onHome = live.get(pick.key);
     if (onHome) return onHome;
     const listing = pickedListing(pick);
-    if (listing) return listedCoinRow(listing, pick.href, marketFor(listing));
+    if (listing) return { ...listedCoinRow(listing, pick.href, marketFor(listing)), ...(pick.kind && { kind: pick.kind }) };
     return { ...pick, verified: false, verifiedCommunity: false, postQuantum: undefined };
   });
 }

@@ -6,6 +6,7 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import type { MouseEvent, ReactNode } from "react";
+import type { OpeningCoin } from "../../../opening-coin.ts";
 
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -25,6 +26,8 @@ export type HotCoinCard = Readonly<{
   logo?: string | null;
   toneKey?: string;
   tone?: TileTone;
+  /** Where the coin is in its life, when the card knows. */
+  kind?: OpeningCoin["kind"];
   /** The team verified the coin with Blast: the card draws the check a row would. */
   verified?: boolean;
   postQuantum?: string;

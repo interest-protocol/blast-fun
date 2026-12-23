@@ -1,4 +1,6 @@
 .carousel { display: flex; align-items: center; gap: .25rem; margin-bottom: 1rem; container-type: inline-size; }
+/* The same vestings lead the list right below, and on a phone two tiles and three controls took its first screen. */
+@media (max-width: 760px) { .carousel { display: none; } }
 .strip {
   flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(calc((100% - 3rem) / 4), 1fr);
   gap: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
@@ -28,7 +30,7 @@
 .value { justify-content: space-between; }
 .value strong { flex: none; max-width: 100%; font: 650 1.5rem/1.75rem var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .value svg { width: 4rem; min-width: 0; color: var(--info); }
-.controls { display: grid; }
+.controls { display: grid; flex: none; inline-size: 2.75rem; }
 .controls > button:first-child svg { transform: rotate(180deg); }
 @container (max-width: 55rem) {
   .strip { grid-auto-columns: minmax(calc((100% - 1.5rem) / 3), 1fr); gap: .75rem; }

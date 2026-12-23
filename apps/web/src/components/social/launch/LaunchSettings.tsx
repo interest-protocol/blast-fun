@@ -18,7 +18,7 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 import { CrErr, CrField, CrSeg } from "../create/fields";
 import { splitShades } from "../create/create-colors.ts";
-import { CreatorRecipientField, Field, RecipientRows } from "./LaunchForm";
+import { CreatorRecipientField, Field, OWN_WALLET_FEES, RecipientRows } from "./LaunchForm";
 import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
@@ -151,7 +151,9 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
   const total = launchFeeTotalBps(draft);
   const locked = launchFieldsLocked(form.state);
   const errors = form.state.reviewed ? form.issues : [];
-  const warning = missingCreatorX || errors.some(isCreatorRecipientIssue) ? "Check recipient"
+  // Closed over an X account with no handle, the row would otherwise read "Your wallet".
+  const unset = recipient.kind === "invalid" && !recipientOpen;
+  const warning = missingCreatorX || unset || errors.some(isCreatorRecipientIssue) ? "Check recipient"
     : total !== 10_000 ? pct(total) + " total" : errors.some(issue => issue.section === "fees") ? "Check fees" : undefined;
   const saved = locked && draft.fee_recipients.length > 0 && <div className={styles.group}>
     {keyedRecipients(draft.fee_recipients).map(({ key, recipient: row }) => (
@@ -162,7 +164,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
     ))}
   </div>;
   return <AdvancedRow aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
-    note={recipient.kind === "publishing_wallet" && "Fees go to the wallet you launch with. Sign in the same way to claim them."}
+    note={recipient.kind === "publishing_wallet" && !recipientOpen && OWN_WALLET_FEES}
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
     value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group} data-creator-destination="">

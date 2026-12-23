@@ -382,6 +382,7 @@ test("the draft list's recoveries are kept, on a fresh editor too, and a failed 
   t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
   for (const [fresh, list] of [[false, "ok"], [true, "ok"], [true, "down"]] as const) {
     dom.window.history.replaceState(fresh ? { blastLaunchDraftOwner: "account-a" } : null, "", fresh ? `/launch?new_draft=${BLANK_ID}` : "/launch");
+    window.localStorage.clear();
     const reads: string[] = [];
     const api = () => ({
       getAccessToken: () => Promise.resolve("token"),

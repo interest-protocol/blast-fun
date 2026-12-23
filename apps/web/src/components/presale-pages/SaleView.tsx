@@ -217,12 +217,20 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
   </>;
 }
 
-/** Any sale's mark, name and ticker, drawn by the coin pages' own header. */
-function SaleIdentity({ sale }: Readonly<{ sale: Sale }>) {
-  return <CoinIdentityHeader
-    coin={{ key: sale.presale_id, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, round: false }}
-    name={sale.name} symbol={sale.symbol.replace(/^\$/, "")} status="" graduated={sale.phase === "trading"} compact metadataInChart
-    mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
+/** A sale's mark, name and ticker, drawn by the coin pages' own header; the loading page draws a pressed row's with it. */
+export function SaleIdentity({ coin, name, symbol, verified, graduated = false }: Readonly<{
+  coin: Parameters<typeof CoinIdentityHeader>[0]["coin"]; name: string; symbol: string; verified: boolean; graduated?: boolean;
+}>) {
+  return <CoinIdentityHeader coin={coin} name={name} symbol={symbol.replace(/^\$/, "")} status="" graduated={graduated} compact metadataInChart
+    mark={verified ? <CoinVerifiedMark /> : null} />;
+}
+
+/** `SaleIdentity`'s props, read from the sale. */
+function identityOf(sale: Sale) {
+  return {
+    coin: { key: sale.presale_id, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, round: false },
+    name: sale.name, symbol: sale.symbol, verified: sale.verified_team, graduated: sale.phase === "trading",
+  };
 }
 
 /** A raising sale's head: the coin header, with the stage and trust pills beside the name. About shows the cover. */
@@ -233,7 +241,7 @@ function SaleHead({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: 
   return (
     <div className={clsx(coinStyles.presaleHead, cx("sale-head"))}>
       <div className={coinStyles.presaleTitle}>
-        <SaleIdentity sale={sale} />
+        <SaleIdentity {...identityOf(sale)} />
         <span className={cx("sale-pills")}>
           <span className={cx("status sale-status")} data-tone={phase}>{PHASE_LABEL[phase]}</span>
           <TrustBadges sale={sale} />
@@ -1420,7 +1428,7 @@ function TradingSale(props: TradingProps) {
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
-            header={{ identity: <SaleIdentity sale={sale} />, claim: besideChart ? null : due, metadata: <><span className={coinStyles.stage}>Graduated</span><SaleCoinMetadata detail={detail} details={details} /></>,
+            header={{ identity: <SaleIdentity {...identityOf(sale)} />, claim: besideChart ? null : due, metadata: <><span className={coinStyles.stage}>Graduated</span><SaleCoinMetadata detail={detail} details={details} /></>,
               recentCoins: <RecentCoins tabs coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}

@@ -19,6 +19,8 @@ import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sal
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 
 import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
 import styles from "./SaleDetails.module.css";
 
@@ -288,7 +290,7 @@ export function EditDetailsSheet({
         </p>
       ) : null}
       <SheetCta>
-        <KitButton block disabled={bad || saving} loading={saving} loadingLabel="Saving" onClick={() => void save()} size="xl" variant="primary">Save</KitButton>
+        <MainAction block={fieldBlock(EDIT_DETAILS_FIELDS, errors, (key) => `${titleId}-${key}`)} onPress={() => void save()} verb="Save" working={saving ? "Saving…" : null} />
       </SheetCta>
     </Sheet>
   );
