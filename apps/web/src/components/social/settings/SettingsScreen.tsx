@@ -37,7 +37,7 @@ function settingsMode(signedIn: boolean, status: ReturnType<typeof useSocialAcco
 
 export function SettingsScreen() {
   const viewer = useSocialViewer();
-  const { status, account: liveAccount, refresh } = useSocialAccount();
+  const { status, account: liveAccount, walletCount, refresh } = useSocialAccount();
   const device = useDevicePrefs();
   const toast = useToast();
   const run = useShellActions();
@@ -108,6 +108,7 @@ export function SettingsScreen() {
         if (!run("openSignIn")) router.push(signInHref(window.location.pathname));
       }}
       settings={settings}
+      walletCount={walletCount}
       wallets={account?.wallets ?? []}
     />
   );

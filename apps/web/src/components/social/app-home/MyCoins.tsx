@@ -7,7 +7,7 @@ import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { StarIcon } from "#web/components/presale-pages/PresaleIcons.tsx";
+import { CoinsIcon } from "#web/components/blast-ui/Icons.tsx";
 
 import { useWatchStar } from "../watchlist/Watchlist";
 import { FollowingEmpty } from "./FollowingEmpty";
@@ -15,7 +15,7 @@ import styles from "./MyCoins.module.css";
 
 export function MyCoinsChip({ on, onPress, signedOut }: Readonly<{ on: boolean; onPress: () => void; signedOut: boolean }>) {
   return <Chip className={controls.filter} aria-label={signedOut ? "My coins, sign in first" : "My coins"}
-    onClick={onPress} pressed={!signedOut && on}><StarIcon />My coins</Chip>;
+    onClick={onPress} pressed={!signedOut && on}><CoinsIcon />My coins</Chip>;
 }
 
 export function PersonalListEmpty({ mine, missing, onAll, why }: Readonly<{

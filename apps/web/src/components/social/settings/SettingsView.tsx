@@ -55,6 +55,8 @@ export type SettingsViewProps = Readonly<{
   settings: SocialSettingsResponse | null;
   /** The account's wallets (`me.wallets`). */
   wallets: readonly SocialAccountWallet[];
+  /** How many wallets to hold room for while they load. */
+  walletCount?: number;
   /** The current account and its wallets are available independently of Settings. */
   accountReady?: boolean;
   callsign: string | null;
@@ -77,7 +79,7 @@ export type SettingsViewProps = Readonly<{
   loggingOut?: boolean;
 }>;
 
-function Group({ id, title, children, busy }: Readonly<{ id: string; title: string; children: ReactNode; busy?: boolean }>) {
+function Group({ id, title, children, busy, className }: Readonly<{ id: string; title: string; children: ReactNode; busy?: boolean; className?: string }>) {
   const phone = usePhoneLayout();
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -99,7 +101,7 @@ function Group({ id, title, children, busy }: Readonly<{ id: string; title: stri
     </>
   );
   return (
-    <section aria-busy={busy || undefined} aria-labelledby={phone ? undefined : id} className={styles.group}>
+    <section aria-busy={busy || undefined} aria-labelledby={phone ? undefined : id} className={clsx(styles.group, className)}>
       {phone ? (
         <details
           className={styles.disclosure}
@@ -203,9 +205,8 @@ function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
         <WalletIcon />
       </span>
       <span className={styles.text}>
-        <b>{name}</b>
+        <span className={styles.walletName}><b>{name}</b>{unavailable && onUnlink ? <span>Can’t open here</span> : null}</span>
         <CopyValue label={`${name} address`} description={walletSince(wallet)} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
-        {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
         {wallet.kind !== "embedded" && onUnlink ? (
@@ -218,18 +219,19 @@ function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
   );
 }
 
+/** Touch devices only. The style sheet hides it elsewhere, so the server's first frame has its place on a phone. */
 function PhoneSoundSettings() {
-  return <Group id="settings-feel" title="Feel">
+  const touch = useTouchAudioDevice();
+  return <Group className={styles.touch} id="settings-feel" title="Feel">
     <div className={styles.row}>
       <Text title="Sound" sub="Background music" />
-      <AudioMenu />
+      {touch ? <AudioMenu /> : null}
     </div>
   </Group>;
 }
 
 export function SettingsView(input: SettingsViewProps) {
   let props = input;
-  const touchAudio = useTouchAudioDevice();
   const { mode } = props;
   const unavailable = mode === "visitor" || mode === "no-account";
   const settings = unavailable ? null : props.settings;
@@ -266,7 +268,7 @@ export function SettingsView(input: SettingsViewProps) {
         />
       </Group>
 
-      {touchAudio && <PhoneSoundSettings />}
+      <PhoneSoundSettings />
 
       <Group id="settings-notifications" title="Notifications">
         {NOTIFICATION_ROWS.map((row) => (
@@ -346,20 +348,27 @@ function AccountOnly({ props, children }: Readonly<{ props: SettingsViewProps; c
   return <span className={styles.unavailable}>Unavailable</span>;
 }
 
+/** One place per wallet on its way, the Blast wallet's first; none for a visitor. */
+function waitingWallets(count = 1): number[] {
+  return Array.from({ length: count }, (_, index) => index + 1);
+}
+
 function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
   const resolveExternal = useExternalWalletApp(props.mode === "account" && props.wallets.some(({ kind }) => kind === "external"));
   return (
     <Group busy={busy} id="settings-wallets" title="Wallets">
       {busy ? (
-        <div className={clsx(styles.row, styles.tall, styles.wallet)}>
-          <span aria-hidden="true" className={styles.walletIcon}>
-            <WalletIcon />
-          </span>
-          <span className={styles.text}>
-            <b>{walletName({ kind: "embedded" })}</b>
-            <SkeletonBox className={styles.line} />
-          </span>
-        </div>
+        waitingWallets(props.walletCount).map((place) => (
+          <div className={clsx(styles.row, styles.tall, styles.wallet)} key={place}>
+            <span aria-hidden="true" className={styles.walletIcon}>
+              <WalletIcon />
+            </span>
+            <span className={styles.text}>
+              <b>{place === 1 ? walletName({ kind: "embedded" }) : <SkeletonText>Linked wallet</SkeletonText>}</b>
+              <SkeletonBox className={styles.line} />
+            </span>
+          </div>
+        ))
       ) : (
         walletRows(props.wallets).map((wallet) => (
           <WalletRow

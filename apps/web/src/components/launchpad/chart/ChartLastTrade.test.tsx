@@ -205,10 +205,10 @@ test("the pill holds a dash while the page's dollar rate is read, and shows the 
       </ChartTradeContext>
     </CoinPriceCurrencyProvider>
   </QueryProvider>));
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —");
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 00.0K");
   // The price client batches its reads a tick before it fetches: fail the read only once it is out.
   await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · —", "still pending once the read is out");
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 00.0K", "still pending once the read is out");
   await act(async () => fail(new Error("offline")));
   await waitFor(() => /^Buy · 12\.4\s*SUI$/u.test(host.querySelector("[data-trade-cue]")?.textContent ?? ""), "no rate: the quote coin", 5_000);
 });

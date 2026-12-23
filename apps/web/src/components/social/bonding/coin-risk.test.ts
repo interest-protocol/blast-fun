@@ -236,9 +236,9 @@ describe("Top 10 that leaves out service wallets", () => {
     assert.ok(model);
     assert.equal(model.top10?.excludesServices, true);
     const text = riskCardText(model);
-    assert.equal(text.headlineLabel, "Top 10 excl. service wallets");
+    assert.equal(text.headlineLabel, "Top 10 excl. services");
     assert.match(text.label, /Top 10 hold 25\.5%, service wallets left out/);
-    assert.equal(checkLabel("top10", top10), "Top 10 excl. service wallets");
+    assert.equal(checkLabel("top10", top10), "Top 10 excl. services");
     assert.equal(checkLabel("top10", share10(2_550)), "Top 10");
     assert.equal(checkLabel("largest", top10), "Largest excl. services");
     assert.equal(checkLabel("largest", share10(900)), "Largest holder");

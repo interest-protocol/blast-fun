@@ -34,6 +34,8 @@ export type UseSocialAccount = SocialAccountState & Readonly<{
   sessionIdentity?: string;
   /** Prefetch only. Never an identity, account membership or trading authorization. */
   pendingPortfolioWallet?: string;
+  /** How many wallets the page expects, for the room a list holds while it loads. Never an identity or a list. */
+  walletCount?: number;
   /** Reads the account again, e.g. after editing the profile or retrying a failed creation. */
   refresh: () => void;
 }>;

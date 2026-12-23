@@ -259,6 +259,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Claim | both |
+| `my-coins-icon` | My coins | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
 | `thesis-action-icons` | Thesis actions | both |
@@ -1985,6 +1986,17 @@ A presale vault's fee rewards.
 | `coin-shared-rewards` | Creator and holders | both |
 | `coin-creator-rewards` | Creator only | both |
 
+### WaitingFigure
+
+[blocks/coin/WaitingFigure.tsx](blocks/coin/WaitingFigure.tsx) · examples [blocks/coin/WaitingFigure.example.tsx](blocks/coin/WaitingFigure.example.tsx) · `/dev/ui#blocks/coin/WaitingFigure`
+
+A figure on its way: a skeleton as wide as `sample`, and a dash in the same space once the wait is too long.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `waiting-figure` | On its way: a skeleton, then a dash in the same space after 15 seconds | both |
+| `missing-figure` | No figure: a dash at once | both |
+
 ### WalletTiers
 
 [blocks/coin/WalletTiers.tsx](blocks/coin/WalletTiers.tsx) · examples [blocks/coin/WalletTiers.example.tsx](blocks/coin/WalletTiers.example.tsx) · `/dev/ui#blocks/coin/WalletTiers`
@@ -2328,10 +2340,10 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-following-signed-out` | Trending, signed out: the chip signs in | desktop |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
-| `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
+| `desktop-trending-no-liquidity` | Without Liquidity | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
-| `desktop-trending-worst-no-liquidity` | Worst case without Liquidity (as the app ships) | desktop |
+| `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
 ### LanePill
 
@@ -2398,7 +2410,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The shared mobile 48 px header (`header.bar`): the helmet home and the wallet button with today's move when signed in, or Sign in for guests.
+The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home (or a page's way back) and the wallet button with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |

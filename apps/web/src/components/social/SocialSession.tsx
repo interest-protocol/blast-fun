@@ -40,7 +40,8 @@ type AccountScope = Readonly<{
   candidate?: SwitchCandidate;
 }>;
 
-type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
+/** `walletCount`: what the server's read of this browser's session expects, only to hold room for them. */
+type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed; walletCount?: number }>;
 
 /**
  * The social layer of a launch page, inside the Privy session (the presale
@@ -52,7 +53,7 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  * every `useSocialAccount` below it. New accounts get saved random identities
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
-export function SocialSession({ children, initialSelection = null, accountSeed }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
+export function SocialSession({ children, initialSelection = null, accountSeed, walletCount }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
   useEffect(watchSession, []);
   const inherited = useAppQueryClient();
   const [scope, setScope] = useState<AccountScope>({ client: inherited, selection: initialSelection, generation: 0 });
@@ -78,21 +79,23 @@ export function SocialSession({ children, initialSelection = null, accountSeed }
   return (
     <QueryProvider client={scope.client}>
       <WalletSessionProvider key={scope.generation} initialSelection={scope.selection} activateVerified={activateVerified}>
-        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined}>{children}</SocialSessionViewer>
+        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined} walletCount={scope.generation === 0 ? walletCount : undefined}>{children}</SocialSessionViewer>
       </WalletSessionProvider>
     </QueryProvider>
   );
 }
 
-function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCandidate) {
+function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCandidate, walletCount?: number) {
   const account = useSocialAccountRead(true, accountSeed);
   // Only the first account lookup in this fresh query client may use the switch hint.
   const [initialWallet, setInitialWallet] = useState(candidate);
   const pendingPortfolioWallet = initialWallet && account.status === "loading" && account.sessionIdentity === initialWallet.sessionIdentity
     ? initialWallet.address : undefined;
   if (initialWallet && !pendingPortfolioWallet) setInitialWallet(undefined);
-  return useMemo(() => pendingPortfolioWallet ? { ...account, pendingPortfolioWallet } : account,
-    [account, pendingPortfolioWallet]);
+  // Another person than the server read is signed in: its count says nothing about their wallets.
+  const expected = accountSeed && account.sessionIdentity && accountSeed.did !== account.sessionIdentity ? undefined : walletCount;
+  return useMemo(() => account.status === "loading" ? { ...account, pendingPortfolioWallet, walletCount: expected } : account,
+    [account, pendingPortfolioWallet, expected]);
 }
 
 // Keep the same non-interactive header across the verified viewer remount.
@@ -150,11 +153,11 @@ function delayAccount(account: ReturnType<typeof useSessionAccount>, signingOut:
   };
 }
 
-function SocialSessionViewer({ children, accountSeed, candidate }: SessionContent & { candidate?: SwitchCandidate }) {
+function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: SessionContent & { candidate?: SwitchCandidate }) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
   const wallet = useWalletSession();
-  const account = useSessionAccount(accountSeed, candidate);
+  const account = useSessionAccount(accountSeed, candidate, walletCount);
   const client = useAppQueryClient();
   const privyId = privy.ready && privy.authenticated ? privy.user?.id : null;
   const linkedAccounts = privy.user?.linkedAccounts;
