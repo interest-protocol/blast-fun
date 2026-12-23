@@ -156,8 +156,8 @@ export async function executeOrdinaryRequest(
     if (target.kind === "analytics") {
       return target.api.handle(transport.request);
     }
-    if (operator?.workBudgetMs) {
-      transportContext.authenticatedWork?.({ workBudgetMs: operator.workBudgetMs });
+    if (target.budget) {
+      transportContext.authenticatedWork?.({ workBudgetMs: target.budget });
     }
     return options.handle(
       transport.request,

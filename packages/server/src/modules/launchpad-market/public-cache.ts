@@ -1,4 +1,5 @@
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { MARKET_BODY_LIMIT_BYTES, type MarketTextResponse, type MarketUpstream } from "@blast/server/modules/launchpad-market/routes.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 
@@ -66,7 +67,7 @@ export function cachedMarketUpstream(upstream: MarketUpstream, publicRead: Publi
    * share for the cache's ceiling (ten seconds, `public-read-cache.ts`) instead of five; the CDN
    * holds them a minute (`LINKS_CACHE_CONTROL`), so most visits never reach the origin.
    */
-  const sharedMs = (key: string) => (/^\/v1\/coins\/[^/]+\/(?:links|distributions)$/.test(new URL(key).pathname) ? LINKS_SHARED_MS : 5_000);
+  const sharedMs = (key: string) => (readsHolderHistory(key) ? LINKS_SHARED_MS : 5_000);
 
   async function shared(key: string, input: RequestInfo | URL, init?: RequestInit, answers: (body: unknown) => boolean = () => true): Promise<MarketTextResponse> {
     try {

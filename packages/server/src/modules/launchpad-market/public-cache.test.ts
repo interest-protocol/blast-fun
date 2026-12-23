@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { cachedMarketUpstream, LINKS_SHARED_MS } from "@blast/server/modules/launchpad-market/public-cache.ts";
 import { createMarketRoutes } from "@blast/server/modules/launchpad-market/routes.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -171,7 +172,7 @@ test("a map that is not from the day asked for is refused and never kept, so the
   assert.deepEqual([statuses, reads], [[503, 200, 200], 2]);
 });
 
-test("a coin's holder history gets longer than the reader's own six seconds, every other read three", async (t) => {
+test("a slow read of a coin's holder history is given longer than blast-infra's own six seconds, every other read three", async (t) => {
   const waits: number[] = [];
   t.mock.method(AbortSignal, "timeout", (ms: number) => {
     waits.push(ms);
@@ -184,6 +185,9 @@ test("a coin's holder history gets longer than the reader's own six seconds, eve
     assert.equal(response.status, 200, path);
   }
   assert.deepEqual(waits, [7_000, 7_000, 3_000, 3_000]);
+  const { waitMs } = PUBLIC_READ_OPTIONS.market!;
+  assert.ok(typeof waitMs === "function");
+  assert.deepEqual([`${coin}/links`, `${coin}/links?day=2026-12-01`, `${coin}/distributions`, coin].map(path => waitMs(`${origin}/v1/${path}`)), [7_000, 7_000, 7_000, undefined], "and one replica waits as long for another's read");
 });
 
 test("linked holders and distributions share for the public cache's ceiling, which the Redis cache accepts", async () => {

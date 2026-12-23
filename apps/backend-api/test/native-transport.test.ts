@@ -3,6 +3,7 @@ import { connect } from "node:net";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
 import { signGatewayRequest } from "@blast/core/modules/backend-api/gateway.ts";
+import { createMarketRoutes } from "@blast/server/modules/launchpad-market/routes.ts";
 import { createBackendApi } from "../src/app/api/routing.ts";
 import { createBackendServer } from "../src/app/server.ts";
 
@@ -568,5 +569,45 @@ test(
       complete?.(Response.json({ completed: true }));
       await (draining ?? runtime.drain());
     }
+  },
+);
+
+test(
+  "a coin's linked wallets that take over six seconds still answer, every other read ends at four",
+  { timeout: 15_000 },
+  async (t) => {
+    const routes = createMarketRoutes({
+      limiter: null,
+      upstream: () => ({
+        origin: "https://infra.test",
+        async fetch(_input, init) {
+          await pause(6_200, undefined, { signal: init?.signal ?? undefined });
+          return Response.json({ slow: true });
+        },
+      }),
+    });
+    const runtime = createBackendServer({
+      redis,
+      namespace,
+      gatewaySecret: secret,
+      ready: async () => true,
+      async handle(request, client, gateway) {
+        assert.equal(gateway, true);
+        const path = new URL(request.url).pathname.replace(/^.*\/api\/v1\//, "/api/launchpad/");
+        return path.endsWith("/links")
+          ? routes.handle(new Request(new URL(path, request.url)), client)
+          : pause(6_200, Response.json({ slow: true }));
+      },
+    });
+    t.after(() => runtime.drain());
+    const coin = `${origin(runtime.server)}/internal/public-read/api/v1/market/coins/0x${"a".repeat(64)}::meme::MEME`;
+    const read = (url: string) =>
+      fetch(url, {
+        headers: signGatewayRequest(new Request(url), secret, "198.51.100.9", namespace),
+      });
+    const [links, other] = await Promise.all([read(`${coin}/links`), read(coin)]);
+    assert.equal(links.status, 200);
+    assert.deepEqual(await links.json(), { slow: true });
+    assert.equal(other.status, 503);
   },
 );

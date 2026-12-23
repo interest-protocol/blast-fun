@@ -4,6 +4,7 @@ import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import type { LaunchpadMarketRateBucket, RateBucket, RateLimitPort } from "@blast/core/lib/web-security/rate-limits.ts";
+import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { classifiedActivityPath } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { coinCandlesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -549,12 +550,6 @@ function metric(route: MarketRouteName, outcome: string, fields: Record<string, 
 const MARKET_READ_SAMPLE_RATE = 0.1;
 
 const TIMEOUT_MS = 3_000;
-/**
- * Reads of a coin's whole holder history can take seconds the first time. blast-infra ends any read
- * at 6 s, and one this server stopped waiting for runs on there to its end.
- */
-const HISTORY_ROUTES: ReadonlySet<MarketRouteName> = new Set(["links", "distributions"]);
-const HISTORY_TIMEOUT_MS = 7_000;
 
 export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
   return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
@@ -574,7 +569,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (HISTORY_ROUTES.has(route) ? HISTORY_TIMEOUT_MS : TIMEOUT_MS)),
+        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
         if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
