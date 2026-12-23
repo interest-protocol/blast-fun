@@ -15,6 +15,8 @@ const RIGHT = { button: 2, buttons: 2 };
 const FRAME_MS = 16;
 /** A step counts this long after it was drawn: the frame that shows it, then the time to read it. */
 const READ_MS = 2 * FRAME_MS + UNREAD_STEP_MS;
+/** Words are gone once a frame without them was on screen. */
+const GONE_MS = 2 * FRAME_MS;
 const SOLD_OUT = "You don’t hold this coin";
 
 /** Two coins on a page, a mouse, and a clock that moves only when told. */
@@ -105,7 +107,7 @@ test("a click buys the preset, a right click sells a quarter, and each goes at t
   assert.deepEqual(sent, []);
   up(cat.element, LEFT);
   assert.deepEqual(sent, ["cat buy 2"]);
-  wait(SENT_MS);
+  wait(SENT_MS + GONE_MS);
   down(cat.element, RIGHT);
   assert.equal(cat.says(), "Sell 25%");
   up(cat.element, RIGHT);
@@ -286,6 +288,50 @@ test("a small move inside the coin keeps the hold", () => {
   assert.deepEqual(sent, ["cat buy 2"]);
 });
 
+test("one move that touches the first pixel past the coin is a slide off it", () => {
+  const { cat, down, fire, up, sent } = home();
+  down(cat.element, RIGHT, { clientY: 71 });
+  fire(cat.element, "pointermove", { buttons: 2, clientY: 71, getCoalescedEvents: () => [{ clientX: 10, clientY: 72 }, { clientX: 10, clientY: 71 }] });
+  up(cat.element, RIGHT, { clientY: 71 });
+  assert.deepEqual(sent, []);
+});
+
+test("a click the page hears late is judged by when it was made: a coin just moved, another amount, a page just scrolled", () => {
+  const changes: Readonly<Record<string, (page: Page) => void>> = {
+    "a coin that took another's place": ({ dog }) => { dog.box.top = 72; },
+    "a new preset": ({ state }) => { Object.assign(state, { amount: 50, terms: "0xme,50,SUI" }); },
+    "a scroll": ({ fire, page }) => fire(page, "scroll"),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const page = home();
+    change(page);
+    page.wait(SETTLE_MS + 300);
+    const madeAt = SETTLE_MS + 110;
+    page.down(page.dog.element, LEFT, { timeStamp: madeAt });
+    page.up(page.dog.element, LEFT, { timeStamp: madeAt + 50 });
+    assert.deepEqual(page.sent, [], name);
+    assert.equal(page.dog.says(), CLICK_AGAIN, name);
+  }
+});
+
+test("a click made on the words does not trade when the page hears it after they are gone", () => {
+  const refused = home({ sellBlocked: SOLD_OUT });
+  refused.click(refused.cat.element, RIGHT);
+  refused.wait(1_590);
+  assert.equal(refused.cat.says(), SOLD_OUT);
+  refused.wait(20);
+  refused.click(refused.cat.element, LEFT, { timeStamp: SETTLE_MS + 1_590 });
+  assert.deepEqual(refused.sent, []);
+
+  const sent = home();
+  sent.click(sent.cat.element, LEFT);
+  sent.wait(SENT_MS + GONE_MS + 100);
+  sent.click(sent.cat.element, LEFT, { timeStamp: SETTLE_MS + SENT_MS - 10 });
+  assert.deepEqual(sent.sent, ["cat buy 2"], "nor on a trade just sent");
+  sent.click(sent.cat.element, LEFT);
+  assert.deepEqual(sent.sent, ["cat buy 2", "cat buy 2"]);
+});
+
 test("only a plain mouse press trades", () => {
   const cases: readonly [Fields, string | null][] = [
     [{ button: 0, buttons: 1, ctrlKey: true }, LEAVE_FIRST],
@@ -323,7 +369,7 @@ test("a press the trader did not aim is refused: a coin that moved or just came,
     assert.deepEqual(page.sent, [], name);
     assert.equal(page.dog.says(), CLICK_AGAIN, name);
     Object.assign(page.state, { focused: true, taken: false });
-    page.wait(SETTLE_MS);
+    page.wait(SETTLE_MS + GONE_MS);
     page.click(page.dog.element, LEFT);
     assert.deepEqual(page.sent, [`${page.dog.name.key} buy 2`], `${name}, then settled`);
   }
@@ -391,6 +437,7 @@ test("the second click of a double click never trades, whatever the first one di
   const refused = home({ sellBlocked: SOLD_OUT });
   refused.click(refused.cat.element, RIGHT);
   refused.click(refused.cat.element, LEFT);
+  refused.wait(100);
   refused.click(refused.cat.element, LEFT, { detail: 2 });
   assert.deepEqual(refused.sent, []);
   assert.equal(refused.cat.says(), CLICK_AGAIN);
@@ -412,12 +459,13 @@ test("a button already down when the mode starts trades nothing", () => {
 });
 
 test("a press on what the coin just said does not trade it: the first clears the words, the next trades", () => {
-  const { cat, click, sent } = home({ sellBlocked: SOLD_OUT });
+  const { cat, click, sent, wait } = home({ sellBlocked: SOLD_OUT });
   click(cat.element, RIGHT);
   assert.equal(cat.says(), SOLD_OUT);
   click(cat.element, LEFT);
   assert.deepEqual(sent, []);
   assert.equal(cat.says(), null);
+  wait(GONE_MS);
   click(cat.element, LEFT);
   assert.deepEqual(sent, ["cat buy 2"]);
 });

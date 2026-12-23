@@ -52,6 +52,8 @@ async function open(t: Test) {
   const mouse = (at: Element, type: string, buttons = 0, button = 0) => {
     const event = new window.Event(type, { bubbles: true, cancelable: true });
     Object.assign(event, { pointerId: 1, pointerType: "mouse", clientX: 5, clientY: 5, button, buttons });
+    // The clock of the test, as the browser stamps an event with the clock of the page.
+    Object.defineProperty(event, "timeStamp", { value: performance.now() });
     at.dispatchEvent(event as unknown as Event);
   };
   return {
@@ -61,6 +63,11 @@ async function open(t: Test) {
     order: () => [...page.querySelectorAll("[data-list-row]")].map((row) => row.getAttribute("data-list-row") + (row.hasAttribute("inert") ? " gone" : "")),
     face: () => page.querySelector("[data-buy-mode-face]"),
     status: () => page.querySelector("[role=status]")?.textContent,
+    /** The words are gone, and a frame without them was on screen. */
+    quiet: async () => {
+      await waitFor(() => page.querySelector("[role=status]")?.textContent === "", "the words to clear");
+      await act(() => new Promise<void>((seen) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => seen())); }));
+    },
     toggle: async () => { let words: string | null = ""; await act(async () => { words = mode.toggle(); }); return words; },
   };
 }
@@ -69,7 +76,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
-  const { face, mouse, notes, on, page, row, sent, status, toggle } = await open(t);
+  const { face, mouse, notes, on, page, quiet, row, sent, status, toggle } = await open(t);
   assert.equal(face(), null);
   assert.equal(await toggle(), "Buy mode on");
   assert.ok(face());
@@ -80,14 +87,14 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   assert.deepEqual(sent, []);
   assert.deepEqual(notes, ["Click again · CAT"]);
   now += SETTLE_MS;
-  await waitFor(() => status() === "", "the refusal to clear");
+  await quiet();
   await act(async () => mouse(row("cat"), "pointerdown", 1));
   assert.equal(face()?.textContent, "Buy 2 SUICAT", "the amount and the coin it buys");
   assert.equal(status(), "Buy 2 SUI · CAT", "said aloud too, and in full where a corner of the coin is covered");
   assert.ok(copy.hasAttribute("inert"), "nothing under the words takes a key");
   await act(async () => mouse(row("cat"), "pointerup"));
   assert.deepEqual(sent, [0]);
-  await waitFor(() => status() === "", "the sent trade to clear");
+  await quiet();
   assert.equal(copy.hasAttribute("inert"), false);
   await act(async () => mouse(row("cat"), "pointerdown", 2, 2));
   assert.equal(notes.at(-1), "You don’t hold this coin · CAT");

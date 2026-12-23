@@ -35,8 +35,10 @@ type Side = "buy" | "sell";
 const HELD: Readonly<Record<Side, number>> = { buy: 1, sell: 2 };
 
 type Press = Readonly<{ face: BuyModeFaceHandle; root: Element; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string }>;
-type Place = Readonly<{ key: string; left: number; top: number; since: number }>;
-type Shown = Readonly<{ timer: number | undefined; dismiss: boolean }>;
+/** `trades` is the coin and what a trade there stands on. */
+type Place = Readonly<{ trades: string; left: number; top: number; since: number }>;
+/** News on a coin. `goneAt` is when the screen no longer showed it. */
+type Shown = { timer: number | undefined; dismiss: boolean; goneAt: number };
 
 export type BuyModePressHost = Readonly<{
   scope: HoldScope & Pick<FeelScope, "raf">;
@@ -74,7 +76,7 @@ function crossed(event: PointerEvent, root: Element): boolean {
   const points = event.getCoalescedEvents?.() ?? [];
   if (points.length < 2) return false;
   const { left, right, top, bottom } = root.getBoundingClientRect();
-  return points.some(({ clientX, clientY }) => clientX < left || clientX > right || clientY < top || clientY > bottom);
+  return points.some(({ clientX, clientY }) => clientX < left || clientX >= right || clientY < top || clientY >= bottom);
 }
 
 function modified(event: MouseEvent): boolean {
@@ -95,7 +97,7 @@ export class BuyModePress {
   #off = NOTHING_SENT;
   /** The step a hold climbed to, and when it was on screen. The first one is what the press itself showed. */
   #climb: { seenAt: number } | null = null;
-  /** When the mouse let go, however late the page hears it. */
+  /** When the mouse let go. */
   #releasedAt = 0;
   /** No press before this: the page scrolled, or the window just came back. */
   #calmAt = 0;
@@ -103,7 +105,7 @@ export class BuyModePress {
   #places = new Map<BuyModeFaceHandle, Place>();
   /** Linux and Windows open the browser's menu at the release, wherever that is. */
   #menuIsOurs = false;
-  readonly #shown = new Map<BuyModeFaceHandle, Shown>();
+  readonly #shown = new WeakMap<BuyModeFaceHandle, Shown>();
   /** The coin the bar speaks for. */
   #told: BuyModeFaceHandle | null = null;
 
@@ -136,6 +138,11 @@ export class BuyModePress {
     return faceIn(this.#host.faces, node);
   }
 
+  /** When the hand moved. A busy page can hear it long after, with another coin, amount or step in the same place. */
+  #madeAt(event: Event): number {
+    return Math.min(event.timeStamp, this.#host.now());
+  }
+
   #callOff(says: string): void {
     this.#off = says;
     this.#gesture?.dispose();
@@ -157,21 +164,22 @@ export class BuyModePress {
     scope.after(() => this.#look(), LOOK_MS);
   }
 
-  /** Where the coin stands now. `since` starts again when it came, moved or became another coin. */
+  /** Where the coin stands now. `since` starts again when it came, moved, became another coin or got other terms. */
   #place(face: BuyModeFaceHandle): Place {
     const before = this.#places.get(face);
-    const { key } = face.coin();
+    const { key, terms } = face.coin();
+    const trades = `${key},${terms}`;
     const { left, top } = face.box();
-    if (before?.key !== key) return { key, left, top, since: this.#host.now() };
+    if (before?.trades !== trades) return { trades, left, top, since: this.#host.now() };
     const moved = Math.abs(left - before.left) > MOVED_PX || Math.abs(top - before.top) > MOVED_PX;
-    return moved ? { key, left, top, since: this.#host.now() } : before;
+    return moved ? { trades, left, top, since: this.#host.now() } : before;
   }
 
-  /** How long until the coin has stood still long enough to be pressed; 0 when it has. */
-  #unsettled(face: BuyModeFaceHandle): number {
+  /** From when the coin takes a press: it stood still long enough. */
+  #readyAt(face: BuyModeFaceHandle): number {
     const place = this.#place(face);
     this.#places.set(face, place);
-    return Math.max(this.#calmAt, place.since + SETTLE_MS) - this.#host.now();
+    return Math.max(this.#calmAt, place.since + SETTLE_MS);
   }
 
   /** The mouse left the coin, another button joined, or the release happened where the page could not hear it. */
@@ -202,8 +210,8 @@ export class BuyModePress {
     this.#menuIsOurs = face !== null && event.button === 2;
     if (!face) return;
     const shown = this.#shown.get(face);
-    if (shown) {
-      // The press is on the words, not on the coin under them.
+    if (shown && this.#madeAt(event) < shown.goneAt) {
+      // The press was made on the words, not on the coin under them.
       if (shown.dismiss) this.#show(face, null);
       return;
     }
@@ -220,7 +228,10 @@ export class BuyModePress {
       onCharge: (level) => {
         if (level === null) return;
         this.#show(face, this.#view(press, level));
-        if (level > 0) this.#climbed();
+        if (level === 0) return;
+        const climb = { seenAt: Number.POSITIVE_INFINITY };
+        this.#climb = climb;
+        this.#seen(() => { climb.seenAt = this.#host.now(); });
       },
       onRelease: ({ level }) => this.#commit(press, level),
       onEnd: (outcome) => this.#ended(press, outcome),
@@ -232,22 +243,14 @@ export class BuyModePress {
     gesture.press({ pointerId: event.pointerId, x: event.clientX, y: event.clientY, contains: (node) => this.#faceOf(node as EventTarget | null) === face });
   }
 
-  /** A new step counts from the frame after the one that drew it: a busy page can be late to show it. */
-  #climbed(): void {
-    const { scope, now } = this.#host;
-    const climb = { seenAt: Number.POSITIVE_INFINITY };
-    this.#climb = climb;
-    scope.raf(() => scope.raf(() => { climb.seenAt = now(); }));
-  }
-
   /** Says why this press trades nothing, on the coin. False lets it through. */
   #refused(event: PointerEvent, face: BuyModeFaceHandle, side: Side): boolean {
-    const { focused, taken } = this.#host;
+    const { focused, taken, now } = this.#host;
     if (event.buttons !== HELD[side]) return true;
-    const wait = this.#unsettled(face);
-    if (wait > 0 || taken(null) || !focused()) {
+    const readyAt = this.#readyAt(face);
+    if (this.#madeAt(event) < readyAt || taken(null) || !focused()) {
       // Gone as soon as the next press counts.
-      this.#show(face, { note: CLICK_AGAIN }, { ms: Math.max(wait, SCROLL_MS), dismiss: false });
+      this.#show(face, { note: CLICK_AGAIN }, { ms: Math.max(readyAt - now(), SCROLL_MS), dismiss: false });
       return true;
     }
     const { blocked } = face.coin()[side];
@@ -259,7 +262,7 @@ export class BuyModePress {
   #up(event: PointerEvent): void {
     const press = this.#press;
     if (press?.pointerId !== event.pointerId) return;
-    this.#releasedAt = event.timeStamp;
+    this.#releasedAt = this.#madeAt(event);
     if (modified(event) || event.buttons !== 0 || this.#faceOf(event.target) !== press.face) this.#callOff(NOTHING_SENT);
   }
 
@@ -335,13 +338,21 @@ export class BuyModePress {
     this.#host.tell(view && { symbol: face.coin().symbol, view });
   }
 
+  /** Runs `then` once a frame with the latest words was on screen: a busy page can be late to show it. */
+  #seen(then: () => void): void {
+    const { scope } = this.#host;
+    scope.raf(() => scope.raf(then));
+  }
+
   /** Shows `view` on the coin and in the bar; for `ms` when it is only news, sooner when a press dismisses it. */
   #show(face: BuyModeFaceHandle, view: BuyModeView, news?: Readonly<{ ms: number; dismiss: boolean }>): void {
-    const { scope } = this.#host;
-    scope.clear(this.#shown.get(face)?.timer);
-    this.#shown.delete(face);
+    const { scope, now } = this.#host;
+    const before = this.#shown.get(face);
+    scope.clear(before?.timer);
     face.show(view);
     this.#tell(face, view);
-    if (news) this.#shown.set(face, { dismiss: news.dismiss, timer: scope.after(() => this.#show(face, null), news.ms) });
+    if (news) this.#shown.set(face, { dismiss: news.dismiss, goneAt: Number.POSITIVE_INFINITY, timer: scope.after(() => this.#show(face, null), news.ms) });
+    else if (view) this.#shown.delete(face);
+    else if (before) this.#seen(() => { before.goneAt = Math.min(before.goneAt, now()); });
   }
 }
