@@ -33,10 +33,10 @@ function newRow(list: Element, keys: readonly string[], before: ReadonlySet<stri
     .map(row => row.querySelector<HTMLElement>(CONTROL)).find(control => control !== null);
 }
 
-/** Where a reader goes on when the button left and no new row is in sight: what opens the last row, or the search that found none. */
+/** Where a reader goes on when the button left and no new row is in sight: the last row that opens something, or the search that found none. */
 function nearest(list: Element) {
-  const last = [...list.querySelectorAll("[data-item-index]")].at(-1);
-  return last?.querySelector<HTMLElement>(CONTROL) ?? list.closest("section")?.querySelector<HTMLElement>("input");
+  return [...list.querySelectorAll("[data-item-index]")].map(row => row.querySelector<HTMLElement>(CONTROL)).findLast(control => control !== null)
+    ?? list.closest("section")?.querySelector<HTMLElement>("input");
 }
 
 /** Brings more rows, then puts the keyboard on the first new one: the button may leave with the last page. A reader who moved on keeps their place. */

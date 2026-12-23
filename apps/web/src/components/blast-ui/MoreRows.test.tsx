@@ -15,7 +15,7 @@ function Paged() {
   const [last, setLast] = useState(false);
   const more = () => new Promise<void>(resolve => { answer = (...added) => { if (!added.length) setLast(true); setItems([...items, ...added].sort((a, b) => a - b)); resolve(); }; });
   return <DataList columns={["Coin", "Value"]} end={last ? undefined : <MoreButton onMore={more} />} itemKey={String}
-    items={items} label="Coins" row={coin => <DataRow href={"/coin/" + coin} name={"Coin " + coin} value="1" />} />;
+    items={items} label="Coins" row={coin => <DataRow href={coin === 10 ? undefined : "/coin/" + coin} name={"Coin " + coin} value="1" />} />;
 }
 
 test("a press for more rows puts the keyboard on the first new one, unless the reader moved on or none came", async (t) => {
@@ -40,5 +40,5 @@ test("a press for more rows puts the keyboard on the first new one, unless the r
 
   await press("Show more");
   await act(async () => answer());
-  await waitFor(() => at() === "/coin/10", "the last row, once the button left and nothing came");
+  await waitFor(() => at() === "/coin/9", "the last row that opens something, once the button left and nothing came");
 });
