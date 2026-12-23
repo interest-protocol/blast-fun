@@ -61,9 +61,6 @@ export function coinNamePrice(offer: CoinNameOffer): CoinPriceValue {
 type Phase = Readonly<{ step: string; failure: CoinNameFailure | null; bought: Readonly<{ record: CoinNameRecord; until: string }> | null }>;
 const READY: Phase = { step: "", failure: null, bought: null };
 
-/** A name whose payment was sent and has no answer yet. */
-export type UnansweredName = Readonly<{ name: string; failure: CoinNameFailure }>;
-
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 /** A name's last day: "18 Dec 2027". */
@@ -89,17 +86,38 @@ function useAvailability(name: string, issue: CoinNameIssue | null): CoinNameAva
 }
 
 /**
+ * The name being bought and what became of it. The card keeps it, not the form: closing the form loses neither a
+ * payment on its way, nor one without an answer, nor the news that the sale closed.
+ */
+export function useCoinNameDraft(symbol: string) {
+  const first = tickerStem(symbol).slice(0, 20);
+  const [name, setName] = useState(first);
+  const [phase, setPhase] = useState(READY);
+  const saleClosed = blockedBy(phase.failure) === "sale";
+  const waiting = phase.step !== "" || phase.failure?.unanswered !== undefined;
+  return {
+    name, setName, phase, setPhase,
+    /** Something about a payment is still to be seen, so the form stays within reach though the sale closed. */
+    unseen: waiting || (phase.failure !== null && !saleClosed),
+    /** The buyer closed the form. */
+    leave: () => {
+      if (waiting || saleClosed) return;
+      setName(first);
+      setPhase(READY);
+    },
+  };
+}
+
+/**
  * Buying a name: the form's props through picking, paying and the bought
  * state, and the Privy signer bridge's callback. The money path is `buyCoinName`.
  */
-export function useCoinNamePurchase({ coin, offer, onSale, unanswered, onUnanswered }: Readonly<{
+export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   coin: ComponentProps<typeof CoinNameForm>["coin"];
   offer: CoinNameOffer;
   /** False once the sale closed under an open form, which still shows its last offer. */
   onSale: boolean;
-  /** Outlives the form, so closing it never loses a payment that has no answer yet. */
-  unanswered: UnansweredName | null;
-  onUnanswered: (unanswered: UnansweredName | null) => void;
+  draft: ReturnType<typeof useCoinNameDraft>;
 }>): Readonly<{
   bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof CoinNameForm>;
@@ -110,8 +128,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, unanswered, onUnanswe
   const openSignIn = useOpenSignIn();
   const { bridge, payer } = useServerPayer();
   const toast = useToast();
-  const [name, setName] = useState(() => unanswered?.name ?? tickerStem(symbol).slice(0, 20));
-  const [phase, setPhase] = useState(() => unanswered ? { ...READY, failure: unanswered.failure } : READY);
+  const { name, setName, phase, setPhase } = draft;
   const holds = useBalanceCheck();
   const issue = coinNameIssue(name, symbol);
   const availability = useAvailability(name, issue);
@@ -138,17 +155,18 @@ export function useCoinNamePurchase({ coin, offer, onSale, unanswered, onUnanswe
   }
 
   function finish(outcome: CoinNameOutcome) {
-    onUnanswered("error" in outcome && outcome.unanswered !== undefined ? { name, failure: outcome } : null);
     const landed = "bought" in outcome ? outcome.bought : outcome.earlier;
     if (landed) {
       // The shared read is edge-cached for up to a minute; the buyer sees their name now. Written under the
       // coin it bought, which is another coin when an earlier payment of theirs settled instead.
       const { name: bought, coin_key, ends_at_ms } = landed;
-      const live: CoinNameRead = { offer, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } };
-      queries.setQueryData(["coin-name", bought], live);
+      const live = (shown: CoinNameRead | undefined): CoinNameRead =>
+        // The sale may have closed since this order: what is on sale stays as last read.
+        ({ offer: shown ? shown.offer : offer, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } });
+      queries.setQueryData<CoinNameRead>(["coin-name", bought], live);
       // The shortest live name stands for a coin with many, as the server answers (`readLiveCoinName`).
       queries.setQueryData<CoinNameRead>(["coin-name", coin_key], (shown) =>
-        shown?.name && shown.name.ends_at_ms > Date.now() && shown.name.name.length <= bought.length ? shown : live);
+        shown?.name && shown.name.ends_at_ms > Date.now() && shown.name.name.length <= bought.length ? shown : live(shown));
     } else if ("error" in outcome && outcome.error.includes("coin_name_price_changed")) {
       void queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
     }

@@ -32,10 +32,10 @@ export function failureText(failure: PurchaseFailure | null, closed: boolean): s
   return closed && aboutPaying ? "" : failure.error;
 }
 
-/** Reads a sale again. False when no answer came: what stood in the way still does. */
+/** Reads a sale again. False when no answer came, as when offline: what stood in the way still does. */
 export async function readAgain(queries: QueryClient, queryKey: QueryKey): Promise<boolean> {
   await queries.invalidateQueries({ queryKey, exact: true });
-  return queries.getQueryState(queryKey)?.status !== "error";
+  return queries.getQueryState(queryKey)?.isInvalidated === false;
 }
 
 /** The form's button after a failure. `recheck` asks again whether Pay can work; a name to change is the form's own field. */

@@ -247,6 +247,26 @@ test("the second tap of a double tap on a boost's check never pays", async (t) =
   assert.equal(calls.length, asked, "neither a check nor an order");
 });
 
+test("a double tap on Pay never accepts a boost that changed in between", async (t) => {
+  const { calls, form, button } = await sentCard(t, 11, {
+    read: { ends_at_ms: null, offer }, settle: expired,
+    buy: () => Response.json({ status: "refused", reason: "changed", ends_at_ms: Date.now() + HOUR }),
+  });
+  const open = await button("Boost 25 SUI");
+  await act(() => open.click());
+  const pay = () => waitFor(() => [...form()!.querySelectorAll("button")].find((item) => item.textContent === "Pay 25 SUI" && item.getAttribute("aria-busy") !== "true"), "Pay");
+  const first = await pay();
+  // A slow machine must not turn the double tap into two presses.
+  const clock = performance.now();
+  t.mock.method(performance, "now", () => clock);
+  await act(() => first.click());
+  await waitFor(() => calls.includes("buy") || null, "the order");
+  await waitFor(() => form()?.textContent!.includes("Boosted until") || null, "the new end");
+  const second = await pay();
+  await act(() => second.click());
+  assert.equal(calls.filter((call) => call === "buy").length, 1);
+});
+
 test("a boost refused for want of a spot can be paid for once one opens, without a press to ask", async (t) => {
   let free: number | null = null;
   const read = { ends_at_ms: null, get offer() { return { ...offer, taken: free === null ? 1 : 4, free_at_ms: free }; } };

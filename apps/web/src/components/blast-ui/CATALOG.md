@@ -1128,7 +1128,7 @@ Paying for a coin's boost on Trending (`contracts/promotions.ts`).
 | `boost-form-more` | Boosted already: add a day | both |
 | `boost-form-signed-out` | Signed out | both |
 | `boost-form-paying` | Waiting for the wallet | both |
-| `boost-form-short` | Not enough SUI: a press reads the balance again | both |
+| `boost-form-short` | Not enough SUI | both |
 | `boost-form-failed` | The payment failed | both |
 | `boost-form-small` | A coin too small to boost | both |
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
@@ -1284,7 +1284,8 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-signed-out` | Signed out | both |
 | `coin-name-paying` | Waiting for the wallet | both |
 | `coin-name-empty` | No name yet | both |
-| `coin-name-short` | Not enough USDC: a press reads the balance again | both |
+| `coin-name-short` | Not enough USDC | both |
+| `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
 | `coin-name-bought` | Bought | both |

@@ -168,8 +168,6 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
   const { open } = payment;
   const receipt = useReceipt(payment);
   const closed = step || open || receipt ? null : closedSale(sale);
-  const button = failedButton(failure, () => void recheck());
-  const until = open ? open.until : sale.until;
   return {
     bridge,
     form: {
@@ -177,14 +175,12 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       price: promotionPrice(offer),
       hours: offer.hours,
       places: PROMOTION_PLACES,
-      // The end once this is paid; while nothing can be bought, the end the coin has.
-      until: until === null ? null : promotionTime(closed ? until : until + offer.hours * HOUR_MS, sale.now),
+      until: endShown({ until: open ? open.until : sale.until, added: closed ? 0 : offer.hours, now: sale.now }),
       bought: receipt && promotionTime(receipt.until, sale.now),
       digest: receipt && receipt.digest,
       signedIn: account,
       step: step || (open && payment.checking ? "Confirming" : ""),
-      press: open ? "check" : button.press,
-      block: open ? null : closed?.block ?? button.block,
+      ...(open ? CHECK_PAYMENT : payButton(closed, failedButton(failure, () => void recheck()))),
       note: closed?.note ?? "",
       error: failureText(failure, closed !== null) || paymentText(payment),
       onPay: () => {
@@ -194,6 +190,21 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       onDone,
     },
   };
+}
+
+/** The boost's end once `added` hours are paid; null for a coin that has none yet. */
+function endShown({ until, added, now }: Readonly<{ until: number | null; added: number; now: number }>): string | null {
+  return until === null ? null : promotionTime(until + added * HOUR_MS, now);
+}
+
+type PurchaseButton = Pick<ComponentProps<typeof BoostForm>, "press" | "block">;
+
+/** A payment with no answer yet: its button only asks, whatever the sale or an earlier failure says. */
+const CHECK_PAYMENT: PurchaseButton = { press: "check", block: null };
+
+/** A closed sale says so before what the last press left. */
+function payButton(closed: ReturnType<typeof closedSale>, { press, block }: PurchaseButton): PurchaseButton {
+  return { press, block: closed?.block ?? block };
 }
 
 /** One press of Pay: the order, the wallet, the payment. What became of it is `useBoostPayment`'s. */

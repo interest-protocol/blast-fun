@@ -13,7 +13,7 @@ import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explo
 import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx";
 import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
-import { coinNamePrice, coinNameUntil, coinNameUrl, termText, useCoinNamePurchase, useCoinNameRead, type UnansweredName } from "../coin-names/use-coin-name.ts";
+import { coinNamePrice, coinNameUntil, coinNameUrl, termText, useCoinNameDraft, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { PROMOTION_PLACES, promotionPrice, promotionTime } from "./promotion-flow.ts";
 import { useBoostPayment, usePromotion, usePromotionPurchase } from "./use-promotion.ts";
@@ -80,15 +80,21 @@ export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
   return <PromoteLink name={live && { name: live.name, url: coinNameUrl(live.name) }} />;
 }
 
-/** The buying form keeps its offer and stays up while it is open, whatever the reads say next: a payment is never closed under the buyer. */
-function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceValue, form: (offer: Offer, close: () => void) => ReactNode, onClose?: () => void) {
+/**
+ * The buying form keeps its offer and stays up while it is open, whatever the reads say next: a payment is never
+ * closed under the buyer. `held` keeps a closed form within reach too.
+ */
+function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceValue, form: (offer: Offer, close: () => void) => ReactNode, { onClose, held = false }: Readonly<{
+  onClose: () => void;
+  held?: boolean;
+}>) {
   const [open, setOpen] = useState(false);
   const [kept, setKept] = useState(offer);
   if (offer !== null && offer !== kept) setKept(offer);
-  if (kept === null || (offer === null && !open)) return null;
+  if (kept === null || (offer === null && !open && !held)) return null;
   const show = (next: boolean) => {
     setOpen(next);
-    if (!next) onClose?.();
+    if (!next) onClose();
   };
   return { price: price(kept), open, onOpenChange: show, children: open ? form(kept, () => show(false)) : null };
 }
@@ -100,7 +106,7 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   const payment = useBoostPayment(boost);
   const { pending, offer, until, now, onSale, opensAt } = reads;
   const sale = useSale(onSale ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} onDone={close} />,
-    () => { if (payment.paidUntil) payment.seen(); });
+    { onClose: () => { if (payment.paidUntil) payment.seen(); } });
   const formOpen = sale?.open === true;
   const { paidUntil } = payment;
   const confirmPaid = useEffectEvent((end: number) => {
@@ -128,8 +134,9 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
 
 function useNameStatus(coin: PromotedCoin): CoinNameStatus | "pending" | null {
   const { live, offer, pending } = useCoinNameRead(promotionKeys(coin).name);
-  const [unanswered, setUnanswered] = useState<UnansweredName | null>(null);
-  const sale = useSale(offer, coinNamePrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} unanswered={unanswered} onUnanswered={setUnanswered} />);
+  const draft = useCoinNameDraft(coin.symbol);
+  const sale = useSale(offer, coinNamePrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} draft={draft} />,
+    { onClose: draft.leave, held: draft.unseen });
   if (pending) return "pending";
   if (!live && !sale) return null;
   return {

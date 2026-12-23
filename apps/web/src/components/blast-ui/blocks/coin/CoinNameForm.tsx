@@ -50,10 +50,9 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const input = `${id}-name`;
-  const length = days === 365 ? "one year" : `${days} days`;
   const checking = press === "check";
   // What the server said about this purchase comes before what the field says about the name.
-  const toFix = checking || block ? null : problem ?? (availability === "taken" ? NAME_TAKEN : null);
+  const toFix = checking || block ? null : nameToFix(problem, availability);
   const status = statusOf({ name, toFix, availability, error, bought });
   const editName = () => field.current?.focus();
   return <form className={styles.form} aria-label={`Name for $${coin.symbol}`} onSubmit={(event) => event.preventDefault()}>
@@ -67,12 +66,10 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
       </span>
     </FieldGroup>
     <PurchaseStatus id={`${id}-status`} input={input} status={status} />
-    <p className={styles.money}>{bought
-      ? "Free for anyone to buy after it ends."
-      : <><CoinPrice price={price} /> for {length}. Blast pays the network fee.</>}</p>
+    <p className={styles.money}>{bought ? "Free for anyone to buy after it ends." : <Terms price={price} days={days} />}</p>
     <div className={styles.actions}>
       <TransactionButton digest={bought?.digest ?? null} />
-      <PurchaseAction type="submit" price={price} signedIn={signedIn} press={press} step={step} after={bought ? "Copy link" : null}
+      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} after={bought ? "Copy link" : null}
         block={toFix ? { reason: toFix.reason, tone: name === "" ? "fill" : "wrong", goTo: editName } : block && { goTo: editName, ...block }}
         waiting={!checking && (availability === "checking" || availability === null)}
         onPress={bought ? bought.onCopy : onPay} aria-describedby={`${id}-status`} />
@@ -83,6 +80,14 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
       </Disclosure>
     </div>
   </form>;
+}
+
+function nameToFix(problem: CoinNameProblem | null, availability: CoinNameAvailability): CoinNameProblem | null {
+  return problem ?? (availability === "taken" ? NAME_TAKEN : null);
+}
+
+function Terms({ price, days }: Readonly<{ price: CoinPriceValue; days: number }>) {
+  return <><CoinPrice price={price} /> for {days === 365 ? "one year" : `${days} days`}. Blast pays the network fee.</>;
 }
 
 function statusOf({ name, toFix, availability, error, bought }: Readonly<{

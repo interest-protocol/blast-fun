@@ -8,7 +8,7 @@ import { CoinPrice, type CoinPriceValue } from "./CoinPrice.tsx";
 /** What a press on Pay does next: pays the price shown, tries again after a failure, or asks what became of a payment. */
 export type PurchasePress = "pay" | "retry" | "check";
 
-/** A press this soon after a press could pay again belongs to the one before it. */
+/** A press this soon after Pay came back belongs to the press before it: a double tap never pays, or pays for terms nobody read. */
 const DOUBLE_TAP_MS = 500;
 
 /**
@@ -25,13 +25,13 @@ export function PurchaseAction({ price, signedIn, press, step, after, block = nu
   after: string | null;
   block?: ActionBlock | null;
   waiting?: boolean;
-}> & Pick<MainActionProps, "onPress" | "type" | "aria-describedby">) {
+}> & Pick<MainActionProps, "onPress" | "aria-describedby">) {
   const paying = signedIn && after === null;
-  const harmless = block !== null || press === "check";
+  const pays = paying && block === null && step === "" && press !== "check";
   const armedAt = useRef(-Infinity);
-  useEffect(() => harmless ? () => { armedAt.current = performance.now(); } : undefined, [harmless]);
+  useEffect(() => pays ? undefined : () => { armedAt.current = performance.now(); }, [pays]);
   const act = () => {
-    if (harmless || performance.now() - armedAt.current >= DOUBLE_TAP_MS) onPress();
+    if (!pays || performance.now() - armedAt.current >= DOUBLE_TAP_MS) onPress();
   };
   return <MainAction {...props} onPress={act} block={paying ? block : null} waiting={paying && waiting} working={step ? `${step}…` : null}
     verb={after ?? (signedIn ? <PayVerb press={press} price={price} /> : "Sign in")} />;

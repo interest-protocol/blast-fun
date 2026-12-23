@@ -9,6 +9,7 @@ process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { onlineManager } = await import("@tanstack/react-query");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
@@ -25,7 +26,7 @@ const order = {
 const refused = (reason: string) => Response.json({ status: "refused", reason });
 
 /** The open name form of a signed-in buyer. `calls` lists each order, and the id each check asked about; a `read` of null is a server error. */
-async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response; settle?: () => Response; read?: (key: string) => CoinNameRead | null; usdcAtoms?: () => string }>) {
+async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null; usdcAtoms?: () => string }>) {
   const calls: string[] = [];
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -64,18 +65,20 @@ async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response;
   };
   const pressBlocked = async (label: string) => { const found = await blocked(label); await act(() => found.click()); };
   const field = () => waitFor(() => document.querySelector<HTMLInputElement>("input"), "the name field");
+  const sold = () => buttons().find((item) => host.contains(item) && item.textContent?.includes("50 USDC"));
   const open = async () => {
-    const offered = await waitFor(() => buttons().find((item) => host.contains(item) && item.textContent?.includes("50 USDC")), "the name offer");
+    const offered = await waitFor(sold, "the name offer");
     await act(() => offered.click());
     await field();
   };
   await open();
   return {
-    calls, reads, client, blocked, press, pressBlocked, field,
-    reopen: async () => {
+    calls, reads, blocked, press, pressBlocked, field, open, sold,
+    /** The page reads this coin or name again, as it does by itself after a while. */
+    readAgain: (asked: string) => act(() => client.invalidateQueries({ queryKey: ["coin-name", asked] })),
+    close: async () => {
       await act(() => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
       await waitFor(() => document.querySelector("input") === null || null, "the form to close");
-      await open();
     },
     type: async (name: string) => {
       const input = await field();
@@ -97,35 +100,57 @@ async function doubleTap(t: TestContext, first: () => Promise<void>, second: () 
   clock += 600;
 }
 
-test("checking a name's payment asks about that order and never orders again, also after closing the form", async (t) => {
+test("a name's payment without an answer stays in reach, and is only ever checked", async (t) => {
+  const bought = Promise.withResolvers<Response>();
   let settle = () => refused("payment_pending");
   let owner: CoinNameRead["name"] = null;
-  const { calls, client, press, field, reopen } = await nameForm(t, {
-    buy: () => Response.json({ ...order, state: "held" }),
+  let onSale = true;
+  const { calls, press, field, type, close, open, readAgain } = await nameForm(t, {
+    buy: () => bought.promise,
     settle: () => settle(),
-    read: (asked) => ({ offer, name: asked === "x69" ? owner : null }),
+    read: (asked) => ({ offer: onSale ? offer : null, name: asked === "x69army" ? owner : null }),
   });
+  await type("x69army");
   await press("Pay 50 USDC");
-  assert.ok((await field()).readOnly, "the name that may be paid for stays as it is");
+  await waitFor(() => calls.length === 1 || null, "the order");
+  // The form closes, the sale closes, and only then the server answers.
+  await close();
+  onSale = false;
+  await readAgain(key);
+  await act(() => bought.resolve(Response.json({ ...order, name: "x69army", state: "held" })));
+  await open();
+  const { value, readOnly } = await field();
+  assert.deepEqual([value, readOnly], ["x69army", true], "the name that may be paid for stays as it is");
   // The name has an owner by now: this buyer, as it may turn out.
-  const ownedBy = (next: CoinNameRead["name"]) => { owner = next; return act(() => client.invalidateQueries({ queryKey: ["coin-name", "x69"] })); };
-  await ownedBy({ name: "x69", coin_key: key, ends_at_ms: Date.now() + 1e9 });
+  owner = { name: "x69army", coin_key: key, ends_at_ms: Date.now() + 1e9 };
+  await readAgain("x69army");
   await press("Check payment");
-  await ownedBy(null);
-  await reopen();
-  settle = () => Response.json({ ...order, state: "expired" });
+  owner = null;
+  onSale = true;
+  await readAgain("x69army");
+  await readAgain(key);
+  settle = () => Response.json({ ...order, name: "x69army", state: "expired" });
   await doubleTap(t, () => press("Check payment"), () => press("Try again"));
   assert.deepEqual(calls, ["buy", order.order_id, order.order_id], "the second tap of a double tap never pays");
 });
 
-test("a name form whose sale closed stays off, whatever is pressed or typed", async (t) => {
+test("a name form whose sale closed stays off until a read says otherwise", async (t) => {
   let answer: () => CoinNameRead | null = () => ({ offer, name: null });
-  const { calls, reads, press, pressBlocked, blocked, type } = await nameForm(t, {
-    buy: () => { answer = () => null; return refused("closed"); },
+  const { calls, reads, press, pressBlocked, blocked, type, close, open } = await nameForm(t, {
+    buy: () => refused("closed"),
     read: (asked) => asked === key ? answer() : { offer, name: null },
   });
+  t.after(() => onlineManager.setOnline(true));
   await press("Pay 50 USDC");
   await blocked("Names aren’t on sale");
+  onlineManager.setOnline(false);
+  await pressBlocked("Names aren’t on sale");
+  await blocked("Names aren’t on sale");
+  await close();
+  await open();
+  await blocked("Names aren’t on sale");
+  answer = () => null;
+  await act(() => onlineManager.setOnline(true));
   for (const next of [() => null, () => ({ offer: null, name: null })]) {
     answer = next;
     const asked = reads.length;
@@ -138,20 +163,29 @@ test("a name form whose sale closed stays off, whatever is pressed or typed", as
   assert.deepEqual(calls, ["buy"]);
 });
 
-test("a buyer owed a refund still reads so once the sale has closed", async (t) => {
-  let onSale = true;
-  const { client, press, blocked } = await nameForm(t, {
-    buy: () => Response.json({ ...order, state: "held" }),
-    settle: () => refused("paid_name_taken"),
-    read: () => ({ offer: onSale ? offer : null, name: null }),
+const landed = Response.json.bind(null, { ...order, digest: "9".repeat(44), state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 1e9 });
+
+for (const [outcome, settle, button, says] of [
+  ["a refund", () => refused("paid_name_taken"), "Names aren’t on sale", /We’ll refund you/],
+  ["the name", landed, "Copy link", /Yours until/],
+] as const) {
+  test(`a payment settled once the sale has closed tells of ${outcome}, and sells no other name`, async (t) => {
+    let onSale = true;
+    const { press, blocked, readAgain, close, sold } = await nameForm(t, {
+      buy: () => Response.json({ ...order, state: "held" }),
+      settle,
+      read: () => ({ offer: onSale ? offer : null, name: null }),
+    });
+    await press("Pay 50 USDC");
+    onSale = false;
+    await readAgain(key);
+    await press("Check payment");
+    await blocked(button);
+    assert.match(document.body.textContent!, says);
+    await close();
+    assert.equal(sold(), undefined);
   });
-  await press("Pay 50 USDC");
-  onSale = false;
-  await act(() => client.invalidateQueries({ queryKey: ["coin-name", key] }));
-  await press("Check payment");
-  await blocked("Names aren’t on sale");
-  assert.match(document.body.textContent!, /We’ll refund you/);
-});
+}
 
 test("the second tap of a double tap on a refusal never pays, and a real press does", async (t) => {
   let usdcAtoms = "0";
