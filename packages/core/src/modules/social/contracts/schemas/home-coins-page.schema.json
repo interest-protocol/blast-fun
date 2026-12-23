@@ -1343,6 +1343,33 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "past_line": {
+          "description": "The chart of a coin nobody traded lately. Only a Discover or by-ids read that asks with past_line=1 returns it; App Home always does.",
+          "type": "object",
+          "properties": {
+            "from_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "to_ms": {
+              "description": "The minute the coin last traded in any of its pools, which can be later than the line's newest. Absent from older servers.",
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "closes_bps": {
+              "minItems": 1,
+              "maxItems": 24,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "required": [
+            "from_ms",
+            "closes_bps"
+          ]
         }
       },
       "required": [

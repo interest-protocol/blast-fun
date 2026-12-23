@@ -37,7 +37,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   `cursor=` still names a keyset page for older readers). JSON Schema
  *   `schemas/home-coins-page.schema.json`. Opt-in row figures: `dex_swaps=1`,
  *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
- *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`), and on 5m and 6h
+ *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`), `past_line=1`
+ *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades), and on 5m and 6h
  *   `window_open=1` (`HOME_WINDOW_OPEN_PARAM`: `live_inputs.open_window_usd`).
  * - `GET /api/social/home/coins?presale=…&window=`: the same items for up to
  *   `HOME_COINS_MAX_IDS` sales (the Watchlist), in the order asked, with the
@@ -153,6 +154,12 @@ export const HOME_PRESALES_PARAM = "presales";
  * `HOME_PRESALES_PARAM` and a page of at least five rows.
  */
 export const HOME_PROMOTED_PARAM = "promoted";
+
+/**
+ * Opts a Discover or by-ids read into `HomeCoin.past_line`, the last trades of a coin nobody traded for a day. A tab
+ * loaded before the field shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_PAST_LINE_PARAM = "past_line";
 
 /** Keep the original response shape for clients that did not request mobile market figures. */
 export function withHomeMobileMarket(path: string, liveInputs = false): string {

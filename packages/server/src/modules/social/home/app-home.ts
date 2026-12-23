@@ -1,6 +1,5 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
-import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_DEFAULT_WINDOW,
@@ -22,6 +21,8 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import {
   assembleCoins,
+  livePoolKey,
+  tradedPoolKeys,
   curveOf,
   isGraduated,
   isKnownDeployer,
@@ -302,14 +303,6 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
   };
 }
 
-/** The pool whose stream carries the coin's `coin_stats`: its curve until it migrates, then its DEX pool. */
-export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; launch_id: string | null; venue: string; pool_id: string | null }>): string | null {
-  const key = facts.launch_id !== null && facts.curve_lifecycle != null && facts.curve_lifecycle !== "migrated"
-    ? `blast_curve:${facts.launch_id}`
-    : facts.pool_id === null ? null : `${facts.venue}:${facts.pool_id}`;
-  return key !== null && POOL_KEY.test(key) ? key : null;
-}
-
 /**
  * The app Home for one window from its three bases: each column's coins
  * assembled from its own base (as a Discover page is), their links and
@@ -361,8 +354,7 @@ export async function readAppHome(
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
-    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica,
-      picked.flatMap(({ facts }) => livePoolKey(facts) ?? [])), null), { window }),
+    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
     options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
