@@ -117,7 +117,7 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
   const clock = { now: 10_000, visible: true };
-  const document = { location: { pathname: "/", origin: "https://blast.fun" }, querySelectorAll: () => [] } as unknown as Document;
+  const document = { location: { pathname: "/", origin: "https://blast.fun" }, defaultView: { MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } } } } as unknown as Document;
   const audio = startFeelAudio({ target: events.target, document, scope, player, music: () => null, now: () => clock.now, visible: () => clock.visible });
   /** Another tab wrote `blast.sound`. */
   const otherTab = (value: boolean) => {
@@ -252,6 +252,30 @@ test("Pages and menus goes with Trades and alerts until the reader chooses, and 
   saveLevels({ pages: false });
   assert.equal(rig.log.state, "suspended");
   assert.deepEqual(heard(), []);
+  rig.close();
+});
+
+test("the first move after a reload waits a moment for its file: only the last one plays, and never late", async () => {
+  for (const [late, heard] of [[100, ["page"]], [400, []]] as const) {
+    const rig = page({ [FEEL_SOUND_KEY]: "true" });
+    rig.events.emit("pointerdown", PRESS);
+    rig.audio.page();
+    rig.audio.page();
+    rig.clock.now += late;
+    await settle();
+    assert.deepEqual(rig.log.clips, heard);
+    rig.close();
+  }
+});
+
+test("turning Pages and menus off cuts its own sound and leaves the trades", async () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
+  rig.audio.play({ kind: "buy" });
+  rig.audio.page();
+  saveLevels({ pages: false });
+  assert.deepEqual([rig.log.clips.at(-1), rig.log.stopped], ["page", 1]);
   rig.close();
 });
 

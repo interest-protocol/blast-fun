@@ -66,6 +66,8 @@ const TABS = ["tab0", "tab1", "tab2"] as const;
 export type SoundPreview = "trades" | "pages";
 
 const PREVIEW_LIMIT_MS = 1_500;
+/** The first drop after a reload waits this long for its file; later it is no answer to the press. */
+const DROP_LIMIT_MS = 300;
 
 /**
  * The provider's whole audio path, mounted once: one player, one gate in front
@@ -86,7 +88,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     get now() { return player.now; },
     play: (clip, options) => player.play(clip, options),
   }, host.music);
-  let previews = 0;
+  let asks = 0;
   let drop: Playing | null = null;
   const turn = () => {
     player.setVolume(soundLevels.get().volume);
@@ -94,12 +96,25 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     on = { trades: soundEnabledNow(), pages: pageSoundsNow() };
     if (on.trades === before.trades && on.pages === before.pages) return;
     if (!on.trades) player.stop();
+    if (!on.pages) drop?.stop();
     if (!wanted()) player.rest();
     report();
   };
   const unfollow = [followSoundEnabled(turn), followLevels(turn)];
+  /** Says it as soon as sound can come out, unless that takes too long or a newer one has asked. */
+  const soon = (what: SoundPreview, limitMs: number, say: () => void) => {
+    const ask = ++asks;
+    const asked = host.now();
+    void player.wake().then(() => {
+      if (ask === asks && host.now() - asked < limitMs && on[what] && host.visible()) say();
+    });
+  };
   const navigate = (sound: NavigationSound) => {
     if (!on.pages || !gate.open) return;
+    if (!player.running || !player.loaded) return soon("pages", DROP_LIMIT_MS, () => drip(sound));
+    drip(sound);
+  };
+  const drip = (sound: NavigationSound) => {
     // The last thing that moved is the one heard.
     drop?.stop();
     drop = player.play(sound === "tab" ? TABS[Math.floor(Math.random() * TABS.length)]! : sound, { gain: DROP_GAIN });
@@ -109,7 +124,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     if (wanted() && host.visible()) void player.wake();
   };
   mountPresses(host.target, host.scope, press);
-  const page = mountNavigationSounds({ target: host.target, document: host.document, scope: host.scope, now: host.now, on: () => on.pages, play: navigate });
+  const navigation = mountNavigationSounds({ target: host.target, document: host.document, scope: host.scope, now: host.now, on: () => on.pages, play: navigate });
   // The reader pressed something before this chunk arrived: the browser already lets the page play.
   if (host.pressed) press();
   return {
@@ -131,22 +146,18 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
       silence: () => trades.silence(),
       moved: () => trades.moved(),
     }),
-    page,
+    page: navigation.page,
     preview: (what) => {
       gate.gesture();
       if (!on[what]) return;
-      const preview = ++previews;
-      const asked = host.now();
-      void player.wake().then(() => {
-        // The first one waits for its file. One that took too long no longer answers the press.
-        const current = preview === previews && host.now() - asked < PREVIEW_LIMIT_MS;
-        if (!current || !on[what] || !host.visible()) return;
-        if (what === "pages") navigate("open");
+      soon(what, PREVIEW_LIMIT_MS, () => {
+        if (what === "pages") drip("open");
         else player.play("buy");
       });
     },
     dispose: () => {
       for (const stop of unfollow) stop();
+      navigation.dispose();
       player.dispose();
       soundStatus.setState(SOUND_OFF, true);
     },

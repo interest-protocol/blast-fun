@@ -23,8 +23,9 @@ a sell is the same one reversed. An alert and a failure are pieces of it. Moving
 | Another page arrives | A drop of its own |
 
 Moving around sounds by what changed on the page, so a press that changes nothing is silent and no component opts in
-(`navigation-sound.ts`). Typing is silent, and so is anything that opens by itself. One move makes one sound: a link in a
-menu gives the page's sound, not the menu's too, and a newer drop cuts the one before it.
+(`navigation-sound.ts`): it is watched for half a second after a press. Typing is silent, and so is anything that opens by
+itself. One press makes one sound at most: a link in a menu gives the page's sound, not the menu's too. In Blast mode a
+press on a coin makes none, because its trade sounds. A newer drop cuts the one before it.
 
 Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
 started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second. A
@@ -47,7 +48,8 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
   after that, on the first press.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
   "Sound starts with your next click".
-- A press on a Sound control answers with the sound it changed. The first time, that waits for its file, up to 1.5 s.
+- A press on a Sound control answers with the sound it changed. The first time, that waits for its file, up to 1.5 s;
+  a drop waits 0.3 s at most, and is left out after that.
 - Nothing else is queued. A cue that finds the sound off, blocked or held by another app is dropped, and trades replayed
   after a lost connection never sound.
 - The audio session is `ambient`: an iPhone's silent switch mutes it. An iPhone also sets music volume with its own
