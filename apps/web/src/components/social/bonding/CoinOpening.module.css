@@ -1,7 +1,8 @@
 /* Over the pressed page, not in its place: its scroll, focus and live rows stay as they are if the press is taken back. */
 .cover {
   position: fixed;
-  z-index: 30;
+  /* Level with the coin page's own Buy and Sell bar, and after it: a coin opened from another covers that bar too. */
+  z-index: 39;
   /* It ends where the desktop bar starts, so that bar stays as it is. */
   inset: var(--shell-header-height, 4rem) 0 calc(var(--shell-dock-clearance, .75rem) - .75rem) var(--rail-track, 0);
   /* The coin page's own width, named in `blast-ui.css`. */

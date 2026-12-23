@@ -16,7 +16,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { recentMarketBatches, type RecentCoin } from "./recent-coins.ts";
 
 /** Undefined while loading, null when no reliable comparison is available. */
-export type RecentMove = Readonly<{ change: number | null | undefined; since?: number }>;
+export type RecentMove = Readonly<{ change: number | null | undefined; since?: number; name?: string }>;
 
 export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1], asOf: number, now: number) {
   if (price === null || (coin.presale_id && coin.lifecycle !== "migrated")) return null;
@@ -74,14 +74,15 @@ function addPageMoves(moves: Map<string, RecentMove>, page: MarketPage, coins: r
   for (const row of page.coins) {
     const key = coinKey(row.coin_type);
     if (!key || key === current || !coins.some(c => c.coinType === key && c.presaleId === row.presale_id)) continue;
+    const { name } = row;
     // A failed refresh may clear the percentage, never the existing link.
     if (now == null) {
-      moves.set(key, { change: null });
+      moves.set(key, { change: null, name });
       continue;
     }
     const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
     const price = newerHomePrice(latest, row, as_of.checkpoint);
-    moves.set(key, { change: dayMove(row, price, as_of.timestamp_ms, now), since: row.change_24h_from_ms });
+    moves.set(key, { change: dayMove(row, price, as_of.timestamp_ms, now), since: row.change_24h_from_ms, name });
   }
 }
 

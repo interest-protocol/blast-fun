@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { useOpeningCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { priceWarning } from "#web/components/blast-ui/service-status.ts";
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 type DrawFrame = (coin: OpeningCoin, late: boolean) => ReactNode;
 
@@ -41,5 +44,11 @@ export function PressedCoin({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const { prices } = useHeaderExtras();
   const [late] = useState(() => priceWarning(prices) !== null);
   const draw = useSyncExternalStore(subscribe, frame, none);
+  // The page's own read of the coin (`useHomeCoin`), begun with the press: its figures are here, or on their way, when the page asks.
+  const client = useAppQueryClient();
+  const coinType = coinKey(coin.address);
+  useEffect(() => {
+    if (coinType) void client.prefetchQuery(coinsByIdsQuery([coinType], "24h", undefined, "row"));
+  }, [client, coinType]);
   return draw ? draw(coin, late) : null;
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
-import Link from "next/link";
 import { type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -51,12 +51,13 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
   const { text, label, direction } = chipChange(move, hidden);
   const title = [symbol, pinned && "Pinned first", label].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
-    <Link href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}>
+    <RouteLink href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}
+      destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, address: coinType, logo: coin.iconUrl }}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
       {pinned && !current && <Pin filled />}
       <b dir="auto">{symbol}</b>
       <span data-direction={direction}>{text ?? <SkeletonBox className={styles.loading} />}</span>
-    </Link>
+    </RouteLink>
     {remove && <IconButton size="xs" className={styles.remove} aria-label={"Remove " + symbol + " from recent coins"} onClick={remove}>
       <CloseIcon />
     </IconButton>}
