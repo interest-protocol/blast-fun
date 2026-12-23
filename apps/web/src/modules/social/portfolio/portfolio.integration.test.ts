@@ -1237,7 +1237,6 @@ test("curve coin PnL includes pre- and post-graduation trades, with the original
         await admin.query("DELETE FROM blast_infra_fixture.activity");
         const buy = { ...tradeRow("buy", TRADED, "100000000000", "100"), presale_id: null, coin_type: coin, checkpoint: 80000, tx_slot: 0, event_slot: 0, venue: buyVenue };
         const sell = { ...tradeRow("sell", TRADED, "100000000000", "120"), presale_id: null, coin_type: coin, checkpoint: 80000, tx_slot: 0, event_slot: 1, venue: sellVenue };
-        // No independently attributable proceeds for opposing legs in one transaction.
         await seedChainRead(admin, { activity: [
           buy, sell,
         ] });
@@ -1245,7 +1244,7 @@ test("curve coin PnL includes pre- and post-graduation trades, with the original
         await seedTradeReceipts(admin);
         await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements");
         const closed = await (await getPnl({ authorization: NOVA })).json() as SocialPnl;
-        assert.equal(closed.totals.realized_usd, null, "two fills in one transaction lack independent settlement evidence");
+        assert.equal(closed.totals.realized_usd, "20.00", "the wallet signed both swaps of one transaction: each counts at its own price");
       }
       await admin.query("UPDATE blast_infra_fixture.activity SET event_slot = 4294967295 WHERE kind = 'trade_sell'");
       const incomplete = await (await getPnl({ authorization: NOVA })).json() as SocialPnl;
@@ -1499,10 +1498,11 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     assert.equal(events[1].settlement, "wallet");
     assert.equal(await total(), "190.00");
     assert.equal((await (await getPnl({ authorization: NOVA }, "?period=1w")).json()).total_usd, "190.00");
-    // The wallet withdrew more than it sold and received the remainder as change.
+    // The wallet withdrew more than it sold and received the remainder as change: the sale it signed counts
+    // at the swap's $500 until the exact proceeds are proven.
     await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements WHERE checkpoint=$1", [sale.checkpoint]);
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=20,sent=sent+20,custody_ambiguous=true WHERE checkpoint=$1", [sale.checkpoint]);
-    assert.equal(await total(), null);
+    assert.equal(await total(), "190.00");
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_historical_fills
       SELECT checkpoint,tx_slot,event_slot,part,actor,coin_type,digest,coin_amount,quote_type,490000000,490,NULL,kind
       FROM blast_infra_fixture.activity WHERE kind='trade_sell' AND checkpoint=$1`, [sale.checkpoint]);
@@ -1520,7 +1520,7 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
   });
 });
 
-test("PnL values a Blast curve trade at its own quote stamp when wallet evidence has no price; other venues stay unpriced", { skip }, async () => {
+test("PnL values a signed trade at its own quote stamp when wallet evidence has no price, on the curve and off it", { skip }, async () => {
   await withFixture(async ({ admin, getHistory, getPnl }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
@@ -1560,9 +1560,9 @@ test("PnL values a Blast curve trade at its own quote stamp when wallet evidence
     assert.equal(await total(), null);
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_settlements SET quote_type=$2 WHERE checkpoint=$1", [sale.checkpoint, USDC]);
     assert.equal(await total(), "-50.00");
-    // Off the curve, an unproven trade keeps an unknown cost.
+    // Off the curve too, the buy it signed costs the swap's price.
     await admin.query("UPDATE blast_infra_fixture.activity SET venue='cetus' WHERE checkpoint=$1", [buy.checkpoint]);
-    assert.equal(await total(), null);
+    assert.equal(await total(), "-50.00");
   });
 });
 
