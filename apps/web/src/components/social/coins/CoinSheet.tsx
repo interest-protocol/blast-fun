@@ -32,7 +32,7 @@ import clsx from "clsx";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 
-import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { WalletIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { usePrice } from "../prices/price-client";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import {
@@ -52,6 +52,7 @@ import {
   type CoinScreen,
   type WalletCoinView,
 } from "./coin-model";
+import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
@@ -437,9 +438,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       <>
         <div className={styles.coinTop}>
           {canBack ? (
-            <IconButton aria-label="Back" className={styles.back} onClick={() => back()} size="sm">
-              <PreviousIcon />
-            </IconButton>
+            <BackButton className={styles.back} onClick={() => back()} />
           ) : null}
           <CoinMark coin={coin} size={44} />
           <div className={styles.t}>
@@ -723,9 +722,7 @@ function CoinHead({
   return (
     <div className={unseen ? "sr-only" : styles.head}>
       {canBack ? (
-        <IconButton aria-label="Back" className={styles.back} disabled={pending} onClick={onBack} size="sm">
-          <PreviousIcon />
-        </IconButton>
+        <BackButton className={styles.back} disabled={pending} onClick={onBack} />
       ) : null}
       <div className={styles.headText}>
         <h2 className="k-title" id={id}>{title}</h2>

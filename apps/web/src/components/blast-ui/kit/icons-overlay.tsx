@@ -21,7 +21,7 @@ export function CloseIcon({ className, weight }: IconProps & Weight) {
   );
 }
 
-/** Back (`.k-x.sw-back`, `.rf-x` on a nested sheet). */
+/** Back, on the wallet's bridge steps. Everywhere else the way back is `PageBack.tsx`. */
 export function BackIcon({ className, weight }: IconProps & Weight) {
   return (
     <svg {...line} className={className} height="18" strokeLinejoin="round" strokeWidth={stroke(weight)} width="18">

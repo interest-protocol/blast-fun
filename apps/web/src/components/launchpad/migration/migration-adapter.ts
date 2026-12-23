@@ -179,7 +179,7 @@ export const migrationAdapter: LaunchpadActionAdapter<MigrationInput, MigrationF
   },
   eligibility({ launch, route, setup }) {
     if (launch.lifecycle === "Migrated") {
-      return { eligible: false, code: "stale-lifecycle", message: "Sui shows this launch as already migrated, so there is nothing to sign." };
+      return { eligible: false, code: "stale-lifecycle", message: "This launch no longer waits for a migration, so there is nothing to sign." };
     }
     if (launch.lifecycle !== "MigrationReady") {
       return {

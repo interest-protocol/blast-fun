@@ -100,7 +100,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
     } : null,
     accountState: viewer.signingOut ? "loading" : accountState,
     accountFailure, buy: extras.buy, hint: extras.hint, names: extras.names,
-    lead: extras.lead ?? <Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>,
+    lead: <><Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>{extras.lead}</>,
     onSignIn: () => { if (!run("openSignIn")) router.push(signInHref); },
     switchingWallet,
   };

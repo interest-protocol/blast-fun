@@ -56,6 +56,14 @@ const examples: KitExample[] = [
     render: () => <div className={styles.row}><KitReloadLink href="/dev/ui">Try again</KitReloadLink></div>,
   },
   {
+    // A quiet link to a page: a trader's profile, a schedule on the explorer.
+    id: "kitbutton-text-link",
+    title: "Text link",
+    frame: "both",
+    height: 80,
+    render: () => <div className={styles.row}><KitButtonLink href="/leaderboard" size="sm" variant="text">Profile</KitButtonLink></div>,
+  },
+  {
     id: "kitbutton-variants",
     title: "Default, primary, line, text",
     frame: "both",

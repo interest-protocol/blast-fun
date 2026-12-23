@@ -186,6 +186,13 @@ export function diffMaterialFacts(
   return changes;
 }
 
+/** The facts show only the ends of an address, so another signing wallet is told apart by the whole one. */
+function reviewChanges(before: FreshReview, after: FreshReview): FactChange[] {
+  const changes = diffMaterialFacts(before.facts, after.facts);
+  if (before.signer.address === after.signer.address || changes.some(({ key }) => key === "signer")) return changes;
+  return [{ key: "signer", label: "Signing wallet", before: before.signer.address, after: after.signer.address }, ...changes];
+}
+
 function editing<Input>(state: ActionState<Input>, notice: ActionNotice | null, input = state.input): ActionState<Input> {
   return { phase: "editing", input, attempt: state.attempt, notice };
 }
@@ -201,7 +208,7 @@ function preflightResolved<Input>(
   if (state.purpose === "review") {
     return { phase: "review", input, attempt, review: outcome.review, changes: [] };
   }
-  const changes = diffMaterialFacts(state.review.facts, outcome.review.facts);
+  const changes = reviewChanges(state.review, outcome.review);
   return changes.length > 0
     ? { phase: "review", input, attempt, review: outcome.review, changes }
     : { phase: "signing", input, attempt, review: outcome.review };

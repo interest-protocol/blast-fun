@@ -373,6 +373,10 @@ button on the bottom edge, with the free room above it.
     Activity. A backed row carries its thesis on one line.
   - A rail destination, your own profile included, has no back bar.
     Every other page under one draws `BackBar` over its title, at one distance on every page.
+  - The way back is one part, `PageBack.tsx`: the arrow and the page it names, in plain words with no
+    box (Jose, 2026-12-23). In a header the helmet stays, then a thin line, then the way back; a phone's
+    header has the arrow only, and so has a desktop header with no room for a readable name. Drawers,
+    dialogs, sheets and the wallet map use its `BackButton`, without the helmet.
   - A trader's PnL periods read 1W, 1M and All on a profile and on a wallet page (`PNL_PERIODS`).
   - A page says "nothing" once. On Claims the top line says it and each section shows a muted 0.
   - A popover has one leading action, and its Close is a ghost button
