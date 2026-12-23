@@ -22,6 +22,7 @@ import { createTraderPnlRefresher, type TraderPnlRefresher } from "@blast/server
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { createRefreshTurns } from "@blast/server/modules/social/refresh-turns.ts";
 import { createPoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
@@ -106,6 +107,8 @@ export const HOME_PAGE_READ_TTL_MS = 10_000;
  * permits (`docs/architecture/latency-and-capacity.md`), so no answer is older than 30 s.
  */
 export const HOME_DISCOVER_STALE_MS = 20_000;
+/** Ours: how long one app Home window may hold the others' refreshes back. Above a slow build (5 to 7 s with the replica pool full), so only a stuck one loses its turn. */
+const APP_HOME_TURN_MS = 10_000;
 function homeReadCaches() {
   return processSingleton("social.home-read-caches", () => ({
     recentBuys: createReadCache<RecentBuys>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.recent-buys" }),
@@ -123,7 +126,8 @@ function homeReadCaches() {
     // one at once while one read replaces it; nothing reads it when nobody filters.
     fillingCurves: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 2, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.filling-curves" }),
     // The app Home: four windows × two visibilities × two metric views. Keep custom caps from evicting them.
-    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 16, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
+    // Refreshes take turns: together, the last window's reads waited out `BUILD_READ_WAIT_MS` behind the others'.
+    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 16, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home", turns: createRefreshTurns(APP_HOME_TURN_MS) }),
     appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
     marketRows: createReadCache<MarketSnapshot>(HOME_PAGE_READ_TTL_MS, 512),

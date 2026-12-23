@@ -3744,7 +3744,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
-test("filtered boards stay inside the builds' turns and hold one each, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
+test("filtered boards stay inside the builds' turns and hold two at most, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {
     let gate: PromiseWithResolvers<void> | undefined;
     let held = 0;
@@ -3776,7 +3776,7 @@ test("filtered boards stay inside the builds' turns and hold one each, so an ord
     // The next has the curves and hangs on its rows alone.
     held = 0;
     opened = gate = Promise.withResolvers<void>();
-    const rows = await hang("?window=24h&live_metrics=1&new_verified=1", 1);
+    const rows = await hang("?window=24h&live_metrics=1&new_verified=1", 2);
     gate = undefined;
     try {
       assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
