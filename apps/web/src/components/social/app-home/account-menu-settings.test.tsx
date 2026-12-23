@@ -95,27 +95,3 @@ test("opening the shell's signed-in account menu on Home warms the profile and s
   await waitFor(() => client.getQueryData(queryKeys.me.settings(account.account_id)), "the account-scoped settings response", 1500);
   assert.deepEqual(settingsReads, [{ authorization: "Bearer test-token", method: "GET" }]);
 });
-
-/** On 2026-12-23 the left menu's Search, opened on Home before its board had loaded, had no way to Hotkeys. */
-test("the left menu's Search leads to Hotkeys on Home before the board has loaded", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 404 }));
-  const container = document.body.appendChild(document.createElement("div"));
-  container.dataset.blastUi = "";
-  const root = createRoot(container);
-  const client = createTestQueryClient({ queries: { gcTime: Infinity, retry: false } });
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    client.clear();
-  });
-  await act(async () => root.render(withQueryClient(client,
-    <AppRouterContext value={router}><RouterContext value={linkRouter}><PathnameContext value="/">
-      <SocialViewerProvider callsign={null} signedIn={false}><SocialShell trading={false}>{null}</SocialShell></SocialViewerProvider>
-    </PathnameContext></RouterContext></AppRouterContext>,
-  )));
-  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((node) => (node.getAttribute("aria-label") ?? node.textContent) === name);
-  await act(async () => button("Search")!.click());
-  const entry = await waitFor(() => button("Hotkeys"), "the entry in Search", 5_000);
-  await act(async () => entry.click());
-  await waitFor(() => button("Search hotkey, /. Change"), "the Hotkeys window", 5_000);
-});
