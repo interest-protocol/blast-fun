@@ -1,4 +1,5 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
+import { sameCoinType } from "#web/components/social/coins/pay-route.ts";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
