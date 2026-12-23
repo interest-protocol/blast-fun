@@ -89,7 +89,7 @@ test("an open sale's row counts its time left down on its own", async (t) => {
   assert.match(container.textContent!, /73% filled · 1m 25s left/);
 });
 
-test("unsaving a followed presale removes it from the Watchlist card", async (t) => {
+test("unfollowing a presale followed with the older button removes it from the Following card", async (t) => {
   const presale = fixtureSummaries().find((sale) => sale.phase === "open")!;
   const client = createTestQueryClient();
   const container = document.createElement("div");
@@ -114,8 +114,9 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
     }
     assert.equal(url.pathname, "/api/social/me/watchlist");
     reads++;
-    const items = saved || url.searchParams.get("include") === "follows"
-      ? [{ presale, added_ms: 1, starred: saved, followed: true }]
+    // The page lists an older follow only when asked; the DELETE above takes either kind away.
+    const items = saved && url.searchParams.get("include") === "follows"
+      ? [{ presale, added_ms: 1, starred: false, followed: true }]
       : [];
     return Response.json({ items, total: items.length, next_cursor: null, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
   });
