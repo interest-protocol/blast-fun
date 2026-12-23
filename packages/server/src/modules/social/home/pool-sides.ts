@@ -9,7 +9,7 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { LRUCache } from "lru-cache";
 
-import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_MS } from "./trader-stats.ts";
+import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_COLD_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_MS } from "./trader-stats.ts";
 
 /** Every tracked pool a coin trades in (its charted pool and any additional tape pool), with that pool's quote. */
 const TRACKED_POOLS = poolDetails.flatMap((coin) =>
@@ -86,6 +86,8 @@ export type PoolNets = ReadonlyMap<string, string | null>;
  * wait; past it the page's nets are unknown (the web holds its last net).
  */
 export const POOL_SIDES_BUDGET_MS = HOLDER_HEALTH_BUDGET_MS;
+/** The same wait for a page with a coin no recent sides read answered for, as the holder health has. */
+export const POOL_SIDES_COLD_BUDGET_MS = HOLDER_HEALTH_COLD_BUDGET_MS;
 /**
  * Ours: the database cancels the read here. Well past the budget: a full 24 h page reads about 360,000 minutes
  * (about 0.45 s on a local copy at that size), so the read rarely answers its own page; it lands after and fills
@@ -106,6 +108,8 @@ export type PoolNetHold = Readonly<{
    */
   startRead(window: HomeTrendingWindow, coinTypes: readonly string[], read: () => Promise<PoolNets>): Promise<PoolNets> | undefined;
   remember(window: HomeTrendingWindow, nets: PoolNets, asOfMs: number): void;
+  /** Whether a read answered for every one of the coins within the hold's time, a coin with no net (no written pool, an unpriced quote) included. */
+  answered(window: HomeTrendingWindow, coinTypes: readonly string[]): boolean;
   /** The held nets counted to `toMs` or before: a newer one (a later page's) stays held but is not this page's. */
   held(window: HomeTrendingWindow, coinTypes: readonly string[], toMs: number): ReadonlyMap<string, CoinNet>;
 }>;
@@ -119,14 +123,19 @@ export function createPoolNetHold({ maxReads = POOL_SIDES_READS_DEFAULT, now = D
   // One entry per coin for each window this read serves: 5m, 1h, 6h and 24h (1m takes its net per trade, `coins.ts`).
   const nets = new LRUCache<string, CoinNet>({ max: 4 * HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } });
   const key = (window: HomeTrendingWindow, coinType: string) => `${window} ${coinType}`;
+  const answered = new LRUCache<string, true>({ max: 4 * HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } });
   const reading = new Set<string>();
   return {
     startRead(window, coinTypes, read) {
       const running = `${window} ${[...coinTypes].sort().join(" ")}`;
       if (reading.size >= maxReads || reading.has(running)) return undefined;
       reading.add(running);
-      return Promise.resolve().then(read).finally(() => reading.delete(running));
+      return Promise.resolve().then(read).then((read) => {
+        for (const coinType of coinTypes) answered.set(key(window, coinType), true);
+        return read;
+      }).finally(() => reading.delete(running));
     },
+    answered: (window, coinTypes) => coinTypes.every((coinType) => answered.has(key(window, coinType))),
     remember(window, read, asOfMs) {
       for (const [coinType, netUsd] of read) {
         if (netUsd === null) continue;
@@ -157,6 +166,7 @@ export async function poolNetsWithin(
   toMs: number,
   read: () => Promise<PoolNets>,
   budgetMs: number,
+  coldMs = budgetMs,
 ): Promise<Readonly<{ answered: boolean; nets: ReadonlyMap<string, CoinNet> }>> {
   const held = () => ({ answered: false, nets: hold?.held(window, coinTypes, toMs) ?? new Map<string, CoinNet>() });
   const reading = hold ? hold.startRead(window, coinTypes, read) : read();
@@ -164,6 +174,7 @@ export async function poolNetsWithin(
     observeMetric("social.source", { source: SOURCE, outcome: "busy" });
     return held();
   }
+  const waitMs = !hold || hold.answered(window, coinTypes) ? budgetMs : coldMs;
   const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
     try {
       const nets = await reading;
@@ -172,7 +183,7 @@ export async function poolNetsWithin(
     } catch (error) {
       throw lapsed.aborted ? new BudgetLapsed(`${SOURCE}: failed after its budget lapsed`, { cause: error }) : error;
     }
-  }, null), budgetMs, null);
+  }, null), waitMs, null);
   if (fresh) return { answered: true, nets: new Map([...fresh].map(([coinType, netUsd]) => [coinType, { netUsd, asOfMs: toMs }])) };
   return held();
 }

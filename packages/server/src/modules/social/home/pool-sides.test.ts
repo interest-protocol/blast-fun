@@ -166,3 +166,16 @@ test("a page never takes a held net counted after its own clock; the net stays h
   assert.deepEqual(missed, { answered: false, nets: new Map() });
   assert.deepEqual(hold.held("1h", ["0x1::a::A"], 500), new Map([["0x1::a::A", { netUsd: "4.00", asOfMs: 500 }]]));
 });
+
+test("a page with a coin no sides read answered for waits longer; one whose coins were all answered does not, a coin without a net included", async () => {
+  const hold = createPoolNetHold();
+  const coins = ["0x1::a::A", "0x1::none::NONE"];
+  const slow = (net: string) => async () => {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 30); });
+    return new Map([["0x1::a::A", net]]);
+  };
+  const first = await poolNetsWithin(hold, "24h", coins, 100, slow("5.00"), 1, 5_000);
+  assert.equal(first.nets.get("0x1::a::A")?.netUsd, "5.00", "the first look has it");
+  const next = await poolNetsWithin(hold, "24h", coins, 200, slow("7.00"), 1, 5_000);
+  assert.deepEqual(next, { answered: false, nets: new Map([["0x1::a::A", { netUsd: "5.00", asOfMs: 100 }]]) });
+});
