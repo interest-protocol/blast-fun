@@ -129,7 +129,7 @@ test("while the other side's trade has no known result, choosing a wallet gives 
 test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {
   const rail = await panel(t, "buy");
   await rail.show(FULL, { ready: false, payBalance: { status: "loading" } });
-  assert.match(rail.host.textContent!, /Checking your balance…/);
+  assert.match(rail.host.textContent!, /Checking your balance/);
   await rail.show(FULL, { ready: false, payBalance: { status: "ready", atoms: 100_000_000_000n } });
   assert.match(rail.host.textContent!, /Finding the best price/);
 });

@@ -10,6 +10,7 @@ export type WatchlistRow = Readonly<{
   name: string;
   symbol: string;
   icon_url: string;
+  coin_type?: string;
   phase: PresalePhase;
   start_ms: number;
   end_ms: number;
@@ -29,6 +30,7 @@ export function rowOfSummary(presale: SocialPresaleSummary): WatchlistRow {
     name: presale.name,
     symbol: presale.symbol,
     icon_url: presale.icon_url,
+    coin_type: presale.coin_type,
     phase: presale.phase,
     start_ms: presale.start_ms,
     end_ms: presale.end_ms,

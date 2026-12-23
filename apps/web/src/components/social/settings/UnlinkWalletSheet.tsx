@@ -7,7 +7,6 @@ import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.ts
 import { publicErrorMessage, withoutDiagnostic } from "#web/lib/errors.ts";
 
 import { WalletChoices, type LinkWallets } from "./LinkWalletSheet";
-import styles from "./LinkWalletSheet.module.css";
 import type { LinkWalletChoice } from "./link-wallet-flow";
 import { UNLINK_FAILED, shortWallet, walletNoun } from "./settings-model";
 import type { UnlinkAttempt, UnlinkNeedsMain, UnlinkSigner } from "./use-unlink-wallet";
@@ -123,12 +122,11 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       {error ? <p role="alert">{withoutDiagnostic(error)}</p> : null}
       <SheetCta>
         <KitButton disabled={sending} onClick={close} ref={cancel} size="xl">{needsMain ? "Close" : "Cancel"}</KitButton>
-        {!pickApp && findingWallets ? <p className={styles.actionStatus} role="status">Finding Sui wallets…</p> : null}
         {confirmable ? (
           <KitButton
             disabled={findingWallets}
-            loading={pending}
-            loadingLabel={busyLabel ?? signingLabel(signer, closesAccount)}
+            loading={pending || findingWallets}
+            loadingLabel={findingWallets ? "Finding Sui wallets" : busyLabel ?? signingLabel(signer, closesAccount)}
             onClick={() => void confirm()}
             size="xl"
             danger

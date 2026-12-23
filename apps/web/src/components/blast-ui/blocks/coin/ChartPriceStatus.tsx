@@ -9,8 +9,9 @@ export function ChartPriceStatus({ state, children, className, switching }: Read
   children?: ReactNode;
   className?: string;
 }>) {
+  // The candles of the last interval stay up, so a ring over them is enough. The words are for a screen reader.
   if (switching) return <div className={className} role="status" data-interval-pending="">
-    <Spinner />Showing {switching.from} · Loading {switching.to}…
+    <Spinner /><span className="sr-only">Showing {switching.from}. Loading {switching.to}.</span>
   </div>;
   const updating = state === "refreshing";
   return <div className={className} data-plot-status="" role="status"

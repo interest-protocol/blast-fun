@@ -98,7 +98,7 @@ function statusOf({ name, toFix, availability, error, bought }: Readonly<{
   if (error) return { tone: "down", text: error };
   switch (availability) {
     case "available": return { tone: "up", text: `${name} is available.` };
-    case "checking": return { tone: "ink", text: `Checking ${name}…` };
+    case "checking": return { tone: "ink", text: `Checking ${name}`, pending: true };
     case "unchecked": return { tone: "ink", text: "Couldn’t check this name. Paying checks it first." };
     default: return null;
   }

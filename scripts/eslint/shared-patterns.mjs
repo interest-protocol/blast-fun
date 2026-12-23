@@ -38,11 +38,33 @@ function classTokens(attr) {
   return strings.flatMap((text) => text.split(/\s+/));
 }
 
+/** Design-system rule 30: beside a TransactionForm, a paragraph is the free text the form has no place for. */
+function freeTextCheck(context) {
+  const paragraphs = [];
+  let transaction = false;
+  // The form by the name it has here: `import { TransactionForm as Form }`, or `Kit.TransactionForm`.
+  const names = new Set(['TransactionForm']);
+  for (const statement of context.sourceCode.ast.body) {
+    if (statement.type !== 'ImportDeclaration') continue;
+    for (const { imported, local } of statement.specifiers) if (imported?.name === 'TransactionForm') names.add(local.name);
+  }
+  return {
+    JSXOpeningElement(node) {
+      if (node.name.name === 'p') paragraphs.push(node);
+      if (names.has(node.name.name) || node.name.property?.name === 'TransactionForm') transaction = true;
+    },
+    'Program:exit'() {
+      if (transaction) for (const node of paragraphs) context.report({ node, messageId: 'formText' });
+    },
+  };
+}
+
 /** Page-level parts have one owner; new screens cannot start another tab, empty-state or chevron system. */
 export const sharedPatterns = {
   meta: {
     type: 'problem', schema: [],
     messages: {
+      formText: 'A transaction form has no free text. Make it a row in `facts`, the reason in `action.block`, or the `error` of TransactionForm.',
       seg: 'Use Seg, SegTabs or SegLinks from blast-ui/kit/Seg.tsx instead of hand-built `.k-seg` markup.',
       empty: 'Use EmptyState from blast-ui instead of the `.empty` class.',
       chevron: 'Use DisclosureButton or SelectField: the shared trigger owns the dropdown chevron.',
@@ -52,7 +74,8 @@ export const sharedPatterns = {
   },
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
-    if (primitive.test(file)) return {};
+    const freeText = freeTextCheck(context);
+    if (primitive.test(file)) return freeText;
     const found = [];
     const chevrons = new Set(verticalChevrons);
     for (const statement of context.sourceCode.ast.body) {
@@ -63,6 +86,7 @@ export const sharedPatterns = {
     }
     return {
       JSXOpeningElement(node) {
+        freeText.JSXOpeningElement(node);
         if (chevrons.has(node.name.name) && !inDisclosure(node)) context.report({ node, messageId: 'chevronAction' });
       },
       JSXAttribute(node) {
@@ -76,6 +100,7 @@ export const sharedPatterns = {
         if (name === 'role' && node.value?.type === 'Literal' && node.value.value === 'tablist') found.push({ node, messageId: 'tablist' });
       },
       'Program:exit'() {
+        freeText['Program:exit']();
         const allowance = legacy[file] ?? {};
         const seen = {};
         for (const item of found) {

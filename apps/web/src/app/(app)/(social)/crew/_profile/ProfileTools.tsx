@@ -3,14 +3,15 @@
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
-import { HistorySkeleton } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
-import { VestingRecordSkeleton } from "#web/components/blast-ui/blocks/profile/VestingRecord.tsx";
+import { HistoryFrame, PresalesFrame, VestingFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
 import { unstable_rethrow } from "next/navigation";
-import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Component, lazy, Suspense, useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import type { useProfileTool } from "#web/components/social/profile/profile-tool.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { InvitesFrame } from "#web/components/social/referrals/InvitesFrame.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { showProfileStart } from "#web/components/blast-ui/nav.ts";
 
 const Vesting = lazy(() => import("./ProfileVesting.tsx"));
 const Presales = lazy(() => import("./ProfilePresales.tsx"));
@@ -37,26 +38,25 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 
 const TITLES: Record<NonNullable<ReturnType<typeof useProfileTool>>, string> = {
   "#history": "History", "#presales": "Presales", "#theses": "Theses", "#settings": "Settings",
-  "#invites": "Invites", "#vesting": "My vestings", "#claims": "Claims",
+  "#invites": "Invites", "#vesting": "Vesting", "#claims": "Claims",
 };
 
-/** While a menu page's code arrives: its title where the title will be and rows in its rows' shape, so it lands without a jump. */
-function ToolSkeleton({ tool }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>> }>) {
-  const label = "Loading " + TITLES[tool].toLowerCase();
+const FRAMES: Partial<Record<keyof typeof TITLES, ComponentType>> = { "#history": HistoryFrame, "#presales": PresalesFrame, "#vesting": VestingFrame, "#invites": InvitesFrame };
+
+/** While a menu page's code arrives: its title and its own tabs and list, so it lands without a jump. */
+function ToolSkeleton({ tool }: Readonly<{ tool: keyof typeof TITLES }>) {
+  const Frame = FRAMES[tool];
   return <>
     {tool === "#vesting" ? <VestingHeader /> : <PageHeader title={TITLES[tool]} />}
-    {tool === "#history" ? <HistorySkeleton label={label} />
-      : tool === "#vesting" ? <VestingRecordSkeleton label={label} />
-      : <SkeletonRows label={label} />}
+    {Frame ? <Frame /> : <SkeletonRows label={"Loading " + TITLES[tool].toLowerCase()} />}
   </>;
 }
 
 export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number; callsign: string; address?: string }>) {
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     panel.current?.focus({ preventScroll: true });
-    // Every menu page starts at the top, as Profile does, so moving between them never jumps.
-    window.scrollTo({ top: 0, behavior: "instant" });
+    showProfileStart();
   }, [tool]);
 
   return (
@@ -64,7 +64,7 @@ export function ProfileTools({ tool, nowMs, callsign, address }: Readonly<{ tool
       <ToolBoundary key={tool}>
         <Suspense fallback={<ToolSkeleton tool={tool} />}>
           {tool === "#history" ? <History address={address} /> : null}
-          {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} own /></> : null}
+          {tool === "#presales" ? <><PageHeader title="Presales" /><Presales callsign={callsign} nowMs={nowMs} /></> : null}
           {tool === "#theses" ? <><PageHeader title="Theses" /><Theses callsign={callsign} nowMs={nowMs} own /></> : null}
           {tool === "#settings" ? <><PageHeader title="Settings" /><Settings /></> : null}
           {tool === "#invites" ? <Invites embedded /> : null}
