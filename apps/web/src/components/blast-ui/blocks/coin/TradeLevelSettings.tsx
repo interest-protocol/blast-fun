@@ -124,6 +124,12 @@ function SummaryRow(status: LevelStatus) {
 
 type Levels = Filter & Readonly<{ averages?: Toggle; result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
+/** One spoken wait for both groups, then how many trades the averages cover. */
+function AveragesNote({ info, pending, sample }: { info: boolean; pending: boolean; sample?: number }) {
+  if (pending) return <span role="status" className="sr-only">Loading averages</span>;
+  return info && sample ? <span>Last {tradeCount(sample)}</span> : null;
+}
+
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
@@ -131,12 +137,11 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, info =
   const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {pending && (on || groups?.smart.on) && <span role="status" className="sr-only">Loading averages</span>}
     {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
     <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
     {info && on && <SummaryRow {...status("Whale")} />}
-    {info && (on || groups?.smart.on) && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
+    {(on || groups?.smart.on) && <AveragesNote info={info} pending={pending} sample={result?.sample} />}
   </div>;
 }
 

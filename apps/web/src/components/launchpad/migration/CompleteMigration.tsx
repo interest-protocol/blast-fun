@@ -361,7 +361,7 @@ function ReviewSkeleton({ venue }: Readonly<{ venue: string }>) {
         <ReviewLayout
           facts={facts.map(([label, value]) => ({ key: label, label: <SkeletonText>{label}</SkeletonText>, value: <SkeletonText>{value}</SkeletonText> }))}
           actions={<>
-            <KitButton variant="primary" className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
+            <KitButton className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
             <KitButton disabled><SkeletonText>Cancel</SkeletonText></KitButton>
           </>}
         />
