@@ -84,7 +84,7 @@ function presetPlaces(coin: Pick<WalletCoinView, "key" | "decimals">): number {
  * The field's text for a preset. 100% is the exact balance (Blast pays the fee, so Max sends it all);
  * the others are cut to the board's places, or exact when the cut would leave nothing.
  */
-export function presetText(coin: Pick<WalletCoinView, "key" | "decimals">, max: bigint, preset: Preset): string {
+export function presetText(coin: Pick<WalletCoinView, "key" | "decimals">, max: bigint, preset: number): string {
   if (preset === 100) return atomsText(max, coin.decimals);
   const atoms = (max * BigInt(preset)) / 100n;
   const cut = atomsText(atoms, coin.decimals, presetPlaces(coin));

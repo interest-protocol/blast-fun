@@ -1,0 +1,16 @@
+/* Three fields take the room of the three percents and Max, so Edit moves nothing. */
+[data-blast-ui] .percent.percent {
+  --h: 2.25rem;
+  flex: none;
+  justify-content: center;
+  inline-size: calc((4 * 2.75rem + .125rem) / 3);
+  gap: 0;
+  padding-inline: 0;
+}
+.percent > span { color: var(--muted); }
+[data-blast-ui] .percent.percent.percent.percent input { flex: none; inline-size: 3ch; min-inline-size: 0; font-size: 1rem; letter-spacing: normal; text-align: end; }
+@media (max-width: 760px), (pointer: coarse) { [data-blast-ui] .percent.percent { --h: 44px; } }
+
+/* One width for "Edit" and "Done". */
+.edit.edit.edit { inline-size: 3.5rem; gap: .25rem; padding-inline: 0; }
+.edit > svg { inline-size: .875rem; block-size: .875rem; }

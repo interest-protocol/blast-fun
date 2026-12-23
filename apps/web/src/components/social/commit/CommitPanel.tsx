@@ -16,7 +16,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Sheet, SheetClose, SheetDock, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { FieldBoxInput, Presets } from "#web/components/blast-ui/kit/Field.tsx";
+import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
@@ -32,7 +32,9 @@ import styles from "./commit.module.css";
 import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { canTrade } from "../coins/swap-model";
-import { sellPresetAtoms, SELL_PRESETS, typedPreset, type SellPreset } from "../trade/trade-ticket.ts";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
+import { sellPresetAtoms, typedPreset } from "../trade/trade-ticket.ts";
 import { atomsText, atomsValue } from "@blast/core/web/format.ts";
 import { impactText, isOffered } from "../trades/trade-quote-view";
 import { useCommitSwap } from "./use-commit-swap";
@@ -418,24 +420,23 @@ function SwapTerms({ payment, walletFee, quoteCoin }: Readonly<{ payment: Return
   return swapTerms(payment.quote, quoteCoin, walletFee).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
 }
 
-/** 25% / 50% / 75% / Max of the pay coin's spendable balance, as every trade ticket does. */
-function AmountPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
-  const options = presetAmounts(heldCoin, walletFee, routed ? null : input);
-  const textOf = (preset: SellPreset) => options.find(({ value }) => value === preset)?.text ?? "";
-  const picked = heldCoin ? typedPreset(input.typed, (text) => parseAtoms(text, heldCoin.decimals), textOf) : null;
-  return <Presets aria-label="Amount presets" disabled={busy} onPick={(preset) => onPick(textOf(preset))} options={options.map((option) => ({ ...option, off: option.off || !signedIn }))} surface="toolbar" value={picked ?? undefined} />;
+/** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
+function CommitPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
+  const textOf = presetText(heldCoin, walletFee, routed ? null : input);
+  return <AmountPresets disabled={busy || !signedIn || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => onPick(textOf?.(pick) ?? "")}
+    selected={(percents) => heldCoin && textOf ? typedPreset(input.typed, (text) => parseAtoms(text, heldCoin.decimals), textOf, percents) : null} />;
 }
 
-/** What each preset types, as plain digits, never "1,500". Paying in the sale's own coin (`commit`), Max stops at what this wallet may still commit. */
-function presetAmounts(coin: WalletCoinView | null, walletFee: CommitPanelProps["walletFee"], commit: CommitInput | null): { value: SellPreset; label: string; text: string; off: boolean }[] {
+/** What a pick types, as plain digits, never "1,500", and nothing for a share of no atoms; null until the balance is read. Paying in the sale's own coin (`commit`), Max stops at what this wallet may still commit. */
+function presetText(coin: WalletCoinView | null, walletFee: CommitPanelProps["walletFee"], commit: CommitInput | null): ((pick: AmountPick) => string) | null {
   const spendable = coin ? maxWithdrawAtoms(coin, walletFee === "sponsored" ? "sponsored" : "wallet") : null;
-  if (!coin || spendable === null) return SELL_PRESETS.map(([value, label]) => ({ value, label, text: "", off: true }));
+  if (!coin || spendable === null) return null;
   const room = commit ? walletRoom(commit.sale, commit.viewer, commit.nowMs) : null;
   const most = room === null ? spendable : minAtoms(spendable, toAtoms(room, coin.decimals));
-  return SELL_PRESETS.map(([value, label]) => {
-    const atoms = sellPresetAtoms(value, { atoms: value === "max" ? most : spendable, decimals: coin.decimals });
-    return { value, label, text: atomsText(atoms, coin.decimals), off: atoms === 0n };
-  });
+  return (pick) => {
+    const atoms = sellPresetAtoms(pick, { atoms: pick === "max" ? most : spendable, decimals: coin.decimals });
+    return atoms === 0n ? "" : atomsText(atoms, coin.decimals);
+  };
 }
 
 const minAtoms = (a: bigint, b: bigint) => (a < b ? a : b);
@@ -569,7 +570,7 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
 function CommitFields({ controls, compact }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; compact?: boolean }>) {
   const { walletFee, payCoin, balance, routed, busy, session, input, setTyped } = controls;
   return <>
-    <CommitAmount controls={controls} presets={compact ? undefined : <AmountPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} onPick={setTyped} />} />
+    <CommitAmount controls={controls} presets={compact ? undefined : <CommitPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} onPick={setTyped} />} />
     <CommitPayment compact={compact} controls={controls} />
     <CommitEstimates compact={compact} controls={controls} />
     {!compact ? <CommitExtras controls={controls} /> : null}

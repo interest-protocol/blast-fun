@@ -1,3 +1,4 @@
+import { DEFAULT_PERCENTS } from "#web/components/blast-ui/preset-prefs.ts";
 import { tradedToast } from "../trade/trade-result.ts";
 import { IDLE_TRADE_QUOTE, tradeRequestKey, type TradeQuoteSnapshot } from "#web/components/social/trade/trade-quotes.ts";
 import { CANT_TRADE, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
@@ -124,7 +125,9 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
   const exactMax = exactMaxAmount(nogas);
   assert.equal(exactMax.typed, "4,583.904703", "never the full 4,583.904703412, which ran past a narrow field");
   assert.equal(tokenAmountAtoms(exactMax, nogas), 4_583_904_703_412n);
-  assert.equal(selectedSellPreset(exactMax, nogas), "max");
+  assert.equal(selectedSellPreset(exactMax, nogas, DEFAULT_PERCENTS), "max");
+  assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, [10, 33, 90]), "33");
+  assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, DEFAULT_PERCENTS), null, "a share off the row marks none of its picks");
   // Dust below the field's six places keeps every place: a positive balance never reads "0".
   const dust = { ...SUI, decimals: 9, atoms: 5n };
   assert.equal(exactMaxAmount(dust).typed, "0.000000005");

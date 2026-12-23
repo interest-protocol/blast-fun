@@ -186,7 +186,7 @@ test("presets, Max, decimal precision, estimates and empty/minimum safeguards su
   const type = (value: string) => act(async () => { setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(input.value, ""); assert.equal(primary().disabled, true);
   const presets = [...container.querySelectorAll<HTMLButtonElement>('.presets button')];
-  assert.deepEqual(presets.map(preset => preset.textContent), ["25%", "50%", "75%", "Max"], "the trade tickets' presets, of the balance");
+  assert.deepEqual(presets.map(preset => preset.textContent), ["25%", "50%", "75%", "Max", "Edit"], "the trade tickets' presets, of the balance");
   await type("10");
   assert.equal(input.value, "10"); assert.equal(primary().disabled, false);
   assert.match(container.textContent!, /≈ 90,000 ALON/);

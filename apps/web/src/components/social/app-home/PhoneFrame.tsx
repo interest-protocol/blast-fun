@@ -118,7 +118,7 @@ export function QuickBuySheet() {
     setOpen(true);
   });
   const wallet = tradingPortfolio ? shellWallet(tradingPortfolio) ?? null : null;
-  const view = quickBuySheetView(draft, pay, wallet, atoms);
+  const view = quickBuySheetView(draft, quick, wallet, atoms);
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
     const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");

@@ -19,7 +19,7 @@ import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/soc
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PLAIN_SWAP_PAIR } from "./swap-model";
-import { AmountPresets } from "./AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TokenPickerBody } from "./TokenPicker";
 
 /**
@@ -373,7 +373,7 @@ test("on touch the amount keeps its size at rest and every quick amount is the k
   assert.match(touch, /\[data-blast-ui\] \.amtRow\.amtRow input \{ font-size: max\(16px, var\(--amount-font-size, 34px\)\); \}/);
   assert.doesNotMatch(touch, /\.amtRow input:focus/);
   const presets = [...renderToStaticMarkup(<AmountPresets onPick={() => undefined} />).matchAll(/<button[^>]*class="([^"]*)"/g)];
-  assert.equal(presets.length, 4);
+  assert.equal(presets.length, 5); // three percents, Max and Edit
   for (const [, names] of presets) assert.match(names!, /^k-preset\b/);
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
 });

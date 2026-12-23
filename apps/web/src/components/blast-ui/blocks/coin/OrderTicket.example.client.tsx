@@ -3,10 +3,10 @@
 import { useState, type ReactNode } from "react";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
-import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
+import { AmountPresets } from "./AmountPresets.tsx";
 import { TradeBalance, TradeCoin, TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
 import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderPlan, type OrderTicketAction, type SpanField, type TargetField } from "./OrderTicket.tsx";
@@ -20,7 +20,6 @@ const SUI_TYPE = "0x2::sui::SUI";
 
 const SUI = { key: SUI_TYPE, symbol: "SUI", iconUrl: null, round: true };
 const JOEY = { key: "joey", symbol: "JOEY", iconUrl: null, round: true };
-const SHARES = [["25", "25%"], ["50", "50%"], ["75", "75%"], ["100", "Max"]].map(([value, label]) => ({ value: value!, label: label! }));
 
 /** The story's own prices: JOEY at a $13.7K market cap, SUI at $0.56. */
 const CAP = 13_700;
@@ -40,7 +39,7 @@ function Amount({ label, sell, balance, value, onChange }: Readonly<{ label: str
     balance={<TradeBalance figure={balance} unit={sell ? "JOEY" : "SUI"} />}
     amount={<TextField line id="story-order-amount" value={value} placeholder="0" inputMode="decimal" autoComplete="off" {...decimalFieldProps(onChange)} />}
     coin={<TradeCoin coin={sell ? JOEY : SUI} />} usd={value ? dollars(value, sell) : null}
-    presets={<Presets surface="toolbar" aria-label="Amount presets" options={SHARES} onPick={() => undefined} />} />;
+    presets={<AmountPresets onPick={() => undefined} />} />;
 }
 
 const picks = (sign: "−" | "+", list: readonly number[]): readonly OrderChoice[] => list.map((percent) => ({ value: String(percent), label: `${sign}${percent}%` }));

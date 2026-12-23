@@ -12,7 +12,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TradeBalance, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { usdText } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
@@ -567,7 +567,7 @@ function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach 
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
-      presets={<AmountPresets disabled={!spendable || locked} selected={pickedTradePreset(amount, spendable, decimals)}
+      presets={<AmountPresets disabled={!spendable || locked} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
         onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />;
 }
 

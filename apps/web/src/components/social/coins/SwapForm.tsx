@@ -8,7 +8,7 @@ import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
-import { AmountPresets } from "./AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -711,7 +711,7 @@ export function SwapForm(props: SwapFormProps) {
     onField(exactMaxAmount(inCoin));
   };
 
-  const presets = <AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />;
+  const presets = <AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={locked || !balanceKnown} onPick={pickPreset} />;
   const footer = <SwapFooter controls={controls} itemized={direction !== null} walletFee={props.walletFee}
     slippageBps={props.slippageBps} onSlippage={props.onSlippage} />;
   if (direction !== null) {
@@ -744,7 +744,7 @@ function CoinPagePair({ controls, payLabel, onPreset }: Readonly<{
       amount={<AmountInput id={id} field={field} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} />}
       coin={<CoinChip coin={inCoin} disabled={locked} aria-label={`Change sell token (${inCoin.symbol})`} onClick={() => onPick("in")} side="in" />}
       usd={<><UsdFigure text={panels.inUsd} />{(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}</>}
-      presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={onPreset} />} />
+      presets={<AmountPresets selected={(percents) => selectedSellPreset(field, inCoin, percents)} disabled={locked || !balanceKnown} onPick={onPreset} />} />
     <TradePanel kind="receive" label="You get" value={panels.out.text} muted={panels.out.muted} pending={panels.out.pending}
       balance={<TradeBalance pending={outReading} {...balanceParts(panels.outBalance, outCoin.symbol)} />}
       coin={<CoinChip coin={outCoin} disabled={locked} aria-label={`Change receive token (${outCoin.symbol})`} onClick={() => onPick("out")} side="out" />}

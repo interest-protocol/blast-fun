@@ -4,11 +4,10 @@ import { match } from "ts-pattern";
 import { exactText, groupDigits, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeSide } from "@blast/core/web/contracts/trades.ts";
+import { amountPicks, percentPick, type AmountPick, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 
 export type TradeAmount = Readonly<{ typed: string; mode: "typed" | "all" | "half" | "quarter"; unit?: "usd" | "token"; fixedAtoms?: bigint }>;
 export type TradeDraft = TradeAmount & Readonly<{ side: "buy" | "sell" }>;
-export type SellPreset = "25" | "50" | "75" | "max";
-export const SELL_PRESETS: readonly (readonly [SellPreset, string])[] = [["25", "25%"], ["50", "50%"], ["75", "75%"], ["max", "Max"]];
 export const EMPTY_TRADE_AMOUNT: TradeAmount = { typed: "", mode: "typed", unit: "token" };
 
 type SpendCoin = Readonly<{ atoms: bigint; decimals: number }>;
@@ -76,21 +75,22 @@ export function tokenAmountAtoms(amount: TradeAmount, coin: SpendCoin): bigint |
   return amount.fixedAtoms ?? balanceModeAtoms(amount.mode, coin.atoms);
 }
 
-export function selectedSellPreset(amount: TradeAmount, coin: SpendCoin): SellPreset | null {
+export function selectedSellPreset(amount: TradeAmount, coin: SpendCoin, percents: QuickPercents): AmountPick | null {
   if (amount.mode === "all") return amount.fixedAtoms === undefined || amount.fixedAtoms === coin.atoms ? "max" : null;
   const atoms = tokenAmountAtoms(amount, coin);
-  return SELL_PRESETS.find(([value]) => value !== "max" && atoms !== null && atoms > 0n && atoms === tokenAmountAtoms(sellPresetAmount(value, coin), coin))?.[0] ?? null;
+  if (atoms === null || atoms <= 0n) return null;
+  return percents.map(percentPick).find((pick) => atoms === tokenAmountAtoms(sellPresetAmount(pick, coin), coin)) ?? null;
 }
 
 /**
- * The preset a typed amount equals, read by the form's own parser. For fields that keep text only.
+ * The pick a typed amount equals, read by the form's own parser. For fields that keep text only.
  * Two shares of a few atoms can floor to one amount: then neither is marked.
  */
-export function typedPreset(typed: string, parse: (text: string) => bigint | null, figure: (preset: SellPreset) => string): SellPreset | null {
+export function typedPreset(typed: string, parse: (text: string) => bigint | null, figure: (pick: AmountPick) => string, percents: QuickPercents): AmountPick | null {
   const atoms = parse(typed);
   if (atoms === null || atoms <= 0n) return null;
-  const equal = SELL_PRESETS.filter(([preset]) => parse(figure(preset)) === atoms);
-  return equal.length === 1 ? equal[0]![0] : null;
+  const equal = amountPicks(percents).filter((pick) => parse(figure(pick)) === atoms);
+  return equal.length === 1 ? equal[0]! : null;
 }
 
 const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;

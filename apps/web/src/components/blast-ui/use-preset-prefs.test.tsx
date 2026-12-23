@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { parsePresetPrefs, presetPrefsCookieLine, LEGACY_PRESET_COOKIE, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, type PresetPrefs } from "./preset-prefs.ts";
+import { parsePresetPrefs, presetPrefsCookieLine, DEFAULT_PERCENTS, LEGACY_PRESET_COOKIE, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, type PresetPrefs } from "./preset-prefs.ts";
 import { withPresetQuick } from "./preset-prefs.ts";
 import { PresetPrefsProvider, usePresetPrefs, type PresetStore } from "./use-preset-prefs.tsx";
 
@@ -52,7 +52,7 @@ function freshTab(cookie: (write: (line: string) => void, read: () => string) =>
 /** `amounts[pay]` is `amount`: a preset that failed this would spend a figure the trader never paired with that coin. */
 const coherent = (prefs: PresetPrefs) => assert.equal(prefs.amounts[prefs.pay], prefs.amount, `${prefs.amount} ${prefs.pay}`);
 
-const USDC_100: PresetPrefs = { pay: "usdc", amount: "100", amounts: { sui: "1", usdc: "100" }, slippageBps: 100 };
+const USDC_100: PresetPrefs = { pay: "usdc", amount: "100", amounts: { sui: "1", usdc: "100" }, slippageBps: 100, percents: DEFAULT_PERCENTS };
 
 test("the preset is one choice: a press stores this screen's coin, amount and slippage together, never another tab's coin with this tab's amount", async () => {
   const tab = freshTab();
@@ -61,7 +61,7 @@ test("the preset is one choice: a press stores this screen's coin, amount and sl
     tab.otherTab(USDC_100);
     await tab.render(USDC_100);
     // Another tab flips to SUI with its own amount and slippage; this tab taps the 50 preset.
-    tab.otherTab({ pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
+    tab.otherTab({ pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300, percents: DEFAULT_PERCENTS });
     await act(async () => view.update((now) => ({ ...now, amount: "50", amounts: { ...now.amounts, usdc: "50" } })));
     const stored = tab.stored();
     assert.deepEqual([stored.pay, stored.amount, stored.slippageBps], ["usdc", "50", 100], "this tab's coin, amount and slippage, never 50 SUI");
@@ -79,7 +79,7 @@ test("a tab coming back into view takes another tab's newer preset whole", async
   try {
     tab.otherTab(USDC_100);
     await tab.render(USDC_100);
-    tab.otherTab({ pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
+    tab.otherTab({ pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300, percents: DEFAULT_PERCENTS });
     const writes = tab.writes.length;
     await act(async () => dom.window.document.dispatchEvent(new dom.window.Event("visibilitychange")));
     assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["sui", "7", 300]);
@@ -139,7 +139,7 @@ test("the first mount takes a stored preset that differs from the server's, with
 });
 
 test("another tab writing between this tab's write and its read: the header takes that preset whole", async () => {
-  const theirs: PresetPrefs = { pay: "usdc", amount: "100", amounts: { sui: "2", usdc: "100" }, slippageBps: 300 };
+  const theirs: PresetPrefs = { pay: "usdc", amount: "100", amounts: { sui: "2", usdc: "100" }, slippageBps: 300, percents: DEFAULT_PERCENTS };
   let race = false;
   const tab = freshTab((write, read) => ({
     get: read,
@@ -246,7 +246,7 @@ test("the move off Home's cookie happens once: the figures go into the preset co
   try {
     tab.oldHomeCookie(HOME_12_50_USDC);
     await tab.render(parsePresetPrefs(undefined, HOME_12_50_USDC));
-    assert.deepEqual(tab.stored(), { pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300 }, "the preset cookie now holds them");
+    assert.deepEqual(tab.stored(), { pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, percents: DEFAULT_PERCENTS }, "the preset cookie now holds them");
     assert.deepEqual(tab.homeCookie(), { view: "grid", tab: "trending" }, "and Home's cookie keeps its navigation, without the four fields");
   } finally {
     await tab.close();

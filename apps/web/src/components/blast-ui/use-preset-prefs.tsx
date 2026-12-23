@@ -8,8 +8,10 @@ import {
   parsePresetPrefs,
   presetPrefsCookieLine,
   LEGACY_PRESET_COOKIE,
+  DEFAULT_PERCENTS,
   PRESET_PREFS_COOKIE,
   type PresetPrefs,
+  type QuickPercents,
 } from "./preset-prefs.ts";
 
 function cookieValue(name: string): string | undefined {
@@ -63,11 +65,11 @@ function writePrefs(prefs: PresetPrefs): void {
 }
 
 /**
- * Two presets are the same choice when all four figures match. Built field by field in a fixed
+ * Two presets are the same choice when all their figures match. Built field by field in a fixed
  * order, because the preset is constructed three ways (the defaults, the parser, `withPresetQuick`)
  * whose key orders differ, and a raw `JSON.stringify` would call equal presets different.
  */
-const keyOf = (prefs: PresetPrefs) => JSON.stringify([prefs.pay, prefs.amount, prefs.amounts.sui, prefs.amounts.usdc, prefs.slippageBps]);
+const keyOf = (prefs: PresetPrefs) => JSON.stringify([prefs.pay, prefs.amount, prefs.amounts.sui, prefs.amounts.usdc, prefs.slippageBps, prefs.percents]);
 
 export type PresetStore = readonly [PresetPrefs, (change: (now: PresetPrefs) => PresetPrefs) => void];
 
@@ -144,4 +146,16 @@ export function usePresetPrefs(): PresetStore {
   const store = useContext(PresetContext);
   if (!store) throw new Error("usePresetPrefs needs a PresetPrefsProvider: the ⚡ preset is the shell's, and its default figures are not anyone's choice");
   return store;
+}
+
+/**
+ * The trader's own percents, kept with the preset. A form outside the shell (a catalog page) starts from
+ * the usual three and keeps a change for itself: a percent says what it does, so none can mislead.
+ */
+export function useQuickPercents(): readonly [QuickPercents, (percents: QuickPercents) => void] {
+  const store = useContext(PresetContext);
+  const [own, setOwn] = useState(DEFAULT_PERCENTS);
+  if (!store) return [own, setOwn];
+  const [prefs, update] = store;
+  return [prefs.percents, (percents) => update((now) => ({ ...now, percents }))];
 }

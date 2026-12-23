@@ -58,7 +58,7 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | A graduated coin has no progress ring | 2026-12-04 |
 | A funded presale that ended is a coin: same row, same figures | 2026-11-28 |
 | A coin page looks the same for everyone. The creator's tools are one panel at the bottom | 2026-11-28 |
-| Quick amounts are 25%, 50%, 75% and Max of what you pay with | 2026-12-11 |
+| Quick amounts are the trader's own three percents (25%, 50% and 75% until they edit them) and Max of what you pay with | 2026-12-23 |
 | On a phone, a screen's only list or form sits straight on the page with no card behind it | 2026-12-22 |
 | Phone controls match on every page and theme: filters, switches, quiet buttons, Swap's fields, the lane pill and the tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
 | A phone page has one left edge, `--page-gutter`: the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |

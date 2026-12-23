@@ -29,7 +29,7 @@ import type { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx
 import type { ActionState } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
-import { AmountPresets } from "#web/components/social/coins/AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
@@ -445,7 +445,7 @@ function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, co
   controller: ActionController<Input>;
 }>) {
   return <AmountPresets
-    selected={pickedTradePreset(state.input.amount, amount.balance, amount.decimals)}
+    selected={(percents) => pickedTradePreset(state.input.amount, amount.balance, amount.decimals, percents)}
     disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
     controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
