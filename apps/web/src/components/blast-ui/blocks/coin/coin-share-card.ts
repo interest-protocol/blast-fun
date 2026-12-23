@@ -19,6 +19,8 @@ export type CoinShareModel = Readonly<{
   cap: string | null;
   /** The coin's own price in dollars: what the card leads with where no supply is tracked, so there is no market cap. */
   price?: string | null;
+  /** The page's headline still waits for its price, so an opened card holds the leading figure's place for it. */
+  capPending?: boolean;
   start: string | null;
   end: string | null;
   /** Bonding progress, 0 to 100. */
@@ -141,7 +143,8 @@ export function cardText(model: CoinShareModel, note: string) {
   const name = model.name && model.name !== model.symbol ? model.name : "";
   const byPrice = model.cap === null && model.price != null;
   const capLabel = byPrice ? "Price" : "Market cap";
-  const cap = (byPrice ? model.price : model.cap) ?? "—";
+  const lead = byPrice ? model.price : model.cap;
+  const cap = (model.capPending ? null : lead) ?? "—";
   const burn = model.sellBurnBps ? burnText(model.sellBurnBps) : null;
   const progress = progressText(model);
   const lines = wrapNote(note, NOTE_WIDTH, NOTE_SIZE).map((text, i) => ({ id: i ? "second" : "first", text, squeeze: textWidth(text, NOTE_SIZE) > NOTE_WIDTH }));

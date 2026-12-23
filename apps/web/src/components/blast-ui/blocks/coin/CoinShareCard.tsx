@@ -64,7 +64,8 @@ function CoinShareArtwork({ model, note, logo, art }: Readonly<{ model: CoinShar
     </text>
     {t.name && <text x="146" y="205" fontSize={t.nameSize} fill={ink.subtle}>{t.name}</text>}
     <text x="44" y="262" fontSize="30" fill={ink.subtle}>{t.capLabel}</text>
-    <text x="36" y="384" fontSize={t.capSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{t.cap}</text>
+    {model.capPending ? <rect x="44" y="296" width="400" height="88" rx="20" fill={ink.tile} />
+      : <text x="36" y="384" fontSize={t.capSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{t.cap}</text>}
     {t.progress && <Progress progress={t.progress} />}
     {t.lines.map((line, i) => <text key={line.id} x="44" y={600 + i * 40} fontSize="30" fill={ink.ink}
       textLength={line.squeeze ? NOTE_WIDTH : undefined} lengthAdjust={line.squeeze ? "spacingAndGlyphs" : undefined}>{line.text}</text>)}
@@ -176,25 +177,38 @@ function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; t
 
 type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
 
+/** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are. */
+const CAP_WAIT_MS = 5_000;
+
 /**
  * The sheet's state: the cards as they stood when it opened, which one is shown, the coin card's
  * line, and the PNG drawn for it. Each open counts once, so a reopened sheet never offers the
- * previous open's picture.
+ * previous open's picture. Opened while the headline waits for a price, as right after the viewer's own
+ * trade, the cards take the page's figures once more when it lands, and the PNG is drawn then.
  */
 function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [opened, setOpened] = useState(0);
   const [kind, setKind] = useState<CardKind>("coin");
   const [note, setNote] = useState(model.note);
+  const [waitedOut, setWaitedOut] = useState(false);
+  const waiting = shown?.coin.capPending === true;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setWaitedOut(true), CAP_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  if (waiting && (!model.capPending || waitedOut)) setShown({ coin: { ...model, capPending: false }, risk });
   const card = shown?.coin ?? model;
   const riskCard = kind === "risk" ? shown?.risk ?? null : null;
   const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
   const ref = useRef<SVGSVGElement>(null);
   const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
-  const key = shown && !logo.pending ? JSON.stringify([opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
+  const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
   const made = useCardFile(ref, key, name);
   function open() {
     setOpened(opened + 1);
+    setWaitedOut(false);
     setShown({ coin: model, risk });
     setKind("coin");
     setNote(model.note);

@@ -332,7 +332,7 @@ export function coinRiskModel(input: Readonly<{
   if (checks.curve?.warning?.state === level) cells.unshift(shareCardFact(checks.curve.warning));
   const facts = [
     input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US"), state: rowOf("holders")?.state },
-    share.cap ? { label: "Market cap", value: share.cap } : null,
+    share.cap || share.capPending ? { label: "Market cap", value: share.cap ?? "—" } : null,
     input.liquidity ? { label: "Liquidity", value: input.liquidity, state: rowOf("liq")?.state } : null,
     input.burned ? { label: "Burned", value: input.burned } : null,
   ].filter((fact) => fact !== null);
