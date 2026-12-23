@@ -183,9 +183,10 @@ const PAST_RETRY_MS = 5_000;
 
 /** The past entries of orders gone from the open list. The service may list one late, so a read that fails or misses one is asked again. */
 async function pastEntries<Order extends Readonly<{ objectId: string }>>(read: () => Promise<readonly Order[]>, gone: ReadonlySet<string>): Promise<readonly Order[]> {
+  const found = new Map<string, Order>();
   for (let reads = 1; ; reads += 1) {
-    const found = (await read().catch(() => [])).filter((order) => gone.has(order.objectId));
-    if (found.length === gone.size || reads === PAST_READS) return found;
+    for (const order of await read().catch(() => [])) if (gone.has(order.objectId)) found.set(order.objectId, order);
+    if (found.size === gone.size || reads === PAST_READS) return [...found.values()];
     await new Promise((resolve) => setTimeout(resolve, PAST_RETRY_MS));
   }
 }
@@ -200,7 +201,11 @@ export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] |
   const toast = useToast();
   const seen = useRef<{ address: string | null; limit: Set<string>; dca: Map<string, number> } | null>(null);
   const active = useRef(address);
-  useEffect(() => { active.current = address; }, [address]);
+  // Null once the page is gone: a late answer must not speak for a wallet that may no longer be this one.
+  useEffect(() => {
+    active.current = address;
+    return () => { active.current = null; };
+  }, [address]);
   useEffect(() => {
     if (!orders) return;
     const previous = seen.current;

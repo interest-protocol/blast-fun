@@ -335,9 +335,9 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const [cancelledFor, setCancelledFor] = useState<string | null>(null);
   const [sent, setSent] = useBridgeSubmissions();
   const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
-  const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean; signature?: string }> | null>(null);
-  // A newer send ends the older one's confirmation for good.
-  if (solanaSignature && solanaNotice?.signature && solanaNotice.signature !== solanaSignature) setSolanaNotice(null);
+  const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean; signature: string | null }> | null>(null);
+  // A newer send ends what was said about an older one, for good.
+  if (solanaSignature && solanaNotice && solanaNotice.signature !== solanaSignature) setSolanaNotice(null);
   const evmProvider = evmWallet?.provider ?? null;
   const connected = useRef({ evm: evmProvider, solana: solanaAddress });
   useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress }; }, [evmProvider, solanaAddress]);
@@ -393,7 +393,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       const lockError = isSendRecordUnavailable(error) ? sendLockMessage() : null;
       if (checkingAddress) {
         if (connected.current.solana === checkingAddress) {
-          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true });
+          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true, signature: solanaSignature });
         }
         return;
       }
@@ -552,14 +552,14 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     }
     if (press.aborted || connected.current.solana !== address) return;
     if (result.state === "failed") {
-      setSolanaNotice({ address, text: "Solana send failed. You can bridge again. Code: bridge_solana_not_sent.", error: true });
+      setSolanaNotice({ address, text: "Solana send failed. You can bridge again. Code: bridge_solana_not_sent.", error: true, signature: result.signature });
     } else if (result.state === "confirmed") {
       onSent();
       setSolanaNotice({ address, text: "Confirmed on Solana.", error: false, signature: result.signature });
       void queryClient.invalidateQueries({ queryKey: ["bridge", "history", blastAddress] });
       void queryClient.invalidateQueries({ queryKey: ["bridge", "balance", "solana"] });
     } else {
-      setSolanaNotice({ address, text: "Solana hasn’t confirmed it yet.", error: false });
+      setSolanaNotice({ address, text: "Solana hasn’t confirmed it yet.", error: false, signature: result.signature });
     }
   }, { checkingAddress: address });
 
@@ -696,10 +696,10 @@ function cancelledLine(cancelled: boolean): CardLine | null {
   return cancelled ? { tone: "note", text: CANCELLED_TEXT } : null;
 }
 
-function solanaLine(notice: Readonly<{ text: string; signature?: string }> | null, signature: string | null): CardLine | null {
+function solanaLine(notice: Readonly<{ text: string; signature: string | null }> | null, signature: string | null): CardLine | null {
   const text = notice?.text ?? (signature ? "Last Solana send is pending." : null);
   // Once it confirms the saved record is gone, so the notice carries its own signature.
-  return text ? { tone: "note", text, signature: notice?.signature } : null;
+  return text ? { tone: "note", text, signature: notice?.signature ?? undefined } : null;
 }
 
 function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
