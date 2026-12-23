@@ -1,5 +1,6 @@
 import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { barReader, dollarHigh, dollarOpen, opensAtTrade, type Bar } from "#web/components/charts/kline/candle-bars.ts";
@@ -9,6 +10,8 @@ import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSo
 import type { DrawnSeries } from "./chart-geometry.ts";
 import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 
+const DAY_MS = 86_400_000;
+const QUARTER_HOURS_PER_DAY = 96;
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
 
@@ -38,12 +41,35 @@ export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">> & Readonly<
 /** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at. */
 export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null }>;
 
+type ReadCandles = (poolKey: string, request: CandleRequest) => Promise<PoolCandlePage | null>;
+
+/** A pool's candles, or null when they did not answer. */
+export async function readCandlePage(poolKey: string, request: CandleRequest, dependencies: MarketDataDependencies): Promise<PoolCandlePage | null> {
+  const read = await readPoolCandles(poolKey, request, dependencies);
+  return read.status === "unavailable" || read.data.kind === "refused" ? null : read.data.value;
+}
+
+/**
+ * The dollars per quote atom at the coin's first trade, from the quarter hours of its first day. A daily candle has only
+ * the day's average, and the quote coin can move more in that day than the coin has since. Undefined when the day has no
+ * dollars or the read fails, and the day's average stands in.
+ */
+export async function firstTradeRate(pools: ChartSnapshot["pools"], read: ReadCandles): Promise<number | undefined> {
+  const oldest = pools.find(([, { page }]) => page?.candles.length);
+  const day = oldest?.[1].page?.candles[0];
+  if (!oldest || !day?.volumeUsd) return undefined;
+  const page = await read(oldest[0], { interval: "15m", from: day.bucketStart, to: day.bucketStart + DAY_MS, limit: QUARTER_HOURS_PER_DAY }).catch(() => null);
+  const bars = page ? readAtoms([{ source: page.source, page }]) : [];
+  const usd = dollarOpen(bars);
+  return usd ? usd / bars[0]!.open : undefined;
+}
+
 /**
  * The highest and the first price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot
  * prove a lifetime high, so the answer is null rather than the high of what arrived. A curve opens at its launch price
- * (`opening`), before its first trade, as its chart does.
+ * (`opening`), before its first trade, as its chart does. `firstRate` is the rate of `firstTradeRate`.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType }: Pick<ChartSource, "opening" | "quoteType"> = {}): Lifetime | null {
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType, firstRate }: Pick<ChartSource, "opening" | "quoteType"> & Readonly<{ firstRate?: number }> = {}): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
@@ -56,8 +82,9 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
   const traded = readAtoms(history);
   const par = traded.some((bar) => bar.rate) ? undefined : dollarCoinPar(quoteType);
   const bars = barsAtPar(traded, par);
-  const launched = opening && history[0]?.source === "curve" ? [{ ...bars[0]!, open: Number(opening.price) }, ...bars.slice(1)] : bars;
-  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched), ...(par && { par }) };
+  const open = opening && history[0]?.source === "curve" ? Number(opening.price) : bars[0]!.open;
+  const firstUsd = firstRate ? open * firstRate : dollarOpen([{ ...bars[0]!, open }, ...bars.slice(1)]);
+  return { price, usd: dollarHigh(bars, true), firstUsd, ...(par && { par }) };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -71,7 +98,9 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
     enabled: enabled && !!source.curvePoolKey,
     queryFn: async () => {
       const now = Date.now();
-      return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now, source);
+      const snapshot = await readChartSnapshot(source, LIFETIME, dependencies, now);
+      const firstRate = await firstTradeRate(snapshot.pools, (pool, request) => readCandlePage(pool, request, dependencies));
+      return lifetimeHigh(snapshot, now, { ...source, firstRate });
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());
@@ -85,7 +114,10 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
  * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or one venue
  * pool, never both, so one reader fills it. A page that ever charts both must split the key first.
  */
-export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quoteType: string | undefined, charted: boolean, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
+export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quoteType: string | undefined, charted: boolean, read: Readonly<{
+  chart: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>;
+  candles: (request: CandleRequest, signal: AbortSignal) => ReturnType<ReadCandles>;
+}>) {
   // The lifetime read waits for the chart's first answer, so a pool the market read does not know is asked once;
   // a range switch, which empties the chart's read until it lands, keeps the line.
   const [answered, setAnswered] = useState(charted);
@@ -94,8 +126,10 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quo
     queryKey: allTimeHighKey(coinType),
     enabled: coinType !== null && answered,
     queryFn: async ({ signal }) => {
-      const pool = await read(LIFETIME, signal);
-      return lifetimeHigh({ pools: [[poolKey, pool]] }, pool.readAt, { quoteType });
+      const { readAt, ...pool } = await read.chart(LIFETIME, signal);
+      const pools = [[poolKey, pool]] as const;
+      const firstRate = await firstTradeRate(pools, (_, request) => read.candles(request, signal));
+      return lifetimeHigh({ pools }, readAt, { quoteType, firstRate });
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());

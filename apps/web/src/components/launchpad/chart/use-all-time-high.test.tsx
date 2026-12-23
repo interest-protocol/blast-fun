@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartSnapshot } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
-import { lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
+import { firstTradeRate, lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedAllTimeHigh("0x1::a::A");
@@ -45,6 +45,26 @@ test("the first price is the chart's first open at that day's dollars, and a cur
   const first = (source: string) => lifetimeHigh({ pools: [pool(source, days)] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { opening: { timestampMs: DAY, price: "1" } })?.firstUsd;
   assert.equal(first("venue"), 3 * .002);
   assert.equal(first("curve"), 1 * .002);
+});
+
+test("the first price counts at the first trade's own quarter hour, not at its day's average", async () => {
+  const pools = [pool("venue", [{ ...candle(1, "4", "4"), open: "3" }, candle(2, "9", "5")])] as unknown as ChartSnapshot["pools"];
+  const asked: unknown[] = [];
+  const quarters = (...candles: ReturnType<typeof candle>[]) => async (poolKey: string, request: unknown) => {
+    asked.push([poolKey, request]);
+    return { source: "venue", interval: "15m", candles } as unknown as Awaited<ReturnType<Parameters<typeof firstTradeRate>[1]>>;
+  };
+  const firstRate = await firstTradeRate(pools, quarters({ ...candle(1.8, "3", "2") }, candle(1.9, "4", "6")));
+  assert.deepEqual(asked, [["venue:0x1", { interval: "15m", from: DAY, to: 2 * DAY, limit: 96 }]]);
+  assert.equal(firstRate, .002);
+  assert.equal(lifetimeHigh({ pools }, 4 * DAY, { firstRate })?.firstUsd, 3 * .002);
+  const curve = [pool("curve", [{ ...candle(1, "4", "4"), open: "3" }])] as unknown as ChartSnapshot["pools"];
+  assert.equal(lifetimeHigh({ pools: curve }, 4 * DAY, { firstRate, opening: { timestampMs: DAY, price: "1" } })?.firstUsd, .002, "a curve's launch price");
+  assert.equal(await firstTradeRate(pools, async () => { throw new Error("down"); }), undefined, "the day's average stands in");
+  assert.equal(await firstTradeRate(pools, quarters()), undefined);
+  asked.length = 0;
+  assert.equal(await firstTradeRate([pool("venue", [candle(1, "3", null)])] as unknown as ChartSnapshot["pools"], quarters()), undefined);
+  assert.deepEqual(asked, [], "a day without dollars has nothing nearer to read");
 });
 
 test("a coin paired with a dollar coin has its dollars when its trades came without them", () => {
