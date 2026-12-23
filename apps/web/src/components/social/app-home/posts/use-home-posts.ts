@@ -19,7 +19,7 @@ import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
@@ -301,7 +301,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       const post = byId.get(id);
       if (!post) return;
       void store.setReaction(id, ROCKET, !post.view.rockets.pressed).then((result) => {
-        if (result.status !== "ok") kitToast({ tone: "err", text: reactionErrorMessage(result) }, { id: `rocket:${id}` });
+        if (result.status !== "ok") showToast(reactionErrorMessage(result), { tone: "error", id: `rocket:${id}` });
       });
     },
     onShare: (id) => {
@@ -309,7 +309,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       navigator.clipboard.writeText(link).then(() => {
         setShared(id);
         window.setTimeout(() => setShared((now) => (now === id ? null : now)), SHARED_MS);
-      }, () => kitToast({ text: link }, { id: `share:${id}` }));
+      }, () => showToast(link, { tone: "neutral", id: `share:${id}` }));
     },
     onBuy: (id, dialog = false) => {
       const coin = boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);

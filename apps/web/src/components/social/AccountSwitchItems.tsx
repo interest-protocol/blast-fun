@@ -26,7 +26,7 @@ import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -244,7 +244,7 @@ function useWalletMenuRows({ active, account, privy, canUsePrivy, walletActive, 
 type AccountChoicesProps = Readonly<{
   active: AccountSession;
   closeMenu: () => void;
-  /** Home's wallet menu: kit rows, a copy control per row and Home's kit toast. */
+  /** Home's wallet menu: kit rows, and a copy control per row. */
   home?: boolean;
   collapsed?: boolean;
   privyAvailable: boolean;
@@ -261,14 +261,9 @@ function useWalletChoices({ active, closeMenu, home = false, privyAvailable, wal
   const run = useShellActions();
   const shellToast = useToast();
   const captureViewer = useCaptureViewerScope();
-  // Home uses its kit toast (the shell's after Home has gone); the V1 account submenu keeps the shell's toasts.
   function notifyError(message: string): void {
-    // A persistent error at the bottom would cover the phone's wallet rows on retry.
-    if (home) kitToast({ tone: "err", text: message }, {
-      id: switchNotice.id,
-      position: window.matchMedia(MENU_PHONE_QUERY).matches ? "top-center" : undefined,
-    });
-    else shellToast(message, switchNotice);
+    // On a phone the toast sits over the menu's wallet rows: it closes on its own, so they can be pressed again.
+    shellToast(message, { ...switchNotice, life: window.matchMedia(MENU_PHONE_QUERY).matches ? 6_000 : undefined });
   }
   const [pendingValue, setPendingValue] = useState<RowValue | null>(null);
   const pending = useAccountSwitchPending();
@@ -679,7 +674,7 @@ function CopyWalletAddress({ address, name }: Readonly<{ address: string; name: 
   const { copied, copy } = useCopy(async () => {
     await navigator.clipboard.writeText(address);
     return true;
-  }, COPY_FAILED, (text) => kitToast({ tone: "err", text }), COPIED_HOLD_MS);
+  }, COPY_FAILED, (text) => showToast(text, { tone: "error" }), COPIED_HOLD_MS);
   return (
     <>
       <BlastMenuItem aria-label={copied ? "Copied" : `Copy ${name} address`} className={clsx(kitSlots.menuItem, walletStyles.tool, walletStyles.copy)}

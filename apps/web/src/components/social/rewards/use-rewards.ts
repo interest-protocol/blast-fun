@@ -9,8 +9,6 @@ import type { SocialRewardsPage } from "@blast/core/web/contracts/rewards.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useHydrated } from "../profile/use-profile-data";
@@ -124,7 +122,6 @@ export function newPayouts(latest: readonly RewardPayoutView[], seenMs: number |
 export function usePayoutToasts(latest: readonly RewardPayoutView[] | null, hidden: boolean): void {
   const viewer = useSocialViewer();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const account = viewer.signedIn ? viewer.callsign : null;
   const newest = latest?.reduce((max, payout) => Math.max(max, payout.atMs), 0) ?? 0;
   useEffect(() => {
@@ -133,10 +130,9 @@ export function usePayoutToasts(latest: readonly RewardPayoutView[] | null, hidd
     const fresh = hidden ? [] : newPayouts(latest, seen[account], Date.now());
     for (const payout of [...fresh].reverse()) {
       const { title, sub } = payoutToast(payout);
-      const href = explorerTransactionUrl(explorer, payout.digest) ?? undefined;
-      toast(title, { sub, href });
+      toast(title, { sub, transaction: { digest: payout.digest, status: "confirmed" } });
     }
     const cursor = Math.max(newest, seen[account] ?? 0);
     if (seen[account] !== cursor) writeSeen({ ...seen, [account]: cursor });
-  }, [latest, newest, account, explorer, toast, hidden]);
+  }, [latest, newest, account, toast, hidden]);
 }
