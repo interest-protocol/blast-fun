@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
+import postcss from "postcss";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -84,4 +85,21 @@ test("no screen builds its own pair of a sheet and a dialog", () => {
     const source = readFileSync(src + path, "utf8");
     return /\bKitSheet(Popup|Header)\b/.test(source) && /\bKitDialog(Popup|Header)\b/.test(source);
   }), []);
+});
+
+/** On 2026-12-23 a phone on its side with the keyboard open left Search 0 px of results and Swap's coin picker 5 px. */
+test("a window that holds its list still scrolls as one when the keyboard leaves no room for the list", () => {
+  const short = (path: string, selector: string, prop: string) => {
+    let found: string | undefined;
+    postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8")).walkAtRules("container", (room) => {
+      if (room.params !== "(height < 24rem)") return;
+      room.walkRules((rule) => { if (rule.selector.includes(selector)) rule.walkDecls(prop, ({ value }) => { found = value; }); });
+    });
+    return found;
+  };
+  assert.match(readFileSync(new URL("./KitSheet.module.css", import.meta.url), "utf8"), /\.viewport \{[^}]*container-type: size;/, "the room is measured above the keyboard");
+  assert.equal(short("../blocks/home/desktop/DesktopSearch.module.css", ".searchDialog", "overflow-y"), "auto");
+  assert.equal(short("../blocks/home/search/SearchPanel.module.css", ".results", "overflow"), "visible");
+  assert.equal(short("../blocks/home/swap/SwapDialog.module.css", ".dialog.picking", "overflow-y"), "auto");
+  assert.equal(short("../blocks/home/swap/SwapDialog.module.css", ".pickList", "overflow"), "visible");
 });

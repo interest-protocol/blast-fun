@@ -9,10 +9,17 @@
   inset: 0;
   z-index: 60;
   pointer-events: none;
+  /* As tall as the keyboard leaves it: a window asks this box, not the screen, how much room there is. */
+  container-type: size;
 }
 
 .viewport > * {
   pointer-events: auto;
+}
+
+/* A phone on its side with the keyboard open: the sheet takes the strip that is left. */
+@container (height < 24rem) {
+  .viewport > :global(.k-sheet.k-sheet) { max-height: calc(100% - 1rem); }
 }
 
 /* The head stays as tall as with Close, whose touch area hangs out the same way. */

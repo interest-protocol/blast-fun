@@ -15,6 +15,8 @@ const { SocialAccountContext } = await import("../../use-social-account");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SwapHost } = await import("./SwapHost.tsx");
 const { ShellSwap } = await import("./ShellSwap.tsx");
+const { saveDesktopPrefs } = await import("../desktop/desktop-prefs.ts");
+const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
 const { USDC_COIN } = await import("./swap-dialog-model.ts");
 
 async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
@@ -91,6 +93,27 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
   assert.equal(reads.length, 0);
   assert.equal(explicit(), true);
   assert.deepEqual(trade.mock.calls[0]?.arguments, ["sell"]);
+});
+
+/** On 2026-12-23 S opened Swap on Home alone; on a coin page nothing heard it. */
+test("the trader's own Swap key opens Swap outside Home, never while typing", async t => {
+  t.after(() => saveDesktopPrefs({ keys: DEFAULT_HOTKEYS }));
+  await mount(t, true, false, <><ShellSwap /><input aria-label="Amount" /></>);
+  const press = (key: string, target: EventTarget = document.body, modifiers = {}) => act(async () => {
+    target.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers }));
+  });
+  const opened = () => document.querySelectorAll('[role="dialog"]').length;
+  await press("s", document.querySelector('[aria-label="Amount"]')!);
+  await press("s", document.body, { ctrlKey: true });
+  await press("p");
+  assert.equal(opened(), 0);
+  await act(async () => saveDesktopPrefs({ keys: { ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, swap: "J" } } }));
+  await press("s");
+  assert.equal(opened(), 0, "a key the trader gave away opens nothing");
+  await press("j");
+  assert.equal(opened(), 1);
+  await press("j");
+  assert.equal(opened(), 1);
 });
 
 test("the Swap shortcut selects the default Sell amount for replacement", async t => {

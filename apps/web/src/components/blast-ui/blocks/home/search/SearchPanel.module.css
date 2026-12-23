@@ -47,6 +47,12 @@
   scrollbar-gutter: stable;
 }
 
+/* A short window scrolls as one, so the list keeps its rows instead of shrinking to nothing. */
+@container (height < 24rem) {
+  [data-blast-ui] .panel, [data-blast-ui] .panel .results { flex: none; }
+  [data-blast-ui] .panel .results { overflow: visible; }
+}
+
 /* The kit's search result rows and keyboard legend are desktop-only. */
 @media (max-width: 760px) {
   .panel :global(.sr-ft), .panel :global(.k-key) { display: none; }

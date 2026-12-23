@@ -1,8 +1,9 @@
-/* The board sets these inline on the Swap dialog; kit.css draws everything else (`sw-*`, `k-amt`, `k-presets`). */
-[data-blast-ui] .dialog {
+/* The board sets these inline on the Swap dialog; kit.css draws everything else (`sw-*`, `k-amt`, `k-presets`).
+   Named twice to outrank the kit's own sheet whichever stylesheet loads last. */
+[data-blast-ui] .dialog.dialog {
   gap: 0.75rem;
-  /* The window's own sides, which the button's ground reaches. */
-  --sheet-px: 1rem;
+  /* The kit sheet's own sides, in its unit, which the button's ground reaches. */
+  --sheet-px: 16px;
   /* The title, both amounts and the settings start on one edge. */
   --ticket-inset: 0.5rem;
   /* Room for a full press on each percent, beside the dollars. */
@@ -31,7 +32,7 @@
 }
 
 @media (width > 760px) {
-  [data-blast-ui] .dialog {
+  [data-blast-ui] .dialog.dialog {
     width: 28.75rem;
     padding: 1rem var(--sheet-px) var(--sheet-px);
     --sheet-px: 0.75rem;
@@ -61,6 +62,16 @@
   /* The window's own ceiling still holds with the keyboard open. */
   block-size: 31rem;
   overflow: hidden;
+}
+/* With no room for a list under the search, the whole window scrolls behind it. */
+@container (height < 24rem) {
+  [data-blast-ui] .dialog.picking { overflow-y: auto; scroll-padding-block: 3.5rem 0; }
+  [data-blast-ui] .dialog .picker > :global(.sw-q) {
+    position: sticky; z-index: 1; inset-block-start: 0;
+    background: linear-gradient(var(--chip), var(--chip)), var(--card);
+    box-shadow: 0 -.5rem 0 var(--card), 0 .25rem 0 var(--card);
+  }
+  [data-blast-ui] .dialog .picker.picker, [data-blast-ui] .dialog .pickList.pickList { flex: none; overflow: visible; }
 }
 
 [data-blast-ui] .dialog .picker {
