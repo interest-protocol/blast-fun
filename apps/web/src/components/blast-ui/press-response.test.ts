@@ -47,7 +47,7 @@ test("OA-31: every scaled press has a reduced-motion fallback that dips instead,
 
 test("the specificity reader agrees with the cascade on the cases this file relies on", () => {
   assert.deepEqual(specificity(".card:active:not(:has(button:active, a:active, .extra:active)) .face"), [0, 5, 0]);
-  assert.deepEqual(specificity(":global([data-blast-ui]) :is(.backbar a, .sort):active"), [0, 3, 1]);
+  assert.deepEqual(specificity(":global([data-blast-ui]) :is(.links a, .sort):active"), [0, 3, 1]);
   assert.deepEqual(specificity(".tabbar a:active svg"), [0, 2, 2]);
   assert.deepEqual(specificity("button.total:active"), [0, 2, 1]);
   assert.deepEqual(specificity(".switch:active::after"), [0, 2, 1]);

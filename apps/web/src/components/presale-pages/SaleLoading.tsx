@@ -11,13 +11,14 @@ import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { useSaleCommit } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { useOpenedCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { OpenedCoinLoading } from "#web/components/social/bonding/coin-opening.tsx";
+import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/RouteLoading.module.css";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
-import { SaleBackBar, SaleIdentity, SaleView } from "./SaleView";
+import { SaleIdentity, SaleView } from "./SaleView";
 
 export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: string }> = {}) {
   const params = useParams<{ presaleId: string }>();
@@ -64,9 +65,8 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
       data-sale-page=""
       data-shell-aside="wide"
     >
-      <div className={cx("sale-top")}>
-        {listed === undefined ? <div aria-hidden="true" className={cx("backbar")} data-page-head=""><Text>Back</Text></div> : <SaleBackBar listed={listed} />}
-      </div>
+      <PageBack header />
+      <div className={cx("sale-top")} />
       <div className={cx("sale-main")}>
         <div className={clsx(coinStyles.presaleHead, cx("sale-head"))}>
           <div className={coinStyles.presaleTitle}>

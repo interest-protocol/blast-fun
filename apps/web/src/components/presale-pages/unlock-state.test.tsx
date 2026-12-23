@@ -48,7 +48,7 @@ test("a running sale's milestone reaches screen readers alone; the bar shows it 
 test("only confirmed sales reserve the board while holdings wait for lifecycle data", () => {
   const sale = new JSDOM(renderToStaticMarkup(<SaleSkeleton />)).window.document;
   assert.ok(sale.querySelector('[aria-busy="true"][data-shell-aside="wide"]'));
-  assert.equal(sale.querySelector(".backbar a"), null, "a cold load has no confirmed destination yet");
+  assert.equal(sale.querySelector("[data-page-return]"), null, "a cold load has no confirmed destination yet");
   const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
   assert.equal(listed.querySelector("[data-page-return]"), null);
   assert.ok(sale.querySelector(".sale-head h1"));
