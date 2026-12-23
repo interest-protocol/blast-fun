@@ -180,6 +180,15 @@ type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
 /** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are. */
 const CAP_WAIT_MS = 5_000;
 
+/** An open sheet's cards once the page has something newer they must state; null while they stand as they are. */
+function retakenCards(shown: Shown, page: Shown, kind: CardKind, waitedOut: boolean): Shown | null {
+  if (page.coin.ownTrade !== shown.coin.ownTrade) return page;
+  if (shown.coin.capPending && (!page.coin.capPending || waitedOut)) return { ...page, coin: { ...page.coin, capPending: false } };
+  // The page had no checks when the cards were last taken: the chosen risk card returns with them.
+  if (kind === "risk" && !shown.risk && page.risk) return { ...shown, risk: page.risk };
+  return null;
+}
+
 /**
  * The sheet's state: the cards as they stood when it opened, which one is shown, the coin card's
  * line, and the PNG drawn for it. Each open counts once, so a reopened sheet never offers the
@@ -194,16 +203,17 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
   const [note, setNote] = useState(model.note);
   const [waitedOut, setWaitedOut] = useState(false);
   const waiting = shown?.coin.capPending === true;
+  const waitsFor = shown?.coin.ownTrade;
+  // Each of the viewer's trades has its own wait: one that lands as the last wait ends starts a new timer.
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => setWaitedOut(true), CAP_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [waiting]);
-  if (shown && model.ownTrade !== shown.coin.ownTrade) {
-    setShown({ coin: model, risk });
+  }, [waiting, waitsFor]);
+  const retaken = shown && retakenCards(shown, { coin: model, risk }, kind, waitedOut);
+  if (retaken) {
+    setShown(retaken);
     setWaitedOut(false);
-  } else if (waiting && (!model.capPending || waitedOut)) {
-    setShown({ coin: { ...model, capPending: false }, risk });
   }
   const card = shown?.coin ?? model;
   const riskCard = kind === "risk" ? shown?.risk ?? null : null;
