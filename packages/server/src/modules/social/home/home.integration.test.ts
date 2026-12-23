@@ -2704,7 +2704,7 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
     const full = ["READY", ...dormant.map((percent) => `D${percent}`), "T50"];
     assert.deepEqual(symbolsOf("graduating").slice(0, full.length), full);
     assert.deepEqual(page.columns.graduating.slice(0, full.length).map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 5_000]);
-    assert.deepEqual(symbolsOf("new"), ["OLD48", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 1 }, (_, i) => `LOW${i}`)]);
+    assert.deepEqual(symbolsOf("new"), ["OLD48", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 2 }, (_, i) => `LOW${i}`), "HALO"], "the raising presale keeps its place in a full lane");
     assert.deepEqual(symbolsOf("graduating"), full, "below 50% stays out of Bonding even with space left");
     const types = Object.values(page.columns).flat().map((coin) => coin.coin_type);
     assert.equal(new Set(types).size, types.length);
