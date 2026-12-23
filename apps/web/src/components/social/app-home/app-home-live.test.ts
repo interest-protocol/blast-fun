@@ -359,6 +359,14 @@ test("a presale's lane row takes the lane's raise, moves New to Bonding by its f
   assert.deepEqual([done.graduating.length, done.graduated.map((each) => each.lifecycle)], [0, ["migrated"]]);
 });
 
+test("a full New lane still shows a presale nobody has backed yet, last", () => {
+  const sale = { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: "0", participants: 0 };
+  const presale = coin(99, { presale_id: ID(5), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: 0, price_as_of_ms: null, sale });
+  const launches = Array.from({ length: 21 }, (_, n) => coin(n + 1, { progress_bps: 1_000 }));
+  const rows = liveBoard({ new: [presale], graduating: [], graduated: [] }, launches, new Map(), NOW).new;
+  assert.deepEqual([rows.length, rows.at(-1)?.presale_id], [20, ID(5)]);
+});
+
 test("a presale's furthest raise wins between a filtered read and the live lanes, and a missed target leaves on the clock", () => {
   const sale = { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: "45", participants: 1 };
   const at = (raised: string, over: Partial<AppHomeCoin> = {}) => coin(9, {
@@ -374,6 +382,8 @@ test("a presale's furthest raise wins between a filtered read and the live lanes
   const filtered = { new: [], graduating: [at("65")], graduated: [] };
   const later = (columns: Parameters<typeof withLiveRaises>[0]) => liveBoard(columns, [], new Map(), sale.end_ms + 1, { graduating: true }).graduating.map((row) => row.sale?.raised);
   assert.deepEqual([later(filtered), later(withLiveRaises(filtered, { new: [], graduating: [funded], graduated: [] }))], [[], ["100"]], "a filtered answer from before the sale filled keeps its row");
+  const trading = at("100", { lifecycle: "migrated" });
+  assert.deepEqual(withLiveRaises({ ...filtered, graduating: [funded] }, { new: [], graduating: [], graduated: [trading] }).graduating, [], "a sale that trades by now leaves a filtered Bonding");
   const links = { x: "https://x.com/a", website: null, telegram: null };
   const [kept] = withLiveRaises({ new: [], graduating: [at("100", { lifecycle: "funded", links })], graduated: [] }, { new: [], graduating: [at("100")], graduated: [] }).graduating;
   assert.deepEqual([kept?.lifecycle, kept?.links], ["funded", links], "a live row behind it takes nothing from it");

@@ -77,7 +77,7 @@ test("New and Bonding rank live curves by fill before taking 20", () => {
       traded("catalog", 95, { tracked_pool_only: true, curve_lifecycle: null }),
     ]),
   }, "1h");
-  assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
+  assert.deepEqual(names(columns.new), [...Array.from({ length: 19 }, (_, index) => `new-${25 - index}`), "0x9a::c::C"], "the raising presale keeps its place");
   assert.deepEqual(names(columns.graduating), ["ready", "almost", "older", "recent"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
 });
@@ -107,6 +107,14 @@ test("a presale raising now sits in New or Bonding by its fill; one not raising 
   const filtered = appHomeColumns(bases, "24h", { new: { min_cap: 1 }, graduating: { progress_bps: 6_500 } });
   assert.deepEqual(names(filtered.new), [], "a sale has no market cap to match");
   assert.deepEqual(names(filtered.graduating), ["0xc3::c::C", "0xc4::c::C", "0xb2::c::C"]);
+});
+
+test("a full New lane keeps a place for a presale nobody has backed yet, for five at most", () => {
+  const curves = Array.from({ length: 25 }, (_, index) => curve(`c${index}`, 4_900 - index, 1));
+  const lane = (...sales: readonly Candidate[]) => names(appHomeColumns({ new: base(curves), graduating: base([]), all: base(sales) }, "24h").new);
+  assert.deepEqual(lane(sale("a1", 0, 10_000)), [...names(curves).slice(0, 19), "0xa1::c::C"]);
+  const seven = Array.from({ length: 7 }, (_, index) => sale(`a${index}`, 10 * index, 10_000));
+  assert.deepEqual(lane(...seven), [...names(curves).slice(0, 15), ...["a6", "a5", "a4", "a3", "a2"].map((id) => `0x${id}::c::C`)]);
 });
 
 test("New breaks equal fill by newest launch then coin type, regardless of holders", () => {
