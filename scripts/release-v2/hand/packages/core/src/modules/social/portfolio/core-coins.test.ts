@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { INDEXED_POOL_COINS, indexedPoolCoin, isStandalonePool } from "./core-coins.ts";
+
+test("SUI's page prices in USDC across its two allowlisted pools; community pools stay SUI-paired", () => {
+  const sui = indexedPoolCoin("0x2::sui::SUI");
+  assert.equal(sui?.quote.coinType, USDC_COIN_TYPE);
+  assert.equal(sui?.quote.decimals, 6);
+  assert.equal(sui?.major, true);
+  assert.deepEqual(sui?.poolKeys.map((key) => key.split(":")[0]), ["cetus", "bluefin"]);
+  assert.equal(sui?.poolKey, sui?.poolKeys[0]);
+  for (const key of sui?.poolKeys ?? []) assert.ok(isStandalonePool(key));
+
+  const one = INDEXED_POOL_COINS.find((coin) => coin.symbol === "ONE")!;
+  const page = indexedPoolCoin(one.coinType);
+  assert.equal(page?.quote.coinType, SUI_COIN_TYPE);
+  assert.deepEqual(page?.poolKeys, [one.poolKey]);
+  assert.ok(isStandalonePool(one.poolKey));
+
+  assert.equal(INDEXED_POOL_COINS.some((coin) => coin.coinType === SUI_COIN_TYPE), false, "Home's pool list keeps SUI out");
+  assert.equal(indexedPoolCoin(USDC_COIN_TYPE), undefined);
+});
+
+test("a coin with a relevant second pool reads both SUI-paired tapes but charts its biggest pool", () => {
+  for (const [symbol, chart, second] of [
+    ["WAL", "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"],
+    ["DEEP", "cetus:0xe01243f37f712ef87e556afb9b1d03d0fae13f96d324ec912daffc339dfdcbd2", "cetus:0xd978d331772a5b90d5a4781e1232d18afd12019d0c35db79e3674beeda8f9126"],
+    ["MANIFEST", "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6"],
+  ] as const) {
+    const coin = INDEXED_POOL_COINS.find((entry) => entry.symbol === symbol)!;
+    const page = indexedPoolCoin(coin.coinType);
+    assert.equal(page?.quote.coinType, SUI_COIN_TYPE, symbol);
+    assert.equal(page?.major, false, symbol);
+    assert.equal(page?.poolKey, chart, symbol);
+    assert.deepEqual(page?.poolKeys, [chart, second], symbol);
+    assert.ok(isStandalonePool(second), symbol);
+  }
+});
+
+test("Hashi BTC opens its tracked Bluefin coin page with a USDC quote", () => {
+  const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC");
+  assert.ok(hashi);
+  const page = indexedPoolCoin(hashi.coinType);
+  assert.deepEqual(page?.quote, { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 });
+  assert.equal(page?.decimals, 8);
+  // Only the website reads `major`: its Hashi BTC page leaves out what the indexer does not track.
+  assert.equal(page?.major, true);
+  assert.deepEqual(page?.poolKeys, [hashi.poolKey]);
+  assert.ok(hashi.poolKey.startsWith("bluefin:"));
+  assert.ok(isStandalonePool(hashi.poolKey));
+});

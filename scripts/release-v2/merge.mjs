@@ -112,7 +112,7 @@ function choose(file) {
     if (isTest(file)) {
       const subject = subjectOf(file, (f) => M.has(f) || D.has(f));
       if (rules.split[subject]) return ["dev", "website's copy of a split file"];
-      if (!subject) return [m || file.startsWith("packages/server/") ? "main" : "dev", "test of a shared file"];
+      if (!subject) return [file.startsWith("packages/server/") || m && !same(b, m) ? "main" : "dev", "test of a shared file"];
       if (rules.hand[subject]) return [m ? "main" : "dev", "test of a shared file"];
       return [choose(subject)[0], "follows its subject"];
     }

@@ -76,7 +76,8 @@
     "scripts/unreachable-ui.test.mjs",
     "scripts/unused-css.mjs",
     "scripts/unused-css.test.mjs",
-    "scripts/verify-home-responsive.mjs"
+    "scripts/verify-home-responsive.mjs",
+    "packages/core/src/modules/social/launch/model.test.ts"
   ],
   "split": {
     "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
@@ -95,6 +96,10 @@
     "apps/web/src/components/blast-ui/coin-images.ts": {
       "main": "3036c949cccada1fdf0964073432af6acc876ca1",
       "dev": "5f2d920b3d091d523d7d9b803ce65d080cc6b60a"
+    },
+    "apps/web/src/components/launchpad/transaction/explorer.test.ts": {
+      "main": "514d6c176500e8e88206d0f11912d60b4cf82abb",
+      "dev": "72d8ade54c897fa2c6bd03f6914efb9521c68c97"
     },
     "apps/web/src/components/sign-in/SignIn.test.tsx": {
       "main": "008a95a878e5372c293557887c7735657c5834d8",
@@ -116,6 +121,10 @@
       "main": "47bb6b9f9f2d831276866ac0d8b2be094e25a8f6",
       "dev": "112d16514b5c84b29f2d1ad60d11acaf89756b61"
     },
+    "apps/web/src/components/social/settings/SettingsView.test.tsx": {
+      "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
+      "dev": "74fed55db81b75d0bb88c5df81dabcb35fc0b6af"
+    },
     "package.json": {
       "main": "ea95a5d898d333c103459bc74bf1b1d91085a551",
       "dev": "25a5c32bbba1aae1517109d6091fc72974575879"
@@ -123,6 +132,10 @@
     "packages/core/src/lib/exact-amount.ts": {
       "main": "43a076635624cff4eb0f69dc70d0c01f58530867",
       "dev": "dc59493b4d464a34e778d72b38bbb9bb7fa6b415"
+    },
+    "packages/core/src/lib/explorer.test.ts": {
+      "main": null,
+      "dev": "032a8f7b508a8b4662c06d237a6826c8d43e4b6f"
     },
     "packages/core/src/lib/explorer.ts": {
       "main": "adcbb43486a5bd650a560c51177b407e6d3b4a51",
@@ -231,6 +244,10 @@
     "packages/core/src/modules/social/launch/model.ts": {
       "main": "ca940524f2354f69dc509242828097b6704eb53f",
       "dev": "bfa966f1633a5ae540908115c2e840f2cf2b4d73"
+    },
+    "packages/core/src/modules/social/portfolio/core-coins.test.ts": {
+      "main": "c55b37179e92275f2bb8e073ef7a539af9454ef2",
+      "dev": "36540a3f9b8f529b1cc27fc7c0cfb03f3407cdca"
     },
     "packages/core/src/modules/social/portfolio/core-coins.ts": {
       "main": "5afa41598420b765a1eda5ebc55668003d6ddec4",
