@@ -1,8 +1,9 @@
 import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { readSaleReplay } from "./sale-replay.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
 import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
@@ -139,6 +140,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
     smartMoney?: ReadCache<SmartMoneyPage>;
+    saleReplay?: ReadCache<SmartMoneySale>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -453,8 +455,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return cachedResponse(ctx, dependencies.caches?.trades, JSON.stringify([query, ctxRead.hiddenKinds]), () => readChartTrades(database(), query, null, ctxRead));
     }),
     SMART_MONEY: kit.route({ name: `GET ${SMART_MONEY_PATH}`, ...publicRead, cache: "public-fresh" }, async (ctx) => {
-      const query = parseSmartMoney(new URL(ctx.request.url).searchParams);
+      const params = new URL(ctx.request.url).searchParams;
+      const sale = parseSale(params);
+      const query = sale ?? parseSmartMoney(params);
       if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) throw new SocialRouteError("not_found");
+      if (typeof query === "string") {
+        return cachedResponse(ctx, dependencies.caches?.saleReplay, query, () => readSaleReplay(database(), query), { fresh: true });
+      }
       return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
         () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
     }),
