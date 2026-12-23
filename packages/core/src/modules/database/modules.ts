@@ -393,6 +393,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.vesting_schedules",
   // R3-20: a coin's bucketed USD price history.
   "chain_read_v1.price_history",
+  // Each pool's trading minutes, for the line of a Home coin with no recent one.
+  "chain_read_v1.price_at_candles_1m",
   "chain_read_v1.native_coin_price_at",
   "chain_read_v1.coin_price_in_window",
   "chain_read_v1.presale_pool_prices",
