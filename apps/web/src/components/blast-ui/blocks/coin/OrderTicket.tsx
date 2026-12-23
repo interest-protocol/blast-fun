@@ -54,7 +54,7 @@ export type DcaTicket = Readonly<{
   count: CountField;
   counts: readonly OrderChoice[];
   every: SpanField;
-  /** "Skip buys above a market cap". */
+  /** "Only below a market cap". */
   limitLabel: string;
   limit: TargetField & Optional;
 }>;
@@ -168,7 +168,7 @@ function SwitchSetting({ id, label, on, onToggle, children }: Readonly<{ id: str
 
 function LimitSettings({ id, limit: { stop, expiry } }: Readonly<{ id: string; limit: LimitTicket }>) {
   return <>
-    {stop && <SwitchSetting id={`${id}-order-stop-on`} label="Also sell if it drops (stop loss)" on={stop.on} onToggle={stop.onToggle}>
+    {stop && <SwitchSetting id={`${id}-order-stop-on`} label="Sell if it drops (stop loss)" on={stop.on} onToggle={stop.onToggle}>
       <CapSetting id={`${id}-order-stop`} label="Stop at" name="Sell when market cap falls to" field={stop} />
     </SwitchSetting>}
     <SpanSetting id={`${id}-order-expiry`} label="Expires in" unitLabel="Time until it expires" field={expiry} />
@@ -184,7 +184,7 @@ function DcaSettings({ id, dca: { countLabel, count, counts, every, limitLabel, 
     </FormSetting>
     <SpanSetting id={`${id}-order-every`} label="One every" unitLabel="Time between trades" field={every} />
     <SwitchSetting id={`${id}-order-limit-on`} label={limitLabel} on={limit.on} onToggle={limit.onToggle}>
-      <CapSetting id={`${id}-order-limit`} label={limit.sign === "+" ? "Above" : "Below"} name={limitLabel} field={limit} />
+      <CapSetting id={`${id}-order-limit`} label={limit.sign === "+" ? "Below" : "Above"} name={limitLabel} field={limit} />
     </SwitchSetting>
     {onRecipient && <SwitchSetting id={`${id}-order-recipient-on`} label="Send to another wallet" on={recipient !== undefined} onToggle={(on) => onRecipient(on ? "" : undefined)}>
       <FieldBox surface="toolbar"><FieldBoxInput id={`${id}-order-recipient`} aria-label="Recipient for every trade" value={recipient ?? ""} placeholder="0x…" autoComplete="off" spellCheck={false}
