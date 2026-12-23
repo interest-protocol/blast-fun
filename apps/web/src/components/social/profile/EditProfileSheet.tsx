@@ -26,7 +26,7 @@ import { ProfileCoverEditor } from "#web/components/blast-ui/blocks/profile/Prof
 import { ProfileLinkIcon } from "#web/components/blast-ui/blocks/profile/ProfileLinks.tsx";
 import { UploadIcon } from "./ProfileIcons";
 import { Avatar } from "./parts";
-import { EDIT_PROFILE_BUTTON, editRefusalMessage, linkChanges, linksAfter, nameCheck, preparePicture, type PictureChange, type ProfileEditField } from "./edit-profile";
+import { EDIT_PROFILE_BUTTON, editRefusalMessage, linkChanges, linksAfter, nameCheck, normalizeDisplayName, preparePicture, type NameCheck, type PictureChange, type ProfileEditField } from "./edit-profile";
 import { saveProfileEdit, uploadProfileCover, uploadProfilePicture } from "./profile-client";
 
 /** A small image as a `data:` URL, or null when it cannot be read. */
@@ -164,9 +164,12 @@ function loadBlock(loadError: string | null, onReload: (() => void) | undefined)
   return onReload ? { reason: "Your profile didn’t load. Try again", fix: onReload } : { reason: "Your profile can’t be edited here", tone: "wrong" };
 }
 
+const UNCHANGED_NAME: NameCheck = { state: "ok", length: 0, message: "" };
+
 function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }: ReturnType<typeof profileText>, hideXChoice: boolean | undefined, callsignInput: ReturnType<typeof useCallsignInput>) {
-  const check = nameCheck(name);
-  const nameChanged = edit !== null && name.trim() !== (edit.display_name ?? "");
+  const nameChanged = edit !== null && normalizeDisplayName(name) !== (edit.display_name ?? "");
+  // An account may have no name yet, so only a name being changed has to be one that can be saved.
+  const check = nameChanged ? nameCheck(name) : UNCHANGED_NAME;
   const callsignChanged = edit !== null && callsignInput.changed;
   const bioLength = [...bio].length;
   const badBio = bioLength > PROFILE_BIO_MAX;
@@ -174,11 +177,11 @@ function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }
   const bad = edit !== null && check.state === "bad";
   const nameMessage = edit ? check.message : "";
   const { bad: badLinks, changes: newLinks } = linkChanges(links, edit?.links);
-  const hidden = edit?.hide_x ?? false;
-  const hideX = hideXChoice ?? hidden;
-  const hideXChanged = hideX !== hidden;
+  const savedHideX = edit?.hide_x ?? false;
+  const hideX = hideXChoice ?? savedHideX;
+  const hideXChanged = hideX !== savedHideX;
   const detailsChanged = nameChanged || callsignChanged || hideXChanged || bioChanged || newLinks !== undefined;
-  return { nameChanged, callsignChanged, hideX, hideXChanged, bioChanged, newLinks, detailsChanged, bioLength, badBio, badLinks, bad, nameMessage, check };
+  return { nameChanged, callsignChanged, hideX, hideXChanged, savedHideX, bioChanged, newLinks, detailsChanged, bioLength, badBio, badLinks, bad, nameMessage, check };
 }
 
 type TextField = "name" | "bio" | ProfileLinkKind;
@@ -230,7 +233,7 @@ function useEditSheetViewControls({
   const [acknowledged, setAcknowledged] = useState(initial);
   const [picture, setPicture] = useState<PictureChange>({ kind: "keep" });
   const [cover, setCover] = useState<CoverChange>();
-  const [hideXChoice, setHideX] = useState<boolean>();
+  const [hideXChoice, setHideXChoice] = useState<boolean>();
   const [preparing, setPreparing] = useState(false);
   const selection = useRef<symbol | null>(null);
   const gone = initial === null;
@@ -255,7 +258,7 @@ function useEditSheetViewControls({
   const { nameInput, bioInput, linkInput, initialFocus } = useInitialReadyFocus(open, initial, field);
 
   const ready = edit !== null;
-  const { nameChanged, callsignChanged, hideX, hideXChanged, bioChanged, newLinks, detailsChanged, bioLength, badBio, badLinks, bad, nameMessage, check } = profileDraftChecks(edit, text, hideXChoice, callsignInput);
+  const { nameChanged, callsignChanged, hideX, hideXChanged, savedHideX, bioChanged, newLinks, detailsChanged, bioLength, badBio, badLinks, bad, nameMessage, check } = profileDraftChecks(edit, text, hideXChoice, callsignInput);
   const changed = detailsChanged || cover !== undefined || picture.kind !== "keep";
   const { preview, canUpload, canUseSource, canRemove } = pictureView(edit, picture, avatarUrl);
   const block = ready
@@ -275,7 +278,7 @@ function useEditSheetViewControls({
     setTyped({});
     setPicture({ kind: "keep" });
     setCover(undefined);
-    setHideX(undefined);
+    setHideXChoice(undefined);
     setPreparing(false);
     setMessage(null);
   }
@@ -287,6 +290,11 @@ function useEditSheetViewControls({
     selection.current = null;
     resetFields();
     callsignInput.onChange(edit?.callsign ?? callsign);
+  }
+
+  /** Back at the saved choice there is no draft, so it cannot overrule a newer answer. */
+  function setHideX(hide: boolean) {
+    setHideXChoice(hide === savedHideX ? undefined : hide);
   }
 
   function setText(field: TextField, value: string) {
@@ -310,7 +318,11 @@ function useEditSheetViewControls({
   }
 
   function showFailure(error: NonNullable<ProfileEditSaveResult>) {
-    if (typeof error === "string") return setMessage(error);
+    if (typeof error === "string") {
+      // The handle may be the reason: ask again, so its field stops saying "Available".
+      if (callsignChanged) callsignInput.onChange(callsignInput.value);
+      return setMessage(error);
+    }
     // Retry only writes the server has yet to confirm.
     setAcknowledged(error.saved);
     if (error.failed === "cover") setPicture({ kind: "keep" });
@@ -620,13 +632,15 @@ export function EditProfileSheet({
 
   async function save(draft: ProfileEditDraft): Promise<ProfileEditSaveResult> {
     const instant = !pendingRename.current && !draft.cover && onPreview !== undefined && onReopen !== undefined && draft.callsign === undefined && draft.picture.kind !== "upload";
-    if (instant && edit) {
+    // The last answer, not the one it opened with: a save whose upload failed has already changed the rest.
+    const current = queries.getQueryData<SocialProfileEdit>(queryKeys.me.profileEdit()) ?? edit;
+    if (instant && current) {
       onPreview({
-        display_name: draft.name !== null ? draft.name.trim() || null : edit.display_name,
-        bio: draft.bio !== undefined ? normalizeProfileBio(draft.bio) || undefined : edit.bio,
-        links: linksAfter(edit.links, draft.links),
-        hide_x: draft.hideX ?? edit.hide_x,
-        avatar_url: draft.picture.kind === "none" ? null : draft.picture.kind === "source" ? edit.source_avatar_url ?? null : edit.avatar_url,
+        display_name: draft.name !== null ? normalizeDisplayName(draft.name) || null : current.display_name,
+        bio: draft.bio !== undefined ? normalizeProfileBio(draft.bio) || undefined : current.bio,
+        links: linksAfter(current.links, draft.links),
+        hide_x: draft.hideX ?? current.hide_x,
+        avatar_url: draft.picture.kind === "none" ? null : draft.picture.kind === "source" ? current.source_avatar_url ?? null : current.avatar_url,
       });
     }
     const saving = saveDraft(draft);

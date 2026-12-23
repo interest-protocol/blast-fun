@@ -32,12 +32,17 @@ export type NameCheck = Readonly<{
   action?: string;
 }>;
 
+/** A name as the server keeps it: no outer space, single spaces inside. */
+export function normalizeDisplayName(value: string): string {
+  return value.trim().replace(/\s+/gu, " ");
+}
+
 /**
  * The name as typed: its length in code points after trimming, whether it can
  * be saved, and the line under the field: why it cannot.
  */
 export function nameCheck(value: string): NameCheck {
-  const name = value.trim().replace(/\s+/gu, " ");
+  const name = normalizeDisplayName(value);
   const length = [...name].length;
   if (length === 0) return { state: "bad", length, message: "Your name can’t be empty.", action: "Enter a name" };
   if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.`, action: "Shorten your name" };

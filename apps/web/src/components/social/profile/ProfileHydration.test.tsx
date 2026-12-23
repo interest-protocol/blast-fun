@@ -146,7 +146,7 @@ test("a save on its way outlives a preview, and a refused one comes back with it
   let answer: ((response: Response) => void) | undefined;
   let signal: AbortSignal | null | undefined;
   const previews: ((response: Response) => void)[] = [];
-  const edit = { callsign: "kai", display_name: "Kai", picture: "none", avatar_url: null, source_avatar_url: null, upload_available: true };
+  const edit = { callsign: "kai", display_name: "Kai", picture: "none", avatar_url: null, source_avatar_url: null, upload_available: true, links: {} as { telegram?: string } };
   t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "PUT") {
       signal = init.signal;
@@ -195,11 +195,26 @@ test("a save on its way outlives a preview, and a refused one comes back with it
   await press("Save");
   await press("Preview");
   const asked = previews.length;
-  await act(async () => { answer!(Response.json({ ...edit, links: { telegram: "kai_moreno" } })); await new Promise(resolve => setTimeout(resolve, 5)); });
+  await act(async () => { edit.links = { telegram: "kai_moreno" }; answer!(Response.json(edit)); await new Promise(resolve => setTimeout(resolve, 5)); });
   assert.equal(previews.length, asked + 1);
   const seen = (links?: object) => Response.json({ ...profile, links, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
   await act(async () => { previews.at(-1)!(seen({ telegram: "kai_moreno" })); previews.at(-2)!(seen()); await new Promise(resolve => setTimeout(resolve, 5)); });
   assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the preview shows the saved link");
+
+  // What a save takes away leaves an open preview too, even when the public page cannot be read again.
+  await press("Exit preview");
+  await press("Edit");
+  await act(async () => {
+    setInputValue(telegram()!, "");
+    telegram()!.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await press("Save");
+  await press("Preview");
+  await act(async () => { previews.at(-1)!(seen({ telegram: "kai_moreno" })); await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the save is still out");
+  await act(async () => { edit.links = {}; answer!(Response.json(edit)); await new Promise(resolve => setTimeout(resolve, 5)); });
+  await act(async () => { previews.at(-1)!(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })); await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.ok(!container.querySelector('a[href="https://t.me/kai_moreno"]'));
 });
 
 test("Hide my X takes the X link off the page at once, and showing it brings the link back", async (t) => {

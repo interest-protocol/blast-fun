@@ -122,9 +122,9 @@ export function ProfileView({
       }}
       onSaved={(edit) => {
         setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, links: edit.links, cover_url: edit.cover_url, hide_x: edit.hide_x });
-        // A preview that asked before the save asks again; a first read still out would be reused, so it is dropped.
+        // A preview that asked before the save starts over, so an X account hidden since never stays on it.
         const seen = { queryKey: queryKeys.profiles.read(profile.callsign, "preview") };
-        void client.cancelQueries(seen).then(() => client.invalidateQueries(seen));
+        void client.cancelQueries(seen).then(() => client.resetQueries(seen));
         const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
         // Refresh the shell only for details carried by `me`.
         if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {

@@ -6,7 +6,7 @@ import { toast as sonner } from "sonner";
 
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 
-import { installTestDom, isOff, setInputValue, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, recordAnimations, testEvent, waitFor, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ProfileEditField } from "./edit-profile.ts";
 import type { ProfileEditDraft } from "./EditProfileSheet";
 
@@ -339,6 +339,29 @@ test("every account can change its handle, a Season Zero member too", async (t) 
   assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, callsign: "new_pilot" }]);
 });
 
+test("a handle refused at Save is checked again, so its field no longer says Available", async (t) => {
+  await mount(t, { ...EDIT, callsign: "kaimoreno" }, null, async () => "That handle was taken. Pick another one.");
+  const field = sheet().querySelector("#blast-callsign") as TestElement & { type: string };
+  field.type = "text";
+  let taken = false;
+  t.mock.method(globalThis, "fetch", async () => Response.json(taken ? { available: false, reason: "taken" } : { available: true, reason: null }));
+  await act(async () => {
+    setInputValue(field, "new_pilot");
+    field.dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await waitFor(() => !isOff(main()), "the handle is free");
+  taken = true;
+  await click(save());
+  await waitFor(() => save() === null, "the field knows it was taken");
+  blockedBy("Choose another handle");
+});
+
+test("an account without a display name can still change the rest", async (t) => {
+  const calls = await mount(t, { ...EDIT, display_name: null }, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
+  await click(hideX());
+  await click(save());
+  assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, hideX: true }]);
+});
 
 const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]');
 
