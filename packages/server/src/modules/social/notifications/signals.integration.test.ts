@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotificationUnreadNewest } from "@blast/core/modules/social/contracts/notifications.ts";
 import type { SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
@@ -14,6 +15,7 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
 import { createSocialNotificationRoutes } from "./route.ts";
+import { decodeNotificationCursor } from "./store.ts";
 
 const skip = process.env.MISSION_CONTROL_TEST_DATABASE_URL ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
 const POOL = { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000 };
@@ -89,7 +91,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       accounts: { resolve: async () => accountOf(signedIn), resolveWallet: async () => accountOf(signedIn) },
       primary: () => web,
       metricSampleRate: 0,
-    }) });
+    }), database: () => autocommitReader(web, "social") });
     const headers = { authorization: "Bearer verified-test-session", origin: ORIGIN, "content-type": "application/json" };
     const answer = async <Body>(response: Response): Promise<Body> => {
       const body = await response.json();
@@ -182,11 +184,13 @@ test("the bell counts the page's new rows, rings once for a growing one, and for
     const sale = await notify({ kind: "fill", key: "fill:x", presale: FIXTURE_PRESALE_ID, ago: HOUR, data: { m: "filled", v: 80 } });
     // While trading is hidden only the sale is left, on the page and on the bell.
     assert.deepEqual(await bell({ coins: false }), { unread_count: 1, newest_unread_id: sale });
+    await notify({ kind: "fill", key: "fill:y", presale: FIXTURE_PRESALE_ID, ago: 90 * 60_000, data: { m: "filled", v: 50 } });
+    assert.equal((await bell({ coins: false })).unread_count, 1);
     const hidden = await read({ coins: false });
     assert.deepEqual([hidden.trades.length, hidden.presales.length], [0, 1]);
 
     const page = await read();
-    assert.deepEqual([page.read_through, page.trades.map((row) => row.new), page.presales.map((row) => row.new)], [sale, [true, true], [true]]);
+    assert.deepEqual([page.trades.map((row) => row.new), page.presales.map((row) => row.new)], [[true, true], [true]]);
     assert.equal((await bell()).unread_count, 3);
     assert.equal(await readAll(page.read_through!), 0);
     assert.deepEqual(await bell(), { unread_count: 0, newest_unread_id: null });
@@ -211,7 +215,10 @@ test("an older page starts at the next event, however long ago, the last one say
     await sql("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [BOB.id]);
     const now = await read();
     assert.deepEqual([now.trades.map((row) => row.usd), now.from_ms, now.read_through], [["5"], NOW - 20 * DAY, seen]);
-    assert.equal((await bell()).unread_count, 1);
+    // The bell is for this week: what is older waits on the page.
+    assert.equal((await bell()).unread_count, 0);
+    // A cursor names only a row the page showed.
+    assert.deepEqual(decodeNotificationCursor(now.next_cursor!), { occurredAtMs: NOW - 20 * DAY, id: seen });
     const older = await read({ cursor: now.next_cursor });
     assert.deepEqual([older.trades.map((row) => row.usd), older.from_ms], [["7"], NOW - 40 * DAY]);
     const last = await read({ cursor: older.next_cursor });

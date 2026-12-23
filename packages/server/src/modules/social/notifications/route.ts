@@ -47,20 +47,12 @@ const showsCoins = (context: SocialRequestContext) => !context.hiddenKinds.inclu
 const includeCurves = (context: SocialRequestContext) =>
   showsCoins(context) && (asks(context, "curves") || asks(context, NOTIFICATION_SIGNALS_PARAMETER));
 
-/** Whether the unread count counts signals (`signals=1`). While coins are hidden there is nothing to group, so notifications are counted. */
-const countsSignals = (context: SocialRequestContext) => showsCoins(context) && asks(context, NOTIFICATION_SIGNALS_PARAMETER);
-
-async function unreadOf(db: ReadableDatabase, context: SocialRequestContext): Promise<number> {
-  const accountId = context.account!.account_id;
-  if (countsSignals(context)) return (await readUnreadSignals(db, accountId)).unread_count;
-  return readUnreadCount(db, accountId, includeCurves(context));
-}
-
 const readAllBody = z.strictObject({ through: notificationIdSchema });
 
 /**
  * PostgreSQL compiles a statement it estimates to be costly, whatever it finds: the grouped page then took 12
- * seconds, 11.8 of them compiling, and 0.2 without. These reads are bounded, so none is worth compiling.
+ * seconds, 11.8 of them compiling, and 0.2 without. So the grouped reads, bounded as they are, always run in a
+ * transaction that turns it off, and never on `database`, whose single statements cannot.
  */
 const NO_JIT = { jit: false } as const;
 
@@ -106,7 +98,21 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
     label: string,
     operation: (db: ReadableDatabase) => Promise<Result>,
   ): Promise<Result> {
-    return database ? operation(database()) : context.transaction((social) => operation(social), { label, ...NO_JIT });
+    return database ? operation(database()) : context.transaction((social) => operation(social), { label });
+  }
+
+  /** The signals reads: see `NO_JIT`. */
+  function readGrouped<Result>(context: SocialRequestContext, label: string, operation: (db: ReadableDatabase) => Promise<Result>): Promise<Result> {
+    return context.transaction((social) => operation(social), { label, ...NO_JIT });
+  }
+
+  const unreadSignals = (db: ReadableDatabase, context: SocialRequestContext) =>
+    readUnreadSignals(db, context.account!.account_id, now(), showsCoins(context));
+
+  /** What is left after a mark-read, in what the caller counts: signals (`signals=1`), else notifications. */
+  async function unreadOf(db: ReadableDatabase, context: SocialRequestContext): Promise<number> {
+    if (asks(context, NOTIFICATION_SIGNALS_PARAMETER)) return (await unreadSignals(db, context)).unread_count;
+    return readUnreadCount(db, context.account!.account_id, includeCurves(context));
   }
 
   return Object.freeze({
@@ -135,7 +141,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
           const before = cursor === null ? null : decodeNotificationCursor(cursor);
           const body = await timed(
             "social.notifications",
-            () => read(context, "social.signals", (db) => readSignals(db, context.account!.account_id, before, now(), showsCoins(context))),
+            () => readGrouped(context, "social.signals", (db) => readSignals(db, context.account!.account_id, before, now(), showsCoins(context))),
             { operation: "signals" },
             { sampleRate: 0.1 },
           );
@@ -148,21 +154,28 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
         { name: SOCIAL_NOTIFICATIONS_UNREAD_ROUTE, auth: "account", account: "required", bucket: "social_me_read", cache: "private" },
         async (context) => {
           const accountId = context.account!.account_id;
-          if (asks(context, NOTIFICATION_UNREAD_NEWEST_PARAMETER)) {
-            const signals = countsSignals(context);
+          const newest = asks(context, NOTIFICATION_UNREAD_NEWEST_PARAMETER);
+          if (asks(context, NOTIFICATION_SIGNALS_PARAMETER)) {
+            const { unread_count, newest_unread_id } = await timed(
+              "social.notifications",
+              () => readGrouped(context, "social.signals_unread", (db) => unreadSignals(db, context)),
+              { operation: "unread_signals" },
+              { sampleRate: 0.05 },
+            );
+            return context.json(newest ? { unread_count, newest_unread_id } : { unread_count });
+          }
+          if (newest) {
             const body = await timed(
               "social.notifications",
-              () => read(context, "social.notifications_unread", (db) => signals
-                ? readUnreadSignals(db, accountId)
-                : readUnreadNewest(db, accountId, includeCurves(context))),
-              { operation: signals ? "unread_signals" : "unread_newest" },
+              () => read(context, "social.notifications_unread", (db) => readUnreadNewest(db, accountId, includeCurves(context))),
+              { operation: "unread_newest" },
               { sampleRate: 0.05 },
             );
             return context.json(body);
           }
           const unread = await timed(
             "social.notifications",
-            () => read(context, "social.notifications_unread", (db) => unreadOf(db, context)),
+            () => read(context, "social.notifications_unread", (db) => readUnreadCount(db, accountId, includeCurves(context))),
             { operation: "unread" },
             { sampleRate: 0.05 },
           );

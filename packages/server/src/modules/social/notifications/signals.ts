@@ -28,7 +28,8 @@ import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ
 const WINDOW_MS = SIGNALS_WINDOW_DAYS * 86_400_000;
 /**
  * The most notifications one read groups. A busier week's page ends sooner and
- * continues on the next one; the bell stops there, however much is unread.
+ * continues on the next one; the bell stops there, however much is unread. So
+ * only past this many in a week can the two count differently.
  */
 const SCAN = 2_000;
 
@@ -87,29 +88,29 @@ function signalRows(scanned: string): string {
 const worth = (rows = "") =>
   `coalesce(bool_or(v.side IS NULL OR v.usd IS NULL)${rows} OR coalesce(sum(v.usd)${rows}, 0) >= ${SIGNAL_MIN_USD}, false)`;
 
-/** The time of the newest row the account may see, so a hidden one never opens an empty window. */
-const newest = (condition = "") => `(SELECT n.occurred_at_ms FROM ${LISTED_ROWS}${condition}
-        ORDER BY n.occurred_at_ms DESC, n.notification_id DESC LIMIT 1)`;
-
 const COINS = "($4::boolean OR n.launch_id IS NULL)";
 const BEFORE = "($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))";
 
+/**
+ * The page: the last `SIGNALS_WINDOW_DAYS`, or that many days from the newest
+ * row left when it is older, so no page opens empty. It starts and ends at rows
+ * the account may see, so neither the page nor its cursor tells of a hidden one.
+ */
 const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
     SELECT ${COLUMNS}, (n.read_at IS NULL
       AND n.notification_id > CASE WHEN n.launch_id IS NULL THEN ${READ_THROUGH} ELSE ${CURVE_THROUGH} END) AS fresh
     FROM social_notifications n
-    CROSS JOIN ${newest(` AND ${COINS} AND ${BEFORE}`)} top
-    WHERE n.account_id = $1 AND ${BEFORE} AND ${COINS}
-      AND n.occurred_at_ms <= top.occurred_at_ms AND n.occurred_at_ms > top.occurred_at_ms - ${WINDOW_MS}
+    CROSS JOIN (SELECT n.occurred_at_ms FROM ${LISTED_ROWS} AND ${COINS} AND ${BEFORE}
+      ORDER BY n.occurred_at_ms DESC, n.notification_id DESC LIMIT 1) top
+    WHERE n.account_id = $1 AND ${BEFORE} AND ${COINS} AND n.occurred_at_ms <= top.occurred_at_ms
+      AND n.occurred_at_ms > CASE WHEN top.occurred_at_ms > $5::bigint - ${WINDOW_MS} THEN $5::bigint ELSE top.occurred_at_ms END - ${WINDOW_MS}
     ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
     LIMIT ${SCAN}`)},
-  oldest AS (SELECT s.occurred_at_ms, s.notification_id FROM scanned s ORDER BY s.occurred_at_ms, s.notification_id LIMIT 1),
   facts AS (
-    SELECT shown.from_ms, shown.read_through, o.occurred_at_ms AS end_ms, o.notification_id AS end_id,
+    SELECT o.occurred_at_ms AS from_ms, o.notification_id AS from_id, (SELECT max(v.notification_id) FROM visible v) AS read_through,
       EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS}
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
-    FROM oldest o
-    CROSS JOIN (SELECT min(v.occurred_at_ms) AS from_ms, max(v.notification_id) AS read_through FROM visible v) shown
+    FROM (SELECT v.occurred_at_ms, v.notification_id FROM visible v ORDER BY v.occurred_at_ms, v.notification_id LIMIT 1) o
   ), signals AS (
     SELECT v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
       count(*)::int AS trades, CASE WHEN bool_and(v.usd IS NOT NULL) THEN sum(v.usd) END AS usd,
@@ -126,13 +127,13 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
       WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
     GROUP BY GROUPING SETS ((v.signal, v.launch_id, v.presale_id, v.side), (v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id))
   )
-  SELECT f.from_ms::text AS from_ms, f.end_ms::text AS end_ms, f.end_id::text AS end_id, f.read_through::text AS read_through, f.older,
+  SELECT f.from_ms::text AS from_ms, f.from_id::text AS from_id, f.read_through::text AS read_through, f.older,
     g.signal, g.launch_id, g.presale_id, g.side, g.whole, g.trades, trim_scale(g.usd)::text AS usd, trim_scale(round(g.price_usd, 18))::text AS price_usd,
     g.first_ms::text AS first_ms, g.last_ms::text AS last_ms, g.dev, g.worth, g.new, g.newest_id::text AS newest_id,
     c.coin_type, c.name, c.symbol, c.icon_url, i.callsign, i.display_name, i.avatar_url, i.verified,
     row_number() OVER (ORDER BY g.whole DESC, CASE WHEN g.whole THEN g.last_ms END DESC, g.usd DESC NULLS LAST, g.last_ms DESC, g.newest_id DESC) AS position
   FROM facts f
-  LEFT JOIN signals g ON TRUE
+  JOIN signals g ON TRUE
   LEFT JOIN launches c ON c.launch_id = g.launch_id
   LEFT JOIN social_account_identities i ON i.account_id = g.actor_account_id
   ) page ORDER BY page.position`;
@@ -140,12 +141,12 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
 /** The unread rows above one watermark, the newest first: bounded before anything is joined to them. */
 const unreadAbove = (coins: boolean) => `(
       SELECT ${COLUMNS} FROM social_notifications n
-      WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS ${coins ? "NOT NULL" : "NULL"}
+      WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS ${coins ? "NOT NULL AND $2::boolean" : "NULL"}
         AND n.notification_id > ${coins ? CURVE_THROUGH : READ_THROUGH}
       ORDER BY n.notification_id DESC LIMIT ${SCAN})`;
 
 /**
- * The bell: the unread signals of the page's first window, and an ID that
+ * The bell: the unread signals of the last `SIGNALS_WINDOW_DAYS`, and an ID that
  * moves when a signal becomes worth showing but not when one that already is
  * grows, so a person's tenth buy of a coin does not ring again. With nothing
  * unread, which is most polls, both index scans end at once and no more runs.
@@ -153,7 +154,9 @@ const unreadAbove = (coins: boolean) => `(
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
     SELECT n.*, true AS fresh
     FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n
-    WHERE n.occurred_at_ms > ${newest()} - ${WINDOW_MS}`)}
+    WHERE n.occurred_at_ms > $3::bigint - ${WINDOW_MS}
+    ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
+    LIMIT ${SCAN}`)}
   SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.first_id)::text AS newest
   FROM (
     SELECT min(r.notification_id) AS first_id
@@ -169,18 +172,19 @@ const CURVES_SQL = `
   LEFT JOIN chain_read_v1.coin_metadata q ON q.coin_type = curve.quote_type
   WHERE curve.venue = 'blast_curve' AND curve.pool_key = ANY(SELECT 'blast_curve:' || id FROM unnest($1::text[]) AS id)`;
 
+/** A figure the page can hold as a number, else null. */
+const safeText = (value: string) => `CASE WHEN ${value} <= ${Number.MAX_SAFE_INTEGER} THEN (${value})::text END`;
+
 const SALES_SQL = `
-  SELECT p.presale_id, p.lifecycle, least(p.start_ms, ${Number.MAX_SAFE_INTEGER})::text AS start_ms, least(p.end_ms, ${Number.MAX_SAFE_INTEGER})::text AS end_ms,
-    least(floor(p.total_commitments * 10000 / NULLIF(p.raise_target, 0)), ${Number.MAX_SAFE_INTEGER})::text AS filled_bps
+  SELECT p.presale_id, p.lifecycle, ${safeText("p.start_ms")} AS start_ms, ${safeText("p.end_ms")} AS end_ms,
+    ${safeText("floor(p.total_commitments * 10000 / NULLIF(p.raise_target, 0))")} AS filled_bps
   FROM ${SHOWN_PRESALES} p WHERE p.presale_id = ANY($1::text[])`;
 
 for (const statement of [PAGE_SQL, UNREAD_SQL, CURVES_SQL, SALES_SQL]) assertChainReadThroughViews(statement);
 
 type SignalRow = Readonly<{
-  /** What the page shows, then the last row it read, where the next page starts. */
-  from_ms: string | null; read_through: string | null; end_ms: string; end_id: string; older: boolean;
-  /** Null, with every column after it, when nothing in the window may be shown. */
-  signal: string | null;
+  from_ms: string; from_id: string; read_through: string; older: boolean;
+  signal: string;
   launch_id: string | null; presale_id: string | null; side: "buy" | "sell" | null; whole: boolean; trades: number;
   usd: string | null; price_usd: string | null; first_ms: string; last_ms: string; dev: boolean; worth: boolean; new: boolean; newest_id: string;
   coin_type: string; name: string | null; symbol: string; icon_url: string | null;
@@ -202,7 +206,7 @@ const numberOf = (value: string | null) => (value === null ? null : Number(value
 function peopleBySignal(rows: readonly SignalRow[]): ReadonlyMap<string, SignalPerson[]> {
   const people = new Map<string, SignalPerson[]>();
   for (const row of rows) {
-    if (row.whole || row.signal === null || (row.callsign === null && !row.dev)) continue;
+    if (row.whole || (row.callsign === null && !row.dev)) continue;
     const signal = people.get(row.signal) ?? [];
     people.set(row.signal, signal);
     signal.push({
@@ -223,11 +227,11 @@ export async function readSignals(
   nowMs: number,
   coins: boolean,
 ): Promise<SocialSignals> {
-  const { rows } = await db.read<SignalRow>(PAGE_SQL, [accountId, before?.occurredAtMs ?? null, before?.id ?? null, coins]);
+  const { rows } = await db.read<SignalRow>(PAGE_SQL, [accountId, before?.occurredAtMs ?? null, before?.id ?? null, coins, nowMs]);
   const window = rows[0];
   const people = peopleBySignal(rows);
-  const signals = rows.filter((row) => row.signal !== null && row.whole && row.worth);
-  const listed = (list: string) => signals.filter((row) => row.signal!.startsWith(`${list}:`));
+  const signals = rows.filter((row) => row.whole && row.worth);
+  const listed = (list: string) => signals.filter((row) => row.signal.startsWith(`${list}:`));
   const [bonding, presales, payouts, moves] = [listed("bonding"), listed("presale"), listed("payout"), listed("move")];
 
   const [notes, curves, sales] = await settledAll([
@@ -241,14 +245,14 @@ export async function readSignals(
   const notesOf = (list: readonly SignalRow[]) => list.flatMap((row) => notes.get(row.newest_id) ?? []);
 
   return {
-    from_ms: numberOf(window?.from_ms ?? null),
-    next_cursor: window?.older ? encodeNotificationCursor({ occurredAtMs: Number(window.end_ms), id: window.end_id }) : null,
+    from_ms: window ? Number(window.from_ms) : null,
+    next_cursor: window?.older ? encodeNotificationCursor({ occurredAtMs: Number(window.from_ms), id: window.from_id }) : null,
     read_through: window?.read_through ?? null,
     trades: signals.flatMap((row): SignalTrade[] => row.side === null ? [] : [{
       side: row.side,
       coin: { coin_key: row.launch_id!, coin_type: row.coin_type, name: row.name || row.symbol, symbol: row.symbol, icon_url: row.icon_url ?? "" },
       ...totalsOf(row),
-      people: people.get(row.signal!) ?? [],
+      people: people.get(row.signal) ?? [],
     }]),
     bonding: bonding.flatMap((row) => {
       const note = notes.get(row.newest_id);
@@ -268,7 +272,7 @@ export async function readSignals(
         start_ms: numberOf(sale.start_ms),
         end_ms: numberOf(sale.end_ms),
         filled_bps: numberOf(sale.filled_bps),
-        people: people.get(row.signal!) ?? [],
+        people: people.get(row.signal) ?? [],
       }];
     }),
     payouts: notesOf(payouts),
@@ -277,8 +281,8 @@ export async function readSignals(
 }
 
 /** The unread signals of `accountId` (up to `NOTIFICATION_UNREAD_CAP`) and the first unread row of the newest one. */
-export async function readUnreadSignals(db: ReadableDatabase, accountId: string): Promise<SocialNotificationUnreadNewest> {
-  const { rows } = await db.read<{ unread: number; newest: string | null }>(UNREAD_SQL, [accountId]);
+export async function readUnreadSignals(db: ReadableDatabase, accountId: string, nowMs: number, coins: boolean): Promise<SocialNotificationUnreadNewest> {
+  const { rows } = await db.read<{ unread: number; newest: string | null }>(UNREAD_SQL, [accountId, coins, nowMs]);
   return { unread_count: rows[0]?.unread ?? 0, newest_unread_id: rows[0]?.newest ?? null };
 }
 
