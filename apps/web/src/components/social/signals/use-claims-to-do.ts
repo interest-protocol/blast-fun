@@ -25,16 +25,17 @@ import { uniqueItems, type ToDo } from "./signals-model.ts";
 
 const rateInterval = (query: Parameters<typeof pollInterval>[1]) => pollInterval(PORTFOLIO_PRICE_MAX_AGE_MS / 2, query);
 
-/** Dollars per coin for what a claim pays, read again as every other rate on the site is. */
-export function useRates(types: readonly (string | null | undefined)[]): RateOf {
+/** Dollars per coin for what a claim pays, read again as every other rate on the site is. `pending` until each was asked once. */
+export function useRates(types: readonly (string | null | undefined)[]): Readonly<{ rateOf: RateOf; pending: boolean }> {
   const known = [...new Set(types.flatMap(type => type ? [quotePriceType(type)] : []))].filter(type => type !== CREATE_QUOTE_TYPE);
   const reads = useQueries({ queries: known.map(id => ({ ...priceQuery({ kind: "coin", id, window: "1h" }), refetchInterval: rateInterval })) }, useAppQueryClient());
   const rates = new Map(known.map((type, index) => [type, Number(reads[index]?.data?.price_usd ?? 0)]));
-  return type => {
+  const rateOf: RateOf = type => {
     if (!type) return null;
     const id = quotePriceType(type);
     return id === CREATE_QUOTE_TYPE ? 1 : rates.get(id) || null;
   };
+  return { rateOf, pending: reads.some(read => read.isPending) };
 }
 
 const launchId = (row: Readonly<{ launchId: string }>) => row.launchId;
@@ -50,7 +51,7 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
   const presales = useMePresales(active && wallet !== null, true, wallet ?? undefined);
   const caps = useCreatorCapNotices(account?.account_id ?? null, true);
   const unlocks = useUnlocks();
-  const rateOf = useRates([
+  const { rateOf, pending: unpriced } = useRates([
     ...earnings.earnings.map(row => PAY_COIN_TYPES[row.quote_symbol]), ...fees.rows.map(({ quote }) => quote), ...unlocks.rows.map(row => row.coin_type),
   ]);
   if (!active) return { rows: [], claims, pending: true };
@@ -63,8 +64,9 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
     ...earnings.vestings.flatMap(allocationToDo),
     ...largestFirst(unlocks.rows.map(row => unlockToDo(row, unlocks.now, rateOf))),
   ]).filter(({ act }) => act.kind !== "claim" || (claims.available && claims.supports(act.target.kind) && claimView(claims, act.target).state !== "done"));
+  // Without its price a claim has no place in the order, and a row never moves once it is shown.
   const walletReads = wallet !== null && (fees.status === "loading" || presales.status === "loading");
-  return { rows, claims, pending: claims.walletPending || walletReads || earnings.status === "loading" || caps.pending || unlocks.pending };
+  return { rows, claims, pending: claims.walletPending || walletReads || earnings.status === "loading" || caps.pending || unlocks.pending || unpriced };
 }
 
 type Claims = ReturnType<typeof usePresaleClaims>;

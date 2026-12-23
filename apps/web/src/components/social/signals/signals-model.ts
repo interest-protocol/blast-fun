@@ -367,15 +367,23 @@ export function dayOf(at: number, now: number): "Today" | "This week" | "Older" 
   return at > now - WEEK_MS ? "This week" : "Older";
 }
 
-/** Rows of a group before "See all". You stands beside Do now, and both hold five. */
-export const FIRST_ROWS: Readonly<Record<SignalGroup, number>> = { you: 5, buys: 3, sells: 3, bonding: 3, presales: 3, moves: 3 };
+/** What You keeps its place for: a read on its way, one that failed, or what came of it. */
+export type YouPlace = "loading" | "failed" | "kept" | null;
+/** Rows of a group's skeleton, and of the place You keeps. */
+export const PLACE_ROWS = 3;
+
+/** Rows of a group before "See all". You stands beside Do now, and both hold five. In a kept place the last row says what is missing. */
+function firstRows(group: SignalGroup, you: YouPlace): number {
+  if (group !== "you") return PLACE_ROWS;
+  if (you === null) return 5;
+  return you === "failed" ? PLACE_ROWS - 1 : PLACE_ROWS;
+}
 
 /** The page's groups for one choice of kind. Only the rows on screen are kept: the rest are counted. */
-export function signalGroups(items: readonly SignalItem[], { kind, limit }: Readonly<{ kind: SignalKind; limit: number }>) {
+export function signalGroups(items: readonly SignalItem[], { kind, limit, you = null }: Readonly<{ kind: SignalKind; limit: number; you?: YouPlace }>) {
   return (Object.keys(SIGNAL_GROUPS) as SignalGroup[]).filter(group => kind === "all" || kind === group).map(group => {
     const all = items.filter(item => item.group === group);
-    // One row past the first ones says there is more to see.
-    return { group, total: all.length, items: all.slice(0, kind === "all" ? FIRST_ROWS[group] + 1 : limit), fresh: all.filter(({ isNew }) => isNew).length };
+    return { group, total: all.length, items: all.slice(0, kind === "all" ? firstRows(group, you) : limit), fresh: all.filter(({ isNew }) => isNew).length };
   });
 }
 

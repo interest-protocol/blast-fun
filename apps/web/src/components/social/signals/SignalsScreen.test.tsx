@@ -44,10 +44,16 @@ const PAID = note(80, { kind: "funded", title: "We contributed your share", sub:
 
 const WALLET = { address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: NOW };
 
+/** SUI at $0.57. */
+const SUI_PRICE = {
+  window: "1h", clock_ms: NOW, as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 },
+  prices: [{ presale_id: null, coin_type: `0x${"2".padStart(64, "0")}::sui::SUI`, tier: "5m", from_ms: NOW - HOUR, points: [], price_usd: "0.57", price_24h_usd: null, change_24h_bps: null, day_open_ms: null, day_open_usd: null }],
+};
+
 type Answer = Response | (() => Response);
 
-/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. */
-async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response }> = {}) {
+/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. `also` answers other reads by their path. */
+async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet, also = {} }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response; also?: Readonly<Record<string, () => Response | Promise<Response>>> }> = {}) {
   t.mock.method(Date, "now", () => NOW);
   const calls: { method: string; path: string; body: unknown }[] = [];
   let count = 1;
@@ -64,6 +70,8 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
     }
     if (url.pathname === "/api/social/me/rewards" && rewards) return rewards();
     if (url.pathname === "/api/social/me/wallet" && wallet) return wallet();
+    const other = also[url.pathname];
+    if (other) return other();
     if (url.pathname.endsWith("/notifications/read")) count = 0;
     if (url.pathname.startsWith("/api/social/me/notifications")) return Response.json({ unread_count: count });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -76,7 +84,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
     client.setQueryData(queryKey, WALLET, { updatedAt: NOW - HOUR });
     await client.prefetchQuery({ queryKey, queryFn: () => Promise.reject(new Error("down")), retry: false });
   }
-  const claimPath = wallet && Object.assign(async () => ({ status: "confirmed" as const, digest: "" }), { requiresWallet: true });
+  const claimPath = Object.assign(async () => ({ status: "confirmed" as const, digest: "" }), { requiresWallet: wallet !== undefined });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -96,11 +104,13 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
         </SocialViewerProvider>
       </PathnameContext></AppRouterContext>));
   });
-  t.after(async () => {
+  const leave = async () => {
     await act(async () => { root.unmount(); });
     client.clear();
     container.remove();
-  });
+  };
+  t.after(leave);
+  const reading = () => client.getQueryCache().findAll({ fetchStatus: "fetching" }).map(({ queryKey }) => queryKey);
   const rows = (label: string) => [...container.querySelector(`section[aria-label="${label}"]`)?.querySelectorAll("[data-item-index]") ?? []].map(row => row.textContent);
   const press = async (name: string) => {
     const button = [...container.querySelectorAll<HTMLElement>("button")].find(element => (element.getAttribute("aria-label") ?? element.textContent)?.endsWith(name));
@@ -111,7 +121,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
   const shows = (label: string, count: number) => waitFor(() => rows(label).length === count && rows(label), `${count} rows under ${label}`);
   /** The bell hears of a newer one. */
   const rings = (id: string) => act(async () => { client.setQueryData(queryKeys.me.notifications.arrivals(), { unread_count: 1, newest_unread_id: id }); });
-  return { calls, container, rows, press, shows, rings };
+  return { calls, container, rows, press, shows, rings, leave, reading };
 }
 
 test("the page shows one line a coin, a person's own share, and marks what it showed as seen once", async (t) => {
@@ -209,6 +219,49 @@ test("a buy the page offers stays in its place and is off once the coin's dev se
   live = { ...live, trades: [trade("sell", COINS.NOVA, [{ who: "lulu", usd: "900", ago: 0, role: "dev", isNew: true }]), crowd] };
   await page.rings("95");
   assert.match(await waitFor(() => page.rows("Do now").find(text => text?.includes("Dev sold")), "why it is off"), /3 people bought/);
+});
+
+test("the largest claim stands first: the page waits for the prices that say which one it is", async (t) => {
+  const earning = (id: string, symbol: string, quote_symbol: string, quote: string) => ({
+    presale_id: `0x${id.repeat(64)}`, vault_id: `0x${id.repeat(64)}`, name: symbol, symbol, icon_url: "", quote_symbol, fee_share_bps: 5_000,
+    collection_status: "ready", collect: { meme: "0", quote }, residuals: null, received: { meme: "0", quote: "0" },
+  });
+  // The page's own limit on that wait (1.5 s) never comes here, however slow the machine is.
+  const timer = window.setTimeout.bind(window);
+  t.mock.method(window, "setTimeout", (run: () => void, ms?: number) => ms === 1_500 ? 0 : timer(run, ms));
+  const price = Promise.withResolvers<Response>();
+  let asked = false;
+  const page = await open(t, { "": FIRST }, { also: {
+    "/api/social/me/creator-earnings": () => Response.json({ earnings: [earning("a", "SMALL", "USDC", "5"), earning("b", "LARGE", "SUI", "72")], vestings: [], next_cursor: null }),
+    "/api/social/prices": () => { asked = true; return price.promise; },
+  } });
+  // Every other read has answered, and the page had time to draw it: only the price is out.
+  let quiet = 0;
+  await waitFor(() => (quiet = asked && page.reading().every(key => key.includes("prices")) ? quiet + 1 : 0) > 5, "the price alone");
+  assert.deepEqual(page.rows("Do now"), []);
+  await act(async () => { price.resolve(Response.json(SUI_PRICE)); });
+  const rows = await page.shows("Do now", 2);
+  assert.match(rows[0]!, /LARGE.*\$41/);
+  assert.match(rows[1]!, /SMALL.*\$5/);
+});
+
+test("a new row behind See all stays new until that list was open", async (t) => {
+  localStorage.clear();
+  const five = [COINS.FERRO, COINS.CUSTARD, COINS.NOVA, COINS.PUFF, COINS.X69].map((coin, index) => trade("buy", coin, [{ who: "mira", usd: "50", ago: index * HOUR, isNew: true }]));
+  const news = async (trades: SocialSignals["trades"], look?: (page: Awaited<ReturnType<typeof open>>) => Promise<unknown>) => {
+    const page = await open(t, { "": { ...FIRST, trades } });
+    await page.shows("Buys", 3);
+    const said = page.container.querySelector('[data-group="buys"] h2')!.textContent;
+    await look?.(page);
+    await page.leave();
+    return said;
+  };
+  // The server has one mark for all of them: after the first visit it calls none new.
+  const seen = five.map(row => ({ ...row, new: false, people: row.people.map(person => ({ ...person, new: false })) }));
+  assert.equal(await news(five), "Buys5 new");
+  assert.equal(await news(seen), "Buys2 new");
+  assert.equal(await news(seen, async page => { await page.press("See all buys"); await page.shows("Buys", 5); }), "Buys2 new");
+  assert.equal(await news(seen), "Buys");
 });
 
 test("an opened group reads on through quiet weeks", async (t) => {
