@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
@@ -12,10 +11,9 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { stepDone } from "../create/create-steps";
 import { priceQuery } from "../prices/price-client";
 import { useLaunchQuote } from "../prices/use-quote-usd";
-import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LaunchCard } from "./LaunchCard";
+import { LaunchSheet } from "./LaunchReview";
+import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { launchBlockedReason } from "./launch-review-model";
 import { admittedLaunchDraft, compatibleLaunchPool, initialLaunchState, issuesOf, LAUNCH_STEPS, minimumQuoteTarget, stepOfIssue, type LaunchState, type LaunchStep } from "./launch-store";
 
@@ -43,19 +41,12 @@ function ready(change: Partial<LaunchState> = {}): LaunchState {
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 /** What the Launch button says, whatever draws it. */
 const launchName = (html: string) => text(/<button[^>]*data-launch=""[^>]*>(.*?)<\/button>/.exec(html)![1]!).trim();
-const form = (state: LaunchState) => ({ state, issues: issuesOf(state), rules: RULES });
-
-test("Coin asks for logo, name, ticker and description, and keeps supply kind, decimals and sell burn", () => {
-  const html = text(renderToStaticMarkup(<CoinStep form={form(ready())} onLogo={() => undefined} />));
-  for (const label of ["Name", "Ticker", "Description", "Total supply", "1,000,000,000", "Burn only", "Advanced", "9 decimals", "sell burn 0%", "Continue to curve"]) assert.match(html, new RegExp(label), label);
-});
-
 /** The wallet is looked up, so the button says what is missing instead of waiting for the balance. */
 const NO_WALLET = { selfAddress: null, checkingWallet: false };
 
 /** Launch as the page draws it: the card owns the action and the money sentence. */
 const launchCard = (state: LaunchState) =>
-  renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: state.rules ?? RULES }} onLogo={() => undefined} />);
+  renderToStaticMarkup(<LaunchFixture state={state} onLogo={() => undefined} />);
 
 test("bonding-curve creation flags slurs before signing and keeps saved launches resumable", () => {
   const start = ready();
@@ -65,47 +56,11 @@ test("bonding-curve creation flags slurs before signing and keeps saved launches
   });
   const issues = issuesOf(state);
   assert.deepEqual(issues.map(({ path }) => path), ["name", "symbol", "description", "tagline"]);
-  const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
-  assert.match(coin, /<textarea[^>]*aria-describedby="cr-error-description"[^>]*aria-invalid="true"/);
+  const coin = launchCard({ ...state, descriptionOpen: true });
+  assert.match(coin, /<textarea(?=[^>]*aria-describedby="cr-error-description")(?=[^>]*aria-invalid="true")/);
   assert.match(coin, /id="cr-error-description" role="status">Remove the slur from the description\./);
   assert.match(text(launchCard(state)), /Fix the coin, the description and the links to launch/, "the card says what to fix, and Launch answers rather than going dead");
   assert.deepEqual(issuesOf({ ...state, publishing: true }), []);
-});
-
-test("a published fixed-supply legacy coin describes its locked unsold tokens", () => {
-  const state = ready();
-  const retained = { ...state, publishing: true, draft: { ...state.draft, burnable: false } };
-  const coin = text(renderToStaticMarkup(<CoinStep form={form(retained)} onLogo={() => undefined} />));
-  assert.match(coin, /Fixed/);
-  assert.match(coin, /Unsold curve tokens are locked forever at graduation/);
-  assert.doesNotMatch(coin, /Enable automatic burning|tokens are burned/);
-  const curve = renderToStaticMarkup(<CurveStep form={form(retained)} />);
-  assert.match(curve, /Unsold, locked forever at graduation/);
-  assert.doesNotMatch(curve, /Unsold, burned|tokens are burned/);
-});
-
-test("Curve offers every admitted coin with its venues, lets the creator choose curve and pool shares, and splits pool fees four ways", () => {
-  const html = renderToStaticMarkup(<CurveStep form={form(ready())} />);
-  const words = text(html);
-  for (const label of ["Raise in", "SUI", "Starting liquidity", "Raise target", "Starts at", "Graduates at", "On the curve", "Liquidity pool", "Unused", "Token split", "Recipients (optional)", "Blast", "Raise split", "Pool fee", "You", "Holders", "Auto-LP", "Buyback &amp; burn", "Curve trading fees", "65%", "35%"]) {
-    assert.ok(words.includes(label), label);
-  }
-  // The coin is a dropdown: its button names the chosen coin; the list opens on press.
-  assert.match(html, /<button[^>]*aria-haspopup="menu"[^>]*aria-label="Raise in SUI\. Change"[^>]*data-f="quote_type"/);
-  assert.equal(words.match(/FDV/g)?.length, 3, "The pool opens with less supply after the burn");
-  assert.match(words, /Pool opening/);
-  const fixed = ready();
-  const fixedWords = text(renderToStaticMarkup(<CurveStep form={form({ ...fixed, draft: { ...fixed.draft, burnable: false } })} />));
-  assert.equal(fixedWords.match(/FDV/g)?.length, 2, "The graduation and pool FDVs match for fixed supply");
-  assert.doesNotMatch(fixedWords, /Pool opening/);
-  // A small target still labels the curve valuation accurately; allocations stay as set.
-  const smallTarget = ready();
-  const smallWords = text(renderToStaticMarkup(<CurveStep form={form({ ...smallTarget, draft: { ...smallTarget.draft, graduation_target: 10 } })} />));
-  assert.ok(smallWords.includes("Graduates at"));
-  assert.ok(smallWords.includes("Curve 81.94%, pool 15.56%"));
-  // No control picks a share of the raise, and no opening round is offered.
-  assert.doesNotMatch(words, /Opening round/);
-  assert.doesNotMatch(html, /aria-label="[^"]*SUI share"/);
 });
 
 test("new SUI curve forms require a 500 SUI target and a 70% pool share", () => {
@@ -119,7 +74,7 @@ test("new SUI curve forms require a 500 SUI target and a 70% pool share", () => 
 
   const lowRules = { ...rules, protocol_quote_bps: 3_001 };
   const below = { ...minimum, rules: lowRules, draft: { ...minimum.draft, graduation_target: 499.9999 } };
-  const curve = text(renderToStaticMarkup(<CurveStep form={{ ...form(below), rules: lowRules }} />));
+  const curve = text(launchCard({ ...below, advancedOpen: true }));
   assert.match(curve, /Set a raise target of at least 500 SUI/);
   assert.match(curve, /At least 70% of the SUI raise must go to the pool/);
   assert.equal(launchBlockedReason(below, issuesOf(below)), "Fix graduation to launch");
@@ -140,7 +95,7 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   assert.deepEqual(issuesOf(minimum), []);
 
   const below = { ...minimum, rules: { ...rules, protocol_quote_bps: 3_001 }, draft: { ...draft, graduation_target: 785.71 } };
-  const curve = text(renderToStaticMarkup(<CurveStep form={{ ...form(below), rules: below.rules }} />));
+  const curve = text(launchCard({ ...below, advancedOpen: true }));
   assert.match(curve, /Set a raise target of at least 785\.72 WAL/);
   assert.match(curve, /At least 70% of the WAL raise must go to the pool/);
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
@@ -149,7 +104,7 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   // price makes it checkable, so an unpriced coin raises no issue at all and the curve says nothing about it.
   const unavailable = { ...minimum, raiseMinimum: null };
   assert.deepEqual(issuesOf(unavailable), [], "no price raises no issue");
-  const unpriced = text(renderToStaticMarkup(<CurveStep form={{ ...form(unavailable), rules }} />));
+  const unpriced = text(launchCard({ ...unavailable, advancedOpen: true }));
   assert.doesNotMatch(unpriced, /Wait(ing)? for (a )?price|choose another coin|price is needed|another pair/i);
   assert.doesNotMatch(unpriced, /Set a raise target of at least/, "no floor to hold them to");
   // A price for another coin is no price for this one, and that is just as launchable.
@@ -182,113 +137,50 @@ test("Launch uses par for both dollars, fresh Pyth for WAL and no spot fallback 
   assert.equal(read(CREATE_WAL_QUOTE_TYPE), "none");
 });
 
-test("Curve stays open and the rest fold into rows that show their values; a shown error opens its row", (t) => {
-  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
-  t.after(() => liftCetusPauseForTest(false));
-  const rowsOf = (html: string) => [...html.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="lc-[a-z]+-title">([^<]+)<\/span> <span[^>]*><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
-  const html = renderToStaticMarkup(<CurveStep form={form(ready())} />);
-  assert.match(html, /<h2 id="lc-curve-title">Curve<\/h2>/);
-  assert.deepEqual(rowsOf(html), [
-    "pool folded: Pool · Bluefin, 1% fee",
-    "trading folded: Curve trading fees · You get 35%",
-    "split folded: Token split · Curve 81.94%, pool 15.56%",
-    "raise folded: Raise split · Pool 98.5%, Blast 1.5%",
-    "fees folded: Pool fees · You 50%, holders 50%",
-  ]);
-  for (const title of ["Pool", "Curve trading fees", "Token split", "Raise split", "Pool fees"]) assert.ok(title.split(" ").length <= 6);
-  const state = ready();
-  const erring = renderToStaticMarkup(<CurveStep form={form({ ...state, reviewed: true, draft: { ...state.draft, pool_bps: 0 } })} />);
-  assert.deepEqual(rowsOf(erring).filter((row) => row.includes(" open:")).map((row) => row.split(" ")[0]), ["split"], "only the row with the error opens");
-});
+/** The sheet Launch opens: its words, tags dropped. */
+const review = (state: LaunchState) => {
+  const html = renderToStaticMarkup(<LaunchFixture onLaunch={() => undefined} state={{ ...state, reviewing: true }} />);
+  return html.slice(html.indexOf("lc-review-body"));
+};
+/** Each group's own line: its name, then what is in it. */
+const groups = (html: string) => [...html.matchAll(/<button[^>]*aria-expanded="(true|false)"[^>]*>(.*?)<\/button>/g)].map(([, open, line]) => `${open === "true" ? "open " : ""}${text(line!).trim()}`);
 
-test("a coin no venue pairs with leaves its venues disabled with the reason", (t) => {
-  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
-  t.after(() => liftCetusPauseForTest(false));
-  const state = ready();
-  const html = text(renderToStaticMarkup(<CurveStep form={form({ ...state, reviewed: true, draft: { ...state.draft, quote_type: USDC, venue: "cetus" } })} />));
-  assert.match(html, /Cetus does not support USDC for new launches/);
-});
-
-test("Details carries the presale's links", () => {
-  const html = text(renderToStaticMarkup(<DetailsStep form={form(ready())} onCover={() => undefined} onCoverRemove={() => undefined} />));
-  for (const label of ["Cover", "Short description", "Links"]) assert.match(html, new RegExp(label), label);
-});
-
-test("A save conflict disables picture changes but leaves text available to copy", () => {
-  const state = { ...ready(), saveConflict: true, coverPreview: "https://blob.example/cover.webp" };
-  const details = renderToStaticMarkup(<DetailsStep form={form(state)} onCover={() => undefined} onCoverRemove={() => undefined} />);
-  assert.match(details, /<button[^>]*disabled[^>]*>Remove<\/button>/);
-  assert.match(details, /<button[^>]*aria-label="Replace cover image"[^>]*disabled/);
-  assert.doesNotMatch(details, /<textarea[^>]*disabled/);
-  const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
-  assert.match(coin, /<button[^>]*aria-label="Replace logo"[^>]*disabled/);
-});
-
-test("Review lists every group and Launch waits for a finished draft", () => {
+test("the review sheet has everything the launch sends, a line for each group and one button that signs", () => {
   const done = ready();
   assert.deepEqual(issuesOf(done), []);
-  const review = text(renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review" }} />));
-  for (const group of ["Coin", "Curve", "Splits", "Pool", "Details"]) assert.match(review, new RegExp(group), group);
-  // Each group is one folded row with its short value; a finished draft opens none, so Review and Launch fit one phone screen.
-  const html = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review" }} />);
-  assert.deepEqual([...html.matchAll(/<span id="lc-rv-[a-z]+-title">([^<]+)<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map((match) => `${match[1]} · ${match[2]}`), [
-    `Coin · ${done.draft.burnable ? "Burn only" : "Fixed supply"}, 9 decimals`,
-    `Curve · Raise ${done.draft.graduation_target.toLocaleString("en-US")} SUI`,
-    `Splits · Curve ${done.draft.curve_bps / 100}%, pool ${done.draft.pool_bps / 100}%`,
-    `Pool · ${done.draft.venue === "cetus" ? "Cetus" : "Bluefin"}, you get ${done.draft.creator_fee_bps / 100}% of fees`,
-    "Details · None added",
-    "First buy · None",
-    "Signatures · 3 in your wallet",
+  const html = review(done);
+  assert.deepEqual(groups(html), [
+    "Same · 21% burned", "Description &amp; links None", "Fees This wallet · 50%", "Curve Raise 4.8K SUI", "Supply Curve 81.94% · pool 15.56%", "Pool Bluefin · 1%", "Details",
   ]);
-  assert.equal(html.match(/aria-expanded="true"/g)?.length ?? 0, 0);
-  // Review opens no group by itself: a wrong value is named in its row, in the attention ink, and a press opens it.
-  const badSite = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", draft: { ...done.draft, site: "not a website" } }} />);
-  assert.equal(badSite.match(/aria-expanded="true"/g)?.length ?? 0, 0);
-  assert.match(badSite, /<span id="lc-rv-details-title">Details<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span><span class="[^"]*cr-fold-attn[^"]*">Website isn&#x27;t a web address<\/span>/);
-  // The first buy is a folded row too: its amount when set, closed until pressed; a wrong amount is named in the row in the attention ink.
-  const bought = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", draft: { ...done.draft, first_buy: 100 } }} />);
-  assert.match(bought, /<span id="lc-rv-buy-title">First buy<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span>100\u00a0SUI<\/span>/);
-  assert.equal(bought.match(/aria-expanded="true"/g)?.length ?? 0, 0);
-  const tiny = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", draft: { ...done.draft, first_buy: -1 } }} />);
-  assert.match(tiny, /<span id="lc-rv-buy-title">First buy<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span[^>]*>· <\/span><span class="[^"]*cr-fold-attn[^"]*">The first buy can&#x27;t be negative<\/span>/);
-  // No estimate line repeats the money sentence ("≈ 9.5M PIP").
-  assert.doesNotMatch(bought, /≈/);
-  // A value with a ticker is one inline run: one space before the ticker, never the cell's flex gap.
-  assert.match(html, /<dt>Blast’s share<\/dt><dd class="num"><span>15% of SUI · 50% of <span class="ticker">PIP<\/span><\/span><\/dd>/);
-  assert.match(html, /<dt>Curve trading fee<\/dt><dd class="num"><span>You get [^<]+<\/span><span class="[^"]*cr-detail[^"]*">[^<]+ of <span class="ticker">PIP<\/span><\/span><\/dd>/);
-  for (const cell of html.match(/<dd[^>]*>.*?<\/dd>/g)!.filter((dd) => dd.includes('class="ticker"'))) assert.match(cell, /^<dd[^>]*>(?:<span[^>]*>(?:[^<]|<span class="ticker">[^<]*<\/span>)*<\/span>)+<\/dd>$/, cell);
-  // The signatures fold names the coin by its ticker, and says who pays the
-  // network fees: the creator, for every launching wallet (owner ruling 2026-12-05).
-  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "wallet" }} />);
-  assert.match(signed, /<span>Network fees<\/span><b>Paid from your wallet<\/b>/);
-  assert.doesNotMatch(signed, /Paid by Blast/);
-  // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
-  assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Recipient Wallet 0x1111…1111 Other shares Holders \d+(?:\.\d+)?%/);
+  const words = text(html);
+  assert.match(words, /Pool opens at 23\.9K SUI Pool price Same · \d+% burned/, "a lower market cap at the same price is explained where it is read");
+  assert.match(words, /Review launch: Pip \$PIP \/ SUI/);
+  assert.match(words, /Creator fees to This wallet Curve fee/, "the wallet the fees go to is named in full inside Fees");
+  assert.match(words, /First buy None Creation fee 0 SUI Gas reserve 2 SUI Required balance 2 SUI After launch Curve and pool locked/, "what cannot be undone stands right above the button");
+  assert.equal(html.match(/data-confirm-launch=""/g)?.length, 1);
+  assert.doesNotMatch(html, /<input|<p[ >]/, "nothing to fill in, and no free text");
+  assert.doesNotMatch(words, /0xdead|≈/);
+
+  const wallet = `0x${"1".repeat(64)}`;
+  const fees = `0x${"2".repeat(64)}`;
+  const creator = `0x${"3".repeat(64)}`;
+  const full = text(review({ ...done, cover: { url: "https://blob.example/banner.webp" } as LaunchState["cover"], draft: {
+    ...done.draft, description: "The smallest seed on Sui.", tagline: "Plant it.", site: "https://pip.example", x_handle: "pip", first_buy: 100, burnable: false,
+    curve_bps: 7_000, creator_fee_recipient: creator, recipients: [{ label: "Treasury", address: wallet, bps: 500 }], fee_recipients: [{ label: "", address: fees, bps: 500 }], holders_fee_bps: 4_500,
+  } }));
+  for (const said of ["links 4 added", "The smallest seed on Sui.", "Plant it.", "Website https://pip.example", "X @pip", "First buy 100 SUI", "Team wallets 1 · 5%",
+    `1. 5% · Treasury ${wallet}`, `1. 5% · Fee wallet ${fees}`, `Creator fees to ${creator}`, "Also gets Coin editing rights", "Locked forever 6.94%", "locked forever Sell burn", "Pool price", "Tick spacing", "Decimals 9", "Sell burn Off", "Publishing wallet"]) assert.ok(full.includes(said), `${said} in ${full}`);
+});
+
+test("the page shows what the wallet needs, and never a second Launch", () => {
+  const done = ready();
   const aside = launchCard(done);
-  // A wallet fee stays visible: with no
-  // creation fee and no first buy the fold would otherwise be the only place
-  // the creator learns they pay before Launch.
-  const paid = launchCard({ ...done, networkFees: "wallet" });
-  assert.match(text(paid), /Gas reserve 2 SUI/);
-  assert.match(paid, /Unused gas stays in your wallet/);
-  const blast = launchCard({ ...done, networkFees: "blast" });
-  assert.match(blast, /data-launch=""[^>]*aria-disabled="true"/, "an unsupported gas payer cannot launch");
-  assert.doesNotMatch(text(aside), /Three signatures/);
-  // No estimate repeats the money sentence.
-  assert.doesNotMatch(aside, /≈/);
+  assert.match(text(launchCard({ ...done, networkFees: "wallet" })), /Required balance 2 SUI Available/);
+  assert.match(launchCard({ ...done, networkFees: "blast" }), /data-launch=""[^>]*aria-disabled="true"/, "an unsupported gas payer cannot launch");
+  assert.doesNotMatch(aside, /≈|cr-warn|data-confirm-launch/);
   const buyAside = launchCard({ ...done, draft: { ...done.draft, first_buy: 100 } });
   assert.equal(buyAside.match(/% of target/g)?.length, 1);
-  assert.ok(buyAside.indexOf('data-f="first_buy"') < buyAside.indexOf("% of target"));
-  assert.ok(buyAside.indexOf("% of target") < buyAside.indexOf("Advanced"));
-  assert.match(text(buyAside), /Launching locks the curve and pool\./);
-  assert.doesNotMatch(buyAside, /≈/);
-  // The launch action describes the irreversible change without a warning card.
-  assert.equal(text(aside).match(/Launching locks the curve and pool\./g)?.length, 1);
-  assert.doesNotMatch(aside, /cr-warn|can’t change/);
-  // The signatures name the coin by its ticker, as presale Publish does (`Publish $MRDN`).
-  const signs = [...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
-  assert.deepEqual(signs, [`Create \$${done.draft.symbol}`, `Register \$${done.draft.symbol}`, "Start trading"]);
-  // The card names the coin on its own action, as presale Publish does.
+  assert.ok(buyAside.indexOf("% of target") < buyAside.indexOf('data-f="first_buy"'), "on the name's line, so typing an amount moves nothing");
   assert.equal(launchName(aside), "Launch $PIP");
   assert.match(aside, /data-launch=""[^>]*aria-disabled="true"/, "it cannot be pressed while the payment is still read");
   assert.equal(launchName(launchCard({ ...done, logoUrl: null, ...NO_WALLET })), "Add logo", "a missing logo blocks launch");
@@ -301,24 +193,6 @@ test("Launch is one action with one reason line, and the right column never draw
   assert.doesNotMatch(card, /class="k-btn pri\b/, "no pink button while something is missing");
   assert.equal(card.match(/>Add logo</g)?.length, 2, "on the button, and read out");
   assert.doesNotMatch(card, /Review launch|How it appears/);
-  const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
-  const review = renderToStaticMarkup(<ReviewStep state={{ ...ready(), step: "review", draft: { ...ready().draft, symbol } }} />);
-  // The name and ticker are the hero, not a row as well; the ticker breaks only when it cannot fit, never cut or hidden in a title.
-  assert.doesNotMatch(review, /Name and ticker/);
-  assert.match(review, new RegExp(`<b>Pip</b><span><span class="ticker">\\$${symbol}</span> · Bonding</span>`));
-  assert.doesNotMatch(review, /cr-one-line|title="(?!Copy (?:publishing wallet|recipient) address")/);
-});
-
-test("Review identifies every token and pool-fee recipient by wallet", () => {
-  const state = ready();
-  const tokenAddress = `0x${"1".repeat(64)}`;
-  const feeAddress = `0x${"2".repeat(64)}`;
-  const draft = { ...state.draft, recipients: [{ label: "Treasury", address: tokenAddress, bps: 500 }], fee_recipients: [{ label: "Operations", address: feeAddress, bps: 500 }] };
-  const html = text(renderToStaticMarkup(<ReviewStep state={{ ...state, draft }} />));
-  // Each wallet once, short, with its share.
-  assert.match(html, /1\. Treasury wallet 0x1111…1111 · 5%/);
-  assert.match(html, /1\. Operations wallet 0x2222…2222 · 5%/);
-  assert.doesNotMatch(html, new RegExp(`${tokenAddress}|${feeAddress}`));
 });
 
 test("the form keeps invalid links editable, and the launch sheet marks only the step after the current one Next", () => {
@@ -327,8 +201,6 @@ test("the form keeps invalid links editable, and the launch sheet marks only the
   const inline = launchCard({ ...invalid, descriptionOpen: true });
   assert.match(inline, /data-f="site"/);
   assert.match(inline, /aria-describedby="cr-error-site"/);
-  // The invalid detail stays actionable on its own step.
-  assert.match(text(renderToStaticMarkup(<DetailsStep form={form(invalid)} onCover={() => undefined} onCoverRemove={() => undefined} />)), /website|URL|https/i);
   const sheet = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]! }} />);
   assert.deepEqual([...sheet.matchAll(/<small>([^<]*)<\/small>/g)].map((match) => match[1]), ["In progress", "Next", ...LAUNCH_PUBLISH_STEPS.slice(2).map(() => "")]);
   assert.doesNotMatch(sheet, /Up next/);
@@ -351,37 +223,6 @@ test("the form keeps invalid links editable, and the launch sheet marks only the
   // The sheet's steps read as the review list's three signatures.
   const steps = [...sheet.matchAll(/<li [^>]*><span aria-hidden="true"[^>]*>[^<]*<\/span><span>(.*?)<\/span><small>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
   assert.deepEqual(steps, state.draft.symbol ? [`Create $${state.draft.symbol}`, `Register $${state.draft.symbol}`, "Start trading"] : ["Create the coin", "Register the coin", "Start trading"]);
-});
-
-test("the pool share is editable and recipients reduce the unused share", () => {
-  const state = ready();
-  const draft = { ...state.draft, curve_bps: 5_000, pool_bps: 2_000, recipients: [{ label: "Treasury", address: `0x${"1".repeat(64)}`, bps: 1_000 }] };
-  const html = renderToStaticMarkup(<CurveStep form={form({ ...state, draft })} />);
-  assert.match(html, /aria-label="In the liquidity pool: exact share of supply"/);
-  assert.match(text(html), /Unused 17.5%/);
-  assert.match(text(html), /Locked forever at graduation/);
-  assert.match(text(html), /Up to 15/);
-  assert.match(text(html), /below the curve/);
-  assert.doesNotMatch(text(html), /Give recipients|To allocate|Opens at the curve/);
-  const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, draft }} />));
-  assert.match(review, /50% curve · 20% pool · 30% recipients, Blast and unused/);
-  // A fee share reads as set: Blast's 2.5% is never rounded to 3%.
-  const exact = text(renderToStaticMarkup(<ReviewStep state={{ ...state, draft: { ...state.draft, curve_bps: 8_000, pool_bps: 1_750, recipients: [] } }} />));
-  assert.match(exact, /80% curve · 17\.5% pool · 2\.5% Blast/);
-  assert.doesNotMatch(exact, /3% Blast|18% pool/);
-});
-
-test("no screen names a burn address: unused and unsold supply is said in words", () => {
-  for (const burnable of [true, false]) {
-    const state = ready();
-    const draft = { ...state.draft, burnable, recipients: [{ label: "Treasury", address: `0x${"1".repeat(64)}`, bps: 500 }] };
-    const html = [
-      renderToStaticMarkup(<CoinStep form={form({ ...state, draft })} onLogo={() => undefined} />),
-      renderToStaticMarkup(<CurveStep form={form({ ...state, draft })} />),
-      renderToStaticMarkup(<ReviewStep state={{ ...state, draft }} />),
-    ].join("");
-    assert.doesNotMatch(text(html), /0xdead|0x0\b/i);
-  }
 });
 
 test("a step is checked only once it is finished, and Launch says only what is missing", () => {
@@ -425,15 +266,11 @@ test("a saved TSUI draft opens on SUI once TSUI is no longer admitted; other coi
 test("an incomplete launch never claims readiness or renders an empty identity", () => {
   const state = { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready" as const, step: "curve" as const };
   assert.equal(launchName(launchCard({ ...state, ...NO_WALLET })), "Add name, ticker and logo");
-  const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, step: "review" }} />));
-  assert.doesNotMatch(review, /missing|\$ ·/i, "empty rows stay empty and a blank ticker never reads as a bare $");
-  assert.match(review, /— — · Bonding/);
-  assert.doesNotMatch(review, /Your coin/);
 });
 
 test("loading reserves the single-column form and its final action", () => {
   const html = renderToStaticMarkup(<LaunchLoadingFields />);
   assert.match(html, /lc-wait/);
-  assert.match(html, /summary.*identity.*names.*pair.*advanced.*finish/);
+  assert.match(html, /summary.*data-transaction-form.*identity.*names.*pair.*settings.*Required balance.*Available.*Launch</);
   assert.doesNotMatch(html, /How it appears/);
 });

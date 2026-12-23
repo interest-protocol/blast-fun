@@ -131,7 +131,10 @@ type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; e
 function useDcaSettings(side: OrderSide) {
   const owner = useActiveWallet().wallet?.address ?? undefined;
   const [settings, setDca] = useState<DcaState>({ trades: "5", every: { count: "1", unit: String(HOUR) }, capOn: false, cap: { by: "percent", text: side === "buy" ? "100" : "50" } });
-  const dca = settings.owner === owner ? settings : { ...settings, recipient: undefined, owner };
+  // What was set before the wallet was read is for the wallet that is read first; a recipient never goes on to another one.
+  const kept = settings.owner === undefined || settings.owner === owner;
+  const dca = kept ? { ...settings, owner } : { ...settings, recipient: undefined, owner };
+  if (owner !== undefined && settings.owner !== owner) setDca(dca);
   return { dca, setDca, customRecipient: dca.recipient?.trim().toLowerCase() };
 }
 

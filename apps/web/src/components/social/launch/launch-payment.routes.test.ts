@@ -5,7 +5,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import type { LaunchPayPlan } from "./launch-pay-plan.ts";
-import { cardRefusal, launchRoutes, pressedDrift, pressedFor, reviewedRouteOf } from "./launch-payment.ts";
+import { cardRefusal, confirmedLaunch, launchRoutes, needsReview, pressedDrift, pressedFor, reviewedRouteOf } from "./launch-payment.ts";
 import { DRAFT_UNLOCKED, initialLaunchState, launchStore, type LaunchState } from "./launch-store.ts";
 
 const rules = {
@@ -37,7 +37,7 @@ const DRAFT_ID = "00000000-0000-4000-8000-000000000201";
 const costs = (buy: bigint) => ({ buy }) as unknown as Parameters<typeof reviewedRouteOf>[2];
 const ready: LaunchState = { ...base, draftId: DRAFT_ID, selfAddress: SELF };
 const pinned = (plan: LaunchPayPlan, state: LaunchState = ready, buy = 50_000_000n): LaunchState =>
-  ({ ...state, pressedRoute: { plan, for: pressedFor(state, costs(buy))! } });
+  ({ ...state, pressedRoute: pressedFor(state, plan, costs(buy)) });
 
 test("a resume is held to the plan its press used, not to newer card quotes, while it fits", () => {
   const pressed = plan(19_000_000_000n);
@@ -53,6 +53,28 @@ test("a resume is held to the plan its press used, not to newer card quotes, whi
   assert.equal(pressedDrift({ ...paused, publishing: false }, plan(25_000_000_000n), costs(50_000_000n)), false);
   // A press on its way decides with its own quotes: a card answer landing meanwhile never flags it.
   assert.equal(pressedDrift({ ...paused, sheetOpen: true, publishError: null }, plan(25_000_000_000n), costs(50_000_000n)), false);
+});
+
+test("a paused launch goes back to the review before another wallet signs it, or it is paid another way", () => {
+  const swap = { routed: plan(19_000_000_000n), costs: costs(50_000_000n), finish: false };
+  const direct = { ...swap, routed: null };
+  const paused = { ...ready, publishError: "Launching was cancelled in your wallet." };
+  const straight = { ...paused, confirmed: confirmedLaunch(paused, direct) };
+  assert.equal(needsReview(straight, direct), false);
+  assert.equal(needsReview(straight, swap), true, "the coin confirmed was spent elsewhere: a swap was never reviewed");
+  const swapped = { ...pinned(swap.routed), confirmed: confirmedLaunch(paused, swap) };
+  assert.equal(needsReview(swapped, direct), false, "the press's own plan still pays, whatever the card reads now");
+  assert.equal(needsReview({ ...swapped, pressedRoute: undefined }, { ...swap, routed: plan(24_000_000_000n) }), true, "a dearer swap in the same coin was never read");
+  // The wallet went and came back, which clears "Review again": the terms themselves are still compared.
+  assert.equal(needsReview({ ...straight, draft: { ...straight.draft, recipients: [{ label: "", address: SELF, bps: 100 }] } }, direct), true, "another tab changed a wallet");
+  const quantum = { worker: SELF, fee_mist: "2000000000" };
+  const stored = { draft_id: DRAFT_ID, version: 1, draft: straight.draft, post_quantum: quantum } as unknown as NonNullable<LaunchState["stored"]>;
+  assert.equal(needsReview({ ...straight, publishing: true, stored }, direct), true, "another tab started a post-quantum launch at the same price");
+  for (const publishing of [false, true]) {
+    const other = { ...straight, publishing, selfAddress: `0x${"d".repeat(64)}` };
+    assert.equal(needsReview(other, direct), true, "another wallet would sign");
+    assert.equal(needsReview(other, { ...direct, finish: true }), false, "saving a launch that landed signs nothing");
+  }
 });
 
 test("a pin pressed for another draft, wallet, coin, fee or first buy is ignored", () => {
@@ -94,6 +116,11 @@ test("an unlock, or another draft or wallet, clears the pin; a failed press's re
   start();
   launchStore.set({ selfAddress: `0x${"d".repeat(64)}` });
   assert.equal(launchStore.get().pressedRoute, undefined);
+
+  start();
+  launchStore.set({ reviewing: true });
+  assert.equal(launchStore.get().pressedRoute, undefined, "a new review shows today's figures, and its Confirm is held to those");
+  assert.equal(launchStore.get().reviewAgain, false);
 });
 
 test("an X fee recipient chosen after an unlock goes back to “Add X to continue”, pin or not", () => {

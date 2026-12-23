@@ -176,6 +176,23 @@ test("legacy stored drafts preserve their old pool allocation while incoming dra
   assert.throws(() => parseStoredLaunchDraft({ ...legacy, extra: true }, RULES), LaunchDraftShapeError);
 });
 
+test("unsold coins leave the pool market cap the same way, burned or locked", () => {
+  const draft = finished({ curve_bps: 5_000, pool_bps: 2_000, virtual_quote: 1_000, graduation_target: 1_000 });
+  const [burned, locked] = [true, false].map((burnable) => launchFigures({ ...draft, burnable }, RULES)!);
+  assert.equal(burned!.pool, locked!.pool);
+  assert.ok(locked!.pool < locked!.poolAtCurveSupply, "neither counts the tokens nobody can sell");
+});
+
+test("the pool's market cap is what two real graduations opened at", () => {
+  // Read on chain from each `Migrated`: the pool's own price times the supply left after it.
+  const dhd = finished({ virtual_quote: 500, graduation_target: 500, curve_bps: 8_194, pool_bps: 1_556 });
+  assert.equal(Math.round(launchFigures(dhd, RULES)!.pool), 1_868);
+  // HOHODL opened at 14,086: its sells had also burned 0.25% of the supply, which no form can know.
+  const share = (label: string, digit: string, bps: number) => ({ label, address: `0x${digit.repeat(64)}`, bps });
+  const hohodl = finished({ virtual_quote: 360, graduation_target: 1_824, curve_bps: 8_194, pool_bps: 1_100, recipients: [share("Team", "7", 200), share("More", "8", 256)] });
+  assert.equal(Math.round(launchFigures(hohodl, RULES)!.pool), 14_127);
+});
+
 test("0xdead uses the existing allocation plan for both fixed and burn-only supply", () => {
   const draft = finished({ curve_bps: 5_000, pool_bps: 2_000 });
   for (const burnable of [false, true]) {

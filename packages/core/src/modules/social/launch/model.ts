@@ -613,7 +613,8 @@ export function launchFigures(draft: LaunchDraft, rules: LaunchRules): LaunchFig
       virtualQuote: toAtomic(draft.virtual_quote, quote.decimals),
       graduationTarget: toAtomic(draft.graduation_target, quote.decimals),
     });
-    const poolSupply = draft.burnable ? atomicSupply - economics.terminalCurveMeme : atomicSupply;
+    // Unsold coins leave the live supply either way: burned, or sent to 0x0 for good.
+    const poolSupply = atomicSupply - economics.terminalCurveMeme;
     const coins = (atomic: bigint, decimals: number) => Number(atomic) / 10 ** decimals;
     return {
       opening: coins(economics.openingValuation, quote.decimals),

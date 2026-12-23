@@ -95,6 +95,13 @@ test("the gas sheet copies the full launching address and resumes the same draft
   assert.equal(dom.document.activeElement, container.querySelector('[role="dialog"]'));
 });
 
+test("a paused launch another wallet would sign is read again, not resumed", () => {
+  const state = review({ sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Launching was cancelled in your wallet." });
+  const sheet = (by: string | null) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, confirmed: { ...state, selfAddress: by, route: null } }} />);
+  assert.match(sheet(state.selfAddress), />Resume launching</);
+  assert.match(sheet(`0x${"c".repeat(64)}`), />Review again</);
+});
+
 test("an unconfirmed pre-launch save does not claim progress was saved", () => {
   const state = review({ dirty: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Your draft couldn’t save." });
   const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);

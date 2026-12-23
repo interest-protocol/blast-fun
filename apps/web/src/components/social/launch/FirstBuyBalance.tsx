@@ -29,6 +29,8 @@ function WalletAmount({ address, checkSigner, quote, single, token, children }: 
   const source = useMemo(() => balanceSource(client, { address, checkSigner, quote, single, token }), [client, address, checkSigner, quote, single, token]);
   const atoms = useSyncExternalStore(source.subscribe, source.snapshot, () => null);
   const currency = createQuoteOf(quote);
-  if (atoms === null || !currency) return null;
+  if (!currency) return null;
+  // Holds the line, so the name beside it does not move when the balance comes.
+  if (atoms === null) return "\u00a0";
   return <LaunchBalance atoms={atoms} decimals={currency.decimals} symbol={currency.symbol}>{children}</LaunchBalance>;
 }

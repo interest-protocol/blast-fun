@@ -1,20 +1,22 @@
-import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
+import { pct, type LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import { cetusPaused, CETUS_MOVED_NOTE, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
+import { supplyTotalBps } from "./launch-form-model";
 import { isCreatorRecipientIssue, type LaunchState } from "./launch-store";
 
-/**
- * What to name in "Fix … to launch." — the places a creator can see on the
- * one page, not the wizard's old steps: "the curve" and "the details" named
- * screens that no longer exist. The `details` section covers the links at the
- * top of the card and the description inside About, so the field decides
- * which of the two the sentence names rather than one word covering both.
- */
-const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "graduation", split: "graduation", pool: "the pool", fees: "the fees", details: "the links", buy: "the first buy" };
+/** What to name in "Fix … to launch": places a creator can see on the one page. */
+const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "graduation", split: "the supply", pool: "the pool", fees: "the fees", details: "the links", buy: "the first buy" };
 
-const fixPlace = (issue: LaunchIssue): string => {
+function fixPlace(issue: LaunchIssue): string {
   if (isCreatorRecipientIssue(issue)) return "the fee recipient";
+  if (issue.path.startsWith("recipients.")) return "the team wallets";
   return issue.path === "description" ? "the description" : FIX_PLACE[issue.section];
-};
+}
+
+/** The supply adds up to more than 100% and nothing else is wrong. */
+function overSupply({ draft, rules }: LaunchState, issues: readonly LaunchIssue[]): string | null {
+  const over = rules && issues.every((issue) => issue.path === "recipients") ? supplyTotalBps(draft, rules) - 10_000 : 0;
+  return over > 0 ? `Reduce supply by ${pct(over)}` : null;
+}
 
 /** "a, b and c". */
 export const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] ?? "";
@@ -40,7 +42,7 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   // Nothing about a price is here. #638 reworded this block to "Waiting for a price. Try another pair.";
   // Jose ruled later the same day that no price condition may stop a launch, so the block goes rather
   // than gets better words. A coin the page has no price for launches on the amounts the creator set.
-  if (places.length) return `Fix ${listed(places)} to launch`;
+  if (places.length) return overSupply(state, issues) ?? `Fix ${listed(places)} to launch`;
   return uploading ? "Wait for the images to upload" : null;
 }
 

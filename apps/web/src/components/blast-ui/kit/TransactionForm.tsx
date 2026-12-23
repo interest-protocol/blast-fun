@@ -10,6 +10,7 @@ import { DiagnosticText } from "../DiagnosticText.tsx";
 import { SkeletonText } from "../Skeleton.tsx";
 import { DisclosureButton } from "./DisclosureButton.tsx";
 import { SmoothHeight, useLeaving, useStateReveal } from "./form-motion.tsx";
+import { AlertIcon } from "./icons-overlay.tsx";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 import styles from "./TransactionForm.module.css";
 
@@ -23,6 +24,8 @@ export type FormFact = Readonly<{
   tone?: "warn" | "down";
   /** A wallet address in full, on its own lines under its name. Nothing else is long enough to need it. */
   wide?: true;
+  /** The sum the button asks for. */
+  total?: true;
 }>;
 
 type DataProps = Readonly<Record<`data-${string}`, string | boolean | undefined>>;
@@ -31,7 +34,7 @@ export type TransactionFormProps = Readonly<{
   "aria-label": string;
   /** What the trader sets: `AmountField`, then `FlipButton` and `AmountOutput` when something comes back. One input or two, they start here. None on the last step of a longer form. */
   inputs?: ReactNode;
-  /** The form's choices, a `FormSetting` line each. */
+  /** The form's choices, a `FormSetting` line each, or a `FormSection` for a group of them. */
   settings?: ReactNode;
   /** What the press costs and does. A sentence has no place on a form: a risk is a row too ("Once sent", "Cannot be reversed"). */
   facts: readonly FormFact[];
@@ -139,7 +142,7 @@ const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticTe
  */
 export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; id?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
   return <dl {...props} className={styles.facts}>
-    {rows.map(({ label, value, tone, wide }) => <div data-wide={wide} key={label}>
+    {rows.map(({ label, value, tone, total, wide }) => <div data-total={total} data-wide={wide} key={label}>
       <dt>{label}</dt>
       <FactValue tone={tone} value={value} waiting={waiting} />
     </div>)}
@@ -166,7 +169,7 @@ function Details({ rows, waiting, open: held, onOpen }: Readonly<{ rows: readonl
 
 /** One setting on one line: its name, then its field or its choices. */
 export function FormSetting({ label, htmlFor, children, more, open = false }: Readonly<{
-  label: string;
+  label: ReactNode;
   /** The field it names; a row of choices carries its own name. */
   htmlFor?: string;
   children: ReactNode;
@@ -184,5 +187,28 @@ export function FormSetting({ label, htmlFor, children, more, open = false }: Re
   return <div>
     {setting}
     <Collapse focusOnClose={itsSwitch} keepMounted={false} open={open}><div className={styles.more}>{more}</div></Collapse>
+  </div>;
+}
+
+/** A group of settings behind one full-width button: its name, then what is set in it now. It opens in one move. */
+export function FormSection({ icon, id, label, value, warning, open, onToggle, children, ...panel }: Readonly<{
+  /** Says at a glance whether there is something in it: a plus, then a check. */
+  icon?: ReactNode;
+  /** The panel's, for the button that names it. */
+  id: string;
+  label: string;
+  value: ReactNode;
+  /** What is wrong in it, in place of the value: "Check fees". */
+  warning?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}> & DataProps) {
+  return <div>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.section} leadingIcon={icon} onClick={onToggle}>
+      <span>{label}</span>
+      <span data-warning={warning ? "" : undefined}>{warning ? <><AlertIcon />{warning}</> : value}</span>
+    </DisclosureButton>
+    <Collapse {...panel} id={id} open={open}><div className={styles.more}>{children}</div></Collapse>
   </div>;
 }
