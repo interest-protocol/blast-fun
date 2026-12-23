@@ -1,5 +1,5 @@
 import { coreCoin, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { amtExact, exactAtoms, exactDecimal, exactText, fixedExact, groupDigits, numShortExact } from "@blast/core/web/exact-amount.ts";
+import { amtExact, exactAtoms, exactDecimal, exactText, fixedExact, groupDigits, numShortExact, type Exact } from "@blast/core/web/exact-amount.ts";
 import { signPct } from "@blast/core/web/format.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { RoutedReceipt } from "@blast/core/web/contracts/routed-trades.ts";
@@ -72,19 +72,28 @@ export function matchingTrades(rows: readonly TradeRow[], view: TradeView, query
     (!term || row.coin.symbol.toLowerCase().includes(term) || row.coin.type.toLowerCase().includes(term)));
 }
 
+/** From a thousand up, a figure is shortened ("1.25K"). */
+const shortened = (value: Exact) => value.n >= 1000n * 10n ** BigInt(value.scale);
+
 export function quantity(atoms: string | null, decimals: number | null, full = false) {
   const value = exactAtoms(atoms, decimals);
   if (!value) return full && atoms !== null ? groupDigits(atoms) + " atoms" : null;
   if (full) return groupDigits(exactText(value));
-  return value.n >= 1000n * 10n ** BigInt(value.scale) ? numShortExact(value) : amtExact(value, "floor");
+  return shortened(value) ? numShortExact(value) : amtExact(value, "floor");
 }
 
 export function dollars(raw: string | null) {
   const value = exactDecimal(raw);
   if (!value) return null;
-  if (value.n >= 1000n * 10n ** BigInt(value.scale)) return "$" + numShortExact(value);
+  if (shortened(value)) return "$" + numShortExact(value);
   const text = fixedExact(value, 2);
   return value.n > 0n && text === "0.00" ? "<$0.01" : "$" + text;
+}
+
+/** To the cent, what `dollars` shortens; null when it already says it all. */
+export function fullDollars(raw: string | null) {
+  const value = exactDecimal(raw);
+  return value && shortened(value) ? "$" + groupDigits(fixedExact(value, 2)) : null;
 }
 
 export function quoteSymbol(fill: Fill) {

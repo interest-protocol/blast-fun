@@ -119,7 +119,7 @@ function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null, 
 function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }: ReturnType<typeof profileText>, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
   const check = nameCheck(name, edit?.callsign_editable ? undefined : callsign);
   const nameChanged = edit !== null && name.trim() !== (edit.display_name ?? "");
-  const callsignChanged = edit?.callsign_editable === true && callsignInput.value !== (edit.callsign ?? callsign);
+  const callsignChanged = edit?.callsign_editable === true && callsignInput.changed;
   const callsignReady = edit?.callsign_editable !== true || callsignInput.ready;
   const bioLength = [...bio].length;
   const badBio = bioLength > PROFILE_BIO_MAX;
@@ -336,10 +336,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
           {nameMessage}
         </p>
       </div>
-      {callsignEditable ? <>
-        <CallsignField check={callsignInput.check} disabled={saving} onChange={callsignInput.onChange} value={callsignInput.value} />
-        <p className={styles.msg}>Changing your call sign changes your profile URL. Previous links will still work.</p>
-      </> : null}
+      {callsignEditable ? <CallsignField changed={callsignInput.changed} check={callsignInput.check} disabled={saving} onChange={callsignInput.onChange} value={callsignInput.value} /> : null}
       <div className={styles.field}>
         <label htmlFor="edit-profile-bio">Thesis</label>
         <TextArea

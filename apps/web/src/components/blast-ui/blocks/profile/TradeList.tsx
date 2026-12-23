@@ -17,7 +17,7 @@ import { IntentLink } from "../../NavigationLink.tsx";
 import { TransactionLink } from "../../TransactionLink.tsx";
 import { CoinResultSheet, SheetResult, type SheetFact } from "./CoinResultSheet.tsx";
 import { coinCopy } from "./coin-copy.ts";
-import { assetAmount, assetSymbol, coinAmount, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
+import { assetAmount, assetSymbol, coinAmount, fullDollars, quantity, quoteAmount, saleFigures, tradeFigures, type Fill, type SaleResult, type TradeRow } from "./trade-rows.ts";
 import { utc } from "./wallet-research.ts";
 
 const TONE = { Bought: "up", Sold: "down", Swapped: null, Routed: null } as const;
@@ -31,6 +31,13 @@ function since(at: number, nowMs: number) {
 type Line = (key: string, label: string, value: ReactNode) => SheetFact;
 const line: Line = (key, label, value) => ({ key, label, value });
 
+/** The dollars, only when the sheet's headline does not already say them: unknown, or shortened ("$1.25K"). */
+function worthLines(usd: string | null): SheetFact[] {
+  if (usd === null) return [line("usd", "Worth then", "No price at the time")];
+  const full = fullDollars(usd);
+  return full ? [line("usd", "Worth then", full)] : [];
+}
+
 function fillLines(fill: Fill): SheetFact[] {
   const buy = fill.kind === "trade_buy";
   // A gross amount is the trade's own, before fees. A wallet amount is what moved in the wallet.
@@ -38,7 +45,7 @@ function fillLines(fill: Fill): SheetFact[] {
   return [
     line("coins", buy ? "Bought" : "Sold", coinAmount(fill, true) ?? NO_VALUE),
     line("quote", (buy ? "Paid" : "Received") + gross, quoteAmount(fill, true) ?? NO_VALUE),
-    line("usd", "Worth then", fill.usd_value === null ? "No price at the time" : "$" + fill.usd_value),
+    ...worthLines(fill.usd_value),
     line("venue", "Traded on", fill.venue ? venueName(fill.venue) : "Unknown"),
   ];
 }

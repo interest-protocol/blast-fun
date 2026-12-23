@@ -37,7 +37,7 @@ export function nameCheck(value: string, handle?: string): NameCheck {
   if (length === 0) return { state: "bad", length, message: "Your name can’t be empty." };
   if (length > SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS) return { state: "bad", length, message: `Use at most ${SOCIAL_DISPLAY_NAME_MAX_CODE_POINTS} characters.` };
   if (CONTROL.test(name)) return { state: "bad", length, message: "Use letters, numbers, spaces and punctuation only." };
-  return { state: "ok", length, message: handle ? `Your handle stays @${handle}.` : "Your display name doesn't need to be unique." };
+  return { state: "ok", length, message: handle ? `Your handle stays @${handle}.` : "" };
 }
 
 /** The links as typed, against the saved ones: what to send (an empty text removes one) and the ones no site would open. */
