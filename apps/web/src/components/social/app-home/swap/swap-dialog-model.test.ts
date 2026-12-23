@@ -195,7 +195,7 @@ test("the button: select, enter, not enough, busy, done", () => {
   assert.equal(off("No market for this trade yet. Choose a different token.").block?.reason, "No market yet. Pick another coin");
   assert.equal(off("No market for this trade yet. Choose a different token.").block?.field, "get");
   assert.deepEqual(off(), { verb: "Buy STONE", waiting: true }, "a quote on its way gives no reason");
-  const unread = { ...idle, cta: { ...idle.cta, enabled: false, reason: "Your wallet could not load." } };
+  const unread = { ...idle, cta: { ...idle.cta, action: null, enabled: false, reason: "Your wallet could not load." } };
   assert.deepEqual(actionView(buy, { ...unread, inBalancePending: true }).action, { verb: "Buy STONE", waiting: true }, "a balance on its way is not a failure");
   const retryBalance = () => undefined;
   assert.deepEqual(actionView(buy, { ...unread, retryBalance }).action.block, { reason: "Balance didn’t load. Try again", fix: retryBalance });

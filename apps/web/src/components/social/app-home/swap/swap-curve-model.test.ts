@@ -124,7 +124,8 @@ test("off: no amount, not enough, reading, closed curve", () => {
   assert.equal(reading.cta.enabled, false);
   assert.deepEqual(reading.out, { text: "", muted: true });
   for (const signedIn of [true, false]) {
-    assert.deepEqual(actionView(pair, curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, estimate: null })).action.block, { reason: CURVE_CLOSED.slice(0, -1), tone: "wrong" }, "signing in does not open it");
+    const closed = curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, typed: "", refusal: "Enter an amount.", amountAtoms: null, estimate: null });
+    assert.deepEqual(actionView(pair, { ...closed, inBalancePending: true }).action.block, { reason: CURVE_CLOSED.slice(0, -1), tone: "wrong" }, "neither signing in, an amount nor a balance opens it");
   }
   assert.equal(actionView(pair, curveControls({ ...input, refusal: "Up to 9 decimals.", amountAtoms: null, estimate: null })).action.block?.field, "pay");
   assert.equal(actionView(pair, reading).action.waiting, true);

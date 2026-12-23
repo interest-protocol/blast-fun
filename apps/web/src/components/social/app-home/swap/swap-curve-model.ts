@@ -149,7 +149,7 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const cost = estimate === null || get === null ? null
     : `${input.direction === "buy" ? "Pay" : "Sell"} ${input.typed} ${pay.symbol} for at least ${estimate.minText} ${get.symbol}.`;
   return {
-    cta: { label, enabled: !busy && !successful && !pending && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn || reason === CURVE_CLOSED ? "trade" : "sign-in", ...(reason === null ? {} : { reason }), ...(input.refusal === null ? {} : { field: "pay" as const }) },
+    cta: { label, enabled: !busy && !successful && !pending && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn || reason === CURVE_CLOSED ? "trade" : "sign-in", ...(reason === null ? {} : { reason }), ...(reason === null || reason !== input.refusal ? {} : { field: "pay" as const }) },
     successful,
     pending,
     waiting: false,

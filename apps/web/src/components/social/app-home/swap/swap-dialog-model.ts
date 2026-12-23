@@ -403,8 +403,8 @@ function readyAction(pair: SwapPair, { cta, quoteError, inBalancePending, retryB
   if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb };
   if (cta.reason === ENTER_AMOUNT) return { verb, block: { reason: "Enter an amount", field: "pay" } };
-  // An unread balance makes the controller say the wallet failed.
-  if (inBalancePending) return { verb, waiting: true };
+  // Off with no action is the V1 controller's: it blames the wallet while the balance is still being read.
+  if (inBalancePending && cta.action === null) return { verb, waiting: true };
   if (retryBalance) return { verb, block: { reason: "Balance didn’t load. Try again", fix: retryBalance } };
   if (cta.reason === `Not enough ${pair.pay.symbol} for this amount.`) return { verb, block: { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" } };
   if (cta.reason === NO_MARKET) return { verb, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" } };
