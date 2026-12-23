@@ -17,7 +17,7 @@ export type PostFrame = "desktop" | "phone";
 /**
  * The coin well, one for every frame and every row: the coin on the left, its market cap (or
  * price) and the day's change in fixed columns on the right, so the figures of every row line up
- * even when one is missing; the curve under them while it fills. The whole well opens the coin.
+ * even when one is missing; the sale's bar under them while it fills. The whole well opens the coin.
  */
 export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: PostFrame }>) {
   return (
@@ -61,12 +61,12 @@ function WellChange({ coin, change }: Readonly<{ coin: PostCoin; change: NonNull
   );
 }
 
-/** The curve bar under the well's figures; its width and colour are set on the element (no inline style attribute). */
+/** A sale's bar under the well's figures; its width and colour are set on the element (no inline style attribute). */
 export function Curve({ percent }: Readonly<{ percent: number }>) {
   const value = Math.max(0, Math.min(100, Math.floor(percent)));
   return (
     <span aria-hidden="true" className={styles.curve}>
-      <span>Bonding curve</span>
+      <span>Presale</span>
       <span className={styles.bar}>
         <i className={styles.fill} ref={(node) => {
           node?.style.setProperty("--w", `${value}%`);

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 /**
- * Home's theses are drawn before their live figures come. A column that waits for its figure is as
- * tall as one that has it, or the first post pushes the others down when it lands. jsdom does no
+ * Home's theses are drawn before their live figures come. The row that waits for them is as
+ * tall as one that has them, or a post pushes the ones under it down when they land. jsdom does no
  * layout, so the rule is asserted here.
  */
 const CSS = readFileSync(new URL("./ThesisPost.module.css", import.meta.url), "utf8");
@@ -17,7 +17,7 @@ function rem(selector: string, property: string): number {
   return Number(found[1]);
 }
 
-test("an empty figure column of a thesis is as tall as its label and figure", () => {
+test("a coin box is as tall before its figures as with them", () => {
   const filled = rem(".stat > small", "line-height") + rem(".stat > b", "line-height");
-  assert.equal(rem(".stat", "min-block-size"), filled);
+  assert.equal(rem(".compact > .row", "min-block-size"), filled);
 });

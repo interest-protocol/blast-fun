@@ -73,6 +73,13 @@ test("the coin shows Home's live figures, pink standouts and quick buy when Home
   assert.equal(off.quickBuy, null);
 });
 
+test("a raising sale has its bar before Home reads the coin, so the post does not grow later", () => {
+  const bar = (patch: Parameters<typeof fixturePresale>[0]) => post(feedItem({ presale: fixturePresale({ raised: "50", raise_target: "200", ...patch }) })).view.coin?.curve;
+  const over = { end_ms: FIXTURE_NOW - MIN };
+  assert.deepEqual([bar({}), bar({ raised: "300" }), bar({ lifecycle: "funded", ...over }), bar({ raised: "200", ...over })], [25, 100, 25, 100]);
+  assert.deepEqual([bar(over), bar({ start_ms: FIXTURE_NOW + MIN }), bar({ lifecycle: "pending" }), bar({ lifecycle: "cancelled" }), bar({ lifecycle: "migrated" })], [null, null, null, null, null]);
+});
+
 test("rockets count the viewer's press once, from the read's count", () => {
   const item = feedItem({ reactions: { rocket: 41 } });
   assert.deepEqual(post(item).view.rockets, { count: 41, pressed: false });
