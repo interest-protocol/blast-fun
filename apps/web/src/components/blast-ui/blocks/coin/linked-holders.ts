@@ -182,7 +182,7 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
 }
 
 /** The oldest payments of a very busy wallet are out of reach, so a link behind them can be missing for good. */
-const LINKS_MAY_BE_MISSING = "Some links may be missing";
+const LINKS_MAY_BE_MISSING = "May miss links";
 
 /** What an answer that is not whole means for the trader: how far the read is, or that it cannot see every link. */
 function howFar({ history }: CoinLinks): string {

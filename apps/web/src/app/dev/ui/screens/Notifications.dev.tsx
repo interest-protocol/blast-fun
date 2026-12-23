@@ -63,7 +63,7 @@ const states = {
   'creator-only': { mode: 'empty', creatorCaps: caps },
   'unlocks': { mode: 'empty', unlocks: <UnlockLinks rows={[row]} /> },
   'empty': { mode: 'empty' },
-  'visitor': { mode: 'visitor', signIn: <SignInLink variant="primary" /> },
+  'visitor': { mode: 'visitor', signIn: <SignInLink /> },
   'setup': { mode: 'no-account' },
 } satisfies Record<string, ViewState>;
 
