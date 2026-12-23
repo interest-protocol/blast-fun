@@ -35,6 +35,7 @@ import { visibleKinds } from "./sql.ts";
 import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 import { readAppHomeMetrics } from "./app-home-metrics.ts";
+import { pastLineOf, readPastLines } from "./past-lines.ts";
 
 export type AppHomeOptions = Readonly<{ liveMetrics?: boolean; newMinCap?: number }>;
 
@@ -333,7 +334,7 @@ export async function readAppHome(
       read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
     }), { window });
   };
-  const [assembled, details, heat, creators, madeFor, pros, metrics] = await Promise.all([
+  const [assembled, details, heat, creators, madeFor, pros, pastLines, metrics] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map(async (column) => {
       const sales = columns[column].filter((candidate) => fromSales(column, candidate));
       const [coins, saleCoins] = await Promise.all([
@@ -351,6 +352,8 @@ export async function readAppHome(
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
+    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica,
+      picked.flatMap(({ facts }) => livePoolKey(facts) ?? [])), null), { window }),
     options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
@@ -365,6 +368,7 @@ export async function readAppHome(
         // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
         ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
+        ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
       }];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;

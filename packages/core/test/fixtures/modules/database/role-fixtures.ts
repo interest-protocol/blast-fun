@@ -60,6 +60,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.presale_pool_swaps",
   "chain_read_v1.presale_positions",
   "chain_read_v1.presales",
+  "chain_read_v1.price_at_candles_1m",
   "chain_read_v1.price_history",
   "chain_read_v1.prices",
   "chain_read_v1.projection_coverage",
@@ -765,6 +766,17 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   REVOKE ALL ON FUNCTION chain_read_v1.coin_price_in_window(TEXT, BIGINT, BIGINT, BOOLEAN) FROM PUBLIC;
   GRANT EXECUTE ON FUNCTION chain_read_v1.coin_price_in_window(TEXT, BIGINT, BIGINT, BOOLEAN)
     TO blast_web, blast_watcher, blast_social, blast_replica;
+  -- blast-infra's candles_1m, as its 2027-01-17-000000_price_at_inline publishes it: a row per minute with a trade.
+  CREATE TABLE blast_infra_fixture.candles_1m (
+    pool_key TEXT NOT NULL, bucket_start BIGINT NOT NULL, close NUMERIC NOT NULL, volume_usd NUMERIC,
+    PRIMARY KEY (pool_key, bucket_start)
+  );
+  CREATE VIEW chain_read_v1.price_at_candles_1m AS
+  SELECT pool_key, bucket_start, close, volume_usd FROM blast_infra_fixture.candles_1m;
+  ALTER TABLE blast_infra_fixture.candles_1m OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.price_at_candles_1m OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.price_at_candles_1m FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.price_at_candles_1m TO blast_web, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.presale_pool_prices (
     presale_id TEXT PRIMARY KEY, coin_type TEXT NOT NULL, quote_type TEXT NOT NULL,
     quote_symbol TEXT NOT NULL, price_quote NUMERIC NOT NULL, as_of_ms BIGINT NOT NULL
