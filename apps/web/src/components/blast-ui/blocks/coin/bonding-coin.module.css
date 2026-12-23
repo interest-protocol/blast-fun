@@ -891,7 +891,7 @@
 .tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
 /* Keep long figures inside their columns. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tapeRow :is(.cShare, .entryLine)[data-concentrated] { color: var(--warn); font-weight: 600; }
+.tapeRow :is(.cShare, .entryLine)[data-concentrated] { color: var(--down); font-weight: 600; }
 .tapeRow .second { color: var(--ink-2); }
 /* Two classes deep so it outranks `.tapeHead th`, which has to name the element to undo the
    user-agent sheet's centring. */

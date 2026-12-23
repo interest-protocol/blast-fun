@@ -131,7 +131,7 @@ function useHasNavigated(pathname: string | null): boolean {
 }
 
 /** A page's first surface: the right column's first card lines up with it. */
-const SURFACE = "[data-surface], .card, .sbox, .seg";
+const SURFACE = "[data-surface], .card, .sbox";
 
 function isEditable(target: EventTarget | null): target is HTMLElement {
   return target instanceof HTMLElement;

@@ -18,7 +18,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
-import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
+import { SegLinks } from "#web/components/blast-ui/kit/Seg.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -215,12 +215,13 @@ function CompetitionsHeader({ period }: Readonly<{ period: CompetitionPeriod | n
   return (
     <PageHeader
       actions={
-        <SegmentedLinks
+        <SegLinks
+          aria-label="Competition archive"
+          fit
           items={[
             { href: "/competitions", label: "Current & upcoming", current: period === "current" },
             { href: "/competitions?period=past", label: "Past", current: period === "past" },
           ]}
-          label="Competition archive"
         />
       }
       title="Competitions"

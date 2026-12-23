@@ -493,19 +493,19 @@ test("launch timing can be changed independently of wallet limits", async () => 
     await act(async () => buttons[0]!.click());
     assert.deepEqual(createStore.get().draft, { ...draft, launch_when_filled: true });
     await render();
-    assert.equal(buttons[0]!.getAttribute("aria-pressed"), "true");
+    assert.equal(buttons[0]!.getAttribute("aria-checked"), "true");
     const helpers = container.querySelectorAll(".cr-timing-help");
     assert.equal(helpers.length, 3);
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "false");
       assert.equal(helper.children[1]!.getAttribute("aria-hidden"), "true");
     }
-    assert.equal(buttons[1]!.getAttribute("aria-pressed"), "false");
+    assert.equal(buttons[1]!.getAttribute("aria-checked"), "false");
     await act(async () => buttons[1]!.click());
     assert.deepEqual(createStore.get().draft, draft);
     await render();
-    assert.equal(buttons[0]!.getAttribute("aria-pressed"), "false");
-    assert.equal(buttons[1]!.getAttribute("aria-pressed"), "true");
+    assert.equal(buttons[0]!.getAttribute("aria-checked"), "false");
+    assert.equal(buttons[1]!.getAttribute("aria-checked"), "true");
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "true");
       assert.equal(helper.children[1]!.getAttribute("aria-hidden"), "false");
@@ -849,6 +849,7 @@ test("checklist fixes open the field's step, focus it and expose its error, incl
 
 test("the step bar, Continue and Back open steps in place as history entries; the draft, its uploads and its validation are untouched", async (t) => {
   const { useCreateState } = await import("./create-store");
+  const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
@@ -862,12 +863,14 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     const pending = frames.splice(0);
     await act(async () => pending.forEach((callback) => callback(0)));
   };
+  const router = { asPath: "/create", pathname: "/create", query: {}, push: t.mock.fn(), prefetch: async () => undefined };
   function Page() {
     const state = useCreateState();
-    return <SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /></SocialViewerProvider>;
+    // The link Node loads answers a press only under this router.
+    return <RouterContext value={router as never}><SocialViewerProvider signedIn><CreateView state={state} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /></SocialViewerProvider></RouterContext>;
   }
   const current = () => container.querySelector('nav[aria-label="Steps"] [aria-current="page"]')?.textContent;
-  const link = (step: string) => container.querySelector<HTMLAnchorElement>(`nav[aria-label="Steps"] a[href="#${step}"]`)!;
+  const link = (step: string) => container.querySelector<HTMLAnchorElement>(`nav[aria-label="Steps"] a[href$="#${step}"]`)!;
   const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.textContent === label)!;
   try {
     await act(async () => root.render(<Page />));
@@ -875,6 +878,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     assert.equal(dom.window.location.hash, "");
     await act(async () => link("details").dispatchEvent(testEvent("click")));
     assert.equal(current(), "Details");
+    assert.equal(router.push.mock.callCount(), 0, "the step opens in place");
     assert.equal(dom.window.location.hash, "#details");
     await flush();
     assert.equal(dom.document.activeElement, container.querySelector("[data-create-step]"));

@@ -1,5 +1,5 @@
 import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
-import { FEW_HOLDERS, RISK_RANK, worstFirst, type CoinRiskFact, type CoinRiskModel, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import { FEW_HOLDERS, HIGH_HOLDER_BPS, RISK_RANK, worstFirst, type CoinRiskFact, type CoinRiskModel, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { CurveRisk } from "./curve-risk.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
@@ -7,7 +7,7 @@ import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-s
 const CHECK_BANDS: Readonly<Record<"top10" | "largest" | "dev" | "snipers", readonly [number, number]>> = {
   top10: [2_500, 4_000],
   // Jose, 2026-12-19: one holder above 10% of supply is High. Low under 5%, Medium from 5% to 10%.
-  largest: [500, 1_001],
+  largest: [500, HIGH_HOLDER_BPS],
   dev: [500, 1_200],
   // The board's own bands for snipers (note n1): low under 3%, medium under 8%, high at or above.
   // Tighter than the creator's because a sniper has already shown what it does with the coin.

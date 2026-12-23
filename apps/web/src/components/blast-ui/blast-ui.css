@@ -445,7 +445,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
  * one on focus.
  */
 :where([data-blast-ui]) :where(button, a, [role="button"], input, select, textarea, label, summary) { touch-action: manipulation; }
-:where([data-blast-ui]) :where(button, [role="button"], .chip, .seg) {
+:where([data-blast-ui]) :where(button, [role="button"], .chip, .k-seg) {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -505,6 +505,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .av svg[data-avatar="generated"] { fill: var(--ink-2); }
 /* The kit sizes every picture in an icon button as a glyph; a face fills its circle there too. */
 [data-blast-ui] .k-ib .av svg { width: 100%; height: 100%; }
+/* A switch's icon with no size of its own draws at 16px. */
+:where([data-blast-ui] .k-seg > :is(button, a) > svg:not([width])) { flex: none; width: 1rem; height: 1rem; }
 [data-blast-ui] .av [data-card-edition] { width: 100% !important; height: 100% !important; }
 [data-blast-ui] .av.s18 { width: 1.125rem; height: 1.125rem; }
 [data-blast-ui] .av.s26 { width: 1.625rem; height: 1.625rem; }
@@ -517,60 +519,6 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 
 [data-blast-ui] .wico { width: 2.5rem; height: 2.5rem; border-radius: var(--rd-l); background: var(--chip); display: grid; place-items: center; color: var(--ink-2); flex: none; }
 [data-blast-ui] .wico svg { width: 1.1875rem; height: 1.1875rem; }
-
-/* Segmented and SegmentedLinks keep the kit finish with content-sized columns. */
-[data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.25rem; border-radius: var(--rd-m); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--seg-edge); }
-[data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: 2rem; padding: 0 1rem; border-radius: var(--rd-xs); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
-[data-blast-ui] .seg :is(button[aria-pressed="true"], button[role="tab"][aria-selected="true"], a[aria-current="page"]) { color: var(--ink); }
-@media (hover: hover) and (pointer: fine) { [data-blast-ui] .seg :is(button, a):hover { color: var(--ink); } }
-/* OA-31 press response (the gate's `.seg button:active`): a segment dips; its thumb is the selection. */
-[data-blast-ui] .seg :is(button:not([disabled], [aria-disabled="true"]), a):active { opacity: .6; transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) { [data-blast-ui] .seg :is(button:not([disabled], [aria-disabled="true"]), a):active { transform: none; opacity: .7; } }
-/* An icon segment keeps its 16px glyph: inside the flex segment it must never shrink (the presale layout toggle drew 4px slivers). */
-[data-blast-ui] .seg :is(button, a) > svg { flex: none; width: 1rem; height: 1rem; }
-[data-blast-ui] .seg[data-size="sm"] :is(button, a) { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
-/* Large (a page's own tabs): 32px segments with 8px corners in a 12px track. */
-[data-blast-ui] .seg[data-size="lg"] { border-radius: .75rem; }
-[data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2rem; padding: 0 .75rem; border-radius: var(--rd-m); }
-[data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: var(--rd-m); }
-[data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--rd-s); }
-[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.75rem; border-radius: var(--rd-s); }
-[data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; border-radius: var(--rd-s); }
-@media (pointer: coarse) {
-  [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { font-size: 16px; }
-}
-/* Chip (Main board's coin sources): 32px segments with 12px sides, so the track is 40px. */
-[data-blast-ui] .seg[data-size="chip"] :is(button, a) { height: 2rem; padding: 0 0.75rem; }
-[data-blast-ui] .seg[data-size="touch"] { gap: 0.5rem; }
-[data-blast-ui] .seg[data-size="touch"] :is(button, a) { min-width: 44px; min-height: max(44px, 2.75rem); padding-inline: 0.75rem; }
-/* Stretched rows share the width equally while it fits; a tight row sizes to its labels, then scrolls rather than overlap. */
-[data-blast-ui] .seg[data-stretch] { display: grid; width: 100%; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-[data-blast-ui] .seg[data-stretch]::-webkit-scrollbar { display: none; }
-[data-blast-ui] .seg[data-stretch] :is(button, a) { min-width: 0; padding-inline: 0.5rem; }
-[data-blast-ui] .seg[data-stretch][data-wrap] { grid-auto-columns: minmax(min-content, 1fr); }
-[data-blast-ui] .seg[data-stretch][data-wrap] button { height: auto; padding: 0.25rem 0.25rem; white-space: normal; }
-@media (pointer: coarse) {
-  [data-blast-ui] .seg :is(button, a) { min-height: 44px; height: auto; }
-  [data-blast-ui] .seg[data-stretch][data-wrap] button { min-width: 44px; }
-}
-[data-blast-ui] .seg-ind { position: absolute; top: 0.25rem; bottom: 0.25rem; left: 0; border-radius: var(--rd-xs); background: var(--thumb); transition: transform var(--t2) var(--ease-std); }
-/* Unplaced (server render, before the first layout pass) the thumb is hidden rather than a sliver at the left edge. */
-[data-blast-ui] .seg-ind:not([style]) { visibility: hidden; }
-[data-blast-ui] .seg[data-variant="outline"] { background: transparent; box-shadow: none; }
-/* Float: its own solid bar over the page, 24px corners around 40px pill segments. */
-[data-blast-ui] .seg[data-variant="float"] { padding: .25rem; border-radius: 62.4375rem; }
-[data-blast-ui] .seg[data-variant="float"] :is(button, a) { height: 2.5rem; border-radius: 62.4375rem; font-size: .875rem; }
-[data-blast-ui] .seg[data-variant="float"] .seg-ind { top: .25rem; bottom: .25rem; border-radius: 62.4375rem; }
-@media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .seg-ind { transition: none; }
-}
-@media (prefers-contrast: more) {
-  [data-blast-ui] .seg { box-shadow: inset 0 0 0 1px var(--muted); }
-  [data-blast-ui] .seg-ind { outline: 1px solid var(--ink); outline-offset: -1px; }
-}
-@media (forced-colors: active) {
-  [data-blast-ui] .seg-ind { outline: 1px solid Highlight; outline-offset: -1px; }
-}
 
 /*
  * Status chip (`.status`), the one definition for every surface.
@@ -652,7 +600,7 @@ html.blast-theming::view-transition-new(root) { animation: none; mix-blend-mode:
 @media (pointer: coarse) { [data-blast-ui] > [data-chart-attribution] a { display: inline-block; padding-block: 16px; margin-block: -16px; } }
 
 /* Keyboard selection is immediate, including CSS feedback in shared controls. */
-html[data-blast-input="keyboard"] [data-blast-ui] :is(.seg-ind, [data-tab-indicator], button, button *, summary, summary::before) { transition: none !important; }
+html[data-blast-input="keyboard"] [data-blast-ui] :is(.k-thumb, [data-tab-indicator], button, button *, summary, summary::before) { transition: none !important; }
 html[data-blast-input="keyboard"] [data-blast-ui] button:active { transform: none; }
 
 html[data-blast-input="keyboard"] { scroll-behavior: auto; }

@@ -4,7 +4,7 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
-import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
+import { SegLinks } from "#web/components/blast-ui/kit/Seg.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -25,7 +25,7 @@ import { QuotePicker } from "./QuoteSheet";
 
 /**
  * The step bar (every Create board): Token · Raise · Details ·
- * Review as the shared segmented links, the current step on the neutral
+ * Review as the shared `SegLinks`, the current step on the neutral
  * thumb and each finished step before it checked. Each is a link (`#raise`) a plain
  * click opens in place. Beside the title on desktop; under it, pinned below
  * the top bar, where the right column is folded into the page.
@@ -34,15 +34,19 @@ function StepBar({ step, issues }: Readonly<{ step: CreateStep; issues: ReturnTy
   const open = (item: CreateStep) => issues.some((issue) => issueStep(issue) === item);
   return (
     <div className={cx("cr-steps-bar")} data-create-steps="">
-      <SegmentedLinks
+      <SegLinks
+        aria-label="Steps"
         className={cx(createSlots.steps)}
+        fit
         items={CREATE_STEPS.map((item) => ({
           href: stepHash(item),
           label: stepDone(CREATE_STEPS, item, step, open) ? <><DoneIcon />{STEP_LABEL[item]}</> : STEP_LABEL[item],
           current: item === step,
+          onNavigate: (event) => {
+            event.preventDefault();
+            if (item !== step) goToStep(item);
+          },
         }))}
-        label="Steps"
-        onNavigate={(index) => goToStep(CREATE_STEPS[index]!)}
       />
     </div>
   );

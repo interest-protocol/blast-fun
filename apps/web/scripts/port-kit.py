@@ -102,11 +102,24 @@ def standalone_tokens(body):
         if declaration.split(':', 1)[0].strip() not in SHARED_NAMES
     ).rstrip(';')
 
+# The boards draw a switch's segments as buttons. `SegLinks` draws the same segments as links, the current one picked.
+SEGMENT_LINKS = (
+    ('>button[aria-checked="true"]', '>:is(button[aria-checked="true"],a[aria-current])'),
+    ('>button[aria-checked="false"]', '>:is(button[aria-checked="false"],a:not([aria-current]))'),
+    ('.k-seg>button', '.k-seg>:is(button,a)'),
+)
+
+def segment_links(sel):
+    if '.k-seg' in sel:
+        for button, both in SEGMENT_LINKS: sel = sel.replace(button, both)
+    return sel
+
 tokens = {'root': '', 'light': None, 'light_aux': '', 'dark_aux': ''}
 
 def scope(sel):
     """One selector -> (dark-or-any selector, light-only?)"""
     light = False
+    sel = segment_links(sel)
     where = re.match(r'^:where\(\[data-theme="light"\] (.+)\)$', sel)
     if where: return f':where({ROOT} {where.group(1)})', True
     if sel.startswith(LIGHT + ' '): sel = sel[len(LIGHT) + 1:]; light = True

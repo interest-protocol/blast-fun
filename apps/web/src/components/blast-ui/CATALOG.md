@@ -853,6 +853,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
 | `seg-chart-intervals-toolbar` | Coin chart toolbar: small intervals, the ones a 1h range cannot show turned off | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
+| `seg-links` | Links: each choice has its own address | desktop |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
 ### SortButton

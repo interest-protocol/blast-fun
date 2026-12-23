@@ -81,7 +81,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
     ["Transaction delay", "false"],
   ]);
   // Without a shell (the standalone preview), keep the device theme control.
-  assert.match(html, /<b>Theme<\/b><\/span><div aria-label="Theme" class="seg" role="group">/);
+  assert.match(html, /<b>Theme<\/b><\/span><div role="radiogroup" aria-label="Theme"/);
   // Everything is public and Blast mode is gone: no privacy group, no trade confirmation.
   assert.doesNotMatch(html, /Public portfolio|Private account|Confirm Blast mode trades|>Privacy</);
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.

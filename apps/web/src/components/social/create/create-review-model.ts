@@ -204,7 +204,7 @@ function launchRows({ draft, fees }: ReviewInput): readonly ReviewRow[] {
   return [
     ...(terms.price ? [{ key: "Backers’ entry MCap", value: draftShort(draft, terms.price * draft.supply) }] : []),
     ...(terms.price && terms.launch ? [{ key: "Launch MCap", value: `${draftShort(draft, terms.fdv)} · ${premium} versus entry` }] : []),
-    { key: "Launch timing", value: draft.launch_when_filled ? "When target is reached" : "At scheduled end" },
+    { key: "Launch timing", value: draft.launch_when_filled ? "At target" : "At scheduled end" },
     { key: "Pool", value: `${ppmPct(draft.pool_fee)} pool fee`, venue: draft.venue },
     { key: "Launch window", value: `${draft.lp_days} days after it closes` },
     { key: "Liquidity", value: `${fieldNumber(Math.floor(terms.poolTokens))} ${draft.symbol || "tokens"} + ${draftMoney(draft, terms.poolQuote)}` },
@@ -271,7 +271,7 @@ export function reviewGroups(input: ReviewInput): readonly ReviewGroup[] {
     },
     { title: "Raise", summary: `Target ${draftTarget(draft)}, ${days(draft.days)}`, sections: ["raise", "join"], rows: raiseRows(input) },
     { title: "Splits", summary: `Buyers ${pctText(draft.buyers_bps)}, pool ${pctText(draft.pool_bps)}`, sections: ["split", "rsplit"], rows: splitRows(input) },
-    { title: "Launch", summary: terms.price && terms.launch ? `Opens at ${draftShort(draft, terms.fdv)} MCap` : draft.launch_when_filled ? "When target is reached" : "At scheduled end", sections: ["launch"], rows: launchRows(input) },
+    { title: "Launch", summary: terms.price && terms.launch ? `Opens at ${draftShort(draft, terms.fdv)} MCap` : draft.launch_when_filled ? "At target" : "At scheduled end", sections: ["launch"], rows: launchRows(input) },
     { title: "Trading fees", summary: `Holders ${pctText(draft.holders_bps)}${self ? `, you ${pctText(self.bps)}` : ""}`, sections: ["fees"], rows: feeRows(input) },
     {
       title: "Details",

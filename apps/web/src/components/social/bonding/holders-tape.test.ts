@@ -310,7 +310,7 @@ test("wallet and account balances stay compact and concentration uses raw shares
   assert.equal(compactBalance("98,013,439.88322999"), "98.01M");
   assert.equal(compactBalance("140.90999999"), "140.9");
   assert.equal(compactBalance("0.005"), "<0.01");
-  assert.deepEqual(holderRows([null, 999, 1000, 2040].map(share_bps => holder({ share_bps }))).map(row => row.concentrated), [false, false, true, true]);
+  assert.deepEqual(holderRows([null, 1_000, 1_001, 2_040].map(share_bps => holder({ share_bps }))).map(row => row.concentrated), [false, false, true, true]);
 });
 
 test("tiny positive mobile balances show an approximation while zero stays exact", () => {

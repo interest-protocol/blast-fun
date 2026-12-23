@@ -5,7 +5,7 @@ import styles from "./create.module.css";
 /**
  * Class names for the Create page: each name the module defines becomes its
  * scoped class plus the plain name (so the shared global rules such as
- * `.card`, `.seg` still apply); any other name passes through.
+ * `.card` still applies); any other name passes through.
  * Falsy parts drop. Joined by clsx (OA-28 M6).
  */
 export const cx = scopedCx(styles);
@@ -31,7 +31,6 @@ export const createSlots = {
   previewToggle: "cr-preview-toggle",
   quoteRow: "qp-row",
   quoteSheet: "cr-qsheet",
-  segment: "cr-seg",
   sheet: "cr-sheet",
   steps: "cr-steps",
   toggle: "switch",

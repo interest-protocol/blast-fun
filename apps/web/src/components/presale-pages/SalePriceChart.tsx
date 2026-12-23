@@ -5,7 +5,7 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useContext, useState, type ReactNode } from "react";
 
@@ -72,7 +72,7 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
   const plot = <>
         <div className={cx("trading-market-actions")}>
           {trade}
-          <Segmented label="Chart range" onChange={onWindow} options={windows} size="sm" value={window} />
+          <Seg aria-label="Chart range" fit items={windows.map(([value, label]) => ({ value, label }))} onValueChange={onWindow} size="sm" value={window} />
         </div>
         <ChartLastTrade />
         <div aria-busy={loading || undefined} className={cx("trading-price-plot")} data-price-history={failed ? "error" : hasLine ? "available" : loading ? "loading" : "empty"}>

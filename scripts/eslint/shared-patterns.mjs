@@ -43,12 +43,11 @@ export const sharedPatterns = {
   meta: {
     type: 'problem', schema: [],
     messages: {
-      seg: 'Use Segmented or SegmentedLinks from blast-ui instead of hand-built `.seg` markup.',
+      seg: 'Use Seg, SegTabs or SegLinks from blast-ui/kit/Seg.tsx instead of hand-built `.k-seg` markup.',
       empty: 'Use EmptyState from blast-ui instead of the `.empty` class.',
       chevron: 'Use DisclosureButton or SelectField: the shared trigger owns the dropdown chevron.',
       chevronAction: 'Reserve vertical chevrons for disclosures and pickers. Use AlertCircleIcon for missing fields or a plain label for an action.',
-      thumb: 'SegThumb is internal to blast-ui; render Segmented or SegmentedLinks.',
-      tablist: 'Use Segmented (tabs) or SegmentedLinks (tabs): a hand-built tablist repeats the track, thumb and keyboard model.',
+      tablist: 'Use SegTabs or UnderlineTabs: a hand-built tablist repeats the track, thumb and keyboard model.',
     },
   },
   create(context) {
@@ -70,14 +69,11 @@ export const sharedPatterns = {
         const name = node.name?.name;
         if (name === 'className') {
           const tokens = classTokens(node);
-          if (tokens.includes('seg') || tokens.includes('seg-ind')) found.push({ node, messageId: 'seg' });
+          if (tokens.includes('k-seg') || tokens.includes('k-thumb')) found.push({ node, messageId: 'seg' });
           if (tokens.includes('empty')) found.push({ node, messageId: 'empty' });
         }
         if (name === 'd' && node.value?.type === 'Literal' && chevronPath.test(String(node.value.value))) found.push({ node, messageId: 'chevron' });
         if (name === 'role' && node.value?.type === 'Literal' && node.value.value === 'tablist') found.push({ node, messageId: 'tablist' });
-      },
-      ImportDeclaration(node) {
-        if (/blast-ui\/SegThumb(\.tsx)?$/.test(node.source.value)) found.push({ node, messageId: 'thumb' });
       },
       'Program:exit'() {
         const allowance = legacy[file] ?? {};

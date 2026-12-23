@@ -7,6 +7,9 @@ export type RiskState = "ok" | "watch" | "risk" | "extreme";
 /** The one word for each level, everywhere it is said: beside Buy, in the Checks card and on the share card. */
 export const RISK_WORD: Readonly<Record<RiskState, string>> = { ok: "Low", watch: "Medium", risk: "High", extreme: "Extreme" };
 
+/** One holder above 10% of supply is High risk, in basis points. The Risk card and the holders list both read it. */
+export const HIGH_HOLDER_BPS = 1_001;
+
 /**
  * Ours: with fewer holders than this, a small share clears nothing, because there is nobody to
  * share the coin with. One wallet holding dust reads "Top 10 0%" and "Bundle No".
