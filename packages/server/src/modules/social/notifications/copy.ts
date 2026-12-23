@@ -54,7 +54,7 @@ export type NotificationRow = Readonly<{
   /** The sale coin's latest USD price and when it was observed (`call_up` only). */
   price_usd?: string | null;
   price_as_of_ms?: string | null;
-  /** What the month's referral payment sent (`referral_paid` only), null when none is recorded. */
+  /** What the month's referral payment sent (`referral_paid` in the grouped read), null when none is recorded. */
   paid?: readonly Pick<ReferralPaymentAsset, "symbol" | "decimals" | "amount_atoms">[] | null;
 }>;
 

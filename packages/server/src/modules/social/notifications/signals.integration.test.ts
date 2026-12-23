@@ -326,7 +326,8 @@ test("bonding and presales show their state now, and everything else stands alon
       [KAI, `${month}-01`, atoms, digest.repeat(43), hex("a1"), assets && JSON.stringify(assets)]);
     await paid("2026-10", "500000000", null, "A");
     await paid("2026-11", "0", [{ coin_type: "0x2::usdc::USDC", symbol: "USDC", decimals: 6, amount_atoms: "1740000" }, { coin_type: "0x2::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "9" }], "B");
-    for (const [month, ago] of [["2026-11", 1], ["2026-10", 2], ["2026-09", 3]] as const) {
+    await paid("2026-08", "2000", null, "C");
+    for (const [month, ago] of [["2026-11", 1], ["2026-10", 2], ["2026-09", 3], ["2026-08", 4]] as const) {
       await notify({ kind: "referral_paid", key: `referral_paid:${month}`, ago: ago * HOUR, data: { month } });
     }
     await notify({ kind: "follow", key: "vest:a", launch: COIN.launch, actor: MIRA, ago: HOUR, data: { action: "vest" } });
@@ -335,8 +336,8 @@ test("bonding and presales show their state now, and everything else stands alon
       { lifecycle: "live", progress_bps: 9_000, quote_remaining: "100000000", quote_symbol: "USDC", quote_decimals: 6 }]]);
     assert.deepEqual(page.presales.map((row) => [row.note.kind, row.phase, row.people.map((person) => [person.account?.callsign, person.trades, person.usd])]),
       [["claim", "trading", [["mirachen", 2, "100"]]]]);
-    assert.deepEqual(page.payouts.map((note) => note.sub), ["1.74 USDC and 1 more", "0.5 SUI", ""]);
-    assert.deepEqual([page.payouts.map((note) => note.href), page.moves.map((note) => note.title)], [["/invites", "/invites", "/invites"], ["mirachen locked MRDN in vesting"]]);
+    assert.deepEqual(page.payouts.map((note) => note.sub), ["1.74 USDC and 1 more", "0.5 SUI", "", "<0.01 SUI"]);
+    assert.deepEqual([page.payouts.map((note) => note.href), page.moves.map((note) => note.title)], [Array(4).fill("/invites"), ["mirachen locked MRDN in vesting"]]);
   }));
 
 test("trades of a coin that began as a presale are a trade row of the coin, apart from what its sale took", { skip }, () =>
