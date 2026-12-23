@@ -126,8 +126,8 @@ export function namedWalletsOfSql(addresses: string): string {
 /**
  * The accounts that name the devs of coins, for the dev wallets in `addresses` (a `text[]` expression):
  * `(address, account_id)` for each wallet the naming rule names now. Jose decided on 2026-12-23 that a coin always
- * shows its dev's profile when the wallet has a Blast account, so a link made after the launch counts. A private
- * account stays unnamed, and an unlinked wallet or an account gone private loses the name on the next uncached read.
+ * shows its dev's profile when the wallet has a Blast account, so a link made after the launch counts. An
+ * unlinked wallet or a closed account loses the name on the next uncached read.
  * Only the dev of a coin is named this way: a trade, a commit, a holder or a post keeps the rule at its own time.
  */
 export function coinDevsOfSql(addresses: string): string {

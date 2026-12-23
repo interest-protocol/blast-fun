@@ -72,7 +72,7 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null } });
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accountId(3)]);
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: null });
-    // A coin page asks about its dev as of a few minutes ago: an account private now is unnamed at every time.
+    // A coin page asks about its dev as of a few minutes ago: an account that is not public now is unnamed at every time.
     const minutesAgo = { address: activityWallets.public, timestampMs: now - 5 * 60_000 };
     assert.equal((await (await read([minutesAgo])).json())[traderProfileKey(minutesAgo)]?.callsign, "maya");
     // Going private reaches the tape's read too; the edge holds the old answer for its ten seconds.
