@@ -44,5 +44,16 @@ test("the action's band is the card's colour, never the page's", () => {
   for (const sheet of [css, read("./coin-trade-card.module.css")]) {
     sheet.walkRules(/\[data-trade-action\]$|^\.action$/, (rule) => rule.walkDecls(/^background/, ({ value }) => { bands.push(value); }));
   }
-  assert.deepEqual(bands, ["linear-gradient(transparent, var(--card) .5rem)"]);
+  assert.deepEqual(bands, ["linear-gradient(transparent, var(--card) .5rem)", "var(--card)"]);
+  assert.match(readFileSync(new URL("./CoinTerminal.tsx", import.meta.url), "utf8"), /aria-label="Trade" data-coin-surface="" className=\{clsx\(styles\.card, fade\.solid\)\}/);
+});
+
+/** The faded paint and `solid` weigh the same, so only their order keeps a card with a button in one colour. */
+test("a solid card outranks the fade it is built on", () => {
+  const rules: string[] = [];
+  read("../../FadeCard.module.css").walkRules((rule) => {
+    if (rule.parent?.type === "root" && rule.nodes.some((node) => node.type === "decl" && /^background/.test(node.prop))) rules.push(rule.selector);
+  });
+  const solid = rules.indexOf("[data-blast-ui] .surface.solid");
+  assert.ok(solid > rules.findIndex((selector) => selector.includes(".surface:global(.k-card)")));
 });

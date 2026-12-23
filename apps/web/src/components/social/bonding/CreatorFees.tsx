@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -33,6 +34,7 @@ import type { VaultParty } from "#web/modules/launchpad-contract/browser-rewards
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
+import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
@@ -206,7 +208,7 @@ export function CreatorFees(props: FeePanel) {
     observer.observe(panel.current);
     return () => observer.disconnect();
   }, []);
-  return <section ref={panel} className={styles.creatorFees} data-coin-surface="" aria-label="Creator fees">
+  return <section ref={panel} className={clsx(styles.creatorFees, fade.solid)} data-coin-surface="" aria-label="Creator fees">
     <CreatorHeading {...props} visible={visible} />
     <FeeBalances {...props} visible={visible} />
   </section>;

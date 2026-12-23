@@ -199,6 +199,10 @@
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
 .historyEnd:empty { display: none; }
+/* Here the card keeps one fill (FadeCard.module.css), and its footer with it. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }
+}
 /* The fade should not shorten when the active list has fewer rows. */
 .card[data-coin-surface]:has(> .activityPanel) { --fade-end: 35rem; }
 .activityPanel {

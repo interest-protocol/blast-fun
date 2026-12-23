@@ -476,7 +476,7 @@ interactive controls on their own surfaces so they remain distinct from the page
   Use `--card-lit` for a soft highlight, with no top rule, side outline,
   inset ring or divider between the heading and the first row.
 - Add `solid` to a card that holds its main button: the trade ticket, Launch, the
-  Airdrop summary, a presale's side box and a vesting claim (Jose, 2026-12-23). It
+  Airdrop summary, a presale's side box, creator fees and a vesting claim (Jose, 2026-12-23). It
   keeps `--card` to its bottom edge, so the button sits on the card. On a faded card
   it floats on the page. Lists and cards that only inform keep the fade.
 - Compose `heading` on a positioned title. For sticky titles, set `--card-pin`
