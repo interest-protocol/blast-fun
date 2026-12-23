@@ -415,6 +415,47 @@ test("once the fee cap moves, its owner's sale is the dev's and the launcher's i
     assert.deepEqual(page.items.map((item) => [item.title, item.sub]), [["The dev sold $200 of Meridian", ""], ["Mira sold $100 of Meridian", "Meridian’s launcher"]]);
   }));
 
+test("a coin that began as a presale reaches its followers from either list and its holders, like a curve coin", { skip }, () =>
+  withDatabase(async ({ admin, routes, worker }) => {
+    const { kai, mira, bob, nadia } = ACCOUNTS;
+    const [trading, open] = [hex("5a1e1"), hex("5a1e2")];
+    const [coinType, openType] = [`${hex("c3")}::cobalt::COB`, `${hex("c4")}::dune::DUNE`];
+    const sale = (presale_id: string, sale_token: string, lifecycle: "migrated" | "open") => ({
+      presale_id, sale_token, creator: mira.wallet, quote_type: QUOTE, sale_symbol: "COB", sale_name: "Cobalt", sale_icon_url: "https://cdn.blast.fun/cob.png", sale_decimals: 9,
+      quote_symbol: "USDC", quote_decimals: 6, lifecycle, start_ms: NOW - 3 * DAY, end_ms: NOW - DAY, raise_target: "1000000", min_commitment: "1", wallet_cap: null,
+      total_commitments: "1000000", participants: 1, venue: "cetus" as const, pool_id: hex("9001"), updated_checkpoint: 1_000,
+    });
+    await seedChainRead(admin, {
+      presales: [sale(trading, coinType, "migrated"), sale(open, openType, "open")],
+      coin_balances: [{ coin_type: coinType, owner: nadia.wallet, balance: "5000000000", updated_checkpoint: 1_000 }],
+    });
+    // Only the coin matters here. Bob follows it with the icon, Kai with the older button and the icon; Nadia holds it.
+    await admin.query("DELETE FROM social_follows");
+    await admin.query("DELETE FROM social_notification_preferences");
+    await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $3), ($2, $3)", [bob.id, kai.id, trading]);
+    await admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'presale', $2, 'user'), ($1, 'presale', $3, 'user')", [kai.id, trading, open]);
+    const w = worker();
+    await w.runPass();
+    const onPool = { coin_type: coinType, venue: "cetus" } as const;
+    const sold = buy(1_001, mira.wallet, { ...onPool, kind: "trade_sell" });
+    // Within the hour and no larger: quiet. A stranger's trade and a sale still open are no news.
+    const quiet = buy(1_002, mira.wallet, { ...onPool, kind: "trade_sell" });
+    const bought = buy(1_003, mira.wallet, onPool);
+    const others = [buy(1_004, hex("ff"), onPool), buy(1_005, mira.wallet, { coin_type: openType, venue: "cetus" })];
+    await seedChainRead(admin, { activity: [sold, quiet, bought, ...others] });
+    await admin.query(marketCut(1_010));
+    await drain(w);
+    await w.release();
+    assert.deepEqual(keysOf(await stored(admin)), [
+      ...[kai, bob, nadia].map((account) => `${who(account.id)}|follow:${activityId(sold)}`),
+      ...[kai, bob].map((account) => `${who(account.id)}|follow:${activityId(bought)}`),
+    ].sort());
+    const page = await json<SocialNotificationPage>(await routes.page.GET(request(bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
+    assert.deepEqual(page.items.map((item) => [item.title, item.sub, item.href]), [
+      ["Mira bought $100 of Cobalt", "Cobalt’s dev", `/presale/${trading}`], ["Mira sold $100 of Cobalt", "Cobalt’s dev", `/presale/${trading}`],
+    ]);
+  }));
+
 test("a dev selling in steps is one alert an hour to each person, and a sale twice as large gets through", { skip }, () =>
   withDatabase(async ({ admin, worker }) => {
     const { mira, bob } = ACCOUNTS;

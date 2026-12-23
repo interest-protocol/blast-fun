@@ -2,6 +2,7 @@ import { SMALL_TRADE_USD, TINY_TRADE_USD } from "@blast/core/modules/social/cont
 import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
+import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
 import {
   readStepCursor,
@@ -24,8 +25,9 @@ import {
  * graduation job writes the same event, the key is the same
  * (`follow:<activity_id>`, `graduated:<launch>`), so whichever step writes it
  * first decides the row and the other adds nothing for that account. Rows are
- * `follow` (`data.action` says which action) or `graduated`, launch rows that
- * only clients asking for coins (`curves=1`) read.
+ * `follow` (`data.action` says which action) or `graduated`: launch rows, that
+ * only clients asking for coins (`curves=1`) read, or for a coin that began as a
+ * presale rows of that sale.
  *
  * - The actor's followers get every action of an account the naming rule
  *   names at the event: its trades on any venue, its launches, its creator
@@ -36,9 +38,10 @@ import {
  *   bury everything else, and anybody could reach a popular coin's followers
  *   by vesting or airdropping dust.
  * - The dev is the wallet that owns the coin's fee cap now, the launcher until
- *   it is claimed (`chain_read_v1.launch_roles`). A launcher who handed the cap
- *   over and then sells is news too, named as the launcher: otherwise moving
- *   the cap would hide the sale. "A dev's sale" below is either.
+ *   it is claimed (`chain_read_v1.launch_roles`); a presale's is its creator, as
+ *   its page names it. A launcher who handed the cap over and then sells is
+ *   news too, named as the launcher: otherwise moving the cap would hide the
+ *   sale. "A dev's sale" below is either.
  * - A coin's holders hear when its dev sells it, followed or not (Jose,
  *   2026-12-23): accounts whose wallet holds at least `SMALL_TRADE_USD` of the
  *   coin at the sale's own price.
@@ -100,24 +103,32 @@ type ActivityCursor = Readonly<{ c: number; t: number; e: number; p: number; ts:
 type ActivityRow = Readonly<{ c: string; t: number; e: number; p: number; ts: string }>;
 
 /**
- * A trade of a Blast coin, with the launch it belongs to. The curve's pool id
- * is the launch everywhere else names (`BLAST_LAUNCH_COINS.launch_id`), and
- * it is the coin's page, so the notification can carry it and nothing more.
- * A graduated coin keeps its curve pool row, so its venue trades join here
- * too (`data.dex` says so).
- */
-const COIN_TRADE = `chain_read_v1.activity a
-  JOIN chain_read_v1.pools curve ON curve.coin_type = a.coin_type AND curve.venue = 'blast_curve'`;
-
-/**
  * A launch id reaches a notification row, whose column only takes an object
  * id. A pool whose key does not carry one is left out here rather than
  * aborting the pass's whole insert.
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
-/** The wallets behind the coin of type `coinType`, as `roles`. */
-const rolesOf = (coinType: string) => `LEFT JOIN chain_read_v1.launch_roles roles ON roles.coin_type = ${coinType}`;
+/**
+ * Every Blast coin that trades, by what it began as. `coin_key` is that and
+ * the coin's page: a launch (its curve's pool id, `BLAST_LAUNCH_COINS.launch_id`)
+ * or a presale, once its sale moved to a pool. A graduated coin keeps its curve
+ * pool row, so its venue trades find it too (`data.dex` says so).
+ */
+const BLAST_COINS = `(
+    SELECT curve.coin_type, curve.pool_id AS coin_key, curve.pool_id AS launch_id, NULL::text AS presale_id,
+      NULL::text AS sale_creator, NULL::int AS sale_decimals
+    FROM chain_read_v1.pools curve WHERE curve.venue = 'blast_curve' AND ${LAUNCH_ID}
+    UNION ALL
+    SELECT sale.sale_token, sale.presale_id, NULL, sale.presale_id, sale.creator, sale.sale_decimals::int
+    FROM ${SHOWN_PRESALES} sale WHERE sale.lifecycle = 'migrated')`;
+
+const COIN_TRADE = `chain_read_v1.activity a
+  JOIN ${BLAST_COINS} coin ON coin.coin_type = a.coin_type`;
+
+/** The wallets behind `coin`, as `roles`: a presale's creator is both its dev and who launched it. */
+const ROLES = `LEFT JOIN chain_read_v1.launch_roles launch ON launch.coin_type = coin.coin_type AND coin.launch_id IS NOT NULL
+  CROSS JOIN LATERAL (SELECT COALESCE(coin.sale_creator, launch.dev) AS dev, COALESCE(coin.sale_creator, launch.launcher) AS launcher) roles`;
 
 /** Whether `wallet` is the coin's dev now, as Home's Dev figures and chart markers name it. */
 function isDev(wallet: string): string {
@@ -138,7 +149,7 @@ const NOT_DUST = `NOT ${tradeUnderUsdSql("a", `${TINY_TRADE_USD}::numeric`)}`;
 
 const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
     AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::bigint, $5::bigint, $6::bigint)
-    AND a.kind IN ('trade_buy', 'trade_sell') AND a.coin_type IS NOT NULL AND ${LAUNCH_ID}
+    AND a.kind IN ('trade_buy', 'trade_sell') AND a.coin_type IS NOT NULL
     AND ${NOT_DUST}`;
 
 const PASS = `${IN_RANGE}
@@ -157,7 +168,7 @@ const DEV_SALE = `a.kind = 'trade_sell' AND COALESCE(a.actor IN (roles.dev, role
  */
 function tradeEvents(columns: string, where: string): string {
   return `
-  SELECT 'follow:' || a.activity_id AS source_key, 'follow' AS kind, curve.pool_id AS launch_id, a.coin_type, a.actor,
+  SELECT 'follow:' || a.activity_id AS source_key, 'follow' AS kind, coin.launch_id, coin.presale_id, a.coin_type, a.actor,
     a.timestamp_ms AS occurred_at_ms,
     jsonb_strip_nulls(jsonb_build_object('usd', trim_scale(${tradeUsdSql("a")})::text,
       'side', CASE WHEN a.kind = 'trade_sell' THEN 'sell' ELSE 'buy' END,
@@ -165,7 +176,7 @@ function tradeEvents(columns: string, where: string): string {
       ${devFlag("a.actor")}, 'launcher', CASE WHEN ${LAUNCHER_SALE} THEN true END)) AS data,
     'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} OR ${DEV_SALE} AS coin_news${columns}
   FROM ${COIN_TRADE}
-  ${rolesOf("a.coin_type")}
+  ${ROLES}
   WHERE ${PASS} AND ${where}`;
 }
 
@@ -195,7 +206,7 @@ const BATCH_END = `
   ORDER BY a.checkpoint, a.tx_slot, a.event_slot, a.part
   OFFSET $7::int - 1 LIMIT 1`;
 
-const INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, actor_account_id, entry_id, occurred_at_ms, data)`;
+const INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, presale_id, actor_account_id, entry_id, occurred_at_ms, data)`;
 const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
 
 /**
@@ -213,6 +224,9 @@ const HOLDERS_OF_EVENT = `
     UNION
     SELECT h.account_id FROM holders h WHERE h.coin_type = e.coin_type`;
 
+/** What a row is about: its launch, or its presale. */
+const COIN_KEY = (row: string) => `COALESCE(${row}.launch_id, ${row}.presale_id)`;
+
 /**
  * Who heard of a sale by the coin's dev in the `DEV_SALE_QUIET_MS` before this
  * one, unless this one is at least twice as large. Those they heard of in that
@@ -221,21 +235,21 @@ const HOLDERS_OF_EVENT = `
  * (`social_notifications_retention_idx`), and hashed for its recipients.
  */
 const HEARD = `, heard AS MATERIALIZED (
-    SELECT e.launch_id, told.account_id
+    SELECT ${COIN_KEY("e")} AS coin_key, told.account_id
     FROM events e
     CROSS JOIN LATERAL (
-      SELECT n.account_id, n.launch_id, n.data FROM social_notifications n
+      SELECT n.account_id, ${COIN_KEY("n")} AS coin_key, n.data FROM social_notifications n
       WHERE n.occurred_at_ms > e.occurred_at_ms - ${DEV_SALE_QUIET_MS} AND n.occurred_at_ms <= e.occurred_at_ms AND n.kind = 'follow'
       OFFSET 0) told
-    WHERE told.launch_id = e.launch_id AND told.data ?| ARRAY['dev', 'launcher'] AND told.data->>'side' = 'sell'
+    WHERE told.coin_key = ${COIN_KEY("e")} AND told.data ?| ARRAY['dev', 'launcher'] AND told.data->>'side' = 'sell'
       AND NOT COALESCE((e.data->>'usd')::numeric >= 2 * (told.data->>'usd')::numeric, false)
   )`;
 const NOT_HEARD = `
-    AND (e.launch_id, r.account_id) NOT IN (SELECT h.launch_id, h.account_id FROM heard h)`;
+    AND (${COIN_KEY("e")}, r.account_id) NOT IN (SELECT h.coin_key, h.account_id FROM heard h)`;
 
 /**
  * One event set to its recipients, as one insert. `events` yields
- * `(source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data,
+ * `(source_key, kind, launch_id, presale_id, coin_type, actor, occurred_at_ms, data,
  * entry_id, coin_news)`, one row per event.
  *
  * The events and their distinct actor wallets are materialized once; each
@@ -244,7 +258,8 @@ const NOT_HEARD = `
  * when its time is at or after that. Its recipients are one set: the named
  * actor's followers (`social_follows_target_idx`) and, when it is the coin's
  * news, the coin's followers (`social_watchlist_presale_idx`, which keys a
- * curve coin by its type). `UNION` makes somebody who follows both one
+ * curve coin by its type and a presale by its id; a presale followed from the
+ * older button is in `social_follows`). `UNION` makes somebody who follows both one
  * recipient, and the `(account_id, source_key)` key makes a later pass, or a
  * second step's insert of the same event, add nothing. Whoever owns the
  * actor's wallet (`acting`, looked up once per wallet, not per recipient) is
@@ -259,7 +274,7 @@ const NOT_HEARD = `
  */
 function fanOut(events: string, devSales = false): string {
   return `${INSERT}
-  WITH events (source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data, entry_id, coin_news${devSales ? ", holder_min" : ""}) AS MATERIALIZED (${events}
+  WITH events (source_key, kind, launch_id, presale_id, coin_type, actor, occurred_at_ms, data, entry_id, coin_news${devSales ? ", holder_min" : ""}) AS MATERIALIZED (${events}
   )${devSales ? HOLDERS + HEARD : ""}, wallets AS MATERIALIZED (
     SELECT w.actor, n.account_id, n.named_from_ms
     FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
@@ -269,19 +284,21 @@ function fanOut(events: string, devSales = false): string {
     FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
     CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = w.actor OFFSET 0) AS o
   ), named AS MATERIALIZED (
-    SELECT e.source_key, e.kind, e.launch_id, e.coin_type, e.actor, e.occurred_at_ms, e.data, e.entry_id, e.coin_news,
+    SELECT e.source_key, e.kind, e.launch_id, e.presale_id, e.coin_type, e.actor, e.occurred_at_ms, e.data, e.entry_id, e.coin_news,
       w.account_id AS owner_id
     FROM events e
     LEFT JOIN wallets w ON w.actor = e.actor AND e.occurred_at_ms >= w.named_from_ms
   )
-  SELECT r.account_id, e.kind, e.source_key, e.launch_id, e.owner_id, e.entry_id, e.occurred_at_ms,
+  SELECT r.account_id, e.kind, e.source_key, e.launch_id, e.presale_id, e.owner_id, e.entry_id, e.occurred_at_ms,
     e.data || jsonb_strip_nulls(jsonb_build_object('wallet', e.actor))
   FROM named e
   CROSS JOIN LATERAL (
     SELECT f.follower_account_id AS account_id FROM social_follows f
     WHERE e.owner_id IS NOT NULL AND f.target_kind = 'account' AND f.target_id = e.owner_id::text
     UNION
-    SELECT w.account_id FROM social_watchlist w WHERE e.coin_news AND w.presale_id = e.coin_type${devSales ? HOLDERS_OF_EVENT : ""}
+    SELECT w.account_id FROM social_watchlist w WHERE e.coin_news AND w.presale_id IN (e.coin_type, e.presale_id)
+    UNION
+    SELECT f.follower_account_id FROM social_follows f WHERE e.coin_news AND f.target_kind = 'presale' AND f.target_id = e.presale_id${devSales ? HOLDERS_OF_EVENT : ""}
   ) AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE COALESCE(pref.people_you_follow, true)
@@ -294,17 +311,18 @@ const TRADE_INSERT = fanOut(TRADE_EVENTS);
 
 /** The `$11`-th sale of each coin by its dev in the pass, to those it is news to. */
 const DEV_SALE_INSERT = fanOut(`
-  SELECT s.source_key, s.kind, s.launch_id, s.coin_type, s.actor, s.occurred_at_ms, s.data, s.entry_id, s.coin_news, s.holder_min
+  SELECT s.source_key, s.kind, s.launch_id, s.presale_id, s.coin_type, s.actor, s.occurred_at_ms, s.data, s.entry_id, s.coin_news, s.holder_min
   FROM (${DEV_SALE_EVENTS}) s WHERE s.position = $11::int`, true);
 
 /**
  * A graduation to the coin's followers, by the graduation job's own rule,
  * time and data (`curve-notifications.ts`): the coin's first pool that is not
  * its curve, appearing inside (`$1`, `$2`] for a migrated curve, keyed
- * `graduated:<launch>` like the buyers' rows, under the `funded` switch.
+ * `graduated:<launch>` like the buyers' rows, under the `funded` switch. A
+ * presale's start of trading is `notify-lifecycle`'s (`generate.ts`).
  */
 const GRADUATED_INSERT = `${INSERT}
-  SELECT w.account_id, 'graduated', 'graduated:' || g.launch_id, g.launch_id, NULL, NULL, g.created_at_ms, jsonb_build_object('venue', g.venue)
+  SELECT w.account_id, 'graduated', 'graduated:' || g.launch_id, g.launch_id, NULL, NULL, NULL, g.created_at_ms, jsonb_build_object('venue', g.venue)
   FROM (
     SELECT DISTINCT ON (curve.pool_id) curve.pool_id AS launch_id, dex.coin_type, dex.created_at_ms, dex.venue
     FROM chain_read_v1.pools dex
@@ -322,16 +340,15 @@ const GRADUATED_INSERT = `${INSERT}
   WHERE COALESCE(pref.funded, true)
   ${DEDUPE}`;
 
-/** A Blast coin's curve, coin row and roles, for an event that names the coin by type (`coinType`). */
+/** A Blast coin and its roles, for an event that names the coin by type (`coinType`). */
 function coinOf(coinType: string): string {
-  return `JOIN chain_read_v1.pools curve ON curve.coin_type = ${coinType} AND curve.venue = 'blast_curve'
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
-  ${rolesOf("curve.coin_type")}`;
+  return `JOIN ${BLAST_COINS} coin ON coin.coin_type = ${coinType}
+  ${ROLES}`;
 }
 
 /** Curves created inside (`$1`, `$2`]: their launcher launched a coin. Nobody follows the coin yet. */
 const LAUNCH_EVENTS = `
-  SELECT 'launch:' || curve.pool_id, 'follow', curve.pool_id, curve.coin_type, c.launcher, curve.created_at_ms,
+  SELECT 'launch:' || curve.pool_id, 'follow', curve.pool_id, NULL::text, curve.coin_type, c.launcher, curve.created_at_ms,
     jsonb_build_object('action', 'launch', 'dev', true), NULL::text, false
   FROM chain_read_v1.pools curve
   JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
@@ -350,7 +367,7 @@ function launchpadEvents(name: string, joins = ""): string {
   CROSS JOIN LATERAL jsonb_array_elements(e.events) AS ev
   ${coinOf("substring(ev->>'eventType' from '<([^,<>]+)')")}
   ${joins}
-  WHERE e.checkpoint > $1::bigint AND e.checkpoint <= $2::bigint AND e.success AND ${LAUNCH_ID}
+  WHERE e.checkpoint > $1::bigint AND e.checkpoint <= $2::bigint AND e.success AND coin.launch_id IS NOT NULL
     AND split_part(ev->>'eventType', '<', 1) = $3::text || '::events::${name}'`;
 }
 
@@ -373,18 +390,19 @@ function bcsU64(offset: number): string {
  * coin's decimals and symbol go in `data` for the words.
  */
 const CREATOR_FEE_EVENTS = `
-  SELECT 'creator_fees:' || e.digest || ':' || curve.pool_id, 'follow', curve.pool_id, curve.coin_type, e.sender, e.timestamp_ms,
+  SELECT 'creator_fees:' || e.digest || ':' || coin.coin_key, 'follow', coin.launch_id, coin.presale_id, coin.coin_type, e.sender, e.timestamp_ms,
     jsonb_strip_nulls(jsonb_build_object('action', 'creator_fees', 'q', ${bcsU64(40)},
       'qd', q.decimals, 'qs', q.symbol, ${devFlag("e.sender")})),
     NULL::text, true
-  FROM ${launchpadEvents("CreatorFeesClaimed", "LEFT JOIN chain_read_v1.coin_metadata q ON q.coin_type = curve.quote_type")}`;
+  FROM ${launchpadEvents("CreatorFeesClaimed", `JOIN chain_read_v1.pools curve ON curve.pool_key = 'blast_curve:' || coin.launch_id
+  LEFT JOIN chain_read_v1.coin_metadata q ON q.coin_type = curve.quote_type`)}`;
 
 /**
  * The launchpad's `CreatorCapsClaimed<Meme, Quote>`: an account creator
  * claimed the launch's creator caps. Its sender is the dev from here on.
  */
 const CREATOR_CAPS_EVENTS = `
-  SELECT 'creator_caps:' || e.digest || ':' || curve.pool_id, 'follow', curve.pool_id, curve.coin_type, e.sender, e.timestamp_ms,
+  SELECT 'creator_caps:' || e.digest || ':' || coin.coin_key, 'follow', coin.launch_id, coin.presale_id, coin.coin_type, e.sender, e.timestamp_ms,
     jsonb_build_object('action', 'creator_caps', 'dev', true), NULL::text, true
   FROM ${launchpadEvents("CreatorCapsClaimed")}`;
 
@@ -399,21 +417,21 @@ const CREATOR_INSERT = fanOut(`${CREATOR_FEE_EVENTS}
  * unlocked). The coin's news when its dev did it.
  */
 const VESTING_EVENTS = `
-  SELECT 'vest:' || s.schedule_id, 'follow', curve.pool_id, s.coin_type, s.creator, s.created_timestamp_ms,
+  SELECT 'vest:' || s.schedule_id, 'follow', coin.launch_id, coin.presale_id, s.coin_type, s.creator, s.created_timestamp_ms,
     jsonb_strip_nulls(jsonb_build_object('action', 'vest', 'm', s.total::text, 'md', s.coin_decimals, ${devFlag("s.creator")})),
     NULL::text, ${isDev("s.creator")}
   FROM chain_read_v1.utility_vesting_schedules s
   ${coinOf("s.coin_type")}
-  WHERE s.created_checkpoint > $1::bigint AND s.created_checkpoint <= $2::bigint AND ${LAUNCH_ID}
+  WHERE s.created_checkpoint > $1::bigint AND s.created_checkpoint <= $2::bigint
   UNION ALL
-  SELECT 'vest_claim:' || v.checkpoint || ':' || v.tx_slot || ':' || v.event_slot, 'follow', curve.pool_id, s.coin_type,
+  SELECT 'vest_claim:' || v.checkpoint || ':' || v.tx_slot || ':' || v.event_slot, 'follow', coin.launch_id, coin.presale_id, s.coin_type,
     s.beneficiary, v.timestamp_ms,
     jsonb_strip_nulls(jsonb_build_object('action', 'vest_claim', 'm', v.payload->>'amount', 'md', s.coin_decimals, ${devFlag("s.beneficiary")})),
     NULL::text, ${isDev("s.beneficiary")}
   FROM chain_read_v1.utility_vesting_events v
   JOIN chain_read_v1.utility_vesting_schedules s ON s.schedule_id = v.schedule_id
   ${coinOf("s.coin_type")}
-  WHERE v.kind = 'claimed' AND v.checkpoint > $1::bigint AND v.checkpoint <= $2::bigint AND ${LAUNCH_ID}`;
+  WHERE v.kind = 'claimed' AND v.checkpoint > $1::bigint AND v.checkpoint <= $2::bigint`;
 
 const VESTING_INSERT = fanOut(VESTING_EVENTS);
 
@@ -439,10 +457,10 @@ const VESTING_HIGH = `SELECT least($1::bigint, checkpoint)::text AS high ${VESTI
  * (a coin type can be too long for a key).
  */
 const TRANSFER_EVENTS = `
-  SELECT CASE WHEN g.recipients > 1 THEN 'airdrop:' ELSE 'transfer:' END || g.digest || ':' || curve.pool_id,
-    'follow', curve.pool_id, g.coin_type, g.owner, g.timestamp_ms,
+  SELECT CASE WHEN g.recipients > 1 THEN 'airdrop:' ELSE 'transfer:' END || g.digest || ':' || coin.coin_key,
+    'follow', coin.launch_id, coin.presale_id, g.coin_type, g.owner, g.timestamp_ms,
     jsonb_strip_nulls(jsonb_build_object('action', CASE WHEN g.recipients > 1 THEN 'airdrop' ELSE 'transfer' END,
-      'm', g.sent::text, 'md', c.decimals, 'n', g.recipients, ${devFlag("g.owner")})),
+      'm', g.sent::text, 'md', COALESCE(coin.sale_decimals, c.decimals), 'n', g.recipients, ${devFlag("g.owner")})),
     NULL::text, ${isDev("g.owner")}
   FROM (
     SELECT n.digest, n.coin_type, min(n.checkpoint) AS checkpoint, min(n.timestamp_ms) AS timestamp_ms,
@@ -460,8 +478,8 @@ const TRANSFER_EVENTS = `
     HAVING count(*) FILTER (WHERE n.net < 0) = 1 AND count(*) FILTER (WHERE n.net > 0) >= 1 AND sum(n.net) = 0
   ) AS g
   ${coinOf("g.coin_type")}
-  WHERE ${LAUNCH_ID}
-    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.utility_vesting_schedules s
+  LEFT JOIN chain_read_v1.coins c ON c.coin_type = g.coin_type
+  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.utility_vesting_schedules s
       WHERE s.coin_type = g.coin_type AND s.created_checkpoint = g.checkpoint AND s.created_digest = g.digest)
     AND NOT EXISTS (SELECT 1 FROM chain_read_v1.activity a WHERE a.coin_type = g.coin_type
       AND a.checkpoint = g.checkpoint AND a.digest = g.digest AND a.kind IN ('trade_buy', 'trade_sell'))`;

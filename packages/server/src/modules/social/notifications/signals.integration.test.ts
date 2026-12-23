@@ -9,7 +9,7 @@ import type { SocialSignals } from "@blast/core/modules/social/contracts/signals
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
-import { CHAIN_READ_ROWS, FIXTURE_PRESALE_ID, seedChainRead } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
+import { CHAIN_READ_ROWS, FIXTURE_PRESALE_ID, FIXTURE_SALE_COIN_TYPE, seedChainRead } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
@@ -37,7 +37,7 @@ const accountOf = (id: string): SocialAccount => ({
   onboarding: { shown: true, completed: true }, privacy: "public", sharing_since_ms: null,
 });
 
-type Trade = Readonly<{ who: Readonly<{ id: string | null; wallet: string }>; coin?: typeof COIN; side?: "buy" | "sell"; usd: string | null; coins?: number; ago: number; dev?: true; launcher?: true; /** The chain has it and nobody was told. */ quiet?: true }>;
+type Trade = Readonly<{ who: Readonly<{ id: string | null; wallet: string }>; coin?: typeof COIN; side?: "buy" | "sell"; usd: string | null; coins?: number; ago: number; dev?: true; launcher?: true; /** The coin began as a presale: `coin.launch` is that sale. */ sale?: true; /** The chain has it and nobody was told. */ quiet?: true }>;
 type Fixture = Readonly<{
   /** A followed account's trade: the chain's row and Kai's notification of it. Returns the notification's ID. */
   trade: (trade: Trade) => Promise<string>;
@@ -103,7 +103,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, presale_id, actor_account_id, entry_id, occurred_at_ms, data, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING notification_id::text AS id`, [KAI, ...values, new Date(NOW)])).rows[0]!.id;
     await run({
-      trade: async ({ who, coin = COIN, side = "buy", usd, coins = 1, ago, dev, launcher, quiet }) => {
+      trade: async ({ who, coin = COIN, side = "buy", usd, coins = 1, ago, dev, launcher, sale, quiet }) => {
         slot += 1;
         const activity = `2000:${slot}:0:0`;
         await seedChainRead(admin, { activity: [{
@@ -113,7 +113,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
           venue: "blast_curve", participants_after: null, total_commitments_after: null,
         }] });
         if (quiet) return "";
-        return insert(["follow", `follow:${activity}`, coin.launch, null, who.id, `a:${activity}`, NOW - ago,
+        return insert(["follow", `follow:${activity}`, sale ? null : coin.launch, sale ? coin.launch : null, who.id, `a:${activity}`, NOW - ago,
           { side, wallet: who.wallet, ...(usd === null ? {} : { usd }), ...(dev && { dev }), ...(launcher && { launcher }) }]);
       },
       notify: ({ kind, key, launch = null, presale = null, actor, ago, data = {} }) =>
@@ -329,6 +329,27 @@ test("bonding and presales show their state now, and everything else stands alon
     assert.deepEqual(page.presales.map((row) => [row.note.kind, row.phase, row.people.map((person) => [person.account?.callsign, person.trades, person.usd])]),
       [["claim", "trading", [["mirachen", 2, "100"]]]]);
     assert.deepEqual([page.payouts.map((note) => note.href), page.moves.map((note) => note.title)], [["/invites"], ["mirachen locked MRDN in vesting"]]);
+  }));
+
+test("trades of a coin that began as a presale are a trade row of the coin, apart from what its sale took", { skip }, () =>
+  withFixture(async ({ notify, trade, read, bell, sql }) => {
+    await sql("UPDATE blast_infra_fixture.presales SET creator = $1 WHERE presale_id = $2", [DEV.wallet, FIXTURE_PRESALE_ID]);
+    const coin = { launch: FIXTURE_PRESALE_ID, type: FIXTURE_SALE_COIN_TYPE };
+    await notify({ kind: "follow", key: "follow:commit", presale: FIXTURE_PRESALE_ID, actor: MIRA, ago: 4 * HOUR, data: { usd: "20" } });
+    await trade({ who: DEV, coin, sale: true, side: "sell", usd: "10", ago: 3 * HOUR, dev: true });
+    await trade({ who: DEV, coin, side: "sell", usd: "5", ago: 2 * HOUR, quiet: true });
+    await trade({ who: MIRA, coin, sale: true, usd: "7", ago: HOUR });
+    await notify({ kind: "follow", key: "vest:sale", presale: FIXTURE_PRESALE_ID, actor: MIRA, ago: HOUR, data: { action: "vest" } });
+    const page = await read();
+    assert.deepEqual(page.trades.map((row) => [row.side, row.coin.coin_key, row.coin.symbol, row.usd, row.people.map((person) => [person.account?.callsign, person.role])]), [
+      ["buy", FIXTURE_PRESALE_ID, "BLAST", "7", [["mirachen", null]]], ["sell", FIXTURE_PRESALE_ID, "BLAST", "15", [[undefined, "dev"]]]]);
+    assert.deepEqual(page.presales.map((row) => row.people.map((person) => person.usd)), [["20"]]);
+    assert.deepEqual(page.moves.map((note) => note.title), ["mirachen locked Blast in vesting"]);
+    assert.equal((await bell()).unread_count, 4);
+    // Unlinking the wallet takes the trade and the vesting away, as on any coin; the commit was checked when it was made.
+    await sql("DELETE FROM social_account_wallets WHERE account_id = $1", [MIRA.id]);
+    const after = await read();
+    assert.deepEqual([after.trades.map((row) => row.side), after.moves, after.presales.length], [["sell"], [], 1]);
   }));
 
 test("a person who unlinks the wallet leaves the row, and nobody reads another account's", { skip }, () =>
