@@ -13,6 +13,7 @@ import {
   compactPnl,
   leaderOf,
   money,
+  noHoldings,
   pnlAsOf,
   tied,
 } from "./scores.ts";
@@ -87,4 +88,13 @@ test("an account sums its shared wallets' scores and keeps only a fresh, public 
     portfolio: { public: false, value_usd: null, pnl_usd: "9.00" },
   });
   assert.equal(accountPlayer(hidden, scores, clockMs)!.pnlUsd, null);
+});
+
+test("an account without holdings to show says why, and says nothing when they were not read", () => {
+  const of = (pnl: string, rest: Parameters<typeof account>[3]) => noHoldings(account(5, "shy", pnl, rest));
+  assert.equal(of("9.00", { holdings: [], holdings_total: 0 }), "Sold out");
+  assert.equal(of("0.00", { holdings: [], holdings_total: 0 }), "No coins");
+  assert.equal(of("9.00", { holdings_public: false, holdings_total: 0 }), "Private");
+  assert.equal(of("9.00", { portfolio: { public: false, value_usd: null, pnl_usd: "9.00" } }), "Private");
+  assert.equal(of("9.00", { holdings: undefined, holdings_total: undefined }), null);
 });

@@ -91,6 +91,7 @@
   align-items: center;
   inline-size: var(--header-money-inline);
   min-inline-size: 0;
+  margin-inline-start: auto;
 }
 [data-blast-ui] .bar.bar .account > :last-child {
   block-size: var(--header-action-height);

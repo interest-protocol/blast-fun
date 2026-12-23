@@ -237,6 +237,10 @@
   font-size: 0.875rem;
   font-weight: 550;
 }
+.noHoldings {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
 .pile {
   display: inline-flex;
   flex: none;
@@ -1179,7 +1183,7 @@
   .main [data-page-head] > div:first-child {
     display: contents;
   }
-  .main [data-page-head] h1 {
+  .main [data-page-head] > div:first-child > :first-child {
     grid-column: 1 / -1;
   }
   .ruleWide {
