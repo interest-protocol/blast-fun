@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
-import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { urlAs } from "../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../core/test/fixtures/modules/database/template.ts";
 import { fixtureChainNode, SUI_MAINNET_CHAIN_IDENTIFIER } from "../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { kindOf, SENDER } from "../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import { CAP, CLOCK, DID, fixtureChain, identity, MemoryLimiter, SPONSOR } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { createPresaleDeploymentGate } from "@blast/core/modules/presale/deployment/service.ts";
@@ -33,6 +33,12 @@ const url = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const COIN = `0x${"c3".repeat(32)}`;
 const AMOUNT = 1_000_000_000n;
 
+/** What a payment's bytes take from the buyer's address balance: each amount and its coin. */
+function withdrawals(bytes: string) {
+  const { inputs } = bcs.TransactionData.parse(fromBase64(bytes)).V1!.kind.ProgrammableTransaction!;
+  return inputs.flatMap(({ FundsWithdrawal: taken }) => taken ? [[taken.reservation.MaxAmountU64, normalizeStructTag(taken.typeArg.Balance)]] : []);
+}
+
 async function open() {
   const database = await freshTestDatabase();
   const web = createRuntimePool(urlAs(database.url, "blast_web"), {
@@ -52,14 +58,10 @@ async function open() {
     clock: () => CLOCK,
   });
   // Paid from the address balance, whose withdrawal names its coin: two owned coins would look the same.
-  const payment = async (coinType?: string) => {
-    const kind = await kindOf(promotionPayment({ buyer: SENDER, treasury: normalizeSuiAddress("0xb1a57"), amountMist: AMOUNT, coinType }), { source: "address balance", amount: AMOUNT, sender: SENDER });
-    return bcs.TransactionKind.serialize(kind).toBytes();
-  };
-  const request = { caller: { kind: "privy", did: DID }, presaleId: null, sender: SENDER, kindBytes: await payment(), ip: "203.0.113.7" } as const;
+  const payment = await kindOf(promotionPayment({ buyer: SENDER, treasury: normalizeSuiAddress("0xb1a57"), amountMist: AMOUNT }), { source: "address balance", amount: AMOUNT, sender: SENDER });
+  const request = { caller: { kind: "privy", did: DID }, presaleId: null, sender: SENDER, kindBytes: bcs.TransactionKind.serialize(payment).toBytes(), ip: "203.0.113.7" } as const;
   return {
     web, sponsor, request, limits,
-    usdcKind: await payment(USDC_COIN_TYPE),
     /** Runs `rival` once, right before the sponsor's next `open` or `claim`: another ask that got there first. */
     before(step: "open" | "claim", rival: () => Promise<unknown>) {
       const real = reservations[step].bind(reservations) as (...given: unknown[]) => Promise<never>;
@@ -111,13 +113,13 @@ test("a boost is paid for: its order becomes sponsored bytes, then a paid day", 
 test("a coin name is paid for: its order becomes sponsored bytes, then a paid name", { skip: !url }, async () => {
   await using s = await open();
   const claim = await withTransaction(s.web, (transaction) => claimCoinName(transaction.forModule("launchpad-coin-names"), {
-    name: "nogas", coinKey: COIN, buyer: SENDER, amountUnits: AMOUNT, priceVersion: "test", days: 365, now: CLOCK,
+    name: "nogas", coinKey: COIN, buyer: SENDER, priceMist: AMOUNT, priceVersion: "test", days: 365, now: CLOCK,
   }), { label: "test.name" });
   assert.equal(claim.status, "held");
   const id = claim.order.order_id;
-  const answer = await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: id });
+  const answer = await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: id });
   assert.equal(answer.reservation_id, id);
-  assert.ok(JSON.stringify(bcs.TransactionData.parse(fromBase64(answer.transaction_bytes))).includes("::usdc::USDC"), "the bytes to sign pay in USDC");
+  assert.deepEqual(withdrawals(answer.transaction_bytes), [[String(AMOUNT), SUI_COIN_TYPE]], "the bytes to sign pay the order's price in SUI");
   assert.deepEqual(await s.reservations(), [{ id, intent: "coin_name", state: "reserved" }]);
   assert.deepEqual(await s.attempts(), []);
 
@@ -129,7 +131,7 @@ test("a coin name is paid for: its order becomes sponsored bytes, then a paid na
 
 test("two presses at once for one order both get the first one's bytes, even on the buyer's last open slot", { skip: !url }, async () => {
   await using s = await open();
-  await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: randomUUID() });
+  await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: randomUUID() });
   for (const step of ["open", "claim"] as const) {
     const boost = { ...s.request, intent: "promote", reservationId: randomUUID() } as const;
     let winner: unknown;
@@ -146,7 +148,7 @@ test("one buyer holds two unsigned payments at most, and a refused order is paid
   await using s = await open();
   const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
   const paid = await s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: first });
-  await s.sponsor.sponsorCoinName({ ...s.request, kindBytes: s.usdcKind, intent: "coin_name", reservationId: second });
+  await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: second });
   const ask = () => s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: third });
   await assert.rejects(ask(), (error: { code?: string; retryAfterSeconds?: number }) => error.code === "budget_exceeded" && error.retryAfterSeconds! > 0);
   assert.deepEqual(await s.sponsor.sponsorPromote({ ...s.request, intent: "promote", reservationId: first }), paid);

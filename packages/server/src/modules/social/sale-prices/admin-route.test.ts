@@ -19,6 +19,8 @@ test("a price is a whole number from 1 to 100000 with a reason, and only launchi
     { product: "post_quantum", amount: 0, reason: "x" },
     { product: "coin_launch", amount: -1, reason: "x" },
   ]) assert.equal((await route(post(body))).status, 400, JSON.stringify(body));
-  assert.equal((await route(post({ product: "coin_name", amount: 50, reason: "x" }))).status, 503);
+  assert.equal((await route(post({ product: "coin_name", amount: 50, currency: "USDC", reason: "x" }))).status, 400);
+  assert.equal((await route(post({ product: "coin_name", amount: 50, reason: "x" }))).status, 409, "a page that still asks for USDC");
+  assert.equal((await route(post({ product: "coin_name", amount: 50, currency: "SUI", reason: "x" }))).status, 503);
   assert.equal((await route(post({ product: "coin_launch", amount: 0, reason: "x" }))).status, 503);
 });

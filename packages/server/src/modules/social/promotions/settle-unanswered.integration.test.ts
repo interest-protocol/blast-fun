@@ -42,7 +42,7 @@ test("a sent payment is settled within minutes without its buyer, so a node that
     coinKey, buyer: BUYER, amountMist: 1_000_000_000n, priceVersion: "test", hours: 24, spots: 4, shownEndMs: null, now,
   }));
   const name = (now: Date) => withTransaction(pool, (transaction) => claimCoinName(transaction.forModule("launchpad-coin-names"), {
-    name: "x69", coinKey: BOOSTED, buyer: BUYER, amountUnits: 1_000_000n, priceVersion: "test", days: 365, now,
+    name: "x69", coinKey: BOOSTED, buyer: BUYER, priceMist: 1_000_000n, priceVersion: "test", days: 365, now,
   }));
   /** The payment as execute leaves it when Sui's answer never came. */
   const sent = (id: string, intent: "promote" | "coin_name", digest: string) => pool.query(

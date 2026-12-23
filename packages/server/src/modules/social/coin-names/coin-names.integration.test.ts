@@ -6,7 +6,7 @@ import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
-import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 
 import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
@@ -49,7 +49,7 @@ test("coin names: first paid wins, one coin per name, and the clock ends the yea
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-test" });
   const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-test" });
-  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const price = { priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365 };
   try {
     const t0 = new Date("2026-12-18T12:00:00.000Z");
     const first = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now: t0 }));
@@ -122,7 +122,7 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-many-test" });
   const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-many-test" });
-  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const price = { priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365 };
   const hold = async (name: string, buyer: string, now: Date) => {
     const claim = await run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer, ...price, now }));
     assert.equal(claim.status, "held", name);
@@ -213,7 +213,7 @@ test("coin names: an operator grants a name without payment and can remove it", 
 
     // Same rule as a sale: the name is taken now.
     assert.deepEqual(await run((orders) => assignCoinName(orders, { name: "sui", coinKey: RIVAL, owner: OTHER, days: 365, assignedBy: "0xop", now })), { status: "refused", reason: "name_taken" });
-    assert.deepEqual(await run((orders) => claimCoinName(orders, { name: "sui", coinKey: RIVAL, buyer: OTHER, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now })), { status: "refused", reason: "name_taken" });
+    assert.deepEqual(await run((orders) => claimCoinName(orders, { name: "sui", coinKey: RIVAL, buyer: OTHER, priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365, now })), { status: "refused", reason: "name_taken" });
 
     // Removing it frees the name at once.
     const removed = await run((orders) => revokeCoinName(orders, { id: order?.order_id ?? "", reason: "Partner deal ended", now }));
@@ -244,7 +244,7 @@ test("coin names: a banned name is gone for everyone until an operator allows it
   };
   const now = new Date();
   const claim = (name: string, buyer = BUYER) => run((orders) => claimCoinName(orders, {
-    name, coinKey: CURVE, buyer, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now,
+    name, coinKey: CURVE, buyer, priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365, now,
   }));
   const grant = (name: string) => run((orders) => assignCoinName(orders, { name, coinKey: CURVE, owner: OTHER, days: 30, assignedBy: "0xop", now }));
   try {
@@ -324,7 +324,7 @@ test("coin names: a hold whose payment is out is never released", { skip: !url }
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-release-test" });
   const now = new Date("2026-12-18T12:00:00.000Z");
   const claim = (buyer: string) => run((orders) => claimCoinName(orders, {
-    name: "x69", coinKey: CURVE, buyer, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now,
+    name: "x69", coinKey: CURVE, buyer, priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365, now,
   }));
   try {
     const held = await claim(BUYER);
@@ -351,7 +351,7 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
   }, "coin-names-holds-test");
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-holds-test" });
-  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const price = { priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365 };
   try {
     let now = new Date("2026-12-18T12:00:00.000Z");
     // Five "not enough USDC" answers in a row: each hold is released, none counts.
@@ -380,6 +380,47 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: OTHER, ...price, now }))).status, "held");
     // The same buyer can still try another coin, and this one again an hour later.
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: RIVAL, buyer: BUYER, ...price, now }))).status, "held");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** Jose 2026-12-23: names cost SUI. A server from before that writes no coin, and it charges USDC. */
+test("coin names: an order opened in USDC still becomes its name, and is never handed out again as SUI", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-usdc-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-usdc-test" });
+  const now = new Date("2026-12-23T12:00:00.000Z");
+  const ask = (name: string) => run((orders) => claimCoinName(orders, {
+    name, coinKey: CURVE, buyer: BUYER, priceMist: 1_000_000_000n, priceVersion: "admin-3", days: 365, now,
+  }));
+  try {
+    const { rows: [old] } = await web.query<{ id: string }>(
+      `INSERT INTO mission_control_coin_name (name, coin_key, buyer_address, amount_units, price_version, days, state, holds_until, created_at, updated_at)
+       VALUES ('x69', $1, $2, 1000000, 'admin-2', 365, 'held', $3::timestamptz + interval '2 minutes', $3, $3) RETURNING id`,
+      [CURVE, BUYER, now],
+    );
+    assert.ok(old);
+    assert.deepEqual(await ask("x69"), { status: "refused", reason: "payment_pending" });
+    const next = await ask("x69army");
+    assert.ok(next.status === "held", "another name is a new order, in SUI");
+    assert.deepEqual([next.order.price_units, next.order.currency], ["1000000000", "SUI"]);
+
+    const settled = await run((orders) => settleCoinName(orders, { id: old.id, digest: DIGEST, now }));
+    assert.ok(settled.status === "paid");
+    assert.equal(settled.order.price_units, "1000000");
+    assert.ok(!("currency" in settled.order), "the page that paid in USDC refuses a field it does not know");
+
+    const listed = await (await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { name: string; price_units?: string; price_mist?: string }[] };
+    assert.deepEqual(
+      listed.orders.map(({ name, price_units, price_mist }) => [name, price_units, price_mist]).sort(),
+      [["x69", "1000000", undefined], ["x69army", undefined, "1000000000"]],
+    );
   } finally {
     await web.end();
     await database.drop();

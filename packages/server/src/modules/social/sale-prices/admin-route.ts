@@ -4,7 +4,6 @@ import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
-import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PRESALE_FEE_DEFAULT_SUI } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchPostQuantumTerms } from "@blast/core/modules/social/contracts/launch.ts";
 import { runtimeConfig, type RuntimeConfig } from "@blast/server/config/runtime-config.ts";
@@ -13,24 +12,32 @@ import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/f
 import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, salePriceMin, setSalePrice, type SaleProduct } from "./prices.ts";
 
 /**
- * The admin website's prices (Jose 2026-12-22): what a coin name costs in USDC,
- * and a boost, a presale, launching a coin and a post-quantum coin in SUI.
+ * The admin website's prices (Jose 2026-12-22): what a coin name, a boost, a
+ * presale, launching a coin and a post-quantum coin cost, all in SUI.
  *
  *   GET                              today's price of each, how long it lasts, whether it is on sale, and its last changes
- *   POST {product, amount, reason}   sets one price for the next buyers
+ *   POST {product, amount, currency, reason}   sets one price for the next buyers
  *
  * An order already made keeps its own price, and a buyer whose screen shows the
- * old one is told that the price changed. Neither method opens or closes a sale.
+ * old one is told that the price changed. Neither method opens or closes a sale,
+ * except that a coin name is not sold before its first price.
  */
 const HEADERS = { "Cache-Control": "no-store" };
 const HISTORY_LIMIT = 10;
+/** What every price is in. Said in each answer, because a coin name cost USDC until 2026-12-23. */
+const CURRENCY = "SUI";
 
 const changeSchema = z.strictObject({
   product: z.enum(SALE_PRODUCTS),
-  /** Whole USDC for a coin name, whole SUI for the rest. */
+  /** Whole SUI. */
   amount: z.number().int().max(SALE_PRICE_MAX),
+  /** The coin the operator's page showed. */
+  currency: z.literal(CURRENCY).optional(),
   reason: z.string().trim().min(1).max(500).refine((value) => !/[\u0000-\u001f\u007f]/.test(value)),
 }).refine(({ product, amount }) => amount >= salePriceMin(product));
+
+/** A page from before 2026-12-23 asks for a name's price in USDC and says no coin. */
+const isInOldCoin = ({ product, currency }: z.infer<typeof changeSchema>) => product === "coin_name" && currency === undefined;
 
 function failure(status: number, code: string, message: string): Response {
   return publicJson({ error: { code, message } }, { status, headers: HEADERS });
@@ -49,7 +56,7 @@ function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings
   if (product === "coin_name") {
     const { coinNames } = config;
     return {
-      amount: coinNames && Number(coinNames.priceUnits / 10n ** BigInt(COIN_NAME_USDC_DECIMALS)),
+      amount: null,
       hours: coinNames && coinNames.days * 24,
       onSale: coinNames !== null && config.coinNamesRead,
     };
@@ -68,7 +75,7 @@ function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings
   };
 }
 
-type HistoryRow = Readonly<{ target: string; before_amount: number | null; after_amount: number; reason: string; acted_at: Date }>;
+type HistoryRow = Readonly<{ target: string; before_amount: number | null; after_amount: number; currency: string; reason: string; acted_at: Date }>;
 
 async function list(pool: Pool, config: SaleSettings): Promise<Response> {
   const prices = autocommitReader(pool, "launchpad-sale-prices", { label: "admin.prices" });
@@ -77,7 +84,9 @@ async function list(pool: Pool, config: SaleSettings): Promise<Response> {
     const [price, { rows }] = await Promise.all([
       readSalePrice(prices, product),
       log.read<HistoryRow>(
-        `SELECT target, (before ->> 'amount')::float8 AS before_amount, (after ->> 'amount')::int AS after_amount, reason, acted_at
+        // A row that names no coin is from before 2026-12-23, when a coin name was the one thing priced in USDC.
+        `SELECT target, (before ->> 'amount')::float8 AS before_amount, (after ->> 'amount')::int AS after_amount, reason, acted_at,
+                COALESCE(after ->> 'currency', CASE WHEN target = 'coin_name' THEN 'USDC' ELSE 'SUI' END) AS currency
            FROM social_operator_log
           WHERE action = 'price.set' AND target = $1
           ORDER BY acted_at DESC
@@ -86,13 +95,15 @@ async function list(pool: Pool, config: SaleSettings): Promise<Response> {
       ),
     ]);
     const settings = settingsOf(config, product);
+    const amount = price?.amount ?? settings.amount;
     return {
       product,
-      amount: price?.amount ?? settings.amount,
+      amount,
+      currency: CURRENCY,
       hours: settings.hours,
-      on_sale: settings.onSale,
+      on_sale: settings.onSale && amount !== null,
       history: rows.map((row) => ({
-        from: row.before_amount, to: row.after_amount, reason: row.reason, changed_at: row.acted_at.toISOString(),
+        from: row.before_amount, to: row.after_amount, currency: row.currency, reason: row.reason, changed_at: row.acted_at.toISOString(),
       })),
     };
   }));
@@ -107,6 +118,7 @@ async function change(request: Request, pool: () => Pool, config: () => SaleSett
   if (!parsed.success) {
     return failure(400, "ADMIN_REQUEST_INVALID", `Enter a whole number from 1 to ${SALE_PRICE_MAX} (0 makes launching a coin free) and a reason (1 to 500 characters).`);
   }
+  if (isInOldCoin(parsed.data)) return failure(409, "ADMIN_PAGE_OUTDATED", "Coin names cost SUI now. Reload the page and enter the price again.");
   const { product, amount, reason } = parsed.data;
   const changed = await withTransaction(pool(), async (transaction) => {
     const { before, after } = await setSalePrice(transaction.forModule("launchpad-sale-prices"), { product, amount });
@@ -114,7 +126,7 @@ async function change(request: Request, pool: () => Pool, config: () => SaleSett
     // The first change here replaces the settings' own price, so the history starts from that.
     const from = before?.amount ?? settingsOf(config(), product).amount;
     await appendSocialOperatorLog(transaction.forModule("social"), ADMIN_CONSOLE_OPERATOR, {
-      action: "price.set", target: product, before: from === null ? null : { amount: from }, after: { amount },
+      action: "price.set", target: product, before: from === null ? null : { amount: from }, after: { amount, currency: CURRENCY },
     }, reason);
     return true;
   }, { label: "admin.price_set" });
