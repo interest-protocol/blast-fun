@@ -902,7 +902,7 @@ test("history can confirm a watched bridge before the status read does", async (
 
 test("closing Bridge while the SDK prepares the send aborts it before the wallet", async () => {
   const calls = newCalls();
-  let seen: AbortSignal | null = null;
+  let seen: PressSignal | null = null;
   const sending = Promise.withResolvers<string>();
   const form = await mount(fakeSdk(calls, [QUOTE], { send: (_quote, _request, _wallet, _onSigned, signal) => { seen = signal; return sending.promise; } }), calls);
   try {

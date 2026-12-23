@@ -24,7 +24,7 @@ import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
 import { BRIDGE_ASSETS } from "./bridge-brands.ts";
-import { BRIDGE_FIELD } from "./bridge-fields.ts";
+import { BRIDGE_FIELD, focusBridgeField } from "./bridge-fields.ts";
 import { shortBridgeAmount } from "./bridge-amount.ts";
 import styles from "./BridgeView.module.css";
 
