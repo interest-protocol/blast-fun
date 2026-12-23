@@ -57,6 +57,23 @@ test("the query: q trimmed, lowercased and without a leading $; limit 1 to 50; a
 test("a search's % and _ match themselves", () => {
   assert.equal(likePattern("kstl"), "%kstl%");
   assert.equal(likePattern("50%_off\\"), "%50\\%\\_off\\\\%");
+  assert.equal(likePattern("0xcat"), "%0xcat%", "still a name");
+  assert.equal(likePattern("0x577a8add"), "0x577a8add%", "an address matches from its start");
+});
+
+test("Global Search finds a catalog coin by its type with letters missing; a picker does not", async () => {
+  const db: ReadableDatabase = {
+    async read<Row extends QueryResultRow>(): Promise<QueryResult<Row>> {
+      return { rows: [], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
+    },
+  };
+  const search = async (q: string, rest = "&include_launch=1&sort=volume") =>
+    (await readTradeCoinPage(db, parseTradeCoinListQuery(url(`?q=${encodeURIComponent(q)}${rest}`)), NOW)).coins.map((coin) => coin.symbol);
+  const cetus = "0x06864a6f921804860930db6ddbe2e16acdf8504495ea7481637a1c8b9a8fe54b::cetus::CETUS";
+  for (const typed of [cetus, cetus.slice(0, -1), cetus.slice(0, 68), cetus.slice(0, 30), "0x6864a6f"]) assert.deepEqual(await search(typed), ["CETUS"], typed);
+  assert.deepEqual(await search("0x2::sui::SU"), ["SUI"]);
+  assert.deepEqual(await search(cetus.slice(0, -1), ""), [], "an exact lookup never answers another coin");
+  assert.deepEqual(await search(cetus.replace("864a", "864b")), []);
 });
 
 test("coin searches accept full types and normalize padded package addresses", () => {

@@ -332,6 +332,13 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.deepEqual(byName.coins.map((coin) => [coin.symbol, coin.name]), [["JOEY", "Little Joey"]]);
     assert.deepEqual((await coinPageOf(await coins("?q=Joey"))).coins, [], "the trade picker stays unchanged");
     const ranked = async (query: string) => (await coinPageOf(await coins(`${query}&include_launch=1&sort=volume`))).coins;
+    // Letters missing at the end: `::JOE` is still a complete type, `::joey::`, the bare address and a piece of it are not.
+    for (const typed of [coinType, coinType.slice(0, -1), coinType.slice(0, -4), coinType.split("::")[0]!, coinType.slice(0, 60), coinType.toUpperCase().replace("0X", "0x").slice(0, 20)]) {
+      assert.deepEqual((await ranked(`?q=${encodeURIComponent(typed)}`)).map((coin) => coin.coin_type), [coinType], typed);
+    }
+    assert.deepEqual((await ranked(`?q=${encodeURIComponent(SALE_B.slice(0, -1))}`)).map((coin) => coin.coin_type), [SALE_A, SALE_B], "sales, both from one package");
+    assert.deepEqual(await ranked(`?q=${encodeURIComponent(coinType.replace("bcd7", "bcd8"))}`), [], "a wrong letter names no coin");
+    assert.deepEqual((await coinPageOf(await coins(`?q=${encodeURIComponent(coinType.slice(0, -1))}&include_launch=1`))).coins, [], "a picker's exact lookup never answers another coin");
     const launched = async (n: string, symbol: string, checkpoint: number) => {
       const type = `0x${n.repeat(32)}::coin::COIN`;
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, name, symbol, decimals) VALUES ($1, 'Copy', $2, 9)", [type, symbol]);

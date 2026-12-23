@@ -449,7 +449,8 @@ export type SocialTrade = FinancialReadonly<z.infer<typeof socialTradeSchema>>;
  * one ranked page of ecosystem coins, launches and sales, with no next page:
  * launches by dollars traded in 24 hours, real coins above their copies.
  * An exact type can resolve its launch or presale
- * page at any lifecycle. Refusals: `400 invalid_parameter` naming the bad parameter.
+ * page at any lifecycle; beside `sort=volume`, one that names no coin answers
+ * the coins whose type starts with it. Refusals: `400 invalid_parameter` naming the bad parameter.
  */
 export const SOCIAL_TRADE_COINS_ROUTE = "GET /api/social/trades/coins";
 export const SOCIAL_TRADE_COINS_PATH = "/api/social/trades/coins";
@@ -461,7 +462,15 @@ export function normalizeTradeCoinQuery(text: string): string {
   const query = text.trim().replace(/^\$/, "").trim();
   return isValidStructTag(query)
     ? normalizeStructTag(query)
-    : query.toLowerCase().replace(/0x0+([0-9a-f])/g, "0x$1");
+    : withoutLeadingZeros(query.toLowerCase());
+}
+
+const withoutLeadingZeros = (text: string) => text.replace(/0x0+([0-9a-f])/g, "0x$1");
+
+/** Whether `coinType` starts with typed address text (`0x` and two more characters at least), whose leading zeros may be left out. */
+export function coinTypeStartsWith(coinType: string, typed: string): boolean {
+  const [type, text] = [coinType.toLowerCase(), typed.toLowerCase()];
+  return text.length >= 4 && text.startsWith("0x") && (type.startsWith(text) || withoutLeadingZeros(type).startsWith(text));
 }
 
 /** Coin metadata accepted by trading; the quote determines liquidity. */

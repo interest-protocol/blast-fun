@@ -17,6 +17,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import {
+  coinTypeStartsWith,
   normalizeTradeCoinQuery,
   socialTradeCoinSchema,
   SOCIAL_TRADE_COINS_MAX_LIMIT,
@@ -57,9 +58,17 @@ export type TradeCoinListQuery = Readonly<{
 
 export type TradeCoinCursor = Readonly<{ symbol: string; presaleId: string }>;
 
-/** `%` and `_` (and the escape itself) match themselves in the search. */
+/** Ours: eight hex digits are an address, not a name like "0xcat". */
+const ADDRESS_TEXT = /^0x[0-9a-f]{8}/i;
+
+/** `%` and `_` (and the escape itself) match themselves in the search. Address text matches from its start only. */
 export function likePattern(q: string): string {
-  return `%${q.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+  return `${ADDRESS_TEXT.test(q) ? "" : "%"}${q.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+}
+
+/** A `likePattern` that matches from the start of the text. */
+function prefixPattern(pattern: string): string {
+  return pattern.replace(/^%/, "");
 }
 
 /**
@@ -84,7 +93,7 @@ const SALE_MATCHES_SQL = `
       OR ${liveSaleSql("p", "$5::bigint")})
       AND ($1::text IS NULL OR p.sale_symbol ILIKE $1 ESCAPE '\\' OR p.sale_name ILIKE $1 ESCAPE '\\'
         OR ($6::boolean AND (p.sale_token ILIKE $1 ESCAPE '\\'
-          OR regexp_replace(p.sale_token, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $1 ESCAPE '\\')))
+          OR (p.sale_token LIKE '0x0%' AND regexp_replace(p.sale_token, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $1 ESCAPE '\\'))))
     END)
     AND p.sale_token NOT IN (${TEST_SUI_COIN_TYPES_SQL})
     AND coalesce(p.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)
@@ -124,7 +133,7 @@ const LAUNCH_MATCHES_SQL = `  WHERE c.launch_id IS NOT NULL
     AND coalesce(c.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)
     AND (c.symbol ILIKE $2 ESCAPE '\\' OR c.name ILIKE $2 ESCAPE '\\'
       OR ($5::boolean AND (c.coin_type ILIKE $2 ESCAPE '\\'
-        OR regexp_replace(c.coin_type, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $2 ESCAPE '\\')))`;
+        OR (c.coin_type LIKE '0x0%' AND regexp_replace(c.coin_type, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $2 ESCAPE '\\'))))`;
 
 /** Public curve matches, ordered by exact match, team verification and prefix. */
 const TRADE_LAUNCH_SEARCH_SQL = `
@@ -205,12 +214,12 @@ export function parseTradeCoinListQuery(url: URL): TradeCoinListQuery {
 const PRICE = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 
 /**
- * The curated ecosystem coins whose ticker or name contains a search (not a
- * coin type): an exact ticker first, then a ticker prefix, then the rest in
+ * The curated ecosystem coins whose ticker or name contains a search, or whose
+ * type starts with a `0x…` one: an exact ticker first, then a ticker prefix, then the rest in
  * `CORE_COINS` order. Each one routes through the aggregator, so it is tradable.
  */
 function ecosystemSearchCoins(q: string): readonly (typeof CORE_COINS)[number][] {
-  if (q.startsWith("0x")) return [];
+  if (q.startsWith("0x")) return CORE_COINS.filter((coin) => coinTypeStartsWith(coin.coinType, q));
   const term = q.toLowerCase();
   const rank = (symbol: string) => (symbol === term ? 0 : symbol.startsWith(term) ? 1 : 2);
   return CORE_COINS
@@ -242,7 +251,13 @@ export async function readTradeCoinPage(db: ReadableDatabase, query: TradeCoinLi
   const exactType = exactCoinType(query);
   if (exactType !== null && TEST_SUI_COIN_TYPES.includes(exactType)) return { coins: [], next_cursor: null };
   const text = !query.cursor && !exactType ? query.q : null;
-  return text && query.includeLaunch && query.byVolume ? readRankedPage(db, text, query.limit, nowMs) : readKeysetPage(db, query, { exactType, text }, nowMs);
+  const ranked = query.includeLaunch === true && query.byVolume === true;
+  if (text && ranked) return readRankedPage(db, text, query.limit, nowMs);
+  const page = await readKeysetPage(db, query, { exactType, text }, nowMs);
+  // Global Search only: `…::qsui::QSU` is a complete type too, so one that names no coin is read as text. A picker's
+  // exact lookup must never answer another coin.
+  if (exactType && ranked && page.coins.length === 0) return readRankedPage(db, exactType.toLowerCase(), query.limit, nowMs);
+  return page;
 }
 
 async function readKeysetPage(
@@ -294,7 +309,7 @@ async function readRankedPage(db: ReadableDatabase, text: string, limit: number,
   const contains = likePattern(text);
   const isType = text.startsWith("0x");
   const [launches, sales, prices] = await Promise.all([
-    db.read<LaunchCoinRow>(TRADE_LAUNCH_RANK_SQL, [text, contains, contains.slice(1), RANKED_MATCHES_MAX, isType]),
+    db.read<LaunchCoinRow>(TRADE_LAUNCH_RANK_SQL, [text, contains, prefixPattern(contains), RANKED_MATCHES_MAX, isType]),
     db.read<CoinRow>(TRADE_SALE_RANK_SQL, [contains, null, null, RANKED_MATCHES_MAX, nowMs, isType, null, text]),
     ecosystem.length ? readEcosystemPrices(db, ecosystem.map((coin) => coin.coinType), nowMs) : new Map<string, string>(),
   ]);
@@ -356,7 +371,7 @@ function exactCoinType({ q, cursor }: TradeCoinListQuery): string | null {
 async function readLaunchMatches(db: ReadableDatabase, text: string, limit: number): Promise<SocialTradeCoin[]> {
   const contains = likePattern(text);
   const { rows } = await db.read<LaunchCoinRow>(TRADE_LAUNCH_SEARCH_SQL, [
-    text, contains, contains.slice(1), limit, text.startsWith("0x"),
+    text, contains, prefixPattern(contains), limit, text.startsWith("0x"),
   ]);
   return rows.flatMap((row) => wireLaunchCoin(row) ?? []);
 }
