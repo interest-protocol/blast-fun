@@ -496,21 +496,19 @@ export function priceOf(prices: LivePrices, coin: PortfolioCoin): number | null 
 
 const noToken = async () => null;
 
-/**
- * The shell reads the summary view, which has no coin rows at all. The portfolio sheet's rows ("In $X" and the
- * gain) and the wallet sheet's lines reuse the same full read as desktop Quick Sell.
- * `holdings` is that read, the summary if it fails, null while it loads; `owned` is the best read there is.
- */
-function useHoldings(input: Readonly<{
+const behind = (portfolio: SocialPortfolio | null) => portfolio?.wallet_sync?.status === "stale";
+
+type HoldingsInput = Readonly<{
   token: AccessTokenSource | undefined;
   demand: ReturnType<typeof holdingsDemand>;
   address: string | undefined;
   summary: SocialPortfolio | null;
   summaryUpdatedAt: number | undefined;
-}>) {
-  const { token, demand, address, summary, summaryUpdatedAt } = input;
+}>;
+
+/** The full read as it stands (`data`), and the last one that finished: it is no older than the summary. */
+function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: HoldingsInput, wanted: boolean) {
   const client = useAppQueryClient();
-  const wanted = Boolean(address) && demand.read && summary !== null;
   useEffect(() => {
     if (address && demand.read && summary === null) void warmHoldings(client, token ?? noToken, address);
   }, [address, client, demand.read, summary, token]);
@@ -528,20 +526,46 @@ function useHoldings(input: Readonly<{
     retry: false,
   }, client);
   const holdingsReady = !isError && currentWalletSync(summary, data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
-  // What the lists, the Positions filter and each Sell button go by. A sale's amount never does (`exactBalance`).
   const finished = useLastFinished(holdingsReady && data?.coins ? data : null, address);
-  const confirmed = finished?.coins ?? null;
-  const shown = finished ?? data ?? (isError ? summary : null);
-  const holdings = address && summary ? shown ?? null : null;
+  return { data, finished, holdingsReady, dataUpdatedAt, isError, error };
+}
+
+/** What the Positions filter goes by: the last finished read, else what the header already knew of this wallet. */
+function usePositions({ confirmed, holdings, holdingsReady, isError, summary, wanted, reading, address }: Readonly<{
+  confirmed: SocialPortfolio["coins"];
+  holdings: SocialPortfolio | null;
+  holdingsReady: boolean;
+  isError: boolean;
+  summary: SocialPortfolio | null;
+  wanted: boolean;
+  reading: boolean;
+  address: string | undefined;
+}>): Positions {
   const preview = useContext(HeaderWalletPreview);
-  const positions = useMemo<Positions>(() => {
-    if (confirmed) return new Set(confirmed.filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
-    if (isError || summary?.wallet_sync?.status === "stale" || holdings?.wallet_sync?.status === "stale" || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
-    if (!holdings && demand.read && address && preview?.address === address && preview.positions) {
-      return new Set(preview.positions.map(type => statKey(type)));
+  return useMemo<Positions>(() => {
+    if (confirmed) return new Set(confirmed.filter((coin) => BigInt(coin.balance) > BigInt(0)).map((coin) => statKey(coin.coin_type)));
+    if (isError || behind(summary) || behind(holdings) || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
+    if (!holdings && reading && address && preview?.address === address && preview.positions) {
+      return new Set(preview.positions.map((type) => statKey(type)));
     }
     return holdings && holdingsReady ? "unavailable" : "pending";
-  }, [confirmed, holdings, holdingsReady, isError, summary, wanted, demand.read, address, preview]);
+  }, [confirmed, holdings, holdingsReady, isError, summary, wanted, reading, address, preview]);
+}
+
+/**
+ * The shell reads the summary view, which has no coin rows at all. The portfolio sheet's rows ("In $X" and the
+ * gain) and the wallet sheet's lines reuse the same full read as desktop Quick Sell.
+ * `holdings` is that read, the summary if it fails, null while it loads; `owned` is the best read there is.
+ */
+function useHoldings(input: HoldingsInput) {
+  const { demand, address, summary } = input;
+  const wanted = Boolean(address) && demand.read && summary !== null;
+  const { data, finished, holdingsReady, dataUpdatedAt, isError, error } = useFullRead(input, wanted);
+  // What the lists, the Positions filter and each Sell button go by. A sale's amount never does (`exactBalance`).
+  const confirmed = finished?.coins ?? null;
+  const loaded = data ?? (isError ? summary : null);
+  const holdings = address && summary ? finished ?? loaded : null;
+  const positions = usePositions({ confirmed, holdings, holdingsReady, isError, summary, wanted, reading: demand.read, address });
   const holdingsError = isError ? publicErrorMessage(error, "Positions unavailable.") : undefined;
   return { holdingsError, holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, confirmed, holdingsPending: wanted && !holdings, positions };
 }

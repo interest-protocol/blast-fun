@@ -664,6 +664,9 @@ test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page, wallet } = home;
   await waitForDesktopToolbar(page);
+  await home.live();
+  // One grid that holds both coins: on Launches they sit in two lanes.
+  await page.getByRole("tab", { name: "Trending" }).click();
   await page.getByRole("radio", { name: "Grid" }).click();
   const moon = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
   const august = page.getByRole("button", { name: "Sell August", exact: true });
@@ -682,8 +685,7 @@ test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops
     reads += 1;
     return route.fulfill({ json: data });
   });
-  await home.live();
-  await home.quickBuy("AUG");
+  await page.getByRole("button", { name: /^Quick buy .* of August$/ }).click();
   await wallet.next(15_000);
   await wallet.approve();
   await assertEventually(() => reads > 0, "the read after the buy");
