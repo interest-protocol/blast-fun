@@ -393,7 +393,9 @@ function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; x
   const isX = value.trimStart().startsWith("@");
   const previous = useRef<{ wallet: string | undefined; x: string }>({ wallet: "", x: "@" });
   const recipient = launchCreatorFeeRecipient(form.state.draft);
-  const wallet = recipient.kind === "publishing_wallet" ? form.state.selfAddress : null;
+  const ownWallet = recipient.kind === "publishing_wallet";
+  const wallet = ownWallet ? form.state.selfAddress : null;
+  const note = ownWallet ? [OWN_WALLET_FEES, help].filter(Boolean).join(" ") : help ?? "Can claim creator fees and edit coin metadata.";
 
   function changeDestination(raw: string | number) {
     const input = String(raw);
@@ -424,7 +426,7 @@ function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; x
             return restored;
           });
         }} />
-      <CrField error={<CrErr message={error} path={path} />} help={help ?? (recipient.kind === "publishing_wallet" ? OWN_WALLET_FEES : "Can claim creator fees and edit coin metadata.")}
+      <CrField error={<CrErr message={error} path={path} />} help={note}
         helpId={id + "-help"} htmlFor={id} label={isX ? "Creator X handle" : "Creator wallet"}>
         <CrIn bad={Boolean(error)} describedBy={id + "-help"} id={id} label={isX ? "Creator X handle" : "Creator wallet"}
           onLeave={launchStore.touch} onValue={changeDestination}

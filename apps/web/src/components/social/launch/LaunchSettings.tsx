@@ -151,7 +151,9 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
   const total = launchFeeTotalBps(draft);
   const locked = launchFieldsLocked(form.state);
   const errors = form.state.reviewed ? form.issues : [];
-  const warning = missingCreatorX || errors.some(isCreatorRecipientIssue) ? "Check recipient"
+  // Closed over an X account with no handle, the row would otherwise read "Your wallet".
+  const unset = recipient.kind === "invalid" && !recipientOpen;
+  const warning = missingCreatorX || unset || errors.some(isCreatorRecipientIssue) ? "Check recipient"
     : total !== 10_000 ? pct(total) + " total" : errors.some(issue => issue.section === "fees") ? "Check fees" : undefined;
   const saved = locked && draft.fee_recipients.length > 0 && <div className={styles.group}>
     {keyedRecipients(draft.fee_recipients).map(({ key, recipient: row }) => (

@@ -110,6 +110,16 @@ test("in the open fee row the note stands at the wallet field, so picking an X a
   const mira = row("@Mira");
   assert.match(mira, /Wallet X account.*Creator X handle/);
   assert.doesNotMatch(mira, /Fees go to the wallet you launch with/);
+  const noX = text(card({ ...base, context: { ...context, creator_x_available: false } }));
+  assert.match(noX, /Creator wallet.*Fees go to the wallet you launch with.*X accounts are currently unavailable\./);
+});
+
+test("the closed fee row never calls an unfinished recipient your wallet", () => {
+  const base = ready();
+  const draft = { ...base.draft, creator_fee_recipient: "@" };
+  assert.match(text(card({ ...base, draft })), /Creator fees Check recipient/);
+  assert.match(text(card(base)), /Creator fees Your wallet · /);
+  assert.doesNotMatch(text(card({ ...base, draft, recipientOpen: true })), /Creator fees Check recipient/, "not while it is typed");
 });
 
 test("a missing X recipient can be retried unchanged and clears only when the recipient changes", () => {
