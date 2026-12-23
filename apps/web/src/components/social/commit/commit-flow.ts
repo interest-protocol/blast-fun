@@ -11,7 +11,7 @@ import {
 } from "@blast/core/web/contracts/commit.ts";
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
-import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import {
   requestSponsorship,
   sendSponsored,
