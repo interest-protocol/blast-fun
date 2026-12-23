@@ -40,7 +40,7 @@ export type PhoneTickerBuy = Readonly<{
   details?: string;
   fee?: string;
   sellReturn?: Result;
-  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone }>;
+  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone; kind?: OpeningCoin["kind"] }>;
 }>;
 
 /** A coin the slot names while no trade has landed: the board's order, its own move. */

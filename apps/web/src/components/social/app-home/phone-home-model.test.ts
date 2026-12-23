@@ -6,7 +6,9 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { chipSort, filterLabel, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { opensMarket, type OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
+import { desktopBuyOf } from "./desktop/desktop-home-model.ts";
 import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
@@ -85,6 +87,18 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
   assert.equal(exact?.fee, "Trade fee 0.000001 USDC + 0.0025 CAT");
   const free = tickerTrade({ ...fill, side: "buy", fees: { quote: "0", meme: "0", quoteDecimals: 9, quoteSymbol: "SUI" } }, nobody);
   assert.equal(free?.fee, "Trade fee 0");
+});
+
+test("ticker: a trade on its pool opens a graduated sale's coin at once", () => {
+  const fill = { id: "t1", expiresAt: 8_000, coin: coin({ presale_id: `0x${"3".repeat(64)}` }), atMs: NOW, actor: null, amount: 12, pay: "SUI", big: false, side: "buy" } as const;
+  const opens = (venue?: "blast_curve" | "bluefin" | "aftermath") => {
+    const pill = tickerTrade({ ...fill, venue }, { trades: new Map(), people: new Map(), naming: true })!;
+    assert.match(pill.coin.href, /^\/presale\//);
+    return opensMarket(pill.coin.href, desktopBuyOf(pill)!.coin as OpeningCoin);
+  };
+  assert.equal(opens("bluefin"), true);
+  assert.equal(opens("aftermath"), false, "a routed order does not say the sale has its pool");
+  assert.equal(opens(), false);
 });
 
 test("ticker: a buy by a public Blast account carries their callsign and face", () => {

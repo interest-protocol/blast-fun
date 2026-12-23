@@ -10,6 +10,7 @@ import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
+import type { OpeningCoin } from "../../../opening-coin.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { preventMenuTypeahead } from "../../../menu-keys.ts";
@@ -68,6 +69,7 @@ export type DesktopBuy = Readonly<{
     logo?: string | null;
     toneKey?: string;
     tone?: TileTone;
+    kind?: OpeningCoin["kind"];
   }>;
   href: string;
   /** Over 100 SUI: the flash is gold instead of green. */
