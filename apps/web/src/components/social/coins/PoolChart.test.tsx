@@ -358,7 +358,8 @@ for (const [width, preference, expected] of [
       });
     }, { kind: "legacy", initialControls: { range: "all", interval: "15m" } });
     await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "legacy Launch chart", 3_000);
-    assert.deepEqual(intervals, ["15m"]);
+    // The one daily read is the first price's, not the chart's.
+    assert.deepEqual(intervals.filter((interval) => interval !== "1d"), ["15m"]);
     assert.ok(chart.container.querySelector('[aria-label^="Chart range and interval"]')?.getAttribute("aria-label")?.endsWith(expected));
     if (preference === "auto") {
       assert.equal(window.location.search, "");

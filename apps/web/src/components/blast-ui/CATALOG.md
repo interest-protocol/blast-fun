@@ -1360,8 +1360,8 @@ Keep the three costs in the same place while the action requests a fresh price.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-returns` | Weekly and launch returns | both |
-| `coin-sparse` | Missing history | both |
+| `coin-returns` | Every period | both |
+| `coin-sparse` | Eight hours old, one missing price | both |
 
 ### CoinRiskCard
 

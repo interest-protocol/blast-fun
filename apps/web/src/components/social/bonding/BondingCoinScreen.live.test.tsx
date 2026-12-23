@@ -1,4 +1,3 @@
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -35,6 +34,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { priceQuery } = await import("#web/components/social/prices/price-client.ts");
+const { coinOpensQuery } = await import("#web/components/social/prices/use-coin-returns.ts");
 const { useCoinPriceCurrency } = await import("#web/components/launchpad/chart/CoinPriceCurrency.tsx");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
@@ -42,7 +42,7 @@ const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/co
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinPageParts.tsx");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
-const { fixtureCoinMarket, fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
+const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
 test("a new trade flashes a price change below display precision", async (t) => {
   const container = document.createElement("div");
@@ -449,9 +449,12 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     client.clear();
   });
   const coin = read.data.launch.coinType;
-  client.setQueryData([...queryKeys.home.all, "market", coin, "returns"], {
-    ...fixtureCoinMarket({ coin_type: coin }), price_as_of_ms: 1, open_7d_usd: "0.001", launch_usd: "0.0005",
-  });
+  client.setQueryData(coinOpensQuery(coin).queryKey, { clockMs: Date.now(), checkpoint: 0, price: {
+    presale_id: null, coin_type: coin, tier: "5m", from_ms: 0, points: [], price_usd: null, price_as_of_ms: 1,
+    price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+    opens: { "1h": null, "6h": null, "24h": "0.001", "7d": "0.001", "30d": null },
+  } });
+  client.setQueryData(["coin-all-time-high", coin], { price: "1", usd: null, firstUsd: 0.0005 / 10 ** 6 });
   t.after(() => publishChartPrice(CURVE_POOL_KEY, null));
   const unknown = { ...page, coin: { ...page.coin, data: { ...page.coin.data, stats: { ...page.coin.data.stats, holders: null } } } };
   const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip active="all" onRange={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
@@ -711,10 +714,12 @@ test("a bonding page keeps one day tile across pending, missing and streaming pr
     }));
     homeRead([]);
   });
-  await waitFor(() => footMove()?.textContent === "1D—", "the held slot before the first frame", 5_000);
-  // A frame that knows there is no day's move: keep the same dash.
+  await waitFor(() => footMove()?.textContent === "1D", "the held slot before the first frame", 5_000);
+  // A frame and a read that know there is no day's move: a dash.
   const at = read.provenance.checkpoint! + 2;
   await frame(at, { change_24h_bps: null });
+  assert.equal(footMove()?.textContent, "1D", "the opening prices are still read");
+  await act(async () => { client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: Date.now(), checkpoint: 0, price: null }); });
   await waitFor(() => footMove()?.textContent === "1D—", "keep the shortcut for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
   await waitFor(() => /^1D\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);

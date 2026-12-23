@@ -24,7 +24,6 @@ import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, exactText, multiplyExact, shortFloorExact } from "@blast/core/web/exact-amount.ts";
-import { changeBps as priceChangeBps } from "@blast/core/modules/social/prices/change.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { CurveSplitVisit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
@@ -114,11 +113,9 @@ import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { answeredAt, moveChipPoll, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { answeredAt, statsRetrying, traderStatsPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import { CoinOpenedAtProvider, useCoinOpenedAt } from "#web/components/presale-pages/coin-opened-at.tsx";
-import { queryKeys } from "#web/lib/query/keys.ts";
-import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
-import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
@@ -324,45 +321,6 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
-/** Request the weekly comparison with the existing market read. Keep the legacy response cache separate. */
-function useCoinReturns(coinType: string | null, day: number | null | undefined, chart: ReactNode, stats: LiveCoinStats | null,
-  price: ChartPriceRead | null, units: PriceUnits | null): CoinReturns {
-  const rate = useCoinPriceCurrency()?.rate;
-  const { data, isError } = useQuery({
-    queryKey: [...queryKeys.home.all, "market", coinType, "returns"],
-    queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal, true),
-    enabled: !!chart && coinType !== null,
-    staleTime: PUBLIC_STALE_MS,
-    refetchInterval: moveChipPoll(),
-  }, useAppQueryClient());
-  const market = !isError && coinType !== null && data?.coin_type === coinType ? data : null;
-  return marketReturns(market, stats, day, latestClose(market, units, rate, price));
-}
-
-type ReturnsMarket = Awaited<ReturnType<typeof fetchCoinMarket>> | null;
-
-function latestClose(market: ReturnsMarket, units: PriceUnits | null, rate: string | null | undefined, price: ChartPriceRead | null) {
-  // The reader publishes short windows. For longer windows keep the indexed
-  // open, and reprice it on each newer close without fetching per trade.
-  const asOf = price?.provenance.timestampMs;
-  const prices = units && rate ? poolPrices(units.memeDecimals, units.quoteDecimals, rate) : null;
-  return prices?.usd && price?.price != null && !price.behindFence && asOf != null && market
-    && asOf >= (market.price_as_of_ms ?? market.clock_ms) ? prices.price(price.price) : null;
-}
-
-function marketReturns(market: ReturnsMarket, stats: LiveCoinStats | null, day: number | null | undefined, close: string | null): CoinReturns {
-  const move = (open?: string | null, indexed?: number | null) => priceChangeBps(close, open ?? null) ?? indexed ?? null;
-  const hourly = market?.windows["1h"];
-  const daily = market?.windows["24h"];
-  return {
-    "1h": stats?.windows["1h"].changeBps ?? move(hourly?.open_usd, hourly?.change_bps),
-    "6h": stats?.windows["6h"].changeBps ?? move(market?.open_6h_usd, market?.change_6h_bps),
-    "24h": day ?? stats?.windows["24h"].changeBps ?? move(daily?.open_usd, daily?.change_bps),
-    "7d": move(market?.open_7d_usd, market?.change_7d_bps),
-    all: move(market?.launch_usd, market?.change_launch_bps),
-  };
-}
-
 /** Open Limit and DCA orders under the position, fed the live cap. */
 function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof useCoinOrdersLink>[0], "quoteUsd" | "quotePerToken"> & Readonly<{
   currency: ReturnType<typeof useCoinPriceCurrency>;
@@ -395,19 +353,22 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
 }
 
 /** The pool headline and the daily shortcut use the same repriced Home row. */
-function PoolTerminal({ price, venue, streamed, streamJoining, returns, ...panel }: Readonly<{
-  venue?: string;
+function PoolTerminal({ price, venue, streamed, streamJoining, launchedMs, hour, ...panel }: Readonly<{
+  venue?: string; launchedMs: number | null; hour: number | null | undefined;
   price: Parameters<typeof MarketPrice>[0] & { coinType: string | null };
   streamed: LiveCoinStats | null; streamJoining: boolean;
-}> & Omit<Parameters<typeof CoinTerminal>[0], "price">) {
+}> & Omit<Parameters<typeof CoinTerminal>[0], "price" | "returns">) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(price.coinType, streamed, price.units, read, streamJoining);
   const dayPeriod = useDayPeriod(price.coinType, streamed);
+  const live = liveUsdPrice(price.units, useCoinPriceCurrency()?.rate, price.read);
+  // Home's move covers less than a day for a coin recorded since today, so it is no 1D figure.
+  const returns = useCoinReturns({ coinType: price.units?.coinType ?? price.coinType, decimals: price.units?.memeDecimals, day: dayPeriod === "24h" ? changeBps : undefined, hour, stats: streamed, live, launchedMs });
   return <CoinTerminal {...panel} price={<>
       {venue && !read && <span className={styles.emptyVenue}><DexIdentity venue={venue} size={18} /></span>}
       <MarketPrice {...price} changeBps={changeBps} dayPeriod={dayPeriod} />
     </>}
-    returns={{ ...returns, "24h": changeBps ?? undefined, partialDay: dayPeriod !== "24h" }} />;
+    returns={returns} />;
 }
 
 /** Liquidity, the day's volume, holders and the all-time high, under the cap on a desktop coin page, from reads the page already makes. */
@@ -907,8 +868,9 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt, !!chart);
   const recent = context && !chart && <ChartLastTrade placement="headline" playSound={touchAudio} />;
-  const returns = useCoinReturns(view.identity.coinType, changeBps, chart, stats, priceRead, units);
   const currency = useCoinPriceCurrency();
+  const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day: changeBps, stats,
+    live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
@@ -1122,14 +1084,6 @@ function homeFdvTiming(
 
 type LegacyMarketInput = Readonly<{ discovery: ReturnType<typeof useLegacyMarket>; decimals: number }>;
 
-// Use only the windows supplied by the existing row and its newer stream.
-function poolReturns(coin: HomeCoin | null, stats: LiveCoinStats | null): CoinReturns {
-  return {
-    "1h": stats?.windows["1h"].changeBps ?? coin?.mobile_market?.change_1h_bps ?? undefined,
-    "6h": stats?.windows["6h"].changeBps ?? undefined,
-  };
-}
-
 function legacyChartSupply(
   { coin, isLoading }: Pick<ReturnType<typeof useHomeCoin>, "coin" | "isLoading">,
   legacy: LegacyMarketInput | undefined,
@@ -1164,12 +1118,12 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     holders: newestHolders(streamed?.holderRead, coin && holderReadOf(coin)),
     fdvUsd,
     supply: legacyChartSupply(source, legacy),
-    returns: poolReturns(coin, stats),
     pending: sourcePending || fdvPending !== undefined,
     asOf,
     /** The publish digest of a coin with the quantum mark. */
     postQuantum: coin?.post_quantum,
     /** When the coin launched, where Home knows it. */
+    hour: coin?.mobile_market?.change_1h_bps,
     launchedAt: useKeptLaunch(coinType, coin?.launched_ms),
     /** Home's first read of the coin is still on its way. */
     launchPending: coinType !== null && coin === null && isLoading,
@@ -1640,7 +1594,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
-                metadata={metadata} returns={homeMarket.returns}
+                metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>

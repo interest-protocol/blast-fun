@@ -1,7 +1,7 @@
 import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
-import { barReader, dollarHigh, opensAtTrade } from "#web/components/charts/kline/candle-bars.ts";
+import { barReader, dollarHigh, dollarOpen, opensAtTrade } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
@@ -20,11 +20,15 @@ const readAtoms = barReader(0, 0);
  */
 export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">>;
 
+/** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at. */
+export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null }>;
+
 /**
- * The highest price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot prove a
- * lifetime high, so the answer is null rather than the high of what arrived.
+ * The highest and the first price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot
+ * prove a lifetime high, so the answer is null rather than the high of what arrived. A curve opens at its launch price
+ * (`opening`), before its first trade, as its chart does.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number): LifetimeHigh | null {
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, opening?: ChartSource["opening"]): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
@@ -33,21 +37,24 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
     history.push({ source: page.source, page });
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
-  return price ? { price, usd: dollarHigh(readAtoms(history), true) } : null;
+  if (!price) return null;
+  const bars = readAtoms(history);
+  const launched = opening && history[0]?.source === "curve" ? [{ ...bars[0]!, open: Number(opening.price) }, ...bars.slice(1)] : bars;
+  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched) };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
 /** The chart folds newer highs in from its own candles, so the daily read can be minutes old. */
 const LIFETIME_CACHE = { staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false } as const;
 
-/** The coin's all-time high from its daily history: one cached read per pool per coin, shared by every caller. */
+/** The coin's all-time high and first price from its daily history: one cached read per pool per coin, shared by every caller. */
 export function useAllTimeHigh(coinType: string, source: ChartSource, dependencies: MarketDataDependencies, enabled = false) {
   const { data } = useQuery({
     queryKey: allTimeHighKey(coinType),
     enabled: enabled && !!source.curvePoolKey,
     queryFn: async () => {
       const now = Date.now();
-      return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now);
+      return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now, source.opening);
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());
@@ -55,10 +62,10 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
 }
 
 /**
- * The same high for a chart of one venue pool with no curve (a sale's live pool), read with that chart's own pool
- * reader and shared under the same key, which the header reads and raises. Null for no coin.
+ * The same read for a chart of one venue pool with no curve (a sale's live pool, a listed coin's), read with that chart's
+ * own pool reader and shared under the same key, which the header reads and raises. Null for no coin.
  *
- * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or a sale's live
+ * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or one venue
  * pool, never both, so one reader fills it. A page that ever charts both must split the key first.
  */
 export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, charted: boolean, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
@@ -86,6 +93,17 @@ export function useSharedAllTimeHigh(coinType: string | null): string | null | u
   const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
   const known = data as LifetimeHigh | null | undefined;
   if (known) return known.price;
+  return isError ? null : known;
+}
+
+/**
+ * The dollars per coin atom the chart opens at (`firstUsd`) or was highest at (`usd`), from the same shared read, which
+ * this never starts. Undefined until that read answers, null when it failed or no bar has a dollar price.
+ */
+export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "firstUsd"): number | null | undefined {
+  const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
+  const known = data as Lifetime | null | undefined;
+  if (known) return known[figure] ?? null;
   return isError ? null : known;
 }
 

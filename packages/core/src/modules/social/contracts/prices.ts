@@ -31,6 +31,10 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   coarser tier if needed to bound the read; each history reports its tier.
  * - `points`: how many points the chart draws, 2 to `PRICE_MAX_POINTS`
  *   (default `PRICE_DEFAULT_POINTS`).
+ * - `opens`: `1` with exactly one `coin` and no `presale` adds `opens`, the
+ *   coin's price at the start of each `PRICE_OPEN_WINDOWS` period: what the
+ *   coin page's period moves compare with. First-party only, as
+ *   `price_as_of_ms` is, and left out when it could not be read in time.
  *
  * At least one `presale` or `coin`; a malformed or repeated-past-the-limit
  * parameter is `400 invalid_parameter`; no readable watermark is
@@ -62,6 +66,8 @@ export const PRICE_WINDOW_MS = {
   "7d": 604_800_000,
   "30d": 2_592_000_000,
 } as const;
+/** The periods a coin page shows its move over, beside the move since its chart's first price. */
+export const PRICE_OPEN_WINDOWS = ["1h", "6h", "24h", "7d", "30d"] as const satisfies readonly PriceWindow[];
 export const PRICE_WINDOW_LABELS: Readonly<Record<PriceWindow, string>> = {
   "1h": "1H",
   "6h": "6H",
@@ -119,6 +125,7 @@ export function socialPricesPath(
     window?: PriceWindow;
     points?: number;
     interval?: PriceTier;
+    opens?: boolean;
   }>,
 ): string {
   const params = new URLSearchParams();
@@ -128,6 +135,7 @@ export function socialPricesPath(
   if (query.points !== undefined && query.points !== PRICE_DEFAULT_POINTS)
     params.set("points", String(query.points));
   if (query.interval !== undefined) params.set("interval", query.interval);
+  if (query.opens) params.set("opens", "1");
   return `${SOCIAL_PRICES_PATH}?${params.toString()}`;
 }
 
@@ -234,9 +242,21 @@ export const pricesSchemaReferences = new Map<z.core.$ZodType, string>([
   ],
 ]);
 
-// Observation time is first-party data; the published partner response deliberately omits it.
+const openPriceSchema = pricesPriceSchema.nullable();
+const socialPriceOpensSchema = z.object({
+  "1h": openPriceSchema,
+  "6h": openPriceSchema,
+  "24h": openPriceSchema,
+  "7d": openPriceSchema,
+  "30d": openPriceSchema,
+} satisfies Record<(typeof PRICE_OPEN_WINDOWS)[number], z.ZodType>);
+/** A coin's USD price at the start of each period, null before it had one. */
+export type SocialPriceOpens = Readonly<z.infer<typeof socialPriceOpensSchema>>;
+
+// Observation time and opening prices are first-party data; the published partner response deliberately omits them.
 export const socialPriceHistorySchema = pricesHistorySchema.extend({
   price_as_of_ms: pricesMillisSchema.optional(),
+  opens: socialPriceOpensSchema.optional(),
 });
 
 export const socialPricesResponseSchema = socialPublishedPricesResponseSchema.extend({

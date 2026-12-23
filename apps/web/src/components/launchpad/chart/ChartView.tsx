@@ -446,6 +446,8 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
   const { controls, unitChoice } = view;
   const { range, interval } = controls;
   const compact = useContext(CoinChartToolsOpen) !== null;
+  // A period from before the coin had a price is not offered, as under the chart.
+  const before = new Set<ChartControls["range"]>(useContext(CoinPageRanges)?.before);
   return <>
     <DisclosureButton className={clsx(styles.timeframe, toolbar.action)} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="md" aria-haspopup="dialog" aria-expanded={open} data-interval-menu=""
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
@@ -461,7 +463,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
             {view.livePreset && <KitButton size="lg" className={toolbar.filter} aria-pressed={range === "live"} onClick={() => {
               if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
             }}>Live</KitButton>}
-            {CHART_RANGES.map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={range === choice} onClick={() => {
+            {CHART_RANGES.filter(choice => !before.has(choice)).map(choice => <KitButton key={choice} size="lg" className={toolbar.filter} aria-pressed={range === choice} onClick={() => {
               if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
             }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</KitButton>)}
           </div>

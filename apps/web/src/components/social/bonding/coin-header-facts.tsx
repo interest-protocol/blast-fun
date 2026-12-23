@@ -1,16 +1,27 @@
+import { useContext, type ReactNode } from "react";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
-import { useRaiseAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { useRaiseAllTimeHigh, useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { CoinCapFigure, type MarketFact } from "./CoinPageParts.tsx";
 import { HEADER_FACT_LABELS } from "./coin-market-facts.ts";
 import styles from "./coin-header-facts.module.css";
 
 type RecordedHigh = NonNullable<HomeCoin["recorded_high"]>;
 
-/** The indexer fixes the cap at trade time. The chart separately tracks the high in quote units. */
-function HighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
+/** The chart's own high line as a market cap: undefined until the chart's lifetime read answers, null without a chart or a dollar high. */
+function useChartHigh(coinType: string | null): string | null | undefined {
+  const usd = useSharedLifetimeUsd(coinType, "usd");
+  const supply = useContext(ChartMarketCapSupply);
+  if (coinType === null) return null;
+  if (usd === undefined || supply === undefined) return undefined;
+  return usd && supply ? (usd * Number(supply.atoms)).toFixed(2) : null;
+}
+
+/** The cap the indexer fixed at trade time, for a chart without dollars. It has none for a coin with a long trade history. */
+function RecordedHighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
   const at = new Date(high.at_ms).toISOString().slice(0, 19).replace("T", " ");
   const note = `Highest recorded market cap after an indexed trade. ${at} UTC.${high.all_stamped ? "" : " Some trades have no USD price."}`;
   return <KitPopover>
@@ -26,7 +37,12 @@ export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId }: Rea
   facts: readonly MarketFact[]; coinType: string | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
 }>) {
   useRaiseAllTimeHigh(coinType, price);
+  // The figure is the chart's, so the two always agree.
+  const charted = useChartHigh(coinType);
+  let highest: ReactNode;
+  if (charted) highest = <CoinCapFigure cap={charted} tradeId={null} />;
+  else if (charted === null) highest = high ? <RecordedHighFigure high={high} /> : null;
   const shown = facts.filter((fact) => HEADER_FACT_LABELS.has(fact.label))
     .map((fact) => fact.label === "Holders" && typeof fact.value === "string" ? { ...fact, value: <HoldersShortcut count={fact.value} /> } : fact);
-  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "USD high", value: high && <HighFigure high={high} /> }]} />;
+  return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "USD high", value: highest }]} />;
 }

@@ -36,7 +36,7 @@ import type { SparkPoint } from "#web/components/charts/spark-model.ts";
 
 /** One page of prices, or null on any failure. */
 export async function fetchPrices(
-  query: Readonly<{ presales?: readonly string[]; coins?: readonly string[]; window?: PriceWindow; points?: number; interval?: PriceTier }>,
+  query: Readonly<{ presales?: readonly string[]; coins?: readonly string[]; window?: PriceWindow; points?: number; interval?: PriceTier; opens?: boolean }>,
   signal?: AbortSignal,
 ): Promise<SocialPricesResponse | null> {
   try {
