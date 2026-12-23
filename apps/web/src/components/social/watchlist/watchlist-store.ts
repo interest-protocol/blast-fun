@@ -11,7 +11,7 @@ import { fetchWatchlistKeys, fetchWatchlistPage, setWatched } from "./watchlist-
  * right column's card (read when a card asks, again after a change), and
  * star toggles that show at once and roll back when the server refuses. A
  * star's key is a presale id, or a bonding-curve coin's type (in `ids`,
- * newest first, never in the card's rows). The card lists saved presales.
+ * newest first, never in the card's rows). The card lists followed presales.
  * Framework-free; `WatchlistProvider` binds it to React.
  */
 export type WatchlistRows = Readonly<{
@@ -35,7 +35,7 @@ type WatchTarget = Pick<SocialPresaleSummary, "presale_id"> & Partial<SocialPres
 export type WatchlistCalls = Readonly<{
   /** Every saved key, newest first. */
   keys: (options: SocialApiOptions, fresh?: boolean) => ReturnType<typeof fetchWatchlistKeys>;
-  /** The card's first saved presales. */
+  /** The card's first followed presales. */
   page: (options: SocialApiOptions, limit: number) => Promise<ApiResult<SocialWatchlistPage>>;
   set: (options: SocialApiOptions, key: string, on: boolean, sameViewer?: () => boolean) => Promise<ApiResult<null>>;
 }>;
