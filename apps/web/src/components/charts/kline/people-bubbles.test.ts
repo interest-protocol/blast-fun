@@ -236,6 +236,42 @@ test("the viewer's sells never hide under their buys where the plot has no room 
   }
 });
 
+/** People at given px, for layouts read off a real screen: x, top, bottom. */
+function placedAt(spots: readonly (readonly [Person, number, number, number])[]) {
+  const at = new Map(spots.map(([one, x, top, bottom]) => [one, { x, top, bottom }]));
+  return [spots.map(([one]) => one), (one: Person) => at.get(one)!] as const;
+}
+const shownIn = (bubbles: readonly Bubble[]) => bubbles.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).length;
+const PHONE = { topInset: 28, faceSize: 18, stackLimit: 1 }, NARROW = { topInset: 28, stackLimit: 1, halfBar: 1 };
+
+test("own buys fold for a sell that has no other spot, and only then", () => {
+  const buy = (index: number) => person(ME, index, { own: true }), sold = person(ME, 9, { ...sell, own: true });
+  const [full, fullAt] = placedAt([...[82, 94, 106, 118].map((x, i) => [buy(i), x, 60, 70] as const), [sold, 106, 60, 70]]);
+  const crowded = layoutBubbles(full, fullAt, 320, 310, 44, PHONE);
+  assert.equal(shownIn(crowded), 5);
+  assert.ok(crowded.some((bubble) => bubble.kind === "person" && bubble.person === sold));
+  // A sell 81 px away leaves the five buys one by one.
+  const [apart, apartAt] = placedAt([...[80, 89, 98, 107, 116].map((x, i) => [buy(i), x, 55, 60] as const), [sold, 179, 90, 110]]);
+  assert.equal(layoutBubbles(apart, apartAt, 320, 310, 44, PHONE).filter((bubble) => bubble.kind === "person").length, 6);
+});
+
+test("sells beside own buys stay on the chart when two columns join, and when one fits by a pixel", () => {
+  const buys = [[132, 37, 46], [144, 37, 46], [164, 90, 102]].map(([x, top, bottom], i) => [person(ME, i, { own: true }), x!, top!, bottom!] as const);
+  const sellers = Array.from({ length: 10 }, (_, i) => [person(`0x${i.toString(16).padStart(64, "0")}`, 0, sell), 100, 90, 100] as const);
+  const [joined, joinedAt] = placedAt([...buys, ...sellers, [person(A, 5, sell), 130, 37, 46]]);
+  assert.equal(shownIn(layoutBubbles(joined, joinedAt, 600, 150, 20, NARROW)), 14);
+  const [near, nearAt] = placedAt([...[117, 126, 135].map((x, i) => [person(ME, i, { own: true }), x, 37, 46] as const), [person(A, 0, sell), 100, 90, 100]]);
+  const alone = layoutBubbles(near, nearAt, 600, 150, 20, NARROW);
+  assert.equal(alone.filter((bubble) => bubble.kind === "person").length, 4, "one seller needs no room for a +N");
+});
+
+test("a sell pushed under its candle leaves an event pin on the plot's floor in the open", () => {
+  const [both, bothAt] = placedAt([[person(ME, 0, { own: true }), 100, 60, 210], [person(ME, 0, { ...sell, own: true }), 100, 60, 210]]);
+  const shown = layoutBubbles(both, bothAt, 320, 310, 44, { ...PHONE, floorPins: [{ x: 100, y: 296, hit: 20 }] });
+  assert.equal(shown.length, 2);
+  assert.ok(shown.every((bubble) => bubble.y + 22 <= 286), shown.map((bubble) => bubble.y).join());
+});
+
 test("a covered wallet returns on resize and the dev control has its own row", () => {
   const people = [person(A, 0)];
   const options = { topInset: 32, pins: [{ x: 26, y: 58, hit: 44 }] };
