@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,

@@ -11,7 +11,7 @@ import { LaunchpadTransactions, previewBuy, previewSell } from "@interest-protoc
 import { Transaction } from "@mysten/sui/transactions";
 import type { CurvePaymentBuild, CurvePayoutBuild, CurvePayoutRequest } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
 import { CurveSponsorshipUnavailable, requestCurveSponsorship, requestCurvePayment, requestCurvePayout } from "./curve-payment-client.ts";
-import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { MaterialFact } from "../transaction/action-machine.ts";

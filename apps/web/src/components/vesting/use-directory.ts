@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import { isContinuousLinear } from "@blast/core/modules/vesting/model.ts";
 import { publicVestingSchema } from "@blast/core/modules/vesting/responses.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";

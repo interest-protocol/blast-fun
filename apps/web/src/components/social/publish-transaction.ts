@@ -2,7 +2,7 @@ import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { ObjectError, TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";

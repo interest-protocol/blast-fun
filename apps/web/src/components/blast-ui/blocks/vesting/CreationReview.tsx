@@ -1,6 +1,6 @@
 "use client";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
@@ -91,9 +91,8 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
         {pending && review ? <p role="status">Submitted. Awaiting confirmation.{txUrl ? <> <a href={txUrl} target="_blank" rel="noreferrer">View original transaction</a></> : null}</p> : null}
         {error ? <p className={styles.error} key="error" role="alert">{error}</p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
         {!pending && <LockSummary review={review} />}
-        <KitButton variant="primary" block size="lg" loading={wallet.busy} loadingLabel={wallet.phase} onClick={() => void create()} type="button">
-          {pending ? "Check transaction status" : "Create vesting in wallet"}
-        </KitButton>
+        <MainAction verb={pending ? "Check transaction status" : "Create vesting in wallet"} working={wallet.busy ? wallet.phase : null}
+          terms={review.attempt.digest} onPress={() => void create()} />
       </div>
     </>
   );

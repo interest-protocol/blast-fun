@@ -42,6 +42,21 @@ test('the primitives themselves own the markup', () => {
   assert.equal(lint('const x = <div className="k-seg" />', file).length, 0);
 });
 
+test('a transaction form takes its facts, reasons and errors as props, never as free text', () => {
+  const form = 'const x = <TransactionForm facts={facts} />; ';
+  for (const file of ['apps/web/src/components/social/NewForm.tsx', 'apps/web/src/components/blast-ui/blocks/coin/NewForm.tsx']) {
+    assert.equal(lint(form, file).length, 0);
+    assert.equal(lint(`${form}const y = <p>Prices can move.</p>`, file)[0]?.messageId, 'formText');
+    assert.equal(lint('const y = <p>An article.</p>', file).length, 0);
+  }
+  const text = '<p>Prices can move.</p>';
+  for (const other of [`import { TransactionForm as Form } from 'x'; const x = <Form />; const y = ${text}`, `const x = <Kit.TransactionForm />; const y = ${text}`]) {
+    assert.equal(lint(other, 'apps/web/src/components/blast-ui/kit/NewForm.tsx')[0]?.messageId, 'formText');
+  }
+  const search = `import { TransactionForm as Form } from 'x'; const x = <Search.Form />; const y = ${text}`;
+  assert.equal(lint(search, 'apps/web/src/components/social/NewForm.tsx').length, 0, 'another part of that name is not the form');
+});
+
 const SOURCE = new URL('../apps/web/src/', import.meta.url);
 // Separate shells keep their own themes.
 const SKIP = /^(components\/(launchpad|mission-control)|app\/\((mission-control|launchpad)\))\//;

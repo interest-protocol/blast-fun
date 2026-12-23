@@ -47,7 +47,7 @@ import { PrimaryLink as Link } from "./NavigationLink";
 import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
-import type { PortfolioSummaryState } from "./portfolio";
+import { PORTFOLIO_LOADING, type PortfolioSummaryState } from "./portfolio";
 import { nextTheme } from "./prefs";
 import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
@@ -87,7 +87,7 @@ export type AppShellProps = Readonly<{
   signInHref: string;
   /** Ends the session; the page stays and reads as a visitor's. */
   onSignOut?: () => Promise<void>;
-  portfolio: PortfolioSummaryState;
+  portfolio?: PortfolioSummaryState;
   /** Unread notifications: the account bar’s bell badge and accessible count. */
   unreadCount?: number;
   subscribeNotificationArrivals?: SubscribeNotificationArrivals;
@@ -524,7 +524,7 @@ function ShellFrame({
   bridge = false,
   signInHref,
   onSignOut,
-  portfolio,
+  portfolio = PORTFOLIO_LOADING,
   unreadCount = 0,
   subscribeNotificationArrivals,
   notificationsHref = null,

@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine } from "../../../Skeleton.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -289,17 +290,18 @@ function HolderCounts({ holders, largest }: HolderCountsProps) {
 
 /** The snapshot's holder lines. The count and the largest holder come with the level, so the ones shown are the ones graded. */
 export function HolderRisk({ level, holders, largest, warning, atGraduation, share }: HolderCountsProps & Readonly<{
-  level: string;
+  /** Null while it is read: a skeleton at a level's size. */
+  level: string | null;
   warning?: Readonly<{ label: string; value: string }>;
   atGraduation?: boolean;
   share?: NonNullable<DesktopCoin["stats"]>["top10"];
 }>) {
   return <>
     <HolderCounts holders={holders} largest={largest} />
-    <div>Risk<b className={styles.risk} data-level={level}>{level}</b></div>
+    <div>Risk<b className={styles.risk} data-level={level ?? "pending"}>{level ?? <SkeletonLine label="Checking risk" />}</b></div>
     {warning && <div>
       <span>{warning.label}{atGraduation && " at graduation"}</span>
-      <b className={styles.risk} data-level={level}>{warning.value}</b>
+      <b className={styles.risk} data-level={level ?? undefined}>{warning.value}</b>
     </div>}
     {share && !share.none && <div>Top 10<b>{share.text}{share.old && " · old"}</b></div>}
   </>;

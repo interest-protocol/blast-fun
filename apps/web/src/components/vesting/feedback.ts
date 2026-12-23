@@ -1,4 +1,4 @@
-import { ZodError } from "zod";
+import { ZodError } from "@blast/core/lib/zod.ts";
 
 import { WalletRejectedError } from "./vesting-errors.ts";
 

@@ -270,6 +270,11 @@
   margin-top: 4px;
 }
 
+/* A long line on its way wraps where the real one does. */
+.pendingWrap > span {
+  white-space: normal;
+}
+
 .identity code {
   font-family: var(--lp-font-mono);
 }

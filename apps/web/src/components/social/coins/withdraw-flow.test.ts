@@ -13,7 +13,8 @@ import { fromBase64, toBase64 } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { selectedAccountSession, switchAccountSession } from "../account-selection.ts";
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
-import { readSponsoredBytes, sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
 import { clearWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt.ts";
 import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
 

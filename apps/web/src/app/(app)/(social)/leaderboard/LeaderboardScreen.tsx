@@ -1,5 +1,10 @@
 "use client";
-import { useContext } from "react";
+import { useCallback, useContext, useState } from "react";
+import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
+import { FIRST_BOARD, traders, type BoardQuery } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account";
 import { useSocialViewer } from "#web/components/social/SignInGate";
 import { useAccountSwitchPending } from "#web/components/social/use-header-account-state";
@@ -27,11 +32,30 @@ function useShareAccount() {
   return session.account;
 }
 
+const boardKey = ({ search, page }: BoardQuery) => queryKeys.leaderboard(search, page);
+
+/**
+ * The board's reads, kept for the tab: a return draws the last ranking while it is read again, and the page that takes
+ * over from this screen as its own loading state joins the read already on its way.
+ */
+function useBoardReads() {
+  const client = useAppQueryClient();
+  const load = useCallback((query: BoardQuery) => client.fetchQuery({
+    queryKey: boardKey(query),
+    queryFn: ({ signal }) => traders(query, signal),
+    staleTime: PUBLIC_STALE_MS,
+    retry: false,
+  }), [client]);
+  const [last] = useState(() => client.getQueryData<HomeTradersPage>(boardKey(FIRST_BOARD)));
+  return { load, last };
+}
+
 export default function LeaderboardScreen() {
   const account = useShareAccount();
+  const board = useBoardReads();
   return (
     <TradeOwnerContext.Provider value={account}>
-      <SaleHourContext.Provider value={saleHour}><Leaderboard /></SaleHourContext.Provider>
+      <SaleHourContext.Provider value={saleHour}><Leaderboard {...board} /></SaleHourContext.Provider>
     </TradeOwnerContext.Provider>
   );
 }

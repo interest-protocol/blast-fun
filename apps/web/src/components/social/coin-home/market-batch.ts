@@ -7,9 +7,7 @@ import type { AppHome } from "@blast/core/web/contracts/app-home.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { publicJson, publicReadSignal } from "../public-json.ts";
-import { z } from "zod";
-import { homeCoinsByIdsReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
-import { socialAsOfSchema } from "@blast/core/web/contracts/items.ts";
+import { homeMarketBatchReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { socialHomeCoinsPath, withHomeMarketDetails, withHomeRowDetails, type HomeCoin, type HomeCoinsByIds, type HomeV1Window } from "@blast/core/web/contracts/home.ts";
 
 /** Display lists only. The coin terminal and transaction paths still read their own exact snapshots. */
@@ -20,13 +18,6 @@ function marketBatchPath(ids: readonly string[], window: HomeV1Window, detail: M
     : withHomeMarketDetails(socialHomeCoinsPath(ids, window, 1));
 }
 
-// A combined list is only as current as its oldest row. Keep the actual source
-// clock too, so a newer row never accepts a tick from an older checkpoint.
-const clock = z.object({ as_of: socialAsOfSchema, clock_ms: z.number().int().nonnegative() });
-const marketBatchSchema = homeCoinsByIdsReadSchema.extend({
-  excluded: z.array(z.string()).max(50).optional(),
-  row_clocks: z.record(z.string(), clock).optional(),
-});
 type Clock = Pick<HomeCoinsByIds, "as_of" | "clock_ms">;
 export type MarketPage = HomeCoinsByIds & {
   readonly excluded?: readonly string[];
@@ -182,7 +173,7 @@ export async function readMarketList(
   client: QueryClient, key: QueryKey, ids: readonly string[], window: HomeV1Window, detail: MarketDetail, signal: AbortSignal,
 ): Promise<MarketPage> {
   // Only an explicit single-key read can resolve a pre-catalog market.
-  if (ids.length > 1 && ids.some(exactOnly)) return publicJson<MarketPage>(marketBatchPath(ids, window, detail), "Your followed coins", marketBatchSchema, { signal: publicReadSignal(signal) });
+  if (ids.length > 1 && ids.some(exactOnly)) return publicJson<MarketPage>(marketBatchPath(ids, window, detail), "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
   const now = Date.now();
   const rows = client.getQueryState(key)?.isInvalidated ? new Map<string, MarketSnapshot>() : cachedMarkets(client, ids, window, detail, now);
   const misses = ids.filter(id => {
@@ -191,7 +182,7 @@ export async function readMarketList(
   });
   if (misses.length) {
     const page = await publicJson<MarketPage>(marketBatchPath(misses, window, detail) + "&by_coin=1&visibility=1",
-      "Your followed coins", marketBatchSchema, { signal: publicReadSignal(signal) });
+      "Your followed coins", homeMarketBatchReadSchema, { signal: publicReadSignal(signal) });
     if (page.window !== window) throw new Error("Wrong market window");
     const freshRows = marketSnapshots(page);
     for (const id of misses) {
