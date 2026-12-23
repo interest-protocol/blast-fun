@@ -295,12 +295,12 @@ test("the collapsed expand button precedes the coin stack in DOM order", () => {
 });
 
 test("only pages with a populated right rail reserve a desktop column", () => {
-  for (const path of ["/presale", "/competitions", "/competitions/sui-week", "/claims", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
+  for (const path of ["/create", "/presale", "/competitions", "/competitions/sui-week", "/claims", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
     const catalog = shell({ aside: <p>Presale rail</p> }, path);
     assert.match(catalog, /data-no-aside="true"/);
     assert.doesNotMatch(catalog, /Presale rail/);
   }
-  for (const path of ["/presale/project", "/create", "/invites"]) {
+  for (const path of ["/presale/project", "/invites"]) {
     assert.match(shell({ aside: <p>Page rail</p> }, path), /Page rail/);
   }
 });
