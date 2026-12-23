@@ -2,7 +2,7 @@
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -39,7 +39,8 @@ type ChipProps = Readonly<{
 
 function chipChange(move: RecentMove | undefined, hidden: boolean) {
   if (hidden) return { text: HIDDEN_AMOUNT, label: "Change hidden" };
-  if (!move || move.change === null) return { text: NO_VALUE, label: "24h change unavailable" };
+  // A raising presale has no market yet: its place stays empty, never a dash.
+  if (!move || move.change === null) return { text: "", label: "24h change unavailable" };
   if (move.change === undefined) return { text: null, label: "Loading change" };
   const text = changeText(move.change);
   const period = move.since === undefined ? "24h change " : "Since first price ";

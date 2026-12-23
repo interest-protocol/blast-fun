@@ -231,7 +231,8 @@ function volumeFigure(coin: HomeCoin | null, live: LiveCoinStats | null, volume:
     const partial = volumeIsPartial(sides);
     return <VolumeText volume={{ text: dollars, label: volumeLabel("24h", dollars, undefined, partial), partial }} />;
   }
-  const named = volume.filter((amount) => amount.quote_symbol !== null && amount.quote_decimals !== null);
+  // The server's zero row covers the pool's own trades, never its DEX swaps: it does not prove a day without trades.
+  const named = volume.filter((amount) => amount.quote_symbol !== null && amount.quote_decimals !== null && amount.atoms !== "0");
   return named.length ? named.map((amount) => (
     <i className={cx("sale-volume-amount")} key={amount.quote_type}>{amountShort(amount)}</i>
   )) : null;

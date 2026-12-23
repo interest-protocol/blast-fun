@@ -182,10 +182,12 @@ function useTradeMotion<Row extends { position: string }>(
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, page, entering, leaving, slide, hold, marketSide, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
+  visibility, page, entering, leaving, slide, hold, marketSide, worth = "MC", filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
   page?: Readonly<{ limit: number; onReading?: ((reading: boolean) => void) | undefined; footer: (visible: number) => ReactNode }> | undefined;
   marketSide?: (row: Row) => "buy" | "sell";
+  /** What the last figure of every row says: the rows' own `figures.worth`. */
+  worth?: TradeWorthUnit;
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
   filteredRead?: boolean;
@@ -226,7 +228,7 @@ export function CompactTradeList<Row extends { position: string }>({
   return <>
     {marketSide ? <div className={styles.tradeColumns}>
       {offset > 0 && <KitButton className={styles.newTrades} size="sm" variant="default" onClick={showLatest}>↑ {offset} new {offset === 1 ? "trade" : "trades"}</KitButton>}
-      <span>Side</span><span>Age</span><span>Trader</span><span>Value</span><span className={styles.tradeCap}>MC</span>
+      <span>Side</span><span>Age</span><span>Trader</span><span>Value</span><span className={styles.tradeCap}>{worth}</span>
       {visibleRows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
       <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     </div> : <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
@@ -341,7 +343,15 @@ type RowProps = TradeRowState & Readonly<{
   explorer: TradeExplorer;
 }>;
 
-type TradeFigures = Readonly<{ href?: string; value: string; cap: string | null }>;
+/** The market cap a trade was filled at, or its price for a coin whose supply is unknown. */
+export type TradeWorthUnit = "MC" | "Price";
+
+const WORTH_WORDS = {
+  MC: { label: "Market cap", spoken: "market cap", explain: "Fill price × current circulating supply" },
+  Price: { label: "Price", spoken: "price", explain: "Dollars paid for one coin" },
+} as const;
+
+type TradeFigures = Readonly<{ href?: string; value: string; worth: TradeWorthUnit; at: string | null }>;
 
 export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ figures?: TradeFigures }>) {
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
@@ -362,7 +372,7 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
       <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
-      <TradeWorth value={figures.value} cap={figures.cap} />
+      <TradeWorth {...figures} />
       <ControlChevron />
     </KitButton>
     {figures.href
@@ -379,8 +389,8 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
           <dl className={styles.execution}>
             <div><dt>{side === "sell" ? "Sold" : "Bought"}</dt><dd>{tokens}</dd></div>
             <div><dt>{side === "sell" ? "Received" : "Paid"}</dt><dd>{quote}</dd></div>
-            <div title="Fill price × current circulating supply"><dt>Market cap</dt>
-              <dd>{figures.cap ?? "—"}</dd>
+            <div title={WORTH_WORDS[figures.worth].explain}><dt>{WORTH_WORDS[figures.worth].label}</dt>
+              <dd>{figures.at ?? "—"}</dd>
             </div>
           </dl>
           {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
@@ -398,13 +408,13 @@ function TraderPageRow({ profile, wallet }: Readonly<{ profile: TraderProfile | 
   return <div className={styles.traderPage}><span>Trader</span><KitButtonLink href={href} intent size="sm" variant="text">Profile</KitButtonLink></div>;
 }
 
-/** The fill's dollars and market cap. The table's width decides which of the two places shows the cap. */
-function TradeWorth({ value, cap }: Pick<TradeFigures, "value" | "cap">) {
+/** The fill's dollars, and the market cap or price it was filled at. The table's width decides which of the two places shows the second. */
+function TradeWorth({ value, worth, at }: Pick<TradeFigures, "value" | "worth" | "at">) {
   return <>
     <span className={styles.tradeValue} title={value}>{value}
-      {cap && <span className={styles.fillCap}> at {cap} MC</span>}
+      {at && <span className={styles.fillCap}> at {at}{worth === "MC" && " MC"}</span>}
     </span>
-    <span className={styles.tradeCap}>{cap ?? "—"}<span className="sr"> market cap</span></span>
+    <span className={styles.tradeCap}>{at ?? "—"}<span className="sr"> {WORTH_WORDS[worth].spoken}</span></span>
   </>;
 }
 
