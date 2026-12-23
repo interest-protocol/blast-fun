@@ -1616,13 +1616,17 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               }
+            },
+            "to_ms": {
+              "description": "The minute the coin last traded in any of its pools, which can be later than the line's newest. Absent from older servers.",
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             }
           },
           "required": [
             "from_ms",
             "closes_bps"
           ],
-          "description": "The last trading minutes of the pool in pool_key, sent when last_trade_ms is not in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. last_trade_ms does not count a DEX pool's swaps, so a DEX coin can bring it while it trades. Absent for a pool with no trade on record, and from older servers."
+          "description": "The last trading minutes of the coin's live pool, or of its curve while nobody has traded its DEX pool, sent when nobody traded the coin in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a coin with no trade on record, and from older servers."
         }
       },
       "required": [

@@ -25,6 +25,7 @@ import {
   HOME_DEX_HOUR_PARAM,
   HOME_TRADER_STATS_PARAM,
   HOME_LIVE_METRICS_PARAM,
+  HOME_PAST_LINE_PARAM,
   HOME_DEX_VOLUME_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
@@ -144,14 +145,17 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
     const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
     const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
+    const includePastLine = params.get(HOME_PAST_LINE_PARAM) === "1";
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeLiveMetrics, includeTraderStats,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeLiveMetrics, includeTraderStats, includePastLine,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
       },
-      key: [...(includeDexSwaps ? [true] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
-        ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []), ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])],
+      key: ([
+        [true, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour],
+        [HOME_LIVE_METRICS_PARAM, includeLiveMetrics], [HOME_TRADER_STATS_PARAM, includeTraderStats], [HOME_PAST_LINE_PARAM, includePastLine],
+      ] as const).flatMap(([flag, on]) => (on ? [flag] : [])),
     };
   };
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;

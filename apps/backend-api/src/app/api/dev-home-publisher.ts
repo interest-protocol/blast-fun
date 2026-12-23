@@ -240,6 +240,7 @@ export function openDevTrendingSeedReader(url: URL, createPool = createRuntimePo
       ...context,
       includePresales: true,
       includeTraderStats: true,
+      includePastLine: true,
       boundedRead,
       holderHealth,
     }),

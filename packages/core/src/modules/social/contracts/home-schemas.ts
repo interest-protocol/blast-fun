@@ -192,6 +192,15 @@ export const homeTraderStatsSchema = z.strictObject({
 });
 export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
 
+/** How many of a pool's last trading minutes `past_line` keeps. */
+export const HOME_PAST_POINTS = 24;
+
+export const homePastLineSchema = z.looseObject({
+  from_ms: feedItemDefinitions.millis,
+  to_ms: feedItemDefinitions.millis.optional().describe("The minute the coin last traded in any of its pools, which can be later than the line's newest. Absent from older servers."),
+  closes_bps: z.array(z.number().int().min(0)).min(1).max(HOME_PAST_POINTS),
+}).describe("The last trading minutes of the coin's live pool, or of its curve while nobody has traded its DEX pool, sent when nobody traded the coin in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a coin with no trade on record, and from older servers.");
+
 export const homeCoinSchema = z.strictObject({
   promoted_until_ms: z.number().int().positive().optional().describe("Expiry of a paid promotion on Trending, in Unix milliseconds. Absent for organic rows and on older servers."),
   presale_id: z
@@ -269,6 +278,7 @@ export const homeCoinSchema = z.strictObject({
     .describe(
       "The 24 h USD price line a sparkline draws, oldest first: [the price's own time in ms, its USD price]. Empty without two points; a presale has none.",
     ),
+  past_line: homePastLineSchema.optional().describe("The chart of a coin nobody traded lately. Only a Discover or by-ids read that asks with past_line=1 returns it; App Home always does."),
   holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
   holders_as_of_ms: z.xor([z.null(), feedItemDefinitions.millis]),
   pool_key: z.string().regex(POOL_KEY).nullable().optional().describe("The current market's subscription key. Discover returns it with live_metrics=1."),
@@ -327,14 +337,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true, past_line: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true }).extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true, past_line: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

@@ -35,7 +35,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   Discover, one page of coins (`page` is 1-based over the ranked list;
  *   `limit` rows per page; the answer carries `page`, `pages` and `total`;
  *   `cursor=` still names a keyset page for older readers). JSON Schema
- *   `schemas/home-coins-page.schema.json`.
+ *   `schemas/home-coins-page.schema.json`. Opt-in: `past_line=1`
+ *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades).
  * - `GET /api/social/home/coins?presale=…&window=`: the same items for up to
  *   `HOME_COINS_MAX_IDS` sales (the Watchlist), in the order asked, with the
  *   ids the web does not show listed under `missing`. A `presale` value may
@@ -129,6 +130,12 @@ export const HOME_CURVE_PARAM = "curve";
  */
 export const HOME_PRESALES_PARAM = "presales";
 
+/**
+ * Opts a Discover or by-ids read into `HomeCoin.past_line`, the last trades of a coin nobody traded for a day. A tab
+ * loaded before the field shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_PAST_LINE_PARAM = "past_line";
+
 /** Keep the original response shape for clients that did not request mobile market figures. */
 export function withHomeMobileMarket(path: string, liveInputs = false): string {
   return `${path}${path.includes("?") ? "&" : "?"}${HOME_MOBILE_MARKET_PARAM}=1${liveInputs ? "&live_inputs=1" : ""}`;
@@ -150,9 +157,9 @@ export const HOME_RECENT_BUY_MS = 30_000;
 /** A priced buy under this many dollars is too small to show on Home. */
 export const HOME_RECENT_BUY_MIN_USD = "0.1";
 
-/** Opt into a Trending row's figures: physical swap counts with their sides, the hour, live metrics and trader stats. */
+/** Opt into a Trending row's figures: physical swap counts with their sides, the hour, live metrics, trader stats and a quiet coin's last trades. */
 export function withHomeRowDetails(path: string): string {
-  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1`;
+  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1&${HOME_PAST_LINE_PARAM}=1`;
 }
 
 /** Opt into a Trending row's figures and confirmed buy details on the Discover read. */

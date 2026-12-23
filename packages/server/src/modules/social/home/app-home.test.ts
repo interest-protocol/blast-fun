@@ -4,12 +4,12 @@ import test from "node:test";
 
 import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
+import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { appHomeBaseReads, appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
 import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
-import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
+import { livePoolKey, parseHomeCoinsWindow, selectHomeDiscoverPage, tradedPoolKeys, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
@@ -244,6 +244,16 @@ test("a row streams from its curve until it migrates, then from its DEX pool", (
   assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "bluefin", pool_id: id("c") }), `bluefin:${id("c")}`);
   assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "aftermath", pool_id: id("c") }), null, "a venue the stream does not carry");
   assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "cetus", pool_id: null }), null);
+  // A quiet coin's last trades come from every pool it has had, the live one first.
+  const graduated = { coin_type: "0xa::a::A", curve_lifecycle: "migrated", launch_id: id("a"), venue: "cetus", pool_id: id("b") };
+  assert.deepEqual(tradedPoolKeys(graduated), [`cetus:${id("b")}`, `blast_curve:${id("a")}`]);
+  assert.deepEqual(tradedPoolKeys({ ...graduated, curve_lifecycle: "live" }), [`blast_curve:${id("a")}`]);
+  assert.deepEqual(tradedPoolKeys({ ...graduated, launch_id: null, pool_id: null }), []);
+  const wal = {
+    coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", curve_lifecycle: null, launch_id: null,
+    venue: "cetus", pool_id: "0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17",
+  };
+  assert.deepEqual(tradedPoolKeys(wal), [`cetus:${wal.pool_id}`, "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"], "a tracked coin's second pool");
 });
 
 test("Launches filters select from the candidate base before the 20-row response limit", () => {
