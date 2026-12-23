@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { startPrivy, usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
+import { refreshPrivyUser, startPrivy, usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
 
 import { findEmbeddedSuiWallet, hasEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 
@@ -38,7 +38,7 @@ function createSuiWallet(runtime: PrivyRuntime): Promise<void> {
 
 /** Asks Privy itself first: an earlier try may have made the wallet and lost the answer, which this page's copy would not show. */
 async function createMissingSuiWallet({ user, refreshUser, createWallet }: PrivyRuntime): Promise<void> {
-  const latest = refreshUser ? await refreshUser() : user;
+  const latest = refreshUser ? await refreshPrivyUser(refreshUser) : user;
   if (latest?.id !== user?.id) throw new Error("The active account changed.");
   if (!hasEmbeddedSuiWallet(latest)) await createWallet({ chainType: "sui" });
 }
