@@ -4,6 +4,8 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
+import { QueryProvider } from "#web/lib/query/provider.tsx";
+import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import type { SocialPresaleDetail } from "@blast/core/modules/social/contracts/presales.ts";
 
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -16,10 +18,12 @@ import { SaleView } from "./SaleView";
  */
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-const render = (detail: SocialPresaleDetail) => renderToStaticMarkup(
-  <SocialViewerProvider callsign="kaimoreno" signedIn>
-    <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />
-  </SocialViewerProvider>,
+const render = (detail: SocialPresaleDetail, client = createTestQueryClient()) => renderToStaticMarkup(
+  <QueryProvider client={client}>
+    <SocialViewerProvider callsign="kaimoreno" signedIn>
+      <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />
+    </SocialViewerProvider>
+  </QueryProvider>,
 );
 
 /** The terms grid's markup: from its opening tag to the end of the page's sections. */
@@ -126,8 +130,11 @@ test("minute schedules keep the team row and name the cliff and end in minutes",
   const sale = fixtureDetail("mrdn");
   const vesting = { start_ms: FIXTURE_NOW, cliff_end_ms: FIXTURE_NOW + 60_000, end_ms: FIXTURE_NOW + 300_000 };
   assert.deepEqual(termsRows(render({ ...sale, team_vesting: vesting })).at(-1), "Team vesting: Vests 5 min, 1-min cliff");
-  // Once trading, the team's card says it in words.
-  const html = text(render({ ...fixtureDetail("kstl"), team_vesting: vesting }));
+  // Once trading, the team's card says it in words when it has no schedule to draw.
+  const kstl = fixtureDetail("kstl");
+  const client = createTestQueryClient();
+  for (const { address } of kstl.terms!.supply.recipients) client.setQueryData(["blast", "vesting", "search", address, "first"], { schedules: [], next: null });
+  const html = text(render({ ...kstl, team_vesting: vesting }, client));
   assert.match(html, /Team vesting Nothing unlocks for 1 min\. Then 20% unlocks at once/);
 });
 

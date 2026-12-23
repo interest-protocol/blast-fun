@@ -90,6 +90,7 @@ import { RelTag, TimeLeft, WalletAvatar } from "./bits";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
+import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
@@ -1293,14 +1294,16 @@ function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; no
   return <ActivityRows detail={detail} empty="No theses yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
 }
 
-/** The team's schedule once trading: in words, with its first unlock and its end. */
+/** The team's schedule once trading, drawn as its vesting page draws it; in words, with its dates, when no schedule can be read. */
 function TradingVesting({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const vesting = detail.team_vesting ?? detail.vesting;
   if (!vesting) return null;
   return <section className={cx("card sale-card trading-vesting")}>
     <div className={cx("sec-title")}><h2>{detail.team_vesting ? "Team vesting" : "Vesting window"}</h2></div>
-    <p className={cx("plain")}>{detail.team_vesting ? vestPlain(vesting.end_ms - vesting.start_ms, vesting.cliff_end_ms - vesting.start_ms) : "Recipients may have different vesting schedules."}</p>
-    <dl className={cx("kv")}><Row label={detail.team_vesting ? "First unlock" : "Earliest unlock"}><DateStamp at={vesting.cliff_end_ms} label="first unlock time" /></Row><Row label={detail.team_vesting ? "Fully vested" : "Latest vesting end"}><DateStamp at={vesting.end_ms} label="vesting end time" /></Row></dl>
+    <TeamVesting detail={detail} fallback={<>
+      <p className={cx("plain")}>{detail.team_vesting ? vestPlain(vesting.end_ms - vesting.start_ms, vesting.cliff_end_ms - vesting.start_ms) : "Recipients may have different vesting schedules."}</p>
+      <dl className={cx("kv")}><Row label={detail.team_vesting ? "First unlock" : "Earliest unlock"}><DateStamp at={vesting.cliff_end_ms} label="first unlock time" /></Row><Row label={detail.team_vesting ? "Fully vested" : "Latest vesting end"}><DateStamp at={vesting.end_ms} label="vesting end time" /></Row></dl>
+    </>} />
   </section>;
 }
 
