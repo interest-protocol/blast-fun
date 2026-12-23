@@ -27,6 +27,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SwapDialog, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
+import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -45,7 +46,7 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  actionView, canPickCoin, canPress, cashTradeCoin, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
@@ -108,6 +109,12 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
   }, [viewer.signedIn, guestPreview, signIn]);
   const onClose = useCallback(() => setRequest(null), []);
   return { open, host: { request, onClose } } as const;
+}
+
+/** Swap for the whole shell: the rail and the phone's tab, a cash row in the portfolio (from that coin), and the Swap key over the open portfolio. */
+export function useSwapActions(open: (what?: SwapOpener) => void) {
+  useShellAction("openHomeSwap", (coinType) => open(coinType ? { from: cashTradeCoin(coinType) } : {}));
+  useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
 }
 
 export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded }: SwapHostProps) {

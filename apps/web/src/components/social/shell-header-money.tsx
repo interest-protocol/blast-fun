@@ -6,7 +6,7 @@ import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPop
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { headerToken, headerWallet } from "#web/components/blast-ui/header-figures.ts";
-import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopBalance, DesktopServedBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
@@ -22,6 +22,7 @@ import { useServedBalance, useServedPress } from "./use-served-balance";
 import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
+import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import type { usePortfolio } from "./app-home/portfolio";
 import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";
 
@@ -77,14 +78,15 @@ function useServedPill(portfolio: Pick<ReturnType<typeof usePortfolio>, "activeW
  * This is the shell's, not Home's. It reads the preset from shell state, so the figures it shows and the
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.
  */
-export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, presetTrigger }: Readonly<{
+export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: Readonly<{
   /** Home's hotkey letters while Home is mounted; elsewhere the pills carry no letter. */
   keys?: Readonly<{ pay?: string; portfolio?: string }>;
   balances: Readonly<Record<QuickPay, string>> | null;
   portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "setOpen" | "state">;
-  onCashSwap: (key: string) => void;
   presetTrigger: KitPopoverTriggerProps;
 }>) {
+  const run = useShellActions();
+  const swapHotkey = useDesktopPrefs().keys.actions.swap;
   const { amountsHidden } = useShellPrefs();
   const accountState = useHeaderAccountState();
   const signedIn = accountState === "signed-in";
@@ -116,7 +118,10 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   );
   if (loading) return <><DesktopMoneySkeleton balance={served} switching={switching} />{presetPop}</>;
   const tokens = amountsHidden ? null : payTokens(balances);
-  const drawer = desktop ? { ...desktop, hotkey: keys?.portfolio, onSwap: onCashSwap, ...pages } : null;
+  const drawer = desktop ? {
+    ...desktop, hotkey: keys?.portfolio, swapHotkey,
+    onSwap: (key: string) => run("openHomeSwap", key), onSwapKey: () => run("openSwapByKey"), ...pages,
+  } : null;
   return <>
     <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />
     {presetPop}
