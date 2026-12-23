@@ -22,7 +22,7 @@ import { motionAllowed } from "./feel-sound-pref.ts";
  *    plays `error`, shakes the ball where it stands for 220 ms, removes it and
  *    hands its own words to `onRefused` (the surface toasts them). Nothing is
  *    sent;
- * 2. **the flight**: `fire`, then the ball arcs into the sale's bar
+ * 2. **the flight**: the ball arcs into the sale's bar
  *    (`bar`, at the raise's own fill) and the bar flashes. Under reduced
  *    motion there is no ball at all and the commit goes at once;
  * 3. **the commit** (`onBlast`). The ball is not the success signal: the
