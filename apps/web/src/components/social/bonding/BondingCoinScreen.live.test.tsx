@@ -1,6 +1,6 @@
 import { CoinReturnStrip } from "#web/components/blast-ui/blocks/coin/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import type { CoinTradeListener, MarketStreamListener, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
@@ -150,7 +150,6 @@ test("both coin price consumers show the best known close at once, and after the
   const held = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector('strong[aria-hidden="true"]')?.textContent;
   const values = () => [header(), container.querySelector("output")?.textContent];
   const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
-  const shareWaits = () => container.querySelector('button[aria-label^="Share card"]')?.getAttribute("aria-disabled");
   await render(checkpoint);
   assert.deepEqual(values(), [WAITING, "—"]);
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
@@ -167,7 +166,6 @@ test("both coin price consumers show the best known close at once, and after the
   assert.match(shown ?? "", /[1-9]/);
   assert.equal(values()[1], "1.25");
   assert.equal(held(), undefined);
-  assert.equal(shareWaits(), null);
   // A routine page refresh does not hide it.
   await render(checkpoint + 1);
   assert.equal(header(), shown);
@@ -176,10 +174,6 @@ test("both coin price consumers show the best known close at once, and after the
   await act(async () => noteOwnTrade(page.launchId, checkpoint + 2));
   assert.deepEqual(values(), [WAITING, "—"]);
   assert.equal(held(), shown);
-  // The card keeps the figures it opens with, so it waits too: it read the page's price from before the trade.
-  assert.equal(shareWaits(), "true");
-  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Share card"]')!.click());
-  assert.equal(document.querySelector('[role="dialog"]'), null);
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: { ...curve.provenance, checkpoint: checkpoint + 1 } }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
@@ -187,7 +181,94 @@ test("both coin price consumers show the best known close at once, and after the
   assert.match(header() ?? "", /[1-9]/);
   assert.equal(values()[1], "1.5");
   assert.equal(held(), undefined);
-  assert.equal(shareWaits(), null);
+});
+
+/** A launch's page with its share card, and the market cap that card states. */
+async function sharePage(t: TestContext, launchId: string) {
+  const page = { ...coinScreenFixture("live"), launchId };
+  assert.ok(page.curve.state === "available");
+  const curve = page.curve;
+  const container = document.body.appendChild(document.createElement("div"));
+  container.dataset.blastUi = "";
+  const root = createRoot(container);
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const quote = quotePriceType(curve.data.launch.quoteType);
+  client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+    presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    publishChartPrice(CURVE_POOL_KEY, null);
+    client.clear();
+  });
+  const slots = { activity: null, chart: <div>Chart fixture</div>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
+  const card = () => document.querySelector('[role="dialog"] svg[role="img"]')!;
+  return {
+    checkpoint: curve.provenance.checkpoint!,
+    publish: (at: number, price: string) => act(async () => publishChartPrice(CURVE_POOL_KEY, {
+      provenance: { ...curve.provenance, checkpoint: at }, poolKey: CURVE_POOL_KEY, cursor: null, price,
+    })),
+    trade: (at: number) => act(async () => noteOwnTrade(launchId, at)),
+    share: () => act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Share card"]')!.click()),
+    close: () => act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]')!.click()),
+    cap: () => /Market cap ([^,]+)/.exec(card().getAttribute("aria-label")!)![1]!,
+    /** Whether the card draws a cap or its dash, not the block that holds their place. */
+    drawn: () => [...card().querySelectorAll("text")].some((text) => text.getAttribute("font-style") === "italic"),
+  };
+}
+
+/** Holds the card's five-second wait until the returned call ends it. */
+function holdCapWait(t: TestContext) {
+  const later = globalThis.setTimeout;
+  let end = () => {};
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    if (ms !== 5_000) return later(run, ms);
+    end = run;
+    return later(() => {}, 0);
+  });
+  return () => act(async () => end());
+}
+
+/** On 2026-12-23 a card opened right after a buy kept the market cap from before it. */
+test("a share card opened right after the viewer's trade waits for the headline's price, and not for ever", async (t) => {
+  const page = await sharePage(t, "own-trade-share-launch");
+  await page.publish(page.checkpoint, "1.25");
+  await page.share();
+  const before = page.cap();
+  assert.match(before, /[1-9]/);
+  await page.close();
+
+  await page.trade(page.checkpoint + 2);
+  await page.share();
+  assert.deepEqual([page.cap(), page.drawn()], ["—", false], "the card opens at once and holds the cap's place");
+  await page.publish(page.checkpoint + 2, "2.5");
+  const after = page.cap();
+  assert.match(after, /[1-9]/);
+  assert.notEqual(after, before);
+  await page.publish(page.checkpoint + 3, "5");
+  assert.equal(page.cap(), after, "the card then stands as it is");
+  await page.close();
+
+  await page.trade(page.checkpoint + 9);
+  const waitOut = holdCapWait(t);
+  await page.share();
+  assert.equal(page.drawn(), false);
+  await waitOut();
+  assert.deepEqual([page.cap(), page.drawn()], ["—", true], "never the cap from before the trade");
+});
+
+test("a share card takes the page's own cap when the chart never brings a price", async (t) => {
+  const page = await sharePage(t, "chartless-share-launch");
+  const waitOut = holdCapWait(t);
+  await page.share();
+  assert.equal(page.drawn(), false);
+  await waitOut();
+  assert.equal(page.drawn(), true);
+  assert.match(page.cap(), /[1-9]/);
 });
 
 test("curve progress advances and a delayed trade or page read cannot undo the buy", async (t) => {

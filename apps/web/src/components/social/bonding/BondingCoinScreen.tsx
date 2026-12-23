@@ -88,7 +88,7 @@ import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
 import { useDevProfile } from "./use-dev-profile.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
-import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, useChartPriceRead, useOwnTradeCheckpoint, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
@@ -893,8 +893,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day: changeBps, stats,
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
-  const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
-  const sharePending = useSharePending(priceRead, currency?.reading === true);
+  const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
+  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
@@ -911,7 +911,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
-          share={share} sharePending={sharePending} risk={risk} />}
+          share={share} sharePending={currency?.reading} risk={risk} />}
         price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
@@ -940,23 +940,25 @@ function useHeaderFactsShown(chart: ReactNode) {
 }
 
 /**
- * Whether the share card, which keeps the figures it opens with, waits: for the quote's rate, or with the headline
- * for a price that includes the viewer's own trade.
+ * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does. With
+ * no headline price it is the curve's price as the page read it, never one from before the viewer's own trade.
  */
-function useSharePending(read: ChartPriceRead | null, rateReading: boolean): boolean {
-  const lastPrice = useLastPrice(read?.price);
-  return rateReading || (read === null && lastPrice !== null);
+function useSharePrice(launchId: string, view: View, checkpoint: number | null, read: ChartPriceRead | null, priced: boolean) {
+  const ownTrade = useOwnTradeCheckpoint(launchId);
+  const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
+  const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
+  return { price: read?.price ?? curvePrice, capPending: priced && read === null };
 }
 
 /** The share card's facts, from the figures the page already shows. */
-function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: string | null | undefined, rate: string | null | undefined) {
+function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: ReturnType<typeof useSharePrice>, rate: string | null | undefined) {
   const { identity, curve } = view;
   return coinShareModel({
     page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
     iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
     lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
     terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
-    price: price ?? (view.lifecycle === "migrated" ? null : view.economics?.price), rate,
+    ...price, rate,
     description: details?.tagline.trim() || curve?.launch.metadata?.description,
   });
 }

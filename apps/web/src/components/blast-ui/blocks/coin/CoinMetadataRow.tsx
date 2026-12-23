@@ -59,7 +59,7 @@ export function CoinProjectLinks({ links, share, sharePending = false, risk, fol
   links: readonly Readonly<{ label: string; url: string }>[];
   /** The coin's share card, opened from the row's first glyph. */
   share?: CoinShareModel | null;
-  /** The share card waits for a price: Share holds its place, dimmed, and so does Copy link while there is no card, so no icon moves. */
+  /** The share card waits for a price: Share and Copy link hold their places, dimmed, so no icon moves when it lands. */
   sharePending?: boolean;
   /** The coin's risk check, offered beside the share card when the page has its checks. */
   risk?: CoinRiskModel | null;
@@ -69,7 +69,7 @@ export function CoinProjectLinks({ links, share, sharePending = false, risk, fol
 }>) {
   if (!links.length && !children && !share && !sharePending && !follow) return null;
   return <span className={styles.coinActions}>
-    {share && <CoinShare model={share} risk={risk} waiting={sharePending} triggerClassName={styles.projectLink} />}
+    {share && <CoinShare model={share} risk={risk} triggerClassName={styles.projectLink} />}
     {!share && sharePending && <IconButton className={styles.projectLink} size="xs" aria-label="Share card" disabled><ShareIcon /></IconButton>}
     {follow}
     {links.map(({ label, url }) => <HoverTip key={label} say={linkTip(label, url)}>
