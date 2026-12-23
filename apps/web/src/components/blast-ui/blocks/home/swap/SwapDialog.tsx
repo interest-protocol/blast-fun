@@ -14,7 +14,7 @@ import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.t
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
-import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
+import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -25,6 +25,8 @@ import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
+import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
 import styles from "./SwapDialog.module.css";
@@ -103,8 +105,8 @@ export type SwapDialogView = Readonly<{
   }>;
   flip: Readonly<{ off: boolean }>;
   locked: boolean;
-  presets: readonly string[];
-  preset: string | null;
+  /** The pick the amount equals, among the trader's own percents. */
+  picked: (percents: QuickPercents) => AmountPick | null;
   slippage: Readonly<{ value: string; error: string | null; readOnly: boolean }>;
   /** The line above the button; `strong` when something needs reading before the press. */
   line: Readonly<{ text: string; strong: boolean }> | null;
@@ -131,7 +133,7 @@ export type SwapDialogProps = Readonly<{
   onOpenChange: (open: boolean) => void;
   view: SwapDialogView;
   onAmount: (text: string) => void;
-  onPreset: (preset: string) => void;
+  onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
   onPick: (side: SwapSide) => void;
   onBack: () => void;
@@ -244,14 +246,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         ref={payRef}
         sub={<>
           <Dollars usd={pay.usd} />
-          <Presets
-            aria-label="Spend a share of your balance"
-            disabled={view.locked}
-            onPick={on.onPreset}
-            options={view.presets.map((preset) => ({ value: preset, label: preset }))}
-            surface="toolbar"
-            value={view.preset ?? ""}
-          />
+          <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} onPick={on.onPreset} selected={view.picked} />
         </>}
         top={<PayBalance pay={pay} />}
         trailing={(

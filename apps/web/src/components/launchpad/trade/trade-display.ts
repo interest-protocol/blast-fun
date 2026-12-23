@@ -1,4 +1,5 @@
-import { sellPresetAtoms, typedPreset, type SellPreset } from "#web/components/social/trade/trade-ticket.ts";
+import type { AmountPick, QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
+import { sellPresetAtoms, typedPreset } from "#web/components/social/trade/trade-ticket.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { parseFormattedAtomic } from "./amount.ts";
 import type { QuoteAsset } from "./quote-asset.ts";
@@ -16,15 +17,15 @@ export function compactTradeText(text: string, asset: Readonly<{ symbol: string;
 }
 
 /** Preserve Max's exact atoms, including balances beyond the typed field's display precision. */
-export function tradePresetAmount(preset: SellPreset, balance: bigint, decimals: number): string {
+export function tradePresetAmount(preset: AmountPick, balance: bigint, decimals: number): string {
   const coin = { atoms: balance, decimals };
   return atomsGrouped(sellPresetAtoms(preset, coin), decimals);
 }
 
 /** The share of the balance a typed amount is, if it is one of the presets. */
-export function pickedTradePreset(typed: string, balance: bigint | null, decimals: number | null): SellPreset | null {
+export function pickedTradePreset(typed: string, balance: bigint | null, decimals: number | null, percents: QuickPercents): AmountPick | null {
   if (balance === null || decimals === null) return null;
   const parse = (text: string) => parseFormattedAtomic(text, decimals);
-  return typedPreset(typed, parse, (preset) => tradePresetAmount(preset, balance, decimals));
+  return typedPreset(typed, parse, (preset) => tradePresetAmount(preset, balance, decimals), percents);
 }
 
