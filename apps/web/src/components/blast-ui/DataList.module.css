@@ -7,7 +7,7 @@
 /* Five rows tall in every state, so an empty tab and a loading one stand where a full one does. */
 [data-blast-ui] .frame.frame { padding: 0 .25rem .25rem; border-radius: var(--rd-l); min-block-size: calc(2.5rem + 5 * var(--list-row) + .25rem); display: flex; flex-direction: column; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: .75rem; font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
-.frame[data-action] .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
+[data-action] > .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 
 .rows { margin: 0; padding: 0; list-style: none; }
 .row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: .75rem; border-radius: var(--rd-m); }
@@ -38,10 +38,13 @@
 .list :is(b, .value, .note)[data-tone="claim"] { color: var(--info); }
 
 /* One action, one place: the figures end on the same line whether or not a row has one. */
-.frame { --list-action: 3.5rem; }
-.frame[data-action] .row { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
+.frame, .inset { --list-action: 3.5rem; }
+.list [data-action] .row { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 .action { position: absolute; inset: 0 .5rem 0 auto; inline-size: var(--list-action); display: flex; align-items: center; justify-content: flex-end; z-index: 1; pointer-events: none; }
 .action > * { pointer-events: auto; }
+
+/* In a panel, rows stand on the panel's own edges and their fill reaches past them. */
+.inset { margin-inline: -.75rem; }
 
 .empty { flex: 1; display: grid; align-content: center; }
 .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; margin-block-start: auto; }
@@ -59,7 +62,7 @@
 
 /* Narrow frames tighten the gaps, never the type. */
 @container data-list (width < 24rem) {
-  .frame { --list-action: 3.25rem; }
+  .frame, .inset { --list-action: 3.25rem; }
   .row { --list-mark: 2.25rem; gap: .5rem; padding-inline-start: .5rem; }
   .head { padding-inline-start: .5rem; }
   .bar > .search { flex-basis: 7rem; }
@@ -71,7 +74,7 @@
 /* The smallest phones: a name and its figure stay whole. The row still opens the page or sheet that holds the action and the address. */
 @container data-list (width < 20rem) {
   .row { --list-mark: 2rem; }
-  .frame[data-action] :is(.row, .head) { padding-inline-end: .75rem; }
+  .list [data-action] :is(.row, .head) { padding-inline-end: .75rem; }
   .action { display: none; }
   [data-blast-ui] .row .copy { display: none; }
   /* A figure is never cut: a shortened amount reads as another amount. */

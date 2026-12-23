@@ -4,7 +4,6 @@ import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
@@ -18,49 +17,31 @@ import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { useHoldingSearch } from "./holding-search";
 import { projectClaimPosition } from "../claim/claim-projection";
 import { NO_CLAIMS } from "../claim/claim-runner";
+import type { ClaimTarget } from "../claim/claims";
 import type { Claims } from "../claim/use-claims";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import vestingStyles from "./VestingRow.module.css";
-import { EmptyPresales, PresaleHeader, PresaleMark, PresaleRow } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
-import { CompactStepper } from "../profile/parts";
+import { presaleCoin, STATUS_LABELS } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
+import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList } from "#web/components/blast-ui/DataList.tsx";
 import { positionView, vestingView, type HoldingRight } from "../profile/profile-model";
 
-/**
- * The positions and vesting schedules of one's holdings (the gate's
- * `positionsHTML` and `vestingsHTML`, which oa41 leaves as they were): the
- * Portfolio page's Presales and Vestings tabs (R3-74), and the own profile's
- * holdings card until R3-76 takes it off the profile. A refund, tokens or
- * a vested share is claimed in place from its row (A-03, A-04: the gate's
- * `claim` and `vclaim`), through the host's `claims`; the host toasts the
- * answer and its reads repaint the row.
- */
-
-function Right({ right, presaleId, claims, label }: Readonly<{ right: HoldingRight; presaleId: string; claims: Claims; label?: string }>) {
-  if (right.kind === "claim") {
-    if (claims.available && claims.supports(right.target.kind)) return <ClaimButton claims={claims} label={label ?? right.label} small target={right.target} />;
-    // No claim path here (claiming is off, or nobody is signed in): the sale page says why.
-    return (
-      <KitButtonLink href={presalePath(presaleId)} intent size="xs" variant="primary">{label ?? right.label}</KitButtonLink>
-    );
-  }
-  return (
-    <span className={styles.posV}>
-      <b>{right.top}</b>
-      <span className={right.tone ? styles[right.tone] : undefined}>{right.bottom}{right.bottomAtMs === undefined ? null : <> <DateStamp at={right.bottomAtMs} label="cliff end time" /></>}</span>
-    </span>
-  );
+/** Claims in place where this page can (A-03, A-04); otherwise the presale's own page says why. */
+function PresaleClaim({ target, presaleId, claims, label, name }: Readonly<{ target: ClaimTarget; presaleId: string; claims: Claims; label: string; name: string }>) {
+  const said = target.kind === "claim_refund" ? `Claim ${name} refund` : `Claim ${name}`;
+  if (claims.available && claims.supports(target.kind)) return <ClaimButton ariaLabel={said} claims={claims} label={label} small target={target} />;
+  return <KitButtonLink aria-label={said} href={presalePath(presaleId)} intent size="xs" variant="primary">{label}</KitButtonLink>;
 }
 
-function HoldingTop({ presale, title, sub }: Readonly<{ presale: ProfilePresale; title: string; sub: ReactNode }>) {
-  return (
-    <Link className={styles.posTop} href={presalePath(presale.presale_id)}>
-      <PresaleMark presale={presale} />
-      <span className={styles.t}>
-        {presale.verified_team ? <span className={styles.named}><b>{title}</b><CoinVerifiedMark /></span> : <b>{title}</b>}
-        <span>{sub}</span>
-      </span>
-    </Link>
-  );
+/** What a vesting pays now, or where it stands. */
+function VestingRight({ right, presale, claims, label }: Readonly<{ right: HoldingRight; presale: ProfilePresale; claims: Claims; label?: string }>) {
+  if (right.kind === "claim") return <PresaleClaim claims={claims} label={label ?? right.label} name={presale.symbol} presaleId={presale.presale_id} target={right.target} />;
+  return <span className={styles.posV}>
+    <b>{right.top}</b>
+    <span className={right.tone ? styles[right.tone] : undefined}>{right.bottom}{right.bottomAtMs === undefined ? null : <> <DateStamp at={right.bottomAtMs} label="cliff end time" /></>}</span>
+  </span>;
 }
 
 /** A schedule's line with its cliff kept on one line ("3-mo cliff" never breaks at its hyphen), as the gate's `.nw`. */
@@ -97,52 +78,18 @@ type ListClasses = Readonly<{ list?: string; row?: string }>;
 
 const join = (...names: readonly (string | undefined)[]) => names.filter(Boolean).join(" ");
 
-/** The presale positions, each with its compact stepper (R3-85 restyles the stepper). */
-export function PositionsList({
-  positions,
-  hidden,
-  nowMs,
-  classes = {},
-  claims = NO_CLAIMS,
-  compact = false,
-  profile = false,
-}: Readonly<{ profile?: boolean; positions: readonly MePresalePosition[]; hidden: boolean; compact?: boolean; nowMs: number; classes?: ListClasses; claims?: Claims }>) {
-  const list = useHoldingSearch(positions, position => `${position.presale.name} ${position.presale.symbol} ${position.presale.presale_id}`, compact ? "claimable-presales" : "presales");
-  if (profile) {
-    if (!positions.length) return <EmptyPresales title="No backed presales yet" />;
-    return <>
-      {list.search}
-      {list.rows.length > 0 && <PresaleHeader detail="Value · Status" />}
-      {list.rows.map(position => {
-        const view = positionView(projectClaimPosition(position, claims), hidden, nowMs);
-        const { presale, right } = view;
-        return <PresaleRow key={presale.presale_id} presale={presale} sub={view.sub}
-          action={right.kind === "claim" && <Right claims={claims} presaleId={presale.presale_id} right={right} />}
-          value={right.kind === "figures" && <>
-            <b>{right.top}</b>
-            <span className={right.tone ? styles[right.tone] : undefined}>{position.status === "delivered" && presale.status === "cancelled" ? "Cancelled" : right.bottom}</span>
-          </>} />;
-      })}
-      {list.pager}
-    </>;
-  }
-  if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<KitButtonLink href="/">Browse launches</KitButtonLink>} />;
-  return (
-    <div className={join(styles.pfList, classes.list)}>
-      {list.search}
-      {list.rows.map((position) => {
-        const view = positionView(projectClaimPosition(position, claims), hidden, nowMs);
-        return (
-          <div className={join(styles.posRow, classes.row)} data-compact={compact || undefined} data-list-row={view.presale.presale_id} key={view.presale.presale_id}>
-            <HoldingTop presale={view.presale} sub={view.sub} title={view.presale.name} />
-            <Right claims={claims} presaleId={view.presale.presale_id} right={view.right} />
-            {compact ? null : <CompactStepper nowMs={nowMs} presale={view.presale} />}
-          </div>
-        );
-      })}
-      {list.pager}
-    </div>
-  );
+/** One backed presale: what it is worth, where it stands, and Claim when it is ready. Without `claims` it is only to look at: the presale's own page claims. */
+export function PositionRow({ position, hidden, nowMs, claims = NO_CLAIMS }: Readonly<{ position: MePresalePosition; hidden: boolean; nowMs: number; claims?: Claims }>) {
+  const { presale } = position;
+  const { claim, note, sub, tone, value } = positionView(projectClaimPosition(position, claims), hidden, nowMs);
+  return <CoinRow {...presaleCoin(presale)} action={claim ? <PresaleClaim claims={claims} label="Claim" name={presale.symbol} presaleId={presale.presale_id} target={claim} /> : null}
+    note={note} noteTone={tone} sub={sub} tag={{ text: STATUS_LABELS[presale.status], tone: null }} value={value} />;
+}
+
+/** Presales whose coins or refund can be claimed now. */
+export function ReadyPositions({ positions, ...row }: Omit<Parameters<typeof PositionRow>[0], "position"> & Readonly<{ positions: readonly MePresalePosition[] }>) {
+  return <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={({ presale }) => presale.presale_id} items={positions} label="Presales to claim"
+    row={position => <PositionRow {...row} position={position} />} />;
 }
 
 /** The vesting schedules paying the viewer's wallets: the unlocked share and Claim or the schedule's state. */
@@ -164,7 +111,7 @@ export function VestingsList({
         return (
           <div className={join(styles.posRow, classes.row, compact ? undefined : vestingStyles.row)} data-compact={compact || undefined} data-list-row={vesting.schedule_id} key={vesting.schedule_id}>
             <Link className={join(styles.posTop, compact ? undefined : vestingStyles.identity)} href={vestingPath(vesting.schedule_id)}>
-              <PresaleMark presale={view.presale} />
+              <CoinMark showInitial size={40} coin={{ key: view.presale.presale_id, coinType: view.presale.coin_type, symbol: view.presale.symbol, iconUrl: view.presale.icon_url || null }} />
               <span className={styles.t}>
                 <b>{view.title}</b>
                 <span className="num">{compact ? `${view.balances.available} ${view.symbol}` : vestingSub(view.sub)}</span>
@@ -177,7 +124,7 @@ export function VestingsList({
             </dl>}
             <div className={compact ? undefined : vestingStyles.action}>
               {compact ? null : <VestingShare id={vesting.schedule_id} />}
-              <Right claims={claims} label={compact ? "Claim" : undefined} presaleId={view.presale.presale_id} right={view.right} />
+              <VestingRight claims={claims} label={compact ? "Claim" : undefined} presale={view.presale} right={view.right} />
             </div>
             {compact ? null : <>
               <div className={join(styles.vzRow, vestingStyles.progress)}>

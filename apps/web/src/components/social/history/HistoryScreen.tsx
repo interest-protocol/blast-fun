@@ -6,16 +6,20 @@ import { HIDDEN_AMOUNT, NO_VALUE, px, shortAddress, shortDollars } from "@blast/
 import type { HistoryLike, HistoryRecord } from "@blast/core/web/contracts/history.ts";
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
-import { HistoryAsset, HistoryHeader, HistoryPerson, HistorySkeleton, HistoryTime, LikedCoin } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
-import list from "#web/components/blast-ui/blocks/profile/HistoryRow.module.css";
-import { ChevronIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TABS, ListFrame, type HistoryTab } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList, DataRow, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
+import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
-import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
+import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
@@ -32,9 +36,6 @@ import { historyQuote, sinceVisit } from "./history.ts";
 import { pruneGuestVisits, readLikes, readVisits, saveHistory, useHistoryOwner } from "./visits.ts";
 import styles from "./HistoryScreen.module.css";
 
-const tabs = ["coins", "wallets", "likes", "transactions"] as const;
-const names = { coins: "Coins", wallets: "Wallets", likes: "Likes", transactions: "Transactions" };
-type HistoryTab = typeof tabs[number];
 type Tab = Exclude<HistoryTab, "transactions">;
 type Owner = NonNullable<ReturnType<typeof useHistoryOwner>>;
 type Row = HistoryRecord | HistoryLike;
@@ -67,172 +68,191 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number, mask
     pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }) };
 }
 
-function matches(item: Row, tab: Tab, term: string) {
-  if ("visit" in item) {
-    const { visit } = item;
-    if ((visit.kind === "coin" ? "coins" : "wallets") !== tab) return false;
-    return [visit.key, visit.kind === "coin" ? visit.symbol : ""].some(value => value.toLowerCase().includes(term));
-  }
-  return tab === "likes" && [item.text, item.author, item.symbol].some(value => value?.toLowerCase().includes(term));
+function belongs(item: Row, tab: Tab) {
+  if ("visit" in item) return tab === (item.visit.kind === "coin" ? "coins" : "wallets");
+  return tab === "likes";
 }
 
-function LikeEntry({ item, now }: Readonly<{ item: HistoryLike; now: number }>) {
-  const author = item.author ? "@" + item.author : undefined;
-  const text = item.text.trim();
-  return <RouteLink className={list.row} href={"/p/" + postIdOf(item.id)} prefetch={false}>
-    <span className={list.coin}>
-      <HistoryPerson name={item.author || "Post"} label={text || author || "Post"} time={<HistoryTime at={item.at} now={now} />}
-        author={text ? author : undefined} detail={<LikedCoin symbol={item.symbol} artwork={item.artwork} />} />
-    </span>
-    <span className={list.explorer}><ChevronIcon className={list.next} /></span>
-  </RouteLink>;
+/** What a search looks through on one row. */
+function wordsOf(item: Row) {
+  if (!("visit" in item)) return [item.text, item.author, item.symbol];
+  return item.visit.kind === "coin" ? [item.visit.symbol, item.visit.key] : [item.visit.key];
 }
 
-function VisitEntry({ item, now, quote, hidden }: Readonly<{ item: HistoryRecord; now: number; quote: Quote; hidden: boolean }>) {
-  const time = <HistoryTime at={item.at} now={now} />;
-  const { visit } = item;
-  if (visit.kind !== "coin") {
-    const wallet = visit.kind === "wallet";
-    const name = wallet ? shortAddress(visit.key) : "@" + visit.key;
-    return <RouteLink className={list.coin} href={wallet ? walletPagePath(visit.key) : profilePath(visit.key)} prefetch={false} title={visit.key}>
-      <HistoryPerson name={wallet ? visit.key.slice(2) : visit.key} label={name} title={visit.key} time={time} detail={wallet ? "Wallet" : "Profile"} />
-    </RouteLink>;
-  }
-  return <CoinEntry visit={visit} quote={quote} time={time} hidden={hidden} />;
+/** The coin a liked post is about, by the post's own artwork: two coins can share a ticker. */
+function LikedCoin({ symbol, artwork }: Pick<HistoryLike, "symbol" | "artwork">) {
+  if (!symbol && !artwork) return NO_VALUE;
+  return <span className={styles.liked}>
+    <CoinMark size={18} showInitial coin={{
+      key: artwork?.presaleId ?? "unknown", coinType: artwork?.coinType ?? undefined,
+      iconUrl: artwork?.iconUrl ?? null, symbol: symbol ?? undefined,
+    }} />
+    {symbol ?? "Coin"}
+  </span>;
 }
 
-function CoinEntry({ visit, quote, time, hidden }: Readonly<{
-  visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; quote: Quote; time: ReactNode; hidden: boolean;
+function LikeRow({ item, now }: Readonly<{ item: HistoryLike; now: number }>) {
+  return <DataRow
+    href={"/p/" + postIdOf(item.id)}
+    mark={<AvatarBall decorative name={item.author || "Post"} />}
+    name={item.author ? "@" + item.author : "Post"}
+    note={<RowTime at={item.at} now={now} />}
+    sub={item.text.trim() || undefined}
+    value={<LikedCoin symbol={item.symbol} artwork={item.artwork} />}
+  />;
+}
+
+type VisitProps = Readonly<{ item: HistoryRecord; now: number; quote: Quote; hidden: boolean; busy: boolean; onRemove: () => void }>;
+
+function VisitRow({ item, now, quote, hidden, busy, onRemove }: VisitProps) {
+  const { visit, at } = item;
+  const remove = (name: string) => <IconButton size="lg" tone="muted" aria-label={"Remove " + name + " from history"} disabled={busy} onClick={onRemove}><CloseIcon /></IconButton>;
+  if (visit.kind === "coin") return <VisitedCoin visit={visit} at={at} now={now} quote={quote} hidden={hidden} action={remove(visit.symbol)} />;
+  const wallet = visit.kind === "wallet";
+  const name = wallet ? shortAddress(visit.key) : "@" + visit.key;
+  return <DataRow
+    action={remove(name)}
+    copy={wallet ? { value: visit.key, label: `Copy the full address ${name}` } : undefined}
+    href={wallet ? walletPagePath(visit.key) : profilePath(visit.key)}
+    mark={<AvatarBall decorative name={wallet ? visit.key.slice(2) : visit.key} toneKey={visit.key} />}
+    name={name}
+    sub={wallet ? "Wallet" : "Profile"}
+    title={visit.key}
+    value={<RowTime at={at} now={now} />}
+  />;
+}
+
+function VisitedCoin({ visit, at, now, quote, hidden, action }: Readonly<{
+  visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; at: number; now: number; quote: Quote; hidden: boolean; action: ReactNode;
 }>) {
-  const coin = { ...visit, coinType: visit.key, iconUrl: quote?.icon ?? null };
-  const change = sinceVisit(quote?.price ?? null, visit.price);
-  const cap = quote?.cap ? shortDollars(Number(quote.cap)) : NO_VALUE;
+  const icon = quote?.icon ?? null;
+  const change = hidden ? null : sinceVisit(quote?.price ?? null, visit.price);
   const explanation = !visit.price ? "No price at last visit" : !quote ? "Current price unavailable"
     : px(Number(visit.price)) + " → " + px(Number(quote.price));
-  return <RouteLink className={list.coin} href={recentPath(coin)} prefetch={false}>
-    <HistoryAsset coin={coin} time={time} />
-    <span className={list.cap}>{hidden ? HIDDEN_AMOUNT : cap}</span>
-    <strong data-direction={hidden ? undefined : change?.direction} title={hidden ? undefined : explanation}>
-      {hidden ? HIDDEN_AMOUNT : change?.text ?? NO_VALUE}
-      {quote?.quiet && !hidden && <small className={styles.observed}>Price {quote.quiet} ago</small>}
-    </strong>
-  </RouteLink>;
+  return <CoinRow
+    action={action}
+    coin={{ type: visit.key, symbol: visit.symbol, icon }}
+    href={recentPath({ coinType: visit.key, presaleId: visit.presaleId, symbol: visit.symbol, iconUrl: icon })}
+    note={<span title={hidden ? undefined : explanation}>{hidden ? HIDDEN_AMOUNT : change?.text ?? NO_VALUE}</span>}
+    noteTone={change?.direction === "up" ? "up" : change?.direction === "down" ? "down" : null}
+    sub={<><RowTime at={at} now={now} />{quote?.quiet && !hidden ? " · price " + quote.quiet + " old" : null}</>}
+    value={hidden ? HIDDEN_AMOUNT : quote?.cap ? shortDollars(Number(quote.cap)) : NO_VALUE}
+  />;
 }
 
-function useHistoryRows(records: HistoryRecord[], items: Row[], tab: Tab, term: string, guest: boolean, now: number, amountsHidden: boolean) {
+function useHistoryRows(records: HistoryRecord[], items: Row[], tab: Tab, found: (row: Row) => boolean, guest: boolean, now: number, amountsHidden: boolean) {
   const guestCoins = tab === "coins" && guest;
   const { quotes, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins" && (!amountsHidden || guestCoins), now, amountsHidden);
   useEffect(() => {
     if (guestCoins && excluded) void pruneGuestVisits(new Set(excluded.split(",")));
   }, [guestCoins, excluded]);
-  const rows = items.filter(row => matches(row, tab, term) &&
+  const rows = items.filter(row => belongs(row, tab) && found(row) &&
     (!guestCoins || ("visit" in row && quotes.has(row.visit.key))));
   const checking = guestCoins && !rows.length;
   return { rows, quotes, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
 }
 
-function HistoryList({ user, tab, term }: Readonly<{ user: Owner; tab: Tab; term: string }>) {
-  const client = useAppQueryClient();
-  const now = useChartClock(5_000, true) ?? 0;
-  const { amountsHidden } = useShellPrefs();
+const NOTHING: Readonly<Record<Tab, Readonly<{ title: string; how?: string }>>> = {
+  coins: { title: "No coins visited yet" },
+  wallets: { title: "No wallets or profiles visited yet" },
+  likes: { title: "No likes yet", how: "Tap the rocket on a post to find it here." },
+};
+
+/** What a tab's list is called, and searched as: "Coins", "Search coins". */
+function BrowsingFrame({ tab, empty }: Readonly<{ tab: Tab; empty?: ReactNode }>) {
+  return <ListFrame action={tab !== "likes"} columns={HISTORY_COLUMNS[tab]} empty={empty} label={HISTORY_NAMES[tab]} />;
+}
+
+/** Forget one visit, or all of them, and read the list again. */
+function useForget(user: Owner, reread: () => Promise<unknown>) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const likes = tab === "likes";
-  const visits = useQuery({ queryKey: queryKeys.me.history(user.owner), queryFn: ({ signal }) => readVisits(user, signal),
-    enabled: !likes, staleTime: 0, retry: false }, client);
-  const reactions = useQuery({ queryKey: [...queryKeys.me.history(user.owner), "likes"], queryFn: ({ signal }) => readLikes(user, signal),
-    enabled: likes, staleTime: 0, retry: false }, client);
-  const result = likes ? reactions : visits;
-  const { rows, quotes, loadingCoins, failedCoins, retry } = useHistoryRows(
-    visits.data ?? [], result.data ?? [], tab, term, user.owner === "guest", now, amountsHidden,
-  );
-
-  async function remove(key?: string) {
+  async function forget(key?: string) {
     setBusy(true);
     setFailed(false);
     await saveHistory(user, Promise.resolve(key ? { action: "remove", key } : { action: "clear" }))
       .then(async ok => {
-        if (ok) await visits.refetch();
+        if (ok) await reread();
         setFailed(!ok);
       })
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
   }
-
-  if (likes && user.owner === "guest") return <EmptyState title="Sign in to see your likes" action={<SignInLink />} />;
-  if (result.isError) return <EmptyState role="alert" title="Couldn’t load history"
-    action={<KitButton onClick={() => void result.refetch()}>Retry</KitButton>} />;
-  if (result.isPending || !now || loadingCoins) return <HistorySkeleton label="Loading history" count={4} />;
-  if (failedCoins) return <EmptyState role="alert" title="Couldn’t load coins"
-    action={<KitButton onClick={retry}>Retry</KitButton>} />;
-  if (!rows.length) return <EmptyHistory tab={tab} term={term} />;
-  return <HistoryRows rows={rows} tab={tab} now={now} quotes={quotes} amountsHidden={amountsHidden}
-    failed={failed} busy={busy} remove={remove} />;
+  return { busy, failed, forget };
 }
 
-function EmptyHistory({ tab, term }: Readonly<{ tab: Tab; term: string }>) {
-  const likes = tab === "likes";
-  return <EmptyState title={term ? "No matches" : likes ? "No likes yet" : tab === "coins" ? "No coins visited yet" : "No wallets or profiles visited yet"}>
-    {term ? "Try a different search." : likes ? "Tap the rocket on a post to find it here." : null}
-  </EmptyState>;
-}
-
-function HistoryRows({ rows, tab, now, quotes, amountsHidden, failed, busy, remove }: Readonly<{
-  rows: Row[]; tab: Tab; now: number; quotes: Map<string, Quote>; amountsHidden: boolean;
-  failed: boolean; busy: boolean; remove: (key?: string) => Promise<void>;
-}>) {
+/** Under the visits: a failed change, where they are kept, and the way to clear them. */
+function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; busy: boolean; failed: boolean; onClear: () => void }>) {
   const [confirm, setConfirm] = useState(false);
-  const likes = tab === "likes";
+  if (confirm) return <>
+    <span>Clear all coins and wallets? Likes and transactions stay.</span>
+    <KitButton size="sm" disabled={busy} onClick={() => setConfirm(false)}>Cancel</KitButton>
+    <KitButton size="sm" danger disabled={busy} onClick={onClear}>Clear all</KitButton>
+  </>;
   return <>
-    {rows.map((item, index) => {
-      const visit = "visit" in item ? item.visit : null;
-      const name = visit?.kind === "coin" ? visit.symbol : visit?.key;
-      return <div key={"id" in item ? item.id : item.visit.key}>
-        <HistoryHeader at={item.at} previous={rows[index - 1]?.at} now={now} tab={tab} />
-        {"id" in item ? <LikeEntry item={item} now={now} /> :
-          <div className={list.row}>
-            <VisitEntry item={item} now={now} quote={quotes.get(item.visit.key) ?? null} hidden={amountsHidden} />
-            <IconButton size="xs" hit tone="muted" aria-label={"Remove " + name + " from history"} disabled={busy}
-              onClick={() => void remove(item.visit.key)}><CloseIcon /></IconButton>
-          </div>}
-      </div>;
-    })}
-    {failed && <p role="alert">Couldn’t update history. Try again.</p>}
-    {!likes && <div className={styles.clear}>
-      {confirm ? <>
-        <span>Clear all coins and wallets? Likes and transactions stay.</span>
-        <KitButton size="sm" disabled={busy} onClick={() => setConfirm(false)}>Cancel</KitButton>
-        <KitButton size="sm" danger disabled={busy} onClick={() => void remove()}>Clear all</KitButton>
-      </> : <KitButton size="sm" variant="text" onClick={() => setConfirm(true)}>Clear browsing history</KitButton>}
-    </div>}
+    {failed ? <span role="alert">Couldn’t update history. Try again.</span> : guest ? <span>Saved on this device</span> : null}
+    <KitButton size="sm" variant="text" onClick={() => setConfirm(true)}>Clear browsing history</KitButton>
   </>;
 }
 
-function BrowsingHistory({ tab, search }: Readonly<{ tab: Tab; search: string }>) {
+function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
+  const client = useAppQueryClient();
+  const now = useChartClock(5_000, true) ?? 0;
+  const { amountsHidden } = useShellPrefs();
+  const { field, matches, searching, clear } = useListSearch("profile:history:" + tab, HISTORY_NAMES[tab]);
+  const guest = user.owner === "guest";
+  const likes = tab === "likes";
+  const visits = useQuery({ queryKey: queryKeys.me.history(user.owner), queryFn: ({ signal }) => readVisits(user, signal),
+    enabled: !likes, staleTime: 0, retry: false }, client);
+  const reactions = useQuery({ queryKey: [...queryKeys.me.history(user.owner), "likes"], queryFn: ({ signal }) => readLikes(user, signal),
+    enabled: likes && !guest, staleTime: 0, retry: false }, client);
+  const result = likes ? reactions : visits;
+  const { rows, quotes, loadingCoins, failedCoins, retry } = useHistoryRows(
+    visits.data ?? [], result.data ?? [], tab, row => matches(...wordsOf(row)), guest, now, amountsHidden,
+  );
+  const { busy, failed, forget } = useForget(user, visits.refetch);
+  if (likes && guest) return <BrowsingFrame tab={tab} empty={<EmptyState title="Sign in to see your likes" action={<SignInLink />} />} />;
+
+  const { title, how } = NOTHING[tab];
+  let empty = <EmptyActivity title={title}>{how}</EmptyActivity>;
+  if (result.isError) empty = <ActivityError title="Couldn’t load history" retry={() => void result.refetch()} />;
+  else if (failedCoins) empty = <ActivityError title="Couldn’t load coins" retry={retry} />;
+  else if (searching) empty = <NoMatches what={HISTORY_NAMES[tab].toLowerCase()} onClear={clear} />;
+  const pending = !result.isError && (result.isPending || !now || loadingCoins);
+  return <DataList
+    action={!likes}
+    columns={HISTORY_COLUMNS[tab]}
+    empty={empty}
+    end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
+    itemKey={item => "id" in item ? item.id : item.visit.key}
+    items={result.isError ? [] : rows}
+    label={HISTORY_NAMES[tab]}
+    pending={pending}
+    row={item => "id" in item ? <LikeRow item={item} now={now} />
+      : <VisitRow busy={busy} hidden={amountsHidden} item={item} now={now} onRemove={() => void forget(item.visit.key)} quote={quotes.get(item.visit.key) ?? null} />}
+    search={field(!pending)}
+  />;
+}
+
+function BrowsingHistory({ tab }: Readonly<{ tab: Tab }>) {
   const user = useHistoryOwner();
   const account = useContext(SocialAccountContext);
-  if (account?.status === "error") return <EmptyState role="alert" title="Couldn’t load your account"
-    action={<KitButton onClick={() => account.refresh()}>Retry</KitButton>} />;
-  if (!user) return <HistorySkeleton label="Loading history" count={4} />;
-  return <>
-    {user.owner === "guest" && tab !== "likes" && <p className={styles.device}>Saved on this device</p>}
-    <HistoryList key={user.owner + tab} user={user} tab={tab} term={search.trim().toLowerCase().replace(/^[@$]/, "")} />
-  </>;
+  if (account?.status === "error") return <BrowsingFrame tab={tab} empty={<ActivityError title="Couldn’t load your account" retry={() => account.refresh()} />} />;
+  if (!user) return <BrowsingFrame tab={tab} />;
+  return <BrowsingList key={user.owner + tab} user={user} tab={tab} />;
 }
 
+/** Everything the account looked at, liked and did, one tab each. */
 export function HistoryScreen({ exportAction, transactions, initialTab = "transactions" }: Readonly<{
   initialTab?: "coins" | "transactions";
   exportAction: ReactNode; transactions: ReactNode;
 }>) {
   const [tab, setTab] = useState<HistoryTab>(initialTab);
-  const [search, setSearch] = useState("");
+  useListContent("profile:history", tab, setTab, { restoreOnMount: true });
   return <section className={styles.page}>
-    <PageHeader title="History" actions={tab === "transactions" ? exportAction :
-      <TextField className={styles.search} type="search" aria-label="Search history" value={search} placeholder="Search history"
-        onChange={event => setSearch(event.currentTarget.value)} />} />
-    <UnderlineTabs className={list.tabs} label="History" tabs={tabs} names={names} tab={tab} onTab={setTab} panelGroup="history" />
-    {tabs.map(id => <div key={id} role="tabpanel" id={`history-${id}-panel`} aria-labelledby={`history-${id}`} hidden={tab !== id}>
-      {tab === id && (id === "transactions" ? transactions : <BrowsingHistory tab={id} search={search} />)}
-    </div>)}
+    <PageHeader title="History" actions={tab === "transactions" ? exportAction : undefined} />
+    <PageTabs group="history" label="History" names={HISTORY_NAMES} onTab={setTab} tab={tab} tabs={HISTORY_TABS}>
+      {tab === "transactions" ? transactions : <BrowsingHistory tab={tab} />}
+    </PageTabs>
   </section>;
 }

@@ -1,107 +1,126 @@
 "use client";
 
-import { shortAddress } from "@blast/core/web/format.ts";
+import { useState, type ReactNode } from "react";
+import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
+import type { MePresalePosition, ProfileCall, ProfilePresale } from "@blast/core/web/contracts/profile-page.ts";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { callFigures, presaleCoin, rowMoney, STATUS_LABELS } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
+import { ListFrame, PRESALE_COLUMNS, PRESALE_NAMES, PRESALE_TABS, type PresaleTab } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
+import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
-
-import list from "#web/components/blast-ui/blocks/profile/HistoryRow.module.css";
-import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
-import { sparkOf, usePrice } from "#web/components/social/prices/price-client.ts";
-
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
-import { useState } from "react";
-import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { PositionsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
-import { useSocialAccount } from "#web/components/social/use-social-account.ts";
-import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
-import { WatchlistCard } from "#web/components/social/watchlist/WatchlistCard.tsx";
-import { CallsList, CreatedPresalesList, PresaleListSkeleton } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
-import { RecordGroup } from "#web/components/blast-ui/blocks/profile/RecordGroup.tsx";
-import { backedTogether, inRightNowOf, ownInRightNow } from "#web/components/social/profile/profile-model.ts";
+import { PositionRow } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { useAmountsHidden, useMePresales, useProfileCalls } from "#web/components/social/profile/use-profile-data.ts";
-import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
+import { useSocialAccount } from "#web/components/social/use-social-account.ts";
+import { FollowingPresales } from "#web/components/social/watchlist/FollowingPresales.tsx";
 
-const VIEWS = ["backed", "created", "record", "saved"] as const;
-const NAMES = { backed: "Backed", created: "Created", record: "Record", saved: "Following" };
+function ReadError({ title, message, retry }: Readonly<{ title: string; message?: string; retry?: () => void }>) {
+  return <ActivityError title={title} retry={retry}>{message ? <DiagnosticText message={message} /> : null}</ActivityError>;
+}
 
-function Backings({ nowMs }: Readonly<{ nowMs: number }>) {
+/** Whose backings show: the active wallet can claim, the others are to look at. */
+function useBackingWallet() {
   const { account } = useSocialAccount();
   const [view, setView] = useState("active");
   useListContent("profile:backings", view, setView, { restoreOnMount: true });
   const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
   const active = claims.wallet;
   const others = account?.wallets.map(item => item.address).filter(address => address !== active) ?? [];
-  const multiple = others.length > 0;
   // A wallet that is no longer linked falls back to the active one.
   const shown = view === "all" || others.includes(view) ? view : "active";
-  return <>
-    {multiple ? <div className={styles.toolRow}>
-      <SelectField aria-label="Backed presales by wallet" value={shown} onChange={event => setView(event.target.value)}>
-        <option value="active">Active wallet{active ? " · " + shortAddress(active) : ""}</option>
-        {others.map(address => <option key={address} value={address}>{shortAddress(address)} · View only</option>)}
-        <option value="all">All wallets · View only</option>
-      </SelectField>
-    </div> : null}
-    <BackedRows key={shown} view={shown} claims={claims} nowMs={nowMs} />
-  </>;
+  const picker = others.length > 0 ? <SelectField aria-label="Backed presales by wallet" value={shown} variant="toolbar" onChange={event => setView(event.target.value)}>
+    <option value="active">Active wallet{active ? " · " + shortAddress(active) : ""}</option>
+    {others.map(address => <option key={address} value={address}>{shortAddress(address)} · View only</option>)}
+    <option value="all">All wallets · View only</option>
+  </SelectField> : null;
+  return { shown, claims, picker };
 }
 
-function BackedRows({ view, claims, nowMs }: Readonly<{
-  view: string; claims: ReturnType<typeof usePresaleClaims>; nowMs: number;
-}>) {
-  const hidden = useAmountsHidden();
-  const wallet = view === "active" ? claims.wallet ?? undefined : view === "all" ? undefined : view;
+function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
+  const { shown, claims, picker } = useBackingWallet();
+  const wallet = shown === "active" ? claims.wallet ?? undefined : shown === "all" ? undefined : shown;
   const me = useMePresales(!claims.walletPending, true, wallet);
-  if (claims.walletPending || me.status === "loading" || me.status === "none") {
-    return <PresaleListSkeleton label="Loading backed presales" />;
-  }
-  if (me.status === "error") return <ClaimsLoadError title="Backed presales unavailable" message={me.message} retry={me.retry} />;
-  return <PositionsList profile claims={view === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} positions={me.value.positions} />;
+  const { field, matches, searching, clear } = useListSearch("profile:presales:backed", "Backed presales");
+  const hidden = useAmountsHidden();
+  const pending = claims.walletPending || me.status === "loading" || me.status === "none";
+  const positions = me.status === "ready" ? me.value.positions : [];
+  let empty = <EmptyActivity title="No backed presales yet" />;
+  if (me.status === "error") empty = <ReadError title="Backed presales could not load" message={me.message} retry={me.retry} />;
+  else if (searching && positions.length) empty = <NoMatches what="presales" onClear={clear} />;
+  return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={field(!pending)}
+    items={positions.filter(({ presale }) => matches(presale.symbol, presale.name))} itemKey={({ presale }) => presale.presale_id}
+    row={position => <PositionRow claims={shown === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} position={position} />} />;
 }
 
-export function Created() {
+function CreatedRow({ presale }: Readonly<{ presale: ProfilePresale }>) {
+  return <CoinRow {...presaleCoin(presale)} note={STATUS_LABELS[presale.status]} sub={presale.name} value={presale.fill_pct + "%"} />;
+}
+
+function Created() {
   const me = useMePresales();
-  return <CreatedPresalesList presales={me.status === "ready" ? { status: "ready", value: me.value.created } : me} onRetry={me.retry} />;
+  const { field, matches, searching, clear } = useListSearch("profile:presales:created", "Created presales");
+  const pending = me.status === "loading" || me.status === "none";
+  const created = me.status === "ready" ? me.value.created : [];
+  let empty = <EmptyActivity title="No created presales yet" />;
+  if (me.status === "error") empty = <ReadError title="Created presales could not load" message={me.message} retry={me.retry} />;
+  else if (searching && created.length) empty = <NoMatches what="presales" onClear={clear} />;
+  return <DataList columns={PRESALE_COLUMNS.created} empty={empty} label="Created presales" pending={pending} search={field(!pending)}
+    items={created.filter(presale => matches(presale.symbol, presale.name))} itemKey={presale => presale.presale_id}
+    row={presale => <CreatedRow presale={presale} />} />;
 }
 
-function RecordList({ preview, callsign, nowMs, own }: Readonly<{ preview?: boolean; callsign: string; nowMs: number; own: boolean }>) {
-  const me = useMePresales(!preview, true);
+type Entry = Readonly<{ presale: ProfilePresale; row: ReactNode }>;
+
+/** Still raising: how full it is and what is in it. */
+function openEntry({ presale, committed_usd, committed_atoms }: MePresalePosition, hidden: boolean): Entry {
+  const paid = hidden ? HIDDEN_AMOUNT : rowMoney(presale, committed_usd, committed_atoms);
+  return { presale, row: <CoinRow {...presaleCoin(presale)} note={paid} sub={`${presale.fill_pct}% filled`} value={STATUS_LABELS[presale.status]} /> };
+}
+
+/** How a backed coin did since, or what its presale came to. */
+function callEntry(call: ProfileCall, hidden: boolean): Entry {
+  const { presale } = call;
+  const { paid, prices, result } = callFigures(call);
+  const why = call.why?.trim();
+  return { presale, row: <CoinRow {...presaleCoin(presale)} note={hidden ? HIDDEN_AMOUNT : paid} tone={result?.tone}
+    sub={why ? <span title={why}>{why}</span> : hidden ? presale.name : prices ?? presale.name} value={result?.text ?? STATUS_LABELS[presale.status]} /> };
+}
+
+/** What is still open first, then every presale others can see this account in. */
+function Record({ callsign }: Readonly<{ callsign: string }>) {
+  const me = useMePresales(true, true);
   const calls = useProfileCalls(callsign, null);
   const hidden = useAmountsHidden();
-  return <>
-    {own && me.status === "ready" ? <RecordGroup title="In right now" detail="Backed" rows={ownInRightNow(me.value.positions, nowMs, hidden)} /> : null}
-    {me.status === "error" ? <ClaimsLoadError title="Your presales unavailable" message={me.message} retry={me.retry} /> : null}
-    {!own && !hidden && calls.status === "ready" ? <RecordGroup title="In right now" detail="Backed" rows={inRightNowOf(calls.value.calls, nowMs)} /> : null}
-    {!hidden && !own && calls.status === "ready" && me.status === "ready" ?
-      <RecordGroup title="Backed together" detail="Result" rows={backedTogether("@" + callsign, me.value.positions, calls.value.calls, false)} /> : null}
-    <CallsList spark={(presaleId, up) => <CallSpark presaleId={presaleId} up={up} />} calls={calls} onRetry={calls.retry} hidden={hidden} />
-  </>;
+  const { field, matches, searching, clear } = useListSearch("profile:presales:record", "Presale record");
+  const running = me.status === "ready" ? me.value.positions.filter(position => position.status === "open") : [];
+  const open = new Set(running.map(({ presale }) => presale.presale_id));
+  const past = calls.status === "ready" ? calls.value.calls.filter(({ presale }) => !open.has(presale.presale_id)) : [];
+  const all = [...running.map(position => openEntry(position, hidden)), ...past.map(call => callEntry(call, hidden))];
+  const failed = [me, calls].filter(read => read.status === "error");
+  const pending = [me, calls].some(read => read.status === "loading" || read.status === "none");
+  const retry = () => failed.forEach(read => read.retry());
+  let empty = <EmptyActivity title="No presale record yet" />;
+  if (all.length) empty = <NoMatches what="presales" onClear={searching ? clear : undefined} />;
+  else if (failed.length) empty = <ReadError title="Presale record could not load" message={failed.find(read => read.status === "error")?.message} retry={retry} />;
+  return <DataList columns={PRESALE_COLUMNS.record} empty={empty} label="Presale record" pending={pending} search={field(!pending)}
+    items={all.filter(({ presale }) => matches(presale.symbol, presale.name))} itemKey={({ presale }) => presale.presale_id} row={entry => entry.row}
+    end={failed.length > 0 && all.length > 0 ? <MissingRows retry={retry} /> : undefined} virtual={all.length > 60} />;
 }
 
-export default function ProfilePresales({ preview, callsign, nowMs, own }: Readonly<{ preview?: boolean; callsign: string; nowMs: number; own: boolean }>) {
-  const [view, setView] = useState<(typeof VIEWS)[number]>("backed");
-  useListContent("profile:presales:" + callsign, view, setView, { restoreOnMount: true });
-  if (!own) return <RecordList preview={preview} callsign={callsign} nowMs={nowMs} own={own} />;
-  return <>
-    <UnderlineTabs className={list.tabs} label="Your presales" tabs={VIEWS} names={NAMES} tab={view} onTab={setView} panelGroup="presales" />
-    {VIEWS.map(id => <div key={id} role="tabpanel" hidden={id !== view} id={`presales-${id}-panel`} aria-labelledby={`presales-${id}`}>
-      {id === view && <>
-        {id === "created" && <Created />}
-        {id === "record" && <RecordList callsign={callsign} nowMs={nowMs} own={own} />}
-        {id === "saved" && <WatchlistCard profile nowMs={nowMs} />}
-        {id === "backed" && <Backings nowMs={nowMs} />}
-      </>}
-    </div>)}
-  </>;
-}
-
-/**
- * A trading call's line since launch, read with the rest of the page's calls
- * in one request. Its 89×28 place is kept while the line loads or when the
- * coin has no history, so the row never moves.
- */
-function CallSpark({ presaleId, up }: Readonly<{ presaleId: string; up: boolean }>) {
-  const price = usePrice({ presaleId, window: "launch" });
-  return <Sparkline className={styles.spark} height={28} points={sparkOf(price)} slot="profile-call-sparkline" up={up} width={89} />;
+/** The account's own presales: what it backed, made, is known for, and follows. */
+export default function ProfilePresales({ callsign, nowMs }: Readonly<{ callsign: string; nowMs: number }>) {
+  const [tab, setTab] = useState<PresaleTab>("backed");
+  useListContent("profile:presales:" + callsign, tab, setTab, { restoreOnMount: true });
+  return <PageTabs group="presales" label="Your presales" names={PRESALE_NAMES} onTab={setTab} tab={tab} tabs={PRESALE_TABS}>
+    {tab === "backed" ? <Backed nowMs={nowMs} /> : null}
+    {tab === "created" ? <Created /> : null}
+    {tab === "record" ? <Record callsign={callsign} /> : null}
+    {tab === "saved" ? <FollowingPresales nowMs={nowMs} /> : null}
+  </PageTabs>;
 }

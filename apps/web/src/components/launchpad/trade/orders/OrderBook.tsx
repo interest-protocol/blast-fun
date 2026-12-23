@@ -2,18 +2,21 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList, ListSwitch, MissingRows, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { typeSymbol } from "#web/components/social/coins/coin-display.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -22,17 +25,15 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { pastDcaOrders, pastLimitOrders } from "./aftermath-orders.ts";
 import { ensureCredential, useOpenOrders, useRefreshOrders } from "./use-orders.ts";
-import { orderTitle, orderPrices, orderList, type Order } from "./order-history.ts";
+import { lastTrade, orderOutcome, orderPrices, orderList, type Order } from "./order-history.ts";
 import { assetQuery, useAsset } from "./order-asset.ts";
-import { capText } from "./order-math.ts";
+import { capText, shortSpan } from "./order-math.ts";
 import { usePageMarket } from "./order-store.ts";
 import { OrderDetail } from "./OrderDetail.tsx";
+import { ORDER_COLUMNS, ORDER_VIEWS, OrdersFrame, type OrderView } from "./OrdersFrame.tsx";
 import styles from "./orders.module.css";
 
-/** Orders shown at once, the rest a page at a time; fewer open ones, so History stays in reach. */
 const PAGE = 10;
-const OPEN_PAGE = 5;
-const kinds = [{ value: "All", label: "History" }, { value: "DCA", label: "DCA" }, { value: "Limit", label: "Limit" }] as const;
 
 function Panel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   const phone = usePhoneLayout();
@@ -41,6 +42,7 @@ function Panel({ title, children }: Readonly<{ title: string; children: ReactNod
     : <KitDialogPopup wide solid><KitDialogHeader title={title} />{content}</KitDialogPopup>;
 }
 
+/** Limits stay private to the wallet until it signs once in this browser. */
 function ShowLimits({ address }: Readonly<{ address: string }>) {
   const signer = useActiveTradeSigner();
   const refresh = useRefreshOrders();
@@ -54,32 +56,34 @@ function ShowLimits({ address }: Readonly<{ address: string }>) {
       set("idle");
     } catch { set("failed"); }
   }
-  return <div className={styles.note}>
-    {state === "failed" ? "Couldn’t show limits." : "Open limits need a free signature."}
-    <KitButton size="sm" variant="text" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>Show limits</KitButton>
-  </div>;
+  return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits could not load" : "Sign once to see your limits"}
+    action={<KitButton size="sm" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>}>
+    A free signature. Nothing leaves your wallet.
+  </EmptyState>;
 }
 
-const orderDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const known = (type: string) => createQuoteOf(type) ?? coreCoin(type);
 
-function useRowAmounts(order: Order) {
+function useOrderCoins(order: Order) {
   const { asset, quote } = order;
-  const known = (type: string) => createQuoteOf(type) ?? coreCoin(type);
   const assetMetadata = useAsset(asset, !known(asset));
   const quoteMetadata = useAsset(quote, !known(quote));
   const symbol = assetMetadata.data?.symbol ?? typeSymbol(asset);
   const quoteSymbol = quoteMetadata.data?.symbol ?? typeSymbol(quote);
-  // The picture its issuer set, as on the coin page; a curated coin's own mark comes from its type.
-  const iconUrl = assetMetadata.data?.iconUrl ?? null;
   const units = known(asset) ?? assetMetadata.data;
   const currency = known(quote) ?? quoteMetadata.data;
-  const prices = units && currency && orderPrices(order, units.decimals, currency.decimals);
-  const amount = (atoms: bigint, type: string) => {
-    const unit = type === asset ? units : currency;
-    return <CoinAmount amount={(unit && compactFigure(String(atoms), unit.decimals)) ?? "—"} coinType={type}
-      symbol={type === asset ? symbol : quoteSymbol} iconUrl={type === asset ? iconUrl : quoteMetadata.data?.iconUrl} />;
+  /** "12.5 SUI", in the coin that was paid or the one that came back. */
+  const amount = (atoms: bigint, ofAsset: boolean) => {
+    const unit = ofAsset ? units : currency;
+    const figure = unit && compactFigure(String(atoms), unit.decimals);
+    return figure ? figure + " " + (ofAsset ? symbol : quoteSymbol) : NO_VALUE;
   };
-  return { symbol, quoteSymbol, iconUrl, amount, prices };
+  return {
+    // The picture its issuer set, as on the coin page; a curated coin's own mark comes from its type.
+    coin: { type: asset, symbol, icon: assetMetadata.data?.iconUrl ?? null },
+    quoteSymbol, amount,
+    prices: units && currency && orderPrices(order, units.decimals, currency.decimals),
+  };
 }
 
 /** An open limit in the measure it was set in: "$28.3K market cap" on the coin's page, else its price. */
@@ -91,49 +95,51 @@ function useLimitText(order: Order, target: number | null | undefined, quoteSymb
   return cap ? capText(cap) + " market cap" : chartNumber(target) + " " + quoteSymbol;
 }
 
-/** `target`: the limit in words, "$28.3K market cap". */
-function rowCaption(order: Order, done: number, compact: boolean, target: string | null) {
-  if (!order.active) return orderDate.format(order.created.timestamp);
-  if (!order.dca) return target ? "At " + target : order.status;
-  return done + (compact ? "/" : " of ") + order.dca.overview.totalTrades + (order.buy ? " buys" : " sales");
+/** How far an open order is: "2 of 5 · next in 34m", "At $28.3K market cap". */
+function progress({ dca, status }: Order, target: string | null, now: number) {
+  if (!dca) return target ? "At " + target : status;
+  const { totalTrades, tradesRemaining, nextTrade } = dca.overview;
+  const next = nextTrade && nextTrade.timestamp > now ? " · next in " + shortSpan(nextTrade.timestamp - now) : "";
+  return totalTrades - tradesRemaining + " of " + totalTrades + next;
 }
 
-function inputLabel(order: Order) {
-  if (order.active) return "Reserved";
-  return order.buy ? "Spent" : "Sold";
+function OrderRow({ order, now, onOpen }: Readonly<{ order: Order; now: number; onOpen: () => void }>) {
+  const { buy, active, kind } = order;
+  const { coin, quoteSymbol, amount, prices } = useOrderCoins(order);
+  const target = useLimitText(order, prices?.target, quoteSymbol);
+  const { at, digest } = lastTrade(order);
+  const url = useExplorerUrl("tx", digest);
+  const { text, tone, note } = orderOutcome(order);
+  const paid = amount(active ? order.remaining : order.paid, !buy);
+  const received = amount(order.received, buy);
+  return <CoinRow
+    action={url ? <TransactionLink href={url} label={`View the ${coin.symbol} order’s transaction`} /> : null}
+    coin={coin}
+    note={active ? received : paid}
+    onOpen={onOpen}
+    sub={active ? progress(order, target, now) : <>{kind}{note ? " · " + note : null} · <RowTime at={at} now={now} /></>}
+    tag={{ text, tone }}
+    value={active ? paid : received}
+  />;
 }
 
-function OrderRow({ order, address, compact }: Readonly<{ order: Order; address: string; compact?: boolean }>) {
-  const [open, setOpen] = useState(false);
-  const { asset, quote, buy, active, dca } = order;
-  const { symbol, quoteSymbol, iconUrl, amount, prices } = useRowAmounts(order);
-  const input = buy ? quote : asset;
-  const output = buy ? asset : quote;
-  const done = dca ? dca.overview.totalTrades - dca.overview.tradesRemaining : 0;
-  const caption = rowCaption(order, done, !!compact, useLimitText(order, prices?.target, quoteSymbol));
-  return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger className={styles.row} data-compact={compact || undefined} data-active={active}>
-      <CoinMark coin={{ key: asset, coinType: asset, symbol, iconUrl }} size={32} showInitial />
-      <span className={styles.name}>
-        <strong>{orderTitle(order, symbol, quoteSymbol)}</strong>
-        <small><b className={styles.tag}>{order.kind}</b> {caption}</small>
-      </span>
-      {!compact && <span className={styles.status} data-status={order.status}>{order.status}</span>}
-      <span className={styles.money}><small>{inputLabel(order)}</small>
-        <strong>{amount(active ? order.remaining : order.paid, input)}</strong></span>
-      {!compact && <span className={styles.money}><small>{active ? "Received so far" : "Received"}</small>
-        <strong>{amount(order.received, output)}</strong></span>}
-      <span className={styles.arrow} aria-hidden="true">›</span>
-      {!compact && active && dca && <progress className={styles.progress} aria-label="Order progress" value={done} max={dca.overview.totalTrades} />}
-    </KitSheetTrigger>
-    {open && <Panel title={order.kind + " order"}><OrderDetail address={address} order={order} /></Panel>}
-  </KitSheet>;
+/** The rows' one sheet. It follows its order while it stands, and closes once the order leaves the list. */
+function useOrderSheet(address: string, orders: readonly Order[]) {
+  const [opened, setOpened] = useState<Readonly<{ order: Order; open: boolean }> | null>(null);
+  const live = opened && orders.find(order => order.id === opened.order.id);
+  const close = () => setOpened(current => current && { ...current, open: false });
+  return {
+    open: (order: Order) => setOpened({ order, open: true }),
+    sheet: opened ? <KitSheet open={opened.open && !!live} onOpenChange={next => { if (!next) close(); }}
+      onOpenChangeComplete={next => { if (!next) setOpened(null); }}>
+      <Panel title={opened.order.kind + " order"}><OrderDetail address={address} order={live ?? opened.order} /></Panel>
+    </KitSheet> : null,
+  };
 }
 
 /** Resolve unlisted tickers only for the current page. Further pages opt in to more metadata reads. */
-function useSearch(rows: Order[], search: string, count: number) {
-  const unknown = Array.from(new Set(rows.slice(0, count).flatMap(row => [row.asset, row.quote])))
-    .filter(type => !coreCoin(type) && !createQuoteOf(type));
+function useSearch(rows: readonly Order[], search: string, count: number) {
+  const unknown = Array.from(new Set(rows.slice(0, count).flatMap(row => [row.asset, row.quote]))).filter(type => !known(type));
   const assets = useQueries({ queries: unknown.map(assetQuery) }, useAppQueryClient());
   const symbols = new Map(unknown.map((type, i) => [type, assets[i]?.data?.symbol]));
   const term = search.trim().toLowerCase();
@@ -141,83 +147,121 @@ function useSearch(rows: Order[], search: string, count: number) {
     (symbols.get(type) ?? typeSymbol(type)).toLowerCase().includes(term)));
 }
 
-function History({ address, coinType, version }: Readonly<{ address: string; coinType?: string; version: number }>) {
-  const [kind, setKind] = useState<"All" | "DCA" | "Limit">("All");
-  const [search, setSearch] = useState("");
-  const [count, setCount] = useState(PAGE);
+/** Finished and cancelled orders, read once History is opened and again when an open order ends. */
+function usePastOrders(address: string, coinType: string | undefined, enabled: boolean, open: number | undefined) {
   const client = useAppQueryClient();
-  const dca = useQuery({
-    queryKey: ["order-history", address, "dca"], queryFn: ({ signal }) => pastDcaOrders(address, signal),
-    enabled: kind !== "Limit", staleTime: 15_000, retry: false,
-  }, client);
-  const limits = useQuery({
-    queryKey: ["order-history", address, "limit"], queryFn: ({ signal }) => pastLimitOrders(address, signal),
-    enabled: kind !== "DCA", staleTime: 15_000, retry: false,
-  }, client);
-  const previous = useRef(version);
+  const past = { enabled, staleTime: 15_000, retry: false } as const;
+  const dca = useQuery({ ...past, queryKey: ["order-history", address, "dca"], queryFn: ({ signal }) => pastDcaOrders(address, signal) }, client);
+  const limits = useQuery({ ...past, queryKey: ["order-history", address, "limit"], queryFn: ({ signal }) => pastLimitOrders(address, signal) }, client);
+  const previous = useRef(open);
   useEffect(() => {
-    if (previous.current > version) void client.invalidateQueries({ queryKey: ["order-history", address] });
-    previous.current = version;
-  }, [address, client, version]);
-  const reads = [dca, limits].filter(query => query.isEnabled);
-  const history = orderList(kind === "Limit" ? [] : dca.data ?? [], kind === "DCA" ? [] : limits.data ?? [], false, coinType);
-  const rows = useSearch(history, search, count);
-  const loading = reads.some(query => query.isPending);
-  const errors = reads.filter(query => query.isError);
+    if (open === undefined) return;
+    if (previous.current !== undefined && previous.current > open) void client.invalidateQueries({ queryKey: ["order-history", address] });
+    previous.current = open;
+  }, [address, client, open]);
+  const failed = [dca, limits].filter(query => query.isError);
+  return {
+    orders: orderList(dca.data ?? [], limits.data ?? [], false, coinType).sort((a, b) => lastTrade(b).at - lastTrade(a).at),
+    pending: dca.isPending || limits.isPending,
+    failed: failed.length > 0,
+    retry: () => failed.forEach(query => void query.refetch()),
+  };
+}
+
+/** Half a minute is close enough for "next in 34m" and "2h ago". */
+function useClock() {
+  const [start] = useState(Date.now);
+  return useNow(start, 30_000);
+}
+
+type Scope = Readonly<{ address: string; coinType?: string }>;
+
+/** Each view's reads as one shape: its orders, whether they are still out, and what failed. */
+function useOrderView({ address, coinType }: Scope, chosen: OrderView | null) {
+  const open = useOpenOrders(address);
+  const all = orderList(open.data?.dca ?? [], open.data?.limit ?? [], true, coinType);
+  const of = (kind: Order["kind"]) => all.filter(order => order.kind === kind);
+  // Until the trader picks, the view with something in it.
+  const view = chosen ?? (!of("DCA").length && of("Limit").length ? "Limit" : "DCA");
+  const past = usePastOrders(address, coinType, view === "past", open.data ? all.length : undefined);
+  if (view === "past") return { view, locked: false, ...past };
+  return {
+    view, orders: of(view), pending: open.isPending, failed: open.isError, retry: () => void open.refetch(),
+    locked: view === "Limit" && open.data?.limit === null,
+  };
+}
+
+const NONE: Readonly<Record<OrderView, Readonly<{ title: string; how: string }>>> = {
+  DCA: { title: "No DCA running", how: "Open a coin and pick DCA to trade a little at a time." },
+  Limit: { title: "No limits waiting", how: "Open a coin and pick Limit to trade at your price." },
+  past: { title: "No past orders", how: "Finished and cancelled orders show here." },
+};
+
+type ListState = Readonly<{ view: OrderView | null; query: string; shown: number }>;
+
+/** One wallet's orders: the DCAs running, the limits waiting, then what is over. */
+function Orders({ address, coinType, page = false, start = null }: Scope & Readonly<{ page?: boolean; start?: OrderView | null }>) {
+  const [{ view: chosen, query, shown }, set] = useState<ListState>({ view: start, query: "", shown: PAGE });
+  const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
+  useListContent(page ? "profile:orders" : null, { view: chosen, query, shown }, set, { restoreOnMount: true });
+  const { view, orders, pending, failed, retry, locked } = useOrderView({ address, coinType }, chosen);
+  const rows = useSearch(orders, query, shown);
+  const now = useClock();
+  const { open, sheet } = useOrderSheet(address, orders);
+  const { title, how } = NONE[view];
+  let empty = page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
+  if (locked) empty = <ShowLimits address={address} />;
+  else if (orders.length) empty = <NoMatches what="orders" onClear={() => change({ query: "" })} />;
+  else if (failed) empty = <ActivityError title="Orders could not load" retry={retry} />;
+  const stale = failed && orders.length > 0;
   return <>
-    <div className={styles.filters}>
-      <Seg aria-label="Order history" items={kinds} value={kind} onValueChange={value => { setKind(value); setCount(PAGE); }} />
-      {!coinType && <FieldBox size="md" surface="toolbar" className={styles.search}>
-        <FieldBoxInput type="search" aria-label="Find a coin in history" placeholder="Coin" value={search}
-          onChange={event => { setSearch(event.target.value); }} />
-      </FieldBox>}
-    </div>
-    {!!errors.length && <div className={styles.note}>Some history couldn’t load.
-      <KitButton variant="text" size="sm" onClick={() => errors.forEach(query => void query.refetch())}>Retry</KitButton></div>}
-    {loading && !rows.length ? <SkeletonRows count={3} label="Loading history" /> :
-      rows.slice(0, count).map(order => <OrderRow key={order.id} order={order} address={address} />)}
-    {count < history.length && <KitButton variant="text" block onClick={() => setCount(count + PAGE)}>Show more orders</KitButton>}
-    {!rows.length && !loading && count >= history.length && !errors.length && <div className={styles.empty}>{search ? "No matching orders" : "No past orders"}</div>}
+    <DataList action label="Orders" columns={view === "past" ? ORDER_COLUMNS.past : ORDER_COLUMNS.open} pending={pending} empty={empty}
+      items={rows.slice(0, shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />}
+      search={coinType ? undefined : { placeholder: "Search orders", value: query, onChange: pending ? undefined : text => change({ query: text }) }}
+      filter={<ListSwitch aria-label="Orders shown" items={ORDER_VIEWS} value={view} onValueChange={next => change({ view: next })} />}
+      end={stale || rows.length > shown ? <>
+        {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
+        {rows.length > shown ? <KitButton size="sm" variant="line" onClick={() => change({ shown: shown + PAGE })}>Show more</KitButton> : null}
+      </> : undefined} />
+    {sheet}
   </>;
 }
 
-type Scope = Readonly<{ address: string; coinType?: string; drawer?: boolean }>;
-
-function Shortcut({ address, coinType }: Scope) {
+function AllOrders({ address, coinType }: Scope) {
   const [open, setOpen] = useState(false);
   const label = coinType ? "History" : "All orders";
   return <KitSheet open={open} onOpenChange={setOpen}>
     <KitSheetTrigger render={<KitButton variant="text" size="sm">{label}</KitButton>}>{label}</KitSheetTrigger>
-    {open && <Panel title={coinType ? typeSymbol(coinType) + " orders" : "Orders"}><Orders coinType={coinType} address={address} /></Panel>}
+    {/* The coin page lists what is open beside this button. */}
+    {open && <Panel title={coinType ? typeSymbol(coinType) + " orders" : "Orders"}><Orders coinType={coinType} address={address} start={coinType ? "past" : null} /></Panel>}
   </KitSheet>;
 }
 
-function Orders({ address, coinType, drawer }: Scope) {
-  const open = useOpenOrders(address);
-  const [count, setCount] = useState(OPEN_PAGE);
-  const rows = orderList(open.data?.dca ?? [], open.data?.limit ?? [], true, coinType);
-  const locked = open.data?.limit === null;
+/** The portfolio drawer's few newest open orders, over the coins. */
+function DrawerOrders({ address }: Readonly<{ address: string }>) {
+  const read = useOpenOrders(address);
+  const orders = orderList(read.data?.dca ?? [], read.data?.limit ?? [], true);
+  const now = useClock();
+  const { open, sheet } = useOrderSheet(address, orders);
+  // Limits that are not signed for yet are not "none": All orders is where they show.
+  const title = orders.length ? "Open orders · " + orders.length : read.isSuccess && read.data.limit !== null ? "No open orders" : "Open orders";
   return <div className={styles.book}>
-    <div className={styles.note}><strong>Open orders{rows.length ? " · " + rows.length : ""}</strong>
-      {drawer ? <Shortcut address={address} /> : shortAddress(address)}</div>
-    {open.isError && <div className={styles.note}>Open orders couldn’t refresh.
-      <KitButton size="sm" variant="text" onClick={() => void open.refetch()}>Retry</KitButton></div>}
-    {open.isPending ? <SkeletonRows count={1} label="Loading open orders" /> :
-      rows.slice(0, drawer ? 2 : count).map(order => <OrderRow key={order.id} order={order} address={address} compact={drawer} />)}
-    {!drawer && count < rows.length && <KitButton variant="text" block onClick={() => setCount(count + PAGE)}>Show {Math.min(PAGE, rows.length - count)} more</KitButton>}
-    {locked && <ShowLimits address={address} />}
-    {!locked && !rows.length && open.isSuccess && <small>No open orders</small>}
-    {!drawer && <History address={address} coinType={coinType} version={rows.length} />}
+    <div className={styles.note}><strong>{title}</strong><AllOrders address={address} /></div>
+    {read.isError ? <div className={styles.note}>Open orders could not refresh.
+      <KitButton size="sm" variant="text" onClick={() => void read.refetch()}>Try again</KitButton></div> : null}
+    {read.isPending || orders.length ? <DataList action inset label="Open orders" columns={ORDER_COLUMNS.open} pending={read.isPending}
+      items={orders.slice(0, 2)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />} /> : null}
+    {sheet}
   </div>;
 }
 
-export default function OrderBook({ coinType, address, drawer }: Partial<Scope>) {
+export default function OrderBook({ coinType, address, drawer }: Partial<Scope> & Readonly<{ drawer?: boolean }>) {
   const { amountsHidden } = useShellPrefs();
   const current = useActiveWallet(!address && !amountsHidden);
   if (amountsHidden) return <small>Amounts hidden</small>;
-  if (coinType && address) return <Shortcut coinType={coinType} address={address} />;
-  if (!address && current.isPending) return <SkeletonRows label="Loading wallet" count={3} />;
+  if (coinType && address) return <AllOrders coinType={coinType} address={address} />;
   const wallet = address ?? current.wallet?.address;
-  return wallet ? <Orders key={wallet} address={wallet} drawer={drawer} />
-    : <KitButton onClick={() => void current.refetch()}>Retry wallet</KitButton>;
+  if (wallet) return drawer ? <DrawerOrders key={wallet} address={wallet} /> : <Orders page key={wallet} address={wallet} />;
+  if (current.isPending) return <OrdersFrame />;
+  return <OrdersFrame empty={<ActivityError title="Your wallet could not load" retry={() => void current.refetch()} />} />;
 }

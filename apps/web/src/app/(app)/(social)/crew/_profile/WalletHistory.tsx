@@ -16,8 +16,9 @@ import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/compone
 import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { MoreRows } from "./MoreRows.tsx";
-import { LOOKING_BACK, NoMatches, useTradeFilter } from "./ProfileTrades.tsx";
+import { NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { MoreRows, readsOn } from "#web/components/blast-ui/MoreRows.tsx";
+import { useTradeFilter } from "./ProfileTrades.tsx";
 
 type Sync = Pick<SocialPnl["wallet_sync"], "checkpoint" | "as_of_ms">;
 /** The point on chain a list is read to. */
@@ -135,12 +136,13 @@ function missing({ direct, routes, directHidden, routeHidden }: Sources, { route
 
 type Gap = ReturnType<typeof missing>;
 
-/** Nothing to list: it could not be read, nothing matches the search, there is more to read, or there is nothing yet. */
+/** Nothing to list: it could not be read, nothing matches the search, or there is nothing yet. */
 function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
   if (searching) return <NoMatches what="trades" />;
   if (directHidden) return <ActivityError title="Trades could not load" />;
   if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
-  if (more && !gap) return LOOKING_BACK;
+  // An older page failed: the end of the list offers it again.
+  if (more && !gap) return <ActivityError title="Trades could not load" />;
   return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
 }
 
@@ -166,6 +168,6 @@ export function WalletHistory(props: Props) {
   const now = useNow(nowMs, 30_000);
   const { view, query, active, search, filter } = useTradeFilter(!waiting);
   const gap = missing(sources, window);
-  return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting} search={search} filter={filter}
+  return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting || (!rows.length && window.more && !gap && readsOn(window.next))} search={search} filter={filter}
     empty={<NoTrades gap={gap} more={window.more} searching={active && rows.length > 0} sources={sources} />} end={endOf(window, rows.length ? gap : null, pin)} />;
 }

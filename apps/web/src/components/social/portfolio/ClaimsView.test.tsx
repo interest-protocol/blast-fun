@@ -96,7 +96,7 @@ test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without 
   const holdings = { ...HOLDINGS, positions: [position], vestings: [vesting] };
   const path = Object.assign(async () => ({ status: "failed", code: "x" }) as const, { kinds: ["claim_refund", "claim_tokens", "claim_vesting"] as const }) satisfies ClaimPath;
   const inPlace = () => render({ holdings }, path);
-  assert.match(await inPlace(), /<button[^>]*data-claim="claim_refund"[^>]*>Claim refund<\/button>/);
+  assert.match(await inPlace(), /<button[^>]*data-claim="claim_refund"[^>]*>Claim<\/button>/);
   assert.match(await inPlace(), /<button[^>]*data-claim="claim_vesting"[^>]*>Claim 1,000 HLCN<\/button>/);
   const balances = await inPlace();
   assert.match(balances, /<dt>Claimed<\/dt><dd>25,000 <span>HLCN<\/span><\/dd>/);
@@ -104,7 +104,7 @@ test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without 
   assert.match(balances, /<dt>Available to claim<\/dt><dd>1,000 <span>HLCN<\/span><\/dd>/);
   assert.doesNotMatch(balances, /available now ·/);
 
-  assert.match(await render({ holdings }), /<a class="k-btn pri xs" href="\/presale\/0xh">Claim refund<\/a>/);
+  assert.match(await render({ holdings }), /<a (?=[^>]*aria-label="Claim HLCN refund")(?=[^>]*href="\/presale\/0xh")[^>]*>Claim<\/a>/);
 });
 
 test("a confirmed presale claim removes its button before indexed holdings refresh", async () => {

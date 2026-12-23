@@ -9,6 +9,14 @@ type Paged = Pick<UseInfiniteQueryResult, "isFetching" | "isFetchingNextPage" | 
   fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>;
 }>;
 
+/**
+ * Older pages are still unread, so nothing found is not nothing there: a list with no row yet keeps its pending rows
+ * while its end reads on. A page that failed stops that, and the end offers it again.
+ */
+export function readsOn({ hasNextPage, isFetchNextPageError }: Readonly<{ hasNextPage: boolean; isFetchNextPageError: boolean }>) {
+  return hasNextPage && !isFetchNextPageError;
+}
+
 /** The rows after a list: read as its end comes near, or on a press when a search leaves nothing to scroll. */
 export function MoreRows({ query, onGrow }: Readonly<{ query: Paged; onGrow?: () => void }>) {
   const { isFetching, isFetchingNextPage, isFetchNextPageError: failed } = query;

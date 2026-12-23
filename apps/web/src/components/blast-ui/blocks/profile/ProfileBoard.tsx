@@ -72,7 +72,7 @@ export function ProfilePhoneMenu({ callsign, current, onOpen, warm }: MenuProps)
       <KitButtonLink id="phone-rewards" size="sm" variant="text" href={open("Rewards", "#claims")} onClick={onOpen} aria-current={here("Rewards")}>Rewards</KitButtonLink>
       <KitButtonLink id="phone-settings" size="sm" variant="text" href="#settings" onClick={onOpen} onPointerEnter={warm} onFocus={warm} aria-current={here("Settings")}>Settings</KitButtonLink>
     </nav>
-    {links.length ? <nav aria-label={group?.name}>
+    {links.length ? <nav aria-label={group?.name} data-profile-start="">
       {links.map(([label, hash, Icon]) => <KitButtonLink key={label} id={"phone-" + label.toLowerCase()}
         size="sm" variant="text" href={hash ?? profilePath(callsign)} onClick={onOpen} icon={<Icon />}
         aria-current={current === hash ? "page" : undefined}>{label}</KitButtonLink>)}
@@ -117,7 +117,7 @@ export function ProfileBoard({ identity, coverUrl, children, label, busy = false
         {phoneMenu}
         {coverUrl ? <ProfileCover key={coverUrl} url={coverUrl} /> : null}
         {identity}
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content} data-profile-start="">{children}</div>
       </article>
     </div>
   );
@@ -154,7 +154,7 @@ export function ProfileIdentity({
   doors?: ReactNode;
 }>) {
   return (
-    <section className={styles.identity} aria-labelledby="profile-name">
+    <section className={styles.identity} aria-labelledby="profile-name" data-profile-start="">
       <div className={styles.portrait}>{avatar}</div>
       <div className={styles.who}>
         <h1 className={styles.name} id="profile-name"><span>{name}</span>{mark}</h1>
@@ -247,14 +247,4 @@ export function EmptyActivity({ title, children }: Readonly<{ title: string; chi
 export function ActivityError({ title, retry, children }: Readonly<{ title: string; retry?: () => void; children?: ReactNode }>) {
   return <EmptyState role="alert" title={title}
     action={retry && <KitButton size="sm" onClick={retry}>Try again</KitButton>}>{children}</EmptyState>;
-}
-
-/** The list's own end: "Show more", or the small balances the board folds away. */
-export function ProfileListEnd({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
-  return <div className={clsx(styles.listEnd, className)}>{children}</div>;
-}
-
-/** Reserve space for an empty list only when the note stands in for the rows. */
-export function ProfileListNote({ children, inline = false }: Readonly<{ children: ReactNode; inline?: boolean }>) {
-  return <p className={clsx(styles.listNote, !inline && styles.emptyList)}>{children}</p>;
 }

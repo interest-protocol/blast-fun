@@ -2,16 +2,17 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
-import { HistoryRow, HistorySkeleton } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
-
+import { HistoryRow } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
+import { HISTORY_COLUMNS, ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { DataList, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { HistoryScreen } from "#web/components/social/history/HistoryScreen.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { HistoryIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
-import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -21,7 +22,8 @@ import { linkedWalletScope } from "#web/components/social/queries.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { historyCsv, historyPage } from "#web/components/social/profile/history.ts";
 import { useAmountsHidden, useWalletPnl } from "#web/components/social/profile/use-profile-data.ts";
-import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
+import { MoreRows, readsOn } from "#web/components/blast-ui/MoreRows.tsx";
+import { AMOUNTS_HIDDEN } from "./ProfileTrades.tsx";
 
 const noToken = async () => null;
 
@@ -59,8 +61,8 @@ function ExportHistory() {
   }
   return <>
     {failure ? <span role="alert"><DiagnosticText message={failure} /></span> : null}
-    <KitButton disabled={running} onClick={() => void save()} className={toolbar.action} size="sm" variant="line">
-      {running ? "Preparing CSV…" : "Export CSV"}
+    <KitButton loading={running} loadingLabel="Preparing CSV" onClick={() => void save()} className={toolbar.action} size="sm" variant="line">
+      Export CSV
     </KitButton>
   </>;
 }
@@ -86,16 +88,21 @@ function HistoryExport() {
   return status === "ready" ? <ExportHistory /> : null;
 }
 
+function TransactionsFrame({ empty }: Readonly<{ empty?: ReactNode }>) {
+  return <ListFrame action columns={HISTORY_COLUMNS.transactions} empty={empty} label="Transactions" />;
+}
+
 function HistoryBody({ address }: Readonly<{ address?: string }>) {
   const { account, status, refresh, message } = useSocialAccount();
   const hidden = useAmountsHidden();
   const { signedIn } = useSocialViewer();
   const scope = linkedWalletScope(account?.wallets);
-  if (!signedIn) return <EmptyState title="Sign in to see your transactions" action={<SignInLink />} />;
-  if (hidden) return <ProfileListNote>Show balances to see transactions.</ProfileListNote>;
-  if (status === "loading") return <HistorySkeleton label="Reading wallets" />;
-  if (status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
-  if (status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see transactions.</ProfileListNote>;
+  if (!signedIn) return <TransactionsFrame empty={<EmptyState title="Sign in to see your transactions" action={<SignInLink />} />} />;
+  if (hidden) return <TransactionsFrame empty={AMOUNTS_HIDDEN} />;
+  if (status === "loading") return <TransactionsFrame />;
+  if (status === "error") return <TransactionsFrame empty={<ActivityError title="Wallets could not load" retry={refresh}>
+    <DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /></ActivityError>} />;
+  if (status !== "ready" || !scope) return <TransactionsFrame empty={<EmptyState title="Connect a wallet to see transactions" />} />;
   return <WalletHistory key={scope} scope={scope} address={address} />;
 }
 
@@ -103,6 +110,7 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
   const now = useChartClock(30_000, true);
   const icons = useCoinIcons(address);
   const { getAccessToken = noToken } = useSocialViewer();
+  const { field, matches, searching, clear } = useListSearch("profile:history:transactions", "Transactions");
   const history = useInfiniteQuery({
     queryKey: queryKeys.me.accountHistory(scope),
     queryFn: ({ pageParam, signal }) => historyPage({ getAccessToken, signal }, pageParam),
@@ -110,23 +118,21 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
     getNextPageParam: (last) => last.next,
     staleTime: 60_000,
   }, useAppQueryClient());
-  const failure = history.isError ? <ProfileListEnd>
-    <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} />
-    {!history.isFetchNextPageError || !history.hasNextPage
-      ? <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.refetch()}>Retry</KitButton> : null}
-  </ProfileListEnd> : null;
-  if (!history.data && failure) return failure;
-  if (!history.data || now === null) return <HistorySkeleton />;
-  const events = history.data.pages.flatMap((page) => page.events);
-  if (!events.length) return <EmptyState icon={<HistoryIcon />} title="No activity yet" />;
-  return <>
-    <ul className={styles.historyList}>
-      {events.map((event, index) => <HistoryRow key={event.id} nowMs={now} event={event}
-        previous={events[index - 1]?.timestamp_ms} icon={icons.get(event.coin_type)} />)}
-    </ul>
-    {failure}
-    {history.hasNextPage ? <ProfileListEnd>
-      <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>
-    </ProfileListEnd> : null}
-  </>;
+  const events = history.data?.pages.flatMap((page) => page.events) ?? [];
+  const shown = events.filter(event => matches(event.symbol, event.coin_type));
+  const pending = history.isPending || now === null || (!events.length && readsOn(history));
+  // A page that failed at the end has its own retry there.
+  const stale = history.isError && !history.isFetchNextPageError && events.length > 0;
+  let empty = <EmptyActivity title="No activity yet" />;
+  if (searching && events.length) empty = <NoMatches what="transactions" onClear={clear} />;
+  else if (history.isError) empty = <ActivityError title="Transactions could not load" retry={history.data ? undefined : () => void history.refetch()}>
+    <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} /></ActivityError>;
+  return <DataList action columns={HISTORY_COLUMNS.transactions} empty={empty} items={shown} itemKey={event => event.id} label="Transactions" pending={pending}
+    row={event => <HistoryRow event={event} icon={icons.get(event.coin_type)} nowMs={now ?? 0} />}
+    search={field(!pending)}
+    end={stale || history.hasNextPage ? <>
+      {stale ? <MissingRows text="New transactions could not load." retry={() => void history.refetch()} /> : null}
+      {history.hasNextPage ? <MoreRows query={history} /> : null}
+    </> : undefined}
+    virtual />;
 }

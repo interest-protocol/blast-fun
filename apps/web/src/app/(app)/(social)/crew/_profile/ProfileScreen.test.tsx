@@ -60,7 +60,7 @@ test("the identity, with its crew number and wallets, stays the same through eve
   }
 });
 
-test("a menu page opens at the top and Profile keeps its place; nothing scrolls to a title or a focused link", async (t) => {
+test("a menu page opens where it starts and Profile keeps its place; nothing scrolls to a title or a focused link", async (t) => {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const host = document.body.appendChild(document.createElement("div"));
   window.history.replaceState(null, "", "/@kai");
@@ -68,8 +68,14 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
   const scrolls: unknown[] = [];
   const focusOptions: unknown[] = [];
   let intoView = 0;
-  const scrollTo = window.scrollTo;
-  window.scrollTo = ((options: unknown) => { scrolls.push(options); }) as typeof window.scrollTo;
+  // Where the page's content starts, from the top of the screen: past it, then still above it.
+  let start = -300;
+  t.mock.method(window, "scrollTo", () => assert.fail("never the top of the page"));
+  t.mock.method(window, "scrollBy", (options: unknown) => { scrolls.push(options); });
+  const starts = (node: HTMLElement) => node.dataset.profileStart !== undefined;
+  const { getClientRects, getBoundingClientRect } = window.HTMLElement.prototype;
+  t.mock.method(window.HTMLElement.prototype, "getClientRects", function (this: HTMLElement) { return starts(this) ? [{}] : getClientRects.call(this); });
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) { return starts(this) ? { top: start } : getBoundingClientRect.call(this); });
   t.mock.method(window.HTMLElement.prototype, "scrollIntoView", () => { intoView += 1; });
   const focus = window.HTMLElement.prototype.focus;
   t.mock.method(window.HTMLElement.prototype, "focus", function (this: HTMLElement, options?: FocusOptions) { focusOptions.push(options); focus.call(this, options); });
@@ -83,20 +89,19 @@ test("a menu page opens at the top and Profile keeps its place; nothing scrolls 
     ));
     const cover = host.querySelector('[data-profile-board] > article > img');
     assert.ok(cover);
-    for (const hash of ["#history", "", "#settings", "#history", ""]) {
+    for (const [hash, at] of [["#history", -300], ["", -300], ["#settings", 120], ["#history", -40], ["", 0]] as const) {
       scrolls.length = 0;
+      start = at;
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
       assert.equal(host.querySelector('[data-profile-board] > article > img'), cover, "the cover stays mounted across profile tools");
-      // A menu page opens at the top; Profile stays where the reader left it (Back restores it natively).
-      if (hash) assert.deepEqual(scrolls.at(-1), { top: 0, behavior: "instant" }, `top of the page after ${hash}`);
-      else assert.equal(scrolls.length, 0, "returning to Profile does not scroll");
+      // Up to where the page starts, never past it, and not at all for a reader who is above it. Back restores Profile natively.
+      assert.deepEqual(scrolls, hash && at < 0 ? [{ top: at, behavior: "instant" }] : [], `after ${hash || "Profile"} from ${at}`);
       const title = hash === "#history" ? "History" : "Settings";
       if (hash) assert.ok([...host.querySelectorAll("h1, h2")].some((node) => node.textContent === title), `the ${title} title stands where it will be while the page loads`);
     }
     assert.equal(intoView, 0, "no page scrolls a title into view");
     assert.ok(focusOptions.every((options) => (options as FocusOptions | undefined)?.preventScroll === true), "focus never scrolls the page");
   } finally {
-    window.scrollTo = scrollTo;
     await act(async () => root.unmount());
     host.remove();
     client.clear();

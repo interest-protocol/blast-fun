@@ -1,18 +1,6 @@
-.page {
-  width: 100%;
-  margin-inline: auto;
-  color: var(--ink);
-}
-.page .search { width: min(16rem, 49vw); min-width: 0; }
+.page { color: var(--ink); }
+/* The export button comes and goes with its tab; the title row keeps its height. */
 @media (max-width: 760px), (pointer: coarse) {
   .page [data-page-head] > :last-child { display: flex; align-items: center; min-height: 44px; }
 }
-.device { margin: 0 0 .75rem; color: var(--muted); font-size: .8125rem; }
-.clear { display: flex; align-items: center; gap: .75rem; }
-.clear { margin-top: 1rem; justify-content: center; flex-wrap: wrap; font-size: .875rem; }
-@media (max-width: 760px) {
-  .page .search { font-size: 1rem; }
-  .clear { gap: .5rem; }
-}
-
-.observed { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.liked { display: inline-flex; align-items: center; gap: .375rem; vertical-align: bottom; }
