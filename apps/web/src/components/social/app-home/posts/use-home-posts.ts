@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { SOCIAL_FEED_NEW_PATH, socialFeedNewResponseSchema, type SocialFeedNewResponse } from "@blast/core/web/contracts/feed.ts";
-import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
@@ -43,7 +43,7 @@ import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
-import { groupTrades, homePost, mostTraded, newestAt, shownItems, type HomePost, type LiveCoin } from "./posts-model";
+import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type BoardCoin, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -57,8 +57,6 @@ export type HomePostsInput = Readonly<{
   /** The screen's trade history, so a trade seen on Posts reaches the shared ticker. */
   tradeHistory?: HomeTradeHistory;
 }>;
-
-type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
 
 const SHARED_MS = 1_400;
 const NO_ROWS: ReadonlyMap<string, BoardCoin> = new Map();
@@ -90,17 +88,7 @@ function boardCoinOf(coins: ReadonlyMap<string, BoardCoin>, sale: FeedItemPresal
 function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
   const client = useAppQueryClient();
   const board = useQuery(appHomeQuery(LAUNCHES_WINDOW), client).data;
-  return useMemo(() => {
-    if (!board) return NO_ROWS;
-    const rows = new Map<string, BoardCoin>();
-    for (const column of ["new", "graduating", "graduated"] as const) {
-      for (const row of board.columns[column]) {
-        rows.set(statKey(row.coin_type), { row, column });
-        if (row.presale_id !== null) rows.set(row.presale_id, { row, column });
-      }
-    }
-    return rows;
-  }, [board]);
+  return useMemo(() => board ? boardCoins(board.columns) : NO_ROWS, [board]);
 }
 
 /** The "N new posts" pill: counts newer For You posts on Home's freshness signal, while the tab shows. */
@@ -208,7 +196,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
 
   const coins = useBoardCoins();
   // The rail's most traded coins on Launches: the board's own counts, no extra read.
-  const tradedRows = useMemo(() => mostTraded(new Set(coins.values())), [coins]);
+  const tradedRows = useMemo(() => mostTraded(coins), [coins]);
   const onScreen = useMemo(() => {
     const rows = new Set<AppHomeCoin>(tradedRows.map(({ row }) => row));
     for (const item of items) {
