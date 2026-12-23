@@ -10,6 +10,7 @@ import type { Position } from "#web/components/blast-ui/blocks/profile/PositionL
 import { portfolioValue, type PortfolioSummary } from "#web/components/blast-ui/portfolio.ts";
 import { worthDollars } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
 import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
+import { useLastFinished } from "#web/components/social/app-home/portfolio/use-last-finished.ts";
 import { portfolioQuery } from "#web/components/social/queries.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { position, useMarkedHoldings, useWalletHoldings } from "#web/components/social/profile/use-marked-holdings.ts";
@@ -90,18 +91,21 @@ function ownRecord({ selected, inHeader, header, other, account, portfolio, held
 }
 
 /** What the shown wallets hold: the header's from the shell, any other choice from a read of its own. */
-function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: string | undefined, hidden: boolean) {
+function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: string | undefined, scope: string, hidden: boolean) {
   const viewer = useSocialViewer();
   const read = useQuery({
     ...portfolioQuery(viewer.getAccessToken ?? noToken, undefined, false, selected),
     enabled: !inHeader && viewer.signedIn, refetchInterval: 60_000,
   }, useAppQueryClient());
-  const held = useMarkedHoldings(inHeader ? null : read.data ?? null, hidden);
+  const { data } = read;
+  const current = data?.coins && (!data.wallet_sync || data.wallet_sync.status === "ready") ? data : null;
+  const finished = useLastFinished(inHeader ? null : current, scope);
+  const held = useMarkedHoldings(inHeader ? null : finished ?? data ?? null, hidden);
   if (inHeader) {
     const summary = portfolio.state.status === "ready" ? portfolio.state.summary : null;
     return { live: held.live, worth: worthOf(summary, hidden), holdings: ownHoldings(portfolio) };
   }
-  return { live: held.live, worth: worthOf(held.summary, hidden), holdings: accountHoldings(loadableOf(read, true), held, () => void read.refetch()) };
+  return { live: held.live, worth: worthOf(held.summary, hidden), holdings: accountHoldings(finished ? { status: "ready", value: finished } : loadableOf(read, true), held, () => void read.refetch()) };
 }
 
 /**
@@ -117,7 +121,7 @@ export function useOwnRead(portfolio: OwnPortfolio, { addresses, selected }: Pro
   const accountPeriod = usePeriodPnl(hidden);
   const walletPeriod = useWalletPeriod(selected, { enabled: !hidden });
   const other = useWalletPnl(selected && !inHeader ? selected : undefined);
-  const { live, worth, holdings } = useOwnHoldings(portfolio, inHeader, selected || undefined, hidden);
+  const { live, worth, holdings } = useOwnHoldings(portfolio, inHeader, selected || undefined, selected || addresses.toSorted().join(), hidden);
   return {
     ...ownRecord({ selected: !!selected, inHeader, header, other, account, portfolio, held: live }),
     period: selected ? walletPeriod : accountPeriod, worth, holdings,
