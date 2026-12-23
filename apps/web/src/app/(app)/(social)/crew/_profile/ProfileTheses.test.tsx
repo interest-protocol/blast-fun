@@ -23,12 +23,12 @@ for (const own of [true, false]) {
   test("Profile Theses shows an unframed next step when empty, own=" + own, () => {
     const html = render(own, []);
     assert.match(html, /No theses yet/);
-    assert.match(html, /href="\/"[^>]*>.*Browse launches/);
+    assert.match(html, /href="\/"[^>]*>.*Explore coins/);
     assert.doesNotMatch(html, /empty card|<h2|<ol|caught up|Try again/);
   });
 }
 
-test("Profile Theses groups by local day, keeps actions and names the coin for the profile author only", () => {
+test("Profile Theses dates each post, keeps its actions and names the coin for the profile author only", () => {
   const yesterday = new Date(FIXTURE_NOW);
   yesterday.setDate(yesterday.getDate() - 1);
   const actor = feedItem().actor;
@@ -40,7 +40,8 @@ test("Profile Theses groups by local day, keeps actions and names the coin for t
     feedItem({ entry_id: "a:4997", occurred_at_ms: FIXTURE_NOW - 3 * 86400000,
       actor: { ...actor, callsign: "kai", display_name: "Kai", path: "/@kai" } }),
   ]);
-  assert.equal(html.match(/>Today<|>Yesterday<|>Earlier</g)?.length, 3);
+  assert.doesNotMatch(html, />Today<|>Yesterday<|>Earlier</, "no day headings: each post says when, as every row in Profile does");
+  assert.equal(html.match(/<time /g)?.length, 4);
   assert.match(html, /Meridian · \$MRDN/);
   assert.match(html, /Been using their app/);
   assert.match(html, /Rocket, 41/);

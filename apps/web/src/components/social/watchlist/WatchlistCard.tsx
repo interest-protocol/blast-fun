@@ -22,7 +22,7 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
 import { ChevIcon } from "../profile/ProfileIcons";
 import { useCommitClock } from "../commit/commit-clock";
-import { EmptyPresales, PresaleHeader, PresaleListSkeleton, PresaleMark, PresaleRow, StatusChip } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
+import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { pricesByKey, salesPricesQuery } from "../prices/price-client";
 import { useViewerFollow, useViewerStateStore } from "../ViewerState";
@@ -62,7 +62,7 @@ export function NotifyBell({ presale }: Readonly<{ presale: Pick<WatchlistRow, "
  * it failed (the line is left out); a sale the read has not answered yet is
  * missing. A new set of coins keeps the last answer for the ones it had.
  */
-function useWatchedChanges(rows: readonly WatchlistRow[]): ReadonlyMap<string, number | null> {
+export function useWatchedChanges(rows: readonly WatchlistRow[]): ReadonlyMap<string, number | null> {
   const client = useAppQueryClient();
   const ids = watchedCoinIds(rows).join(",");
   const read = useQuery({ ...salesPricesQuery(ids), enabled: ids !== "", placeholderData: keepPreviousData }, client);
@@ -123,6 +123,10 @@ function WatchlistTime({ presale, serverNowMs }: Readonly<{ presale: WatchlistRo
   return <span>{watchlistLine(presale, nowMs)}</span>;
 }
 
+function Mark({ presale }: Readonly<{ presale: WatchlistRow }>) {
+  return <CoinMark showInitial size={32} coin={{ key: presale.presale_id, coinType: presale.coin_type, symbol: presale.symbol, iconUrl: presale.icon_url || null }} />;
+}
+
 function WatchlistOpening({ start }: Readonly<{ start: number }>) {
   const open = opensAt(start);
   return <span>{open === null ? NOT_OPEN_YET : <>Opens <DateStamp at={open} plain /></>}</span>;
@@ -145,7 +149,7 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
   if (coin) {
     return (
       <Link aria-label={presale.verifiedTeam ? `${coin.label}, ${VERIFIED_MARK_LABEL}` : coin.label} className={styles.lrow} href={presalePath(presale.presale_id)}>
-        <PresaleMark presale={presale} />
+        <Mark presale={presale} />
         {presale.verifiedTeam ? <span className={styles.tickNamed}><b className={styles.tick}>{presale.symbol}</b><CoinVerifiedMark /></span> : <b className={styles.tick}>{presale.symbol}</b>}
         <span className={styles.v}>
           <CoinPrice coin={coin} />
@@ -156,7 +160,7 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
   if (presale.phase === "pending") {
     return (
       <div className={styles.lrow}>
-        <PresaleMark presale={presale} />
+        <Mark presale={presale} />
         <Link className={styles.t} href={presalePath(presale.presale_id)}>
           {presale.verifiedTeam ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
           <WatchlistOpening start={presale.start_ms} />
@@ -167,7 +171,7 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
   }
   return (
     <Link className={styles.lrow} href={presalePath(presale.presale_id)}>
-      <PresaleMark presale={presale} />
+      <Mark presale={presale} />
       <span className={styles.t}>
         {presale.verifiedTeam ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
         <WatchlistTime presale={presale} serverNowMs={nowMs} />
@@ -177,35 +181,12 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
   );
 }
 
-/** Profile uses the same watchlist order, live prices and notification action as the rail. */
-export function FollowingPresales({ items, status, changes, nowMs, onRetry, errorMessage }: Omit<Parameters<typeof WatchlistCardView>[0], "total">) {
-  if (!items.length) {
-    if (status === "loading") return <PresaleListSkeleton label="Loading followed presales" />;
-    if (status === "error") return <EmptyState role="alert" title="Followed coins couldn’t load"
-      action={<KitButton onClick={onRetry} size="sm">Try again</KitButton>}>{errorMessage ?? diagnosticMessage("Try again.")}</EmptyState>;
-    return <EmptyPresales title="No followed presales yet" />;
-  }
-  return <>
-    <PresaleHeader detail={watchedCoinIds(items).length ? "Price · 24h" : "Status"} />
-    {watchlistOrder(items).map(item => {
-      const coin = watchedCoin(item, changes ? changes.get(item.presale_id) : null);
-      const pending = item.phase === "pending";
-      return <PresaleRow key={item.presale_id} presale={{ ...item, verified_team: item.verifiedTeam }}
-        sub={pending ? <WatchlistOpening start={item.start_ms} /> : item.phase === "open" || (coin && item.multiple !== null)
-          ? <WatchlistTime presale={item} serverNowMs={nowMs} /> : item.symbol}
-        action={pending && <NotifyBell presale={item} />}
-        value={coin ? <CoinPrice coin={coin} /> : !pending && <StatusChip status={item.phase} />} />;
-    })}
-  </>;
-}
-
 /**
  * The right column's Watchlist shows up to ten saved presales and their total.
  * A signed-in viewer's rows come from the watchlist store as saves change.
  * Outside that context the server-provided rows show.
  */
-export function WatchlistCard({ rows: given, nowMs, profile }: Readonly<{
-  profile?: boolean;
+export function WatchlistCard({ rows: given, nowMs }: Readonly<{
   rows?: readonly WatchlistRow[] | null;
   /** The server's time for the first render. */
   nowMs: number;
@@ -213,8 +194,6 @@ export function WatchlistCard({ rows: given, nowMs, profile }: Readonly<{
   const { rows, signedIn, retry } = useWatchlistRows();
   const items = !signedIn && given ? given : rows?.items.map((item) => rowOfSummary(item.presale)) ?? [];
   const changes = useWatchedChanges(items);
-  if (profile) return <FollowingPresales items={items} changes={changes} nowMs={nowMs} onRetry={retry}
-    status={!signedIn ? "visitor" : rows?.status ?? "loading"} errorMessage={rows?.errorMessage} />;
   if (!signedIn && given) {
     return <WatchlistCardView changes={changes} items={given} nowMs={nowMs} status="ready" total={given.length} />;
   }

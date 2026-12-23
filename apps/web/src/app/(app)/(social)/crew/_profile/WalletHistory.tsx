@@ -7,7 +7,7 @@ import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/pr
 import { TradeList } from "#web/components/blast-ui/blocks/profile/TradeList.tsx";
 import { matchingTrades, receiptRows } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
 import { receiptTimeline } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
 import { useSaleResults } from "#web/components/social/profile/use-trade-feed.ts";
@@ -16,8 +16,10 @@ import { fetchRoutedTrades, fetchWalletTrades, routedWindow } from "#web/compone
 import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { MoreRows } from "./MoreRows.tsx";
-import { LOOKING_BACK, NoMatches, useTradeFilter } from "./ProfileTrades.tsx";
+import { NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
+import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";
+import { useTradeFilter } from "./ProfileTrades.tsx";
 
 type Sync = Pick<SocialPnl["wallet_sync"], "checkpoint" | "as_of_ms">;
 /** The point on chain a list is read to. */
@@ -127,21 +129,22 @@ function receiptWindow({ direct, routes, directHidden, routeHidden }: Sources, s
 
 /** Says when the list is not the whole story, and offers the read again. */
 function missing({ direct, routes, directHidden, routeHidden }: Sources, { routed }: ReturnType<typeof receiptWindow>) {
-  if (directHidden || (direct.isError && !direct.data)) return { text: "Blast trades are missing.", retry: directHidden ? undefined : direct.refetch };
-  if (routes.isError && !routes.data && !routeHidden) return { text: "Swaps from other apps are missing.", retry: routes.refetch };
+  if (directHidden || (direct.isError && !direct.data)) return { text: "Blast trades are missing.", retry: directHidden ? undefined : () => readAgain(direct) };
+  if (routes.isError && !routes.data && !routeHidden) return { text: "Swaps from other apps are missing.", retry: () => readAgain(routes) };
   if (routeHidden || routed.stalled || routed.skipped > 0) return { text: "Some swaps from other apps are missing." };
   return null;
 }
 
 type Gap = ReturnType<typeof missing>;
 
-/** Nothing to list: it could not be read, nothing matches the search, there is more to read, or there is nothing yet. */
+/** Nothing to list: it could not be read, nothing matches the search, or there is nothing yet. */
 function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
   if (searching) return <NoMatches what="trades" />;
   if (directHidden) return <ActivityError title="Trades could not load" />;
-  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
-  if (more && !gap) return LOOKING_BACK;
-  return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
+  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => readAgain(direct)} />;
+  // An older page failed: the end of the list offers it again.
+  if (more && !gap) return <ActivityError title="Trades could not load" />;
+  return gap ? <ActivityError title={gap.text} retry={gap.retry} /> : <EmptyActivity title="No trades yet" />;
 }
 
 /** Under the last row: what is missing from the rows above, and the next page. */
@@ -149,7 +152,7 @@ function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, gap: G
   if (waiting || !(gap || more)) return undefined;
   return <>
     {gap ? <span>{gap.text}</span> : null}
-    {gap?.retry ? <KitButton size="sm" variant="line" onClick={() => void gap.retry?.()}>Try again</KitButton> : null}
+    {gap?.retry ? <RetryButton line retry={gap.retry} /> : null}
     {more ? <MoreRows query={next} onGrow={pin} /> : null}
   </>;
 }
@@ -166,6 +169,6 @@ export function WalletHistory(props: Props) {
   const now = useNow(nowMs, 30_000);
   const { view, query, active, search, filter } = useTradeFilter(!waiting);
   const gap = missing(sources, window);
-  return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting} search={search} filter={filter}
+  return <TradeList rows={matchingTrades(rows, view, query)} results={results} nowMs={now} pending={waiting || (!rows.length && window.more && !gap && readsOn(window.next))} search={search} filter={filter}
     empty={<NoTrades gap={gap} more={window.more} searching={active && rows.length > 0} sources={sources} />} end={endOf(window, rows.length ? gap : null, pin)} />;
 }

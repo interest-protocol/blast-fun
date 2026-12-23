@@ -2,101 +2,34 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
-import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
-import { ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { VestingCarousel, VestingCarouselPending } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
 import { VestingFilters, type LockFilter, type VestingTab } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
-import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { VestingList } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
-import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
-import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
-import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
-import { VestingHistoryList } from "#web/components/blast-ui/blocks/profile/VestingHistoryList.tsx";
+import { MyVestings } from "#web/components/vesting/MyVestings.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
-import { useVestingHistory } from "#web/components/vesting/use-vesting-history.ts";
-import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
+import { matchesScope, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
 import { useDirectory, useReleaseClock } from "#web/components/vesting/use-directory.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import styles from "#web/components/vesting/VestingHub.module.css";
 
-const filters = [{ value: "receiving", label: "Receiving" }, { value: "created", label: "Created" }, { value: "history", label: "History" }] as const;
-
 export function VestingHub({ query, view }: Readonly<{ query: string; view: string }>) {
+  const router = useRouter();
   const viewer = useSocialViewer();
-  const identity = useActiveWallet();
   const owner = viewer.signedIn && viewer.callsign ? profilePath(viewer.callsign) + "#vesting" : "/vesting?view=mine";
   const mine = !query && ["mine", "receiving", "created", "history"].includes(view);
   const filter = view === "created" || view === "history" ? view : "receiving";
   return <div className={styles.page}>
     <VestingHeader mineHref={mine ? undefined : owner} />
-    {mine ? <div className={clsx("card", fade.surface, styles.content)}>
-      <MySchedules viewer={viewer} identity={identity} filter={filter} />
-    </div> : <Explore key={query} query={query} wallet={identity.wallet?.address ?? null} />}
+    {mine ? <MyVestings onTab={tab => router.push("/vesting?view=" + tab)} tab={filter} /> : <Explore key={query} query={query} />}
   </div>;
-}
-
-function MySchedules({ viewer, identity, filter }: Readonly<{
-  viewer: ReturnType<typeof useSocialViewer>;
-  identity: ReturnType<typeof useActiveWallet>;
-  filter: ScheduleFilter;
-}>) {
-  if (viewer.sessionPending) return <PendingPanel label="Restoring session" />;
-  if (!viewer.signedIn) return <EmptyState title="Sign in to see your vestings" action={<SignInLink />} />;
-  if (identity.isError) return <ClaimsLoadError title="Wallet unavailable" retry={() => void identity.refetch()} />;
-  const wallet = identity.wallet?.address;
-  if (!wallet) return <PendingPanel label="Checking wallet" />;
-  return <Mine key={wallet + filter} wallet={wallet} filter={filter} />;
-}
-
-function Mine({ wallet, filter }: Readonly<{ wallet: string; filter: ScheduleFilter }>) {
-  const router = useRouter();
-  const [onlyReady, setOnlyReady] = useState(false);
-  const read = useWalletSchedules(wallet);
-  const hidden = useShellPrefs().amountsHidden;
-  const rows = read.data && filter !== "history" ? scheduleRows(read.data, filter) : [];
-  const now = useReleaseClock(rows, read.dataUpdatedAt, "list");
-  const ready = rows.filter(row => payable(row, wallet, now));
-  const visible = onlyReady ? ready : ready.concat(rows.filter(row => !payable(row, wallet, now)));
-  return <>
-    <Seg aria-label="My schedules" className={toolbar.control} items={filters} value={filter} onValueChange={value => router.push("/vesting?view=" + value)} />
-    {filter === "receiving" && !!rows.length && !read.isError && <div className={styles.summary}>
-      <Chip className={toolbar.filter} pressed={onlyReady} onClick={() => setOnlyReady(!onlyReady)}><ScheduleIcon name="ready" />Ready · {ready.length}</Chip>
-      <span role="status">{visible.length} {visible.length === 1 ? "vesting" : "vestings"}</span>
-    </div>}
-    {filter === "history" ? <VestingHistory wallet={wallet} hidden={hidden} /> : <>
-      <MyResults read={read} visible={visible} now={now} wallet={wallet} hidden={hidden} filter={filter}
-        filtered={onlyReady && rows.length > 0} showAll={() => setOnlyReady(false)} />
-      {read.data?.schedules.length === 200 && <p>Showing matches from the latest 200 schedules.</p>}
-    </>}
-  </>;
-}
-
-type WalletRead = ReturnType<typeof useWalletSchedules>;
-function MyResults({ read, visible, now, wallet, hidden, filter, filtered, showAll }: Readonly<{
-  read: WalletRead;
-  visible: ReturnType<typeof scheduleRows>;
-  now: bigint;
-  wallet: string;
-  hidden: boolean;
-  filter: Exclude<ScheduleFilter, "history">;
-  filtered: boolean;
-  showAll: () => void;
-}>) {
-  if (read.isError) return <ClaimsLoadError title="Schedules unavailable" retry={() => void read.refetch()} />;
-  if (!read.data || visible.length) return <VestingList rows={read.data && visible} now={now} wallet={wallet} hidden={hidden} />;
-  if (filtered) return <EmptyState title="Nothing ready" action={<KitButton onClick={showAll}>Show all</KitButton>} />;
-  const empty = { receiving: "No incoming vestings", created: "No vestings created" };
-  return <EmptyState title={empty[filter]}>Schedules for your active wallet appear here.</EmptyState>;
 }
 
 function useFilters() {
@@ -118,7 +51,8 @@ function useFilters() {
   return { tab, lock, dev, filterBy } as const;
 }
 
-function Explore({ query, wallet }: Readonly<{ query: string; wallet: string | null }>) {
+function Explore({ query }: Readonly<{ query: string }>) {
+  const wallet = useActiveWallet().wallet?.address ?? null;
   const router = useRouter();
   const params = useSearchParams();
   const { tab, lock, dev, filterBy } = useFilters();
@@ -193,8 +127,4 @@ function More({ read, visible }: Readonly<{ read: ReturnType<typeof useDirectory
       {isFetchNextPageError ? "Retry loading more" : "Load more"}
     </KitButton>
   </div>;
-}
-
-function VestingHistory({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean }>) {
-  return <VestingHistoryList view={useVestingHistory(wallet)} wallet={wallet} hidden={hidden} />;
 }
