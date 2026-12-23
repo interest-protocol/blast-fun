@@ -740,6 +740,11 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.equal((await figures())[trader]![2], null);
     assert.equal((await prices())[trader], "0.04");
     await setBalance(trader, 150);
+    // What the wallet proved it paid, fee included, comes before the swap's own price, as in the portfolio.
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_settlements
+      SELECT checkpoint, tx_slot, event_slot, part, quote_type, 5000000, 5 FROM blast_infra_fixture.activity WHERE checkpoint = 57002`);
+    assert.deepEqual((await figures())[keeper], ["5.00", true, "0.05", "0", "0.00"]);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements");
     const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1&avg_buy=1`, false), "home-holders-page", "public, s-maxage=10");
     assert.ok(tradesHidden.holders.every(holder => holder.average_buy_usd === null));
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");

@@ -973,7 +973,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(symbols(withoutView.coins), ["CROWD", "ORBIT"]);
     assert.equal(withoutView.coins[0]?.dex_volume, undefined);
 
-    await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume (
+    await admin.query(`DROP VIEW chain_read_v1.dex_swap_volume;
+    DROP TABLE blast_infra_fixture.dex_swap_volume;
+    CREATE TABLE blast_infra_fixture.dex_swap_volume (
       coin_type text NOT NULL, venue text NOT NULL, timestamp_ms bigint NOT NULL, checkpoint bigint NOT NULL, usd_value numeric
     );
     CREATE TABLE blast_infra_fixture.dex_swap_volume_coverage (checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
