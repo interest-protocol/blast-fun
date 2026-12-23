@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 import { QueryClient } from "@tanstack/react-query";
-import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import type { VestingDetail as Detail } from "@blast/core/modules/vesting/model.ts";
 
 installTestDom();
@@ -11,6 +11,12 @@ const hooks = registerHooks({
     if (specifier === "./use-vesting-wallet") {
       return {
         url: "data:text/javascript,export function useVestingWallet() { return globalThis.vestingTestWallet; }",
+        shortCircuit: true,
+      };
+    }
+    if (specifier === "next/navigation") {
+      return {
+        url: "data:text/javascript,export const useRouter = () => ({ push() {} }); export const usePathname = () => '/vesting/fixture';",
         shortCircuit: true,
       };
     }
@@ -24,7 +30,7 @@ const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 
 for (const [action, buttonLabel, statusLabel] of [
-  ["claim", "Claim vested coins", "Preparing claim"],
+  ["claim", "Claim vested coins", "Preparing your claim…"],
   ["cancel", "Cancel vesting", "Preparing cancellation"],
   ["close", "Close empty schedule", "Preparing schedule closure"],
 ] as const) {
@@ -102,28 +108,29 @@ for (const [action, buttonLabel, statusLabel] of [
     const button = [...host.querySelectorAll("button")].find(
       (item) => item.textContent === buttonLabel,
     )!;
-    assert.ok(button && !button.disabled);
+    const off = (item: HTMLButtonElement) => item.disabled || item.getAttribute("aria-disabled") === "true";
+    assert.ok(button && !off(button));
     await act(async () => button.click());
     assert.equal(prepare.mock.calls[0]?.arguments[0]?.action, action);
     assert.equal(
-      button.querySelector('[role="status"]')?.getAttribute("aria-label"),
+      button.querySelector('[role="status"]')?.getAttribute("aria-label") ?? button.textContent,
       statusLabel,
     );
-    assert.equal(host.querySelectorAll('button [role="status"]').length, 1);
+    assert.equal(host.querySelectorAll('button [role="status"]').length, action === "claim" ? 0 : 1);
     assert.ok(
       [...host.querySelectorAll("button")]
         .filter((item) =>
-          /Claim vested coins|Cancel vesting|Close empty schedule/.test(
+          /claim|Cancel vesting|Close empty schedule/i.test(
             item.textContent ?? "",
           ),
         )
-        .every((item) => item.disabled),
+        .every(off),
     );
     await act(async () =>
       pending.reject(new Error("Preparation unavailable. Retry.")),
     );
     assert.equal(host.querySelector('button [role="status"]'), null);
-    assert.equal(button.disabled, false);
+    assert.equal(off(button), false);
     assert.match(
       host.querySelector('[role="alert"]')?.textContent ?? "",
       /Preparation unavailable/,
@@ -131,6 +138,8 @@ for (const [action, buttonLabel, statusLabel] of [
   });
 }
 
+/** The one main button beside the claimable amount. */
+const claimButton = (host: Element) => host.querySelector<HTMLButtonElement>("[class*=claimAction]")!;
 const beneficiary = `0x${"a".repeat(64)}`;
 const otherWallet = `0x${"c".repeat(64)}`;
 const baseSchedule: Detail["schedule"] = {
@@ -170,6 +179,7 @@ async function mountDetail(
     sessionPending?: boolean;
     signedIn?: boolean;
     walletError?: boolean;
+    retryWallet?: () => Promise<void>;
     authority?: boolean;
     execute?: () => Promise<unknown>;
     refresh?: () => Promise<unknown>;
@@ -199,7 +209,7 @@ async function mountDetail(
     node: null,
     walletLoading: !!options.loading,
     walletError: !!options.walletError,
-    retryWallet: async () => {},
+    retryWallet: options.retryWallet ?? (async () => {}),
     prepare: async () => attempt,
     execute: options.execute ?? (async () => attempt),
     refresh: options.refresh ?? (async () => attempt),
@@ -238,77 +248,44 @@ async function mountDetail(
   return { host, client, render };
 }
 
-for (const [name, options, reason] of [
-  [
-    "future release",
-    { wallet: null },
-    /Nothing to claim yet\. First release: 16 Nov ’26/,
-  ],
-  [
-    "wrong wallet",
-    { now: 1794868800000, wallet: otherWallet },
-    /To claim through Blast, use the beneficiary/,
-  ],
-  [
-    "wallet loading",
-    { now: 1794868800000, loading: true },
-    /Checking your Blast wallet/,
-  ],
-  [
-    "wallet error",
-    { now: 1794868800000, walletError: true },
-    /wallet could not be loaded/,
-  ],
-  [
-    "missing terms",
-    {
-      schedule: {
-        ...baseSchedule,
-        terms: {
-          kind: "checkpoints" as const,
-          checkpoints: null,
-          checkpoint_count: "3",
-        },
-      },
-    },
-    /release data is unavailable/,
-  ],
-  [
-    "canceled",
-    { schedule: { ...baseSchedule, status: "canceled" as const } },
-    /schedule is canceled/,
-  ],
-  [
-    "closed",
-    { schedule: { ...baseSchedule, status: "closed" as const } },
-    /schedule is closed/,
-  ],
-  [
-    "fully claimed",
-    {
-      now: 1830000000000,
-      schedule: { ...baseSchedule, released: baseSchedule.total },
-    },
-    /All funds have been claimed/,
-  ],
+const CLAIMABLE_AT = 1794868800000;
+for (const [name, options, words, release] of [
+  ["future release", {}, "Nothing to claim yet", "First release: 16 Nov ’26"],
+  ["signed out before the first release", { wallet: null }, "Nothing to claim yet", "First release: 16 Nov ’26"],
+  ["wrong wallet", { now: CLAIMABLE_AT, wallet: otherWallet }, "Only the recipient can claim", null],
+  ["no wallet yet", { now: CLAIMABLE_AT, wallet: null, signedIn: true }, "Your Blast wallet isn’t ready yet", null],
+  ["wallet loading", { now: CLAIMABLE_AT, loading: true }, "Claim vested coins", null],
+  ["missing terms", { schedule: { ...baseSchedule, terms: { kind: "checkpoints" as const, checkpoints: null, checkpoint_count: "3" } } }, "The release data is unavailable", null],
+  ["canceled", { schedule: { ...baseSchedule, status: "canceled" as const } }, "This vesting is canceled", null],
+  ["closed", { schedule: { ...baseSchedule, status: "closed" as const } }, "This vesting is closed", null],
+  ["fully claimed", { now: 1830000000000, schedule: { ...baseSchedule, released: baseSchedule.total } }, "All coins are claimed", null],
 ] as const) {
-  test(`${name}: disabled claim has an adjacent accurate explanation`, async (t) => {
+  test(`${name}: the claim button says why it is off`, async (t) => {
     const { host } = await mountDetail(t, options);
-    const button = [...host.querySelectorAll("button")].find(
-      (button) => button.textContent === "Claim vested coins",
-    )!;
-    assert.ok(button.disabled);
-    assert.equal(
-      button.getAttribute("aria-describedby"),
-      "vesting-claim-explanation",
-    );
-    assert.match(
-      host.querySelector("#vesting-claim-explanation")!.textContent!,
-      reason,
-    );
-    assert.equal(host.querySelectorAll("h3").length > 0, true);
+    const button = claimButton(host);
+    assert.equal(button.textContent, words);
+    assert.ok(isOff(button));
+    const note = host.querySelector("#vesting-next-release");
+    assert.equal(button.getAttribute("aria-describedby"), note?.id ?? null);
+    assert.equal(note?.textContent?.startsWith(release ?? "") ?? false, release !== null);
   });
 }
+
+test("a visitor signs in on the claim button, and only when there is something to claim", async (t) => {
+  const { host } = await mountDetail(t, { now: CLAIMABLE_AT, wallet: null });
+  const button = claimButton(host);
+  assert.equal(button.textContent, "Sign in");
+  assert.ok(!isOff(button));
+});
+
+test("a wallet that did not load is read again from the claim button, before the first release too", async (t) => {
+  const retry = t.mock.fn(async () => {});
+  const { host } = await mountDetail(t, { walletError: true, retryWallet: retry });
+  const button = claimButton(host);
+  assert.equal(button.textContent, "Your wallet didn’t load. Try again");
+  await act(async () => button.click());
+  assert.equal(retry.mock.callCount(), 1);
+});
 
 test("refund recipient is separate and cannot cancel without verified key ownership", async (t) => {
   const { host } = await mountDetail(t, { wallet: otherWallet });
@@ -338,16 +315,12 @@ test("stale schedule blocks a claim and exposes recovery", async (t) => {
       .setState({ status: "error", error: new Error("read unavailable") });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-  assert.match(
-    host.querySelector("#vesting-claim-explanation")!.textContent!,
-    /Unable to refresh/,
-  );
-  const buttons = [...host.querySelectorAll("button")];
-  assert.ok(
-    buttons.find((button) => button.textContent === "Claim vested coins")!
-      .disabled,
-  );
-  assert.ok(buttons.some((button) => button.textContent === "Retry schedule"));
+  const fetch = t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
+  const button = claimButton(host);
+  assert.equal(button.textContent, "The schedule didn’t load. Try again");
+  assert.match(host.textContent!, /Displaying the last confirmed schedule/);
+  await act(async () => button.click());
+  await waitFor(() => fetch.mock.callCount() > 0, "the schedule is read again");
 });
 
 test("claim balances shorten decimals while inspection and review retain the exact payout", async (t) => {
@@ -488,7 +461,7 @@ test("pending submission offers status checks without signing again", async (t) 
   await act(async () => button("Check transaction status").click());
   assert.equal(execute.mock.callCount(), 1);
   assert.equal(refresh.mock.callCount(), 1);
-  assert.ok(host.querySelector("#vesting-claim-explanation"));
+  assert.ok(isOff(claimButton(host)), "one transaction at a time");
 });
 
 function activeReview() {
@@ -563,7 +536,7 @@ test("pending detail recovery belongs to its account and is restored on return",
   await act(async () => button("Check transaction status")!.click());
   await act(async () => button("Check transaction status")!.click());
   assert.equal(refresh.mock.callCount(), 1);
-  assert.ok(host.querySelector("#vesting-claim-explanation"));
+  assert.ok(isOff(claimButton(host)), "one transaction at a time");
 });
 
 
@@ -580,13 +553,12 @@ for (const signedIn of [false, true]) {
   test(`pending authentication blocks cached authority and claim (signedIn=${signedIn})`, async (t) => {
     const { host } = await mountDetail(t, { now: 1794868800000, sessionPending: true, signedIn, authority: true });
     assert.match(host.querySelector("#vesting-cancel-explanation")!.textContent!, /Checking cancellation permissions/);
-    assert.match(host.querySelector("#vesting-claim-explanation")!.textContent!, /Checking your sign-in/);
-    assert.ok(host.querySelector('#vesting-claim-explanation [role="status"][aria-label="Checking your sign-in…"]'));
+    assert.equal(claimButton(host).nextElementSibling?.textContent, "Checking your wallet", "read out, not shown");
     assert.ok(host.querySelector('#vesting-cancel-explanation [role="status"][aria-label="Checking cancellation permissions…"]'));
-    assert.doesNotMatch(host.textContent!, /Sign in to claim/);
+    assert.doesNotMatch(claimButton(host).textContent!, /Sign in/);
     const claim = [...host.querySelectorAll("button")].find(button => button.textContent === "Claim vested coins");
-    assert.ok(claim?.disabled);
-    assert.ok([...host.querySelectorAll("button")].filter(button => /Claim vested coins|Cancel vesting/.test(button.textContent ?? "")).every(button => button.disabled));
+    assert.ok(claim && isOff(claim));
+    assert.ok([...host.querySelectorAll("button")].filter(button => /Cancel vesting/.test(button.textContent ?? "")).every(button => button.disabled));
   });
 }
 
@@ -639,9 +611,9 @@ test("an open transaction review cannot sign while its principal is hydrating", 
   const claim = [...host.querySelectorAll("button")].find(button => button.textContent === "Claim vested coins")!;
   await act(async () => claim.click());
   const confirm = [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Confirm in wallet")!;
-  assert.ok(confirm && !confirm.disabled);
+  assert.ok(confirm && !isOff(confirm));
   await act(async () => { wallet.viewer.sessionPending = true; render(); });
-  assert.equal(confirm.disabled, true);
+  assert.ok(isOff(confirm));
   await act(async () => confirm.click());
   assert.equal(execute.mock.callCount(), 0);
 });
@@ -664,8 +636,7 @@ test("canceled schedules distinguish the refunded balance from planned dates", a
   assert.match(host.textContent!, /No more releases are due/);
   assert.match(host.textContent!, /Planned end/);
   assert.doesNotMatch(host.textContent!, /Final release/);
-  const claim = [...host.querySelectorAll("button")].find(button => button.textContent === "Claim vested coins");
-  assert.ok(claim?.disabled);
+  assert.equal(claimButton(host).textContent, "This vesting is canceled");
 });
 
 test("a canceled single release keeps its planned date with the refund, without a projection", async (t) => {
@@ -682,7 +653,7 @@ test("a canceled single release keeps its planned date with the refund, without 
   assert.doesNotMatch(host.textContent!, /Release schedule|View all|original projection|All tokens unlock/);
 });
 
-test("missing release data omits optional figures and chart while explaining the disabled claim", async (t) => {
+test("missing release data omits optional figures and chart and says so on the claim button", async (t) => {
   const { host } = await mountDetail(t, {
     schedule: { ...baseSchedule, terms: { kind: "checkpoints", checkpoints: null, checkpoint_count: "1" } },
   });
@@ -690,7 +661,7 @@ test("missing release data omits optional figures and chart while explaining the
   assert.equal(host.querySelector('[aria-label^="Copy full claimable amount:"]'), null);
   assert.ok(![...host.querySelectorAll("h3")].some(heading => heading.textContent === "Release schedule"));
   assert.doesNotMatch(host.textContent!, /Release dates are unavailable|—/);
-  assert.match(host.querySelector("#vesting-claim-explanation")!.textContent!, /release data is unavailable/);
+  assert.equal(claimButton(host).textContent, "The release data is unavailable");
 });
 
 test("cliff dates and confirmed gas information remain visible", async (t) => {
@@ -745,7 +716,7 @@ test("one self-lock shows the full unlock once, keeps exact values and offers no
   assert.equal(host.querySelector('progress, [aria-label^="Cumulative"]'), null);
   assert.equal(host.querySelector('[aria-label="Copy full total allocation: 10,672,914.546573066 QSUI"]')?.textContent, "10.67MQSUI");
   assert.ok(host.querySelector('button[aria-label*="Copy creator and recipient address"]'));
-  assert.ok([...host.querySelectorAll("button")].find(b => b.textContent === "Claim vested coins")?.disabled);
+  assert.equal(claimButton(host).textContent, "Nothing to claim yet");
 });
 
 test("a longer schedule with one payment left keeps its chart and history", async (t) => {

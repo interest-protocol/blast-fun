@@ -23,11 +23,13 @@ function Presale() {
 const config = { network: "mainnet" as const, mode: "production" as const, baseUrl: "http://127.0.0.1:1", manifest: BLAST_DEPLOYMENTS.mainnet! };
 const to = { coin_type: `0x${"a".repeat(64)}::moon::MOON`, symbol: "MOON", name: "Moon", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: ALON_ID };
 
-for (const kind of ["presale", "curve"]) {
+const blocked = new Set(["./CommitDialog", "./SwapCurve.tsx", "./SwapAggregator.tsx"]);
+
+for (const kind of ["presale", "curve", "swap"]) {
   test(kind + ": a failed dialog download leaves the page open without submitting", async (t) => {
     const hooks = registerHooks({
       resolve(specifier, context, next) {
-        if (specifier === "./CommitDialog" || specifier === "./SwapCurve.tsx") throw new Error("offline");
+        if (blocked.has(specifier)) throw new Error("offline");
         return next(specifier, context);
       },
     });
@@ -46,7 +48,7 @@ for (const kind of ["presale", "curve"]) {
     await act(async () => root.render(withQueryClient(client, <>
       <p>Home</p>
       {kind === "presale" ? <Presale /> : (
-        <CurveTradeSetupContext value={{ availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } }}>
+        <CurveTradeSetupContext value={kind === "swap" ? null : { availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } }}>
           <SwapHost request={{ to, id: 1 }} onClose={() => { closed = true; }} />
         </CurveTradeSetupContext>
       )}
@@ -56,7 +58,7 @@ for (const kind of ["presale", "curve"]) {
     assert.match(container.textContent, /Reload page/);
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
     await act(async () => motion.finishAll());
-    assert.ok(kind === "curve" ? closed : !container.querySelector('[role="dialog"]'));
+    assert.ok(kind !== "presale" ? closed : !container.querySelector('[role="dialog"]'));
     assert.equal(container.querySelector("p")?.textContent, "Home");
     assert.deepEqual(writes, []);
   });

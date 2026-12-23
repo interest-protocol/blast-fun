@@ -19,6 +19,7 @@ const examples: KitExample[] = [
   { id: "coin-traders-hidden", title: "Hidden amounts", frame: "both", render: () => <TraderResults data={data} hidden /> },
   { id: "coin-traders-retry", title: "Recover and show empty ranking", frame: "both", render: () => <RetryTraders /> },
   { id: "coin-buyers-missing", title: "New to Blast while it reads (no row once it answers without a figure)", frame: "both", render: () => <dl><BuyerMetric data={null} /></dl> },
+  { id: "coin-buyers-pending", title: "New to Blast on its way", frame: "both", render: () => <BuyerShare data={null} pending /> },
   { id: "coin-buyers", title: "New to Blast", frame: "both", render: () => <BuyerShare data={{ ...data, through_ms: Date.UTC(2099, 0, 1, 12), buyers_today: { since_ms: Date.UTC(2099, 0, 1), wallets: 10, new_to_blast: 3 } }} /> },
 ];
 

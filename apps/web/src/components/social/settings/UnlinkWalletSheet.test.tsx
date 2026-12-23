@@ -61,7 +61,7 @@ test("unlink explains wallet discovery and enables the same button when the wall
   const { render } = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
   const unlink = button("Unlink wallet");
   assert.equal(unlink?.disabled, true);
-  assert.equal(dialog()?.querySelector('[role="status"]')?.textContent, "Finding Sui wallets…");
+  assert.match(unlink?.querySelector('[role="status"]')?.textContent ?? "", /Finding Sui wallets/, "the ring on the button says it, not a line of text");
   assert.doesNotMatch(dialog()?.textContent ?? "", /asks for one signature/);
 
   await render({ app: "Suiet", known: SUIET, name: "Suiet", wallets: [SUIET] });

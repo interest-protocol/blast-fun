@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type RefCallback } from "react";
 import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { readCoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
@@ -108,6 +108,12 @@ function useMapDays(coinType: string, expected: ExpectedDeployment | null, live:
   };
 }
 
+/** Offline, the first read waits for a connection. It counts as failed, or its skeletons would never end. */
+function firstRead(read: Pick<UseQueryResult, "isPending" | "isPaused" | "isFetching" | "isError">, enabled: boolean) {
+  const offline = read.isPending && read.isPaused;
+  return { pending: read.isPending && !offline && (enabled || read.isFetching), failed: read.isError || offline };
+}
+
 export function useCoinLinks(coinType: string, expected: ExpectedDeployment | null, enabled: boolean, creator: string | null = null, mapShown = false, poll = enabled): LinksRead {
   const dependencies = useMemo(() => browserMarketDependencies(expected), [expected]);
   const read = useQuery({
@@ -144,7 +150,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
   const mapped = days?.links ?? read.data;
   const named = useMemo(() => namedWallets(mapped, dev), [mapped, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, retrying: read.isPending && read.isFetched, uncovered: read.data === null, retry: () => void read.refetch() };
+  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, ...firstRead(read, enabled), retrying: read.isPending && read.isFetched, uncovered: read.data === null, retry: () => void read.refetch() };
 }
 
 /**

@@ -83,7 +83,7 @@ test("no score, summary, profit, copy trading or chat appears anywhere", () => {
 });
 
 test("loading, empty, stale and unavailable theses say so in words; a failed page keeps the posts", () => {
-  assert.match(text(render(INITIAL_THESES)), /Loading Fetching thesis…/);
+  assert.match(text(render(INITIAL_THESES)), /Loading thesis/);
   const empty = afterRead(INITIAL_THESES, { launchId: FIXTURE_LAUNCH_ALPHA, theses: { state: "empty", provenance: PROVENANCE } });
   assert.match(text(render(empty)), /No theses yet\./);
   const unavailable = afterRead(INITIAL_THESES, null);

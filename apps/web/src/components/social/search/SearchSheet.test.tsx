@@ -104,7 +104,7 @@ test("Search announces its first pending results instead of showing an empty ans
   globalThis.fetch = () => new Promise(() => {});
   const html = await render({ client: pending, initiallyOpen: true, initialQuery: "meridian" });
   cleanup.push(async () => { globalThis.fetch = originalFetch; });
-  assert.match(html, /aria-label="Loading results… Previous matches are shown\."/);
+  assert.match(html, /aria-label="Loading results\. Previous matches are shown\."/);
   assert.match(html, /aria-busy="true"/);
   assert.doesNotMatch(html, /No results/);
   const list = document.querySelector('[role="listbox"]')!;
@@ -332,7 +332,7 @@ test("equivalent edits keep settled matches ready for keyboard selection", async
     const input = document.querySelector<HTMLInputElement>("[role=combobox]")!;
     assert.ok(input.getAttribute("aria-activedescendant"), "normalization does not disable settled matches");
     assert.equal(document.querySelector('[role="listbox"]')!.hasAttribute("inert"), false);
-    assert.equal(document.querySelector('[aria-label="Loading results… Previous matches are shown."]'), null);
+    assert.equal(document.querySelector('[aria-label="Loading results. Previous matches are shown."]'), null);
     assert.deepEqual(reads, []);
   } finally {
     globalThis.fetch = originalFetch;

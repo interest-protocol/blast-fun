@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { promotionOffer } from "@blast/core/modules/social/contracts/promotions.ts";
 
