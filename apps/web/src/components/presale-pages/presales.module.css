@@ -105,7 +105,7 @@
   :global([data-blast-ui]) .m-commitbar { transition: none; }
 }
 /* The smallest phones: the button keeps its words on one line. */
-@media (max-width: 374px) { :global([data-blast-ui]) .m-commitbar { gap: .5rem; padding-inline-start: .75rem; } :global([data-blast-ui]) .m-commitbar.m-commitbar :global(.k-btn) { flex: none; } }
+@media (max-width: 374px) { :global([data-blast-ui]) .m-commitbar { gap: .5rem; padding-inline-start: .75rem; } :global([data-blast-ui]) .m-commitbar.m-commitbar :global(.k-btn) { flex: none; max-width: none; } }
 :global([data-blast-ui]) .friends { padding: 1.3125rem; display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .fr-list { display: flex; flex-direction: column; margin: 0px -0.5rem; }
 :global([data-blast-ui]) .fr-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: var(--r-sm); transition: background var(--t1) var(--ease-std); }

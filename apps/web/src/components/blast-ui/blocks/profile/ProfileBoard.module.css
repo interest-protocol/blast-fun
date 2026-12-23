@@ -111,6 +111,8 @@
   .meta a { position: relative; }
   .meta a::after { content: ""; position: absolute; inset: -.375rem 0; }
 }
+.mutuals { margin-block: .75rem 0; font-size: .875rem; line-height: 1.25rem; color: var(--muted); overflow-wrap: anywhere; }
+.mutuals:empty { display: none; }
 .stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 47.5rem) {
