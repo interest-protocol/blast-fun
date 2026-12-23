@@ -5,13 +5,12 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
-import { BackButton } from "../../../PageBack.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
@@ -19,7 +18,7 @@ import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from
 import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { KitWindow, KitWindowPopup } from "../../../kit/KitWindow.tsx";
 import type { ActionBlock } from "../../../kit/MainAction.tsx";
 import { TransactionForm } from "../../../kit/TransactionForm.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
@@ -171,25 +170,6 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
   const payId = useId();
   const picking = view.picker !== null;
   const first = useRef(true);
-  const bindViewport = useCallback((step: HTMLDivElement | null) => {
-    const popup = step?.closest<HTMLElement>(".sw-dlg");
-    const viewport = window.visualViewport;
-    if (!popup || !viewport) return;
-    // On phones the software keyboard can resize the visual viewport alone.
-    const update = () => {
-      popup.style.setProperty("--swap-viewport-height", `${viewport.height}px`);
-      popup.style.setProperty("--swap-viewport-top", `${viewport.offsetTop}px`);
-    };
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-      popup.style.removeProperty("--swap-viewport-height");
-      popup.style.removeProperty("--swap-viewport-top");
-    };
-  }, []);
   useEffect(() => {
     // The board moves focus with the step: into the search on picking, back to the amount after.
     if (first.current) {
@@ -199,38 +179,33 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
     (picking ? queryRef : payRef).current?.focus();
   }, [picking]);
   return (
-    <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup
+    <KitWindow onOpenChange={onOpenChange} open={open}>
+      <KitWindowPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
         initialFocus={picking ? queryRef : (type) => {
           if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
           return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current;
         }}
+        onBack={picking ? on.onBack : undefined}
+        sub={picking ? undefined : (
+          <div className={clsx("num", styles.price)}>
+            {view.price ? (
+              <>
+                <span>{view.price.text}</span>
+                {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
+              </>
+            ) : null}
+          </div>
+        )}
+        title={view.title}
       >
-        <KitDialogHeader
-          back={picking ? <BackButton onClick={on.onBack} /> : undefined}
-          className={styles.head}
-          sub={picking ? undefined : (
-            <div className={clsx("num", styles.price)}>
-              {view.price ? (
-                <>
-                  <span>{view.price.text}</span>
-                  {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
-                </>
-              ) : null}
-            </div>
-          )}
-          title={view.title}
-        />
-        <div className={styles.step} ref={bindViewport}>
-          {view.picker ? (
-            <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
-          ) : (
-            <FormStep on={on} payId={payId} payRef={payRef} view={view} />
-          )}
-        </div>
-      </KitDialogPopup>
-    </KitDialog>
+        {view.picker ? (
+          <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+        ) : (
+          <FormStep on={on} payId={payId} payRef={payRef} view={view} />
+        )}
+      </KitWindowPopup>
+    </KitWindow>
   );
 }
 

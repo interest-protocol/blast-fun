@@ -228,7 +228,7 @@ test("a launch an earlier approval already created is recorded, never signed aga
   // A record that cannot save keeps the creator from launching again.
   requests.length = 0;
   body = {};
-  await assert.rejects(run({ published_launch_id: launchId }), /cover and links couldn’t save yet/);
+  await assert.rejects(run({ published_launch_id: launchId }), /banner and links couldn’t save yet/);
   assert.equal(requests.length, 2);
 
   // Without a launch id, or with a malformed one, it is the refusal it always was.

@@ -7,10 +7,9 @@ import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE } from '@blast/core/web/contr
 import { launchRulesSchema } from '@blast/core/modules/social/contracts/launch.ts';
 import { cx } from '#web/components/social/create/cx.ts';
 import { lcx } from '#web/components/social/launch/lcx.ts';
-import { LaunchSheet } from '#web/components/social/launch/LaunchReview.tsx';
 import { CoinMedia } from '#web/components/blast-ui/CoinMedia.tsx';
-import { LaunchCard } from '#web/components/social/launch/LaunchCard.tsx';
-import { initialLaunchState, issuesOf, launchStore, useLaunchState, type LaunchState } from '#web/components/social/launch/launch-store.ts';
+import { LaunchFixture } from './launch-form.dev.tsx';
+import { initialLaunchState, launchStore, useLaunchState, type LaunchState } from '#web/components/social/launch/launch-store.ts';
 
 // The e2e stub's rules (e2e/stub/launch.ts): every quote coin, including Test SUI.
 const launchRules = launchRulesSchema.parse({
@@ -48,9 +47,7 @@ function Example({ suggestion, atMinimum = false, completed = false, payment, ru
   }, [suggestion, atMinimum, completed, payment, rules, reviewed, logoUrl, logoPreview, logoFailed]);
   if (!state.rules) return null;
   return <div className={clsx(cx('createPage'), lcx('lc-page'))} data-create-page="" data-launch-page="">
-    <LaunchCard form={{ state, rules: state.rules, issues: issuesOf(state) }}
-      onLogo={() => launchStore.set({ logoUrl: sample, logoFailed: false })} />
-    {completed && <LaunchSheet state={state} onLaunch={() => {}} />}
+    <LaunchFixture state={state} onLogo={() => launchStore.set({ logoUrl: sample, logoFailed: false })} onLaunch={() => {}} />
   </div>;
 }
 

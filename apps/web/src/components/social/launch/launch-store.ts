@@ -128,6 +128,10 @@ export type LaunchState = Readonly<{
    * before it was saved looks the same as one the creator wrote.
    */
   amountsTyped: boolean;
+  /** The review is open: everything the launch sends, before Confirm. Nothing is under way yet, unlike `sheetOpen`. */
+  reviewing: boolean;
+  /** What the last Confirm agreed to: a paused launch that would now send anything else is reviewed again. */
+  confirmed?: ConfirmedLaunch;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
@@ -172,7 +176,15 @@ export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
 }
 
-export function selectedPostQuantum(state: LaunchState) {
+export function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draft"]): boolean {
+  try {
+    return sameLaunchDraft(parseLaunchDraft(left), parseLaunchDraft(right));
+  } catch {
+    return false;
+  }
+}
+
+export function selectedPostQuantum(state: Pick<LaunchState, "stored" | "selectPostQuantum" | "publishing" | "context">) {
   return state.stored?.post_quantum ?? (state.selectPostQuantum && !state.publishing ? state.context.post_quantum : undefined);
 }
 
@@ -182,7 +194,7 @@ export function launchFeeOf(state: Pick<LaunchState, "stored" | "context">): str
 }
 
 /** What creating the launch costs beside any post-quantum price, which replaces Blast's launch price. */
-export function creationFeeOf(state: LaunchState): bigint {
+export function creationFeeOf(state: Parameters<typeof selectedPostQuantum>[0] & Pick<LaunchState, "rules">): bigint {
   const creationFee = BigInt(state.rules?.creation_fee ?? 0);
   return selectedPostQuantum(state) ? creationFee - BigInt(launchFeeOf(state) ?? 0) : creationFee;
 }
@@ -232,6 +244,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     touched: new Set(),
     reviewed: false,
     amountsTyped: false,
+    reviewing: false,
     sheetOpen: false,
     publishStep: null,
     publishError: null,
@@ -278,6 +291,9 @@ export function admittedLaunchDraft(draft: LaunchDraft, rules: LaunchRules): Lau
 
 /** What a press's swap plan was made for: the draft, the wallet, and the amounts it pays. */
 export type PressedFor = Readonly<{ draftId: string; selfAddress: string; quoteType: string; creationFee: string; buy: string }>;
+/** The terms a launch is confirmed on, and the plan it swaps with; null when the wallet pays directly. */
+export type LaunchAgreement = Pick<LaunchState, "selfAddress" | "draft" | "logoUrl" | "cover" | "rules" | "stored" | "context" | "selectPostQuantum" | "publishing">;
+export type ConfirmedLaunch = LaunchAgreement & Readonly<{ route: LaunchPayPlan | null }>;
 export type PressedRoute = Readonly<{ plan: LaunchPayPlan; for: PressedFor }>;
 
 /**
@@ -302,11 +318,17 @@ export const launchStore = Object.freeze({
     if (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId) {
       state = { ...state, receipt: undefined, receiptError: null };
     }
+    // What was being reviewed is gone, so its Confirm goes with it.
+    if (state.reviewing && (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId)) {
+      state = { ...state, reviewing: false };
+    }
     // A press's figures belong to its draft and wallet. Not keyed on `draftEpoch`: a failed press's
     // read-back bumps it, and that resume must stay held to its press.
     if (previous.selfAddress !== state.selfAddress || previous.draftId !== state.draftId) {
       state = { ...state, pressedRoute: undefined, reviewAgain: false };
     }
+    // A review shows today's figures, so its Confirm is held to those and not to an earlier press's.
+    if (state.reviewing && !previous.reviewing) state = { ...state, pressedRoute: undefined, reviewAgain: false };
     if (state.deposit && state.deposit.address !== state.selfAddress) {
       state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };
     }

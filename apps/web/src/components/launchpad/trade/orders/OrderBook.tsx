@@ -11,12 +11,11 @@ import { DataList, ListSwitch, MissingRows, NoMatches, RowTime } from "#web/comp
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MoreButton } from "#web/components/blast-ui/MoreRows.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
@@ -40,10 +39,7 @@ import styles from "./orders.module.css";
 const PAGE = 10;
 
 function Panel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
-  const phone = usePhoneLayout();
-  const content = <div className={styles.body}>{children}</div>;
-  return phone ? <KitSheetPopup><KitSheetHeader title={title} />{content}</KitSheetPopup>
-    : <KitDialogPopup wide solid><KitDialogHeader title={title} />{content}</KitDialogPopup>;
+  return <KitWindowPopup title={title} wide><div className={styles.body}>{children}</div></KitWindowPopup>;
 }
 
 /** Limits stay private to the wallet until it signs once in this browser. */
@@ -134,10 +130,10 @@ function useOrderSheet(address: string, orders: readonly Order[]) {
   const close = () => setOpened(current => current && { ...current, open: false });
   return {
     open: (order: Order) => setOpened({ order, open: true }),
-    sheet: opened ? <KitSheet open={opened.open && !!live} onOpenChange={next => { if (!next) close(); }}
+    sheet: opened ? <KitWindow open={opened.open && !!live} onOpenChange={next => { if (!next) close(); }}
       onOpenChangeComplete={next => { if (!next) setOpened(null); }}>
       <Panel title={opened.order.kind + " order"}><OrderDetail address={address} order={live ?? opened.order} /></Panel>
-    </KitSheet> : null,
+    </KitWindow> : null,
   };
 }
 
@@ -257,10 +253,10 @@ function Orders({ address, coinType, page = false, start = null }: Scope & Reado
 /** Opens a wallet's orders, or one coin's past ones: the coin page lists what is open beside its button. */
 function OrdersPanel({ address, coinType, trigger }: Scope & Readonly<{ trigger: ReactElement }>) {
   const [open, setOpen] = useState(false);
-  return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={trigger} />
+  return <KitWindow open={open} onOpenChange={setOpen}>
+    <KitWindowTrigger render={trigger} />
     {open && <Panel title={coinType ? typeSymbol(coinType) + " orders" : "Orders"}><Orders coinType={coinType} address={address} start={coinType ? "past" : null} /></Panel>}
-  </KitSheet>;
+  </KitWindow>;
 }
 
 /** "2 open", or "2+ open" while the limit orders wait for the wallet's signature to be read. */

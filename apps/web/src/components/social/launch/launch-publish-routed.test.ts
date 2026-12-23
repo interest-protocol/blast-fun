@@ -134,7 +134,7 @@ function run(client: ClientWithCoreApi, store: ReturnType<typeof storage>, fetch
 }
 
 /** The launch reached its record (here refused with a 503): the paid launch is never sent twice. */
-const RECORDING = /Your coin is trading\. Its cover and links couldn’t save yet/;
+const RECORDING = /Your coin is trading\. Its banner and links couldn’t save yet/;
 const superseded = (store: ReturnType<typeof storage>) => JSON.parse(store.values.get(store.key) ?? "{}").superseded as { digest: string }[] | undefined;
 
 test("an expired routed launch that lands while its replacement is priced is recorded, never signed again", async () => {

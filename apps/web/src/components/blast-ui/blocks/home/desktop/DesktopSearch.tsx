@@ -14,8 +14,7 @@ import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialogHeader } from "../../../kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../../kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../../kit/KitWindow.tsx";
 import { usePhoneLayout } from "../../../use-shell-prefs.ts";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
@@ -75,14 +74,14 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
   }, [hotkey]);
 
   return (
-    <KitSheet open={open} onOpenChange={changeOpen} onOpenChangeComplete={(next) => {
+    <KitWindow open={open} onOpenChange={changeOpen} onOpenChangeComplete={(next) => {
       const field = input.current;
       if (next && field && !field.closest('[role="dialog"]')?.contains(document.activeElement)) {
         field.focus({ preventScroll: true });
       }
       onOpenChangeComplete?.(next);
     }}>
-      {opener === undefined && <KitSheetTrigger
+      {opener === undefined && <KitWindowTrigger
         aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
         className={clsx(kitSlots.searchTrigger, controls.control, styles.searchTrigger)}
         data-home-search-trigger={listId}
@@ -90,38 +89,40 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
       >
         <SearchIcon />
         <span>Search coins, people</span>
-      </KitSheetTrigger>}
-      <KitSheetPopup
+      </KitWindowTrigger>}
+      <KitWindowPopup
         className={styles.searchDialog}
         finalFocus={() => from.current?.isConnected ? from.current : trigger.current}
         initialFocus={phone ? input : () => focusForTyping(input.current)}
-        formLayout={phone ? "sheet" : "wideDialog"}
+        title="Search"
+        wide
       >
-        {phone ? <KitSheetHeader title="Search" /> : <KitDialogHeader title="Search" />}
-        <FieldBox element="div" size="md" surface="toolbar">
-          <FieldBoxIcon htmlFor={inputId}><SearchIcon /></FieldBoxIcon>
-          <FieldBoxInput
-            aria-activedescendant={activeId}
-            aria-autocomplete="list"
-            aria-controls={listId}
-            aria-expanded={listId ? open : undefined}
-            aria-label="Search coins, people and theses"
-            autoComplete="off"
-            enterKeyHint="go"
-            id={inputId}
-            onChange={(event) => onQueryChange(event.target.value.slice(0, SOCIAL_TRADE_COINS_MAX_QUERY))}
-            onKeyDown={onKeyDown}
-            placeholder={phone ? "Search" : "Search coins, people and theses"}
-            ref={input}
-            role={listId ? "combobox" : undefined}
-            spellCheck={false}
-            value={query}
-          />
-          <PasteChip size="xs" target={input} value={query} />
-        </FieldBox>
+        <div className={styles.searchField}>
+          <FieldBox element="div" size="md" surface="toolbar">
+            <FieldBoxIcon htmlFor={inputId}><SearchIcon /></FieldBoxIcon>
+            <FieldBoxInput
+              aria-activedescendant={activeId}
+              aria-autocomplete="list"
+              aria-controls={listId}
+              aria-expanded={listId ? open : undefined}
+              aria-label="Search coins, people and theses"
+              autoComplete="off"
+              enterKeyHint="go"
+              id={inputId}
+              onChange={(event) => onQueryChange(event.target.value.slice(0, SOCIAL_TRADE_COINS_MAX_QUERY))}
+              onKeyDown={onKeyDown}
+              placeholder={phone ? "Search" : "Search coins, people and theses"}
+              ref={input}
+              role={listId ? "combobox" : undefined}
+              spellCheck={false}
+              value={query}
+            />
+            <PasteChip size="xs" target={input} value={query} />
+          </FieldBox>
+        </div>
         {children}
-      </KitSheetPopup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   );
 }
 

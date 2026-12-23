@@ -77,7 +77,7 @@ export async function publishPresale(input: PublishInput): Promise<string> {
   const recorded = await recordPublished(input.api, input.draftId, presaleId);
   if (recorded.status !== "ok") {
     throw new PublicError(
-      "Your presale is on-chain. Its cover and links couldn’t save yet; retry to finish without publishing again.", recorded,
+      "Your presale is on-chain. Its banner and links couldn’t save yet; retry to finish without publishing again.", recorded,
     );
   }
 

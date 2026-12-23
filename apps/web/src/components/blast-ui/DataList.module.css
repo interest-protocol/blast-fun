@@ -55,6 +55,8 @@
 
 /* The first rows of a section are as tall as they are: nothing under them is waiting to line up. */
 [data-blast-ui] .frame.frame[data-short] { min-block-size: 0; }
+/* Rows that came after the page opened stand in the place it kept for them. */
+[data-blast-ui] .frame.frame[data-short="kept"] { min-block-size: calc(3 * var(--list-row) + .5rem); }
 [data-blast-ui] .frame.frame[data-short]:not(:has(> .head)) { padding-block-start: .25rem; }
 
 /* In a panel, rows stand on the panel's own edges and their fill reaches past them. */
@@ -77,6 +79,7 @@
 /* A phone screen's only list sits on the page, not on a card: marks and actions end on the same edges as the controls above. */
 @media (max-width: 760px) {
   [data-blast-ui] .frame.frame.frame.frame { --list-edge: .5rem; margin-inline: -.5rem; padding: 0; border-radius: 0; background: none; outline: none; }
+  [data-blast-ui] .frame.frame[data-short="kept"] { min-block-size: calc(3 * var(--list-row)); }
 }
 
 /* Narrow frames tighten the gaps, never the type. */

@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { useRef, useState, type ReactNode } from "react";
-import { DataList, DataRow, ListDay, NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { DataList, DataRow, ListDay, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { BellIcon, BoltIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { AvatarBall, AvatarStack } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -28,6 +28,8 @@ const COLUMNS: Readonly<Partial<Record<SignalGroup, readonly [string, string]>>>
 const NONE: Readonly<Record<SignalGroup, string>> = {
   you: "Nothing here yet", buys: "No buys yet", sells: "No sells yet", bonding: "Nothing bonding yet", presales: "No presales yet", moves: "Nothing else yet",
 };
+/** Rows a group stands for while it loads. */
+const PENDING_ROWS = 3;
 /** Groups whose rows can be bought from the list. */
 const BUYABLE: ReadonlySet<SignalGroup> = new Set(["buys", "bonding"]);
 /** Groups that show how a coin stands now, which has no day. */
@@ -51,6 +53,9 @@ export type SignalsViewProps = Readonly<{
   /** Where the claims that did not fit are. */
   allClaims: string | null;
   sections: readonly SignalsSection[];
+  /** The page opened before the reader's own money was read. You keeps its place: `loading`, then `kept` with what came, or `failed`. */
+  you: "loading" | "failed" | "kept" | null;
+  onRetryYou: () => unknown;
   act: (todo: ToDo) => ReactNode;
   buy: (row: SignalRow) => ReactNode;
   /** Rows that arrived since the page opened. They wait here, so nothing on screen moves. */
@@ -142,28 +147,38 @@ function DoNow({ todo, toClaim, allClaims, act, pending = false }: Pick<SignalsV
       {allClaims ? <KitButtonLink className={styles.all} href={allClaims} size="xs" variant="text">{toClaim ? <><b>{toClaim}</b> to claim</> : "All claims"} ›</KitButtonLink>
         : toClaim ? <span className={styles.sum}><b>{toClaim}</b> to claim</span> : null}
     </Heading>
-    <DataList action="word" itemKey={keyOf} items={todo} label="Do now" pending={pending} row={item => <DoRow act={act} todo={item} />} short={3} />
+    <DataList action="word" itemKey={keyOf} items={todo} label="Do now" pending={pending} row={item => <DoRow act={act} todo={item} />} short={PENDING_ROWS} />
   </div>;
 }
 
-function Group({ section, buy, onOpen, older = false, pending = false }: Readonly<{
+/** A group without rows says so, and You says when its payouts and orders did not answer. */
+function None({ group, you, onRetryYou }: Pick<SignalsViewProps, "you" | "onRetryYou"> & Readonly<{ group: SignalGroup }>) {
+  if (group === "you" && you === "failed") return <EmptyState action={<RetryButton retry={onRetryYou} />} compact role="alert" title="Your payouts and orders could not load" />;
+  return <EmptyState compact title={NONE[group]} />;
+}
+
+/** Under the rows of You that are there, when the rest did not answer. */
+const missingOf = (you: SignalsViewProps["you"], retry: () => unknown) => you === "failed" ? <MissingRows retry={retry} text="Some payouts and orders could not load." /> : null;
+
+function Group({ section, buy, onOpen, older = false, pending = false, kept, missing }: Readonly<{
   section: SignalsSection; buy: SignalsViewProps["buy"]; onOpen: (group: SignalGroup) => void; /** Older weeks can be read. */ older?: boolean; pending?: boolean;
+  /** Its place stays when it has no rows, with this in it. */ kept?: ReactNode; /** Takes the place of its last row. */ missing?: ReactNode;
 }>) {
   const { group, rows, fresh } = section;
   const title = SIGNAL_GROUPS[group];
-  const first = FIRST_ROWS[group];
+  const first = kept ? PENDING_ROWS - (missing ? 1 : 0) : FIRST_ROWS[group];
   return <div data-group={group}>
-    <Heading title={title} fresh={fresh}>
+    <Heading title={title} fresh={pending ? 0 : fresh}>
       {/* Moves has no place in the switch: this is the only way to its older weeks. */}
       {rows.length > first || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all ›</KitButton> : null}
     </Heading>
-    <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} itemKey={keyOf} items={rows.slice(0, first)} label={title} pending={pending}
-      row={row => <Row buy={buy} group={group} row={row} />} short={3} />
+    <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept} end={rows.length ? missing : undefined} itemKey={keyOf} items={rows.slice(0, first)} kept={kept !== undefined} label={title} pending={pending}
+      row={row => <Row buy={buy} group={group} row={row} />} short={PENDING_ROWS} />
   </div>;
 }
 
 /** One group, all of it, with its days. */
-function Opened({ section, now, buy, older, empty }: Readonly<{ section: SignalsSection; now: number; buy: SignalsViewProps["buy"]; older: SignalsViewProps["older"]; empty: ReactNode }>) {
+function Opened({ section, now, buy, older, empty, pending, missing }: Readonly<{ section: SignalsSection; now: number; buy: SignalsViewProps["buy"]; older: SignalsViewProps["older"]; empty: ReactNode; pending: boolean; missing: ReactNode }>) {
   const { group, rows } = section;
   // The first row of each day, by day.
   const days = new Map<string, string>();
@@ -171,8 +186,9 @@ function Opened({ section, now, buy, older, empty }: Readonly<{ section: Signals
     const day = dayOf(at, now);
     if (!days.has(day)) days.set(day, key);
   }
-  return <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={empty} itemKey={keyOf} items={rows} label={SIGNAL_GROUPS[group]}
-    end={older ? <MoreButton failed={older.reading === "failed"} loading={older.reading === "busy"} onMore={older.more} /> : undefined}
+  const rest = rows.length ? missing : null;
+  return <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={empty} itemKey={keyOf} items={rows} label={SIGNAL_GROUPS[group]} pending={pending}
+    end={rest || older ? <>{rest}{older ? <MoreButton failed={older.reading === "failed"} loading={older.reading === "busy"} onMore={older.more} /> : null}</> : undefined}
     row={row => <>{days.get(dayOf(row.at, now)) === row.key ? <ListDay>{dayOf(row.at, now)}</ListDay> : null}<Row buy={buy} group={group} row={row} /></>} />;
 }
 
@@ -212,7 +228,7 @@ function Search({ value, onChange }: SignalsViewProps["search"]) {
 }
 
 /** Nothing at all yet: the board says so. */
-const isEmpty = ({ kind, sections, todo, search }: SignalsViewProps) => kind === "all" && search.value.trim() === "" && !todo.length && !sections.some(({ rows }) => rows.length);
+const isEmpty = ({ kind, sections, todo, search, you }: SignalsViewProps) => (you === null || you === "kept") && kind === "all" && search.value.trim() === "" && !todo.length && !sections.some(({ rows }) => rows.length);
 
 /** The people behind the signals. The row keeps its height while they load and when there is nobody yet. */
 function People({ people, person, onPerson, pending }: Pick<SignalsViewProps, "people" | "person" | "onPerson"> & Readonly<{ pending: boolean }>) {
@@ -238,31 +254,34 @@ function Loading({ kind, ...props }: SignalsViewProps) {
 type BoardProps = SignalsViewProps & Readonly<{ onOpen: (group: SignalGroup) => void }>;
 
 /** One kind, opened: You keeps what to do now over it. */
-function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim, allClaims }: BoardProps & Readonly<{ group: SignalGroup }>) {
+function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim, allClaims, you, onRetryYou }: BoardProps & Readonly<{ group: SignalGroup }>) {
   const searching = search.value.trim() !== "";
   const section = sections.find(each => each.group === group) ?? { group, rows: [], fresh: 0 };
   const doing = group === "you" && todo.length > 0;
-  const empty = searching ? <NoMatches onClear={search.clear} what="signals" /> : <EmptyState compact title={NONE[group]} />;
+  const empty = searching ? <NoMatches onClear={search.clear} what="signals" /> : <None group={group} onRetryYou={onRetryYou} you={you} />;
   return <>
     {doing ? <div className={styles.opened}><DoNow act={act} allClaims={allClaims} toClaim={toClaim} todo={todo} /></div> : null}
     {group === "moves" ? <Heading title={SIGNAL_GROUPS.moves} /> : null}
-    {doing && searching && !section.rows.length ? null : <Opened buy={buy} empty={empty} now={now} older={older} section={section} />}
+    {doing && searching && !section.rows.length ? null : <Opened buy={buy} empty={empty} missing={group === "you" ? missingOf(you, onRetryYou) : null} now={now} older={older} pending={group === "you" && you === "loading"} section={section} />}
   </>;
 }
 
 function Board(props: BoardProps) {
-  const { kind, sections, todo, search, hasOlder, buy, act, toClaim, allClaims, onOpen } = props;
+  const { kind, sections, todo, search, hasOlder, buy, act, toClaim, allClaims, onOpen, you, onRetryYou } = props;
   if (kind !== "all") return <OneKind {...props} group={kind} />;
-  const shown = sections.filter(({ rows }) => rows.length);
+  const searching = search.value.trim() !== "";
+  const empty = isEmpty(props);
+  const placed = searching || empty ? null : you;
+  const shown = sections.filter(({ group, rows }) => rows.length || (group === "you" && placed));
   const doing = todo.length > 0;
   const board = doing || shown.length ? <div className={styles.board}>
     {doing ? <DoNow act={act} allClaims={allClaims} toClaim={toClaim} todo={todo} /> : null}
-    {shown.map(section => <Group buy={buy} key={section.group} older={hasOlder} onOpen={onOpen} section={section} />)}
+    {shown.map(section => <Group buy={buy} kept={section.group === "you" && placed ? <None group="you" onRetryYou={onRetryYou} you={placed} /> : undefined} missing={section.group === "you" ? missingOf(placed, onRetryYou) : null} key={section.group} older={hasOlder} onOpen={onOpen} pending={section.group === "you" && placed === "loading"} section={section} />)}
   </div> : null;
-  if (search.value.trim() !== "") return board ?? <div className="k-card"><NoMatches onClear={search.clear} what="signals" /></div>;
+  if (searching) return board ?? <div className="k-card"><NoMatches onClear={search.clear} what="signals" /></div>;
   return <>
     {board}
-    {isEmpty(props) ? <EmptyState action={<FindTraders />} framed icon={<BellIcon />} title="No signals yet">Follow traders to see what they buy and sell, and what is about to bond.</EmptyState> : null}
+    {empty ? <EmptyState action={<FindTraders />} framed icon={<BellIcon />} title="No signals yet">Follow traders to see what they buy and sell, and what is about to bond.</EmptyState> : null}
   </>;
 }
 
@@ -296,7 +315,7 @@ export function SignalsView(props: SignalsViewProps) {
   return <div className={styles.page}>
     <div className={styles.head}>
       <PageHeader title="Signals" actions={<>
-        <span aria-live="polite">{waiting ? <KitButton onClick={() => restart(onShow)} size="lg" variant="line">Show {waiting} new</KitButton> : null}</span>
+        <span aria-live="polite" className={styles.show}>{waiting ? <KitButton onClick={() => restart(onShow)} size="lg" variant="line">Show {waiting} new</KitButton> : null}</span>
         {filterable ? <Search {...search} /> : null}
       </>} />
     </div>
