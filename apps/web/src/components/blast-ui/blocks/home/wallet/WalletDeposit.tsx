@@ -11,13 +11,16 @@ import styles from "./WalletDeposit.module.css";
 /** As long as a real address, so it wraps over the same lines. */
 const ADDRESS_SHAPE = `0x${"0".repeat(64)}`;
 
+/** Why the wallet has no address to show, and the way on. */
+export type AddressProblem = Readonly<{ message: string; onRetry: () => void }>;
+
 export type WalletDepositProps = Readonly<{
   /** The Blast wallet's full Sui address; the row shows all of it. Null while it is read: the same frame with skeletons, so nothing moves when it lands. */
   address: string | null;
   /** The address's QR: one path of dark modules and the module count (the SVG adds a 2-module quiet zone). Null with the address. */
   qr: Readonly<{ d: string; size: number }> | null;
   /** The address could not be read: said in the QR's own place, so the frame keeps its height. */
-  problem?: Readonly<{ message: string; onRetry: () => void }> | null;
+  problem?: AddressProblem | null;
   /** "Other chain? Bridge": switches to the Bridge tab. Off until there is a wallet to bridge to. */
   onBridge: () => void;
 }>;

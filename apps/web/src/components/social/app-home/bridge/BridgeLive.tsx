@@ -11,6 +11,7 @@ import {
   type BridgeViewActions,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import { focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
+import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
 import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
@@ -60,9 +61,11 @@ export type BridgeLiveProps = Readonly<{
   onDone?: () => void;
   /** The Blast wallet's coins, as already read for the wallet. */
   coins?: readonly WalletCoinView[];
+  /** Why `blastAddress` is null, once waiting alone won't bring it. */
+  addressProblem?: AddressProblem | null;
 }>;
 
-type DirectionProps = Readonly<{ panel: Panel; card: BridgeCardView; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }>;
+type DirectionProps = Readonly<{ panel: Panel; card: BridgeCardView; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }> & Pick<BridgeLiveProps, "addressProblem">;
 
 /** Which screen of the panel shows: the form, a picker or one bridge's status. */
 type Screen =
@@ -115,7 +118,7 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
   // Each direction is its own view, so what says "just flipped" lives above both.
   const flippedRef = useRef(false);
   const panel = usePanel(card.form.sdk, card.form.onArrived);
-  const shared = { panel, card, flippedRef, blast: props.blastAddress, onDone: props.onDone };
+  const shared = { panel, card, flippedRef, blast: props.blastAddress, onDone: props.onDone, addressProblem: props.addressProblem };
   return <BridgeSubmissions>{outgoing ? <Outbound {...shared} coins={props.coins} /> : <Inbound {...shared} />}</BridgeSubmissions>;
 }
 
@@ -312,7 +315,7 @@ function flip(card: BridgeCardView, panel: Panel) {
   } as unknown as MouseEvent<HTMLButtonElement>);
 }
 
-function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
+function Inbound({ panel, card, flippedRef, blast, onDone, addressProblem }: DirectionProps) {
   const current = useBridgeForm(card.form);
   const other = useBridgeOutHistory(blast, card.reverse && card.form.signedIn);
   const { history } = current.reads;
@@ -389,6 +392,7 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
     now,
     wallet,
     blast,
+    addressProblem,
     recent: form.recent,
     reverse: card.reverse,
   });
@@ -412,6 +416,7 @@ type InboundExtras = Readonly<{
   wallet: Readonly<{ name: string; address: string }> | null;
   /** The Blast wallet the coins land in. */
   blast: string | null;
+  addressProblem: BridgeLiveProps["addressProblem"];
   recent: readonly BridgeRow[];
   /** Sui to another chain is on here (dev origin or flag): otherwise the flip stays off. */
   reverse: boolean;
@@ -500,6 +505,14 @@ function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs
   return { text: "", err: false };
 }
 
+/** The button waits for an address that is not coming by itself: it asks again instead, and the line says why. */
+function withoutAddress({ message, onRetry }: AddressProblem): Pick<FormInputs, "line" | "action"> {
+  return {
+    line: { text: message, err: true },
+    action: { verb: "Bridge", onPress: onRetry, block: { reason: "Try again", fix: onRetry } },
+  };
+}
+
 /** `quoting`: the figures on hand are the previous amount's, and the view only keeps their places. */
 function inboundDetails(form: BridgeFormView, quoting: boolean): FormInputs["details"] {
   const { current, facts, shown } = form.reads;
@@ -563,10 +576,11 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     details: inboundDetails(form, quoting),
     detailsOpen: panel.details,
     recent: recentRows(extras.recent, panel),
+    ...(extras.addressProblem && form.action.kind === "wait" && withoutAddress(extras.addressProblem)),
   };
 }
 
-function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionProps & Pick<BridgeLiveProps, "coins">) {
+function Outbound({ panel, card, flippedRef, blast, coins, onDone, addressProblem }: DirectionProps & Pick<BridgeLiveProps, "coins">) {
   const current = useBridgeOut({
     ...card.form,
     chainChoice: card.form.chainChoice,
@@ -618,7 +632,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
     },
   };
 
-  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel, { blast, holds: holdsOf(coins), recent: form.recent });
+  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel, { blast, addressProblem, holds: holdsOf(coins), recent: form.recent });
   const { feeReview } = form;
   return (
     <>
@@ -643,7 +657,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
   );
 }
 
-type OutboundExtras = Readonly<{ blast: string | null; holds: Readonly<Record<string, string>>; recent: readonly BridgeRow[] }>;
+type OutboundExtras = Readonly<{ blast: string | null; addressProblem: BridgeLiveProps["addressProblem"]; holds: Readonly<Record<string, string>>; recent: readonly BridgeRow[] }>;
 
 /** What the wallet's own SUI and USDC hold, by the picker's keys. Matched on the coin's identity: any coin can call itself USDC. */
 function holdsOf(coins: BridgeLiveProps["coins"]): OutboundExtras["holds"] {
@@ -718,7 +732,7 @@ function outboundDetails(form: BridgeOutView): FormInputs["details"] {
   };
 }
 
-function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, { blast, recent }: OutboundExtras): FormInputs {
+function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, { blast, addressProblem, recent }: OutboundExtras): FormInputs {
   const { chain, info, from, output } = form;
   const wallet = form.source.current;
   const atoms = form.balance.status === "ready" ? form.balance.atoms : null;
@@ -755,6 +769,8 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, {
     details: outboundDetails(form),
     detailsOpen: panel.details,
     recent: recentRows(recent, panel),
+    // A send that is not settled leads.
+    ...(addressProblem && !blast && card.form.signedIn && !form.pending && withoutAddress(addressProblem)),
   };
 }
 

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 
-import { startPrivy, usePrivySession } from "#web/components/auth/privy-session.ts";
+import { startPrivy, usePrivySession, type PrivyRuntime } from "#web/components/auth/privy-session.ts";
 
 import { findEmbeddedSuiWallet, hasEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 
@@ -20,6 +20,21 @@ export type PrivyCoinSigner = Readonly<{
   /** The sponsored-withdraw signer for the embedded wallet. */
   signer(verifiedAddress: string | null): WithdrawSigner | null;
 }>;
+
+/**
+ * Wallets being made now, by account. A sheet closed and opened again, or a retry, waits for the one
+ * under way: asking Privy again beside it would make the account a second wallet.
+ */
+const creations = new Map<string, Promise<unknown>>();
+
+function createSuiWallet({ user, createWallet }: PrivyRuntime): Promise<unknown> {
+  const account = user?.id ?? "";
+  const underWay = creations.get(account);
+  if (underWay) return underWay;
+  const creation = createWallet({ chainType: "sui" }).finally(() => creations.delete(account));
+  creations.set(account, creation);
+  return creation;
+}
 
 /**
  * Registers the Privy signer while it is mounted, under a Privy session
@@ -60,7 +75,7 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
         if (hasEmbeddedSuiWallet(current.user)) {
           throw new Error("Check your existing Blast wallet before creating another.");
         }
-        await current.createWallet({ chainType: "sui" });
+        await createSuiWallet(current);
       },
       signer(verifiedAddress) {
         const wallet = embedded(verifiedAddress);

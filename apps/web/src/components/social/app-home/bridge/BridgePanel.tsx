@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 
 import { BridgeView } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
+import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 
 import { useBridge } from "../../bridge/bridge-context.tsx";
 import { walletCoinViews } from "../../coins/coin-model.ts";
@@ -15,6 +16,8 @@ export type BridgePanelProps = {
   frame: "desktop" | "phone";
   /** The bridge arrived and the person pressed Done: close the wallet. */
   onDone?: () => void;
+  /** Why the wallet has no address yet, once waiting alone won't bring one. */
+  addressProblem?: AddressProblem | null;
 };
 
 // The Mayan SDK, ethers and web3.js load only when someone opens the Bridge tab.
@@ -27,7 +30,7 @@ const noToken = async () => null;
  * The Bridge tab of the V2 Home wallet: the V1 bridge card's model, quote, guard and signing on Mayan, drawn
  * with the board's markup. Mount it while the tab shows; unmounting it stops every Mayan read it started.
  */
-export function BridgePanel({ onDone }: BridgePanelProps) {
+export function BridgePanel({ onDone, addressProblem }: BridgePanelProps) {
   const enabled = useBridge();
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
@@ -44,6 +47,7 @@ export function BridgePanel({ onDone }: BridgePanelProps) {
     <ChunkBoundary onRetry={retry}>
       <Suspense fallback={<BridgeView on={BRIDGE_IDLE} view={bridgeStartingView("loading")} />}>
         <Live
+          addressProblem={addressProblem}
           blastAddress={wallet.data?.address ?? null}
           coins={coins}
           onDone={onDone}
