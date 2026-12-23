@@ -67,8 +67,8 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   useEffect(() => {
     if (newest === null || through === null || newest === asked.current || BigInt(newest) <= BigInt(through)) return;
     asked.current = newest;
-    void refetch();
-  }, [newest, through, refetch]);
+    void client.invalidateQueries({ queryKey });
+  }, [client, newest, queryKey, through]);
 
   const [older, setOlder] = useState<readonly SocialSignals[]>([]);
   const [reading, setReading] = useState<"idle" | "busy" | "failed">("idle");

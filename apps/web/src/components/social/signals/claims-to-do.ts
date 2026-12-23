@@ -9,8 +9,8 @@ import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import type { PendingCreatorClaim, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import { quoteSymbol } from "../../launchpad/discovery/discovery-model.ts";
 import { creatorCapsClaimTarget, type ClaimTarget } from "../claim/claims.ts";
-import { allocationTarget, creatorTarget, PAY_COIN_TYPES } from "../creator-earnings/CreatorEarnings.tsx";
-import { combined, rowClaimTarget, settled } from "../launch-rewards/LaunchRewards.tsx";
+import { allocationTarget, creatorTarget, PAY_COIN_TYPES } from "../creator-earnings/earning-claims.ts";
+import { combined, rowClaimTarget, settled } from "../launch-rewards/launch-ledgers.ts";
 import { positionView } from "../profile/profile-model.ts";
 import type { ToDo } from "./signals-model.ts";
 

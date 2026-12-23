@@ -12,7 +12,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePresaleClaims } from "../claim/ClaimButton.tsx";
 import { projectClaimPosition } from "../claim/claim-projection.ts";
 import { claimCanRetry } from "../claim/claims.ts";
-import { PAY_COIN_TYPES } from "../creator-earnings/CreatorEarnings.tsx";
+import { PAY_COIN_TYPES } from "../creator-earnings/earning-claims.ts";
 import { useCreatorEarnings } from "../creator-earnings/use-creator-earnings.ts";
 import { useShellClaimPath } from "../feed-ui/shell-bridge.tsx";
 import { readLaunchFeesPage } from "../launch-rewards/launch-rewards-client.ts";

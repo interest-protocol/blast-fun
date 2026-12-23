@@ -1,6 +1,5 @@
 "use client";
 
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { AmountUnit } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -23,39 +22,9 @@ import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 import { earningAmount } from "./earning-amount";
+import { allocationTarget, creatorTarget, PAY_COIN_TYPES } from "./earning-claims";
 import styles from "./CreatorEarnings.module.css";
 import { useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
-
-function collectionReceipt(row: CreatorEarning): string {
-  return `${row.received.meme}:${row.received.quote}`;
-}
-
-export function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residuals"): ClaimTarget {
-  return {
-    key: `${kind}:${row.vault_id}`,
-    kind,
-    presaleId: row.presale_id,
-    vaultId: row.vault_id,
-    ...(kind === "collect_fees" ? { collection: { received: collectionReceipt(row) } } : {}),
-    done: {
-      title: kind === "collect_fees" ? "Creator fees claimed" : "Launch leftovers claimed",
-      sub: `${row.name} · now in your wallet`,
-    },
-  };
-}
-
-/** A creator's vested allocation, claimed in place. */
-export const allocationTarget = (row: CreatorVesting): ClaimTarget => ({
-  key: `vesting:${row.schedule_id}`,
-  kind: "claim_vesting",
-  presaleId: row.presale_id,
-  scheduleId: row.schedule_id,
-  vesting: { claimed: row.claimed, claimable: row.claimable },
-  done: { title: `Claimed your ${row.symbol}`, sub: `${row.name} · now in your wallet` },
-});
-
-/** The quotes Blast has logos for, by the symbol the earnings read carries. */
-export const PAY_COIN_TYPES: Readonly<Record<string, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
 
 function Amounts({
   amounts,

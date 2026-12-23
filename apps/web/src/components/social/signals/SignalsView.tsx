@@ -165,14 +165,15 @@ function Group({ section, buy, onOpen, older = false, pending = false }: Readonl
 /** One group, all of it, with its days. */
 function Opened({ section, now, buy, older, empty }: Readonly<{ section: SignalsSection; now: number; buy: SignalsViewProps["buy"]; older: SignalsViewProps["older"]; empty: ReactNode }>) {
   const { group, rows } = section;
+  // The first row of each day, by day.
   const days = new Map<string, string>();
   if (!NOW_GROUPS.has(group)) for (const { at, key } of rows) {
     const day = dayOf(at, now);
-    if (![...days.values()].includes(day)) days.set(key, day);
+    if (!days.has(day)) days.set(day, key);
   }
   return <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={empty} itemKey={keyOf} items={rows} label={SIGNAL_GROUPS[group]}
     end={older ? <MoreButton failed={older.reading === "failed"} loading={older.reading === "busy"} onMore={older.more} /> : undefined}
-    row={row => <>{days.has(row.key) ? <ListDay>{days.get(row.key)}</ListDay> : null}<Row buy={buy} group={group} row={row} /></>} />;
+    row={row => <>{days.get(dayOf(row.at, now)) === row.key ? <ListDay>{dayOf(row.at, now)}</ListDay> : null}<Row buy={buy} group={group} row={row} /></>} />;
 }
 
 function PersonWeek({ person, week }: Readonly<{ person: SignalFace; week: ReturnType<typeof personWeek> }>) {
