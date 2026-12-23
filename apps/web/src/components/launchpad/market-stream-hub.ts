@@ -568,8 +568,8 @@ export class MarketStreamHub {
   /** A pending reconnect: the backoff, or the end of a refusal. */
   private cancelReconnect: (() => void) | null = null;
   private cancelHidden: (() => void) | null = null;
-  /** Coins whose trades a hidden tab still needs, with how many callers asked (`keepWhileHidden`). */
-  private readonly kept = new Map<string, number>();
+  /** Coins whose trades a hidden tab still needs, and who hears them there (`keepWhileHidden`). */
+  private readonly kept = new Map<string, Set<{ trade: CoinTradeListener["trade"] }>>();
   /** The tab was hidden past its grace while a coin was kept. Showing it starts a fresh socket, as after a pause. */
   private narrowed = false;
   private cancelStable: (() => void) | null = null;
@@ -630,20 +630,19 @@ export class MarketStreamHub {
 
   /**
    * Keeps this coin's pools streaming while the tab is hidden, and nothing else: its trades can sound in another
-   * tab. It asks for no pool of its own, and without it a hidden tab pauses as before.
+   * tab. Past the hidden grace they go to `trade` alone, as every screen and observer is paused. It asks for no
+   * pool of its own, and without it a hidden tab pauses as before.
    */
-  keepWhileHidden(coinType: string): () => void {
+  keepWhileHidden(coinType: string, trade: CoinTradeListener["trade"]): () => void {
     const coin = coinKey(coinType);
     if (!coin) return () => {};
-    this.kept.set(coin, (this.kept.get(coin) ?? 0) + 1);
+    const keeper = { trade };
+    const keepers = this.kept.get(coin) ?? new Set();
+    this.kept.set(coin, keepers.add(keeper));
     this.keptChanged();
-    let done = false;
     return () => {
-      if (done) return;
-      done = true;
-      const others = this.kept.get(coin)! - 1;
-      if (others) this.kept.set(coin, others);
-      else this.kept.delete(coin);
+      if (!keepers.delete(keeper)) return;
+      if (!keepers.size) this.kept.delete(coin);
       this.keptChanged();
     };
   }
@@ -1255,7 +1254,7 @@ export class MarketStreamHub {
     const pools = new Map<string, MarketStreamState>();
     const connection = this.connection;
     if (!connection) return pools;
-    for (const [key, pool] of connection.pools) if (pool.coin === coin) pools.set(key, this.servedState(connection, pool));
+    for (const [key, pool] of connection.pools) if (pool.coin === coin) pools.set(key, this.narrowed ? "paused" : this.servedState(connection, pool));
     return pools;
   }
 
@@ -1315,6 +1314,8 @@ export class MarketStreamHub {
     if (this.deps.visible()) {
       this.cancelHidden?.();
       this.cancelHidden = null;
+      // Prices the narrowed socket had not let go of yet are carried first, so they get the same grace.
+      if (this.narrowed) this.connection?.priceValues.carry(this.now());
       this.connection?.priceValues.shown(this.now());
       if (this.narrowed) {
         // No screen saw what arrived meanwhile: they all catch up from a new fence.
@@ -1880,6 +1881,7 @@ export class MarketStreamHub {
       return passed(pool, checkpoint);
     }
     if (data.length > MARKET_STREAM_BUDGET.maxUpstreamFrameChars) return this.refenceLocally(connection, key, pool, checkpoint);
+    if (this.narrowed && wire.type !== "trade") return passed(pool, checkpoint);
     const subscribers = this.subscribers.filter((subscriber) => subscriber.pools.has(key) && this.serves(subscriber, key));
     const charts = subscribers.filter((subscriber) => subscriber.request.migration);
     let parsed: ReturnType<typeof parseFrames>;
@@ -2052,6 +2054,10 @@ export class MarketStreamHub {
       pool.coin = coinKey((pool.summary as { coin?: unknown } | null)?.coin);
       this.observed();
     }
+    if (this.narrowed) {
+      for (const keeper of [...this.kept.get(pool.coin ?? "") ?? []]) safely(() => keeper.trade(trade));
+      return;
+    }
     for (const observer of [...this.observers]) {
       if (observer.coin === pool.coin && this.observers.has(observer) && current()) safely(() => observer.listener.trade(trade));
     }
@@ -2082,7 +2088,7 @@ export class MarketStreamHub {
       if (!this.deps.visible()) {
         this.socket = "connecting";
         this.narrow();
-        if (nothingWanted(this.wanted())) return;
+        if (nothingWanted(this.wanted())) return this.pause();
       }
       this.connect();
     }, delay);

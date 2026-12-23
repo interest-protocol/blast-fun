@@ -9,6 +9,8 @@ import type { Playing, PlayOptions } from "./sound-player.ts";
 export type HeardTrade = Readonly<{
   coin: string;
   digest: string;
+  /** The event on chain, however the stream names it: two sources of one trade share it. */
+  event: string;
   /** Prices compare within one pool: another pool can quote another coin. */
   pool: string;
   side: "buy" | "sell";
@@ -131,7 +133,8 @@ export class TradeSounds {
     if (!hit) return;
     heard?.hit.stop();
     this.#heard = { size, usd, away, startsAt, hit, call };
-    this.#recent = [...this.#recent, ...(pending ? [] : call), hit].slice(-RECENT_KEPT);
+    const ringing = this.#recent.filter((sound) => sound !== heard?.hit);
+    this.#recent = [...ringing, ...(pending ? [] : call), hit].slice(-RECENT_KEPT);
   }
 
   /** The reader left or came back: a sound still to come was timed for where they were. */

@@ -17,7 +17,7 @@ function rig(music: number | null = null) {
     },
   }, () => music);
   const hear = (usd: number | null, change: Partial<HeardTrade> = {}, away = false) =>
-    sounds.hear({ coin: "0x1::fluff::FLUFF", digest: "d", pool: "curve", side: "buy", usd, price: 1, ...change }, away);
+    sounds.hear({ coin: "0x1::fluff::FLUFF", digest: "d", event: "1:1:1", pool: "curve", side: "buy", usd, price: 1, ...change }, away);
   /** What came out of the speaker: everything not dropped before it started. */
   const heard = () => hits.filter(({ at, cutAt }) => cutAt === null || cutAt > at).map(({ clip }) => clip);
   return { clock, hits, hear, heard, silence: () => sounds.silence(), moved: () => sounds.moved() };
@@ -66,6 +66,10 @@ test("another coin, another tab or losing the turn drops a sound that is still t
   lost.hear(400, {}, true);
   lost.silence();
   assert.deepEqual(lost.heard(), []);
+  const burst = rig();
+  for (let usd = 200; usd < 240; usd += 1) burst.hear(usd, {}, true);
+  burst.moved();
+  assert.deepEqual(burst.heard(), []);
   const tail = rig();
   tail.hear(5_000);
   tail.clock.now += 1.2;

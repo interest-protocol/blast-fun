@@ -22,7 +22,7 @@ export type CoinSoundOutput = Readonly<{
 }>;
 
 /** Trades remembered so that one reported by both sources sounds once. */
-const DIGESTS_KEPT = 100;
+const EVENTS_KEPT = 100;
 
 /**
  * Hears the open coin's trades. While this tab has the sound turn, the coin alone keeps streaming when the reader
@@ -30,11 +30,19 @@ const DIGESTS_KEPT = 100;
  */
 export function followCoin({ coinType, hub, read, readElsewhere }: CoinSoundSource, { hear, silence, moved }: CoinSoundOutput): () => void {
   let playing = false;
+  const events = new Set<string>();
+  const play = (trade: HeardTrade | null) => {
+    if (!playing || !trade || events.has(trade.event)) return;
+    events.add(trade.event);
+    if (events.size > EVENTS_KEPT) events.delete(events.values().next().value!);
+    hear(trade);
+  };
+  const heard = (frame: MarketTrade) => play(read(frame));
   let rest = () => undefined as void;
   const turn = soundTurn((mine) => {
     playing = mine;
     rest();
-    rest = mine ? hub.keepWhileHidden(coinType) : () => undefined;
+    rest = mine ? hub.keepWhileHidden(coinType, heard) : () => undefined;
     if (!mine) silence();
   });
   const looked = () => {
@@ -48,19 +56,10 @@ export function followCoin({ coinType, hub, read, readElsewhere }: CoinSoundSour
   looked();
   document.addEventListener("visibilitychange", turned);
   window.addEventListener("focus", looked);
-  const sources = new Map<string, "frame" | "tape">();
-  const play = (trade: HeardTrade | null, source: "frame" | "tape") => {
-    if (!playing || !trade) return;
-    // One transaction can hold several fills. All of them count, from the source that told of it first.
-    if ((sources.get(trade.digest) ?? source) !== source) return;
-    sources.set(trade.digest, source);
-    if (sources.size > DIGESTS_KEPT) sources.delete(sources.keys().next().value!);
-    hear(trade);
-  };
-  const stop = hub.observe(coinType, { live: () => undefined, trade: (frame) => play(read(frame), "frame") });
+  const stop = hub.observe(coinType, { live: () => undefined, trade: heard });
   const elsewhere = readElsewhere && hub.subscribe({
     pools: [], swapCoin: coinType, expected: null,
-    listener: { state: () => undefined, coinTape: (_swaps, arrival) => play(arrival && readElsewhere(arrival), "tape") },
+    listener: { state: () => undefined, coinTape: (_swaps, arrival) => play(arrival && readElsewhere(arrival)) },
   });
   return () => {
     stop();
