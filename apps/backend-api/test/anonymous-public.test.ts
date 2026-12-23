@@ -204,7 +204,10 @@ test("admitted reads preserve the owner request and the public, partner and HEAD
     assert.deepEqual(await partner.json(), { prices: [{ value: 10 }] });
 
     // Opening prices are first-party: a partner's parameter for them stays ignored.
-    const opens = { ...admission, request: new Request("https://backend.test/api/v1/prices?coin=0x3&opens=1") };
+    const opens = {
+      ...admission,
+      request: new Request("https://backend.test/api/v1/prices?coin=0x3&opens=1"),
+    };
     owned = "?coin=0x3";
     assert.equal((await reads.readPartner(opens)).status, 200);
     owned = "?coin=0x3&opens=1";
