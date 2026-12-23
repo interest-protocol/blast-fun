@@ -28,49 +28,58 @@ export type BridgeCardProps = Readonly<{
   reverseEnabled?: boolean;
 }>;
 
-/** Privy's chain can lag the connector. Observe the provider that will actually sign. */
-function useEvmNetwork(wallet: EvmWallet | null, connectorChain: string | undefined) {
-  const [observed, setObserved] = useState<Readonly<{ wallet: EvmWallet; id: number | null }> | null>(null);
+/** Privy's chain can lag the connector. Observe the provider that will actually sign. `sourceId`: the wallet app and its address. */
+function useEvmNetwork(wallet: EvmWallet | null, sourceId: string | null, connectorChain: string | undefined) {
+  const [observed, setObserved] = useState<Readonly<{ sourceId: string | null; id: number | null }> | null>(null);
+  /** Counts reads and reported changes: only the newest is believed. */
   const revision = useRef(0);
   const binding = useRef<Readonly<{ provider: Eip1193; unsubscribe: () => void }> | null>(null);
-  const observe = useCallback((source: EvmWallet, id: number | null) => {
+  const observe = useCallback((id: number | null) => {
     revision.current += 1;
-    setObserved({ wallet: source, id });
-  }, []);
-  const listen = useCallback((source: EvmWallet, provider: Eip1193) => {
+    setObserved({ sourceId, id });
+  }, [sourceId]);
+  const listen = useCallback((provider: Eip1193) => {
     if (binding.current?.provider === provider) return;
     binding.current?.unsubscribe();
-    const changed = (id: unknown) => observe(source, evmChainId(id));
+    const changed = (id: unknown) => observe(evmChainId(id));
     binding.current = { provider, unsubscribe: () => provider.removeListener?.("chainChanged", changed) };
     if (provider.removeListener) provider.on?.("chainChanged", changed);
+  }, [observe]);
+
+  /** Asks the provider being listened to, or `other` while there is none. */
+  const read = useCallback(async (other: Eip1193) => {
+    revision.current += 1;
+    const asked = revision.current;
+    const id = await readEvmChain(binding.current?.provider ?? other);
+    if (revision.current === asked) observe(id);
   }, [observe]);
 
   useEffect(() => {
     if (!wallet) return;
     let cancelled = false;
-    const beforeRead = revision.current;
-    void wallet.provider().then(async (provider) => {
-      if (cancelled || revision.current !== beforeRead) return;
-      listen(wallet, provider);
-      const id = await readEvmChain(provider);
-      if (!cancelled && revision.current === beforeRead) observe(wallet, id);
-    }).catch(() => {
-      if (!cancelled && revision.current === beforeRead) observe(wallet, null);
-    });
+    void wallet.provider().then((provider) => {
+      // A switch that ended meanwhile already listens to the provider it confirmed.
+      if (cancelled || binding.current) return;
+      listen(provider);
+      return read(provider);
+    }).catch(() => undefined); // What was known stays: a send asks the wallet again.
     return () => {
       cancelled = true;
+      revision.current += 1;
       binding.current?.unsubscribe();
       binding.current = null;
     };
-  }, [connectorChain, listen, observe, wallet]);
+  }, [connectorChain, listen, read, wallet]);
 
-  return { chainId: observed?.wallet === wallet ? observed?.id ?? null : null, listen, observe };
+  return { chainId: observed?.sourceId === sourceId ? observed.id : null, listen, observe, read };
 }
 
-type NetworkSwitch = Readonly<{ wallet: EvmWallet; chain: BridgeChain; signal: AbortSignal }>;
+type NetworkSwitch = Readonly<{ sourceId: string | null; chain: BridgeChain; signal: AbortSignal }>;
 
-function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | undefined, chain: BridgeChain) {
-  const { chainId, listen, observe } = useEvmNetwork(wallet, connectorChain);
+function useBridgeNetwork(wallet: EvmWallet | null, sourceId: string | null, connectorChain: string | undefined, chain: BridgeChain) {
+  const { chainId, listen, observe, read } = useEvmNetwork(wallet, sourceId, connectorChain);
+  const latest = useRef(wallet);
+  useLayoutEffect(() => { latest.current = wallet; }, [wallet]);
   const sheetOpen = useSheetOpen();
   const [switching, setSwitching] = useState<NetworkSwitch | null>(null);
   const [failed, setFailed] = useState<NetworkSwitch | null>(null);
@@ -84,13 +93,14 @@ function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | und
       controller.abort();
       attempt.current = null;
     };
-  }, [sheetOpen, wallet]);
+  // Privy can announce the same wallet again as a new object: that keeps the press.
+  }, [sheetOpen, sourceId]);
 
   async function switchNetwork(next: BridgeChain) {
     const target = CHAINS[next].chainId;
     const signal = life.current?.signal;
     if (target === null || !wallet || !signal || signal.aborted || attempt.current) return;
-    const change = { wallet, chain: next, signal };
+    const change = { sourceId, chain: next, signal };
     const current = () => !signal.aborted && attempt.current === change;
     attempt.current = change;
     setSwitching(change);
@@ -98,8 +108,11 @@ function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | und
     try {
       const provider = await alignEvmChain(wallet, next, current);
       if (provider && current()) {
-        listen(wallet, provider);
-        observe(wallet, target);
+        // A wallet announced again meanwhile is listened to on its own provider.
+        if (latest.current === wallet) listen(provider);
+        observe(target);
+        // The wallet may have moved on while it confirmed. Nothing waits for this answer.
+        void read(provider).catch(() => undefined);
       }
     } catch {
       if (current()) setFailed(change);
@@ -114,8 +127,8 @@ function useBridgeNetwork(wallet: EvmWallet | null, connectorChain: string | und
   return {
     chainId,
     switchNetwork,
-    switching: sheetOpen && switching !== null && !switching.signal.aborted && switching.wallet === wallet && switching.chain === chain,
-    error: failed !== null && !failed.signal.aborted && failed.wallet === wallet && failed.chain === chain && chainId !== CHAINS[chain].chainId
+    switching: sheetOpen && switching !== null && !switching.signal.aborted && switching.sourceId === sourceId && switching.chain === chain,
+    error: failed !== null && !failed.signal.aborted && failed.sourceId === sourceId && failed.chain === chain && chainId !== CHAINS[chain].chainId
       ? wrongEvmChain(chain).message
       : null,
   };
@@ -245,7 +258,7 @@ export function useBridgeCard({ blastAddress, signedIn, onSignIn, reverseEnabled
     switchChain: (chainId) => evmSource.switchChain(chainId),
     provider: () => evmSource.getEthereumProvider(),
   }, [evmSource]);
-  const network = useBridgeNetwork(evmConnector, evmSource?.chainId, chain);
+  const network = useBridgeNetwork(evmConnector, evmChoice.shown.current?.id ?? null, evmSource?.chainId, chain);
   const evm = evmConnector && { ...evmConnector, chainId: network.chainId };
 
   const solana = useMemo<SolanaWallet | null>(() => solanaSource && {
