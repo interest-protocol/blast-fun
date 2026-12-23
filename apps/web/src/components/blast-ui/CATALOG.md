@@ -999,6 +999,8 @@ The one layout of every form that builds a transaction.
 | `form-presale` | Presale | both |
 | `form-boost` | Boost | both |
 | `form-launch` | Launch payment | both |
+| `form-rows` | The rows alone, in a receipt | both |
+| `form-setting` | One setting | both |
 
 ### UnderlineTabs
 
@@ -1022,6 +1024,14 @@ The wallet dialog's (or phone sheet's) Bridge tab with the app's live panel, `Br
 | `bridge-live` | Wallet, Bridge, live panel: signed in, stub Privy | desktop |
 | `bridge-live-signed-out` | Wallet, Bridge, live panel: signed out | desktop |
 | `bridge-live-phone` | Phone wallet, Bridge, live panel: signed in, stub Privy | phone |
+
+### form-motion
+
+[kit/form-motion.tsx](kit/form-motion.tsx) · examples [kit/form-motion.example.tsx](kit/form-motion.example.tsx) · `/dev/ui#kit/form-motion`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `smooth-height` | A line comes and goes | both |
 
 ### icons
 
@@ -1387,6 +1397,7 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-quote-buy` | Sponsored buy | both |
 | `coin-quote-sell` | Sell with wallet fees | both |
 | `coin-quote-long-route` | A long route, opened | both |
+| `trade-facts` | The rows alone, one still unknown | both |
 
 ### CoinReturnStrip
 

@@ -79,6 +79,7 @@ import kitTransactionDelayDialog from "#web/components/blast-ui/kit/TransactionD
 import kitTransactionForm from "#web/components/blast-ui/kit/TransactionForm.example.tsx";
 import kitUnderlineTabs from "#web/components/blast-ui/kit/UnderlineTabs.example.tsx";
 import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/BridgeLiveFrame.example.tsx";
+import kitFormMotion from "#web/components/blast-ui/kit/form-motion.example.tsx";
 import kitIcons from "#web/components/blast-ui/kit/icons.example.tsx";
 import blocksAgentAgentSignView from "#web/components/blast-ui/blocks/agent/AgentSignView.example.tsx";
 import blocksAirdropAirdropProgress from "#web/components/blast-ui/blocks/airdrop/AirdropProgress.example.tsx";
@@ -330,6 +331,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitTransactionForm, { component: "TransactionForm", path: "src/components/blast-ui/kit/TransactionForm.tsx", layer: 2 }),
   ...withSource(kitUnderlineTabs, { component: "UnderlineTabs", path: "src/components/blast-ui/kit/UnderlineTabs.tsx", layer: 2 }),
   ...withSource(kitCatalogBridgeLiveFrame, { component: "BridgeLiveFrame", path: "src/components/blast-ui/kit/catalog/BridgeLiveFrame.tsx", layer: 2 }),
+  ...withSource(kitFormMotion, { component: "form-motion", path: "src/components/blast-ui/kit/form-motion.tsx", layer: 2 }),
   ...withSource(kitIcons, { component: "icons", path: "src/components/blast-ui/kit/icons.tsx", layer: 2 }),
   ...withSource(blocksAgentAgentSignView, { component: "AgentSignView", path: "src/components/blast-ui/blocks/agent/AgentSignView.tsx", layer: 3 }),
   ...withSource(blocksAirdropAirdropProgress, { component: "AirdropProgress", path: "src/components/blast-ui/blocks/airdrop/AirdropProgress.tsx", layer: 3 }),
