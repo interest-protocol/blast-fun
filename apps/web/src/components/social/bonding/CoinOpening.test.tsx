@@ -9,7 +9,8 @@ import { makeQueryClient } from "#web/lib/query/client.ts";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
-import { PressedCoin, warmCoinPage } from "./coin-opening.tsx";
+import { warmCoinPage } from "./coin-frame-code.ts";
+import { PressedCoin } from "./coin-opening.tsx";
 
 const MOON: OpeningCoin = {
   symbol: "MOON", name: "Moonshot", address: `0x${"0".repeat(62)}c9::moon::MOON`, logo: null,

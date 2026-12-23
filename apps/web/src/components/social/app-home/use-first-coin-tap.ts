@@ -6,7 +6,7 @@ import { useLayoutEffect } from "react";
 import { rememberListOrigin } from "#web/components/blast-ui/list-restoration.ts";
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 import { isHomePath } from "#web/components/blast-ui/nav.ts";
-import { readPressedCoin } from "#web/components/social/bonding/coin-opening.tsx";
+import { readPressedCoin } from "#web/components/social/bonding/pressed-coin-read.ts";
 import { connectFirstTap, finishFirstNavigation } from "#web/lib/first-tap.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 

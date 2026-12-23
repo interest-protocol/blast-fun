@@ -17,6 +17,7 @@ import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceC
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 
+import { numberTiming, type NumberTiming } from "./number-timing.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 // A coin page's name and price rows, apart from the page's panels: the frame shown while a coin opens draws them too.
@@ -68,16 +69,6 @@ function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | nul
       {mark}
     </small>
   </span>;
-}
-
-export type NumberTiming = Readonly<{ pending: boolean; asOf?: number | null; maxAgeMs?: number }>;
-
-export function numberTiming(timing: NumberTiming | undefined) {
-  return {
-    "data-timing-state": timing && (timing.pending ? "pending" : "settled"),
-    "data-timing-as-of": timing?.asOf ?? undefined,
-    "data-timing-max-age-ms": timing?.maxAgeMs,
-  };
 }
 
 export function CoinPriceFigure({ price, tradeId, quoteSymbol, quoteMark }: Readonly<{

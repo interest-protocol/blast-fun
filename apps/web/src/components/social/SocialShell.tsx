@@ -4,7 +4,8 @@ import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profile
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import { OpeningCoinPage, warmCoinPage } from "./bonding/coin-opening.tsx";
+import { warmCoinPage } from "./bonding/coin-frame-code.ts";
+import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
