@@ -1,5 +1,6 @@
 /** The stub's route table: backend paths with `:param` segments, each answered from loopback data. */
 import type { BoardCoin, Lane } from "./board.ts";
+import { ALTERNATE_TOKEN } from "./header-account.ts";
 import type { Board, Stats } from "./home-read.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
@@ -52,7 +53,7 @@ export function matchRoute(routes: readonly Route[], method: string, pathname: s
   return null;
 }
 
-/** The wallet session token on a request (the `__Host-blast_wallet` cookie), if the stub issued it. */
+/** The request's session: the wallet token (the `__Host-blast_wallet` cookie) if the stub issued it, else the header specs' second account. */
 export function sessionOf(request: RouteRequest): string | null {
   const cookie = request.request.headers.get("cookie") ?? "";
   for (const part of cookie.split(";")) {
@@ -62,7 +63,8 @@ export function sessionOf(request: RouteRequest): string | null {
       return request.sessions.has(token) ? token : null;
     }
   }
-  return null;
+  const second = process.env.E2E_HEADER_SIGN_IN === "1" && request.request.headers.get("authorization") === `Bearer ${ALTERNATE_TOKEN}`;
+  return second ? ALTERNATE_TOKEN : null;
 }
 
 export const unauthorized = () => json({ error: { code: "unauthorized", message: "Sign in to continue." } }, 401);
