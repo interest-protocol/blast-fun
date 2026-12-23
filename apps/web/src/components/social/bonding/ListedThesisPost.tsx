@@ -28,7 +28,7 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
-import { factsOf } from "./ListedTheses.tsx";
+import { factsOf } from "./thesis-facts.tsx";
 import { HOLDS_NOW, positionOf, refusalCopy, stampFigures, stampLive, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedThesisPost.module.css";
 
