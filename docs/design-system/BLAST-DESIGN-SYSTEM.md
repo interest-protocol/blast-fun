@@ -453,7 +453,7 @@ inset shadow or pseudo-element, name the change in task it communicates.
 Remove it if spacing alone communicates that change. Controls, selected states,
 focus rings, validation and boundaries of floating surfaces keep their cues.
 
-Launch uses one fade card; on a phone the form sits on the page. Identity leads into configuration with 32px of space.
+Launch uses one solid card, because it holds the Launch button; on a phone the form sits on the page. Identity leads into configuration with 32px of space.
 One 1px theme hairline starts the financial review, with 24px before costs and
 at least 16px before the action. The review owns the line in loading, collapsed
 and expanded states. Increase its contrast when requested.
@@ -475,6 +475,10 @@ interactive controls on their own surfaces so they remain distinct from the page
   colour.
   Use `--card-lit` for a soft highlight, with no top rule, side outline,
   inset ring or divider between the heading and the first row.
+- Add `solid` to a card that holds its main button: the trade ticket, Launch, the
+  Airdrop summary, a presale's side box, creator fees and a vesting claim (Jose, 2026-12-23). It
+  keeps `--card` to its bottom edge, so the button sits on the card. On a faded card
+  it floats on the page. Lists and cards that only inform keep the fade.
 - Compose `heading` on a positioned title. For sticky titles, set `--card-pin`
   to the sticky offset. A pinned
   title follows its own card's colour in both scroll directions. Keep a

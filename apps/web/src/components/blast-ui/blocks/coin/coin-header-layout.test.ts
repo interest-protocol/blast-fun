@@ -37,3 +37,23 @@ test("the trade card clips, so Buy sticks above the bottom bar on a short window
   // The page's scroll padding already clears the bar. Counted twice, "Not enough USDC" scrolled the amount under the header.
   assert.doesNotMatch(values(".pinZone [data-trade-notice]", "scroll-margin-block").join(), /--shell-dock-clearance/);
 });
+
+/** On 2026-12-23 the ticket faded to the page above Buy, and the band behind the button took the page's colour, so Buy sat outside its card. */
+test("the action's band is the card's colour, never the page's", () => {
+  const bands: string[] = [];
+  for (const sheet of [css, read("./coin-trade-card.module.css")]) {
+    sheet.walkRules(/\[data-trade-action\]$|^\.action$/, (rule) => rule.walkDecls(/^background/, ({ value }) => { bands.push(value); }));
+  }
+  assert.deepEqual(bands, ["linear-gradient(transparent, var(--card) .5rem)", "var(--card)"]);
+  assert.match(readFileSync(new URL("./CoinTerminal.tsx", import.meta.url), "utf8"), /aria-label="Trade" data-coin-surface="" className=\{clsx\(styles\.card, fade\.solid\)\}/);
+});
+
+/** The faded paint and `solid` weigh the same, so only their order keeps a card with a button in one colour. */
+test("a solid card outranks the fade it is built on", () => {
+  const rules: string[] = [];
+  read("../../FadeCard.module.css").walkRules((rule) => {
+    if (rule.parent?.type === "root" && rule.nodes.some((node) => node.type === "decl" && /^background/.test(node.prop))) rules.push(rule.selector);
+  });
+  const solid = rules.indexOf("[data-blast-ui] .surface.solid");
+  assert.ok(solid > rules.findIndex((selector) => selector.includes(".surface:global(.k-card)")));
+});

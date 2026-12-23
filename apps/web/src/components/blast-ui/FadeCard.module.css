@@ -12,6 +12,8 @@
   background-image: var(--card-fade);
   box-shadow: none;
 }
+/* A card that holds its main button keeps one fill: on a faded card the button floats on the page. */
+[data-blast-ui] .surface.solid { --card-fade: none; background: var(--card); }
 
 /* The foreground stays at full contrast. Only the paint behind it follows the scroll. */
 .heading { isolation: isolate; }
