@@ -82,11 +82,13 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
   return readOnly(request) ? readTarget(path) : refusal(405, "read_only");
 }
 
+/** Only the web app's own relay gets longer for a coin's holder history: its path needs a gateway proof. */
 function readTarget(path: string) {
+  const slow = path.startsWith(`${INTERNAL_READ_PREFIX}/`) && readsHolderHistory(path);
   return {
     kind: "read",
     path,
-    budget: readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.transport : undefined,
+    budget: slow ? HOLDER_HISTORY_WAIT_MS.transport : undefined,
   } as const;
 }
 
