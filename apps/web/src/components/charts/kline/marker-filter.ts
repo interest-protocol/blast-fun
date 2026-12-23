@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { PersonTrade } from "./people-bubbles.ts";
+import { isOwnTrade, type PersonTrade } from "./people-bubbles.ts";
 import { DEFAULT_MIN_TRADE, MIN_TRADE_SIZES, type MinTradeChoice, type MinTradeSize } from "#web/components/blast-ui/blocks/coin/overlay-choices.ts";
 
 export { DEFAULT_MIN_TRADE, MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice, type MinTradeSize } from "#web/components/blast-ui/blocks/coin/overlay-choices.ts";
@@ -22,23 +22,22 @@ export function clearsMinimum({ usd, side, dev, own }: Sized, min: MinTradeSize)
   return usd >= min;
 }
 
-/** The trades that clear `min`, and the ids of those left off, so the chart can say how many it hid. */
-export function filterPersonTrades(trades: readonly PersonTrade[], min: MinTradeSize, own: ReadonlySet<string>) {
+/** The trades that clear `min`, and the ids of those left off, so the chart can say how many it hid. `own` and `callsign` are the viewer's (`isOwnTrade`). */
+export function filterPersonTrades(trades: readonly PersonTrade[], min: MinTradeSize, own: ReadonlySet<string>, callsign?: string) {
   const shown: PersonTrade[] = [];
   const hidden: string[] = [];
   for (const trade of trades) {
-    const mine = trade.address !== null && own.has(trade.address.toLowerCase());
-    if (clearsMinimum({ usd: trade.usd, side: trade.side, dev: trade.labels.includes("deployer"), own: mine }, min)) shown.push(trade);
-    else hidden.push(hiddenKey(trade.timestampMs, trade.side, trade.quote));
+    if (clearsMinimum({ usd: trade.usd, side: trade.side, dev: trade.labels.includes("deployer"), own: isOwnTrade(trade, own, callsign) }, min)) shown.push(trade);
+    else hidden.push(hiddenKey(trade.timestampMs, trade.side, trade.meme));
   }
   return { shown, hidden };
 }
 
 /**
- * One hidden trade, keyed by time, side and quote atoms, so a trade both the tape and a trader group report counts
+ * One hidden trade, keyed by time, side and coin atoms (a sale's feed has no quote atoms), so a trade both the tape and a trader group report counts
  * once while two trades in the same checkpoint (one timestamp) still count twice.
  */
-export const hiddenKey = (timestampMs: number, side: "buy" | "sell", quote?: bigint | null) => `${timestampMs}:${side}:${quote ?? ""}`;
+export const hiddenKey = (timestampMs: number, side: "buy" | "sell", meme?: bigint | null) => `${timestampMs}:${side}:${meme ?? ""}`;
 
 /** "31 trades under $10 hidden": nothing when none are. */
 export function hiddenText(count: number, min: MinTradeSize): string | null {

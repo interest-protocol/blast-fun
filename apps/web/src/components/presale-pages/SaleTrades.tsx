@@ -19,6 +19,7 @@ import { shortAddress, usd } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
+import { useKeepOwnTrades } from "#web/components/charts/kline/own-chart-trades.ts";
 import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts";
 import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, useTradeVisibility, type TradeRowState } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import { WalletAddress } from "#web/components/launchpad/activity/WalletAddress.tsx";
@@ -92,6 +93,23 @@ function streamedRow(frame: PresaleMarketTrade, sale: SocialPresaleDetail["presa
   };
 }
 
+/** A feed row as the chart marks it. */
+function chartTrade({ actor, event, position }: TradeRead["rows"][number]): PersonTrade {
+  const identity = actor.type === "account"
+    ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
+    : { address: actor.address };
+  return {
+    ...identity,
+    id: position,
+    timestampMs: event.occurred_at_ms,
+    side: event.kind === "trade_buy" ? "buy" : "sell",
+    usd: event.quote?.usd == null ? null : Number(event.quote.usd),
+    // The card prints the market cap from it; the quote coin differs by trade, so its amount stays out.
+    meme: event.tokens === null ? null : BigInt(event.tokens),
+    labels: [],
+  };
+}
+
 function checkpointOf(position: string) {
   return Number(position.split(":", 1)[0]);
 }
@@ -129,6 +147,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
   // With the filter on, the server leaves dust out, so a burst of it cannot crowd the page's real trades off.
   const minUsd = hideSmallTrades ? SMALL_TRADE_USD : null;
   const key = useMemo(() => queryKeys.home.presaleTrades(presaleId, minUsd), [presaleId, minUsd]);
+  const keepOwnTrades = useKeepOwnTrades(sale.sale_token);
   const pending = useRef<FreshnessHint | undefined>(undefined);
   const hiddenAt = useRef(-Infinity);
   const { data, error, errorUpdateCount, isPending, isPlaceholderData, refetch } = useQuery<TradeRead>({
@@ -187,13 +206,15 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
 
   usePresaleMarketStream(presaleId, (frame, historical) => {
     if (frame.type !== "presale_trade") return;
+    const row = streamedRow(frame, sale);
+    // The list hides small trades; the viewer's own still mark their chart.
+    keepOwnTrades([chartTrade(row)]);
     client.setQueryData<TradeRead>(key, (previous) => {
       const known = previous?.rows ?? [];
       if ((previous && checkpointOf(frame.cursor) <= previous.checkpoint) || known.some((row) => row.position === frame.cursor)) return previous;
       const newer = !known[0] || compareEventCursors(frame.cursor, known[0].position) > 0;
       const streamed = previous?.streamed;
       const latest = !streamed || compareEventCursors(frame.cursor, streamed) > 0 ? frame.cursor : streamed;
-      const row = streamedRow(frame, sale);
       // A tiny trade, or dust while filtered, never takes a row: it only marks the trade seen, so its hint asks for no read.
       // A tiny trade never shows, even with the switch off, so only dust marks the window as traded.
       if (isHomeTradeUnderDollar(row.event.quote, tradeFloor(minUsd !== null))) {
@@ -285,20 +306,8 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
   }, [refetch]);
   const read = useMemo(() => ({ ...feed, filter: [hideSmallTrades, changeFilter] as const, touched, retry }), [feed, hideSmallTrades, changeFilter, touched, retry]);
   const { data } = read;
-  const people = useMemo(() => data?.rows.flatMap(({ actor, event, position }): PersonTrade[] => {
-    if (isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))) return [];
-    const identity = actor.type === "account"
-      ? { address: null, profile: { callsign: actor.callsign, avatarUrl: actor.avatar_url } }
-      : { address: actor.address };
-    return [{
-      ...identity,
-      id: position,
-      timestampMs: event.occurred_at_ms,
-      side: event.kind === "trade_buy" ? "buy" : "sell",
-      usd: event.quote?.usd == null ? null : Number(event.quote.usd),
-      labels: [],
-    }];
-  }) ?? [], [data?.rows, hideSmallTrades]);
+  const people = useMemo(() => data?.rows.filter(({ event }) => !isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))).map(chartTrade) ?? [],
+    [data?.rows, hideSmallTrades]);
   const chart = useMemo(() => {
     // The Last-trade pill skips dust, as the trades list does.
     const event = data?.rows.find((row) => !isHomeTradeUnderDollar(row.event.quote))?.event;

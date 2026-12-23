@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 14, "Your trades adds its buy and sell key");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 12, "six choices show their buy and sell key; Smart Money shows why it is empty");
   }
 }
 
@@ -583,6 +583,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
+    const smart = panel.querySelector('[role="switch"][aria-label="Smart Money"]')!.closest("[data-ui-row]")!;
+    assert.match(smart.textContent ?? "", /Unavailable/, "a group that draws nothing says why");
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;

@@ -335,6 +335,7 @@ test("the newest visible candle keeps its only matching trade while clipped and 
   assert.deepEqual(draw(310).map(({ x, y }) => [x, y]), [[310, 42]]);
   assert.equal(draw(319).length, 1);
   assert.deepEqual(draw(321), []);
+  assert.equal(traderMarks([trade], "1m", new Map([[120000, 180]]), () => 22, 160, 320).length, 1, "a fill at the top of a phone's plot");
   const shared = traderMarks([trade, { ...trade, group: "Smart Money" as const }], "1m", new Map([[120000, 180]]), v => v, 160, 320);
   assert.deepEqual(shared.map(mark => [mark.smart, mark.whale]), [[true, true]]);
   assert.deepEqual(traderMarks([trade], "1m", new Map([[60000, 50]]), v => v, 160, 320), []);
