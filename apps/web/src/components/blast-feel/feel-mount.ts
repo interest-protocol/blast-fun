@@ -201,7 +201,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
       void player.wake([file]).then(() => {
         // The first one waits for its file. One that took too long no longer answers the press.
         const current = preview === previews && host.now() - asked < PREVIEW_LIMIT_MS;
-        if (current && on[file] && host.visible()) player.play(file === "trades" ? "buy4" : "tap0");
+        if (current && on[file] && host.visible()) player.play(file === "trades" ? "buy" : "tap0");
       });
     },
     dispose: () => {
