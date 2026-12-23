@@ -1,12 +1,16 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
+
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
+import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
+import { priceWarning } from "#web/components/blast-ui/service-status.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
@@ -18,11 +22,24 @@ import styles from "./CoinOpening.module.css";
  * the picture is inert: an inert cover would let a second tap through to the Buy button of the row under it.
  */
 export function CoinOpening({ coin }: Readonly<{ coin: OpeningCoin }>) {
-  return <div className={styles.cover} data-opening-coin="">
+  const cover = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => holdPage(cover.current?.parentElement?.querySelector<HTMLElement>("#view")), []);
+  return <div className={styles.cover} data-opening-coin="" ref={cover}>
     <div className={styles.column} inert>
       <CoinLoading identity={<Identity coin={coin} />} price={<Price coin={coin} />} />
     </div>
   </div>;
+}
+
+/** Takes the covered page out of the keyboard's reach, and gives it back, focus included, when the coin never opens. */
+function holdPage(page: HTMLElement | null | undefined) {
+  if (!page) return;
+  const focused = document.activeElement;
+  page.inert = true;
+  return () => {
+    page.inert = false;
+    if (focused instanceof HTMLElement && page.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
+  };
 }
 
 function Identity({ coin }: Readonly<{ coin: OpeningCoin }>) {
@@ -38,15 +55,23 @@ function dayMove({ address, activity, change }: OpeningCoin): PriceMoveLabel | n
   return { value: <>{change.text} <span>24h</span></>, direction: change.dir === "flat" ? undefined : change.dir };
 }
 
+/** The coin's own day of trades: not another window's, nor what a trader's follows made of it. */
+function dayVolumeText(activity: OpeningCoin["activity"]) {
+  if (!activity || activity.volume.window !== "24h" || activity.volume.followed) return undefined;
+  return activity.volume.text ?? undefined;
+}
+
 function Price({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const { amountsHidden } = useShellPrefs();
+  // The row's figures are only as live as the list they came from.
+  const delayed = priceWarning(useHeaderExtras().prices) !== null;
   const { marketCap, priceUsd, holders, activity } = coin;
-  return <MarketPriceRow coinHeader showCurrency={false} priceLabel="Current pool price"
+  return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : NO_VALUE}
     cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? NO_VALUE }} change={dayMove(coin)}
     facts={<HeaderFacts facts={[
       { label: "Liquidity", value: activity?.liquidity?.text },
-      { label: "24h volume", value: activity?.volume.window === "24h" ? activity.volume.text ?? undefined : undefined },
+      { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
       { label: "USD high", value: undefined },
     ]} />} />;

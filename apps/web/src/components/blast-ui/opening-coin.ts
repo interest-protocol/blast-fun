@@ -19,7 +19,7 @@ export type OpeningCoin = Readonly<{
   holders?: number | null;
   change?: Move | null;
   activity?: Readonly<{
-    volume: Readonly<{ window: string; text: string | null }>;
+    volume: Readonly<{ window: string; text: string | null; followed?: true }>;
     liquidity?: Readonly<{ text: string }>;
   }>;
 }>;

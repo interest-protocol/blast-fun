@@ -21,7 +21,7 @@ export type PostFrame = "desktop" | "phone";
  */
 export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: PostFrame }>) {
   return (
-    <PositionWell compact href={coin.href} label={wellWords(coin)}
+    <PositionWell compact coin={{ ...coin, address: coin.toneKey }} href={coin.href} label={wellWords(coin)}
         foot={coin.curve === null ? null : <Curve percent={coin.curve} />}
         position={{
           mark: <WellMark coin={coin} frame={frame} />,

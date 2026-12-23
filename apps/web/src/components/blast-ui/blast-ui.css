@@ -268,8 +268,10 @@
 @media not all and (max-width: 760px) {
   /* A page reads at most 67.5rem wide, beside the shell's own gutters. Only a coin's terminal takes Home's whole workspace. */
   [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
-  [data-blast-ui] [data-app-shell]:has([data-coin-page=""]) { --page-max: var(--home-measure); }
+  [data-blast-ui] [data-app-shell]:has([data-coin-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
 }
+/* An opening coin's frame starts under the header, so its ticket sticks to the frame's own top. */
+[data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
 
 @media (max-width: 760px) {
   /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
