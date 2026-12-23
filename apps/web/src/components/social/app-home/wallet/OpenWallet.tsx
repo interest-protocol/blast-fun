@@ -3,7 +3,7 @@
 import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
@@ -111,7 +111,7 @@ function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
 }
 
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
-export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: WalletView }>) {
+export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: WalletView }>): ReactNode {
   const viewer = useSocialViewer();
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();

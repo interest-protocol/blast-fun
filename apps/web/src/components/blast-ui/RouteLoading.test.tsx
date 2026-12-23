@@ -160,8 +160,11 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
     const root = createRoot(host);
     const coin = { symbol: "MRDN", name: "Meridian", logo: null, kind };
     const client = createTestQueryClient();
-    const show = (pathname: string, page: ReactNode) => act(async () => root.render(withQueryClient(client,
-      <PathnameContext value={pathname}><PathParamsContext value={{ presaleId: fixtureId("mrdn") }}><RouteFeedback>{page}</RouteFeedback></PathParamsContext></PathnameContext>)));
+    const show = (pathname: string, page: ReactNode) => act(async () => {
+      window.history.replaceState(null, "", pathname);
+      root.render(withQueryClient(client,
+        <PathnameContext value={pathname}><PathParamsContext value={{ presaleId: fixtureId("mrdn") }}><RouteFeedback>{page}</RouteFeedback></PathParamsContext></PathnameContext>));
+    });
     function Row() {
       const open = useRouteFeedback();
       return <><button onClick={() => open?.("/presale/mrdn", coin)}>Open</button><button onClick={() => open?.("/presale/other")}>Other</button></>;
@@ -175,6 +178,7 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
     const seen = { html: host.innerHTML, text: host.textContent! };
     await act(async () => root.unmount());
     client.clear();
+    window.history.replaceState(null, "", "/");
     return seen;
   };
   const graduated = await at("graduated");
