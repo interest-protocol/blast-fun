@@ -19,6 +19,7 @@ import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/reposit
 import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/dashboard-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
+import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
@@ -136,6 +137,21 @@ export function startBackend() {
             recoverSupersededPlans().catch(() =>
               observeMetric("social.launch", {
                 operation: "superseded_sweep",
+                outcome: "failed",
+              }),
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+      // Boosts and coin names whose payment never got its answer, long before a Sui node drops the transaction.
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(
+          Effect.promise(() =>
+            settleUnansweredPayments().catch(() =>
+              observeMetric("social.sale_payment", {
+                operation: "unanswered_sweep",
                 outcome: "failed",
               }),
             ),

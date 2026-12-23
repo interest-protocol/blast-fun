@@ -155,6 +155,16 @@ why an expired order settles at all, and why the buy path now revives one
 before selling anything: the money arrived, so the day is owed whenever they
 come back for it.
 
+They do not have to come back. Every minute each API server looks for payments
+that were sent, whose time ran out and whose answer nobody has
+(`settle-unanswered.ts`, shared with coin names), and asks Sui about up to ten
+of them. One that landed starts its day; one that a node ten minutes past its
+time does not have is closed as never sent. Sui nodes drop a transaction after
+about 14 days, so a payment nobody could ask about for a week is left open for
+an operator: a missing transaction no longer proves that nobody paid.
+Watch `social.sale_payment`: `outcome: "unknown"` that keeps coming back for an
+hour means the node is not answering.
+
 What is left after that is the one case where a payment arrives and no day can
 be given: the hold lapsed, the buyer came back later, and by then all four
 spots were taken. A fifth paid day would be a spot we cannot show, so the order
@@ -233,6 +243,9 @@ shares each coin's answer, and behind it one read of all the spots serves every
 coin for ten seconds. At 10,000 visible coin pages that is about 170 requests a
 second at the edge and one pair of small queries every ten seconds.
 
+Settling unanswered payments is one small query a minute on each API server, and
+one node call for each payment still waiting, ten at most.
+
 ## Operating it
 
 `BLAST_PROMOTIONS_PAUSED=1` stops selling. Nothing more can be bought, and the
@@ -277,7 +290,8 @@ a reader deserves to know which ones are closed by code and which by a person.
   order at full price. The buy path now looks for their own lapsed order for
   that coin first and revives the day they paid for. While a payment is still in
   flight it sells nothing at all: signing again is the one thing that must not
-  happen there.
+  happen there. A payment whose answer was lost gets it within minutes, long
+  before a node drops the transaction and it would look as if nobody had paid.
 - **A fifth day on four spots.** Settling a lapsed hold that nothing had swept
   skipped the capacity check. Settling now sweeps under the same lock the claim
   takes, so a lapsed order is held to the same count as a new one.
