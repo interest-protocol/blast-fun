@@ -7,6 +7,7 @@ import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { HOME_CHART_TRADES_MAX, type HomeChartTrade } from "@blast/core/web/contracts/coin-market.ts";
 import type { Bar } from "./kline-model.ts";
+import { pastNames, type MarkSpace, type NameBox } from "./trader-marks.ts";
 
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
@@ -252,6 +253,8 @@ export type DrawnPrice = Readonly<{
   pins?: readonly Pin[];
   /** Event pins on the plot's floor: a stack under its candle ends over them. */
   floorPins?: readonly Pin[];
+  /** The key levels' names at the plot's right edge: a stack slides past one it would cover. */
+  names?: readonly NameBox[];
   /** Half a drawn candle's width in px, so a wide candle beside a column counts as under it. */
   halfBar?: number;
 }>;
@@ -285,7 +288,27 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   const right = width - moreWidth(kept.length, size) + size / 2 - 4;
   if (right < left) return [];
   const anchored = kept.map(entry => ({ ...entry, point: { ...entry.point, x: clamp(entry.point.x, left, right) } }));
-  // Buys sit under their candle and sells over it, so each side lays out its own columns.
+  const clear = arrangeSides(anchored, height, size, drawn);
+  if (!drawn.names?.length) return clear;
+  // Keeping off the names never costs a trade its bubble, nor puts a bubble on another one or on an event pin.
+  const given = faults(clear, kept.length, size, drawn.floorPins);
+  if (!given) return clear;
+  const plain = arrangeSides(anchored, height, size, { ...drawn, names: [] });
+  return given > faults(plain, kept.length, size, drawn.floorPins) ? plain : clear;
+}
+
+/** What a layout gave up: trades left without a bubble, each worse than any number of bubbles that touch another one or an event pin on the floor. */
+function faults(bubbles: readonly Bubble[], trades: number, size: number, floorPins: readonly Pin[] = []): number {
+  const half = size / 2 + RING;
+  const boxes = bubbles.map((bubble) => ({ left: bubble.x - half, right: rightEdge([bubble], size) + RING, top: bubble.y - half, bottom: bubble.y + half }));
+  const pins = floorPins.map(({ x, y, hit = DEV_PIN }) => ({ left: x - hit / 2, right: x + hit / 2, top: y - hit / 2, bottom: y + hit / 2 }));
+  const touching = boxes.reduce((count, one, index) => count + [...boxes.slice(index + 1), ...pins]
+    .filter((other) => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom).length, 0);
+  return (trades - bubbles.flatMap(peopleIn).length) * 1_000 + Math.min(touching, 999);
+}
+
+/** Buys sit under their candle and sells over it, so each side lays out its own columns. */
+function arrangeSides(anchored: readonly Placed[], height: number, size: number, drawn: DrawnPrice): Bubble[] {
   const lay = (side: Person["side"], price: DrawnPrice) => placeColumns(
     columnsOf(anchored.filter((entry) => entry.person.side === side), bubblePitch(size)), size,
     (column, least) => {
@@ -396,7 +419,7 @@ function signalSpace(pins: readonly Pin[], x: number, size: number, count: numbe
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], names = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -427,8 +450,6 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const stackOf = (shown: number) => (shown < ranked.length ? shown : shown - 1) * step;
   // Where the marks leave no gap for the whole stack, more of it folds rather than disappear.
   while (room > 0 && space.firstFree(top, bottom, stackOf(room)) === null) room--;
-  const shown = ranked.slice(0, room);
-  const folded = ranked.slice(room).map((entry) => entry.person);
   const stack = stackOf(room);
   // Over the price first, stacking up; under it, stacking down, when the top bar leaves no room;
   // otherwise from the top edge down, so the bubbles still never pile on one spot. A bar dragged
@@ -437,14 +458,46 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const start = space.firstFree(top, bottom, stack);
   // Sample the column again after zooming rather than create a hidden tap target.
   if (start === null) return [];
-  let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
-  const fitsAbove = above - stack >= top, fitsBelow = below + stack <= bottom;
-  // A buy sits under its candle and a sell over it; the other side only when the plot leaves no room.
-  if (fitsBelow && (side === "buy" || !fitsAbove)) at = (slot) => below + slot * step;
-  else if (fitsAbove) at = (slot) => above - slot * step;
+  const track = { above, below, top, bottom, step, side }, reach = faceSize / 2 + RING + SPACING;
+  const spaceOf = (count: number): MarkSpace => {
+    const extra = count < ranked.length ? moreWidth(ranked.length - count, faceSize) - faceSize : 0;
+    return { left: x - reach, right: x + reach + extra, near: reach, far: reach + stackOf(count) };
+  };
+  const plain = slotsBeside(track, spaceOf(room), []);
+  // A name in the way folds more of the stack, to a lone "+N" if need be, before a bubble covers it; never the viewer's own trades, nor a single one.
+  const fewest = ranked.length === 1 ? 1 : own;
+  const clear = plain && mostFaces(room, Math.min(room, fewest), (count) => slotsBeside(track, spaceOf(count), names));
+  const at: Slots = clear?.at ?? plain ?? ((slot) => clamp(start + stack - slot * step, top, bottom));
+  const shown = ranked.slice(0, clear?.count ?? room);
+  const folded = ranked.slice(shown.length).map((entry) => entry.person);
   const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: personKey(person), person, x, y: at(slot) }));
   if (folded.length) bubbles.push({ kind: "more", key: `more:${side}:${placed[0]!.person.bar}`, people: folded, x, y: at(shown.length) });
   return bubbles;
+}
+
+/** The height of each bubble in a stack, counted out from its candle. */
+type Slots = (slot: number) => number;
+type Track = Readonly<{ above: number; below: number; top: number; bottom: number; step: number; side: Person["side"] }>;
+
+/**
+ * Where a stack fits beside its candle, clear of the names: a buy under it and a sell over it, or the other side when
+ * the plot leaves no room. Null where neither side has room.
+ */
+function slotsBeside({ above, below, top, bottom, step, side }: Track, space: MarkSpace, names: readonly NameBox[]): Slots | null {
+  const stack = space.far - space.near;
+  const up = pastNames(above, -1, space, names), down = pastNames(below, 1, space, names);
+  const over: Slots | null = up - stack >= top ? (slot) => up - slot * step : null;
+  const under: Slots | null = down + stack <= bottom ? (slot) => down + slot * step : null;
+  return side === "buy" ? under ?? over : over ?? under;
+}
+
+/** The most faces, from `most` down to `least`, whose stack has slots; null when none has. */
+function mostFaces(most: number, least: number, slots: (count: number) => Slots | null): Readonly<{ count: number; at: Slots }> | null {
+  for (let count = most; count >= least; count--) {
+    const at = slots(count);
+    if (at) return { count, at };
+  }
+  return null;
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));

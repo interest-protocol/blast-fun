@@ -16,6 +16,7 @@ const SOCIAL_METHODS: readonly PrivateRouteContract[] = [
   { id: "social.watchlist.put", method: "PUT", path: "/api/social/me/watchlist/:presale_id", maxBodyBytes: 4096 },
   { id: "social.watchlist.delete", method: "DELETE", path: "/api/social/me/watchlist/:presale_id", maxBodyBytes: 4096 },
   { id: "social.notifications.page", method: "GET", path: "/api/social/me/notifications", maxBodyBytes: 0 },
+  { id: "social.signals.page", method: "GET", path: "/api/social/me/signals", maxBodyBytes: 0 },
   { id: "social.notifications.unread", method: "GET", path: "/api/social/me/notifications/unread", maxBodyBytes: 0 },
   { id: "social.notifications.read", method: "POST", path: "/api/social/me/notifications/:id/read", maxBodyBytes: 64 },
   { id: "social.notifications.read-all", method: "POST", path: "/api/social/me/notifications/read", maxBodyBytes: 64 },

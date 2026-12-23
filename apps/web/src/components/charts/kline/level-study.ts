@@ -1,6 +1,6 @@
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { positionSignals, traderMarks, type SignalMark, type NameBox } from "./trader-marks.ts";
-import { registerIndicator, type Chart } from "klinecharts";
+import { registerIndicator, utils, type Chart } from "klinecharts";
 import { drawnTag, PRICE_TAG_PX } from "./kline-model.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
@@ -22,7 +22,8 @@ export type LevelStudy = Readonly<{
 /** A key level's line value on the price axis, its name and its formatted value. */
 export type KeyName = Readonly<{ value: number; label: string; text: string }>;
 
-/** A key level's chip: 11px text on a 16px row, so stacked chips sit a row and a gap apart. */
+/** A key level's chip: 11px semibold text on a 16px row, so stacked chips sit a row and a gap apart. */
+export const KEY_CHIP_TEXT = { size: 11, weight: 600 } as const;
 export const KEY_CHIP_HEIGHT = 16;
 const KEY_NAME_ROW = KEY_CHIP_HEIGHT + 2;
 const KEY_EDGE = KEY_CHIP_HEIGHT / 2 + 2;
@@ -94,6 +95,13 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
     const top = rows[index] - KEY_CHIP_HEIGHT / 2;
     return { top, bottom: top + KEY_CHIP_HEIGHT, left: right - Math.ceil(measure(name.label)) - 2 * KEY_CHIP_PAD, right };
   });
+}
+
+/** The key levels' name chips as the chart draws them now: every mark on the plot keeps clear of these. */
+export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (value: number) => number, { width, height }: Readonly<{ width: number; height: number }>): NameBox[] {
+  if (!names.length) return [];
+  const { family } = chart.getStyles().yAxis.tickText;
+  return keyNameBoxes(names, pixel, height, width, text => utils.calcTextWidth(text, KEY_CHIP_TEXT.size, KEY_CHIP_TEXT.weight, family), priceTagRow(chart, pixel, height));
 }
 
 /** Points along every name a 20px label centred at `center` would cover, so the label keeps clear of it. */
@@ -205,7 +213,7 @@ export function registerLevelStudy() {
       const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
       ctx.font = "600 11px " + colors.family;
-      const names = keyNameBoxes(indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding.height, bounding.width, text => ctx.measureText(text).width, priceTagRow(chart, value => yAxis.convertToPixel(value), bounding.height));
+      const names = drawnNameBoxes(chart, indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding);
       paintLines(ctx, labels, bounding.width, colors);
       const compact = bounding.width < 460;
       const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, names);

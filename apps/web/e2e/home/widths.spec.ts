@@ -22,7 +22,7 @@ const PAGES = [
   ["Leaderboard", "/leaderboard", "reading", "h1:has-text('PnL Leaderboard')"],
   ["Claims", "/claims", "reading", "text=Creator earnings"],
   ["Settings", "/settings", "reading", "text=Animations"],
-  ["Notifications", "/notifications", "reading", "text=Snowball graduated"],
+  ["Signals", "/notifications", "reading", "[aria-label=Bonding] [data-item-index]"],
   ["Invites", "/invites", "reading", "text=People you invited"],
   ["Airdrop", "/airdrop", "reading", "text=Same amount"],
   ["Vestings", "/vesting", "reading", "h1:has-text('Explore vestings')"],

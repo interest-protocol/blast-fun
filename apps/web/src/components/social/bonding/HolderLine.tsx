@@ -15,14 +15,13 @@ import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPortfolioPosition } from "@blast/core/modules/social/contracts/portfolio-position.ts";
+import { boughtAtoms, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { CoinPosition, CoinPositionPlacement } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { formatHolding, holderLine, NO_FIGURE, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import { formatHolding, holderLine, NEVER_BOUGHT, NO_FIGURE, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 const ZERO_ATOMS = 0n;
 const noToken = async () => null;
-// Short enough to stay on the value's line on a phone.
-const TRANSFER_COST = "Cost unknown · transferred in";
 /** The cost basis moves only with the trader's own trades, which invalidate it; syncing and mismatched reads may need to catch up. */
 const HOLDER_STALE_MS = 30 * 60_000;
 /** A trade panel on screen reads its balance well inside this after the trader's own trade; past it, the card reads for itself. */
@@ -53,14 +52,22 @@ export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: str
 const blank = (units: PositionUnits | null | undefined) => ({ line: null, balance: units ? undefined : null });
 
 /** A verified wallet quantity remains useful while indexing catches up. Never infer its cost. */
-const walletOnly = (atoms: bigint): AccountPosition => ({ tracked_balance: atoms.toString(), basis_usd: null, wallets: 1, transfer: false, elsewhere: false });
+const walletOnly = (atoms: bigint): AccountPosition => ({ tracked_balance: atoms.toString(), basis_usd: null, wallets: 1, elsewhere: false });
 
 /** What the card says about a position, or null when there is nothing to say. */
 function cardPosition(position: AccountPosition | null, supplyAtoms: bigint | string, capUsd: string | null, units: PositionUnits | null | undefined) {
   const line = holderLine(position, supplyAtoms, capUsd);
   if (!line || !position) return null;
-  const { elsewhere, transfer, wallets, tracked_balance } = position;
-  return { line, balance: formatHolding(BigInt(tracked_balance), units, wallets, elsewhere), unknownCost: transfer ? TRANSFER_COST : undefined };
+  const { elsewhere, wallets, tracked_balance, received_atoms = "0" } = position;
+  const atoms = BigInt(tracked_balance) + BigInt(received_atoms);
+  const holding = { balance: atoms.toString(), received_atoms };
+  const received = notableReceived(holding);
+  return {
+    line,
+    balance: formatHolding(atoms, units, wallets, elsewhere),
+    unknownCost: neverBought(holding) ? NEVER_BOUGHT : undefined,
+    received: received === null ? null : formatHolding(received, units, 1),
+  };
 }
 
 /**
@@ -126,24 +133,24 @@ function useHolderBalance(coinType: string | null, canRead: boolean): HeldBalanc
 }
 
 /** Every state renders the one card, so the cost arrives into it and an open card stays open. */
-function PositionSummary({ line, balance, pending = false, unknownCost }: Readonly<{ line: PositionLine | null; balance: string | null | undefined; pending?: boolean; unknownCost?: string }>) {
+function PositionSummary({ line, balance, pending = false, unknownCost, received }: Readonly<{ line: PositionLine | null; balance: string | null | undefined; pending?: boolean; unknownCost?: string; received?: string | null }>) {
   if (pending || !line) return <CoinPosition line={line} balance={balance} label="Your position" pending><PendingLine /></CoinPosition>;
   if (line.basis === null) return <CoinPosition line={line} balance={balance} label="Your position" unknownCost={unknownCost}>
     <span className={styles.holderLine} data-holder-line="">You hold {line.value} · {unknownCost ?? "Cost unavailable"}</span>
   </CoinPosition>;
-  if (line.entry === NO_FIGURE) return <CoinPosition line={line} balance={balance} label="Your position">
+  if (line.entry === NO_FIGURE) return <CoinPosition line={line} balance={balance} label="Your position" received={received}>
     <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost {line.basis}</span>
   </CoinPosition>;
-  return <CoinPosition line={line} balance={balance} label="Your position"><span className={styles.holderLine} data-holder-line="">
+  return <CoinPosition line={line} balance={balance} label="Your position" received={received}><span className={styles.holderLine} data-holder-line="">
     <span className={styles.positionLabel}>Your position </span>
     <span>Entry at current supply {line.entry} </span>
     <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl}{line.percent && ` · ${line.percent}`}</span>
   </span></CoinPosition>;
 }
 
-/** The position the card and the chart read: the account's tracked balance and, when every token's cost is known, its basis.
+/** The position the card and the chart read: the account's bought balance and, when every token's cost is known, its basis.
  * `elsewhere`: the active wallet holds none of it. */
-export type AccountPosition = HeldCoin & Readonly<{ wallets: number; transfer: boolean; elsewhere: boolean }>;
+export type AccountPosition = HeldCoin & Readonly<{ wallets: number; elsewhere: boolean }>;
 
 // The rail and the closed phone sheet have different balance sources. Either
 // must agree with the index's balance of the same wallet before the account's position can price an entry.
@@ -213,11 +220,11 @@ function agreedPosition(data: SocialPortfolioPosition, address: string, atoms: b
   if (indexed !== atoms.toString()) return "mismatch";
   if (data.balance === "0") return null;
   return {
-    tracked_balance: data.balance,
+    tracked_balance: boughtAtoms(data).toString(),
+    received_atoms: data.received_atoms,
     basis_usd: data.basis_complete ? data.basis_usd : null,
     basis_usd_exact: data.basis_usd_exact,
     wallets: data.wallets.length,
-    transfer: data.basis_unavailable_reason === "transfer_in",
     elsewhere: atoms === ZERO_ATOMS,
   };
 }

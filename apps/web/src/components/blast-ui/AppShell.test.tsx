@@ -97,7 +97,7 @@ test("the account bar puts the bell, then the wallet pill and the account", () =
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   assert.doesNotMatch(bar, /Total balance/);
   assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
-  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf("Account menu"));
+  assert.ok(bar.indexOf("Signals") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf("Account menu"));
   assert.doesNotMatch(bar, /href="\/launch"/, "the top bar no longer carries Launch");
   assert.doesNotMatch(bar, /Fund|class="button deposit"/);
   assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
@@ -138,20 +138,20 @@ test("balance loading, unavailable and zero states retain the amount control wit
 test("one notification bell in the account bar exposes unread state and retains page navigation", () => {
   const html = shell({ unreadCount: 3 });
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-  assert.match(bar, /<button(?=[^>]*aria-label="Notifications, 3 unread")(?=[^>]*title="Notifications")(?=[^>]*class="k-ib sm nb")[^>]*>.*?<em aria-hidden="true" class="badgeDot">3<\/em>/s);
-  assert.equal([...html.matchAll(/title="Notifications"/g)].length, 1);
+  assert.match(bar, /<button(?=[^>]*aria-label="Signals, 3 unread")(?=[^>]*title="Signals")(?=[^>]*class="k-ib sm nb")[^>]*>.*?<em aria-hidden="true" class="badgeDot">3<\/em>/s);
+  assert.equal([...html.matchAll(/title="Signals"/g)].length, 1);
   assert.ok(!html.includes("data-unread"));
   const none = shell({ unreadCount: 0 });
-  assert.match(none, /aria-label="Notifications"[^>]*class="k-ib sm nb"/);
+  assert.match(none, /aria-label="Signals"[^>]*class="k-ib sm nb"/);
   assert.ok(!none.includes("badgeDot"));
   assert.match(shell({ unreadCount: 100 }), /class="badgeDot">99\+<\/em>/);
   const page = shell({ notificationsHref: "/notifications" }, "/notifications");
   // The page link is the same control as the button form.
-  assert.match(page, /<a(?=[^>]*aria-current="page")(?=[^>]*aria-label="Notifications")(?=[^>]*class="k-ib sm nb")(?=[^>]*href="\/notifications")[^>]*>/);
+  assert.match(page, /<a(?=[^>]*aria-current="page")(?=[^>]*aria-label="Signals")(?=[^>]*class="k-ib sm nb")(?=[^>]*href="\/notifications")[^>]*>/);
   assert.ok(!page.includes('class="icon-btn nb"'), "the bell no longer uses the legacy square");
   const guest = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
-  assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Notifications"]'), null);
-  assert.equal(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'), null);
+  assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Signals"]'), null);
+  assert.equal(guest.querySelector('[data-shell-rail] [aria-label="Signals"]'), null);
 });
 
 test("desktop guests see Sign in without a preset, even while signing in or receiving stale Home controls", () => {
@@ -170,7 +170,7 @@ test("Home's phone header shows the wallet or Sign in, and leaves notifications 
     const header = new JSDOM(at("/", <PhoneHeader accountState={accountState} homeHref="/" wallet={wallet} />)).window.document.querySelector("header");
     assert.ok(header);
     // The bell moved into the tab bar's profile menu (Jose, 2026-12-11).
-    assert.equal(header.querySelector('[aria-label^="Notifications"]'), null);
+    assert.equal(header.querySelector('[aria-label^="Signals"]'), null);
     assert.equal(Boolean(header.querySelector("[data-header-sign-in]")), accountState === "guest" || accountState === "guest-pending");
   }
 });

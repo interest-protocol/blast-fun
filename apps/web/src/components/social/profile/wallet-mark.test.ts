@@ -17,6 +17,13 @@ test("reprice the open lot, preserve the closed loss and cross zero exactly", ()
   assert.equal(markWallet(pnl, [{ ...coin, value_usd: "369.99" }]).totals.total_usd, "-0.01");
 });
 
+test("a lot somebody added to moves by its bought part", () => {
+  const sent = BigInt(asset.tracked_balance);
+  const mixed = { ...coin, balance: String(2n * sent), value_usd: "740.00" };
+  assert.deepEqual(markWallet(pnl, [{ ...mixed, received_atoms: String(sent) }]), markWallet(pnl, [coin]));
+  assert.deepEqual(markWallet(pnl, [mixed]), pnl, "a balance the record does not explain moves nothing");
+});
+
 test("do not price other lots, unpriced holdings, or incomplete history", () => {
   for (const patch of [{ balance: "1" }, { basis_complete: false }, { basis_usd: null }, { value_usd: null }]) {
     assert.deepEqual(markWallet(pnl, [{ ...coin, ...patch }]), pnl);

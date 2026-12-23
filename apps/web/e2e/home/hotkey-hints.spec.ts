@@ -174,7 +174,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   const guide = page.getByRole("dialog", { name: "Hotkeys" });
   await guide.waitFor();
   if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: process.env.E2E_ARTIFACTS + "/guide.png" });
-  for (const binding of ["Service status hotkey, H", "Account menu hotkey, A", "Leaderboard hotkey, R", "Notifications hotkey, N", "More menu hotkey, O", "Buy preset hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
+  for (const binding of ["Service status hotkey, H", "Account menu hotkey, A", "Leaderboard hotkey, R", "Signals hotkey, N", "More menu hotkey, O", "Buy preset hotkey, B", "Portfolio hotkey, P", "Trending hotkey, W"]) {
     await guide.getByRole("button", { name: binding }).waitFor();
   }
 });

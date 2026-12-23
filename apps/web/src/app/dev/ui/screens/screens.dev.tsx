@@ -8,7 +8,7 @@ import { FoundationsHome } from "./Foundations.dev.tsx";
 import { CoinHolderServices, SaleHolderServices, SaleHolderTableServices } from "./HolderServices.dev.tsx";
 import * as Launch from "./Launch.dev.tsx";
 import * as Markets from "./Markets.dev.tsx";
-import { NotificationsRetry, NotificationsScreen } from "./Notifications.dev.tsx";
+import { SignalsDemo } from "./Signals.dev.tsx";
 import { PageError } from "./PageError.dev.tsx";
 import * as Presale from "./Presale.dev.tsx";
 import styles from "./screens.module.css";
@@ -106,20 +106,20 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "page-error", title: "A page that failed in the browser", frame: "both", height: 760, render: () => <PageError /> },
     { id: "page-error-reference", title: "A page that failed on the server", frame: "both", height: 760, render: () => <PageError reference /> },
   ]),
-  ...screen("Notifications", "Notifications.dev.tsx", [
-    { id: "notifications-new-this-visit", title: "Notifications, new this visit", frame: "phone", height: 844, render: () => <NotificationsScreen state="new-this-visit" /> },
-    { id: "notifications-history", title: "Notifications, history", frame: "phone", height: 844, render: () => <NotificationsScreen state="history" /> },
-    { id: "notifications-older-only", title: "Notifications, older only", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-only" /> },
-    { id: "notifications-older-with-reminder", title: "Notifications, older with reminder", frame: "phone", height: 844, render: () => <NotificationsScreen state="older-with-reminder" /> },
-    { id: "notifications-unread", title: "Notifications, unread with a long name", frame: "phone", height: 844, render: () => <NotificationsScreen state="unread" /> },
-    { id: "notifications-coin-actions", title: "Notifications, what a followed dev does with their coin", frame: "phone", height: 844, render: () => <NotificationsScreen state="coin-actions" /> },
-    { id: "notifications-loading", title: "Notifications, loading", frame: "phone", render: () => <NotificationsScreen state="loading" /> },
-    { id: "notifications-loading-older", title: "Notifications, loading older", frame: "phone", height: 844, render: () => <NotificationsScreen state="loading-older" /> },
-    { id: "notifications-creator-only", title: "Notifications, creator reminder only", frame: "phone", render: () => <NotificationsScreen state="creator-only" /> },
-    { id: "notifications-unlocks", title: "Notifications, unlocks", frame: "phone", render: () => <NotificationsScreen state="unlocks" /> },
-    { id: "notifications-empty", title: "Notifications, empty", frame: "phone", render: () => <NotificationsScreen state="empty" /> },
-    { id: "notifications-visitor", title: "Notifications, visitor", frame: "phone", render: () => <NotificationsScreen state="visitor" /> },
-    { id: "notifications-setup", title: "Notifications, no account", frame: "phone", render: () => <NotificationsScreen state="setup" /> },
-    { id: "notifications-retry", title: "Notifications, failed with retry", frame: "phone", render: () => <NotificationsRetry /> },
+  ...screen("Signals", "Signals.dev.tsx", [
+    { id: "signals-busy", title: "Signals, a busy week", frame: "both", height: 900, render: () => <SignalsDemo state="busy" /> },
+    { id: "signals-one", title: "Signals, one row", frame: "both", height: 900, render: () => <SignalsDemo state="one" /> },
+    { id: "signals-nobody", title: "Signals, following nobody", frame: "both", height: 900, render: () => <SignalsDemo state="nobody" /> },
+    { id: "signals-own-only", title: "Signals, only your own", frame: "both", height: 900, render: () => <SignalsDemo state="own-only" /> },
+    { id: "signals-person", title: "Signals, one person picked", frame: "both", height: 900, render: () => <SignalsDemo state="person" /> },
+    { id: "signals-buys", title: "Signals, all buys", frame: "both", height: 900, render: () => <SignalsDemo state="buys" /> },
+    { id: "signals-you", title: "Signals, all of yours", frame: "both", height: 900, render: () => <SignalsDemo state="you" /> },
+    { id: "signals-many", title: "Signals, 500 rows", frame: "both", height: 900, render: () => <SignalsDemo state="many" /> },
+    { id: "signals-worst", title: "Signals, long names and large figures", frame: "both", height: 900, render: () => <SignalsDemo state="worst" /> },
+    { id: "signals-claiming", title: "Signals, claiming", frame: "both", height: 900, render: () => <SignalsDemo state="claiming" /> },
+    { id: "signals-loading", title: "Signals, loading", frame: "both", height: 900, render: () => <SignalsDemo state="loading" /> },
+    { id: "signals-visitor", title: "Signals, visitor", frame: "both", height: 900, render: () => <SignalsDemo state="visitor" /> },
+    { id: "signals-setup", title: "Signals, no account", frame: "both", height: 900, render: () => <SignalsDemo state="setup" /> },
+    { id: "signals-retry", title: "Signals, failed", frame: "both", height: 900, render: () => <SignalsDemo state="retry" /> },
   ]),
 ];

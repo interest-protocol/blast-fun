@@ -119,6 +119,8 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
   await choose(tab);
+  // The ticket reads the header's wallet when it opens, and what belongs to a wallet (a recipient) starts over with it.
+  await act(async () => settleQueries(client));
   const ticket = container.querySelector<HTMLElement>("[data-order-mode]")!;
   const field = (name: string) => ticket.querySelector<HTMLInputElement>(name.startsWith("[") ? name : `[id$="-order-${name}"]`)!;
   return {
@@ -575,6 +577,7 @@ test("a balance that could not be read is read again from the button, then the o
   }
   balance.down = false;
   await press("[data-trade]");
+  await settle();
   assert.equal(text("[data-trade]"), "Place limit buy");
   assert.equal(asked.length, 0, "reading again never places the order");
 });

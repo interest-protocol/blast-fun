@@ -2,7 +2,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./AvatarBall.example.module.css";
-import { AvatarBall } from "./AvatarBall.tsx";
+import { AvatarBall, AvatarStack } from "./AvatarBall.tsx";
 import { Tile } from "./Tile.tsx";
 
 /** A small generated picture, inline so the example needs no network. */
@@ -60,11 +60,10 @@ const examples: KitExample[] = [
     height: 160,
     render: () => (
       <div className={styles.row}>
-        <span className={styles.stack}>
-          <AvatarBall name="Nova" size="p" tone="buyer-pink" />
-          <AvatarBall name="Reed" size="p" tone="buyer-green" />
-          <AvatarBall name="Ivy" size="p" tone="buyer-cyan" />
-        </span>
+        <AvatarStack people={[{ name: "Nova" }, { name: "Reed" }, { name: "Ivy" }, { name: "Kai" }]} />
+        <AvatarBall name="Nova" size="p" tone="buyer-pink" />
+        <AvatarBall name="Reed" size="p" tone="buyer-green" />
+        <AvatarBall name="Ivy" size="p" tone="buyer-cyan" />
         <AvatarBall name="Juno" size="xs" tone="buyer-violet" />
         <AvatarBall name="Kai" size="sm" tone="buyer-gold" />
         <AvatarBall name="Sol" tone="violet" />

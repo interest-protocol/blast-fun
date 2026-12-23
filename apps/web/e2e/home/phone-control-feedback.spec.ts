@@ -10,7 +10,7 @@ async function controls(page: Page) {
   await stages.getByRole("radio", { name: "Bonding", checked: true }).waitFor();
 
   return [
-    { control: page.getByRole("link", { name: "Notifications" }), overlay: true },
+    { control: page.getByRole("link", { name: "Signals" }), overlay: true },
     { control: page.getByRole("button", { name: "Sign in", exact: true }), overlay: false },
     { control: stages.getByRole("radio", { name: "New", exact: true }), overlay: false },
   ];
@@ -31,7 +31,7 @@ function appearance(control: Locator, overlay: boolean) {
   }, overlay);
 }
 
-test("phone layout: pointer hover tints the full Notifications, Sign in, and New controls", async (t) => {
+test("phone layout: pointer hover tints the full Signals, Sign in, and New controls", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: "about:blank" });
   page.setDefaultTimeout(30_000);
   await page.setViewportSize({ width: 407, height: 844 });
@@ -43,7 +43,7 @@ test("phone layout: pointer hover tints the full Notifications, Sign in, and New
     const bounds = await control.boundingBox();
     assert.ok(bounds);
     if (overlay) {
-      assert.ok(bounds.width >= 44 && bounds.height >= 44, "the Notifications surface is the tap target");
+      assert.ok(bounds.width >= 44 && bounds.height >= 44, "the Signals surface is the tap target");
     }
     await control.hover({ position: { x: 2, y: bounds.height / 2 } });
     const hover = await appearance(control, overlay);
