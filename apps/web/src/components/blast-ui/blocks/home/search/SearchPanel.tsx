@@ -33,8 +33,8 @@ function verifiedLabel(row: SearchPanelRow): string | undefined {
 }
 
 /** The coin a row opens; its one figure may be a price or a market cap, so the frame takes neither. */
-function rowCoin({ face, name, text, verified, verifiedCommunity }: SearchPanelRow): OpeningCoin | undefined {
-  return face.kind === "coin" && !text ? { symbol: face.symbol, name, address: face.toneKey, logo: face.src ?? null, verified, verifiedCommunity } : undefined;
+function rowCoin({ face, name, text, kind, verified, verifiedCommunity }: SearchPanelRow): OpeningCoin | undefined {
+  return face.kind === "coin" && !text ? { symbol: face.symbol, name, address: face.toneKey, logo: face.src ?? null, kind, verified, verifiedCommunity } : undefined;
 }
 
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
@@ -54,6 +54,8 @@ export type SearchPanelRow = Readonly<{
   sub: string;
   /** A thesis's own words, under its author; `sub` (what they did) then sits beside the name. */
   text?: string;
+  /** Where a coin is in its life, when the row knows. */
+  kind?: OpeningCoin["kind"];
   /** Blast checked the team (admin.blast.fun). */
   verified?: boolean;
   verifiedCommunity?: boolean;

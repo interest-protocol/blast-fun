@@ -30,7 +30,8 @@ export const STAT_WORD: Readonly<Record<StatKey, string>> = {
  * A label with room states the rule and its explanation names them; a compact cell (Home's card, the
  * List, the dock's cause) keeps "Top 10" and carries the rule in its spoken words and hover title.
  */
-export const TOP10_SERVICES_WORD = "Top 10 excl. service wallets";
+export const SERVICES_RULE = "excl. services";
+export const TOP10_SERVICES_WORD = `${STAT_WORD.top10} ${SERVICES_RULE}`;
 export const TOP10_NOTE = "Share of supply held by the ten largest holders";
 export const TOP10_SERVICES_NOTE = "Ten largest holders’ share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
 

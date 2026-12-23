@@ -10,6 +10,7 @@ import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
+import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
@@ -98,9 +99,9 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
   useFirstCoinTap();
-  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={pathname => {
-    if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinPage();
+  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
+    if (pathname.startsWith("/coin/") || opensMarket(pathname, coin)) warmCoinPage();
+    else warmProfile(pathname);
   }}>{children}</RouteFeedback>;
 }
 

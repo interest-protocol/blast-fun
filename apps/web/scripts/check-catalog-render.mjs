@@ -178,7 +178,7 @@ async function checkPortfolioHeader(page, id) {
   const desktop = id === 'desktop-header-portfolio-down';
   if (!phone && !desktop) return;
   await page.evaluate(() => document.fonts.ready);
-  const controls = phone ? 'header .tk-hit a, header .mp'
+  const controls = phone ? 'header a, header .mp'
     : 'header [data-header-balance], header [data-header-preset], header [data-header-wallet], header [data-header-profile]';
   const row = await page.locator(controls).evaluateAll(buttons => buttons.map(button => {
     const { top, height } = button.getBoundingClientRect();
@@ -213,16 +213,18 @@ async function checkPhonePortfolio(page) {
       });
     });
     if (!fits) throw new Error('Clipped phone portfolio value or 24h change at ' + width + 'px');
-    const legible = await page.locator('header .tk-hit a').evaluate(link => {
+    // The 24h strip has its own full-width row under the header, never a place between the helmet and the balance.
+    const legible = await page.locator('[data-shell-strip] .tk-hit a').evaluate(link => {
       const ticker = link.getBoundingClientRect();
-      const balance = link.closest('header').querySelector('.mp').getBoundingClientRect();
+      const strip = link.closest('[data-shell-strip]').getBoundingClientRect();
+      const header = document.querySelector('header').getBoundingClientRect();
       const change = link.querySelector('[data-dir]').getBoundingClientRect();
-      return ticker.height === 44 && balance.height === 44 && ticker.top === balance.top
-        && ticker.width >= 44 && ticker.right <= balance.left && change.width > 0
+      return strip.top >= header.bottom && strip.width === header.width
+        && ticker.height === 44 && ticker.width >= 44 && change.width > 0
         && change.left >= ticker.left && change.right <= ticker.right
         && document.documentElement.scrollWidth <= window.innerWidth;
     });
-    if (!legible) throw new Error('Clipped ticker or misaligned portfolio control at ' + width + 'px');
+    if (!legible) throw new Error('Clipped 24h strip, or not on its own row, at ' + width + 'px');
   }
 }
 

@@ -2,10 +2,10 @@ import { createElement, type ComponentProps, type ReactNode } from "react";
 
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
 
-import type { CoinOpening } from "./CoinOpening.tsx";
+import type { CoinPicture } from "./CoinOpening.tsx";
 
 // Not a Suspense boundary: React holds a boundary's late content back for up to 300 ms, and this is only worth drawing now.
-let loaded: ((props: ComponentProps<typeof CoinOpening>) => ReactNode) | undefined;
+let loaded: ((props: ComponentProps<typeof CoinPicture>) => ReactNode) | undefined;
 let show: (() => void) | undefined;
 
 export const coinFrame = () => loaded;
@@ -20,8 +20,8 @@ export function onCoinFrame(onLoad: () => void) {
 export function warmCoinPage() {
   warmCoinChart();
   if (loaded) return;
-  void import("./CoinOpening.tsx").then(({ CoinOpening }) => {
-    loaded = (props) => createElement(CoinOpening, props);
+  void import("./CoinOpening.tsx").then(({ CoinOpening, CoinPicture }) => {
+    loaded = ({ cover, ...props }) => cover ? createElement(CoinOpening, props) : createElement(CoinPicture, props);
     show?.();
   }, noFrame);
 }

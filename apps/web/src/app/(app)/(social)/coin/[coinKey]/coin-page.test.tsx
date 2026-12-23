@@ -472,7 +472,8 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
     // How Blast built the coin is not something a trader decides on: no version badge.
     assert.doesNotMatch(dom.querySelector("h1")?.textContent ?? "", /V1/);
-    assert.equal(dom.querySelector('.status[data-tone="live"]')?.textContent, "Graduated");
+    assert.deepEqual([...dom.querySelectorAll(".stage")].map(label => label.textContent), ["Graduated"], "said once, in the row the loading picture has too");
+    assert.equal(dom.querySelector('.status[data-tone="live"]'), null);
     assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$BLAST.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
     assert.equal(dom.querySelector('[role="dialog"]'), null);
