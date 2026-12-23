@@ -867,7 +867,7 @@ for (const [status, code] of [[422, "draft_limit"], [409, "draft_conflict"]] as 
     const root = createRoot(host);
     t.after(() => act(async () => root.unmount()));
     await act(async () => root.render(<>{toast}</>));
-    assert.match(host.textContent ?? "", /The cover couldn’t be removed/);
+    assert.match(host.textContent ?? "", /The banner couldn’t be removed/);
     assert.match(host.textContent ?? "", code === "draft_conflict"
       ? /Copy your unsaved edits before reloading it\./
       : /It will retry when you edit again\./);

@@ -1,6 +1,6 @@
 import type { KitExample } from "./catalog/example.ts";
 import { FactRows, FormSetting } from "./TransactionForm.tsx";
-import { TransactionFormExample, TransactionFormPlay } from "./TransactionForm.example.client.tsx";
+import { FormSectionsExample, TransactionFormExample, TransactionFormPlay } from "./TransactionForm.example.client.tsx";
 
 const examples: KitExample[] = [
   { id: "form-one-input", title: "One input: Withdraw", frame: "both", height: 480, render: () => <TransactionFormExample story="one" /> },
@@ -20,6 +20,7 @@ const examples: KitExample[] = [
   { id: "form-launch", title: "Launch payment", frame: "both", height: 420, render: () => <TransactionFormExample story="launch" /> },
   { id: "form-rows", title: "The rows alone, in a receipt", frame: "both", render: () => <FactRows rows={[{ label: "Sold", value: "971,400 JOEY" }, { label: "Price impact", value: "14.2%", tone: "down" }, { label: "Sent to", value: `0x${"5c3e9e1a".repeat(8)}`, wide: true }]} /> },
   { id: "form-setting", title: "One setting", frame: "both", render: () => <FormSetting label="Max slippage">1%</FormSetting> },
+  { id: "form-section", title: "Groups of settings: one opens at a time, and a closed one says what is wrong in it", frame: "both", height: 420, render: () => <FormSectionsExample /> },
 ];
 
 export default examples;

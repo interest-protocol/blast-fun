@@ -4,6 +4,8 @@
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
   gap: var(--blast-space-4);
+  /* Every line of the form starts and ends where its fields do. */
+  --ticket-inset: 0rem;
   padding: clamp(1rem, 3vw, 1.5rem);
   border-radius: var(--rd-f);
   font-size: .9375rem;
@@ -18,7 +20,7 @@
   gap: .25rem 1.25rem;
   align-items: center;
 }
-.logoCol { grid-row: span 2; min-inline-size: 0; text-align: center; }
+.logoCol { min-inline-size: 0; text-align: center; }
 .card .logo[data-f="logo"], .card .logo[data-f="logo"] > :first-child {
   padding: 0;
   border-radius: var(--rd-f);
@@ -62,11 +64,8 @@
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .names { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
 .card [data-ui-input] { font-weight: 550; }
-.links { display: flex; align-items: center; gap: .25rem; }
-[data-blast-ui] .links .description.description { --px: .5rem; --fs: .8125rem; --ic: 1rem; margin-inline-start: -.5rem; color: var(--muted); }
 .card .about { width: 100%; }
-.metadata { display: grid; gap: 1rem; margin: 0; min-width: 0; border: 0; padding: 1rem 0; }
-.metadata :global(.cr-field), .group :global(.cr-field) { row-gap: .5rem; min-width: 0; }
+.sectionBody > .settings > :global(.cr-field), .fields :global(.cr-field), .group :global(.cr-field) { row-gap: .5rem; min-width: 0; }
 /* the coin a creator raises in */
 .pairLabel { font-size: .9375rem; font-weight: 650; color: var(--ink); }
 .pair > [data-err]:not(:empty) { grid-column: 1 / -1; }
@@ -136,106 +135,27 @@
 .coinTicker { font-size: .8125rem; line-height: 1rem; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .pickerNone { grid-area: 1 / 1 / 2 / -1; }
 .pickerList[aria-hidden] { visibility: hidden; overflow: hidden; }
-/* post-quantum: the choice and what it costs, together */
-.options { display: grid; gap: var(--blast-space-4); }
 .pair, .buy {
   display: grid;
   grid-template-columns: 1fr minmax(12rem, 42%);
   gap: 0 .75rem;
   align-items: center;
 }
-.buy label, .quantumName { color: var(--ink); font-size: .9375rem; font-weight: 650; }
-.buy label span, .progress, .note {
-  font-size: .8125rem;
-  font-weight: 500;
-  color: var(--muted);
-}
-.buy label span { margin-inline-start: .25rem; }
+.buy label { color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.progress { margin-inline-start: var(--blast-space-2); color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
 /* The name and the balance's line fill the field's 44px together. The line is held while it is empty, so the name never moves. */
 .buyLabel > :first-child { block-size: 1.25rem; }
 .buyLabel > span { min-height: 1.5rem; }
-.buy > span:not(.waitInput) { grid-column: 1 / -1; }
-.progress { text-align: end; font-variant-numeric: tabular-nums; }
-.progress:not(:empty) { margin-top: .375rem; }
-.buy input, .fields input, .feeFields input { text-align: end; font-variant-numeric: tabular-nums; }
-.quantum { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 2.75rem; font-variant-numeric: tabular-nums; }
-.quantumName { display: inline-flex; align-items: center; gap: .375rem; }
-.quantumFee { display: inline-flex; align-items: center; gap: .3rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; margin-inline: auto .5rem; white-space: nowrap; font-weight: 600; }
-/* The cost and action below an expanding panel must not anchor the scroll. */
-.finish {
-  overflow-anchor: none;
-  display: grid;
-  min-width: 0;
-  gap: var(--blast-space-4);
-  padding-block-start: var(--blast-space-6);
-  border-top: 1px solid var(--hair);
-  border-top-color: color-mix(in srgb, var(--hair) 72%, transparent);
-}
-.gas { margin: .375rem 0 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-.note {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  min-height: 2.75rem;
-  text-align: center;
-  margin: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.25rem;
-}
-.note:empty, .note:has(> :global(.sr-only)):not(:has(> :not(:global(.sr-only)))) { position: absolute; min-height: 0; }
-.message { color: var(--muted); font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
-.note button > svg { color: var(--warn); }
+.buy > [data-err]:not(:empty) { grid-column: 1 / -1; }
+.buy input, .fields input[inputmode="decimal"], .feeFields input { text-align: end; font-variant-numeric: tabular-nums; }
+.quantumName { display: flex; align-items: center; gap: .375rem; }
+.quantumFee { display: inline-flex; align-items: center; gap: .3rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; white-space: nowrap; font-weight: 600; }
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.disclosures .advanced .advToggle {
-  justify-content: space-between;
-  padding-inline: var(--blast-space-3);
-  gap: var(--blast-space-3);
-  text-align: start;
-  min-height: 3.375rem;
-}
-.disclosures .advanced .advToggle:is(:hover, [aria-expanded="true"]) { background: var(--raised); }
-.advanced [data-advanced-panel] {
-  padding-inline: var(--blast-space-2);
-}
-.advanced [data-advanced-panel]::before {
-  content: "";
-  display: block;
-  box-sizing: content-box;
-  block-size: 1px;
-  margin-inline: var(--blast-space-1);
-  padding-block: var(--blast-space-2);
-  background: var(--hair) content-box;
-}
-.advanced .rowNote { margin: var(--blast-space-1) 0 var(--blast-space-4); padding-inline: var(--blast-space-3); }
-/* A waiting note wraps like the words it becomes. */
-.advanced .rowNote > span { white-space: normal; }
-.advName { color: var(--ink); font-size: .9375rem; font-weight: 700; }
-.advValue {
-  flex: 1;
-  min-inline-size: 0;
-  font-size: .8125rem;
-  font-weight: 500;
-  text-align: end;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.advValue[data-warning], .total[data-over] { color: var(--warn); font-weight: 650; }
-.advValue > svg { width: 1rem; height: 1rem; margin-right: .25rem; vertical-align: middle; }
-.advToggle [data-ui-chevron] { transition: transform var(--t2) var(--ease-std); }
-.advToggle[aria-expanded=true] > [data-ui-chevron] { transform: rotate(180deg); }
-.advBody {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-  padding-block: var(--blast-space-2) var(--blast-space-6);
-  margin-inline: var(--blast-space-1);
-}
+.total[data-over] { color: var(--warn); font-weight: 650; }
+.sectionBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding-block-end: var(--blast-space-4); }
 .fields, .poolFields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; align-items: start; }
 .provider { display: flex; min-height: 2.75rem; align-items: center; }
-.disclosures { overflow-anchor: none; border-block-start: 1px solid var(--hair); padding-block-start: .25rem; }
-.advanced + .advanced { margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--hair); }
 .tabs { justify-content: space-around; border-bottom: 1px solid var(--hair); }
 .tabs [role="tab"] { flex: 1; min-height: 2.75rem; justify-content: center; }
 .group { display: grid; gap: .875rem; min-width: 0; }
@@ -246,53 +166,53 @@
 .group input[data-f*="recipient"] { text-align: start; }
 .group input[data-f$=".bps"] { text-align: end; }
 .fact { display: flex; justify-content: space-between; gap: .5rem; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.fact, .hint { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.fact { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .fact b { color: var(--ink); font-size: .9375rem; }
+/* A wallet that shares something: its name, its address and its share on one line; a phone gives the address a line of its own. */
+.wallets, .walletGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.wallet { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) 5rem 2.5rem; gap: .5rem; align-items: center; }
+/* The review: the coin first, then what it sends, on the shared form. */
+.review { --ticket-inset: 0rem; display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--blast-space-4); min-inline-size: 0; }
+.review > :last-child { flex: 1 0 auto; }
+.reviewHead { display: grid; gap: var(--blast-space-3); min-inline-size: 0; padding-inline-end: 2.75rem; }
+.reviewHead:has(> img) { padding-inline-end: 0; }
+.reviewHead > img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 3 / 1; object-fit: cover; border-radius: var(--rd-l); }
+/* The coin stands on its banner's fading foot, as on its page. */
+.reviewHead > img + .reviewCoin { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }
+.reviewCoin { display: flex; align-items: center; gap: var(--blast-space-3); min-inline-size: 0; }
+.reviewCoin > div { min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+.reviewCoin h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; outline: none; }
+.said { display: grid; gap: var(--blast-space-2); margin-block-end: var(--blast-space-2); color: var(--ink); font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; white-space: pre-line; }
+.address { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); }
 .poolFields > :first-child { grid-column: 1 / -1; }
-.allocationFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.allocationFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 @media (hover: hover) and (pointer: fine) {
   .logo:enabled:hover { box-shadow: 0 0 0 .125rem var(--hair-2); }
   .picker .pickerList .coin[aria-pressed="false"]:hover { background: var(--control-hover); }
 }
 @container (max-width: 32rem) {
   .identity { --logo-size: 5.5rem; gap: .5rem 1rem; }
-  .logoCol { grid-row: auto; }
   .uploadLabel { font-size: .75rem; }
   .names { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
-  .links { grid-column: 1 / -1; justify-content: space-between; gap: 0; }
-  .pair, .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .pair, .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
   .fields, .feeFields, .poolFields, .allocationFields { gap: .875rem; }
-  .allocationFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .advBody { margin-inline: 0; }
+  .wallet { grid-template-columns: minmax(0, 1fr) 6rem 2.5rem; }
+  .wallet > :nth-child(2) { grid-area: 2 / 1 / auto / -1; }
+  .walletGroup + .walletGroup { margin-block-start: var(--blast-space-2); }
 }
 @container (max-width: 23rem) {
   .fields { grid-template-columns: minmax(0, 1fr); }
-  .quantumName, .advName { font-size: .875rem; }
-  .quantumFee { margin-inline-end: 0; }
-  .advValue { font-size: .75rem; }
-  .advanced [data-advanced-panel] { padding-inline: 0; }
 }
-@container (max-width: 18rem) {
-  .buy label span { display: none; }
-  .disclosures .advanced .advToggle { gap: .5rem; padding-inline: .5rem; min-height: 3.5rem; }
-  .disclosures .waitRow { height: 3.5rem; }
-  .advanced .rowNote { padding-inline: .5rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .advToggle [data-ui-chevron] { transition: none; }
-}
-@media (prefers-contrast: more) {
-  .finish { border-top-color: var(--ink-2); }
+@container (max-width: 20rem) {
+  .progress { display: none; }
 }
 .waitLogo { width: 100%; aspect-ratio: 1; }
-.waitRow { height: 3.375rem; width: 100%; }
-.waitAction { height: 48px; width: 100%; }
+.waitRow { height: 2.75rem; width: 100%; }
 @media (pointer: coarse) {
   /* Avoid iOS focus zoom while allowing larger text settings to scale. */
   .names .waitInput { height: 44px; }
 }
 .waitInput { width: 100%; height: 2.75rem; }
-.waitSwitch { width: 3rem; height: 1.75rem; }
 /* The form is a phone screen's only card, so it sits on the page: its fields, lines and Launch end where the title and the tab bar do. */
 @media (max-width: 760px) {
   [data-blast-ui] .card.card.card:global(.k-card) {
@@ -301,14 +221,5 @@
     background: none;
     outline: none;
   }
-  /* A row's name and arrow keep that edge too; only its pressed and open tint reaches past it. */
-  [data-blast-ui] .disclosures .advanced .advToggle {
-    inline-size: calc(100% + 1rem);
-    margin-inline: -.5rem;
-    padding-inline: .5rem;
-  }
-  [data-blast-ui] .disclosures .advanced .advToggle:is(:hover, [aria-expanded="true"]) { background: none; }
-  .advanced [data-advanced-panel], .advanced .rowNote { padding-inline: 0; }
-  .advanced .advBody, .advanced [data-advanced-panel]::before { margin-inline: 0; }
   .pairSheet .picker .pickerList .coin[aria-pressed="true"] { background: var(--home-control-on); }
 }

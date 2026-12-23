@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
-import { LaunchCard } from "./LaunchCard";
+import { LaunchFixture } from "./launch-fixture.testing";
+import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
 
@@ -46,12 +47,17 @@ function ready(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 const card = (state: LaunchState) =>
-  renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />);
+  renderToStaticMarkup(<LaunchFixture state={state} onLogo={() => undefined} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 /** What the Launch button says, whatever draws it. */
 const launchName = (html: string) => text(/<button[^>]*data-launch=""[^>]*>(.*?)<\/button>/.exec(html)![1]!).trim();
 /** The element's own opening tag, where its `disabled` would be. */
 const tagAt = (html: string, mark: string) => html.slice(html.indexOf(mark), html.indexOf(">", html.indexOf(mark)) + 1);
+/** What the sheet says once Launch is pressed. */
+const review = (state: LaunchState) => {
+  const html = renderToStaticMarkup(<LaunchFixture onLaunch={() => undefined} state={{ ...state, reviewing: true }} />);
+  return text(html.slice(html.indexOf('aria-label="Review launch"')));
+};
 
 /**
  * Whether anything before `mark` leaves it inside a disabled fieldset: a
@@ -81,8 +87,8 @@ test("creator fees use the publishing wallet by default and preserve legacy Blas
   assert.doesNotMatch(card(base), /Sui address or X @handle/);
 });
 
-test("only a launch that pays the publishing wallet says where fees go and how to claim them", () => {
-  const note = /Fees go to the wallet you launch with\. Sign in the same way to claim them\./;
+test("only a launch that pays the publishing wallet says who can claim its fees", () => {
+  const note = /Claim fees with<.*>This wallet</;
   const base = ready();
   assert.equal(base.recipientOpen, false);
   assert.match(card(base), note);
@@ -105,13 +111,13 @@ test("in the open fee row the note stands at the wallet field, so picking an X a
     return html.slice(html.lastIndexOf("Creator fees", html.indexOf("Wallet X account")));
   };
   const [above, below] = row("").split("Wallet X account") as [string, string];
-  assert.doesNotMatch(above, /Fees go to/);
-  assert.match(below, /Creator wallet.*Fees go to the wallet you launch with/);
+  assert.doesNotMatch(above, /Claim fees with/);
+  assert.match(below, /Creator wallet.*Claim fees with This wallet/);
   const mira = row("@Mira");
   assert.match(mira, /Wallet X account.*Creator X handle/);
-  assert.doesNotMatch(mira, /Fees go to the wallet you launch with/);
+  assert.doesNotMatch(mira, /Claim fees with/);
   const noX = text(card({ ...base, context: { ...context, creator_x_available: false } }));
-  assert.match(noX, /Creator wallet.*Fees go to the wallet you launch with.*X accounts are currently unavailable\./);
+  assert.match(noX, /Creator wallet.*Claim fees with This wallet X accounts Unavailable now/);
 });
 
 test("the closed fee row never calls an unfinished recipient your wallet", () => {
@@ -152,7 +158,7 @@ test("the one page asks for the picture, the name, the ticker, the links, the pa
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
   const supply = card(ready({ advancedOpen: true, advancedTab: "supply" }));
   assert.match(text(supply), /Token supply 1B/);
-  assert.match(supply, /aria-label="Blast · Supply"[^>]+value="2.5"/);
+  assert.match(supply, /<dt>Blast<\/dt><dd><span>2\.5%<\/span>/);
   assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at|Graduates at/);
 });
 
@@ -183,17 +189,23 @@ test("with the raise coin's rate, market caps read in dollars and keep the coin 
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
   const off = card(ready());
-  assert.match(text(off), /Post-quantum publishing 2.5 SUI.*Creation fee 1 SUI Gas reserve 2 SUI/);
+  assert.match(text(off), /Post-quantum publishing 2.5 SUI.*Required balance 3 SUI/);
+  assert.match(review(ready()), /Creation fee 1 SUI Gas reserve 2 SUI.*Unused gas Stays in your wallet/);
   assert.match(off, /<button(?=[^>]*aria-checked="false")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
   const on = card(ready({ selectPostQuantum: true }));
-  assert.match(text(on), /Post-quantum publishing 2.5 SUI.*Launch fee 3.5 SUI/);
-  assert.doesNotMatch(text(on), /Gas reserve/);
-  assert.match(text(on), /Pay 2.5 SUI before publishing. If publishing fails, we refund this fee/);
+  assert.match(text(on), /Post-quantum publishing 2.5 SUI.*Required balance 3.5 SUI \+ gas/);
+  const terms = review(ready({ selectPostQuantum: true }));
+  assert.match(terms, /Launch fee 3.5 SUI/);
+  assert.doesNotMatch(terms, /Gas reserve/);
+  assert.match(terms, /Paid first 2.5 SUI If publishing fails Refunded/);
   const stored = { post_quantum: ready().context.post_quantum, publishing: true, payment_state: "paid" } as LaunchState["stored"];
   const paid = text(card(ready({ publishing: true, stored })));
   assert.match(paid, /Paid 2.5 SUI/);
-  assert.match(paid, /Creation fee 1 SUI/);
-  assert.doesNotMatch(paid, /Pay 2.5 SUI before/);
+  const resumed = review(ready({ publishing: true, stored }));
+  assert.match(resumed, /Creation fee 1 SUI/);
+  assert.match(resumed, /Publishing fee Already paid/);
+  assert.doesNotMatch(resumed, /Paid first/);
+  assert.match(resumed, /Resume launch/);
   assert.match(on, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
 });
 
@@ -202,8 +214,8 @@ test("a post-quantum coin pays its own price instead of the launch price, before
   const rules = { ...RULES, creation_fee: "5000000000" };
   const context = { ...ready().context, rules, launch_fee: "4000000000" };
   for (const change of [{ context, rules }, { rules, stored: { launch_fee: "4000000000" } as LaunchState["stored"] }]) {
-    assert.match(text(card(ready(change))), /Creation fee 5 SUI/);
-    assert.match(text(card(ready({ ...change, selectPostQuantum: true }))), /Launch fee 3.5 SUI/);
+    assert.match(review(ready(change)), /Creation fee 5 SUI/);
+    assert.match(review(ready({ ...change, selectPostQuantum: true })), /Launch fee 3.5 SUI/);
   }
 });
 
@@ -233,7 +245,7 @@ test("a failed allocation name lookup on blur stays quiet until validation", asy
   const draft = { ...base.draft, fee_recipients: [{ label: "Team", address: "missing.sui", bps: 100 }] };
   const render = (reviewed: boolean) => act(async () => {
     const state = { ...base, draft, reviewed };
-    root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />);
+    root.render(<LaunchFixture state={state} onLogo={() => undefined} />);
   });
   await render(false);
   const input = host.querySelector<HTMLInputElement>('[data-f="fee_recipients.0.address"]')!;
@@ -339,9 +351,8 @@ test("a raise coin with no price does not stop the launch", () => {
 test("a resuming creator can open Advanced and read what they are about to finish", () => {
   const html = card(ready({ publishing: true, advancedOpen: true, advancedTab: "curve" }));
   // The header is outside the lock, so it can be pressed; the fields inside it are not.
-  assert.equal(lockedAt(html, "advToggle"), false, "an Advanced header stays pressable while publishing");
+  assert.equal(lockedAt(html, ">Advanced<"), false, "an Advanced header stays pressable while publishing");
   assert.equal(lockedAt(html, 'data-f="graduation_target"'), true, "its fields stay locked");
-  assert.equal(lockedAt(html, "Advanced"), false, "the Advanced toggle itself is never locked");
   // And the figures are readable: the point of opening it.
   assert.match(text(html), /Raise target/);
 });
@@ -447,7 +458,7 @@ test("following the guidance brings the first bad field on screen, not the top o
   };
 
   const broken = ready({ recipientOpen: true, draft: { ...ready().draft, creator_fee_bps: 9_000 } });
-  await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => root.render(<LaunchFixture state={broken} onLogo={() => undefined} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   // The reveal waits a frame for the row it just opened to render.
   await act(async () => {
@@ -492,7 +503,7 @@ test("two identical recipient rows render without a React key warning", async (t
     console.error = realError;
   });
 
-  await act(async () => root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => root.render(<LaunchFixture state={state} onLogo={() => undefined} />));
   await act(async () => root.unmount());
 
   assert.deepEqual(complaints.filter((line) => /key/i.test(line)), []);
@@ -555,7 +566,7 @@ test("the press waits for the Creator fees panel to expand", async (t) => {
   });
 
   const broken = ready({ recipientOpen: true, draft: { ...ready().draft, creator_fee_bps: 9_000 } });
-  await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => root.render(<LaunchFixture state={broken} onLogo={() => undefined} />));
 
   // Model the two simultaneous height transitions that jsdom cannot run.
   const panels: HTMLElement[] = [];
@@ -695,11 +706,79 @@ test("confirmed creation no longer asks for a second payment", () => {
   assert.match(html, /Finish saving/);
 });
 
-test("saved allocations can be repaired without offering new payouts", () => {
-  const draft = { ...ready().draft, recipients: [{ label: "Team", address: "bad", bps: 100 }] };
-  const html = card(ready({ draft, advancedOpen: true, advancedTab: "supply" }));
-  assert.match(html, /Remove Team/);
-  assert.doesNotMatch(text(html), /Graduation payouts|Add recipient/);
+test("team wallets: the supply is one sum, and going over it is one offer, never a silent change", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useLaunchState } = await import("./launch-store");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const Live = () => <LaunchFixture state={useLaunchState()} />;
+  const supply = ready({ advancedOpen: true, advancedTab: "supply", checkingWallet: false, selfAddress: null });
+  const wallet = (bps: number, label = "Marketing") => ({ label, address: "0x" + "7".repeat(64), bps });
+  const show = async (change: Partial<LaunchState["draft"]>) => {
+    launchStore.reset({ ...supply, draft: { ...supply.draft, ...change } });
+    await act(async () => root.render(<Live />));
+  };
+  const button = (label: string | RegExp) => [...host.querySelectorAll("button")].find((each) => typeof label === "string" ? each.textContent === label : label.test(each.textContent!));
+  const press = (label: string) => act(async () => button(label)!.click());
+  const fact = (label: string) => [...host.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent ?? null;
+  const main = () => host.querySelector("[data-launch]")!.textContent;
+
+  // The default supply is all given out: exactly 100%.
+  await show({});
+  assert.equal(fact("Total supply"), "100%");
+  await press("Add team wallet");
+  assert.deepEqual(launchStore.get().draft.recipients, [{ label: "", address: "", bps: 0 }]);
+  assert.ok(host.querySelector('input[aria-label="Team wallet: name"]'));
+
+  // Over: the button says by how much, and the curve moves only on a press.
+  await show({ recipients: [wallet(500)] });
+  assert.equal(fact("Total supply"), "105%");
+  assert.equal(main(), "Reduce supply by 5%");
+  assert.equal(launchStore.get().draft.curve_bps, 8_194);
+  await press("Set curve to 76.94%");
+  assert.deepEqual([launchStore.get().draft.curve_bps, launchStore.get().draft.pool_bps], [7_694, 1_556], "the pool keeps its share");
+  assert.equal(fact("Total supply"), "100%");
+  assert.equal(button(/^Set curve/), undefined);
+  assert.equal(issuesOf(launchStore.get()).length, 0);
+
+  // Under: what nobody gets is locked, and said.
+  await show({ curve_bps: 7_000, recipients: [wallet(500)] });
+  assert.equal(fact("Locked forever"), "6.94%");
+  assert.equal(issuesOf(launchStore.get()).length, 0);
+
+  // The contract pays 16. What is left over takes one place, so the last wallet starts with all of it.
+  const fifteen = Array.from({ length: 15 }, (_, index) => ({ ...wallet(10, `W${index}`), address: "0x" + (index + 1).toString(16).repeat(64).slice(0, 64) }));
+  await show({ curve_bps: 7_000, recipients: fifteen });
+  await press("Add team wallet");
+  assert.equal(launchStore.get().draft.recipients.at(-1)!.bps, 10_000 - 7_000 - 1_556 - 250 - 150);
+  assert.equal(button("Add team wallet")!.disabled, true);
+  assert.match(host.textContent!, /16 of 16/);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove W0"]')!.click());
+  assert.equal(launchStore.get().draft.recipients.length, 15);
+  assert.equal(launchStore.get().draft.recipients[0]!.label, "W1");
+
+  // A wrong address keeps Launch off; a launch on its way keeps the wallets to read and copy, not to change.
+  await show({ curve_bps: 7_000, recipients: [{ ...wallet(500), address: "bad" }] });
+  assert.equal(main(), "Fix the team wallets to launch");
+  const sent = text(card(ready({ publishing: true, advancedOpen: true, advancedTab: "supply", draft: { ...supply.draft, curve_bps: 7_000, recipients: [wallet(500)] } })));
+  assert.match(sent, /Marketing 0x7777…7777/);
+  assert.doesNotMatch(sent, /Add team wallet/);
+});
+
+test("the banner is in Description & links, and one alone counts as added", () => {
+  const cover = { url: "https://blob.example/banner.webp" } as LaunchState["cover"];
+  assert.match(text(card(ready())), /Description &amp; links Optional/);
+  const html = card(ready({ cover, descriptionOpen: true }));
+  assert.match(text(html), /Description &amp; links Added/);
+  assert.match(html, /<img alt="Banner preview"[^>]*src="https:\/\/blob\.example\/banner\.webp"/);
+  const order = ["Description", "Banner", "Tagline", "Website"].map((label) => html.indexOf(`>${label}<`));
+  assert.deepEqual(order, order.toSorted((a, b) => a - b));
+  assert.match(card(ready({ cover, descriptionOpen: true, coverRemoving: true })), /aria-busy="true"/);
 });
 
 test("a busy logo keeps an accessible label and uses the kit ring over the preview", () => {
@@ -710,22 +789,23 @@ test("a busy logo keeps an accessible label and uses the kit ring over the previ
   assert.doesNotMatch(html, />Uploading…</);
 });
 
-test("a refund the server unwound names what came back above an editable launch; an older refunded answer keeps its words", () => {
+test("a refund the server unwound names what came back beside an editable launch; an older refunded answer asks for a new draft", () => {
   const recipient = "0x12" + "0".repeat(58) + "abcd";
   const refund = { fee_mist: "5000000000", recipient, payment_digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", refund_digest: "Abc9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bxyz", refunded_at_ms: 1 };
   const stored = { publishing: false, published_launch_id: null, recovery: { unresolved: 0, refund } } as unknown as LaunchState["stored"];
-  const unwound = card(ready({ stored }));
+  const refundOf = (state: LaunchState) => renderToStaticMarkup(<LaunchRefundNotice state={state} />);
+  const unwound = refundOf(ready({ stored }));
   // `text` folds the no-break space; the markup keeps the amount and its unit together.
   assert.match(unwound, /5(?:\u00a0|&nbsp;)SUI refunded/);
   assert.match(text(unwound), /Publishing failed\. 5 SUI refunded to 0x1200…abcd · tx Abc…xyz(?: \(refund on the explorer, opens in a new tab\))? ?\. You can edit and launch again\. Dismiss/);
-  assert.match(text(unwound), /Launch \$PIP/, "the launch stays available below the notice");
+  assert.match(text(card(ready({ stored }))), /Launch \$PIP/, "the launch stays available below the notice");
   assert.doesNotMatch(text(unwound), /Start a new draft/);
   // Without the paying wallet the sentence drops the address, never invents one.
   const unnamed = { ...stored!, recovery: { unresolved: 0, refund: { ...refund, recipient: undefined } } } as LaunchState["stored"];
-  assert.match(text(card(ready({ stored: unnamed }))), /5 SUI refunded · tx Abc…xyz/);
+  assert.match(text(refundOf(ready({ stored: unnamed }))), /5 SUI refunded · tx Abc…xyz/);
 
   const pinned = { publishing: true, published_launch_id: null, payment_state: "refunded", post_quantum: ready().context.post_quantum } as unknown as LaunchState["stored"];
   const older = text(card(ready({ publishing: true, stored: pinned })));
-  assert.match(older, /Publishing failed\. Fee refunded to your wallet\. Start a new draft\./);
+  assert.match(older, /Publishing Failed Publishing fee Refunded Start a new draft to launch/);
   assert.doesNotMatch(older, /You can edit and launch again/);
 });

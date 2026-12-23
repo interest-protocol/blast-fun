@@ -59,6 +59,6 @@ export function poolOpensAtGraduation(pool: number, terminal: number): boolean {
 /** Difference between the selected pool ratio and the projected terminal curve price, in whole percent. */
 export function poolPriceDifference(pool: number, terminal: number): string {
   const gap = Math.round((pool / terminal - 1) * 10_000);
-  if (poolOpensAtGraduation(pool, terminal)) return "Opens near the curve’s last price";
-  return `Opens ${share(Math.abs(gap))} ${gap > 0 ? "above" : "below"} the curve’s last price`;
+  if (poolOpensAtGraduation(pool, terminal)) return "At the curve’s last price";
+  return `${share(Math.abs(gap))} ${gap > 0 ? "above" : "below"} the curve`;
 }

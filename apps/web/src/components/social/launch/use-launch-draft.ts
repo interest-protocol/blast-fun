@@ -819,7 +819,7 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
 function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
   const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
   const sub = diagnosticMessage(invalid ? (kind === "logo" ? SOCIAL_ERROR_MESSAGES.invalid_logo : "Use a still PNG, JPEG or WebP image.") : "Try again in a moment.", answer);
-  toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub });
+  toast(kind === "logo" ? "The logo didn’t upload" : "The banner didn’t upload", { tone: "error", sub });
 }
 
 function canUpdateMedia(inSession: () => boolean): boolean {
@@ -839,7 +839,7 @@ async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boo
   if (file.size > (kind === "logo" ? CREATE_LOGO_MAX_BYTES : SALE_COVER_MAX_BYTES)) {
     if (kind === "logo" && canUpdateMedia(scope)) launchStore.set({ logoFailed: true });
     const sub = diagnosticMessage("Choose a smaller file.", { code: kind === "logo" ? "invalid_logo" : "invalid_cover" });
-    toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error", sub });
+    toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a banner under 4 MB", { tone: "error", sub });
     return;
   }
   const session = launchStore.get();
@@ -895,7 +895,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
       try {
         await saved;
       } catch (error) {
-        if (inSession()) toast("The cover couldn’t be removed", { tone: "error", sub: publicErrorMessage(error, "Save your draft, then try again.", "draft_save_failed") });
+        if (inSession()) toast("The banner couldn’t be removed", { tone: "error", sub: publicErrorMessage(error, "Save your draft, then try again.", "draft_save_failed") });
         return;
       }
       const { version } = launchStore.get();
@@ -904,7 +904,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
       if (!inSession()) return;
       holdBlockedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
-      else toast("The cover couldn’t be removed", { tone: "error", sub: diagnosticMessage("Try again in a moment.", answer) });
+      else toast("The banner couldn’t be removed", { tone: "error", sub: diagnosticMessage("Try again in a moment.", answer) });
     }).finally(() => {
       if (scope() && launchStore.get().editorEpoch === session.editorEpoch) launchStore.set({ coverRemoving: false });
     });
@@ -1220,12 +1220,12 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     const payment = currentLaunchPayment(current, queries);
     if (!payment.eligible && !payment.finish) {
       // A retry can outlive the balance or draft that opened the sheet.
-      if (current.sheetOpen && current.publishError) launchStore.set({ sheetOpen: false });
+      if (current.sheetOpen && current.publishError) launchStore.set({ sheetOpen: false, reviewing: true });
       return;
     }
     const sameViewer = captureScope();
     launching.current = true;
-    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
+    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
     const sameEditor = () => {
       const current = launchStore.get();
@@ -1261,7 +1261,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
       .catch(async (error: unknown) => {
         if (!canReportFailure()) return;
         if (error instanceof PaymentChanged) {
-          launchStore.set({ sheetOpen: false, publishStep: null });
+          launchStore.set({ sheetOpen: false, publishStep: null, reviewing: true });
           return;
         }
         if (keepUnsavedDraft()) {

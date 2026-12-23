@@ -1045,6 +1045,7 @@ The one layout of every form that builds a transaction.
 | `form-launch` | Launch payment | both |
 | `form-rows` | The rows alone, in a receipt | both |
 | `form-setting` | One setting | both |
+| `form-section` | Groups of settings: one opens at a time, and a closed one says what is wrong in it | both |
 
 ### UnderlineTabs
 

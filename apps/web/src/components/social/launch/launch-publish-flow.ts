@@ -331,7 +331,7 @@ export async function recordConfirmedLaunch(input: RecoveryInput, launchId: stri
   input.api.signal?.throwIfAborted();
   const recorded = await recordLaunchPublished(input.api, input.draftId, launchId);
   if (recorded.status !== "ok") {
-    throw new PublicError("Your coin is trading. Its cover and links couldn’t save yet; retry to finish without launching again.", recorded);
+    throw new PublicError("Your coin is trading. Its banner and links couldn’t save yet; retry to finish without launching again.", recorded);
   }
   if (recorded.body.published_launch_id !== launchId) {
     throw new PublicError("This draft is recorded as another launch. Reload to see it.", { code: "draft_published" });

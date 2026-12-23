@@ -30,6 +30,12 @@
 
 .more { padding-block-start: var(--blast-space-2); }
 
+/* A group of settings behind a button as wide as the fields above it. What is set in it reads at its end, as a setting's does. */
+[data-blast-ui] .section.section.section { --control-height: 2.75rem; inline-size: 100%; max-inline-size: none; }
+.section [data-ui-label] > :last-child { flex: 1; min-inline-size: 0; overflow: hidden; color: var(--muted); font-size: .8125rem; font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; text-overflow: ellipsis; white-space: nowrap; }
+.section [data-ui-label] > :first-child { flex: none; }
+.section [data-ui-label] > [data-warning] { color: var(--warn); }
+.section [data-warning] > svg { inline-size: 1rem; block-size: 1rem; margin-inline-end: var(--blast-space-1); vertical-align: middle; }
 /* What a panel moves as it opens never holds the page's scroll. */
 .settings, .rows { overflow-anchor: none; }
 
@@ -44,6 +50,7 @@
 /* The one exception: an address is never shortened, so it goes under its name. */
 .facts > [data-wide] { flex-direction: column; align-items: stretch; padding-block: var(--blast-space-1); }
 .facts > [data-wide] dd { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.facts > [data-total] > * { color: var(--ink); font-weight: 650; }
 .facts dd[data-tone="warn"] { color: var(--warn); }
 .facts dd[data-tone="down"] { color: var(--down); }
 .unknown { color: var(--muted); }

@@ -6,7 +6,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 
 const { document } = installTestDom();
-const { LaunchCard } = await import("./LaunchCard");
+const { LaunchFixture } = await import("./launch-fixture.testing");
 const { initialLaunchState, issuesOf, launchStore } = await import("./launch-store");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 
@@ -17,6 +17,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
   const { SocialViewerProvider } = await import("../SignInGate");
   const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   const client = createTestQueryClient({ queries: { retryDelay: 0 } });
@@ -68,7 +69,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
       const live = launchStore.get();
       root.render(withQueryClient(client,
         <SocialViewerProvider signedIn getAccessToken={token}>
-          <LaunchCard form={{ state: live, issues: issuesOf(live), rules: live.rules! }} onLogo={() => undefined} />
+          <LaunchFixture onLaunch={() => undefined} state={live} />
         </SocialViewerProvider>,
       ));
     });
@@ -85,22 +86,24 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     await rerender();
   }
   const button = () => container.querySelector<HTMLButtonElement>("[data-launch]")!;
+  const fact = (label: string) => [...document.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent?.replace(/\u00a0/g, " ") ?? null;
 
   // A wallet session (or an unknown signer) keeps today's way: add the coin.
   for (const walletSigner of ["wallet", null] as const) {
     await show({ walletSigner });
     assert.equal(button().textContent, "Add 50 USDC");
-    assert.equal(container.querySelector("[data-routed]"), null);
+    assert.equal(fact("First buy swap"), null);
   }
   assert.equal(quotes.length, 0, "only a Blast wallet is quoted");
 
   await show({ walletSigner: "privy" });
   await planned();
-  const routed = container.querySelector('[aria-label="Paid with other coins"]');
-  assert.ok(routed, "the review shows the swap");
-  assert.match(routed.textContent!.replace(/\u00a0/g, " "), /^First buy20\.\d+ SUI → 50 USDC$/);
+  assert.equal(fact("First buy swap"), null, "the page says what the launch needs");
+  launchStore.set({ reviewing: true });
+  await rerender();
+  assert.match(fact("First buy swap") ?? "", /^20\.\d+ SUI → 50 USDC$/, "the review shows the swap");
   assert.doesNotMatch(container.textContent!, /Add 50 USDC/);
-  assert.match(container.textContent!, /Unused gas and swap change stay in your wallet/);
+  assert.deepEqual([fact("Unused gas"), fact("Swap change")], ["Stays in your wallet", "Stays in your wallet"]);
   assert.equal(quotes.length, 1);
   assert.equal(quotes[0]!.in_coin, SUI_COIN_TYPE);
   assert.equal(quotes[0]!.out_coin, USDC_COIN_TYPE);
@@ -146,7 +149,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     wallet = "read";
     await act(async () => button().click());
     await planned();
-    assert.ok(container.querySelector('[aria-label="Paid with other coins"]'), "the plan comes once the wallet is read");
+    assert.equal(launchStore.get().payRoute?.status, "ready", "the plan comes once the wallet is read");
   }
 
   // Gas is the one thing no swap pays: the button asks for that alone, as the line above it does, not for the fee too.

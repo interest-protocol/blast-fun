@@ -128,6 +128,8 @@ export type LaunchState = Readonly<{
    * before it was saved looks the same as one the creator wrote.
    */
   amountsTyped: boolean;
+  /** The review is open: everything the launch sends, before Confirm. Nothing is under way yet, unlike `sheetOpen`. */
+  reviewing: boolean;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
@@ -232,6 +234,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     touched: new Set(),
     reviewed: false,
     amountsTyped: false,
+    reviewing: false,
     sheetOpen: false,
     publishStep: null,
     publishError: null,
@@ -301,6 +304,10 @@ export const launchStore = Object.freeze({
     state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
     if (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId) {
       state = { ...state, receipt: undefined, receiptError: null };
+    }
+    // What was being reviewed is gone, so its Confirm goes with it.
+    if (state.reviewing && (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId)) {
+      state = { ...state, reviewing: false };
     }
     // A press's figures belong to its draft and wallet. Not keyed on `draftEpoch`: a failed press's
     // read-back bumps it, and that resume must stay held to its press.
