@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { MouseEvent } from "react";
 
 /** The second tap of a double tap lands on whatever the first one uncovered. */
 const DOUBLE_TAP_MS = 500;
@@ -18,9 +18,4 @@ export function isSecondTap(beganAt: number): boolean {
 /** Call it on a click that uncovers a main button under the finger, such as Undo: the second tap of its double tap presses nothing. */
 export function guardDoubleTap({ nativeEvent }: Pick<MouseEvent, "nativeEvent">): void {
   lastClickAt = nativeEvent.timeStamp;
-}
-
-/** For a form whose main button submits it: a held Enter in a field presses that button once, not again with every repeat. */
-export function pressEnterOnce(event: KeyboardEvent<HTMLFormElement>): void {
-  if (event.repeat && event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
 }

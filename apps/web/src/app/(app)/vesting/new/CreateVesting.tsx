@@ -1,6 +1,6 @@
 "use client";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { pressEnterOnce } from "#web/components/blast-ui/kit/double-tap.ts";
+import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -365,10 +365,8 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
     <div className={clsx(styles.page, createStyles.page)}>
       <PageHeader title="Create vesting" />
       <form
+        {...mainActionForm}
         className={createStyles.layout}
-        onKeyDown={pressEnterOnce}
-        onSubmit={(event) => event.preventDefault()}
-        noValidate
       >
         <fieldset
           className={createStyles.fields}
