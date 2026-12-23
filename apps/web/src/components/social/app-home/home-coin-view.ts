@@ -493,10 +493,12 @@ export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTr
   }
   const tape = figures.tapeTrades;
   if (tape) return { total: tape.buys + tape.sells, buys: tape.buys, sells: tape.sells };
-  const read = row.activity.window === window && !isDexMarket(row) ? row.curve_trades : undefined;
+  const tracked = trackedTrades(row, window);
+  // Not when a trade came after the read's window, nor with trades under a cent alone: those coins read as quiet.
+  const read = tracked !== null && (row.last_trade_ms ?? 0) <= row.activity.to_ms ? row.curve_trades : undefined;
   if (read) return { total: read.buys + read.sells, buys: read.buys, sells: read.sells };
-  const tracked = trackedTrades(row, window) ?? (figures.untraded && window === "24h" ? 0 : null);
-  return tracked === null ? null : { total: tracked };
+  const total = tracked ?? (figures.untraded && window === "24h" ? 0 : null);
+  return total === null ? null : { total };
 }
 
 /**

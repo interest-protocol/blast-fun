@@ -587,6 +587,8 @@ test("Trending and the activity line show one total trade count, never a DEX tag
   assert.deepEqual([quietCard.activity?.trades?.text, quietCard.activity?.tradeSides?.buys, quietCard.activity?.tradeSides?.sells], ["3", "2", "1"]);
   assert.equal(windowTrades(quiet, lapsed, quiet.activity.window === "24h" ? "1h" : "24h")?.buys, undefined);
   assert.equal(windowTrades(quiet, tape, quiet.activity.window)?.buys, 3, "a fresh tape comes first");
+  assert.equal(windowTrades({ ...quiet, last_trade_ms: quiet.activity.to_ms + 1 }, lapsed, quiet.activity.window)?.buys, undefined, "a trade came after the read");
+  assert.equal(windowTrades({ ...quiet, activity: { ...quiet.activity, events: 0 } }, lapsed, quiet.activity.window)?.buys, undefined, "only trades under a cent: the coin reads as quiet");
   // A graduated coin with no covered count and no fresh tape shows no total: its tracked events are not all its trades.
   const uncovered = { ...liveFigures(row), dexTrades: null, dexTradeSides: undefined, tapeTrades: undefined };
   const uncoveredCard = homeCoinView(row, uncovered, { column: "graduated", hot: false, nowMs: NOW });
