@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 
+import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
 import styles from "./MainAction.module.css";
@@ -33,13 +34,13 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
   onPress: () => void;
   /** `onPress` runs as it was when the press began, so an order goes as it was on screen though a price moved before the release. */
   asPressed?: boolean;
+  /** What a press sends, such as the coin, amount and address. A press that began on other terms does nothing. */
+  terms?: string;
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
 const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
 
-/** The second tap of a double tap lands on whatever the first one uncovered. */
-const DOUBLE_TAP_MS = 500;
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
 /** A mouse's comes right away, or not at all: the middle button, or a press that began beside the button. */
@@ -55,30 +56,23 @@ type Press = Readonly<{
   kind: Act["kind"] | null;
   /** What it did then. */
   run: Act["run"] | null;
-  /** The button's words then, without the figures a live quote moves. */
-  words: string;
+  /** The button's words then, without the figures a live quote moves, and its terms. */
+  offer: string;
   at: number;
   down: boolean;
 }>;
 
-const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
+const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textContent.replace(/[\d.,]+/g, "")} ${terms}`;
 
 /** A second finger never clicks, nor does a mouse's right button. */
 const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
-
-/**
- * When a main button was last clicked, whatever that did: what the first tap of a double tap opens, closes or draws
- * again can leave another main button under the finger, so the whole page keeps one time. An ignored second tap does
- * not count, or an impatient trader would never get through.
- */
-let lastClickAt = -Infinity;
 
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
  * pressing by itself.
  */
-function usePress(act: Act | null, asPressed: boolean) {
+function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: boolean; terms: string }>) {
   const presses = useRef<readonly Press[]>([]);
   const kind = act?.kind ?? null;
 
@@ -88,7 +82,7 @@ function usePress(act: Act | null, asPressed: boolean) {
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // One that lifted may still wait for its click, and the next touch can carry the same number.
     keep((press) => press.id !== id || !press.down);
-    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
+    presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, offer: offerOf(event.currentTarget, terms), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
   function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, clickDelay: number) {
@@ -116,7 +110,7 @@ function usePress(act: Act | null, asPressed: boolean) {
   return {
     onOffClick(event: MouseEvent<HTMLButtonElement>) {
       take(event);
-      lastClickAt = event.nativeEvent.timeStamp;
+      guardDoubleTap(event);
     },
     /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
     onUnavailablePress() {},
@@ -144,17 +138,18 @@ function usePress(act: Act | null, asPressed: boolean) {
       const { buttons, detail, timeStamp } = event.nativeEvent;
       // Another mouse button is still down: the browser never said when this press began.
       if (buttons !== 0) {
-        lastClickAt = timeStamp;
+        guardDoubleTap(event);
         return;
       }
-      const words = wordsOf(event.currentTarget);
+      const offer = offerOf(event.currentTarget, terms);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || began - lastClickAt < DOUBLE_TAP_MS) return;
-      lastClickAt = timeStamp;
-      if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
+      if (act === null || isSecondTap(began)) return;
+      guardDoubleTap(event);
+      if (behind.some((press) => press.kind !== kind || press.offer !== offer)) return;
       // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.
-      if (asPressed && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
+      const exact = asPressed || terms !== "";
+      if (exact && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
       const run = asPressed ? behind[0]?.run : null;
       (run ?? act.run)();
     },
@@ -166,9 +161,9 @@ function usePress(act: Act | null, asPressed: boolean) {
  * button itself says why and what to do, where the trader already looks, and never beside it in small print.
  * It keeps the focus in every state. A long reason takes a second line rather than being cut.
  */
-export function MainAction({ verb, block, waiting, working, done, onPress, asPressed = false, className, ...props }: MainActionProps) {
+export function MainAction({ verb, block, waiting, working, done, onPress, asPressed = false, terms = "", className, ...props }: MainActionProps) {
   const { words, spoken = "", look, act = null, busy } = stateOf({ verb, block, waiting, working, done, onPress });
-  const pressHandlers = usePress(act, asPressed);
+  const pressHandlers = usePress(act, { asPressed, terms });
   return <>
     <KitButton
       {...props}
@@ -202,7 +197,7 @@ type State = Readonly<{
 }>;
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
-function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed">): State {
+function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed" | "terms">): State {
   if (done) return { words: done, spoken: done, look: "done" };
   if (working) return { words: working, spoken: working, busy: true };
   if (block) {

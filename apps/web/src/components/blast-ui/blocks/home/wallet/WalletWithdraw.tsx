@@ -8,20 +8,24 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useRef } from "react";
 
+import { guardDoubleTap } from "../../../kit/double-tap.ts";
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
-import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { ActionGlyph, SentCheck } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
-/** The fields' ids, as the board names them: the host focuses them after a pick, a change or an unready press. */
-export const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to", line: "ws-wd-line" } as const;
+/** The fields' ids, as the board names them: the host focuses them after a pick, a change or a press on what is missing. */
+const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to" } as const;
+/** What describes a field: the line of what is sent, or the button's reason while the field is wrong. */
+const LINE_ID = "ws-wd-line";
+const ACTION_ID = "ws-wd-go";
 
 /** Focuses one of the Withdraw fields once it is on screen. */
 export function focusWithdrawField(field: keyof typeof WITHDRAW_FIELD) {
@@ -82,15 +86,12 @@ export type WalletWithdrawView =
       resolved: string | null;
       /** Who pays the network fee. */
       fee: "sponsored" | "wallet";
+      /** What Withdraw sends, or why the last send failed. */
       line: Readonly<{ text: string; err: boolean }>;
-      label: string;
-      /** Greyed (still focusable: a press goes to the field that needs work). */
-      off: boolean;
-      /** With the wallet or the chain: the ring shows. */
-      sending: boolean;
+      /** The button: "Withdraw 2 SUI", why it cannot yet, or the send under way, which holds the form still. */
+      action: Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "terms">;
       /** The 3 s before the send: Undo shows. */
       counting: boolean;
-      onPress: () => void;
       onUndo: () => void;
       onChange: () => void;
       announce: string;
@@ -215,12 +216,12 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 
 function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: WithdrawFrom }>) {
   // While it counts or sends, the amount, coin and address hold still.
-  const held = view.counting || view.sending;
+  const held = Boolean(view.action.working);
   const to = useRef<HTMLInputElement>(null);
   return (
     <>
       <AmountField
-        aria-describedby={WITHDRAW_FIELD.line}
+        aria-describedby={view.amountBad ? ACTION_ID : LINE_ID}
         aria-invalid={view.amountBad}
         id={WITHDRAW_FIELD.amount}
         label="Send"
@@ -248,12 +249,13 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
       {from ? <CopyAddress className={clsx(uiSlots.number, styles.from)} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}
       <FieldBox className={kitSlots.walletRecipient} element="div">
         <FieldBoxInput
-          aria-describedby={WITHDRAW_FIELD.line}
+          aria-describedby={view.toBad ? ACTION_ID : LINE_ID}
           aria-invalid={view.toBad}
           aria-label="To address or name.sui"
           autoComplete="off"
           id={WITHDRAW_FIELD.to}
-          onChange={(event) => view.onTo(event.currentTarget.value)}
+          // React holds `onChange` back for the same text, and the same name pasted again must be looked up again.
+          onInput={(event) => view.onTo(event.currentTarget.value)}
           placeholder="To: 0x… or name.sui"
           readOnly={held}
           ref={to}
@@ -271,15 +273,10 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
+      <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>{view.line.text}</p>
       <div className="ws-go">
-        <KitButton aria-busy={view.sending} aria-disabled={view.off} variant="primary" size="xl"
-          onClick={view.onPress} onUnavailablePress={view.onPress}>
-          <Spinner weight="thin" />
-          <CheckIcon className="k-ok" weight="thin" />
-          <span className="num">{view.label}</span>
-        </KitButton>
-        {view.counting ? <KitButton className={kitSlots.swapAction} onClick={view.onUndo} size="xl">Undo</KitButton> : null}
+        <MainAction {...view.action} id={ACTION_ID} />
+        {view.counting ? <KitButton className={kitSlots.swapAction} onClick={(event) => { guardDoubleTap(event); view.onUndo(); }} size="xl">Undo</KitButton> : null}
       </div>
     </>
   );
