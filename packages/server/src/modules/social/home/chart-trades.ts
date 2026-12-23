@@ -18,6 +18,7 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 
 import { actorOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople } from "@blast/server/modules/social/home/coins.ts";
+import { LAUNCH_ROLES } from "@blast/server/modules/social/home/launch-roles.ts";
 import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { HOME_MARKET_COIN_SOURCES, HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
@@ -118,7 +119,7 @@ assertChainReadThroughViews(KNOWN_COIN_SQL);
 export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.tracked_pool_only THEN NULL WHEN c.presale_id IS NULL THEN r.dev ELSE p.creator END AS creator
   FROM ${HOME_LIST_COIN_SOURCES} c
   LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = c.presale_id
-  LEFT JOIN chain_read_v1.launch_roles r ON r.coin_type = c.sale_token
+  LEFT JOIN ${LAUNCH_ROLES} r ON r.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT s.presale_id FROM ${SHOWN_PRESALES} s WHERE s.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
   LIMIT 1`;

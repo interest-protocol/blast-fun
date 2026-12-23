@@ -1474,6 +1474,60 @@
                   "type": "null"
                 }
               ]
+            },
+            "launcher": {
+              "description": "Only with launcher=1, and only when the wallet that launched the coin is not its Dev now. Absent while they are one wallet: dev has its figures.",
+              "type": "object",
+              "properties": {
+                "bps": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The launch wallet's share of live supply. Null when supply is unknown."
+                },
+                "sold": {
+                  "type": "boolean",
+                  "description": "Whether the launch wallet signed a sell on a curve or trading venue."
+                },
+                "bought_bps": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "All it ever bought of the coin there, as a floored share of live supply. Over 10000 when it sold and bought again. Null when supply is unknown."
+                },
+                "sold_bps": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "All it ever sold, by the same rule."
+                }
+              },
+              "required": [
+                "bps",
+                "sold",
+                "bought_bps",
+                "sold_bps"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, HOLDER_HEALTH_TOP, holderHealthOf, holderHealthWithin, knownTraderStatsOf, parseTop25, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, HOLDER_HEALTH_TOP, holderHealthOf, holderHealthWithin, knownTraderStatsOf, parseOptIn, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
 import { BudgetLapsed } from "@blast/server/modules/social/optional-source.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -62,11 +62,11 @@ test("trader stats: top25_bps only when asked for, as a floored share of the liv
 });
 
 test("top25=1 opts in; any other value is refused", () => {
-  assert.equal(parseTop25(new URLSearchParams("")), false);
-  assert.equal(parseTop25(new URLSearchParams("trader_stats=1")), false);
-  assert.equal(parseTop25(new URLSearchParams("top25=1")), true);
+  assert.equal(parseOptIn(new URLSearchParams(""), "top25"), false);
+  assert.equal(parseOptIn(new URLSearchParams("trader_stats=1"), "top25"), false);
+  assert.equal(parseOptIn(new URLSearchParams("top25=1"), "top25"), true);
   for (const query of ["top25=0", "top25=true", "top25=", "top25=1&top25=1"]) {
-    assert.throws(() => parseTop25(new URLSearchParams(query)), (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_parameter" && error.extra.parameter === "top25", query);
+    assert.throws(() => parseOptIn(new URLSearchParams(query), "top25"), (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_parameter" && error.extra.parameter === "top25", query);
   }
 });
 
@@ -275,6 +275,15 @@ test("Top 10 says it leaves out listed service wallets only when it was read wit
   assert.equal(traderStatsOf({ ...row, services_excluded: true }, "1000", null, 1).top10_excludes_services, true);
   // No figure, no claim about one.
   assert.equal("top10_excludes_services" in traderStatsOf({ ...row, top10: null, services_excluded: true }, "1000", null, 1), false);
+});
+
+test("the launcher has its own figures only when asked for, against the live supply", () => {
+  const row: HolderHealthRow = { coin_type: "0x1::c::C", top10: "100", top25: "100", dev: "0xnew", dev_balance: "10", dev_sold: false, launcher: { balance: "300", bought: "1500", sold: "1200" } };
+  assert.equal("launcher" in traderStatsOf(row, "1000", null, 1), false, "a tab from before the field refuses it");
+  // It sold, bought again and sold again: past the whole supply, which is still a figure.
+  assert.deepEqual(traderStatsOf(row, "1000", null, 1, { launcher: true }).launcher, { bps: 3_000, sold: true, bought_bps: 15_000, sold_bps: 12_000 });
+  assert.deepEqual(traderStatsOf(row, null, null, 1, { launcher: true }).launcher, { bps: null, sold: true, bought_bps: null, sold_bps: null }, "the sale stands without a supply");
+  assert.equal("launcher" in traderStatsOf({ ...row, launcher: null }, "1000", null, 1, { launcher: true }), false, "one wallet, one figure");
 });
 
 test("holder health: a page with a coin nothing is held for waits longer for it; one with every coin held does not", async () => {

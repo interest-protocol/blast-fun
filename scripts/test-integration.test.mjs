@@ -78,6 +78,6 @@ test("the CI lanes run every workspace's unit tests", () => {
   const { workspaces, scripts } = read("package.json");
   const tested = globSync(workspaces.map((glob) => `${glob}/package.json`), { cwd: root })
     .map(read).filter((pkg) => pkg.scripts?.test).map((pkg) => pkg.name);
-  const lanes = ["@blast/web", ...[...scripts["test:other"].matchAll(/-w (\S+)/g)].map((match) => match[1])];
+  const lanes = ["@blast/web", ...[...`${scripts["test:backend"]} ${scripts["test:packages"]}`.matchAll(/-w (\S+)/g)].map((match) => match[1])];
   assert.deepEqual(lanes.sort(), tested.sort());
 });

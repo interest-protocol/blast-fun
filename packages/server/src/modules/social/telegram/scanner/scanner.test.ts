@@ -393,9 +393,12 @@ test("relative launch age, verified team and developer signals stay legible with
     assert.ok(card.text.includes(age));
     assert.match(card.text, /Verified[\s\S]*Post-Quantum[\s\S]*Holds 0.5%/);
     assert.match(card.text, /Bought <b>Yes.*Sold <b>No/);
+    assert.doesNotMatch(card.text, /Launcher sold/);
     assert.doesNotMatch(card.text, /UTC/);
   }
   assert.match(scannerCard(coin).text, /Bought <b>Unknown.*Sold <b>Unknown/);
+  const passedOn = scannerCard(coin, { quantum: false, bought: false, sold: false, launcherSold: true, holding: "0.5%" });
+  assert.match(passedOn.text, /Sold <b>No<\/b>\n🔴 <b>Launcher sold<\/b>/, "passing the fee cap on never hides the launcher's sale");
 });
 
 test("animation is one threaded reply with its caption, chart and Buy buttons", async () => {

@@ -3,38 +3,34 @@ import { LRUCache } from "lru-cache";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { shareBps } from "../../home/aggregate.ts";
+import { LAUNCH_ROLES } from "../../home/launch-roles.ts";
 import type { Signals } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
 
-// Only published launches are visible to the scanner. Never substitute the
-// publication worker for a missing Post-Quantum signer.
+// The Dev is the wallet that owns the fee cap now (launch_roles), as on Home
+// and the coin page: never the worker that published the coin.
 // A graduated coin's current pool may be Cetus. Match Launch New against
 // the original curve ID, including on every earlier launch by this wallet.
 const sql = `SELECT * FROM (WITH quantum AS (
- SELECT pq.coin_type,pq.published_launch_id,
-   CASE WHEN count(*)=1 THEN max(tx.sender) END AS signer
- FROM social_post_quantum_launches pq
- LEFT JOIN chain_read_v1.transaction_evidence tx ON tx.digest=pq.launch_digest AND tx.success
+ SELECT DISTINCT pq.coin_type FROM social_post_quantum_launches pq
  WHERE pq.coin_type=$1 AND pq.published_launch_id=$4
- GROUP BY pq.coin_type,pq.published_launch_id
 ), identity AS MATERIALIZED (
  SELECT coalesce(c.supply,c.total_supply,ps.total_supply)::text AS supply,
         CASE WHEN q.coin_type IS NOT NULL THEN true
              WHEN sale.creator IS NOT NULL OR l.published_launch_id IS NOT NULL THEN false END AS quantum,
-        CASE WHEN q.coin_type IS NOT NULL THEN q.signer
-             WHEN sale.creator IS NOT NULL THEN sale.creator
-             WHEN l.published_launch_id IS NOT NULL THEN c.launcher END AS dev
+        coalesce(sale.creator,r.dev) AS dev,
+        CASE WHEN sale.creator IS NULL AND r.launcher IS DISTINCT FROM r.dev THEN r.launcher END AS former
  FROM (SELECT $1::text AS coin_type) s
  LEFT JOIN chain_read_v1.coins c USING (coin_type)
+ LEFT JOIN ${LAUNCH_ROLES} r ON r.coin_type=s.coin_type
  LEFT JOIN chain_read_v1.presales sale ON sale.presale_id=$2 AND sale.sale_token=s.coin_type
  LEFT JOIN chain_read_v1.presale_coin_supply ps ON sale.presale_id IS NOT NULL AND ps.coin_type=s.coin_type
  LEFT JOIN social_launch_draft_links l ON l.published_launch_id=$4
- LEFT JOIN quantum q ON q.coin_type=s.coin_type AND q.published_launch_id=$4
+ LEFT JOIN quantum q ON q.coin_type=s.coin_type
 ), history AS (
  SELECT p.coin_type,p.lifecycle='migrated' AS graduated
  FROM identity i JOIN chain_read_v1.coins c ON c.launcher=i.dev
  JOIN chain_read_v1.pools p ON p.coin_type=c.coin_type AND p.venue='blast_curve'
- JOIN social_launch_draft_links l ON l.published_launch_id=p.pool_id
  WHERE p.coin_type<>$1 AND p.created_at_ms<$5::bigint
    AND ${canonicalQuoteSql("p.quote_type")} <> ALL($6::text[])
    AND NOT EXISTS (SELECT FROM social_post_quantum_launches q WHERE q.coin_type=c.coin_type)
@@ -51,6 +47,8 @@ SELECT quantum,dev,supply,
     SELECT FROM chain_read_v1.activity WHERE actor=dev AND coin_type=$1
       AND kind='trade_sell' AND checkpoint <= $3::bigint
   ) END AS sold,
+  EXISTS (SELECT FROM chain_read_v1.activity WHERE actor=former AND coin_type=$1
+      AND kind='trade_sell' AND checkpoint <= $3::bigint) AS "launcherSold",
   EXISTS (SELECT FROM chain_read_v1.activity WHERE actor=dev AND coin_type=$1
       AND kind='trade_unresolved' AND checkpoint <= $3::bigint) AS unresolved,
   CASE WHEN dev IS NOT NULL THEN (
@@ -104,9 +102,14 @@ async function previousFor(db: ReadableDatabase, publications: number) {
   return index?.publications === publications ? index.bySigner : undefined;
 }
 
+type SignalsCoin = Pick<
+  ScannerMarket,
+  "type" | "launchId" | "launched" | "marketCheckpoint" | "holders"
+> & { market: Pick<ScannerMarket["market"], "presale_id"> };
+
 export async function scannerSignals(
   db: ReadableDatabase,
-  coin: ScannerMarket,
+  coin: SignalsCoin,
 ): Promise<Signals | undefined> {
   const { market } = coin;
   const [row] = (
@@ -128,7 +131,7 @@ export async function scannerSignals(
     ])
   ).rows;
   if (!row) return;
-  const { quantum, bought, sold, balance } = row;
+  const { quantum, bought, sold, launcherSold, balance } = row;
   const bps =
     balance === null || coin.holders === null
       ? null
@@ -160,6 +163,7 @@ export async function scannerSignals(
     graduated,
     bought: row.unresolved && !bought ? null : bought,
     sold: row.unresolved && !sold ? null : sold,
+    launcherSold,
     holding,
   };
 }

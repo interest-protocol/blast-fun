@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["quality"]' || '["quality","web 1/2","web 2/2","other"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["quality"]' || '["quality","build","web 1/3","web 2/3","web 3/3","backend","packages"]') }}
     # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
     outputs:
       total: ${{ steps.passed.outputs.total }}
@@ -32,6 +32,9 @@ jobs:
       passed-1: ${{ steps.passed.outputs.passed-1 }}
       passed-2: ${{ steps.passed.outputs.passed-2 }}
       passed-3: ${{ steps.passed.outputs.passed-3 }}
+      passed-4: ${{ steps.passed.outputs.passed-4 }}
+      passed-5: ${{ steps.passed.outputs.passed-5 }}
+      passed-6: ${{ steps.passed.outputs.passed-6 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -70,11 +73,14 @@ jobs:
         env:
           LANE: ${{ matrix.lane }}
         run: BLAST_TEST_SHARD="${LANE#web }" npm test -w @blast/web
-      - name: Run the other unit and synthetic partner tests
-        if: matrix.lane == 'other'
+      - name: Run the script, backend and synthetic partner tests
+        if: matrix.lane == 'backend'
         run: |
-          npm run test:other
+          npm run test:backend
           npm run test:partner-live
+      - name: Run the core, server and workers unit tests
+        if: matrix.lane == 'packages'
+        run: npm run test:packages
       - name: Check React diagnostics on changed lines
         if: matrix.lane == 'quality'
         working-directory: apps/web
@@ -90,7 +96,7 @@ jobs:
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$base" \
             --no-parallel --blocking warning --no-supply-chain --no-telemetry
       - name: Build web and verify production boundaries
-        if: matrix.lane == 'quality' && (github.event_name != 'pull_request' || github.base_ref != 'main')
+        if: matrix.lane == 'build'
         env:
           BLAST_DEPLOYMENT_TARGET: local
           NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000

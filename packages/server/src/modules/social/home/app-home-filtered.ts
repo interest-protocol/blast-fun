@@ -28,6 +28,9 @@ import {
 import { fdvOf, readSupplies, supplyOf } from "./fdv.ts";
 import type { HomeBounds } from "./sql.ts";
 
+/** One board of a build: its lanes, and each Graduated coin's newest trade when the board is filtered by it. */
+export type HomeBoardColumns = Readonly<{ columns: Readonly<Record<AppHomeColumn, readonly Candidate[]>>; lastTrades?: ReadonlyMap<string, number> }>;
+
 /** What a filtered board picks from: every filling curve (`FILLING_CURVES_BASE`), Discover's whole list, and the presales raising now. */
 export type FilteredHomeBases<Base = HomeDiscoverBase> = Readonly<{ curves: Base; all: Base; sales?: Base }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
@@ -180,24 +183,35 @@ async function readPresaleCaps(graduated: readonly Candidate[], { terms, nowMs, 
   return caps;
 }
 
-/** The filtered board's columns, and each Graduated coin's newest trade when the board is filtered by it. */
-export async function readFilteredHomeColumns(
-  db: ReadableDatabase, window: HomeWindow, context: HomeReadContext, bases: FilteredHomeBases, filters: AppHomeFilters,
-): Promise<Readonly<{ columns: Readonly<Record<AppHomeColumn, readonly Candidate[]>>; lastTrades?: ReadonlyMap<string, number> }>> {
+/**
+ * Each filtered board's columns, one promise per set of `filters`, and each Graduated coin's newest trade when that
+ * board is filtered by it. A fact several boards ask for is one read: it does not depend on the bound a board sets.
+ */
+export function readFilteredHomeBoards(
+  db: ReadableDatabase, window: HomeWindow, context: HomeReadContext, bases: FilteredHomeBases, boards: readonly AppHomeFilters[],
+): readonly Promise<HomeBoardColumns>[] {
   const graduated = bases.all.candidates.filter(({ facts }) => isGraduated(facts));
-  const filter = filters.graduated;
-  const seconds = filter?.trade_seconds;
-  const byHolders = (column: AppHomeColumn) => filters[column]?.min_holders !== undefined;
-  const counted = [...(byHolders("new") || byHolders("graduating") ? bases.curves.candidates : []), ...(byHolders("graduated") ? graduated : [])];
+  const countsCurves = (filters: AppHomeFilters) => filters.new?.min_holders !== undefined || filters.graduating?.min_holders !== undefined;
+  const countsGraduated = (filters: AppHomeFilters) => filters.graduated?.min_holders !== undefined;
+  const byCap = (filters: AppHomeFilters) => filters.graduated?.min_cap !== undefined || filters.graduated?.max_cap !== undefined;
+  const secondsOf = (filters: AppHomeFilters) => filters.graduated?.trade_seconds;
+  const counted = [...(boards.some(countsCurves) ? bases.curves.candidates : []), ...(boards.some(countsGraduated) ? graduated : [])];
   // The newer base's bounds, as the rows' own counts are read (`readAppHome`), so a row never shows fewer than the filter asks.
   const newest = bases.curves.bounds.marketCheckpoint >= bases.all.bounds.marketCheckpoint ? bases.curves.bounds : bases.all.bounds;
-  const [holders, lastTrades, presaleCaps] = await Promise.all([
-    counted.length === 0 ? undefined
-      : readStep("app_home", "filter_holders", () => readHolders(db, typesOf(counted), newest), { window }),
-    seconds === undefined ? undefined
-      : readStep("app_home", "filter_last_trades", async () => readLastTrades(db, typesOf(graduated), bases.all, seconds), { window }),
-    filter?.min_cap === undefined && filter?.max_cap === undefined ? undefined
-      : readStep("app_home", "filter_presale_caps", () => readPresaleCaps(graduated, context), { window }),
-  ]);
-  return { columns: filteredHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps }), lastTrades };
+  const holdersRead = counted.length === 0 ? undefined
+    : readStep("app_home", "filter_holders", () => readHolders(db, typesOf(counted), newest), { window });
+  // The longest look back finds every shorter one's newest trade too; each board then keeps to its own.
+  const seconds = Math.max(...boards.map((filters) => secondsOf(filters) ?? -1));
+  const lastTradesRead = seconds < 0 ? undefined
+    : readStep("app_home", "filter_last_trades", async () => readLastTrades(db, typesOf(graduated), bases.all, seconds), { window });
+  const presaleCapsRead = !boards.some(byCap) ? undefined
+    : readStep("app_home", "filter_presale_caps", () => readPresaleCaps(graduated, context), { window });
+  return boards.map(async (filters) => {
+    const [holders, lastTrades, presaleCaps] = await Promise.all([
+      countsCurves(filters) || countsGraduated(filters) ? holdersRead : undefined,
+      secondsOf(filters) === undefined ? undefined : lastTradesRead,
+      byCap(filters) ? presaleCapsRead : undefined,
+    ]);
+    return { columns: filteredHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps }), lastTrades };
+  });
 }

@@ -5,6 +5,7 @@ import { httpsUrlSchema, type AppHomeCreator, type AppHomeMadeFor } from "@blast
 import { coinDevsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 
 import { optionalSource, optionalWithinBudget } from "../optional-source.ts";
+import { LAUNCH_ROLES } from "./launch-roles.ts";
 import { X_HANDLE, xFollowersEnabled, xFollowersOf, xHandlesOf } from "./x-followers.ts";
 
 export type CreatorRow = Readonly<{
@@ -28,32 +29,41 @@ const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
   FROM social_accounts a LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
   WHERE a.account_id = ANY($1::uuid[]) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL`;
 
+// The curve a coin launched on: `coins.pool_key` moves to the DEX pool after graduation.
+const ORIGINAL_CURVE_SQL = `JOIN LATERAL (
+  SELECT p.created_at_ms, p.lifecycle FROM chain_read_v1.pools p
+  WHERE p.coin_type = c.coin_type AND p.venue = 'blast_curve'
+  ORDER BY p.created_checkpoint, p.pool_key LIMIT 1
+) curve ON true`;
+
 /**
- * Each requested coin's creator wallet, that wallet's launches before this
- * coin (graduated = its curve pool `migrated`), and the public member the
- * wallet names. One round for the page:
- * - creators from `coins` by key; each distinct creator's coins read once
- *   from the `coins_creator` index, and one window pass gives every coin the
- *   count of that wallet's launches with a pool before it (no per-coin scan);
+ * Each requested coin's dev now, the coins that wallet launched before this one (graduated = the curve
+ * `migrated`), and the public member the wallet names. One round for the page:
+ * - the dev is `launch_roles.dev`, the wallet every other Dev figure of the coin is about. A coin made for an X
+ *   account nobody claimed yet (`coins.creator` is null) has none here: `readMadeForCounts` names that account;
+ * - a launch belongs to the wallet that sent it (`coins.launcher`), so receiving a fee cap adds none. Each distinct
+ *   dev's launches are read once from the `coins_launcher` index, and one window pass counts them for every
+ *   requested coin (no per-coin scan). They include every Blast launch, listed on Home or not;
  * - the wallet is named as every dev of a coin is (`coinDevsOfSql`): by its
  *   public member now, also when the wallet was linked after the launch.
- *
- * `coins.creator` is the wallet the indexer credits with the launch (the
- * deployer, or the claimer once a launch's creator rights are claimed), and
- * the count includes every Blast launch of that wallet, listed on Home or not.
  */
 const CREATORS_SQL = `SELECT creators.* FROM (
   WITH requested AS MATERIALIZED (
-    SELECT c.coin_type, c.creator FROM chain_read_v1.coins c
-    WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL AND ${liveCoinSql("c.coin_type")}
+    SELECT c.coin_type, r.dev AS creator, curve.created_at_ms
+    FROM chain_read_v1.coins c JOIN ${LAUNCH_ROLES} r ON r.coin_type = c.coin_type ${ORIGINAL_CURVE_SQL}
+    WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL AND r.dev IS NOT NULL AND ${liveCoinSql("c.coin_type")}
+  ),
+  timeline AS (
+    SELECT NULL AS coin_type, c.launcher AS wallet, curve.created_at_ms, 1 AS launch, (curve.lifecycle = 'migrated')::int AS graduated
+    FROM chain_read_v1.coins c ${ORIGINAL_CURVE_SQL}
+    WHERE ${liveCoinSql("c.coin_type")} AND c.launcher = ANY(ARRAY(SELECT DISTINCT r.creator FROM requested r))
+    UNION ALL
+    SELECT r.coin_type, r.creator, r.created_at_ms, 0, 0 FROM requested r
   ),
   launched AS MATERIALIZED (
-    SELECT o.coin_type,
-           count(p.pool_key) OVER earlier AS launches,
-           count(p.pool_key) FILTER (WHERE p.lifecycle = 'migrated') OVER earlier AS graduated
-    FROM chain_read_v1.coins o LEFT JOIN chain_read_v1.pools p ON p.pool_key = o.pool_key
-    WHERE ${liveCoinSql("o.coin_type")} AND o.creator = ANY(ARRAY(SELECT DISTINCT r.creator FROM requested r))
-    WINDOW earlier AS (PARTITION BY o.creator ORDER BY o.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+    SELECT t.coin_type, sum(t.launch) OVER earlier AS launches, sum(t.graduated) OVER earlier AS graduated
+    FROM timeline t
+    WINDOW earlier AS (PARTITION BY t.wallet ORDER BY t.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
   ),
   named AS MATERIALIZED (
     ${coinDevsOfSql("ARRAY(SELECT DISTINCT r.creator FROM requested r)")}
