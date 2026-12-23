@@ -11,7 +11,7 @@ import tagStyles from "./Tag.module.css";
 
 /** What the Blast helmet and the verified check say on desktop hover. */
 export const BLAST_TAG_TIP = "Launched on Blast";
-export const VERIFIED_MARK_LABEL = "Team verified by Blast";
+export const VERIFIED_MARK_LABEL = "Verified";
 /**
  * What the HOT pill says on desktop hover: the meaning, then the rule in one quieter line. The
  * figures are the server's `HOT_GATE` and `HOT_WINDOW_MS` (`heat.ts`); `Tag.test.ts` keeps them equal.

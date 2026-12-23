@@ -136,7 +136,7 @@ test("after choosing a launch the rail comes back on the same view and pages, ma
     assert.equal(details?.length, 6);
     for (const id of details ?? []) assert.ok(html.includes(`id="${id}"`));
     assert.ok(details?.[2].endsWith("-verified"));
-    assert.match(html, /aria-label="Team verified by Blast"/);
+    assert.match(html, /aria-label="Verified"/);
   } finally {
     rememberRail(null);
   }

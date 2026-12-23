@@ -6,6 +6,8 @@ import { readDevLaunchFilters, readsLegacyDevBoard } from "./dev-launch-filters.
 
 const dev = () => true;
 const origin = "https://dev.blast.test";
+const shown = `${origin}/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1`;
+const plain = `${origin}/api/app/home?window=24h`;
 const request = (query: string) => new Request(`${origin}/api/app/home?${query}`);
 
 function rejected(parameter: string) {
@@ -28,12 +30,34 @@ test("Dev narrows New against the server's published board when the upstream lac
     assert.equal(incoming.headers.has("if-none-match"), false);
     return Response.json(board, { headers: { "cache-control": "public, s-maxage=10", etag: '"original-board"' } });
   }, dev);
-  assert.deepEqual(calls, [input.url, `${origin}/api/app/home?window=24h`]);
+  assert.deepEqual(calls, [input.url, shown], "the filter reads the board on screen");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "public, s-maxage=10");
   assert.equal(response.headers.has("etag"), false);
   assert.deepEqual((await response.json()).columns, { ...board.columns, new: [keep] });
 });
+
+for (const column of ["new", "graduating", "graduated"] as const) {
+  test(`Dev's Verified filter on ${column} keeps the coin with the check, in the lane its progress gives it`, async () => {
+    const board = new Board().read("24h");
+    for (const lane of Object.values(board.columns)) for (const row of lane) row.known_deployer = false;
+    const verified = board.columns[column][0]!;
+    verified.known_deployer = true;
+    // The legacy board lists a 44% curve under Bonding; Home shows it in New.
+    if (column === "new") {
+      verified.progress_bps = 4_474;
+      board.columns.graduating.splice(-1, 1, board.columns.new.shift()!);
+    }
+    const urls: string[] = [];
+    const response = await readDevLaunchFilters(request(`window=24h&dex_swaps=1&live_metrics=1&${column}_verified=1`), async (incoming) => {
+      urls.push(incoming.url);
+      return incoming.url === plain ? Response.json(board) : rejected(`${column}_verified`);
+    }, dev);
+    assert.deepEqual(urls.slice(1), [shown, plain], "without a publisher the legacy board answers");
+    const { columns } = await response.json();
+    assert.deepEqual(columns[column].map((row: { coin_type: string }) => row.coin_type), [verified.coin_type]);
+  });
+}
 
 test("Dev relay preserves native results, invalid queries and production responses", async () => {
   const valid = request("window=24h&new_min_holders=2");
@@ -43,6 +67,7 @@ test("Dev relay preserves native results, invalid queries and production respons
   for (const [incoming, result, enabled] of [
     [valid, native, dev],
     [valid, unrelated, dev],
+    [request("window=24h&dex_swaps=1"), rejected("dex_swaps"), dev],
     [request("window=24h&new_min_holders=2&new_min_holders=3"), bad, dev],
     [request("window=24h&new_min_holders=2&unexpected=1"), unrelated, dev],
     [valid, bad, () => false],
@@ -59,7 +84,6 @@ test("Dev relay preserves native results, invalid queries and production respons
 
 test("the canonical Dev default board reaches the upstream once without unsupported metrics flags", async () => {
   const preferred = request("window=24h&dex_swaps=1&dex_sides=1&live_metrics=1");
-  const plain = `${origin}/api/app/home?window=24h`;
   const urls: string[] = [];
   const board = new Board().read("24h");
   const relay = async (incoming: Request) => {

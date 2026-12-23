@@ -212,7 +212,7 @@ where it stands now.
   - The desktop rail uses the accent for its active icon. The helmet, Launch plus
     and Home’s active tab underline carry the brand accent. Account verification
     uses the ink check. A verified coin has a pink check beside its name
-    or ticker, with “Team verified by Blast” on hover. Write "PnL".
+    or ticker, with “Verified” on hover. Write "PnL".
   - Green and red (`--up`, `--down`) mark price moves, PnL, and labeled swap directions in Launch activity. A to-do
     or a missing value is the attention ink (`--warn`); a done message
     is neutral ink, with no glow. A button that says "Successful" keeps its
@@ -402,7 +402,7 @@ drawn on the card, and the scrim behind it already blurs the page.
   or recolour it by context. Buy and sell show as the arrow badge or the
   bubble's ring in `--coin-chart-up` / `--coin-chart-down`; the hue never
   follows the side. A glyph means one concept only: the crown is a leaderboard
-  rank, the pink check on a coin is "Team verified by Blast", the dashed line is "Your entry".
+  rank, the pink check on a coin is "Verified", the dashed line is "Your entry".
   Blast's indexer defines each concept and the web follows its labels. A new
   concept starts as a text chip and gets a glyph here once it is live
   (2026-12-18, Jose).
