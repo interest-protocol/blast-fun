@@ -6,14 +6,15 @@
 
   /* Cursor inherits. Override a child's own cursor only under the pointer.
      :where keeps the priority of the old universal descendant selector. */
-  [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]),
-  [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]) :where(:hover) {
-    cursor: var(--blast-cursor-grab, grab) !important;
-  }
-
   [data-blast-ui] :where(button, a[href], select, summary, label[for], label:has(:is([type="checkbox"], [type="radio"], [type="file"])), [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]),
   [data-blast-ui] :where(button, a[href], select, summary, label[for], label:has(:is([type="checkbox"], [type="radio"], [type="file"])), [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]) :where(:hover) {
     cursor: var(--blast-cursor-hand, pointer) !important;
+  }
+
+  /* A drag handle can be a button, so this follows the hand. */
+  [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]),
+  [data-blast-ui] :where([draggable="true"], [data-handle], [data-mode="sheet"] [data-grab]) :where(:hover) {
+    cursor: var(--blast-cursor-grab, grab) !important;
   }
 
   /* A press here buys. */
