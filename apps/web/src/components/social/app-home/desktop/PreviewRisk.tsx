@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { parseCurveBody } from "@blast/core/modules/launchpad-coin/market-sections.ts";
-import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
@@ -16,7 +15,7 @@ import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts
 import { linkedCheckState, withFewHolders } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { HolderRisk } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
-import { coinsByIdsQuery } from "../../coin-home/home-client.ts";
+import { coinPageQuery } from "../../coin-home/home-client.ts";
 import type { MarketPage } from "../../coin-home/market-batch.ts";
 import { hasBondingCurve, isDexMarket } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
@@ -60,13 +59,6 @@ function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
   };
 }
 
-/** The coin page's own read, by its key: a sale's page asks by presale id, and by coin type nobody would answer. */
-function detailQuery({ coin, row }: Preview) {
-  return row.presale_id === null
-    ? coinsByIdsQuery([coin.address], "24h", undefined, "row")
-    : coinsByIdsQuery([row.presale_id], "24h", HOME_MAX_HOLDERS, "row");
-}
-
 /** The answer's read of the previewed coin, unless it is from before the coin graduated. */
 function detailOf({ coin, row }: Preview, answer: MarketPage | undefined): Detail | undefined {
   const found = answer?.coins.find(item => coinKey(item.coin_type) === coinKey(coin.address));
@@ -78,14 +70,16 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
   const { coin, row } = preview;
   const needed = !currentShare(coin.stats?.top10) || !row.top_holders.holders.length || missesPool(row);
   const detail = useQuery({
-    ...detailQuery(preview),
-    enabled: enabled && needed, retry: false, refetchOnWindowFocus: false,
+    ...coinPageQuery({ coinType: coin.address, presaleId: row.presale_id }),
+    enabled: enabled && needed, refetchOnWindowFocus: false,
     // A cached read with no word on this coin is asked again, however fresh.
     staleTime: query => detailOf(preview, query.state.data) ? PUBLIC_STALE_MS : 0,
   }, useAppQueryClient());
   const match = detailOf(preview, detail.data);
+  // The page may open on this read, so it keeps the page's retries. The preview itself stops waiting at the first failure.
+  const failed = detail.isError || detail.failureCount > 0;
   // After a read that failed, or waits for a connection, the cached one can still warn, but never say Low.
-  return { match, pending: needed && detail.isFetching, missing: needed && (!match || detail.isError || detail.isPaused) };
+  return { match, pending: needed && detail.isFetching && !failed, missing: needed && (!match || failed || detail.isPaused) };
 }
 
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */

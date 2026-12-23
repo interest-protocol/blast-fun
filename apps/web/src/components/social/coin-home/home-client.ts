@@ -1,5 +1,5 @@
 import { marketStaleTime, readMarketList, type MarketPage } from "./market-batch.ts";
-import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep, type InfiniteData } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, QueryObserver, queryOptions, replaceEqualDeep, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -29,6 +29,7 @@ import {
   type HomeV1Window,
 } from "@blast/core/web/contracts/home.ts";
 
+import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
@@ -151,6 +152,36 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
     // holder-health budget, as Trending's rows do, instead of blanking to "—".
     structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsByIds)),
     enabled: presaleIds.length > 0,
+  });
+}
+
+/**
+ * The coin page's own read of its coin: a presale by its sale, any other by its coin type. Whoever wants that answer
+ * asks through here, because another id or holder limit is another key, and the same coin is read twice.
+ */
+export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: string | null; presaleId?: string | null }>) {
+  if (presaleId) return coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row");
+  return coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
+}
+
+/**
+ * That read's answer, for the press that opens the page and for its visit record; null when the read fails. It is
+ * watched until then, because TanStack ends a shared read when the last screen watching it closes.
+ */
+export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeof coinPageQuery>[0]): Promise<MarketPage | null> {
+  const read = coinPageQuery(coin);
+  const stop = new QueryObserver(client, read).subscribe(() => undefined);
+  return client.fetchQuery(read).catch(() => null).finally(stop);
+}
+
+/**
+ * The coins of the strip on a coin page. The next page needs most of them too, so leaving before they answer does not
+ * end this read, as taking TanStack's `signal` would.
+ */
+export function recentCoinsQuery(ids: readonly string[]) {
+  return queryOptions({
+    ...coinsByIdsQuery(ids, "24h", 1, "market"),
+    queryFn: ({ client, queryKey }) => readMarketList(client, queryKey, ids, "24h", "market"),
   });
 }
 

@@ -10,7 +10,7 @@ import { useSocialViewer } from "../SignInGate.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { callSocialApi, type TokenSource } from "../social-api.ts";
 import { historyKey, parseRecents, updateRecents, type RecentCoin } from "../recent-coins/recent-coins.ts";
-import { coinsByIdsQuery } from "../coin-home/home-client.ts";
+import { coinPageAnswer } from "../coin-home/home-client.ts";
 import { guestRecords, historyQuote, updateHistory } from "./history.ts";
 
 const GUEST = "blast.history.v1/guest";
@@ -80,17 +80,18 @@ export async function readLikes(user: Owner, signal: AbortSignal) {
 }
 
 type Target = Exclude<Visit, { kind: "coin" }> | RecentCoin;
-async function capture(client: ReturnType<typeof useAppQueryClient>, target: Target): Promise<HistoryAction> {
+async function capture(client: ReturnType<typeof useAppQueryClient>, target: Target, priced: boolean): Promise<HistoryAction> {
   if ("kind" in target) return { action: "visit", visit: target };
   const { coinType: key, presaleId, symbol } = target;
-  // Share the coin header's request. A failed read still counts as a visit.
-  const page = await client.fetchQuery({ ...coinsByIdsQuery([presaleId ?? key], "24h", undefined, "row"), retry: false }).catch(() => null);
+  // Share the coin page's request. A failed read still counts as a visit.
+  const page = priced ? await coinPageAnswer(client, { coinType: key, presaleId }) : null;
   const row = page?.coins.find(coin => coinKey(coin.coin_type) === key && coin.presale_id === presaleId);
   const price = page && row ? historyQuote(row, undefined, page.as_of.timestamp_ms, Date.now())?.price ?? null : null;
   return { action: "visit", visit: { kind: "coin", key, symbol, presaleId, price } };
 }
 
-export function useRecordVisit(target: Target | null) {
+/** A raise has no price yet (`priced` false): its visit is saved without a read. */
+export function useRecordVisit(target: Target | null, priced = true) {
   const user = useHistoryOwner();
   const client = useAppQueryClient();
   const seen = useRef<string | null>(null);
@@ -101,7 +102,7 @@ export function useRecordVisit(target: Target | null) {
     const record = () => {
       if (document.hidden || seen.current === id) return;
       seen.current = id;
-      const change = capture(client, target);
+      const change = capture(client, target, priced);
       void saveHistory(user, change).then(ok => {
         if (ok) void client.invalidateQueries({ queryKey: queryKeys.me.history(user.owner) });
       }).catch(() => undefined);
@@ -109,5 +110,5 @@ export function useRecordVisit(target: Target | null) {
     record();
     document.addEventListener("visibilitychange", record);
     return () => document.removeEventListener("visibilitychange", record);
-  }, [client, user, target]);
+  }, [client, user, target, priced]);
 }

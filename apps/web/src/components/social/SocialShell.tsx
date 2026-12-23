@@ -6,10 +6,12 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { warmCoinPage } from "./bonding/coin-frame-code.ts";
 import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
+import { readPressedCoin } from "./bonding/pressed-coin-read.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
@@ -96,9 +98,12 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
+  const client = useAppQueryClient();
   useFirstCoinTap();
   return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
-    if (pathname.startsWith("/coin/") || opensMarket(pathname, coin)) warmCoinPage();
+    const market = opensMarket(pathname, coin);
+    if (market) readPressedCoin(client, pathname, coin);
+    if (market || pathname.startsWith("/coin/")) warmCoinPage();
     else warmProfile(pathname);
   }}>{children}</RouteFeedback>;
 }
