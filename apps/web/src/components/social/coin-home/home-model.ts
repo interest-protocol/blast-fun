@@ -363,6 +363,8 @@ export type MarketVolume = Readonly<{
   label: string;
   /** A priced subtotal: the figure leaves some trades out, and `label` says so. */
   partial?: boolean;
+  /** Only the trades of the people the viewer follows, not the coin's own volume. */
+  followed?: true;
 }>;
 
 export function volumeFigure(window: HomeTrendingWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
@@ -373,7 +375,7 @@ export function volumeFigure(window: HomeTrendingWindow, amount: Readonly<{ usd:
   // (a curve's activity row with no trades has the same shape as a DEX window whose every swap is unpriced).
   const pricing = text === null && amount?.usd_complete === false && amount.usd !== null && Number(amount.usd) >= 0;
   const label = pricing ? `${window} volume: trades still being priced` : volumeLabel(window, text, scope, partial);
-  return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial };
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial, ...(scope === "followed" && { followed: true }) };
 }
 
 export { SPOKEN_WINDOW };

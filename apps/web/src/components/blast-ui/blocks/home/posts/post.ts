@@ -99,7 +99,7 @@ export type PostHandlers = Readonly<{
 }>;
 
 /** The rail's "Most traded" row: a coin on Launches and how many trades it had in the window. */
-export type RailCoin = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; trades: number; window: string; marketCap: string | null; change: Move | null; standout?: Standouts | undefined; label: string }>;
+export type RailCoin = Readonly<{ key: string; symbol: string; name: string; logo: string | null; toneKey: string; href: string; trades: number; window: string; marketCap: string | null; change: Move | null; standout?: Standouts | undefined; label: string }>;
 
 /** "Rocket, 41". */
 export function rocketWords(count: number): string {

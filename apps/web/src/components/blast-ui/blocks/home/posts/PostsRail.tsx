@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 
 import { Delta } from "../../../kit/Delta.tsx";
+import { kitSlots } from "../../../kit/board-slots.ts";
 import { tradesWords, type RailCoin } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
 import standout from "../Standout.module.css";
@@ -19,7 +20,7 @@ export function PostsRail({ traded }: Readonly<{ traded: readonly RailCoin[] }>)
         <section className="hp-rc">
           <h3 className="hp-rh">Most traded</h3>
           {traded.map((coin) => (
-            <Link aria-label={coin.label} className="hp-rr" href={coin.href} key={coin.key}>
+            <Link destinationCoin={{ ...coin, address: coin.toneKey }} aria-label={coin.label} className={kitSlots.railCoin} href={coin.href} key={coin.key}>
               <PostArt logo={coin.logo} small symbol={coin.symbol} />
               <span aria-hidden="true" className="hp-rn">
                 <b>{`$${coin.symbol}`}</b>

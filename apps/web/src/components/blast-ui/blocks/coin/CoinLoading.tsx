@@ -4,35 +4,45 @@ import clsx from "clsx";
 import { Suspense, useState, type ReactNode } from "react";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
+import { PlotSkeleton } from "./PlotSkeleton.tsx";
 import styles from "./bonding-coin.module.css";
 import pending from "./CoinLoading.module.css";
 
-/** Reserve the market and execution columns without a quote, account or action. */
-export function CoinLoading() {
+/**
+ * Reserve the market and execution columns without a quote, account or action. `identity` and `price` are the header a
+ * pressed row already knows; without them it holds their places.
+ */
+export function CoinLoading({ identity, price }: Readonly<{ identity?: ReactNode; price?: ReactNode }>) {
   // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
-  // jump sideways when the screen replaces this skeleton.
+  // jump sideways when the screen replaces this skeleton. Drawn over another page it leaves that page's columns alone.
   return (
-    <div className={styles.page} data-coin-page="">
+    <div className={styles.page} data-coin-page={identity ? "opening" : ""}>
       <SkeletonRegion label="Opening coin">
         <div className={styles.layout}>
           <div className={styles.market}>
             <div className={styles.marketChart}>
               <div className={styles.terminalHeader}>
                 <div data-recent-coins="tabs" className={pending.history}><SkeletonBox /></div>
-                <SkeletonBox className={pending.logo} round />
-                <SkeletonBox className={pending.name} />
+                {identity ? <div className={styles.headerIdentity}>{identity}</div> : <>
+                  <SkeletonBox className={pending.logo} round />
+                  <SkeletonBox className={pending.name} />
+                </>}
                 <SkeletonBox className={pending.metadata} />
-                <SkeletonBox className={pending.price} />
+                {price ? <div className={styles.headerPrice}>{price}</div> : <SkeletonBox className={pending.price} />}
               </div>
-              <SkeletonBox className={pending.chart} />
+              <PlotSkeleton className={pending.chart} />
             </div>
             <SkeletonBox className={pending.activity} />
           </div>
           <div className={styles.aside}>
-            <div className={styles.pinZone}><div className={styles.card}><TradeLoading /></div></div>
+            <div className={styles.pinZone}>
+              <div className={styles.card}><TradeLoading /></div>
+              {identity && <ChecksLoading />}
+            </div>
           </div>
         </div>
       </SkeletonRegion>
+      {identity && <TradeDockLoading checks />}
     </div>
   );
 }

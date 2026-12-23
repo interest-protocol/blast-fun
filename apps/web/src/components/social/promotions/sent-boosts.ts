@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
+import { promotionOffer } from "@blast/core/modules/social/contracts/promotions.ts";
+
 import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 
@@ -13,6 +15,8 @@ const sentBoost = z.object({
   id: z.uuidv4(),
   /** When the coin's paid time ended as the buyer was shown it. */
   until: z.number().nullable(),
+  /** What the order charges and how long it lasts. Unreadable, it never costs the order itself. */
+  terms: promotionOffer.pick({ price_mist: true, hours: true }).optional().catch(undefined),
   at: z.number(),
 });
 export type SentBoost = Readonly<z.infer<typeof sentBoost>>;

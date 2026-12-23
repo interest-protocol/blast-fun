@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { TradersMenu, type KeyLine } from "#web/components/blast-ui/blocks/coin/TradeLevelSettings.tsx";
 import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
+import { PlotSkeleton } from "#web/components/blast-ui/blocks/coin/PlotSkeleton.tsx";
 import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
@@ -1123,17 +1124,7 @@ function CompactPlotLoading() {
   const panes = coinPage && !phone ? indicatorPanes(parseIndicators(saved)) : 0;
   return <SkeletonRegion label="Loading price history">
     {coinPage ? (
-      <div aria-hidden="true" data-chart-skeleton="" className={clsx(klineStyles.loading, styles.plotSkeleton)} data-indicator-panes={panes || undefined}>
-        <div className={styles.readoutSkeleton}>
-          <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
-        </div>
-        <div className={styles.priceSkeleton}>
-          <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
-        </div>
-        <div className={styles.timeSkeleton}>
-          <SkeletonBox /><SkeletonBox /><SkeletonBox /><SkeletonBox />
-        </div>
-      </div>
+      <PlotSkeleton className={klineStyles.loading} panes={panes} />
     ) : <SkeletonBox className={klineStyles.loading} />}
   </SkeletonRegion>;
 }

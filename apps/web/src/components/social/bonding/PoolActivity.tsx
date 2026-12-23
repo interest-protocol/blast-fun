@@ -23,7 +23,7 @@ import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { ListedThesisPost } from "./ListedThesisPost.tsx";
 import { ListedTheses, useListedTheses, usePrivateReads } from "./ListedTheses.tsx";
-import { holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
+import { HOLDS_NOW, holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import styles from "./ListedTheses.module.css";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
@@ -150,9 +150,6 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   const list = { holders: read.data.holders, posts, nowMs: read.data.as_of.timestamp_ms + read.data.as_of.lag_ms };
   return <HolderThesisList {...list} stamped={after} />;
 }
-
-/** A holder's row shows today's holding, where the rows above show the one a thesis was posted from. */
-const HOLDS_NOW = { text: "Holds now" };
 
 /**
  * Each holder's thesis as a feed row: who and when, the words, then the holding that backs them. Under the stamped

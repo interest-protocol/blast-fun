@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { BoostFormExample } from "./BoostForm.example.client.tsx";
 import { CoinNameExample } from "./CoinNameForm.example.client.tsx";
-import { SUI_PRICE, USDC_PRICE } from "./CoinPrice.example.tsx";
+import { SUI_PRICE, NAME_PRICE } from "./CoinPrice.example.tsx";
 import type { CoinPriceValue } from "./CoinPrice.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "./CoinPromotions.tsx";
 
@@ -39,5 +39,5 @@ export function CoinPromotionsExample({ symbol = "X69", boost = {}, name = {}, o
   const until = isCase(boost) && boost.until ? "24 Dec, 17:20" : null;
   return <CoinPromotions symbol={symbol}
     boost={isCase(boost) ? boostStatus(boost, sale("boost", SUI_PRICE, <BoostFormExample until={until} onDone={() => setOpen(null)} />)) : boost}
-    name={isCase(name) ? nameStatus(name, sale("name", USDC_PRICE, <CoinNameExample />)) : name} />;
+    name={isCase(name) ? nameStatus(name, sale("name", NAME_PRICE, <CoinNameExample />)) : name} />;
 }

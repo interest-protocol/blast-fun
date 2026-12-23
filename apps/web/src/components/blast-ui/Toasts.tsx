@@ -2,11 +2,11 @@
 
 import { createContext, useContext, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
-import Link from "next/link";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
 import { LoadingIndicator, Spinner } from "./LoadingIndicator";
+import { RouteLink as Link } from "./NavigationLink.tsx";
 import { showToast } from "./show-toast.tsx";
 import styles from "./Toasts.module.css";
 import { toastCopy } from "./toast-copy.ts";

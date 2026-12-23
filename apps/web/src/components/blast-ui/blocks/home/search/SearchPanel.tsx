@@ -9,7 +9,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { COIN_POST_QUANTUM_LABEL, CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import { useCallback, type MouseEvent } from "react";
 
@@ -18,6 +18,7 @@ import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import type { OpeningCoin } from "../../../opening-coin.ts";
 import { HotCoins, type HotCoinCard } from "./HotCoins.tsx";
 import styles from "./SearchPanel.module.css";
 import { SEARCH_TOPICS, SEARCH_TOPIC_LABEL, type SearchTopic } from "./search-topics.ts";
@@ -29,6 +30,11 @@ export type { SearchTopic } from "./search-topics.ts";
 function verifiedLabel(row: SearchPanelRow): string | undefined {
   if (row.verifiedCommunity) return "Verified community";
   return row.verified ? VERIFIED_MARK_LABEL : undefined;
+}
+
+/** The coin a row opens; its one figure may be a price or a market cap, so the frame takes neither. */
+function rowCoin({ face, name, text, verified, verifiedCommunity }: SearchPanelRow): OpeningCoin | undefined {
+  return face.kind === "coin" && !text ? { symbol: face.symbol, name, address: face.toneKey, logo: face.src ?? null, verified, verifiedCommunity } : undefined;
 }
 
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
@@ -151,7 +157,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
             {group.rows.map((row) => {
               const index = n++;
               return (
-                <Link aria-label={[row.label, verifiedLabel(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className={clsx("sr-r", row.text && styles.thesis)} href={row.href} id={searchOptionId(listId, index)}
+                <Link destinationCoin={rowCoin(row)} aria-label={[row.label, verifiedLabel(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className={clsx(kitSlots.searchResult, row.text && styles.thesis)} href={row.href} id={searchOptionId(listId, index)}
                   prefetch={group.id === "people" ? row.prefetch : undefined}
                   key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
                   onClick={(event) => onOpen(row, event)}

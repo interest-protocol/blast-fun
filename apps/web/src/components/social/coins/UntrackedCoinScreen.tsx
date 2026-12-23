@@ -3,7 +3,7 @@ import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.ts
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { CoinIdentityHeader } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CoinIdentityHeader } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { BuyKnownCoin } from "./BuyKnownCoin.tsx";
 
 type UntrackedCoinScreenProps = Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null; postQuantum?: string; trading: boolean }>;

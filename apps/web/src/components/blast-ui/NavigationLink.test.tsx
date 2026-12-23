@@ -12,7 +12,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { PrimaryLink, RouteLink } = await import("./NavigationLink");
-const { RouteFeedback, useIdlePreparation, useRoutePush } = await import("./RouteFeedback.tsx");
+const { RouteFeedback, useIdlePreparation, useOpeningCoin, useRoutePush } = await import("./RouteFeedback.tsx");
 
 // Node resolves Link's Pages entry; the navigation handler is shared.
 const linkRouter = {
@@ -120,6 +120,11 @@ test("route feedback survives the initiating control and clears on commit or bro
     ) : null;
   }
 
+  const frame = () => host.querySelector("output")?.textContent;
+  function Frame() {
+    return <output>{useOpeningCoin()?.name}</output>;
+  }
+
   function View({ pathname }: Readonly<{ pathname: string }>) {
     return (
       <AppRouterContext value={router}>
@@ -127,7 +132,9 @@ test("route feedback survives the initiating control and clears on commit or bro
           <PathnameContext value={pathname}>
             <RouteFeedback onBegin={(path) => starts.push(path)}>
               <Menu />
-              <RouteLink href="/coin/moon" destinationSymbol="MOON" prefetch={false}>Coin</RouteLink>
+              <Frame />
+              <RouteLink href="/coin/moon" destinationCoin={{ symbol: "MOON", name: "Moon", logo: null }} prefetch={false}>Coin</RouteLink>
+              <RouteLink href="/presale/sun" destinationCoin={{ symbol: "SUN", name: "Sun", logo: null }} prefetch={false}>Sale</RouteLink>
               <RouteLink href="/invites" prefetch={false}>Invites</RouteLink>
               <RouteLink href={pathname + "#top"} prefetch={false}>This page</RouteLink>
             </RouteFeedback>
@@ -173,16 +180,22 @@ test("route feedback survives the initiating control and clears on commit or bro
 
     await act(async () => link("/coin/moon").click());
     assert.equal(status()?.textContent, "Opening MOON…");
+    assert.equal(frame(), "Moon");
     assert.deepEqual(starts, ["/settings", "/invites", "/invites", "/coin/moon"]);
     await act(async () => {
       dom.window.history.replaceState(null, "", "/");
       root.render(<View pathname="/" />);
     });
+    assert.equal(frame(), "", "the frame leaves with the page it covered");
+    await act(async () => link("/presale/sun").click());
+    assert.equal(status()?.textContent, "Opening SUN…");
+    assert.equal(frame(), "", "a sale's page has its own shape");
     await act(async () => link("/coin/moon").click());
     assert.equal(status()?.querySelector(".sr-only")?.textContent, "Opening MOON…");
     assert.equal(status()?.childElementCount, 1, "no floating quote or badge");
     await act(async () => link("/invites").click());
     assert.equal(status()?.textContent, "Opening page");
+    assert.equal(frame(), "", "a coin's name never stays for the next page");
     await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
     assert.equal(status(), null);
   } finally {

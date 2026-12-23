@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 

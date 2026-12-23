@@ -3,12 +3,10 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
 
-import { COIN_NAME_USDC_DECIMALS, coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameOffer, type CoinNameRead, type CoinNameRecord } from "@blast/core/modules/social/contracts/coin-names.ts";
-import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coinNameIssue, tickerStem, type CoinNameIssue, type CoinNameRead, type CoinNameRecord, type CoinNameSale } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { coinNameProblem } from "#web/components/blast-ui/blocks/coin/coin-name-text.ts";
-import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -19,13 +17,14 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
+import { promotionPrice } from "../promotions/promotion-flow.ts";
 import { blockedBy, failedButton, failureText, purchaseFailure, readAgain } from "../purchase-failure.ts";
 import { NAMES_CLOSED, readCoinName } from "./coin-names-client.ts";
 import { buyCoinName, checkCoinName, type CoinNameFailure, type CoinNameOutcome } from "./coin-name-flow.ts";
 
 const NAME_STALE_MS = 30_000;
 
-/** A coin's live name and today's offer: one shared, edge-cached read per coin page. Null reads nothing. */
+/** A coin's live name and what one costs today: one shared, edge-cached read per coin page. Null reads nothing. */
 export function useCoinNameRead(coinKey: string | null) {
   const read = useQuery({
     queryKey: ["coin-name", coinKey],
@@ -36,7 +35,7 @@ export function useCoinNameRead(coinKey: string | null) {
   }, useAppQueryClient());
   const name = read.data?.name ?? null;
   const now = useBoundaryClock(name?.ends_at_ms, read.dataUpdatedAt);
-  return { live: name && name.ends_at_ms > now ? name : null, offer: read.data?.offer ?? null, pending: coinKey !== null && read.isPending };
+  return { live: name && name.ends_at_ms > now ? name : null, offer: read.data?.sale ?? null, pending: coinKey !== null && read.isPending };
 }
 
 const DAY_MS = 86_400_000;
@@ -52,12 +51,17 @@ function untilNextName(read: CoinNameRead | undefined): number | false {
 /** The full link a bought name copies. */
 export const coinNameUrl = (name: string) => `${SITE_ORIGIN}/coin/${name}`;
 
-export function coinNamePrice(offer: CoinNameOffer): CoinPriceValue {
-  return { amount: formatAmountShort(BigInt(offer.price_units), COIN_NAME_USDC_DECIMALS), unit: { id: USDC_COIN_TYPE, symbol: "USDC", coinType: USDC_COIN_TYPE } };
-}
-
-/** `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render). */
-type Phase = Readonly<{ step: string; failure: CoinNameFailure | null; bought: Readonly<{ record: CoinNameRecord; until: string }> | null }>;
+/**
+ * `paying`: what the payment under way, or one without an answer, was asked for. The form shows it until that ends,
+ * whatever the price is by then.
+ * `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render).
+ */
+type Phase = Readonly<{
+  step: string;
+  failure: CoinNameFailure | null;
+  paying?: CoinNameSale;
+  bought: Readonly<{ record: CoinNameRecord; until: string }> | null;
+}>;
 const READY: Phase = { step: "", failure: null, bought: null };
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -112,7 +116,7 @@ export function useCoinNameDraft(symbol: string) {
  */
 export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   coin: ComponentProps<typeof CoinNameForm>["coin"];
-  offer: CoinNameOffer;
+  offer: CoinNameSale;
   /** False once the sale closed under an open form, which still shows its last offer. */
   onSale: boolean;
   draft: ReturnType<typeof useCoinNameDraft>;
@@ -128,6 +132,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   const toast = useToast();
   const { name, setName, phase, setPhase } = draft;
   const holds = useBalanceCheck();
+  const terms = phase.paying ?? offer;
   const issue = coinNameIssue(name, symbol);
   const availability = useAvailability(name, issue);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
@@ -135,7 +140,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   async function pay() {
     if (!signedIn) return openSignIn();
     if (phase.step) return;
-    const onStep = (step: string) => setPhase({ ...READY, step });
+    const onStep = (step: string) => setPhase({ ...READY, step, paying: offer });
     onStep("Preparing");
     const paying = await payer();
     if (!paying) {
@@ -160,7 +165,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
       const { name: bought, coin_key, ends_at_ms } = landed;
       const live = (shown: CoinNameRead | undefined): CoinNameRead =>
         // The sale may have closed since this order: what is on sale stays as last read.
-        ({ offer: shown ? shown.offer : offer, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } });
+        ({ sale: shown ? shown.sale : offer, offer: null, name: { name: bought, coin_key, ends_at_ms: ends_at_ms ?? 0 } });
       queries.setQueryData<CoinNameRead>(["coin-name", bought], live);
       // The shortest live name stands for a coin with many, as the server answers (`readLiveCoinName`).
       queries.setQueryData<CoinNameRead>(["coin-name", coin_key], (shown) =>
@@ -175,10 +180,10 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     if ("error" in outcome && blockedBy(outcome) === "sale") {
       // The server knows better than the last read or one under way; the next read may know better than this answer.
       void queries.cancelQueries({ queryKey: ["coin-name", coinKey], exact: true });
-      queries.setQueryData<CoinNameRead>(["coin-name", coinKey], (shown) => shown && { ...shown, offer: null });
+      queries.setQueryData<CoinNameRead>(["coin-name", coinKey], (shown) => shown && { ...shown, sale: null });
       return setPhase(READY);
     }
-    if ("error" in outcome) return setPhase({ ...READY, failure: outcome });
+    if ("error" in outcome) return setPhase({ ...READY, failure: outcome, paying: outcome.unanswered ? terms : undefined });
     const { bought } = outcome;
     toast(`You own ${bought.name}`, { sub: `blast.fun/coin/${bought.name}`, transaction: { digest: bought.digest, status: "confirmed" } });
     setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
@@ -192,7 +197,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     if (phase.step) return;
     setPhase({ ...phase, step: "Checking" });
     const clear = onSale && isShort
-      ? await holds(USDC_COIN_TYPE, BigInt(offer.price_units))
+      ? await holds(SUI_COIN_TYPE, BigInt(offer.price_mist))
       : await readAgain(queries, ["coin-name", coinKey]);
     setPhase(clear && isShort ? READY : { ...phase, step: "" });
   }
@@ -205,7 +210,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   return {
     bridge,
     form: {
-      coin, name: shown, availability, price: coinNamePrice(offer), days: offer.days, signedIn,
+      coin, name: shown, availability, price: promotionPrice(terms), days: terms.days, signedIn,
       onName: (next) => { setName(next); if (!phase.step && !isShort) setPhase(READY); },
       problem: issue && !record ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
       step: phase.step, error: failureText(phase.failure, closed),
