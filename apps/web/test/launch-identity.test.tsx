@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { launchRules } from "../e2e/stub/launch.ts";
-import { LaunchCard } from "#web/components/social/launch/LaunchCard.tsx";
-import { initialLaunchState, issuesOf, type LaunchState } from "#web/components/social/launch/launch-store.ts";
+import { LaunchFixture } from "#web/components/social/launch/launch-fixture.testing.tsx";
+import { initialLaunchState, type LaunchState } from "#web/components/social/launch/launch-store.ts";
 
 function card(state: LaunchState) {
-  return renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: launchRules }} onLogo={() => undefined} />);
+  return renderToStaticMarkup(<LaunchFixture rules={launchRules} state={state} />);
 }
 
 // The build host has no browser. CI also measures the rendered tile in check-launch-stories.mjs.

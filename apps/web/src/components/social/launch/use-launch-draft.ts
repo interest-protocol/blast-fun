@@ -18,7 +18,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment, launchCosts, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
+import { currentLaunchPayment, launchCosts, needsReview, paysWith, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
 import { LaunchMayExist, LaunchPriceChanged, LaunchReviewAgain } from "./launch-pay-refusal";
@@ -960,6 +960,8 @@ export function useLaunchDraftEdit(api: Api): () => void {
 // a server draft reconciliation that could replace the creator's edits.
 class PaymentChanged extends Error {}
 
+const DRAFT_CHANGED = "The saved draft changed. Review it before launching.";
+
 /** What a stopped routed launch changes on the card (applied last, over the stop's own words). */
 function routedStop(error: unknown, reconciled: boolean): Partial<LaunchState> {
   // The server already recorded this launch: that answer wins over any failure, so the done sheet
@@ -1053,6 +1055,8 @@ async function runLaunch(
   requireSameDraft();
   const payment = currentLaunchPayment({ ...launchStore.get(), sheetOpen: false }, queries);
   if (!payment.eligible || !payment.costs) throw new PaymentChanged();
+  // The fresh balance can pay another way than the one confirmed.
+  if (launchStore.get().confirmed?.paysWith !== paysWith(current, payment)) throw new PaymentChanged();
   const { own, worker } = payment.costs;
   const draftId = current.draftId;
   const postQuantum = selectedPostQuantum(current);
@@ -1158,8 +1162,8 @@ function changeReadBack(attempted: LaunchState, error: unknown): unknown {
   const before = launchCosts(attempted);
   const now = launchCosts(latest);
   if (before && now && (now.fee > before.fee || now.buy > before.buy || now.quote.quote_type !== before.quote.quote_type)) return new LaunchPriceChanged();
-  if (latest.publishing || latest.publishedLaunchId || sameCoin(latest, attempted)) return error;
-  return new LaunchReviewAgain("The saved draft changed. Review it before launching.", { code: "draft_stale" });
+  if (latest.publishedLaunchId || sameCoin(latest, attempted)) return error;
+  return new LaunchReviewAgain(DRAFT_CHANGED, { code: "draft_stale" });
 }
 
 /** The same settings and the same two pictures. */
@@ -1229,9 +1233,13 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
       if (current.sheetOpen && current.publishError) launchStore.set({ sheetOpen: false, reviewing: true });
       return;
     }
+    if (!current.reviewing && needsReview(current, payment)) {
+      launchStore.set({ sheetOpen: false, reviewing: true });
+      return;
+    }
     const sameViewer = captureScope();
     launching.current = true;
-    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, confirmedBy: current.selfAddress, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
+    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, confirmed: { by: current.selfAddress, paysWith: paysWith(current, payment) }, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
     const sameEditor = () => {
       const current = launchStore.get();
@@ -1245,7 +1253,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         return false;
       }
       if (sameDraft()) return true;
-      launchStore.set({ publishError: diagnosticMessage("The saved draft changed. Review it before launching.", { code: "draft_stale" }) });
+      launchStore.set({ reviewAgain: true, publishError: diagnosticMessage(DRAFT_CHANGED, { code: "draft_stale" }) });
       return false;
     };
     let saveFailedBeforeLaunch = false;

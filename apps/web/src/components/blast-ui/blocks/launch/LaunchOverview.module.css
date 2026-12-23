@@ -30,6 +30,10 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
+/* A launch's own path is what a trader looks at first: the largest text after the page's title. */
+.path { display: grid; grid-template-columns: minmax(0, 1fr); padding-block-end: 1rem; }
+.summary[data-path] { padding-block-end: .5rem; }
+.summary[data-path] dd { font-size: 1.5rem; line-height: 2rem; font-weight: 650; }
 .summary dd > span[title] {
   display: inline-flex;
   align-items: center;
@@ -44,8 +48,11 @@
   .summary { font-size: .75rem; }
   .summary dd { font-size: .9375rem; font-weight: 550; line-height: 1.25rem; }
 }
+@container (max-width: 32rem) {
+  .summary[data-path] dd { font-size: 1.25rem; line-height: 1.75rem; }
+}
 @container (width < 18.5rem) {
-  .summary dd { font-size: .875rem; }
+  .summary:not([data-path]) dd { font-size: .875rem; }
 }
 @container (max-width: 18rem) {
   .summary { column-gap: .25rem; }

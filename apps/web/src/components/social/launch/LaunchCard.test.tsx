@@ -152,7 +152,7 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap 327.07 SUI", "Graduates at 4.8K SUI", "Pool opens at 3.8K SUI", "Pool price Same as graduation", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap 327 SUI", "Graduates at 4.8K SUI", "Pool opens at 3.8K SUI", "Pool price Same as graduation", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
@@ -746,6 +746,12 @@ test("team wallets: the supply is one sum, and going over it is one offer, never
   assert.equal(fact("Total supply"), "100%");
   assert.equal(button(/^Set curve/), undefined);
   assert.equal(issuesOf(launchStore.get()).length, 0);
+
+  // Over with no curve left to give and no team share: the pool is what must come down, so the press lands there.
+  await show({ curve_bps: 100, pool_bps: 9_900, recipients: [] });
+  assert.equal(main(), "Reduce supply by 2.5%");
+  assert.equal(button(/^Set curve/), undefined);
+  assert.equal(host.querySelector('[data-f="recipients"] input')!.getAttribute("aria-label"), "Pool (% of supply)");
 
   // Under: what nobody gets is locked, and said.
   await show({ curve_bps: 7_000, recipients: [wallet(500)] });

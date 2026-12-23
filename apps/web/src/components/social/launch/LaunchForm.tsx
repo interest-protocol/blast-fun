@@ -24,6 +24,7 @@ import { cx, createSlots } from "../create/cx";
 import { CrErr, CrField, CrIn, CrSeg } from "../create/fields";
 import { launchStore, typeLaunchField } from "./launch-store";
 import { shown, type Form } from "./launch-form-model";
+import { EDITING_RIGHTS } from "./launch-review-rows.tsx";
 import styles from "./launch-card.module.css";
 
 type ListKey = "recipients" | "fee_recipients";
@@ -125,7 +126,7 @@ function creatorRecipientInput(form: Form) {
 /** What the chosen recipient means for the creator. Nobody else can claim for the launching wallet: signed in another way, the creator has another one. */
 function recipientFacts(kind: ReturnType<typeof launchCreatorFeeRecipient>["kind"], xOpen: boolean): FormFact[] {
   return [
-    kind === "publishing_wallet" ? { label: "Claim fees with", value: "This wallet" } : { label: "Also gets", value: "Coin editing rights" },
+    kind === "publishing_wallet" ? { label: "Claim fees with", value: "This wallet" } : EDITING_RIGHTS,
     ...(xOpen ? [] : [{ label: "X accounts", value: "Unavailable now" }]),
   ];
 }

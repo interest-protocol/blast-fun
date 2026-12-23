@@ -176,6 +176,13 @@ test("legacy stored drafts preserve their old pool allocation while incoming dra
   assert.throws(() => parseStoredLaunchDraft({ ...legacy, extra: true }, RULES), LaunchDraftShapeError);
 });
 
+test("unsold tokens leave the pool market cap the same way, burned or locked", () => {
+  const draft = finished({ curve_bps: 5_000, pool_bps: 2_000, virtual_quote: 1_000, graduation_target: 1_000 });
+  const [burned, locked] = [true, false].map((burnable) => launchFigures({ ...draft, burnable }, RULES)!);
+  assert.equal(burned!.pool, locked!.pool);
+  assert.ok(locked!.pool < locked!.poolAtCurveSupply, "neither counts the tokens nobody can sell");
+});
+
 test("0xdead uses the existing allocation plan for both fixed and burn-only supply", () => {
   const draft = finished({ curve_bps: 5_000, pool_bps: 2_000 });
   for (const burnable of [false, true]) {

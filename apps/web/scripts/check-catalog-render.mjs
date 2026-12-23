@@ -102,7 +102,7 @@ async function localOnly(route) {
 }
 
 async function checkLaunchOverview(page) {
-  const overview = page.locator('dl[aria-label="Launch overview"]');
+  const overview = page.locator('dl[aria-label="Market cap"]');
   await overview.waitFor();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 360, 390, 1440]) {
@@ -110,9 +110,9 @@ async function checkLaunchOverview(page) {
     const error = await overview.evaluate(row => {
       const values = [...row.querySelectorAll('dd')];
       const unit = row.querySelector('dd .sr-only');
-      if (!unit || unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
+      if (unit && unit.getBoundingClientRect().width > 1) return 'Currency label repeats beside its icon';
       const size = parseFloat(getComputedStyle(values[0]).fontSize);
-      if (Math.round(size) !== (innerWidth < 360 ? 14 : innerWidth < 768 ? 15 : 18)) return 'Figure size differs from Launch';
+      if (Math.round(size) !== (innerWidth < 768 ? 20 : 24)) return 'Figure size differs from Launch';
       if (values.some(value => value.scrollWidth > value.clientWidth)) return 'Amount exceeds its column';
       const amounts = values[2].querySelectorAll(':scope > span[title]');
       const line = parseFloat(getComputedStyle(values[2]).lineHeight);

@@ -5,7 +5,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import type { LaunchPayPlan } from "./launch-pay-plan.ts";
-import { cardRefusal, launchRoutes, pressedDrift, pressedFor, reviewedRouteOf } from "./launch-payment.ts";
+import { cardRefusal, launchRoutes, needsReview, paysWith, pressedDrift, pressedFor, reviewedRouteOf } from "./launch-payment.ts";
 import { DRAFT_UNLOCKED, initialLaunchState, launchStore, type LaunchState } from "./launch-store.ts";
 
 const rules = {
@@ -53,6 +53,22 @@ test("a resume is held to the plan its press used, not to newer card quotes, whi
   assert.equal(pressedDrift({ ...paused, publishing: false }, plan(25_000_000_000n), costs(50_000_000n)), false);
   // A press on its way decides with its own quotes: a card answer landing meanwhile never flags it.
   assert.equal(pressedDrift({ ...paused, sheetOpen: true, publishError: null }, plan(25_000_000_000n), costs(50_000_000n)), false);
+});
+
+test("a paused launch goes back to the review before another wallet signs it, or it is paid another way", () => {
+  const swap = { routed: plan(19_000_000_000n), costs: costs(50_000_000n), finish: false };
+  const direct = { ...swap, routed: null };
+  const paused = { ...ready, publishError: "Launching was cancelled in your wallet." };
+  const straight = { ...paused, confirmed: { by: SELF, paysWith: paysWith(paused, direct) } };
+  assert.equal(needsReview(straight, direct), false);
+  assert.equal(needsReview(straight, swap), true, "the coin confirmed was spent elsewhere: a swap was never reviewed");
+  const swapped = { ...pinned(swap.routed), confirmed: { by: SELF, paysWith: paysWith(paused, swap) } };
+  assert.equal(needsReview(swapped, direct), false, "the press's own plan still pays, whatever the card reads now");
+  for (const publishing of [false, true]) {
+    const other = { ...straight, publishing, selfAddress: `0x${"d".repeat(64)}` };
+    assert.equal(needsReview(other, direct), true, "another wallet would sign");
+    assert.equal(needsReview(other, { ...direct, finish: true }), false, "saving a launch that landed signs nothing");
+  }
 });
 
 test("a pin pressed for another draft, wallet, coin, fee or first buy is ignored", () => {

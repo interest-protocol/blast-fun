@@ -130,8 +130,8 @@ export type LaunchState = Readonly<{
   amountsTyped: boolean;
   /** The review is open: everything the launch sends, before Confirm. Nothing is under way yet, unlike `sheetOpen`. */
   reviewing: boolean;
-  /** The wallet the last Confirm was for: a paused launch another wallet would sign is reviewed again. */
-  confirmedBy?: string | null;
+  /** What the last Confirm was for: a paused launch that another wallet would sign, or that would be paid another way, is reviewed again. */
+  confirmed?: Readonly<{ by: string | null; paysWith: string }>;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;

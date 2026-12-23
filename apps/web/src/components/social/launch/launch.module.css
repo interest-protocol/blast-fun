@@ -13,6 +13,8 @@
 /* Reserve room for the launch scene and funding prompt in the same sheet.
    The shared viewport cap keeps the action reachable on short screens. */
 :global([data-blast-ui]) .lc-launch-sheet.lc-active-sheet { height: 54rem; }
+/* Close stays readable on any banner under it. */
+:global([data-blast-ui]) .lc-launch-sheet:has([data-banner]) > button[aria-label="Close"] { background: var(--card); }
 :global([data-blast-ui]) .lc-review-body { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; }
 :global([data-blast-ui]) .lc-launch-sheet > .lc-deposit-body { margin-block: auto; }
 :global([data-blast-ui]) .lc-launch-sheet > .lc-sheet-cta { margin-top: auto; }

@@ -1,6 +1,5 @@
-import { launchFigures, pct, sumBps } from "@blast/core/modules/social/launch/model.ts";
+import { pct, sumBps } from "@blast/core/modules/social/launch/model.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
 
 import { paymentAmounts, paymentNumber, requiredBalance } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
@@ -8,26 +7,15 @@ import { LaunchUnit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.ts
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 
-import { poolOpensAtGraduation, poolPriceDifference } from "./launch-format";
 import { legTitle, routedLegText } from "./launch-pay-plan";
 import type { LaunchPayment } from "./launch-payment";
 import { selectedPostQuantum, type LaunchState } from "./launch-store";
 
 const STAYS = "Stays in your wallet";
 
-/** How the price moves when trading leaves the curve for the pool. Lower means the last curve buyers paid more. */
-function poolPrice({ draft, rules }: LaunchState): FormFact {
-  const figures = rules && launchFigures(draft, rules);
-  if (!figures) return { label: "Pool price", value: NO_VALUE };
-  const { poolAtCurveSupply: pool, terminal } = figures;
-  const lower = pool < terminal && !poolOpensAtGraduation(pool, terminal);
-  return { label: "Pool price", value: poolPriceDifference(pool, terminal), ...(lower && { tone: "warn" as const }) };
-}
-
-/** What the pool opens at, what the wallet needs for this launch, and what it holds. The review sheet has the rest. */
-export function launchBalanceFacts(state: LaunchState, payment: LaunchPayment, amountsHidden: boolean): FormFact[] {
+/** What the wallet needs for this launch, and what it holds. The review sheet has the rest. */
+export function launchBalanceFacts(payment: LaunchPayment, amountsHidden: boolean): FormFact[] {
   return [
-    poolPrice(state),
     { label: "Required balance", value: requiredBalance(payment), total: true },
     { label: "Available", value: available(payment, amountsHidden) },
   ];
@@ -44,7 +32,6 @@ export function launchTerms(state: LaunchState, payment: LaunchPayment): FormFac
   const swaps = payment.routed?.routes ?? [];
   const gas = payment.restoring ? null : costs?.gas;
   return [
-    poolPrice(state),
     { label: "First buy", value: costs && hasBuy ? <>{groupedExact({ n: costs.buy, scale: costs.quote.decimals }, costs.quote.decimals)} <LaunchUnit symbol={costs.quote.symbol} /></> : "None" },
     ...(team > 0 ? [{ label: "Team wallets", value: `${state.draft.recipients.length} · ${pct(team)}` }] : []),
     { label: quantum && !paid ? "Launch fee" : "Creation fee", value: number(costs?.fee) },

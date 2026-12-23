@@ -20,7 +20,7 @@ export function LaunchLoading() {
   );
 }
 
-const waitingFacts = ["Pool price", "Required balance", "Available"].map((label) => ({ label, value: null }));
+const waitingFacts = ["Required balance", "Available"].map((label) => ({ label, value: null }));
 
 /** The form itself while the account and rules load, so nothing moves when they arrive. */
 export function LaunchLoadingFields() {

@@ -23,7 +23,7 @@ import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { TransactionButton } from "#web/components/blast-ui/TransactionLink.tsx";
 import { SignLabelText } from "../create/fields";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import type { LaunchPayment } from "./launch-payment";
+import { needsReview, type LaunchPayment } from "./launch-payment";
 import { LaunchReviewForm } from "./LaunchReviewForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { coinName, coinTickers } from "./launch-review-model";
@@ -147,7 +147,7 @@ export function LaunchSheet({ state: editor, payment, onLaunch, onReset }: Reado
     leaving.current = then;
     launchStore.set({ reviewing: false });
   };
-  const reviewAgain = Boolean(state.publishError) && needsReview(state);
+  const reviewAgain = Boolean(state.publishError) && needsReview(state, payment);
   // Back to the review for new figures: the press's plan is let go, and it quotes again.
   const reviewFigures = () => {
     if (running) return;
@@ -256,12 +256,6 @@ function LaunchSheetBody({ bodyRef: body, celebration, current, deposit, done, r
  */
 function canLeaveLaunch(state: LaunchState, done: boolean): boolean {
   return !done && Boolean(state.publishError) && canStartAnotherLaunchDraft(state);
-}
-
-/** Whether a paused launch would now send something the creator has not read: other figures, or from another wallet. */
-function needsReview(state: LaunchState): boolean {
-  const otherWallet = Boolean(!state.publishing && state.confirmedBy && state.selfAddress && state.confirmedBy !== state.selfAddress);
-  return Boolean(state.reviewAgain) || otherWallet;
 }
 
 /** What the paused sheet's button does: close for a save conflict, back to new figures, or resume. */

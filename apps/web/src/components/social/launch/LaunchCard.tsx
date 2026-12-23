@@ -169,7 +169,7 @@ export function LaunchCard({
   const { draft } = state;
   const unit = quoteLabel(draft.quote_type);
   const { amountsHidden } = useShellPrefs();
-  const end = useLaunchEnd(form, payment, launchBalanceFacts(state, payment, amountsHidden), launchVerb(state));
+  const end = useLaunchEnd(form, payment, launchBalanceFacts(payment, amountsHidden), launchVerb(state));
   useEffect(() => {
     const viewport = window.visualViewport;
     viewport?.addEventListener("resize", keepFocusedFieldVisible);

@@ -7,12 +7,13 @@ import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { FactRows, FormSection, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinMark } from "../create/fields";
 import { quoteLabel } from "./launch-format";
 import { launchFinePrint, launchTerms } from "./launch-facts.tsx";
 import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
 import { LaunchMarketCaps } from "./LaunchMarketCaps.tsx";
-import type { LaunchPayment } from "./launch-payment";
+import { currentLaunchPayment, paysWith, type LaunchPayment } from "./launch-payment";
 import { launchReviewGroups } from "./launch-review-rows.tsx";
 import { issuesOf, launchStore, type LaunchState } from "./launch-store";
 import styles from "./launch-card.module.css";
@@ -40,11 +41,14 @@ function stillShown(shown: LaunchState): boolean {
 /** Everything the launch sends, read once more on one sheet. Nothing is signed before its button. */
 export function LaunchReviewForm({ state, rules, payment, onConfirm, onLeave, titleRef, dock }: ReviewProps) {
   const { amountsHidden } = useShellPrefs();
+  const queries = useAppQueryClient();
   const issues = useMemo(() => issuesOf(state), [state]);
   const { action, ...end } = useLaunchEnd({ state, issues }, payment, launchTerms(state, payment), state.publishing ? launchVerb(state) : "Confirm launch", onLeave);
 
   function confirm() {
-    if ((payment.eligible || payment.finish) && stillShown(state)) onConfirm();
+    // A balance read since can pay another way than the one on screen: that is drawn first, and pressed after.
+    const paysAsShown = () => paysWith(launchStore.get(), currentLaunchPayment(launchStore.get(), queries)) === paysWith(state, payment);
+    if ((payment.eligible || payment.finish) && stillShown(state) && paysAsShown()) onConfirm();
   }
 
   return <div className={styles.review}>
@@ -68,7 +72,7 @@ function ReviewHead({ state, titleRef }: Pick<ReviewProps, "state" | "titleRef">
   const banner = state.coverPreview ?? state.cover?.url;
   return <div className={styles.reviewHead}>
     {/* eslint-disable-next-line @next/next/no-img-element -- the creator's uploaded banner */}
-    {banner ? <img alt="Coin banner" height={512} src={banner} width={1536} /> : null}
+    {banner ? <img alt="Coin banner" data-banner="" height={512} src={banner} width={1536} /> : null}
     <div className={styles.reviewCoin}>
       <CoinMark draft={draft} logo={state.logoPreview ?? state.logoUrl} size="s56" />
       <div>

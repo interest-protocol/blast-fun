@@ -7,7 +7,8 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
-import { compact, creatorRecipientLabel, launchAmount, quoteLabel, share as wholeShare } from "./launch-format";
+import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
+import styles from "./launch-card.module.css";
 import type { LaunchState } from "./launch-store";
 
 /** A wallet that gets a share, named after it, so a long name never hides the share: "1. 3% · Marketing". */
@@ -24,6 +25,9 @@ const named = (rows: readonly LaunchRecipient[], unnamed: string): readonly Revi
 /** The letters a link has beside its name on a small phone. A longer one is read whole under it, as an address is. */
 const LINK_ROOM = 24;
 
+/** What whoever takes the creator's fees gets with them, when that is not the wallet that launches. */
+export const EDITING_RIGHTS: FormFact = { label: "Also gets", value: "Coin editing rights" };
+
 /** The coin's links as they are published. */
 function linkRows(draft: LaunchDraft): readonly FormFact[] {
   const site = normalizeSaleLink(draft.site);
@@ -31,7 +35,7 @@ function linkRows(draft: LaunchDraft): readonly FormFact[] {
     ["Website", site.ok ? site.value : ""], ["X", draft.x_handle && `@${draft.x_handle}`], ["Telegram", draft.telegram && `t.me/${draft.telegram}`],
     ["Docs", draft.docs_url], ["Audit", draft.audit_url],
   ] as const;
-  return links.flatMap(([label, value]) => (value ? [{ label, value, ...(value.length > LINK_ROOM && { wide: true as const }) }] : []));
+  return links.flatMap(([label, value]) => (value ? [{ label, value: <span className={styles.link}>{value}</span>, ...(value.length > LINK_ROOM && { wide: true as const }) }] : []));
 }
 
 /** What the coin's page will say: the description itself is shown whole above these. */
@@ -54,7 +58,7 @@ function supplyGroup(draft: LaunchDraft, rules: LaunchRules): LaunchReviewGroup 
       { label: "Total supply", value: "1,000,000,000" },
       ...share("Curve", split.curve_bps), ...share("Pool", split.pool_bps), ...share("Blast", split.protocol_bps),
       ...share("Team wallets", split.allocated_bps), ...share("Locked forever", split.unallocated_bps),
-      { label: "Unsold tokens", value: `${wholeShare(split.unsold_bps)} ${draft.burnable ? "burned" : "locked forever"}` },
+      { label: "Unsold tokens", value: `${pct(split.unsold_bps)} ${draft.burnable ? "burned" : "locked forever"}` },
       { label: "Sell burn", value: draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off" },
       { label: "Decimals", value: draft.decimals },
     ],
@@ -102,6 +106,7 @@ function feesGroup(draft: LaunchDraft, rules: LaunchRules): LaunchReviewGroup {
     wallets: [...(creator.kind === "address" ? [{ label: "Creator fees to", address: creator.address }] : []), ...named(draft.fee_recipients, "Fee wallet")],
     rows: [
       ...(creator.kind === "address" ? [] : [{ label: "Creator fees to", value: creatorDestination(draft) }]),
+      ...(creator.kind === "publishing_wallet" ? [] : [EDITING_RIGHTS]),
       { label: "Curve fee", value: `${pct(rules.quote_fee_bps)} ${symbol} + ${pct(rules.meme_fee_bps)} ${token}` },
       { label: "Creator, curve", value: pct(10_000 - rules.protocol_fee_share_bps) },
       { label: "Blast, curve", value: pct(rules.protocol_fee_share_bps) },

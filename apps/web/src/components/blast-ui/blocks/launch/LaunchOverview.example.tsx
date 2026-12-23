@@ -12,9 +12,9 @@ function frame(children: ReactNode) {
 }
 
 // Defaults at $0.566 per SUI: a $1.3K opening market cap, about 14.7x that at graduation, and less in the pool once unsold tokens are burned.
-const sui = { opening: valuation(2_296, "SUI", "0.566"), graduation: valuation(33_740, "SUI", "0.566"), pool: valuation(26_540, "SUI", "0.566") };
-const unpriced = { opening: valuation(2_296, "SUI"), graduation: valuation(33_740, "SUI"), pool: valuation(26_540, "SUI") };
-const large = { opening: valuation(123_450, "USDC"), graduation: valuation(98_765_000, "USDC"), pool: valuation(77_650_000, "USDC") };
+const sui = { opening: valuation(2_296, "SUI", "0.566"), graduation: valuation(33_740, "SUI", "0.566"), pool: valuation(26_540, "SUI", "0.566"), poolPrice: { value: "Same as graduation" } };
+const unpriced = { opening: valuation(2_296, "SUI"), graduation: valuation(33_740, "SUI"), pool: valuation(26_540, "SUI"), poolPrice: { value: "9% below graduation", tone: "warn" as const } };
+const large = { opening: valuation(123_450, "USDC"), graduation: valuation(98_765_000, "USDC"), pool: valuation(77_650_000, "USDC"), poolPrice: { value: "Same as graduation" } };
 
 /** What the wallet needs, in its row above the button. */
 function needs({ minimum = false, separate = false, paid = false, pending = false }) {
@@ -46,7 +46,7 @@ const examples: KitExample[] = [
   },
   {
     id: "launch-overview-unavailable", title: "Supply over 100%", frame: "both",
-    render: () => frame(<LaunchOverview opening="—" graduation="—" pool="—" />),
+    render: () => frame(<LaunchOverview opening="—" graduation="—" pool="—" poolPrice={{ value: "—" }} />),
   },
   {
     id: "launch-overview-paid", title: "Already paid", frame: "both",
@@ -70,7 +70,7 @@ const examples: KitExample[] = [
   },
   {
     id: "launch-overview-valuations-pending", title: "Waiting for valuations", frame: "both",
-    render: () => frame(<><LaunchOverview opening="—" graduation="—" pool="—" />{needs({})}</>),
+    render: () => frame(<><LaunchOverview opening="—" graduation="—" pool="—" poolPrice={{ value: "—" }} />{needs({})}</>),
   },
   {
     id: "launch-overview-presale", title: "Presale terms", frame: "both",

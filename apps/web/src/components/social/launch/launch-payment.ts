@@ -99,6 +99,21 @@ export function reviewedRouteOf(state: LaunchState, routed: LaunchPayPlan | null
   return heldPress(state, costs) ?? (routed?.routes.length ? routed : null);
 }
 
+/** How a press pays: from the coins it swaps, or straight from the wallet. A press that would pay another way was not reviewed. */
+export function paysWith(state: LaunchState, payment: Pick<LaunchPayment, "routed" | "costs">): string {
+  const route = reviewedRouteOf(state, payment.routed, payment.costs);
+  return route ? route.routes.map(({ leg, pay }) => `${leg}:${pay.coinType}`).join() : "direct";
+}
+
+/** Whether a paused launch would now send something the creator has not read: other figures, from another wallet, or paid another way. */
+export function needsReview(state: LaunchState, payment: Pick<LaunchPayment, "routed" | "costs" | "finish"> | undefined): boolean {
+  if (payment?.finish) return false;
+  const { confirmed } = state;
+  if (state.reviewAgain || !confirmed) return Boolean(state.reviewAgain);
+  if (state.selfAddress && confirmed.by !== state.selfAddress) return true;
+  return payment !== undefined && confirmed.paysWith !== paysWith(state, payment);
+}
+
 /**
  * Whether a paused launch is quoted now over 3% dearer than its press: the creator reviews again.
  * Never while a press is on its way (its own quotes decide).

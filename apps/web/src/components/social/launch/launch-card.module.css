@@ -185,6 +185,8 @@
 .reviewCoin h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; outline: none; }
 /* The same figures as on the page: the sheet's own width sizes them, and its gap stands for the space the page leaves under them. */
 .reviewCaps { container-type: inline-size; margin-block-end: calc(-1 * var(--blast-space-4)); }
+/* A link of the widest letters may still be too long for its line: it breaks, and is never cut. */
+.link { white-space: normal; overflow-wrap: anywhere; }
 .said { display: grid; gap: var(--blast-space-2); margin-block-end: var(--blast-space-2); color: var(--ink); font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; white-space: pre-line; }
 .address { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); }
 .poolFields > :first-child { grid-column: 1 / -1; }

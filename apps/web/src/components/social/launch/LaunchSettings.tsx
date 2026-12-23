@@ -11,7 +11,7 @@ import { ppmPct } from "@blast/core/web/format.ts";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import {
   LAUNCH_VENUES, launchCreatorFeeRecipient, launchFeeTotalBps, launchFigures, launchSplit,
-  launchVenueTiers, pct, poolQuoteBps, sumBps, type LaunchRecipient, type LaunchVenue,
+  launchVenueTiers, pct, poolQuoteBps, sumBps, type LaunchDraft, type LaunchRecipient, type LaunchRules, type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
 import { CrErr, CrField, CrSeg } from "../create/fields";
 import { splitShades } from "../create/create-colors.ts";
@@ -202,23 +202,29 @@ function Curve({ form }: Readonly<{ form: Form }>) {
   </>;
 }
 
+/** A supply over 100%: the curve that would fit, and where a press on "Reduce supply" lands. */
+function supplyFix(draft: LaunchDraft, rules: LaunchRules) {
+  const over = supplyTotalBps(draft, rules) - 10_000;
+  const curve = draft.curve_bps - over;
+  if (over <= 0) return { over, curve, lands: null } as const;
+  if (curve > 0) return { over, curve, lands: "curve" } as const;
+  return { over, curve, lands: sumBps(draft.recipients) > 0 ? "team" : "pool" } as const;
+}
+
 /** Wallets that get tokens at graduation, and what the whole supply adds up to. Nothing else changes until the creator says so. */
 function TeamWallets({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
   const split = launchSplit(draft, form.rules);
-  const total = supplyTotalBps(draft, form.rules);
-  const over = total - 10_000;
-  const curve = draft.curve_bps - over;
-  const fixable = over > 0 && curve > 0;
-  return <div className={styles.group} data-f={over > 0 && !fixable ? "recipients" : undefined}>
+  const { over, curve, lands } = supplyFix(draft, form.rules);
+  return <div className={styles.group} data-f={lands === "team" ? "recipients" : undefined}>
     <div className={styles.fact}><h3>Team wallets</h3><b>{split.allocated_bps > 0 ? pct(split.allocated_bps) : "None"}</b></div>
     {launchFieldsLocked(form.state) ? null : <RecipientRows add="Add team wallet" form={form} label="Team wallet" list="recipients" />}
     <FactRows rows={[
       ...(draft.recipients.length > 0 ? [{ label: "Tokens arrive", value: "At graduation" }] : []),
       ...(split.unallocated_bps > 0 ? [{ label: "Locked forever", value: pct(split.unallocated_bps) }] : []),
-      { label: "Total supply", value: pct(Math.max(total, 10_000)), total: true, ...(over > 0 && { tone: "down" as const }) },
+      { label: "Total supply", value: pct(10_000 + Math.max(over, 0)), total: true, ...(over > 0 && { tone: "down" as const }) },
     ]} />
-    {fixable ? <KitButton data-f="recipients" onClick={() => edit({ curve_bps: curve })} size="lg">Set curve to {pct(curve)}</KitButton> : null}
+    {lands === "curve" ? <KitButton data-f="recipients" onClick={() => edit({ curve_bps: curve })} size="lg">Set curve to {pct(curve)}</KitButton> : null}
     <CrErr message={over > 0 ? "" : shown(form, "recipients")} path="recipients" />
   </div>;
 }
@@ -233,7 +239,7 @@ function Supply({ form }: Readonly<{ form: Form }>) {
       <Allocation parts={[["Curve", split.curve_bps], ["Pool", split.pool_bps], ["Blast", split.protocol_bps], ["Team", split.allocated_bps], ["Locked", split.unallocated_bps]]} />
       <div className={styles.allocationFields}>
         <Share form={form} path="curve_bps" label="Curve" />
-        <Share form={form} path="pool_bps" label="Pool" />
+        <div data-f={supplyFix(draft, form.rules).lands === "pool" ? "recipients" : undefined}><Share form={form} path="pool_bps" label="Pool" /></div>
       </div>
       <FactRows rows={[{ label: "Blast", value: pct(split.protocol_bps) }]} />
     </div>
