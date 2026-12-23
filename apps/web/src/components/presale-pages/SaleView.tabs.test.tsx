@@ -18,16 +18,16 @@ const detail = { ...fixture, presale: { ...fixture.presale, phase: "trading" as 
 /** What Mira and Omar wrote on their commitments. */
 const WHYS = fixtureDetail("mrdn").activity.flatMap((item, index) => item.why ? [{ ...item, why: { ...item.why, why_id: thesisRow(index, "mira").thesis_id } }] : []);
 
-/** A presale's coin, now trading. `theses` is null while the backend does not serve them. */
-async function coinPage(t: TestContext, { theses = null, whys = [], ...sale }: Readonly<{ theses?: readonly CoinThesis[] | null; whys?: readonly FeedItem[] } & Partial<typeof detail>>) {
+/** A presale's coin, now trading. `theses` is null while the backend does not serve them, `whys` when their read fails. */
+async function coinPage(t: TestContext, { theses = null, whys = [], next = null, team_vesting = detail.team_vesting }: Readonly<{ theses?: readonly CoinThesis[] | null; whys?: readonly FeedItem[] | null; next?: string | null; team_vesting?: typeof detail.team_vesting }>) {
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const { pathname, search } = new URL(String(input), "http://localhost");
     requests.push(pathname + search);
     if (pathname === "/api/vesting") return Response.json({ schedules: [], next: null });
     if (pathname === "/api/social/home/theses" && theses) return Response.json(thesesPage(theses));
-    if (pathname === "/api/social/home/discussion") return Response.json({
-      presale_id: detail.presale.presale_id, items: whys, total: whys.length, next_cursor: null, as_of: thesesPage().as_of,
+    if (pathname === "/api/social/home/discussion" && whys) return Response.json({
+      presale_id: detail.presale.presale_id, items: whys, total: whys.length, next_cursor: next, as_of: thesesPage().as_of,
     });
     return Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
   });
@@ -40,7 +40,7 @@ async function coinPage(t: TestContext, { theses = null, whys = [], ...sale }: R
     client.clear();
     container.remove();
   });
-  await act(async () => root.render(withQueryClient(client, <SaleView detail={{ ...detail, ...sale }} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+  await act(async () => root.render(withQueryClient(client, <SaleView detail={{ ...detail, team_vesting }} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
   /** Opens a tab and answers its panel's text. */
   const open = async (label: string) => {
     const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((entry) => entry.textContent === label);
@@ -58,6 +58,18 @@ test("a presale's coin takes theses once it trades, over the ones its backers wr
   const { reads } = await thesesTab(t, { theses: [thesisRow(1, "mika_trades", { text: "Fees keep climbing." })], whys: WHYS });
   const shown = await reads(new RegExp(`Sign in to post.*Fees keep climbing.*${WHYS[0]!.why.text.slice(0, 20)}`, "s"));
   assert.doesNotMatch(shown, /No theses yet/);
+  assert.match(shown, /Trade: \$2KIn the presale/);
+});
+
+test("a thesis on a claim says the tokens, and a longer list has its next page", async (t) => {
+  const claim = { ...WHYS[0]!, kind: "presale_claim", amounts: { ...WHYS[0]!.amounts!, usd: null, tokens: "250000000000" } };
+  const { reads } = await thesesTab(t, { theses: null, whys: [claim], next: "more" });
+  assert.match(await reads(/Claimed/), /Trade: 250 MRDNClaimed.*Show more/s);
+});
+
+test("older theses that fail to load are said under the others, with a retry", async (t) => {
+  const { reads } = await thesesTab(t, { theses: [thesisRow(1, "mika_trades", { text: "Fees keep climbing." })], whys: null });
+  await reads(/Fees keep climbing.*Couldn’t load earlier theses.*Retry/s);
 });
 
 test("with one side empty the other's rows stand alone, and with both the tab says so once", async (t) => {

@@ -196,7 +196,7 @@ test("a holder who never bought reads Received, and unknown buys stay a dash", (
     holder({ ...sent, first_buy_ms: 1 }),
     holder({ average_buy_usd: null }),
   ]);
-  assert.deepEqual(rows.map(row => row.received), [true, false, false, false]);
+  assert.deepEqual(rows.map(row => row.neverBought), [true, false, false, false]);
   assert.equal(tapeColumns(rows).entry, false, "Received is no average: alone it opens no column");
 });
 

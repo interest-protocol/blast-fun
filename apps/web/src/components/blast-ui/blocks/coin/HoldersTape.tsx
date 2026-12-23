@@ -101,8 +101,12 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
+const NEVER_BOUGHT = "Received, not bought";
+
 function entryLabel(row: HolderRow) {
   if (row.averageEntry && !row.concentrated) return "Avg entry " + row.averageEntry + " MC";
+  // A service's tag already says why it holds the coin.
+  if (row.neverBought && !row.concentrated && !row.service) return NEVER_BOUGHT;
   return row.share && row.share + " of supply";
 }
 
@@ -210,14 +214,14 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
 }
 
 /** Why a holder has no average: it never bought, or its buys are private or unread. */
-function NoAverage({ received }: Pick<HolderRow, "received">) {
-  if (received) return <span title="Sent to this wallet, not bought">Received</span>;
+function NoAverage({ neverBought }: Pick<HolderRow, "neverBought">) {
+  if (neverBought) return <span title="Sent to this wallet, not bought">Received</span>;
   return <span role="img" title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>;
 }
 
 function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns; row: HolderRow; hidden: boolean }>) {
   return <>
-    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <NoAverage received={row.received} />}</td> : null}
+    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <NoAverage neverBought={row.neverBought} />}</td> : null}
     {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={hidden ? undefined : row.profit?.direction}>
       {hidden ? HIDDEN_AMOUNT : row.profit?.text ?? dash}
     </td> : null}
@@ -229,7 +233,7 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
   const quantity = decimals === undefined ? amount : compactBalance(amount);
   const display = unit && unit.length <= 4 && quantity.length + unit.length <= 9 ? <>{quantity}<span className={styles.balanceUnit}> {unit}</span></> : quantity;
   const { primary, secondary } = holderPosition(row, quantity);
-  const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
+  const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.neverBought && NEVER_BOUGHT, row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
   return <CopyValue label="balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
     <span><strong>{row.value ? primary : display}</strong>{secondary ? <span data-dir={row.profit?.direction}>{secondary}</span> : row.value && unit && <span>{display}</span>}</span>
   </CopyValue>;
@@ -237,7 +241,7 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
 
 function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonly<{ symbol?: string; row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
-  const entry = row.averageEntry ?? (row.received ? "Received" : null);
+  const entry = row.averageEntry ?? (row.neverBought ? "Received" : null);
   const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
   return <td className={styles.holderDetails} data-expanded={open}>
     {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
