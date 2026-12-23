@@ -20,7 +20,8 @@ sell is the same one reversed. Everything else is a piece of it, so nothing here
 | Presses, pages, panels, switches | The key and the drawer, very soft, only with Taps and pages on |
 
 Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
-started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second.
+started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second. A
+transaction sounds once, however many trades it makes.
 The coin's own page decides what is heard: a coin that trades in many pools sounds for all of them while in view.
 While the music plays, trades land on its beat (`onBeat` in `trade-sound.ts` has the measured offsets).
 
@@ -34,7 +35,7 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
 - Off until the reader turns it on. `blast.sound` is Trades and alerts, which the account keeps; `blast.soundLevels`
   holds the volume and Taps and pages on this device.
 - A page that plays nothing downloads nothing. The player is its own chunk, loaded once the page is idle and only
-  while a switch is on. The sound files come after that, on the first press: `blast-kaching.mp3` (69 KB), and
+  while a switch is on, or when the Sound menu opens. The sound files come after that, on the first press: `blast-kaching.mp3` (69 KB), and
   `blast-drawer.mp3` (12 KB) only with its own switch on.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
   "Sound starts with your next click".

@@ -89,12 +89,13 @@ export class TradeSounds {
     const usd = trade.usd ?? 0;
     const heard = this.#heard && now < this.#heard.startsAt + QUIET_S ? this.#heard : null;
     // One sound per moment, and it is the biggest trade's: that one takes over from a smaller one.
-    const pending = heard !== null && now < heard.startsAt;
+    const pending = heard !== null && now < heard.startsAt ? heard : null;
     if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
-    const startsAt = pending ? heard.startsAt : this.#start();
+    if (this.#repeats(trade.digest, pending)) return;
+    const startsAt = pending?.startsAt ?? this.#start();
     const hit = this.#voice.play(CLIPS[trade.side][size], { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
     if (!hit) return;
-    if (pending) this.#played.delete(heard.digest);
+    if (pending) this.#played.delete(pending.digest);
     this.#remember(trade.digest);
     heard?.hit.stop();
     this.#heard = { digest: trade.digest, size, usd, startsAt, hit };
@@ -104,6 +105,11 @@ export class TradeSounds {
   /** Whether a trade of this transaction was heard: an order a keeper filled is not heard again with its toast. */
   played(digest: string): boolean {
     return this.#played.has(digest);
+  }
+
+  /** One transaction can trade several times: once it was heard, the rest of it stays silent. */
+  #repeats(digest: string, pending: Heard | null): boolean {
+    return this.#played.has(digest) && pending?.digest !== digest;
   }
 
   /** The trader's own toast says it now: a hit still to come is dropped, since a bigger trade could yet replace it. */
