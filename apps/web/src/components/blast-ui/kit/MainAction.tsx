@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 
+import { useStateReveal } from "./form-motion.tsx";
 import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
@@ -164,6 +165,8 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
 export function MainAction({ verb, block, waiting, working, done, onPress, asPressed = false, terms = "", className, ...props }: MainActionProps) {
   const { words, spoken = "", look, act = null, busy } = stateOf({ verb, block, waiting, working, done, onPress });
   const pressHandlers = usePress(act, { asPressed, terms });
+  const shown = useRef<HTMLSpanElement>(null);
+  useStateReveal(stepOf(words, look, Boolean(working)), shown);
   return <>
     <KitButton
       {...props}
@@ -171,13 +174,13 @@ export function MainAction({ verb, block, waiting, working, done, onPress, asPre
       aria-busy={busy}
       aria-disabled={act === null}
       block
-      className={clsx((look === "blocked" || look === "wrong") && styles.blocked, className)}
+      className={clsx(styles.main, (look === "blocked" || look === "wrong") && styles.blocked, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
       variant={look ? VARIANTS[look] : "primary"}
       wrap
     >
-      <span className={clsx("num", styles.words)}>
+      <span className={clsx("num", styles.words)} ref={shown}>
         {look === "wrong" ? <AlertIcon className={styles.warning} /> : null}
         {words}
       </span>
@@ -195,6 +198,10 @@ type State = Readonly<{
   act?: Act;
   busy?: true;
 }>;
+
+/** What the button is saying, so its words fade in when that changes. A price being read again, or a figure a live quote moves, is no change. */
+const stepOf = (words: ReactNode, look: State["look"], working: boolean) =>
+  look || working ? `${look ?? "working"} ${typeof words === "string" ? words.replace(/[\d.,]+/g, "") : ""}` : "ready";
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
 function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed" | "terms">): State {

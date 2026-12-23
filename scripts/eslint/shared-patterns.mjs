@@ -2,6 +2,7 @@ import { relative } from 'node:path';
 import legacy from './shared-patterns-legacy.json' with { type: 'json' };
 
 const primitive = /^apps\/web\/src\/components\/blast-ui\//;
+const kit = /^apps\/web\/src\/components\/blast-ui\/kit\//;
 // The 16px disclosure chevron ("m6 9 6 6 6-6") belongs to ControlChevron, DisclosureButton and SelectField.
 const chevronPath = /^\s*m\s*6\s+(?:9\s*6\s+6\s*6\s*-6|15\s+6\s*-6\s+6\s+6)\s*$/i;
 const verticalChevrons = new Set(['ControlChevron', 'ChevronUpIcon', 'ChevronDownIcon']);
@@ -43,6 +44,7 @@ export const sharedPatterns = {
   meta: {
     type: 'problem', schema: [],
     messages: {
+      formText: 'A transaction form has no free text. Make it a row in `facts`, the reason in `action.block`, or the `error` of TransactionForm.',
       seg: 'Use Seg, SegTabs or SegLinks from blast-ui/kit/Seg.tsx instead of hand-built `.k-seg` markup.',
       empty: 'Use EmptyState from blast-ui instead of the `.empty` class.',
       chevron: 'Use DisclosureButton or SelectField: the shared trigger owns the dropdown chevron.',
@@ -52,7 +54,20 @@ export const sharedPatterns = {
   },
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
-    if (primitive.test(file)) return {};
+    if (kit.test(file)) return {};
+    const paragraphs = [];
+    let transaction = false;
+    /** Design-system rule 30: beside a TransactionForm, a paragraph is the free text the form has no place for. */
+    const freeText = {
+      JSXOpeningElement(node) {
+        if (node.name.name === 'p') paragraphs.push(node);
+        if (node.name.name === 'TransactionForm') transaction = true;
+      },
+      'Program:exit'() {
+        if (transaction) for (const node of paragraphs) context.report({ node, messageId: 'formText' });
+      },
+    };
+    if (primitive.test(file)) return freeText;
     const found = [];
     const chevrons = new Set(verticalChevrons);
     for (const statement of context.sourceCode.ast.body) {
@@ -63,6 +78,7 @@ export const sharedPatterns = {
     }
     return {
       JSXOpeningElement(node) {
+        freeText.JSXOpeningElement(node);
         if (chevrons.has(node.name.name) && !inDisclosure(node)) context.report({ node, messageId: 'chevronAction' });
       },
       JSXAttribute(node) {
@@ -76,6 +92,7 @@ export const sharedPatterns = {
         if (name === 'role' && node.value?.type === 'Literal' && node.value.value === 'tablist') found.push({ node, messageId: 'tablist' });
       },
       'Program:exit'() {
+        freeText['Program:exit']();
         const allowance = legacy[file] ?? {};
         const seen = {};
         for (const item of found) {

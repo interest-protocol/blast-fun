@@ -137,6 +137,9 @@
   scrollbar-width: none;
 }
 
+/* "$" before a typed figure, at the figure's size. */
+.lead { flex: none; margin-inline-end: -.75rem; font-size: 2.25rem; font-weight: 600; line-height: 3rem; }
+
 [data-blast-ui] .toolbar.toolbar { background: var(--chip); }
 [data-blast-ui] .toolbar.toolbar:not(:focus-within, [aria-expanded="true"], [aria-invalid="true"], :has([aria-invalid="true"])) {
   box-shadow: none;

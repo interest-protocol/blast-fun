@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type Rea
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
+import { useStateReveal } from "./form-motion.tsx";
 
 type FieldLook = {
   /** `lg` 44 px tall (the default, sheets and forms), `md` 40 (toolbars, popovers), `sm` 32 (inline filters). */
@@ -178,6 +179,10 @@ export type AmountFieldProps = Omit<
   sub?: ReactNode;
   /** `m`: 28 px figures for a tighter panel; `lg` 36 px is the default. */
   size?: "lg" | "m";
+  /** A long amount shrinks until every digit shows. */
+  fit?: boolean;
+  /** What stands before the figure: "$" for a market cap. */
+  lead?: string;
   /** Layout classes on the panel (`.k-amt`). */
   className?: string;
 };
@@ -193,6 +198,8 @@ export function AmountField({
   trailing,
   sub,
   size = "lg",
+  fit = false,
+  lead,
   className,
   type = "text",
   inputMode = "decimal",
@@ -200,6 +207,7 @@ export function AmountField({
   placeholder = "0",
   ...props
 }: AmountFieldProps) {
+  const input = <FieldBoxInput {...props} className={fit ? styles.fitted : undefined} autoComplete={autoComplete} id={id} inputMode={inputMode} line placeholder={placeholder} type={type} />;
   return (
     <div className={clsx("k-amt", styles.amount, size === "m" && "m", className)}>
       <div className="k-amt-top">
@@ -207,15 +215,8 @@ export function AmountField({
         {top}
       </div>
       <div className="k-amt-row">
-        <FieldBoxInput
-          {...props}
-          autoComplete={autoComplete}
-          id={id}
-          inputMode={inputMode}
-          line
-          placeholder={placeholder}
-          type={type}
-        />
+        {lead ? <span aria-hidden="true" className={styles.lead}>{lead}</span> : null}
+        {fit ? <AmountFit value={String(props.value ?? "")}>{input}</AmountFit> : input}
         {trailing}
       </div>
       {sub === undefined ? null : <div className="k-amt-sub">{sub}</div>}
@@ -249,7 +250,9 @@ export type AmountOutputProps = Readonly<{
  */
 export function AmountOutput({ label, top, value, zero = false, trailing, sub, size = "lg", className, fit }: AmountOutputProps) {
   const [rowRef, wrapped] = useHeldWrap(fit === true, value);
-  const amount = <output className={clsx(styles.out, fit && styles.fitted)} data-zero={zero || undefined}>{value}</output>;
+  const figure = useRef<HTMLOutputElement>(null);
+  useStateReveal(typeof value === "string" ? "figure" : "placeholder", figure);
+  const amount = <output ref={figure} className={clsx(styles.out, fit && styles.fitted)} data-zero={zero || undefined}>{value}</output>;
   return (
     <div aria-live="polite" className={clsx("k-amt", styles.amount, size === "m" && "m", className)}>
       <div className="k-amt-top">

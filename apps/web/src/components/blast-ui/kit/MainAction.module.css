@@ -1,3 +1,8 @@
+/* From one state to the next the fill, the edge and the words' colour turn together. */
+button:global(.k-btn).main:global(:is([data-blast-ui] *)) {
+  transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform .16s var(--ease-std);
+}
+
 /* The words are the reason, so they take the ink on the off button's fill, with the edge of a field: a press may lead somewhere. */
 button:global(.k-btn).blocked:global(:is([data-blast-ui] *)) {
   color: var(--ink);

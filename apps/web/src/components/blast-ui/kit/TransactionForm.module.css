@@ -1,0 +1,37 @@
+/* The one layout of a form that builds a transaction. Words, figures and rows share one left edge. */
+.form {
+  --amount-inset: .25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--blast-space-4);
+  min-inline-size: 0;
+}
+
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-4); min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
+
+/* One setting a line: its name, then its field or its choices. */
+.settings { display: grid; padding-inline: var(--amount-inset); }
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 2.75rem; }
+.setting > :first-child { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.setting > :last-child { display: flex; align-items: center; gap: var(--blast-space-2); margin-inline-start: auto; }
+
+.facts { display: grid; gap: var(--blast-space-1); margin: 0; padding-inline: var(--amount-inset); font-size: .8125rem; line-height: 1.25rem; }
+.facts > div { display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
+.facts dt { color: var(--muted); }
+.facts dd { min-inline-size: 0; margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.facts dd[data-tone="warn"] { color: var(--warn); }
+.facts dd[data-tone="down"] { color: var(--down); }
+.unknown { color: var(--muted); }
+
+[data-blast-ui] .toggle.toggle.toggle { --control-pad-start: 0; --control-pad-end: 0; inline-size: calc(100% - 2 * var(--amount-inset)); max-inline-size: none; margin-inline: var(--amount-inset); color: var(--muted); font-size: .8125rem; }
+
+/* What went wrong, always here: red, centered, right above the button. It takes no room until there is something to say. */
+.message { position: relative; }
+.message > div { padding-block-end: var(--blast-space-3); color: var(--muted); font-size: .8125rem; line-height: 1.25rem; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.message > [data-failed] { color: var(--down); }
+/* On its way out it holds no room, so the button is already moving back over its place. */
+.message > .leaving { position: absolute; inset-inline: 0; inset-block-start: 0; }
+
+.actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-2); }
+.pair { grid-template-columns: minmax(0, 1fr) auto; }

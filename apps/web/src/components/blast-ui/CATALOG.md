@@ -976,6 +976,32 @@ The board's coin tile (`k-tile`): a rounded square holding the coin's logo, fill
 | --- | --- | --- |
 | `transaction-delay` | Opt-in transaction delay | both |
 
+### TransactionForm
+
+[kit/TransactionForm.tsx](kit/TransactionForm.tsx) · examples [kit/TransactionForm.example.tsx](kit/TransactionForm.example.tsx) · `/dev/ui#kit/TransactionForm`
+
+The one layout of every form that builds a transaction.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `form-one-input` | One input: Withdraw | both |
+| `form-empty` | Two inputs, nothing typed | both |
+| `form-ready` | Two inputs, ready | both |
+| `form-blocked` | Blocked: under the minimum | both |
+| `form-short` | Blocked: not enough SUI | both |
+| `form-waiting` | Waiting for a price | both |
+| `form-working` | Sent to the wallet | both |
+| `form-error` | The press failed | both |
+| `form-cancelled` | Cancelled in the wallet | both |
+| `form-long` | The longest text | both |
+| `form-limit` | Limit buy | both |
+| `form-stop` | Limit sell with a stop loss | both |
+| `form-dca` | DCA buy | both |
+| `form-bridge` | Bridge | both |
+| `form-presale` | Presale | both |
+| `form-boost` | Boost | both |
+| `form-launch` | Launch payment | both |
+
 ### UnderlineTabs
 
 [kit/UnderlineTabs.tsx](kit/UnderlineTabs.tsx) · examples [kit/UnderlineTabs.example.tsx](kit/UnderlineTabs.example.tsx) · `/dev/ui#kit/UnderlineTabs`
