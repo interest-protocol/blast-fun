@@ -49,7 +49,8 @@ import { readPriceHistories } from "@blast/server/modules/social/prices/history.
 import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
-import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
+import { createSemaphore, SemaphoreTimeoutError } from "@blast/server/lib/concurrency.ts";
+import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
 import { discoverPastLineOf, readPastLines } from "./past-lines.ts";
 import { createTrendingPages, trendingPosition } from "./trending-pages.ts";
@@ -1130,7 +1131,7 @@ export async function assembleCoins(
   // clock's second. 1m takes its net from the window's trades instead.
   const poolSidesRead = withTraderStats && span.window !== "1m" && context.netFromSides !== false && context.boundedRead !== undefined
     && bounds.hasPoolSides === true && markets.length > 0;
-  const [grouped, holders, dexVolumes, hourSwaps, holderHealth, poolNets] = await Promise.all([
+  const required = Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, markets, bounds, context.holderLimit)),
@@ -1140,11 +1141,15 @@ export async function assembleCoins(
       : withTraderStats
         ? optionalSource("home_trader_dex", () => step("dex_volumes", () => readDexVolumes(db, onDex(markets), span.window, bounds, kinds)), null)
         : null),
+  ]);
+  // Asked for after the required reads and awaited after all the page's others, so the longest of these waits runs
+  // beside them, never on top of them. None of them rejects.
+  const optional = Promise.all([
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
       && hasDexVolumeRead(onDex(markets), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
-      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(markets), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
+      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => oneHourCount(() => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(markets), "1h", bounds, kinds), lapsed))), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
     // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
@@ -1157,6 +1162,7 @@ export async function assembleCoins(
       ? poolNetsWithin(context.poolNets, span.window, markets.map((facts) => facts.coin_type), netToMs, () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, markets.map((facts) => facts.coin_type), span.window, netToMs))), POOL_SIDES_BUDGET_MS, POOL_SIDES_COLD_BUDGET_MS)
       : undefined,
   ]);
+  const [grouped, holders, dexVolumes] = await required;
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
   const [people, supplies, posts, sparks, pastLines, mobileMarket, trackedMarkets] = await Promise.all([
     step("people", () => readPeople(db, [...grouped.flatMap((row) => (row.account_id === null ? [] : [row.account_id])), ...holderAccounts])),
@@ -1167,6 +1173,7 @@ export async function assembleCoins(
     context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeWindowOpen ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
+  const [hourSwaps, holderHealth, poolNets] = await optional;
   const candidateIds = new Set(ids);
   const sides = input.sides.filter((row) => candidateIds.has(row.sale));
   const perSale = participantsBySale(grouped, sides, people);
@@ -1226,8 +1233,21 @@ export async function assembleCoins(
  */
 export const HOUR_COUNT_BUDGET_MS = 1_000;
 
-/** Ours: the database cancels a running hour count here, a little after the page stops waiting; its connection returns to the pool. */
+/** Ours: the database cancels a running hour count here. One that started late in its page's wait can outlast it by that long, so only one runs at a time (`oneHourCount`). */
 export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 1_050;
+
+const hourCountSlot = createSemaphore(1);
+/** `read` once no other hour count runs in this process, so slow ones never hold more than one of the replica's connections. */
+async function oneHourCount<Value>(read: () => Promise<Value>): Promise<Value> {
+  const release = await hourCountSlot.acquire(HOUR_COUNT_BUDGET_MS).catch((error: unknown) => {
+    throw error instanceof SemaphoreTimeoutError ? new BudgetLapsed("home_dex_swaps_1h: waited out its budget behind another count") : error;
+  });
+  try {
+    return await read();
+  } finally {
+    release();
+  }
+}
 
 /**
  * One read in its own short transaction whose statements the database cancels past `statementTimeoutMs`. A read

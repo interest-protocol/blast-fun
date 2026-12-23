@@ -287,4 +287,16 @@ test("holder health: a page with a coin nothing is held for waits longer for it;
   assert.equal((await hold.read([coin("A")], slow(health("A", "1")), 1, 1, 5_000))?.get("A")?.top10, "1", "the first look has it");
   now += HOLDER_HEALTH_FRESH_MS;
   assert.equal((await hold.read([coin("A")], slow(health("A", "2")), 1, 1, 5_000))?.get("A")?.top10, "1", "the held row, without the longer wait");
+  const both = await hold.read([coin("A"), coin("B")], slow(health("B", "3")), 1, 1, 5_000);
+  assert.equal(both?.get("B")?.top10, "3", "one coin with nothing held is enough to wait");
+});
+
+test("holder health: a page with nothing held takes the slot a read of other coins frees", async () => {
+  const hold = createHolderHealthHold({ maxReads: 1 });
+  const others = lateRead();
+  const first = hold.read([coin("B")], others.read, 0, 1);
+  const page = hold.read([coin("A")], answer(health("A", "1")), 1, 1, 5_000);
+  await first;
+  others.land(rowsOf(health("B", "2")));
+  assert.equal((await page)?.get("A")?.top10, "1");
 });

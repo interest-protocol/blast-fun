@@ -231,7 +231,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
     return entry ? [[coinType, entry] as const] : [];
   }));
   const rowsOf = (held: ReadonlyMap<string, HeldHealth>) => held.size > 0 ? new Map([...held].map(([coinType, entry]) => [coinType, entry.row])) : null;
-  return {
+  const hold: HolderHealthHold = {
     async read(coins, read, budgetMs, checkpoint, coldMs = budgetMs) {
       const types = [...new Set(coins.map((coin) => coin.coin_type))].sort();
       const held = heldOf(types);
@@ -243,8 +243,15 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       if (!joined && running.size >= maxReads) {
         // A cold process: the running reads may hold this page's coins. Wait for them within this page's budget.
         observeMetric("social.source", { source: SOURCE, outcome: "busy" });
-        await settledWithin(waitMs, [...running.values()]);
-        return rowsOf(heldOf(types));
+        if (held.size === types.length) {
+          await settledWithin(waitMs, [...running.values()]);
+          return rowsOf(heldOf(types));
+        }
+        // Their coins may be others: once one of them frees its slot, this page's own read takes it.
+        const askedMs = performance.now();
+        await settledWithin(waitMs, [Promise.race(running.values())]);
+        const leftMs = waitMs - (performance.now() - askedMs);
+        return leftMs > 0 ? hold.read(coins, read, leftMs, checkpoint) : rowsOf(heldOf(types));
       }
       const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
         try {
@@ -268,6 +275,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       return supply;
     },
   };
+  return hold;
 }
 
 /** Until every read settles (failed ones included) or `ms` pass, whichever is first. */
