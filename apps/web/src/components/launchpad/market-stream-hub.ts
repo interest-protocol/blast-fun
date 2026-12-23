@@ -1325,32 +1325,34 @@ export class MarketStreamHub {
   }
 
   private visibility(): void {
-    if (this.deps.visible()) {
-      this.cancelHidden?.();
+    if (this.deps.visible()) return this.shown();
+    if (!this.connection?.source || this.cancelHidden) return;
+    // A socket that watches no pool or price (hints only) has nothing to keep for a quick return.
+    if (!this.connection.pools.size && !this.connection.priceCoins.size && !this.connection.swapCoin) return this.pause();
+    this.cancelHidden = this.deps.schedule(() => {
       this.cancelHidden = null;
-      if (this.narrowed) this.widen();
-      else this.connection?.priceValues.shown(this.now());
-      this.checkPrices();
-      this.resumeTradeHints();
-      if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
-      if (this.connection && !this.connection.source) {
-        this.hints ??= beginMarketHints(() => this.hintDemandEnded());
-        // To a screen in view `paused` means offline: a tab that comes back offline is told again.
-        for (const subscriber of this.subscribers) subscriber.poolStates.clear();
-        // Shown again: connect at once, past any pending backoff or refusal (a refusal still in force answers at once).
-        this.cancelReconnect?.();
-        this.cancelReconnect = null;
-        this.connect();
-      }
-    } else if (this.connection?.source && !this.cancelHidden) {
-      // A socket that watches no pool or price (hints only) has nothing to keep for a quick return.
-      if (!this.connection.pools.size && !this.connection.priceCoins.size && !this.connection.swapCoin) return this.pause();
-      this.cancelHidden = this.deps.schedule(() => {
-        this.cancelHidden = null;
-        if (this.awake()) this.narrow();
-        else this.pause();
-      }, HIDDEN_GRACE_MS);
-    }
+      if (this.awake()) this.narrow();
+      else this.pause();
+    }, HIDDEN_GRACE_MS);
+  }
+
+  private shown(): void {
+    this.cancelHidden?.();
+    this.cancelHidden = null;
+    if (this.narrowed) this.widen();
+    else this.connection?.priceValues.shown(this.now());
+    this.checkPrices();
+    this.resumeTradeHints();
+    const connection = this.connection;
+    if (connection?.source && connection.rankSnapshot) this.publishRank(connection, connection.rankSnapshot, true);
+    if (!connection || connection.source) return;
+    this.hints ??= beginMarketHints(() => this.hintDemandEnded());
+    // To a screen in view `paused` means offline: a tab that comes back offline is told again.
+    for (const subscriber of this.subscribers) subscriber.poolStates.clear();
+    // Shown again: connect at once, past any pending backoff or refusal (a refusal still in force answers at once).
+    this.cancelReconnect?.();
+    this.cancelReconnect = null;
+    this.connect();
   }
 
   private pause(): void {
