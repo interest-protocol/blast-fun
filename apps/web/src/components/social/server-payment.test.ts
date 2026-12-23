@@ -64,13 +64,26 @@ test("switching account while the wallet asks sends nothing", async () => {
   assert.deepEqual(asked, ["order"]);
 });
 
+const naming = { address: buyer, signer: never, coinKey, name: "x69", symbol: "X69", offer: { price_mist: "50000000000", days: 365 }, onStep: () => undefined };
+
 test("an order that charges or lasts differently from the screen is refused before signing", async () => {
-  const shown = { price_units: "50000000", days: 365 };
-  const order = { status: "ready", order_id: id, name: "x69", ...shown, price_version: "test", sponsorship };
-  for (const change of [{ price_units: "60000000" }, { days: 30 }]) {
+  const order = { status: "ready", order_id: id, name: "x69", ...naming.offer, price_version: "test", sponsorship };
+  for (const change of [{ price_mist: "60000000000" }, { days: 30 }]) {
     const { asked, api } = server({ order: () => Response.json({ ...order, ...change }), execute: refused, settle: refused });
-    const outcome = await buyCoinName({ api, address: buyer, signer: never, coinKey, name: "x69", symbol: "X69", offer: shown, onStep: () => undefined });
+    const outcome = await buyCoinName({ ...naming, api });
     assert.ok("error" in outcome && outcome.error.includes("coin_name_price_changed"));
     assert.deepEqual(asked, ["order"]);
   }
+});
+
+test("a name is asked for in SUI, and an order from a server that still charges USDC is never signed", async () => {
+  const { days } = naming.offer;
+  const sent: unknown[] = [];
+  const usdc = { status: "ready", order_id: id, name: "x69", price_units: naming.offer.price_mist, days, price_version: "test", sponsorship };
+  const { asked, api } = server({ order: () => Response.json(usdc), execute: refused, settle: refused });
+  const fetch = (input: RequestInfo | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return api.fetch(input); };
+  const outcome = await buyCoinName({ ...naming, api: { ...api, fetch } });
+  assert.ok("error" in outcome);
+  assert.deepEqual(asked, ["order"]);
+  assert.deepEqual(sent, [{ coin_key: coinKey, name: "x69", currency: "SUI" }]);
 });

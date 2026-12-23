@@ -43,6 +43,7 @@ export function settlePromotion(api: SocialApiOptions, id: string) {
 /** "#2 to #5": the places a boost can hold. The first is never sold. */
 export const PROMOTION_PLACES = `#${PROMOTION_SPOTS[0]} to #${PROMOTION_SPOTS.at(-1)}`;
 
+/** What a boost or a name costs: both are paid in SUI. */
 export const promotionPrice = (offer: Pick<PromotionOffer, "price_mist">): CoinPriceValue =>
   ({ amount: atomsText(offer.price_mist, 9), unit: { id: SUI_COIN_TYPE, symbol: "SUI", coinType: SUI_COIN_TYPE } });
 

@@ -1298,7 +1298,7 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-signed-out` | Signed out | both |
 | `coin-name-paying` | Waiting for the wallet | both |
 | `coin-name-empty` | No name yet | both |
-| `coin-name-short` | Not enough USDC | both |
+| `coin-name-short` | Not enough SUI | both |
 | `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |

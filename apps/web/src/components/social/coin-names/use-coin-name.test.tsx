@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import type { CoinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
@@ -18,26 +18,26 @@ const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 
 const key = `0x${"4".repeat(64)}::x69::X69`;
 const wallet = `0x${"a".repeat(64)}`;
-const offer = { price_units: "50000000", price_version: "test", days: 365 };
+const offer = { price_mist: "50000000000", price_version: "test", days: 365 };
 const order = {
-  order_id: "00000000-0000-4000-8000-000000000001", coin_key: key, name: "x69", ...offer,
+  order_id: "00000000-0000-4000-8000-000000000001", coin_key: key, name: "x69", price_units: offer.price_mist, currency: "SUI", price_version: "test", days: 365,
   digest: null, started_at_ms: null, ends_at_ms: null, revoked_reason: null,
 };
 const refused = (reason: string) => Response.json({ status: "refused", reason });
 
 /** The open name form of a signed-in buyer. `calls` lists each order, and the id each check asked about; a `read` of null is a server error. */
-async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null | Promise<CoinNameRead>; usdcAtoms?: () => string }>) {
+async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null | Promise<CoinNameRead>; suiAtoms?: () => string }>) {
   const calls: string[] = [];
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: USDC_COIN_TYPE, atoms: answers.usdcAtoms!(), as_of_ms: 1 });
+    if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: answers.suiAtoms!(), as_of_ms: 1 });
     if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     if (url.includes("/api/launchpad/promotions/")) return Response.json({ ends_at_ms: null, offer: null });
     if (url.includes("/api/launchpad/coin-names/")) {
       const asked = decodeURIComponent(url.split("/").at(-1)!);
       reads.push(asked);
-      const read = answers.read ? await answers.read(asked) : { offer, name: null };
+      const read = answers.read ? await answers.read(asked) : { sale: offer, offer: null, name: null };
       return read ? Response.json(read) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
     }
     if (init?.method !== "POST") return Response.json({ promotions: [], offer: null });
@@ -65,7 +65,7 @@ async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response 
   };
   const pressBlocked = async (label: string) => { const found = await blocked(label); await act(() => found.click()); };
   const field = () => waitFor(() => document.querySelector<HTMLInputElement>("input"), "the name field");
-  const sold = () => buttons().find((item) => host.contains(item) && item.textContent?.includes("50 USDC"));
+  const sold = () => buttons().find((item) => host.contains(item) && item.textContent?.includes("50 SUI"));
   const open = async () => {
     const offered = await waitFor(sold, "the name offer");
     await act(() => offered.click());
@@ -108,10 +108,10 @@ test("a name's payment without an answer stays in reach, and is only ever checke
   const { calls, press, field, type, close, open, readAgain } = await nameForm(t, {
     buy: () => bought.promise,
     settle: () => settle(),
-    read: (asked) => ({ offer: onSale ? offer : null, name: asked === "x69army" ? owner : null }),
+    read: (asked) => ({ sale: onSale ? offer : null, offer: null, name: asked === "x69army" ? owner : null }),
   });
   await type("x69army");
-  await press("Pay 50 USDC");
+  await press("Pay 50 SUI");
   await waitFor(() => calls.length === 1 || null, "the order");
   // The form closes, the sale closes, and only then the server answers.
   await close();
@@ -135,10 +135,10 @@ test("a name's payment without an answer stays in reach, and is only ever checke
 });
 
 test("a name form whose sale closed stays off until a read says otherwise", async (t) => {
-  let answer: () => CoinNameRead | null | Promise<CoinNameRead> = () => ({ offer, name: null });
+  let answer: () => CoinNameRead | null | Promise<CoinNameRead> = () => ({ sale: offer, offer: null, name: null });
   const { calls, reads, press, pressBlocked, blocked, type, close, open, sold, readAgain } = await nameForm(t, {
     buy: () => refused("closed"),
-    read: (asked) => asked === key ? answer() : { offer, name: null },
+    read: (asked) => asked === key ? answer() : { sale: offer, offer: null, name: null },
   });
   t.after(() => onlineManager.setOnline(true));
   // A read that began before the refusal still brings the old offer.
@@ -147,16 +147,16 @@ test("a name form whose sale closed stays off until a read says otherwise", asyn
   const asked = reads.length;
   void readAgain(key);
   await waitFor(() => reads.length > asked || null, "the older read");
-  await press("Pay 50 USDC");
+  await press("Pay 50 SUI");
   await blocked("Names aren’t on sale");
-  await act(() => older.resolve({ offer, name: null }));
+  await act(() => older.resolve({ sale: offer, offer: null, name: null }));
   await blocked("Names aren’t on sale");
   onlineManager.setOnline(false);
   await pressBlocked("Names aren’t on sale");
   await blocked("Names aren’t on sale");
   answer = () => null;
   await act(() => onlineManager.setOnline(true));
-  for (const next of [() => null, () => ({ offer: null, name: null })]) {
+  for (const next of [() => null, () => ({ sale: null, offer: null, name: null })]) {
     answer = next;
     const asked = reads.length;
     await pressBlocked("Names aren’t on sale");
@@ -169,10 +169,10 @@ test("a name form whose sale closed stays off until a read says otherwise", asyn
   assert.equal(sold(), undefined);
   assert.deepEqual(calls, ["buy"]);
   // A later read finds names on sale again.
-  answer = () => ({ offer, name: null });
+  answer = () => ({ sale: offer, offer: null, name: null });
   await readAgain(key);
   await open();
-  await press("Pay 50 USDC");
+  await press("Pay 50 SUI");
 });
 
 const landed = Response.json.bind(null, { ...order, digest: "9".repeat(44), state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 1e9 });
@@ -186,9 +186,9 @@ for (const [outcome, settle, button, says] of [
     const { press, blocked, readAgain, close, sold } = await nameForm(t, {
       buy: () => Response.json({ ...order, state: "held" }),
       settle,
-      read: () => ({ offer: onSale ? offer : null, name: null }),
+      read: () => ({ sale: onSale ? offer : null, offer: null, name: null }),
     });
-    await press("Pay 50 USDC");
+    await press("Pay 50 SUI");
     onSale = false;
     await readAgain(key);
     await press("Check payment");
@@ -200,15 +200,15 @@ for (const [outcome, settle, button, says] of [
 }
 
 test("the second tap of a double tap on a refusal never pays, and a real press does", async (t) => {
-  let usdcAtoms = "0";
-  const { calls, reads, press, pressBlocked, blocked, type } = await nameForm(t, { buy: () => refused("cannot_pay"), usdcAtoms: () => usdcAtoms });
-  await press("Pay 50 USDC");
-  await blocked("Not enough USDC");
+  let suiAtoms = "0";
+  const { calls, reads, press, pressBlocked, blocked, type } = await nameForm(t, { buy: () => refused("cannot_pay"), suiAtoms: () => suiAtoms });
+  await press("Pay 50 SUI");
+  await blocked("Not enough SUI");
   await type("x69army");
   await waitFor(() => reads.includes("x69army") || null, "the new name checked");
-  usdcAtoms = offer.price_units;
-  await doubleTap(t, () => pressBlocked("Not enough USDC"), () => press("Pay 50 USDC"));
+  suiAtoms = offer.price_mist;
+  await doubleTap(t, () => pressBlocked("Not enough SUI"), () => press("Pay 50 SUI"));
   assert.deepEqual(calls, ["buy"], "the press that brought Pay back does not pay too");
-  await press("Pay 50 USDC");
+  await press("Pay 50 SUI");
   await waitFor(() => calls.length === 2 || null, "a real press");
 });

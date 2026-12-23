@@ -311,7 +311,7 @@ test("the order names the end the buyer was shown, and a boost paid for since co
 
 test("a bought coin name links its payment, and a name still on sale links nothing", () => {
   const render = (bought: Parameters<typeof CoinNameForm>[0]["bought"]) => renderToStaticMarkup(<CoinNameForm coin={coin} name="x69" onName={() => undefined} problem={null} availability="available"
-    price={{ amount: "50", unit: { id: "usdc", symbol: "USDC" } }} days={365} signedIn step="" press="pay" block={null} error="" onPay={() => undefined} bought={bought} />);
+    price={{ amount: "50", unit: { id: "sui", symbol: "SUI" } }} days={365} signedIn step="" press="pay" block={null} error="" onPay={() => undefined} bought={bought} />);
   assert.ok(render({ until: "18 Dec 2027", digest, onCopy: () => undefined }).includes(`href="${paidUrl}"`));
   assert.ok(!render({ until: "18 Dec 2027", digest: null, onCopy: () => undefined }).includes("View transaction"), "a granted name has no payment");
   assert.ok(!render(null).includes("View transaction"));

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ActionBlock } from "../../kit/MainAction.tsx";
 import { CoinNameForm, type CoinNameAvailability } from "./CoinNameForm.tsx";
-import { USDC_PRICE } from "./CoinPrice.example.tsx";
+import { NAME_PRICE } from "./CoinPrice.example.tsx";
 import type { CoinNameProblem } from "./coin-name-text.ts";
 import type { PurchasePress } from "./PurchaseAction.tsx";
 
@@ -21,7 +21,7 @@ export function CoinNameExample({ start = "x69", availability = "available", pro
   bought?: boolean;
 }>) {
   const [name, setName] = useState(start);
-  return <CoinNameForm coin={COIN} name={name} onName={setName} problem={problem} availability={availability} price={USDC_PRICE} days={365}
+  return <CoinNameForm coin={COIN} name={name} onName={setName} problem={problem} availability={availability} price={NAME_PRICE} days={365}
     signedIn={signedIn} step={step} press={press} block={block} error={error} onPay={() => undefined}
     bought={bought ? { until: "18 Dec 2027", digest: "9xQ1111111111111111111111111111111111111111", onCopy: () => undefined } : null} />;
 }
