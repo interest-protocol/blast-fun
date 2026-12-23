@@ -58,7 +58,8 @@ reads a second. These are estimates and nothing has been measured.
 
 ## Open questions
 
-1. Invites: the mascot shows only after the person opened their agent page once on that device, so
-   nobody else's tab asks whether they are invited. Is a link to that page a good enough invite?
+1. Invites, and who signs for an invited person, wait for Jose (`blast-agent` pull request 235).
+   Nothing here assumes an answer. Whatever it is, a tab must not ask the agent whether its
+   visitor is invited: that would be a request from every open tab.
 2. Memory today is a name and a reply style. Lists of remembered facts need the agent's storage.
 3. History from Telegram: should it show on the website from the first day, or web chats only?
