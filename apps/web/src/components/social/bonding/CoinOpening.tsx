@@ -42,8 +42,9 @@ export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: Open
 function holdPage(column: HTMLElement | null | undefined) {
   const page = column?.querySelector<HTMLElement>("[data-home-lists]") ?? column?.querySelector<HTMLElement>("#view");
   const shell = column?.parentElement;
-  const covered = [page, shell?.querySelector<HTMLElement>(":scope > aside"), shell?.querySelector<HTMLElement>("[data-shell-strip]")]
-    .filter((part) => part != null);
+  // Home keeps the shell's waiting strip, hidden, beside its own.
+  const strips = shell?.querySelectorAll<HTMLElement>("[data-shell-strip]") ?? [];
+  const covered = [page, shell?.querySelector<HTMLElement>(":scope > aside"), ...strips].filter((part) => part != null);
   const focused = document.activeElement;
   for (const part of covered) part.inert = true;
   return () => {

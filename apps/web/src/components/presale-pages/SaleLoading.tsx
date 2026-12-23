@@ -73,7 +73,7 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
               <span className={coinStyles.heroMark}><span className={styles.shape} /></span>
               <h1><Text>Presale name</Text></h1>
             </div>}
-            <span aria-hidden="true" className={cx("sale-pills")}>{["Live", "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
+            <span aria-hidden="true" className={cx("sale-pills")}>{["Live", coin?.verified ? "Audited" : "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
           </div>
           <div aria-hidden="true" className={coinStyles.headerMetadata}><Text>Coin Promote Dev account</Text></div>
         </div>

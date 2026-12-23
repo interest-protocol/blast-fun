@@ -48,7 +48,7 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   t.after(() => act(async () => root.unmount()));
   const show = (opening: boolean) => act(async () => root.render(
     <div><main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
-      <aside>Buy allocation</aside><div><div data-shell-strip=""><a href="#sui">SUI</a></div></div></div>));
+      <aside>Buy allocation</aside><div data-shell-strip="" /><div><div data-shell-strip=""><a href="#sui">SUI</a></div></div></div>));
   await show(false);
   const view = host.querySelector<HTMLElement>("[data-home-lists]")!;
   const row = host.querySelector("button")!;
@@ -56,7 +56,7 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   await show(true);
   assert.equal(view.inert, true);
   assert.equal(host.querySelector("aside")!.inert, true, "the side column is under the frame too");
-  assert.equal(host.querySelector<HTMLElement>("[data-shell-strip]")!.inert, true, "so is a phone's 24h strip");
+  assert.deepEqual([...host.querySelectorAll<HTMLElement>("[data-shell-strip]")].map((strip) => strip.inert), [true, true], "so is a phone's 24h strip");
   assert.equal(host.querySelector<HTMLElement>("nav")!.closest("[inert]"), null, "what stays in view stays in use");
   row.blur();
   await show(false);
