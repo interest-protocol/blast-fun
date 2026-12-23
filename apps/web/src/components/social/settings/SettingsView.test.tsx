@@ -86,7 +86,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   // Everything is public and Blast mode is gone: no privacy group, no trade confirmation.
   assert.doesNotMatch(html, /Public portfolio|Private account|Confirm Blast mode trades|>Privacy</);
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.
-  assert.match(html, /<select aria-label="Explorer"[^>]*><option value="devxplorer">DevXplorer<\/option><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><option value="tide">tide<\/option><\/select>/);
+  assert.match(html, /<select aria-label="Explorer"[^>]*><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><\/select>/);
   // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.
   const wallets = html.slice(html.indexOf(">Wallets<"), html.indexOf(">Appearance<"));
   assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "Slush", "External wallet", "Link a Sui wallet"]);

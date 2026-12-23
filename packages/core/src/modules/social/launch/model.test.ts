@@ -5,12 +5,13 @@ import { addProtocolAllocation } from "@interest-protocol/blast-sdk/launchpad";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 
-import { launchMaxAmount } from "../contracts/launch-amount.ts";
 import { launchDraftSchema } from "../contracts/launch.ts";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {
   blankLaunchDraft,
+  launchMaxAmount,
   LAUNCH_CURVE_SHAPE,
+  LAUNCH_DEFAULT_START_MARKET_CAP_USD,
   launchDefaultAmounts,
   launchFigures,
   launchArguments,
@@ -78,20 +79,20 @@ test("the default split is the largest curve share whose pool opens at the curve
   const curve = Math.round(available / (1 + ratio));
   const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
   assert.deepEqual([blank.curve_bps, blank.pool_bps], [curve, available - curve]);
-  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve");
+  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve, $1.3K to about $19K");
 });
 
-test("each raise coin defaults to $3,000 at its price, never past four places", () => {
+test("each raise coin opens at $1,300 of market cap at its live price, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
     cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
   };
   const cases = [
-    [CREATE_SUI_QUOTE_TYPE, 0.63, { virtual_quote: 1_694, graduation_target: 4_800 }],
-    [CREATE_QUOTE_TYPE, 0.9998, { virtual_quote: 1_059, graduation_target: 3_000 }],
-    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
-    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 458.8, graduation_target: 1_300 }],
+    [CREATE_SUI_QUOTE_TYPE, 0.566, { virtual_quote: 1_881, graduation_target: 5_330 }],
+    [CREATE_QUOTE_TYPE, 1, { virtual_quote: 1_066, graduation_target: 3_020 }],
+    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0188, graduation_target: 0.0533 }],
+    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 444.7, graduation_target: 1_260 }],
   ] as const;
   for (const [quote, usd, expected] of cases) {
     const amounts = launchDefaultAmounts(quote, usd);
@@ -102,6 +103,7 @@ test("each raise coin defaults to $3,000 at its price, never past four places", 
     const { curve, dex } = valuations(draft, rules);
     assert.ok(Math.abs(dex - curve) / curve < 0.001, `${quote}: pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
     const figures = launchFigures(draft, rules)!;
+    assert.ok(Math.abs(figures.opening * usd / LAUNCH_DEFAULT_START_MARKET_CAP_USD - 1) < 0.01, `${quote}: opens at $${figures.opening * usd}`);
     assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
   }
   assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
@@ -172,6 +174,23 @@ test("legacy stored drafts preserve their old pool allocation while incoming dra
   assert.deepEqual(parseStoredLaunchDraft(finished(), RULES), finished());
   assert.equal(parseStoredLaunchDraft({ ...legacy, curve_bps: 10_000 }, RULES).pool_bps, 0);
   assert.throws(() => parseStoredLaunchDraft({ ...legacy, extra: true }, RULES), LaunchDraftShapeError);
+});
+
+test("unsold coins leave the pool market cap the same way, burned or locked", () => {
+  const draft = finished({ curve_bps: 5_000, pool_bps: 2_000, virtual_quote: 1_000, graduation_target: 1_000 });
+  const [burned, locked] = [true, false].map((burnable) => launchFigures({ ...draft, burnable }, RULES)!);
+  assert.equal(burned!.pool, locked!.pool);
+  assert.ok(locked!.pool < locked!.poolAtCurveSupply, "neither counts the tokens nobody can sell");
+});
+
+test("the pool's market cap is what two real graduations opened at", () => {
+  // Read on chain from each `Migrated`: the pool's own price times the supply left after it.
+  const dhd = finished({ virtual_quote: 500, graduation_target: 500, curve_bps: 8_194, pool_bps: 1_556 });
+  assert.equal(Math.round(launchFigures(dhd, RULES)!.pool), 1_868);
+  // HOHODL opened at 14,086: its sells had also burned 0.25% of the supply, which no form can know.
+  const share = (label: string, digit: string, bps: number) => ({ label, address: `0x${digit.repeat(64)}`, bps });
+  const hohodl = finished({ virtual_quote: 360, graduation_target: 1_824, curve_bps: 8_194, pool_bps: 1_100, recipients: [share("Team", "7", 200), share("More", "8", 256)] });
+  assert.equal(Math.round(launchFigures(hohodl, RULES)!.pool), 14_127);
 });
 
 test("0xdead uses the existing allocation plan for both fixed and burn-only supply", () => {
@@ -281,7 +300,7 @@ test("the largest amount comes from the coin's decimals, not from a flat number"
   const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
   assert.equal(launchMaxAmount(blub.quote_type), 10_000_000_000_000);
 
-  // The $3,000 default at BLUB's price fits, which is the bug this fixes.
+  // The default at BLUB's price fits, which is the bug this fixes.
   const amounts = launchDefaultAmounts(blub.quote_type, 0.00000000265);
   assert.ok(amounts, "no default amounts for a coin worth a billionth of a cent");
   assert.ok(amounts.graduation_target <= launchMaxAmount(blub.quote_type));

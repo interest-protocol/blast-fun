@@ -44,7 +44,8 @@ test("Hashi BTC opens its tracked Bluefin coin page with a USDC quote", () => {
   const page = indexedPoolCoin(hashi.coinType);
   assert.deepEqual(page?.quote, { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 });
   assert.equal(page?.decimals, 8);
-  assert.equal(page?.major, false);
+  // Only the website reads `major`: its Hashi BTC page leaves out what the indexer does not track.
+  assert.equal(page?.major, true);
   assert.deepEqual(page?.poolKeys, [hashi.poolKey]);
   assert.ok(hashi.poolKey.startsWith("bluefin:"));
   assert.ok(isStandalonePool(hashi.poolKey));

@@ -39,7 +39,8 @@ export type HomeRankWindow = z.infer<typeof homeRankWindowSchema>;
 export const homeRankKind = (window: HomeRankWindow) => `home_trending_${window}` as const;
 
 export const homeRankSnapshotSchema = z.object({
-  kind: z.enum([homeRankKind("1h"), homeRankKind("24h")]),
+  // The live servers publish `home_discover_24h`, ordered by relevance; the website draws only the volume kinds.
+  kind: z.enum(["home_discover_24h", homeRankKind("1h"), homeRankKind("24h")]),
   revision: z.number().int().positive(),
   clock_ms: count,
   dex_clock_ms: count.nullable(),
