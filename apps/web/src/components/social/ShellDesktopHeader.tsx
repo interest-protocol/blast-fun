@@ -25,7 +25,7 @@ import { HomeDock } from "./HomeDock.tsx";
 
 import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";

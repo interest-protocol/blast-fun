@@ -3,7 +3,7 @@
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
 

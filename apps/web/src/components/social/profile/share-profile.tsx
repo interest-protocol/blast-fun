@@ -6,7 +6,7 @@
  * that now holds everything.
  */
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 
 /** What a Share press did: the share sheet took it, the trader closed the sheet, or the link went to the clipboard (or could not). */

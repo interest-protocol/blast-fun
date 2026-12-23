@@ -17,7 +17,7 @@ import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-u
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";

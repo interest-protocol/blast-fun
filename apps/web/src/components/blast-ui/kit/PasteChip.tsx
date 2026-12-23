@@ -3,7 +3,7 @@
 import { useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { KitButton } from "./KitButton.tsx";
-import { showToast } from "../Toasts.tsx";
+import { showToast } from "../show-toast.tsx";
 import { fillField, pasteHint, pasteSupport, readClipboard } from "./paste-text.ts";
 import styles from "./PasteChip.module.css";
 

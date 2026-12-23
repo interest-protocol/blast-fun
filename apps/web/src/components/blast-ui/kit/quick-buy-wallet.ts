@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import { showToast } from "../Toasts.tsx";
+import { showToast } from "../show-toast.tsx";
 
 /** Why every ⚡ that signs waits right now: the id of a hidden element holding `text`. */
 export type QuickBuyWait = Readonly<{ id: string; text: string }>;

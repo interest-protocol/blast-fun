@@ -19,7 +19,7 @@ import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";

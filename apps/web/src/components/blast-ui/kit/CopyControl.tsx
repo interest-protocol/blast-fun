@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import styles from "./CopyControl.module.css";
 import { KitButton } from "./KitButton.tsx";
-import { showToast } from "../Toasts.tsx";
+import { showToast } from "../show-toast.tsx";
 
 /** How long the button face reads "Copied", as the board holds its check. */
 const HOLD_MS = 1400;

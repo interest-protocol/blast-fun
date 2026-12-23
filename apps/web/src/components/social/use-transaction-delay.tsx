@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { TransactionDelayDialog } from "#web/components/blast-ui/kit/TransactionDelayDialog.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { accountSwitchSignal } from "./account-selection.ts";

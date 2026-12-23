@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 
 import { dismissToast } from "./toast-actions.ts";
-import { showToast, ToastProvider, type ToastOptions } from "./Toasts.tsx";
+import { showToast } from "./show-toast.tsx";
+import { ToastProvider, type ToastOptions } from "./Toasts.tsx";
 
 const ID = "catalog-toast";
 

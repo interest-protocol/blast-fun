@@ -12,7 +12,7 @@ import { FiltersIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx"
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitMenu, KitMenuItem, KitMenuPopup, KitMenuTrigger, KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { showToast } from "#web/components/blast-ui/Toasts.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
