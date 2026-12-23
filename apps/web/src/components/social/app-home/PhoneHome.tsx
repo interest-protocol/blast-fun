@@ -294,12 +294,12 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? phoneHomeLanes(lane) : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf: boardFigures, trades, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe: observeBoard } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useAnnounceTickerHint(announcement);
-  useEffect(() => onBoard({ board, figuresOf: boardFigures }), [onBoard, board, boardFigures]);
+  useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, nowMs);
-  const { personal, lanes, figuresOf, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf: boardFigures, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
+  const { personal, lanes, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);
@@ -322,7 +322,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
       return { key: column, label: LANE_WORD[column], rows: null };
     }
     const rows = shown[column];
-    const figures = rows?.map((row) => figuresOf(row)) ?? [];
+    const figures = rows?.map((row) => rowFigures(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
