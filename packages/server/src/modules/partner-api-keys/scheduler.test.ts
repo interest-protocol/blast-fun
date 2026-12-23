@@ -138,11 +138,13 @@ test("an authorized request waits up to two seconds for its response slot, then 
   const served = scheduler.lane("quiet", "paid", signal);
   t.mock.timers.tick(1_999);
   firstDone();
-  await served;
+  const servedDone = await served;
   const refused = scheduler.lane("quiet", "paid", signal);
   t.mock.timers.tick(2_000);
+  // A request still waiting now would take this slot instead of hanging the test.
+  servedDone();
   await assert.rejects(refused, { reason: "response_queue_timeout" });
-  assert.equal(scheduler.snapshot().lanes, 4, "The wait never adds a slot.");
+  assert.equal(scheduler.snapshot().lanes, 3, "The wait never adds a slot.");
 });
 
 test("a full response queue refuses excess work and removes cancelled and expired waiters", async () => {

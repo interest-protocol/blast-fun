@@ -17,8 +17,8 @@ type ResponseWaiter = { tenantId: string; keyId: string; grant: () => void };
 
 /**
  * How long an authorized request may wait for its tenant's response slot. A
- * waiter holds no database connection and no visitor's place, and the wait
- * leaves half of the 4 s request deadline for the answer. A constant, because
+ * waiter holds no database connection and no visitor's place, and the wait is
+ * at most half of the whole 4 s request deadline. A constant, because
  * the capacity document's fingerprint must match on every live server:
  * changing the document would refuse partners during a rolling release.
  */
