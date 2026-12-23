@@ -297,14 +297,14 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   return given > faults(plain, kept.length, size, drawn.floorPins) ? plain : clear;
 }
 
-/** What a layout gave up: trades left without a bubble, and bubbles that touch another one or an event pin on the floor. */
+/** What a layout gave up: trades left without a bubble, each worse than any number of bubbles that touch another one or an event pin on the floor. */
 function faults(bubbles: readonly Bubble[], trades: number, size: number, floorPins: readonly Pin[] = []): number {
   const half = size / 2 + RING;
   const boxes = bubbles.map((bubble) => ({ left: bubble.x - half, right: rightEdge([bubble], size) + RING, top: bubble.y - half, bottom: bubble.y + half }));
   const pins = floorPins.map(({ x, y, hit = DEV_PIN }) => ({ left: x - hit / 2, right: x + hit / 2, top: y - hit / 2, bottom: y + hit / 2 }));
   const touching = boxes.reduce((count, one, index) => count + [...boxes.slice(index + 1), ...pins]
     .filter((other) => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom).length, 0);
-  return trades - bubbles.flatMap(peopleIn).length + touching;
+  return (trades - bubbles.flatMap(peopleIn).length) * 1_000 + Math.min(touching, 999);
 }
 
 /** Buys sit under their candle and sells over it, so each side lays out its own columns. */
@@ -464,8 +464,9 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
     return { left: x - reach, right: x + reach + extra, near: reach, far: reach + stackOf(count) };
   };
   const plain = slotsBeside(track, spaceOf(room), []);
-  // A name in the way folds more of the stack before a bubble covers it, but never the viewer's own trades.
-  const clear = plain && mostFaces(room, Math.min(room, Math.max(own, 1)), (count) => slotsBeside(track, spaceOf(count), names));
+  // A name in the way folds more of the stack, to a lone "+N" if need be, before a bubble covers it; never the viewer's own trades, nor a single one.
+  const fewest = ranked.length === 1 ? 1 : own;
+  const clear = plain && mostFaces(room, Math.min(room, fewest), (count) => slotsBeside(track, spaceOf(count), names));
   const at: Slots = clear?.at ?? plain ?? ((slot) => clamp(start + stack - slot * step, top, bottom));
   const shown = ranked.slice(0, clear?.count ?? room);
   const folded = ranked.slice(shown.length).map((entry) => entry.person);
