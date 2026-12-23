@@ -101,6 +101,12 @@ export async function sweepCoinNames(orders: CoinNameOrders, now: Date, buyer: s
   );
 }
 
+/** The sweep on its own, for a payment that turned out never to have reached Sui. */
+export async function lapseCoinNameHolds(orders: CoinNameOrders, now: Date): Promise<void> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  await sweepCoinNames(orders, now);
+}
+
 /** Turns a held or lapsed order into its year, unless another live row has the name or it is banned. */
 async function markPaid(orders: CoinNameOrders, request: Readonly<{ id: string; digest: string; now: Date }>): Promise<OrderRow | null> {
   const { rows } = await orders.write<OrderRow>(

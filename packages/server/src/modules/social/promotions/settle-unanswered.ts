@@ -5,39 +5,44 @@ import { autocommitRead, withTransaction } from "@blast/core/modules/database/tr
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { PROMOTION_SPOTS } from "@blast/core/modules/social/contracts/promotions.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
-import { settleCoinName } from "@blast/server/modules/social/coin-names/orders.ts";
+import { lapseCoinNameHolds, settleCoinName } from "@blast/server/modules/social/coin-names/orders.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 
 import { chainPayment } from "./chain-payment.ts";
-import { settlePromotion } from "./orders.ts";
+import { settlePromotion, sweepPromotions } from "./orders.ts";
 
 /** The rest waits for the next pass; one pass never holds more than this many node calls. */
 const PAYMENTS_PER_PASS = 10;
 
-type Unanswered = Readonly<{ id: string; intent: "promote" | "coin_name"; digest: string; expiresAt: Date }>;
+/** `landed`: the payment is known to be on Sui, and only what it paid for is missing. */
+type Unsettled = Readonly<{ id: string; intent: "promote" | "coin_name"; digest: string; expiresAt: Date; landed: boolean }>;
 
 /**
- * Payments for a boost or a coin name that were sent, whose time ran out and whose answer nobody has: the tab closed,
- * or the node was slow. Read from the two order tables, which are small, by the reservation's primary key. Newest
- * first, so a payment no node can answer for never holds up a new one; after two weeks no node has it any more.
+ * Orders for a boost or a coin name whose payment was sent and whose time ran out, still waiting for what they paid
+ * for: nobody has Sui's answer (the tab closed, the node was slow), or it landed within the last day and the order
+ * was never written. After that day a landed one is the operator's, who may refund it.
+ *
+ * Read from the two order tables, which are small, by the reservation's primary key. In random order, so payments no
+ * node can answer for never keep the rest waiting, and the servers rarely ask about the same one.
  */
-async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswered[]> {
-  const { rows } = await autocommitRead<{ id: string; intent: Unanswered["intent"]; digest: string; expires_at: Date }>(
+async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[]> {
+  const { rows } = await autocommitRead<{ id: string; intent: Unsettled["intent"]; digest: string; expires_at: Date; landed: boolean }>(
     pool,
     "launchpad-promoted",
-    `SELECT r.id::text AS id, r.intent, r.digest, r.expires_at
+    `SELECT r.id::text AS id, r.intent, r.digest, r.expires_at, r.state = 'executed' AS landed
        FROM (SELECT id FROM mission_control_promoted_coin WHERE state IN ('held', 'expired')
              UNION ALL
-             SELECT id FROM mission_control_coin_name WHERE state IN ('held', 'expired')) o
+             SELECT id FROM mission_control_coin_name WHERE state IN ('held', 'expired') AND refunded_at IS NULL) o
        JOIN presale_sponsor_reservations r ON r.id = o.id
-      WHERE r.intent IN ('promote', 'coin_name') AND r.state IN ('submitted', 'unconfirmed')
-        AND r.expires_at <= $1::timestamptz AND r.expires_at > $1::timestamptz - interval '14 days'
-      ORDER BY r.expires_at DESC
+      WHERE r.intent IN ('promote', 'coin_name') AND r.expires_at <= $1::timestamptz
+        AND (r.state IN ('submitted', 'unconfirmed')
+          OR (r.state = 'executed' AND r.effects_status = 'success' AND r.completed_at > $1::timestamptz - interval '1 day'))
+      ORDER BY random()
       LIMIT ${PAYMENTS_PER_PASS}`,
     [now],
     { label: "social.sale_payment_unanswered" },
   );
-  return rows.map((row) => ({ id: row.id, intent: row.intent, digest: row.digest, expiresAt: row.expires_at }));
+  return rows.map((row) => ({ id: row.id, intent: row.intent, digest: row.digest, expiresAt: row.expires_at, landed: row.landed }));
 }
 
 /**
@@ -46,14 +51,15 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
  * Every write is guarded by the row's state, so two servers settling one payment change it once.
  */
 export async function settleUnansweredPayments(
-  { pool = databaseFor("write"), now = new Date(), ask = chainPayment, spots = configuredSpots }: Readonly<{
-    pool?: Pool; now?: Date; ask?: typeof chainPayment; spots?: () => number;
+  { pool = databaseFor("write"), clock = () => new Date(), ask = chainPayment, spots = configuredSpots }: Readonly<{
+    pool?: Pool; clock?: () => Date; ask?: typeof chainPayment; spots?: () => number;
   }> = {},
 ): Promise<void> {
   const store = new PostgresSponsorExecutions(pool);
-  for (const payment of await readUnanswered(pool, now)) {
-    const outcome = await ask({ signal: AbortSignal.timeout(5_000), store, reservation: payment });
-    if (outcome === "paid") await giveWhatWasPaidFor(pool, payment, { now, spots });
+  for (const payment of await readUnsettled(pool, clock())) {
+    const answer = payment.landed ? "paid" : await ask({ signal: AbortSignal.timeout(5_000), store, reservation: payment });
+    // The node calls take time, so each write reads the clock again: a day starts when it is given.
+    const outcome = answer === "unknown" ? answer : await write(pool, payment, { answer, now: clock(), spots });
     observeMetric("social.sale_payment", { operation: "unanswered_sweep", intent: payment.intent, outcome });
   }
 }
@@ -61,9 +67,22 @@ export async function settleUnansweredPayments(
 /** A server that no longer sells boosts still owes the days it sold. */
 const configuredSpots = () => runtimeConfig().promotions?.spots ?? PROMOTION_SPOTS.length;
 
-async function giveWhatWasPaidFor(pool: Pool, { id, intent, digest }: Unanswered, { now, spots }: Readonly<{ now: Date; spots: () => number }>): Promise<void> {
-  await withTransaction(pool, async (transaction) => {
-    if (intent === "coin_name") return settleCoinName(transaction.forModule("launchpad-coin-names"), { id, digest, now });
-    return settlePromotion(transaction.forModule("launchpad-promoted"), { id, digest, spots: spots(), now });
+/** Gives what a payment bought, or frees what an unpaid order still held. */
+function write(
+  pool: Pool,
+  { id, intent, digest }: Unsettled,
+  { answer, now, spots }: Readonly<{ answer: "paid" | "unpaid"; now: Date; spots: () => number }>,
+): Promise<string> {
+  return withTransaction(pool, async (transaction) => {
+    if (intent === "coin_name") {
+      const names = transaction.forModule("launchpad-coin-names");
+      if (answer === "paid") return (await settleCoinName(names, { id, digest, now })).status;
+      await lapseCoinNameHolds(names, now);
+      return answer;
+    }
+    const boosts = transaction.forModule("launchpad-promoted");
+    if (answer === "paid") return (await settlePromotion(boosts, { id, digest, spots: spots(), now })).status;
+    await sweepPromotions(boosts, now);
+    return answer;
   }, { label: "social.sale_payment_settle" });
 }

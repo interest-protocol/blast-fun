@@ -76,7 +76,7 @@ paid in USDC:
    first settles any order whose payment the gas pool recorded as executed and
    successful, so a closed tab never lets someone else take a name that was
    paid for while its name is still free. A payment whose answer was lost is
-   asked about every minute by the job boosts use (`promoted-coins.md`, "How the
+   asked about every minute by the job that boosts use (`promoted-coins.md`, "How the
    money works").
 
 Before a new purchase the server looks at the buyer's lapsed orders, however

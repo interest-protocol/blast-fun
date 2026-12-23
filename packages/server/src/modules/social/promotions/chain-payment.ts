@@ -26,8 +26,8 @@ export async function chainPayment(
   if (found === null) return "unknown";
   if ("missingAtMs" in found) {
     if (found.missingAtMs === null) return "unknown";
-    const overdueMs = found.missingAtMs - reservation.expiresAt.getTime() - PAYMENT_SETTLES_WITHIN_MS;
-    if (overdueMs <= 0 || overdueMs > MISSING_PROVES_UNPAID_FOR_MS) return "unknown";
+    const sinceMs = found.missingAtMs - reservation.expiresAt.getTime();
+    if (sinceMs <= PAYMENT_SETTLES_WITHIN_MS || sinceMs > MISSING_PROVES_UNPAID_FOR_MS) return "unknown";
     await store.abandon(reservation.id, new Date());
     return "unpaid";
   }

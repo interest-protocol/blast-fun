@@ -6,6 +6,7 @@ import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
 import { claimCoinName, readCoinNameOrder } from "@blast/server/modules/social/coin-names/orders.ts";
+import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 
@@ -22,7 +23,7 @@ const DAY_MS = 86_400_000;
 /** The digests a Sui node has; every other one is missing. */
 type Node = Readonly<{ has: readonly string[]; atMs: number }>;
 
-test("a sent payment nobody has the answer of is settled within minutes, so a node that dropped it later never sells twice", { skip: !url }, async () => {
+test("a sent payment is settled within minutes without its buyer, so a node that dropped it later never sells twice", { skip: !url }, async () => {
   const database = await freshTestDatabase();
   const pool = createRuntimePool(urlAs(database.url, "blast_web"), {
     connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
@@ -31,7 +32,7 @@ test("a sent payment nobody has the answer of is settled within minutes, so a no
   const asked: string[] = [];
   /** One pass of the job at `now`, against a node whose own time is `atMs`. */
   const pass = (now: Date, node: Node) => settleUnansweredPayments({
-    pool, now, spots: () => 4,
+    pool, clock: () => now, spots: () => 4,
     ask: (request) => chainPayment(request, async (digest) => {
       asked.push(digest);
       return node.has.includes(digest) ? { digest, status: "success", gasUsed: 1n } : { missingAtMs: node.atMs };
@@ -62,17 +63,22 @@ test("a sent payment nobody has the answer of is settled within minutes, so a no
     await sent(named.order.order_id, "coin_name", digests.named);
 
     await pass(bought, { has: [], atMs: bought.getTime() });
-    assert.deepEqual(asked, [], "the buyer may still be signing");
+    assert.equal(asked.length, 0, "the buyer may still be signing");
 
     const soon = new Date(bought.getTime() + Math.max(PROMOTION_HOLD_MS, COIN_NAME_HOLD_MS) + 120_000);
-    await pass(soon, { has: [digests.paid, digests.named], atMs: soon.getTime() });
+    // The boost's payment is known to be on Sui, but the server stopped before it wrote the day.
+    await new PostgresSponsorExecutions(pool).settle(paid.order.promotion_id, { status: "success", gasUsed: 1n }, soon);
+    await pass(soon, { has: [digests.named], atMs: soon.getTime() });
+    assert.ok(!asked.includes(digests.paid), "Sui already answered for it");
     assert.equal(await boostState(paid.order.promotion_id), "paid", "the boost runs and the buyer never came back");
     assert.equal(await nameState(named.order.order_id), "paid");
+    assert.equal(await reservation(named.order.order_id), "executed");
     assert.equal(await reservation(unsent.order.promotion_id), "unconfirmed", "it may still land");
 
     const over = new Date(bought.getTime() + 60_000 + PAYMENT_SETTLES_WITHIN_MS + 60_000);
     await pass(over, { has: [], atMs: over.getTime() });
     assert.equal(await reservation(unsent.order.promotion_id), "expired", "it never reached Sui");
+    assert.equal(await boostState(unsent.order.promotion_id), "expired", "and no longer reads as confirming");
     const again = await boost(UNSENT, over);
     assert.ok(again.status === "held" && again.created, "so the buyer can buy it again");
 
