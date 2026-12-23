@@ -35,13 +35,13 @@ const account = {
 };
 
 /** The signed-in shell around `/@kai`, before and after the session is back. */
-function page(client: ReturnType<typeof createTestQueryClient>, pending = false) {
+function page(client: ReturnType<typeof createTestQueryClient>, pending = false, x: string | null = null) {
   return (
     <AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
       <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
-      <SocialAccountContext value={{ status: pending ? "loading" : "ready", account: pending ? null : account, refresh() {} }}>
+      <SocialAccountContext value={{ status: pending ? "loading" : "ready", account: pending ? null : { ...account, x_handle: x }, refresh() {} }}>
         <SocialViewerProvider getAccessToken={async () => "test"} signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
-          <HeaderExtrasProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><ProfileView nowMs={0} profile={profile} /></ShellPortfolioProvider></HeaderExtrasProvider>
+          <HeaderExtrasProvider><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><ProfileView nowMs={0} profile={{ ...profile, x_handle: x }} /></ShellPortfolioProvider></HeaderExtrasProvider>
         </SocialViewerProvider>
       </SocialAccountContext>
       </PresetPrefsProvider>
@@ -200,4 +200,48 @@ test("a save on its way outlives a preview, and a refused one comes back with it
   const seen = (links?: object) => Response.json({ ...profile, links, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
   await act(async () => { previews.at(-1)!(seen({ telegram: "kai_moreno" })); previews.at(-2)!(seen()); await new Promise(resolve => setTimeout(resolve, 5)); });
   assert.ok(container.querySelector('a[href="https://t.me/kai_moreno"]'), "the preview shows the saved link");
+});
+
+test("Hide my X takes the X link off the page at once, and showing it brings the link back", async (t) => {
+  const edit = { callsign: "kai", display_name: "Kai", picture: "none", avatar_url: null, source_avatar_url: null, upload_available: true, hide_x: false };
+  const sent: unknown[] = [];
+  let answer: (() => void) | undefined;
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== "/api/social/me/profile") return new Promise<Response>(() => {});
+    assert.equal(url.searchParams.get("include_hide_x"), "1");
+    if (init?.method !== "PUT") return Promise.resolve(Response.json(edit));
+    const change = JSON.parse(String(init.body));
+    sent.push(change);
+    return new Promise<Response>(resolve => { answer = () => resolve(Response.json(Object.assign(edit, change))); });
+  });
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await act(async () => root.render(page(client, false, "kai_x")));
+  const link = () => container.querySelector('a[href="https://x.com/kai_x"]');
+  const press = async (find: () => HTMLElement | undefined | null, name: string) => {
+    const button = await waitFor(find, name);
+    await act(async () => { button.focus(); button.click(); });
+    await act(async () => motion.finishAll());
+  };
+  const named = (label: string) => () => [...document.querySelectorAll("button")].find(({ textContent }) => textContent?.trim() === label);
+  const flip = () => document.querySelector<HTMLElement>('[role="switch"][aria-label="Hide my X, @kai_x"]:not([data-disabled])');
+  const toggle = async () => {
+    await press(named("Edit"), "Edit");
+    await press(flip, "Hide my X");
+    await press(named("Save"), "Save");
+  };
+  assert.ok(link());
+  await toggle();
+  assert.equal(link(), null, "gone before the server answers");
+  await act(async () => { answer!(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.equal(link(), null, "and it stays gone");
+  await toggle();
+  await act(async () => { answer!(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.ok(link());
+  assert.deepEqual(sent, [{ hide_x: true }, { hide_x: false }]);
 });

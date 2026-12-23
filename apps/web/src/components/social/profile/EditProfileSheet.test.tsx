@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test, { type TestContext } from "node:test";
+import type { ComponentProps } from "react";
 import { toast as sonner } from "sonner";
 
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
@@ -13,8 +14,7 @@ import type { ProfileEditDraft } from "./EditProfileSheet";
  * OA-44 (2026-10-07): the Edit profile sheet takes the gate's layout and copy
  * (`design/blast-trading-home-oa43.html` `openEditProfile`, sha256 aa760f6f…):
  * the lead, the 89px avatar with its upload badge ("Change picture"), the
- * "Profile picture" block, no character counter, the hint "Your handle stays
- * @<handle>.". OA-13's "Use X photo" and
+ * "Profile picture" block, no character counter. OA-13's "Use X photo" and
  * "Remove photo" stay, as quiet small buttons in the "Profile picture" block,
  * and still stage their change for the save.
  */
@@ -35,7 +35,7 @@ const EDIT: SocialProfileEdit = { display_name: "Kai Moreno", picture: "upload",
 
 type Calls = { saves: ProfileEditDraft[]; closes: number };
 
-async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, field?: ProfileEditField, onReload?: () => void): Promise<Calls> {
+async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, field?: ProfileEditField, onReload?: () => void, more: Partial<ComponentProps<typeof EditSheetView>> = {}): Promise<Calls> {
   const calls: Calls = { saves: [], closes: 0 };
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -58,6 +58,7 @@ async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, a
             return onSave ? onSave(draft) : null;
           }}
           open
+          {...more}
         />
       </ToastProvider>,
     ),
@@ -130,7 +131,7 @@ test("an instant save closes the sheet before the server answers; a refusal reop
   assert.equal(calls.saves.length, 1);
 });
 
-test("OA-44: the gate's copy and structure: 89px avatar with the upload badge, the Profile picture block, the handle hint, no counter", async (t) => {
+test("OA-44: the gate's copy and structure: 89px avatar with the upload badge, the Profile picture block, no counter", async (t) => {
   await mount(t);
   const s = sheet();
   assert.equal(s.querySelector<HTMLElement>("h2")!.textContent, "Edit profile");
@@ -152,7 +153,7 @@ test("OA-44: the gate's copy and structure: 89px avatar with the upload badge, t
   assert.ok(s.textContent.includes("PNG, JPG or WebP, up to 2 MB."));
   assert.equal(buttonNamed("Upload photo"), null, "the badge replaces the old Upload photo button");
 
-  assert.equal(s.querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "Your handle stays @kaimoreno.");
+  assert.equal(s.querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "");
   assert.doesNotMatch(s.textContent, /\d+\/32/, "no character counter");
   blockedBy("No changes yet");
   assert.ok(isOff(main()));
@@ -182,7 +183,7 @@ test("OA-44: an empty name says the gate's line and cannot be saved; a new name 
   assert.deepEqual(calls.saves, []);
 
   await typeName("Kai M");
-  assert.equal(sheet().querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "Your handle stays @kaimoreno.");
+  assert.equal(sheet().querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "");
   const toastCount = sonner.getHistory().length;
   await click(save());
   await act(async () => motion.finishAll());
@@ -318,13 +319,14 @@ test("OA-44: the edit sheet keeps its 460px cap, uses Home V2 spacing and draws 
 });
 
 
-test("social accounts can edit their saved callsign", async (t) => {
-  const calls = await mount(t, { ...EDIT, callsign: "kaimoreno", callsign_editable: true });
+test("every account can change its handle, a Season Zero member too", async (t) => {
+  // `false` is for pages from before members could; this page does not ask.
+  const calls = await mount(t, { ...EDIT, callsign: "kaimoreno", callsign_editable: false });
   const field = sheet().querySelector("#blast-callsign") as TestElement & { type: string };
   assert.ok(field);
   field.type = "text";
   const line = () => sheet().querySelector("#blast-callsign-message")!.textContent;
-  assert.equal(line(), "", "the call sign you already have needs no comment");
+  assert.equal(line(), "", "the handle you already have needs no comment");
   t.mock.method(globalThis, "fetch", async () => Response.json({ available: true, reason: null }));
   await act(async () => {
     setInputValue(field, "new_pilot");
@@ -337,6 +339,32 @@ test("social accounts can edit their saved callsign", async (t) => {
   assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, callsign: "new_pilot" }]);
 });
 
+
+const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]');
+
+test("Hide my X is saved with the rest, and turning it back leaves nothing to save", async (t) => {
+  const calls = await mount(t, { ...EDIT, hide_x: false }, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
+  assert.equal(hideX()!.getAttribute("aria-label"), "Hide my X, @kai_x");
+  assert.equal(hideX()!.getAttribute("aria-checked"), "false");
+  await click(hideX());
+  await click(hideX());
+  blockedBy("No changes yet");
+  await click(hideX());
+  await click(save());
+  assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, hideX: true }]);
+});
+
+test("an account without X has nothing to hide", async (t) => {
+  await mount(t, { ...EDIT, hide_x: false });
+  assert.equal(hideX(), null);
+});
+
+test("while its read loads, the sheet holds every row's place", async (t) => {
+  await mount(t, null, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x", coverUrl: null });
+  assert.ok(isOff(buttonNamed("Add cover")!));
+  assert.ok(sheet().querySelector("#blast-callsign"));
+  assert.ok(isOff(hideX()!));
+});
 
 test("a failed profile read shows its diagnostic without enabling a save", async (t) => {
   await mount(t, null, null, undefined, "Your profile could not load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
@@ -354,7 +382,7 @@ test("a profile that did not load is read again from the button", async (t) => {
   assert.equal(reads, 1);
 });
 
-test("the button says what the call sign needs, and checks again when a check failed", async (t) => {
+test("the button says what the handle needs, and checks again when a check failed", async (t) => {
   const calls = await mount(t, { ...EDIT, callsign: "kaimoreno", callsign_editable: true });
   const field = sheet().querySelector("#blast-callsign") as TestElement & { type: string };
   field.type = "text";
@@ -368,17 +396,17 @@ test("the button says what the call sign needs, and checks again when a check fa
   let answer: () => Response = () => { throw new TypeError("offline"); };
   t.mock.method(globalThis, "fetch", async () => answer());
   await type("");
-  blockedBy("Enter a call sign");
+  blockedBy("Enter a handle");
   await type("_");
-  blockedBy("Check the call sign");
+  blockedBy("Check the handle");
   await click(main());
   assert.equal(document.activeElement?.id, "blast-callsign");
   await type("new_pilot");
-  blockedBy("Couldn’t check the call sign. Try again");
+  blockedBy("Couldn’t check the handle. Try again");
   answer = () => Response.json({ available: false, reason: "reserved" });
   await click(main());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
-  blockedBy("Choose another call sign");
+  blockedBy("Choose another handle");
   assert.deepEqual(calls.saves, []);
 });
 

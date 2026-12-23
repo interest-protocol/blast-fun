@@ -72,7 +72,9 @@ export type SheetProps = Readonly<{
   /** The element that takes focus on open (the design: the first action, or the field). */
   initialFocus?: () => HTMLElement | null;
   onKeyDown?: KeyboardEventHandler<HTMLElement>;
-  /** The sheet ends with a sticky `SheetCta`. */
+  /** The main button, docked to the sheet's foot: always in view, with the sheet's own space under it. */
+  cta?: ReactNode;
+  /** The sheet's children end with a sticky `SheetCta`. */
   hasCta?: boolean;
   /** The sheet's content holds a `SheetDock` (OA-24): the sheet's bottom edge is the dock's. */
   hasDock?: boolean;
@@ -113,7 +115,7 @@ function isPhone(): boolean {
   return typeof window !== "undefined" && window.matchMedia(PHONE).matches;
 }
 
-function sheetClass({ hasCta = false, hasDock = false, className }: SheetProps): string {
+function sheetClass({ cta, hasCta = Boolean(cta), hasDock = false, className }: SheetProps): string {
   return [styles.sheet, hasCta ? styles.hasCta : "", hasDock ? styles.hasDock : "", className ?? ""].filter(Boolean).join(" ");
 }
 
@@ -129,6 +131,7 @@ function StaticSheet(props: SheetProps) {
     <div className={styles.scrim} data-sheet-scrim="">
       <dialog aria-describedby={props.describedBy} aria-labelledby={props.labelledBy} aria-modal className={sheetClass(props)} onKeyDown={props.onKeyDown} open tabIndex={-1}>
         {props.children}
+        {props.cta ? <SheetCta>{props.cta}</SheetCta> : null}
       </dialog>
     </div>
   );
@@ -313,7 +316,7 @@ function LiveSheet(props: SheetProps) {
             tabIndex={-1}
           >
             <SheetOpenContext value={open}>
-              <SheetContext value={api}>{children}</SheetContext>
+              <SheetContext value={api}>{children}{props.cta ? <SheetCta>{props.cta}</SheetCta> : null}</SheetContext>
             </SheetOpenContext>
           </Dialog.Popup>
         </Dialog.Viewport>

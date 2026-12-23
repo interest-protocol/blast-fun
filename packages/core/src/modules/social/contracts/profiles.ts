@@ -33,6 +33,7 @@ export const SOCIAL_PROFILE_ITEMS_ROUTE = "GET /api/social/profiles/{callsign}/i
 const SOCIAL_PROFILES_PREFIX = "/api/social/profiles/";
 const PROFILE_BIO_QUERY = "include_bio";
 const PROFILE_LINKS_QUERY = "include_links";
+const PROFILE_HIDE_X_QUERY = "include_hide_x";
 
 const nullableProfileText = z.xor([z.null(), z.string().min(1)]);
 
@@ -48,7 +49,7 @@ export function withProfileLinks(path: string): string {
 }
 
 export function withProfileDetails(path: string): string {
-  return withProfileLinks(path) + "&include_cover=1";
+  return withProfileLinks(path) + `&include_cover=1&${PROFILE_HIDE_X_QUERY}=1`;
 }
 
 export function profileCoverRequested(request: Request): boolean {
@@ -61,6 +62,10 @@ export function profileBioRequested(request: Request): boolean {
 
 export function profileLinksRequested(request: Request): boolean {
   return new URL(request.url).searchParams.get(PROFILE_LINKS_QUERY) === "1";
+}
+
+export function profileHideXRequested(request: Request): boolean {
+  return new URL(request.url).searchParams.get(PROFILE_HIDE_X_QUERY) === "1";
 }
 
 export const profileBioSchema = z.string().min(1)

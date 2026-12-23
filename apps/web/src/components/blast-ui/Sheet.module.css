@@ -47,7 +47,8 @@
 /* The dialog itself takes focus only when nothing inside it should: no ring. */
 [data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--sheet-shadow); }
 .sheet > * { flex-shrink: 0; }
-.sheet.hasCta { padding-bottom: 0; }
+/* A field reached with Tab stops above the button, not behind it. */
+.sheet.hasCta { padding-bottom: 0; scroll-padding-bottom: 6rem; }
 
 .cta {
   position: sticky;

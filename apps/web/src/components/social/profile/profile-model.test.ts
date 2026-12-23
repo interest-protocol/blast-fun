@@ -86,12 +86,12 @@ test("UI-06 (§6.3): the gold card sums the known parts; an unavailable part mak
   assert.deepEqual(coins.map((coin) => coin.name), ["SUI", "USDC"]);
 });
 
-test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, the gate's hint and empty line, and the refusals", () => {
-  assert.deepEqual(nameCheck("  Kai   Moreno ", "kaimoreno"), { state: "ok", length: 10, message: "Your handle stays @kaimoreno." });
-  assert.deepEqual(nameCheck("   ", "kaimoreno"), { state: "bad", length: 0, message: "Your name can’t be empty.", action: "Enter a name" });
-  assert.equal(nameCheck("x".repeat(33), "kaimoreno").state, "bad");
-  assert.equal(nameCheck("Kai\u200bMoreno", "kaimoreno").state, "bad");
-  assert.equal(nameCheck("🚀".repeat(32), "kaimoreno").state, "ok");
+test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, and the refusals", () => {
+  assert.deepEqual(nameCheck("  Kai   Moreno "), { state: "ok", length: 10, message: "" });
+  assert.deepEqual(nameCheck("   "), { state: "bad", length: 0, message: "Your name can’t be empty.", action: "Enter a name" });
+  assert.equal(nameCheck("x".repeat(33)).state, "bad");
+  assert.equal(nameCheck("Kai\u200bMoreno").state, "bad");
+  assert.equal(nameCheck("🚀".repeat(32)).state, "ok");
   assert.equal(editRefusalMessage({ status: "refused", code: "blocked_term", retryAfterSeconds: null }), "Your profile contains a word that is not allowed. Code: blocked_term.");
   assert.equal(editRefusalMessage({ status: "refused", code: "picture_upload_unavailable", retryAfterSeconds: 30 }), "Photo uploads are not available right now. Nothing was saved. Code: picture_upload_unavailable.");
   assert.equal(editRefusalMessage({ status: "error" }), "Nothing was saved. Check your connection and try again. Code: request_failed.");
