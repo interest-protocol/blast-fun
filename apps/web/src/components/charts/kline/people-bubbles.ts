@@ -7,6 +7,7 @@ import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { HOME_CHART_TRADES_MAX, type HomeChartTrade } from "@blast/core/web/contracts/coin-market.ts";
 import type { Bar } from "./kline-model.ts";
+import { pastNames, type NameBox } from "./trader-marks.ts";
 
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
@@ -252,6 +253,8 @@ export type DrawnPrice = Readonly<{
   pins?: readonly Pin[];
   /** Event pins on the plot's floor: a stack under its candle ends over them. */
   floorPins?: readonly Pin[];
+  /** The key levels' names at the plot's right edge: a stack slides past one it would cover. */
+  names?: readonly NameBox[];
   /** Half a drawn candle's width in px, so a wide candle beside a column counts as under it. */
   halfBar?: number;
 }>;
@@ -396,7 +399,7 @@ function signalSpace(pins: readonly Pin[], x: number, size: number, count: numbe
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], names = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -437,11 +440,18 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const start = space.firstFree(top, bottom, stack);
   // Sample the column again after zooming rather than create a hidden tap target.
   if (start === null) return [];
-  let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
-  const fitsAbove = above - stack >= top, fitsBelow = below + stack <= bottom;
+  const reach = faceSize / 2 + RING + SPACING;
+  const extra = folded.length ? moreWidth(folded.length, faceSize) - faceSize : 0;
+  const drawn = { left: x - reach, right: x + reach + extra, near: reach, far: reach + stack };
   // A buy sits under its candle and a sell over it; the other side only when the plot leaves no room.
-  if (fitsBelow && (side === "buy" || !fitsAbove)) at = (slot) => below + slot * step;
-  else if (fitsAbove) at = (slot) => above - slot * step;
+  const beside = (blocks: readonly NameBox[]) => {
+    const up = pastNames(above, -1, drawn, blocks), down = pastNames(below, 1, drawn, blocks);
+    const over = up - stack >= top ? (slot: number) => up - slot * step : null;
+    const under = down + stack <= bottom ? (slot: number) => down + slot * step : null;
+    return side === "buy" ? under ?? over : over ?? under;
+  };
+  // A trade matters more than a name: it covers one where the plot has no other spot.
+  const at = beside(names) ?? beside([]) ?? ((slot: number) => clamp(start + stack - slot * step, top, bottom));
   const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: personKey(person), person, x, y: at(slot) }));
   if (folded.length) bubbles.push({ kind: "more", key: `more:${side}:${placed[0]!.person.bar}`, people: folded, x, y: at(shown.length) });
   return bubbles;

@@ -244,6 +244,27 @@ function placedAt(spots: readonly (readonly [Person, number, number, number])[])
 const shownIn = (bubbles: readonly Bubble[]) => bubbles.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).length;
 const PHONE = { topInset: 28, faceSize: 18, stackLimit: 1 }, NARROW = { topInset: 28, stackLimit: 1, halfBar: 1 };
 
+test("no bubble covers a key level's name: it slides past, on a wide plot and a phone's", () => {
+  // Read off a real chart: "Your entry" sits just under the newest candle, on the trader's own buys.
+  const entry = { left: 767, right: 831, top: 206, bottom: 222 };
+  const mine = [person(ME, 0, { own: true }), person(ME, 0, { ...sell, own: true })];
+  const [people, at] = placedAt(mine.map((one) => [one, 799, 194, 202] as const));
+  for (const [size, options] of [[20, { topInset: 28 }], [44, PHONE]] as const) {
+    const face = "faceSize" in options ? options.faceSize : size;
+    const covered = (names: (typeof entry)[]) => layoutBubbles(people, at, 833, 286, size, { ...options, names })
+      .filter((bubble) => names.some((name) => overlaps(box(bubble, face), name)));
+    const free = layoutBubbles(people, at, 833, 286, size, options);
+    assert.ok(free.some((bubble) => overlaps(box(bubble, face), entry)), "without the names, the buy lands on the name");
+    assert.deepEqual(covered([entry]), []);
+    assert.deepEqual(covered([{ ...entry, top: 174, bottom: 190 }]), [], "a name over the candle moves the sell");
+    assert.deepEqual(covered([entry, { ...entry, top: 224, bottom: 240 }]), [], "past two stacked names");
+    const shown = layoutBubbles(people, at, 833, 286, size, { ...options, names: [{ ...entry, left: 0, right: 64 }] });
+    assert.deepEqual(shown, free, "a name in another column moves nothing");
+    // No room under the name: the trade still shows.
+    assert.equal(shownIn(layoutBubbles(people, at, 833, 232, size, { ...options, names: [entry] })), 2);
+  }
+});
+
 test("a sell with no spot beside own buys joins their +N, and a free one stands alone", () => {
   const buy = (index: number) => person(ME, index, { own: true }), sold = person(ME, 9, { ...sell, own: true });
   const [full, fullAt] = placedAt([...[82, 94, 106, 118].map((x, i) => [buy(i), x, 60, 70] as const), [sold, 106, 60, 70]]);
