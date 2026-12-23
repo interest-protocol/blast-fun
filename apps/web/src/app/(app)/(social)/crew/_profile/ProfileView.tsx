@@ -19,7 +19,7 @@ import { shareProfile } from "#web/components/social/profile/share-profile.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { useAccountSwitchPending } from "#web/components/social/use-header-account-state.ts";
 import { useShellMoney } from "#web/components/social/ShellDesktopHeader.tsx";
-import { useAmountsHidden, useProfileOwnership } from "#web/components/social/profile/use-profile-data.ts";
+import { useAmountsHidden, useExpectedOwner, useProfileOwnership } from "#web/components/social/profile/use-profile-data.ts";
 import { ProfileSkeleton } from "./ProfileSkeleton.tsx";
 import { LOADING_READ, useOwnRead, usePublicRead } from "./use-profile-read.ts";
 import { PENDING_WALLETS, useOwnWallets, usePublicWallets } from "./use-profile-wallets.ts";
@@ -69,6 +69,7 @@ export function ProfileView({
   }, [client, profile]);
   const account = useSocialAccount();
   const { own, pending } = useProfileOwnership(profile.callsign);
+  const expected = useExpectedOwner(profile.callsign);
   useRecordVisit(pending || own ? null : { kind: "profile", key: profile.callsign });
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -78,7 +79,7 @@ export function ProfileView({
   const share = (sheet: boolean) => shareProfile(profile.callsign, shown.display_name, sheet);
   // Do not flash the visitor layout while the browser restores the owner's session.
   if (pending) {
-    return <ProfileSkeleton callsign={profile.callsign} nowMs={nowMs} own={viewer.callsign ? viewer.signedIn && viewer.callsign === profile.callsign : null} profile={profile} />;
+    return <ProfileSkeleton callsign={profile.callsign} nowMs={nowMs} own={expected} profile={profile} />;
   }
   if (!own) return <>
     <PageBack header />

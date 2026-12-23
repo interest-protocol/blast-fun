@@ -17,7 +17,7 @@ import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
+import { HeaderProfilePreview, ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
@@ -52,7 +52,7 @@ import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/u
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
-import { useHeaderSession, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
+import { useHeaderSession, usePendingCallsign, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
 import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balance.tsx";
 import { CoinsOverlay } from "./coins/CoinsOverlay";
@@ -193,6 +193,7 @@ function SocialShellContent({
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
+  const servedCallsign = usePendingCallsign(initialSession, viewer.sessionPending === true && !viewer.signingOut);
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const refreshPortfolio = useRefreshPortfolio();
   const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
@@ -273,7 +274,9 @@ function SocialShellContent({
       subscribeNotificationArrivals={subscribeNotificationArrivals}
       {...headerSession}
     >
-      <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      <ViewerCallsignPreview value={servedCallsign}>
+        <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      </ViewerCallsignPreview>
     </AppShell>
     </DesktopHealthProvider>
     </ServiceNotices>

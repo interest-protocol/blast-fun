@@ -23,6 +23,14 @@ export function useHeaderSession(
   return { ...(!resolved && live.viewerLoading && initial ? initial : live), onSignOut: signOut ? onSignOut : undefined };
 }
 
+/** Keep the callsign the server read only until the browser first knows who is signed in. */
+export function usePendingCallsign(initial: HeaderSession | null, pending: boolean): string | null {
+  const hydrated = useHydrated();
+  const [served, setServed] = useState(() => hydrated ? null : initial?.viewer?.callsign ?? null);
+  if (served !== null && !pending) setServed(null);
+  return pending ? served : null;
+}
+
 export type HeaderProfileSeed = Readonly<{ sessionIdentity: string; avatarUrl: string }>;
 
 /** Keep the request's photo only for the initial hydration of that account. */
