@@ -181,8 +181,6 @@ export type AmountFieldProps = Omit<
   size?: "lg" | "m";
   /** A long amount shrinks until every digit shows. */
   fit?: boolean;
-  /** What stands before the figure: "$" for a market cap. */
-  lead?: string;
   /** Layout classes on the panel (`.k-amt`). */
   className?: string;
 };
@@ -199,7 +197,6 @@ export function AmountField({
   sub,
   size = "lg",
   fit = false,
-  lead,
   className,
   type = "text",
   inputMode = "decimal",
@@ -215,7 +212,6 @@ export function AmountField({
         {top}
       </div>
       <div className="k-amt-row">
-        {lead ? <span aria-hidden="true" className={styles.lead}>{lead}</span> : null}
         {fit ? <AmountFit value={String(props.value ?? "")}>{input}</AmountFit> : input}
         {trailing}
       </div>

@@ -132,6 +132,8 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     settle: () => act(async () => settleQueries(client)),
     /** The account menu's wallet, read again. */
     rereadAccount: () => act(async () => { await client.invalidateQueries(); await settleQueries(client); }),
+    /** What the row called `label` says; null without one. */
+    row: (label: string) => [...ticket.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent ?? null,
     text: (selector: string) => ticket.querySelector(selector)?.textContent ?? null,
     type: (name: string, value: string) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
@@ -151,15 +153,15 @@ const PERCENT = '[aria-label^="Percent"]';
 const PAY_COIN = '[aria-label^="Pay with"]';
 
 test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
-  const { field, type, ticket } = await openTicket(t, { tab: "Limit", side: "buy" });
+  const { field, type, row } = await openTicket(t, { tab: "Limit", side: "buy" });
   assert.deepEqual([field("target").value, field(PERCENT).value], ["1,200,000", "25"]);
   await type("target", "800000");
   assert.equal(field(PERCENT).value, "50");
-  assert.match(ticket.textContent!, /If market cap drops 50% to \$800K, try to buy/);
+  assert.equal(row("When market cap"), "Drops to $800K");
   await type(PERCENT, "12.5");
-  assert.match(ticket.textContent!, /drops 12\.5%/, "what was typed, never rounded");
+  assert.equal(field("target").value, "1,400,000");
   await type("target", "1599900");
-  assert.match(ticket.textContent!, /drops 0\.0062% to \$1,599,900/, "never the $1.6M it is at now");
+  assert.equal(row("When market cap"), "Drops to $1,599,900", "never the $1.6M it is at now");
   await type(PERCENT, "10");
   assert.equal(field("target").value, "1,440,000");
   await act(async () => marketAt(2_000_000));
@@ -167,13 +169,13 @@ test("a limit's market cap and percent write each other, and a percent follows t
 });
 
 test("a quick pick is marked only when the target is exactly there, on that side of now", async (t) => {
-  const { type, press, ticket } = await openTicket(t, { tab: "Limit", side: "sell" });
+  const { type, press, row, ticket } = await openTicket(t, { tab: "Limit", side: "sell" });
   const marked = (label: string) => [...ticket.querySelectorAll(`[aria-label="${label}"] [aria-pressed="true"], [aria-label="${label}"] [aria-checked="true"]`)].map((node) => node.textContent);
   const STOP = "Sell when market cap falls to";
   assert.deepEqual(marked("Target market cap"), ["+100%"]);
-  await press('[role="switch"][aria-labelledby$="-order-stop-label"]');
+  await press('[role="switch"][id$="-order-stop-on"]');
   assert.deepEqual(marked(STOP), ["−30%"]);
-  assert.match(ticket.textContent!, /Try to sell when market caprises to \$3\.2M.*or drops to \$1\.12M/, "two ways out of one sale");
+  assert.deepEqual([row("If market cap rises to $3.2M"), row("If it drops to $1.12M")], [`Tries to sell for ${usd.symbol}`, `Tries to sell for ${usd.symbol}`], "two ways out of one sale");
   await type("stop", "2080000");
   assert.deepEqual(marked(STOP), [], "30% above now is not −30%");
   await type("stop", "1120001");
@@ -183,22 +185,20 @@ test("a quick pick is marked only when the target is exactly there, on that side
 });
 
 test("a DCA says what it will do in its own figures", async (t) => {
-  const { type, press, ticket } = await openTicket(t, { tab: "DCA", side: "buy" });
-  assert.match(ticket.textContent!, new RegExp(`Spend ${usd.symbol} every hour 5 buys of ${coin.symbol}, first now, last in 4 hours`));
+  const { type, press, row } = await openTicket(t, { tab: "DCA", side: "buy" });
+  const each = () => row(`Each buy of ${coin.symbol}`)?.replace("\u00a0", " ");
+  assert.deepEqual([each(), row("How often"), row("First buy"), row("Last buy")], [`Spends ${usd.symbol}`, "Every hour", "Now", "In 4 hours"]);
   await type("amount", "10");
   await type("count", "3");
-  assert.match(ticket.textContent!, new RegExp(`Spend about 3\\.33 ?${usd.symbol} every hour`), "a rounded figure says so");
+  assert.equal(each(), `Spends about 3.33 ${usd.symbol}`, "a rounded figure says so");
   await type("count", "5");
   await type("every", "2");
-  assert.match(ticket.textContent!, new RegExp(`Spend 2 ?${usd.symbol} every 2 hours 5 buys of ${coin.symbol}, first now, last in 8 hours`));
-  await press('[aria-controls$="-order-options"]');
-  await press('[role="switch"][aria-labelledby$="-order-limit-label"]');
-  await press('[aria-controls$="-order-options"]');
-  assert.match(ticket.textContent!, /Up to 5 buys of \w+, starting now, only below \$3\.2M market cap/, "a limit makes the buys a most and names no last one, with the options closed too");
-  assert.match(ticket.textContent!, /More options: market cap limit/);
+  assert.deepEqual([each(), row("How often"), row("Last buy")], [`Spends 2 ${usd.symbol}`, "Every 2 hours", "In 8 hours"]);
+  await press('[role="switch"][id$="-order-limit-on"]');
+  assert.deepEqual([row("Number of buys"), row("Only while market cap"), row("Last buy")], ["Up to 5", "Is below $3.2M", null], "a limit makes the buys a most and names no last one");
   // Astra, 2026-12-23: $1,950,001 read as "only below $2M".
   await type("limit", "1950001");
-  assert.match(ticket.textContent!, /only below about \$1\.95M market cap/, "a rounded figure says so, in dollars too");
+  assert.equal(row("Only while market cap"), "Is below about $1.95M", "a rounded figure says so, in dollars too");
 });
 
 test("a length of time is never read as another one", async (t) => {
@@ -216,24 +216,16 @@ test("a length of time is never read as another one", async (t) => {
   assert.equal(field("expiry").value, "0000001440", "a pasted figure keeps its last digit");
 });
 
-test("a DCA to another wallet names it in full, with the options open or closed", async (t) => {
-  const { type, press, ticket } = await openTicket(t, { tab: "DCA", side: "buy" });
+test("a DCA to another wallet names it in full, and that it cannot be reversed", async (t) => {
+  const { type, press, row, text } = await openTicket(t, { tab: "DCA", side: "buy" });
   const address = `0x${"ab".repeat(32)}`;
-  await press('[aria-controls$="-order-options"]');
-  await press('[role="switch"][aria-labelledby$="-order-recipient-label"]');
-  await press('[aria-controls$="-order-options"]');
-  assert.match(ticket.textContent!, /More options: recipient required/, "closed, it says what is missing");
-  await press('[aria-controls$="-order-options"]');
+  await press('[role="switch"][id$="-order-recipient-on"]');
+  await type("amount", "100");
   await type("recipient", "0xabc");
-  await press('[aria-controls$="-order-options"]');
-  assert.match(ticket.textContent!, /More options: recipient required/);
-  assert.doesNotMatch(ticket.textContent!, /All proceeds go to/, "half an address is nowhere to send money");
-  await press('[aria-controls$="-order-options"]');
+  assert.equal(text("[data-trade]"), "Enter a full Sui wallet address");
+  assert.equal(row("All proceeds go to"), null, "half an address is nowhere to send money");
   await type("recipient", address);
-  const line = [...ticket.querySelectorAll("p")].find((node) => node.textContent?.includes(address));
-  assert.match(line?.textContent ?? "", /cannot be undone/);
-  await press('[aria-controls$="-order-options"]');
-  assert.equal(line!.isConnected && line!.closest("[inert]"), null, "closing the options never hides where the money goes");
+  assert.deepEqual([row("All proceeds go to"), row("Once sent")], [address, "Cannot be reversed"]);
 });
 
 /** A wallet that has signed Aftermath's terms, and what Aftermath is asked to create; `answer` is its reply. */
@@ -352,8 +344,7 @@ test("a DCA with a limit typed as a percent holds each trade to exactly that per
   // To a float, 10% above $1.37M is 1507000.0000000002, and a large trade would lose atoms to it.
   await act(async () => marketAt(1_370_000));
   await type("amount", "10000000");
-  await press('[aria-controls$="-order-options"]');
-  await press('[role="switch"][aria-labelledby$="-order-limit-label"]');
+  await press('[role="switch"][id$="-order-limit-on"]');
   await type('[aria-label^="Percent"]', "10");
   await press("[data-trade]");
   assert.deepEqual(asked.map((order) => order.strategy), [{ minPrice: "1061712010617120107n", maxPrice: `${2n ** 64n - 1n}n` }]);
@@ -734,8 +725,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
   });
   const { type, press, text, field, ticket } = await openTicket(t, { tab: "DCA", side: "sell", signers, toasts });
   await type("amount", "5000");
-  await press('[aria-controls$="-order-options"]');
-  await press('[role="switch"][aria-labelledby$="-order-recipient-label"]');
+  await press('[role="switch"][id$="-order-recipient-on"]');
   await type("recipient", friend);
   await press("[data-trade]");
   assert.deepEqual([asked[0]!.customRecipient, asked[0]!.delayTimeMs, signed.length], [friend, 0, 1]);

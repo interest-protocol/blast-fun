@@ -25,25 +25,18 @@ export function useStateReveal(state: string, target: RefObject<HTMLElement | nu
   }, [state, target, rise]);
 }
 
-/** What has just gone, kept for the moment it takes to fade. Null where nothing can animate, so it leaves at once. */
-export function useLeaving<T extends object>(shown: T | null, target: RefObject<HTMLElement | null>): T | null {
-  const last = useRef<T | null>(null);
-  const [left, setLeft] = useState<T | null>(null);
-  const isShown = shown !== null;
-  useLayoutEffect(() => { if (shown) last.current = shown; });
-  useLayoutEffect(() => {
-    if (!isShown) return;
-    setLeft(null);
-    // Runs as it goes, before the browser paints without it.
-    return () => setLeft(last.current);
-  }, [isShown]);
+/** What has just gone, kept for the moment it takes to fade. `state` names what shows, "" for nothing. */
+export function useLeaving<T extends object>(state: string, shown: T | null, target: RefObject<HTMLElement | null>): T | null {
+  const [seen, setSeen] = useState<Readonly<{ state: string; shown: T | null; left: T | null }>>({ state, shown, left: null });
+  if (seen.state !== state) setSeen({ state, shown, left: state === "" ? seen.shown : null });
+  const { left } = seen;
   useLayoutEffect(() => {
     if (left === null) return;
     const animation = target.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: T1, easing: EASE_OUT, fill: "forwards" });
-    if (!animation) return setLeft(null);
+    const gone = () => setSeen((now) => (now.left === left ? { ...now, left: null } : now));
     // A cancelled one rejects: something new is showing by then.
-    animation.finished?.then(() => setLeft((now) => (now === left ? null : now)), () => {});
-    return () => animation.cancel();
+    Promise.resolve(animation?.finished).then(gone, () => {});
+    return () => animation?.cancel();
   }, [left, target]);
   return left;
 }

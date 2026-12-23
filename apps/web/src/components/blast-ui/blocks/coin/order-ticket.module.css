@@ -1,10 +1,4 @@
-/*
- * The Limit and DCA tickets in Market's own rhythm: the amount, what sets the order off at the same size,
- * its settings, the shared cost rows, the action.
- */
-.ticket, .form { display: flex; flex-direction: column; gap: var(--blast-space-3); min-inline-size: 0; }
-.form { margin: 0; border: 0; padding: 0; }
-
+/* What Limit and DCA add to the one form (`TransactionForm`): the market cap that sets the order off, and its small boxes. */
 /* The typed cap keeps its line at rest: it arrives filled in, and the line says it can be typed over. */
 .target {
   display: flex;
@@ -23,7 +17,7 @@
 .target:hover { box-shadow: 0 1px 0 var(--muted); }
 .target:focus-within { box-shadow: 0 1px 0 var(--ink); }
 /* Locked while the wallet signs, like the amount above it. */
-[data-blast-ui] .form:disabled .target.target, [data-blast-ui] .form:disabled .target.target input { color: var(--muted); }
+[data-blast-ui] :disabled .target.target, [data-blast-ui] :disabled .target.target input { color: var(--muted); }
 [data-blast-ui] .target.target input:focus-visible { box-shadow: none !important; }
 
 /* The percent is a box of one width, so the figure beside it never moves. */
@@ -38,62 +32,13 @@
   text-align: end;
 }
 
-/* What the order will do, last before its costs: the outcome first, then what sets it off. */
-.plan { display: grid; gap: var(--blast-space-2); padding: var(--blast-space-2) var(--ticket-inset, var(--blast-space-3)) var(--blast-space-1); }
-.plan > p { display: grid; gap: .125rem; margin: 0; color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.plan b { color: var(--ink); font-size: 1.125rem; font-weight: 600; line-height: 1.5rem; }
-.plan dl { display: grid; gap: var(--blast-space-1); margin: 0; font-size: .8125rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.plan dl > div { display: flex; justify-content: space-between; gap: var(--blast-space-2); }
-.plan dt { color: var(--ink-2); }
-.plan dd { flex: none; margin: 0; color: var(--ink); font-weight: 600; }
-.track { position: relative; display: flex; align-items: center; justify-content: space-between; block-size: .75rem; margin-block-start: var(--blast-space-1); }
-.track::before { content: ""; position: absolute; inset-inline: 0; block-size: .125rem; background: var(--board-tint-40); }
-.track[data-many]::before { block-size: .375rem; border-radius: var(--rd-xs); background: var(--ink-2); }
-.track i { position: relative; flex: none; inline-size: .625rem; block-size: .625rem; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 .1875rem var(--card); }
-
-/* One setting a line: its name, its box when it is typed, then its choices. */
-.settings, .spacing { container-type: inline-size; display: grid; gap: var(--blast-space-3); padding-inline: var(--ticket-inset, var(--blast-space-3)); }
-/* How many and how far apart, at the height of the trigger it stands in for. */
-.spacing { padding-block: .5rem; }
-/* Room around a limit's terms, so Limit and DCA end on one line. */
-.terms { padding-block: .5rem .75rem; }
-@media (min-width: 761px) { .terms { padding-block: .75rem 1rem; } }
-[data-blast-ui] .setting.setting { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 2.75rem; }
-.setting.setting > :global(.k-flabel), .wide > :global(.k-flabel) { margin: 0; }
-.setting.setting > :global(.k-flabel) { flex: none; inline-size: 4.5rem; }
-/* The choices share all the room beside the box, so nothing sits apart from what it belongs to. */
-[data-blast-ui] .setting.setting.setting > :last-child { flex: 1; justify-content: space-between; margin-inline: 0 -.5rem; }
-.cap { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--blast-space-2); }
-.cap > :last-child { grid-column: 1 / -1; }
+/* A setting's own boxes: a count, and a market cap in dollars. */
 [data-blast-ui] .count.count { flex: none; inline-size: 4.5rem; font-weight: 600; }
-[data-blast-ui] .count.count input { font-size: 1rem; }
-/* A narrow card (a laptop's trade column, a small phone): the name goes over its line, as over the amounts, and all four choices stay whole. */
-@container (max-width: 21rem) {
-  [data-blast-ui] .setting.setting { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0 var(--blast-space-2); }
-  .setting.setting > :global(.k-flabel) { grid-column: 1 / -1; inline-size: auto; }
-  [data-blast-ui] .count.count { inline-size: 100%; }
-}
-.toggle {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--blast-space-1) var(--blast-space-3);
-  min-block-size: 2.75rem;
-  font-size: .8125rem;
-  color: var(--muted);
-}
-.toggle b { font-weight: 400; }
-.wide { grid-column: 1 / -1; }
+[data-blast-ui] .cap.cap { flex: 1 1 7rem; font-weight: 600; }
+[data-blast-ui] .count.count input, [data-blast-ui] .cap.cap input { font-size: 1rem; }
 
-/* The same row as Market's Trade details: its words on the rows' edge, the press's own room outside it. */
-[data-blast-ui] .more.more { --control-height: 2.75rem; --more-inset: calc(var(--ticket-inset, var(--blast-space-3)) - var(--blast-space-2)); inline-size: calc(100% - 2 * var(--more-inset)); max-inline-size: none; margin-inline: var(--more-inset); color: var(--muted); font-size: .8125rem; }
-/* What a wallet typed here means, in the words' own size. */
-.note { overflow-wrap: anywhere; margin: 0; padding-inline: var(--ticket-inset, var(--blast-space-3)); font-size: .8125rem; line-height: 1.25rem; color: var(--ink-2); }
-
-.close { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
-/* While a field is typed in, the phone's dock could cover it above the keyboard, so it scrolls with the form. */
-@media (max-width: 760px) { .ticket:has(input:focus) > :has(> .close) { position: static; } }
-.failure { overflow-wrap: anywhere; margin: 0; font-size: .8125rem; line-height: 1.25rem; padding-inline: var(--ticket-inset, var(--blast-space-3)); color: var(--down); }
+/* A longer form than Market's: while a field is typed in, the phone's dock could cover it above the keyboard, so it scrolls along. */
+@media (max-width: 760px) { [data-order-mode]:has(input:focus) > :has(> .end) { position: static; } }
 
 /* Catalog example only: the phone sheet's dock, a sticky band on the card. */
 .dock { position: sticky; inset-block-end: 0; padding-block: .75rem 1rem; background: var(--card); }

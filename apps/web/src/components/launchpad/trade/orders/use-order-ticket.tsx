@@ -2,11 +2,11 @@
 
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import type { QuoteExtra } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
-import type { DcaTicket, LimitTicket, OrderChoice, OrderPlan, OrderTicket, OrderTicketAction, SpanField, TargetField } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
+import type { DcaTicket, LimitTicket, OrderChoice, OrderTicket, OrderTicketAction, SpanField, TargetField } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TradeBalance, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
@@ -421,8 +421,7 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
       usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
-    plan: mode === "limit" ? limitPlan(side, market, form, iconUrl) : dcaPlan(side, market, form, iconUrl),
-    facts: orderCosts(market, form, pay),
+    facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(market, form, pay)],
     failure: phase.kind === "failed" ? phase.message : null,
     action,
   };
@@ -430,8 +429,8 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
 
 type OrderForm = ReturnType<typeof useOrderForm>;
 
-/** The rows under the form, Market's own: what it costs. */
-function orderCosts(market: OrderMarket, { funds }: OrderForm, pay: PayCoin): QuoteExtra[] {
+/** What it costs, Market's own rows. */
+function orderCosts(market: OrderMarket, { funds }: OrderForm, pay: PayCoin): FormFact[] {
   // An estimate: the keeper's gas is put aside with the order, the rest is what the wallet's own transactions cost.
   const network = { label: "Network fee", value: <CoinAmount named amount={`≈ ${Number(orderGas(funds.keeper)) / 1e9}`} symbol="SUI" coinType={SUI_TYPE} /> };
   const fee = funds.feeBps > 0 ? bpsPercent(funds.feeBps) : null;
@@ -458,52 +457,66 @@ function aboutCap(market: OrderMarket, cap: number): string {
   return coreCoin(market.quoteType)?.category === "Stablecoin" && parseCap(text) === cap ? text : `about ${text}`;
 }
 
-/** "If market cap drops 25% to about $10.3K, try to buy about 970K JOEY"; with a stop loss, a sell's two ways out, a line each. Nothing promises a trade: the market may only touch the target. */
-function limitPlan(side: OrderSide, market: OrderMarket, { limit, limitDraft, funds }: OrderForm, iconUrl: string | null): OrderPlan {
+/**
+ * What the order waits for and what it then tries, a row each; a stop loss adds the sale's second way out.
+ * Nothing promises a trade: the market may only touch the target.
+ */
+function limitFacts(side: OrderSide, market: OrderMarket, { limitDraft, funds }: OrderForm, iconUrl: string | null): FormFact[] {
   const { get } = legs(market, side);
-  const { amount, target, stop, stopOn } = limitDraft;
+  const { amount, target, stop, stopOn, expiryMs } = limitDraft;
   const spend = funds.swapping ? swappedSpend(market, amount, funds) : amount;
   const gets = (cap: number | null) => about(limitReceive(market, side, spend, cap), get, side === "buy" ? iconUrl : null);
-  if (stopOn) return {
-    does: "Try to sell when market cap",
-    ways: [
-      { key: "target", when: moveWords(market, null, target, "above"), gets: gets(target) },
-      { key: "stop", when: `or ${moveWords(market, null, stop, "below")}`, gets: gets(stop) },
-    ],
-  };
-  return { before: `If market cap ${moveWords(market, limit.target, target, limitWay(side))},`, does: <>{side === "buy" ? "try to buy" : "try to sell for"} {gets(target)}</> };
+  const expiry = { label: "If not filled", value: readsAsSpan(expiryMs) ? `Expires in ${spanText(expiryMs)}` : "Expires" };
+  if (stopOn) return [
+    { label: `If market cap rises to ${capWords(market, target, "above")}`, value: <>Tries to sell for {gets(target)}</> },
+    { label: `If it drops to ${capWords(market, stop, "below")}`, value: <>Tries to sell for {gets(stop)}</> },
+    expiry,
+  ];
+  const way = limitWay(side);
+  return [
+    { label: side === "buy" ? "Tries to buy" : "Tries to sell for", value: gets(target) },
+    { label: "When market cap", value: `${way === "below" ? "Drops" : "Rises"} to ${capWords(market, target, way)}` },
+    expiry,
+  ];
 }
 
-/** "drops 25% to about $10.3K", or without the percent when `typed` is null; without its figures while the target is missing or on the wrong side of now. */
-function moveWords(market: OrderMarket, typed: Target | null, target: number | null, way: Way): string {
+const readsAsSpan = (ms: number) => ms > 0 && ms <= LONGEST_SPAN_MS;
+
+/** "about $10.3K"; no figure while the target is missing or on the wrong side of now. */
+function capWords(market: OrderMarket, target: number | null, way: Way): string {
   const { cap } = market;
-  const verb = way === "below" ? "drops" : "rises";
-  if (target === null || (way === "below" ? target >= cap : target <= cap)) return `${verb} to your target`;
-  const percent = typed?.by === "percent" ? String(Number(typed.text)) : percentAway(cap, target);
-  return `${verb}${typed ? ` ${percent}%` : ""} to ${aboutCap(market, target)}`;
+  return target === null || (way === "below" ? target >= cap : target <= cap) ? "your target" : aboutCap(market, target);
 }
 
-/** "Spend 2 SUI every hour" / "5 buys of JOEY, first now, last in 4 hours". */
-function dcaPlan(side: OrderSide, market: OrderMarket, { dcaDraft, funds }: OrderForm, iconUrl: string | null): OrderPlan {
+/** What each trade spends and when they run. A market cap to stay within may skip any of them, so the count is then a most, and no last one is promised. */
+function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }: OrderForm, iconUrl: string | null): FormFact[] {
   const { amount, trades, everyMs, limit } = dcaDraft;
   // Each trade spends the order's own coin, which is what a swap brings when the order is paid with another.
   const { pay } = legs(market, side);
   const spend = funds.swapping ? swappedSpend(market, amount, funds) : amount;
-  // Null while they are being typed: the plan then says what a DCA does without a number it does not have.
+  // Null while they are being typed: the rows then say what a DCA does without a number it does not have.
   const count = trades > 1 && trades <= DCA_MAX_TRADES ? trades : null;
-  const every = everyMs > 0 && everyMs <= LONGEST_SPAN_MS ? everyMs : null;
+  const every = readsAsSpan(everyMs) ? everyMs : null;
   const each = about(spend === null || count === null ? null : spend / BigInt(count), pay, side === "sell" ? iconUrl : null, !funds.swapping);
-  const pace = every === null ? "a bit at a time" : `every ${everySpan(every)}`;
-  return { does: <>{side === "buy" ? "Spend" : "Sell"} {each} {pace}</>, after: dcaTerms(side, market, count, every, limit), trades: count ?? 2 };
+  const bounded = limit !== null && (side === "buy" ? limit > market.cap : limit < market.cap);
+  const last = count === null || every === null ? null : `In ${spanText(every * (count - 1))}`;
+  return [
+    { label: `Each ${side} of ${market.symbol}`, value: side === "buy" ? <>Spends {each}</> : each },
+    { label: "How often", value: every === null ? null : `Every ${everySpan(every)}` },
+    { label: `First ${side}`, value: "Now" },
+    ...(bounded ? [
+      { label: `Number of ${side}s`, value: `Up to ${count ?? "all"}` },
+      { label: "Only while market cap", value: `Is ${side === "buy" ? "below" : "above"} ${aboutCap(market, limit)}` },
+    ] : [{ label: `Last ${side}`, value: last }]),
+    ...recipientFacts(dca.recipient?.trim()),
+  ];
 }
 
-/** "5 buys of JOEY, first now, last in 4 hours"; a limit may skip any of them, so the count is then a most, and no time is promised. */
-function dcaTerms(side: OrderSide, market: OrderMarket, count: number | null, every: number | null, limit: number | null): string {
-  const bounded = limit !== null && (side === "buy" ? limit > market.cap : limit < market.cap);
-  const trades = `${bounded && count !== null ? "Up to " : ""}${count ?? "Several"} ${side}s of ${market.symbol}`;
-  if (bounded) return `${trades}, starting now, only ${side === "buy" ? "below" : "above"} ${aboutCap(market, limit)} market cap`;
-  return count === null || every === null ? trades : `${trades}, first now, last in ${spanText(every * (count - 1))}`;
-}
+/** Another wallet, in full: it is where the money goes. */
+const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient && validRecipient(recipient) ? [
+  { label: "All proceeds go to", value: recipient, tone: "warn" },
+  { label: "Once sent", value: "Cannot be reversed", tone: "warn" },
+] : []);
 
 /** "SUI → USDSUI · 0.3% fee", each coin with its mark. */
 function SwapPair({ pay, market, fee }: Readonly<{ pay: PayCoin; market: OrderMarket; fee: string | null }>) {
@@ -616,7 +629,6 @@ function limitTicket(side: OrderSide, market: OrderMarket, state: LimitState, se
 function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setState: (update: (state: DcaState) => DcaState) => void): DcaTicket {
   return {
     recipient: state.recipient,
-    recipientMissing: state.recipient !== undefined && !validRecipient(state.recipient.trim()),
     onRecipient: (recipient) => setState((current) => ({ ...current, owner: state.owner, recipient })),
     countLabel: side === "buy" ? "Buys" : "Sells",
     counts: options(TRADES),

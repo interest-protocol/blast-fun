@@ -39,11 +39,17 @@ test("one press fills in the $5 minimum, and only then is the order there to pla
   assert.equal(button().textContent, "Place limit buy");
 });
 
-test("a reason about a closed option opens it and takes the trader there", async (t) => {
+test("a DCA to another wallet leads to its address, and then names it in full among the rows", async (t) => {
   const { container, button, press } = await show(t, "dca-recipient");
-  const field = () => container.querySelector<HTMLInputElement>("#story-order-recipient")!;
+  const field = container.querySelector<HTMLInputElement>("#story-order-recipient")!;
   assert.equal(button().textContent, "Enter a full Sui wallet address");
-  assert.ok(field().closest("[inert]"), "More options start closed");
   await press();
-  assert.equal(document.activeElement, field());
+  assert.equal(document.activeElement, field);
+  const wallet = `0x${"ab".repeat(32)}`;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, wallet);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  assert.ok([...container.querySelectorAll("dl dd")].some((value) => value.textContent === wallet));
+  assert.equal(button().textContent, "Start DCA");
 });

@@ -4,12 +4,13 @@ import { useState, type ReactNode } from "react";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { AmountPresets } from "./AmountPresets.tsx";
 import { TradeBalance, TradeCoin, TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
-import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderPlan, type OrderTicketAction, type SpanField, type TargetField } from "./OrderTicket.tsx";
+import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderTicketAction, type SpanField, type TargetField } from "./OrderTicket.tsx";
 
 type Story = "empty" | "limit-buy" | "limit-swap" | "limit-sell" | "dca" | "dca-sell" | "dca-recipient" | "signed-out" | "problem" | "short" | "signing" | "failure" | "docked";
 
@@ -88,20 +89,21 @@ function useDca(sell: boolean, toWallet: boolean): DcaTicket {
     limitLabel: sell ? "Skip sells below a market cap" : "Skip buys above a market cap",
     limit: { ...cap, on, onToggle: setOn },
     recipient,
-    recipientMissing: recipient !== undefined && !/^0x(?!0+$)[0-9a-f]{64}$/i.test(recipient),
     onRecipient: setRecipient,
   };
 }
+
+const isWallet = (text: string) => /^0x(?!0+$)[0-9a-f]{64}$/i.test(text);
 
 const VERBS = { limit: "Place limit buy", sell: "Place limit sell", dca: "Start DCA", dcaSell: "Start DCA sell" };
 const LABELS = { limit: "You pay", sell: "You sell", dca: "Total to spend", dcaSell: "Total to sell" };
 
 /** What stands in the way in each story, first things first. */
-function blockOf(story: Story, amount: string, { recipientMissing }: DcaTicket, setAmount: (amount: string) => void): OrderTicketAction["block"] {
+function blockOf(story: Story, amount: string, { recipient }: DcaTicket, setAmount: (amount: string) => void): OrderTicketAction["block"] {
   if (amount === "") return { reason: "Enter an amount", field: "amount" };
   if (story === "problem" && amount === "1") return { reason: "Use 9.02\u00a0SUI ($5 minimum)", field: "amount", fix: () => setAmount("9.02") };
   if (story === "short") return { reason: "Not enough SUI for the $5 minimum", field: "amount", wrong: true };
-  if (recipientMissing) return { reason: "Enter a full Sui wallet address", field: "recipient" };
+  if (recipient !== undefined && !isWallet(recipient)) return { reason: "Enter a full Sui wallet address", field: "recipient" };
   return null;
 }
 
@@ -109,38 +111,49 @@ const network = (amount: string) => ({ label: "Network fee", value: <CoinAmount 
 
 const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
 
-function limitPlan({ target, stop }: LimitTicket, sell: boolean, amount: number): OrderPlan {
+function limitFacts({ target, stop, expiry }: LimitTicket, sell: boolean, amount: number): FormFact[] {
   const gets = (cap: string) => {
     if (sell) return amount ? sui(`about ${short(amount / JOEY_PER_SUI * read(cap) / CAP)}`) : "SUI";
     return amount ? <CoinAmount named amount={`about ${short(amount * JOEY_PER_SUI * CAP / read(cap))}`} symbol="JOEY" /> : "JOEY";
   };
-  const at = ({ cap }: TargetField) => `to about ${capText(cap)}`;
-  if (stop?.on) return {
-    does: "Try to sell when market cap",
-    ways: [
-      { key: "target", when: `rises ${at(target)}`, gets: gets(target.cap) },
-      { key: "stop", when: `or drops ${at(stop)}`, gets: gets(stop.cap) },
-    ],
-  };
-  return { before: `If market cap ${sell ? "rises" : "drops"} ${target.percent}% ${at(target)},`, does: <>{sell ? "try to sell for" : "try to buy"} {gets(target.cap)}</> };
+  const end = { label: "If not filled", value: `Expires in ${spanOf(expiry, 1)}` };
+  if (stop?.on) return [
+    { label: `If market cap rises to about ${capText(target.cap)}`, value: <>Tries to sell for {gets(target.cap)}</> },
+    { label: `If it drops to about ${capText(stop.cap)}`, value: <>Tries to sell for {gets(stop.cap)}</> },
+    end,
+  ];
+  return [
+    { label: sell ? "Tries to sell for" : "Tries to buy", value: gets(target.cap) },
+    { label: "When market cap", value: `${sell ? "Rises" : "Drops"} to about ${capText(target.cap)}` },
+    end,
+  ];
 }
 
-function dcaPlan({ count, every, limit }: DcaTicket, sell: boolean, amount: number): OrderPlan {
+/** "4 hours": `times` the span that is set. */
+function spanOf({ units, unit, value }: SpanField, times: number): string {
+  const length = Number(value) * times;
+  return `${length} ${units.find((entry) => entry.value === unit)?.label ?? ""}${length === 1 ? "" : "s"}`;
+}
+
+function dcaFacts({ count, every, limit, recipient }: DcaTicket, sell: boolean, amount: number): FormFact[] {
   const trades = Number(count.value);
-  const unit = every.units.find(({ value }) => value === every.unit)?.label ?? "";
-  const span = (length: number) => `${length} ${unit}${length === 1 ? "" : "s"}`;
-  const pace = every.value === "1" ? unit : span(Number(every.value));
+  const side = sell ? "sell" : "buy";
   const each = sell
     ? (amount ? <CoinAmount named amount={short(amount / trades)} symbol="JOEY" /> : "JOEY")
-    : (amount ? sui(rounded(amount / trades)) : "SUI");
-  const orders = `${trades} ${sell ? "sells" : "buys"} of JOEY`;
-  return {
-    does: <>{sell ? "Sell" : "Spend"} {each} every {pace}</>,
-    after: limit.on
-      ? `Up to ${orders}, starting now, only ${sell ? "above" : "below"} about ${capText(limit.cap)} market cap`
-      : `${orders}, first now, last in ${span(Number(every.value) * (trades - 1))}`,
-    trades,
-  };
+    : <>Spends {amount ? sui(rounded(amount / trades)) : "SUI"}</>;
+  return [
+    { label: `Each ${side} of JOEY`, value: each },
+    { label: "How often", value: `Every ${spanOf(every, 1).replace(/^1 /, "")}` },
+    { label: `First ${side}`, value: "Now" },
+    ...(limit.on ? [
+      { label: `Number of ${side}s`, value: `Up to ${trades}` },
+      { label: "Only while market cap", value: `Is ${sell ? "above" : "below"} about ${capText(limit.cap)}` },
+    ] : [{ label: `Last ${side}`, value: `In ${spanOf(every, trades - 1)}` }]),
+    ...(recipient !== undefined && isWallet(recipient) ? [
+      { label: "All proceeds go to", value: recipient, tone: "warn" as const },
+      { label: "Once sent", value: "Cannot be reversed", tone: "warn" as const },
+    ] : []),
+  ];
 }
 
 const dockAction = (button: ReactNode) => <div className={styles.dock}>{button}</div>;
@@ -173,8 +186,7 @@ export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
     amount={<Amount label={LABELS[kind]} sell={sells(kind)} balance={balanceOf(story)} value={amount} onChange={setAmount} />}
     limit={isDca ? null : limit}
     dca={isDca ? dca : null}
-    plan={isDca ? dcaPlan(dca, sells(kind), read(amount)) : limitPlan(limit, kind === "sell", read(amount))}
-    facts={[...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
+    facts={[...(isDca ? dcaFacts(dca, sells(kind), read(amount)) : limitFacts(limit, kind === "sell", read(amount))), ...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
     failure={story === "failure" ? "You declined in your wallet. Nothing was sent." : null}
     action={{
       verb: VERBS[kind],

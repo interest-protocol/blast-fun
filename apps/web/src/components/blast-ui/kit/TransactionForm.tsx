@@ -48,7 +48,7 @@ export type TransactionFormProps = Readonly<{
   second?: ReactNode;
   /** Wraps the message and the button, so both stay in reach above a phone's keyboard or in a sheet's footer. */
   dock?: (end: ReactNode) => ReactNode;
-}>;
+} & Record<`data-${string}`, string | boolean | undefined>>;
 
 /**
  * The one layout of every form that builds a transaction. Its places never change order: what you set, its
@@ -63,7 +63,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
   const end = <div>
     <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
     <SmoothHeight className={clsx(styles.actions, second && styles.pair)}>
-      <div>{link}{button ? <MainAction {...button} aria-describedby={clsx(button["aria-describedby"], message)} /> : null}</div>
+      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], message)} /> : null}</div>
       {second}
     </SmoothHeight>
   </div>;
@@ -87,8 +87,9 @@ function Message({ id, error, notice }: Readonly<{ id: string; error: string | n
   const gone = useRef<HTMLDivElement>(null);
   const told = notice !== null && notice !== undefined && notice !== false;
   const content = error !== null ? <DiagnosticText message={error} /> : told ? notice : null;
-  useStateReveal(error ?? (typeof notice === "string" ? notice : told ? "notice" : ""), shown, 4);
-  const left = useLeaving(content === null ? null : { content, failed: error !== null }, gone);
+  const state = error ?? (typeof notice === "string" ? notice : told ? "notice" : "");
+  useStateReveal(state, shown, 4);
+  const left = useLeaving(state, content === null ? null : { content, failed: error !== null }, gone);
   return <div className={styles.message} id={id}>
     {content !== null ? <div data-failed={error !== null || undefined} key={error !== null ? "error" : "notice"} ref={shown} role={error !== null ? "alert" : "status"}>{content}</div> : null}
     {left ? <div aria-hidden="true" className={styles.leaving} data-failed={left.failed || undefined} inert key="leaving" ref={gone}>{left.content}</div> : null}

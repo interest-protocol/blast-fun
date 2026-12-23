@@ -994,9 +994,7 @@ The one layout of every form that builds a transaction.
 | `form-error` | The press failed | both |
 | `form-cancelled` | Cancelled in the wallet | both |
 | `form-long` | The longest text | both |
-| `form-limit` | Limit buy | both |
-| `form-stop` | Limit sell with a stop loss | both |
-| `form-dca` | DCA buy | both |
+| `form-play` | Press it: from blocked to a failure and back | both |
 | `form-bridge` | Bridge | both |
 | `form-presale` | Presale | both |
 | `form-boost` | Boost | both |
@@ -1389,7 +1387,6 @@ Keep the three costs in the same place while the action requests a fresh price.
 | `coin-quote-buy` | Sponsored buy | both |
 | `coin-quote-sell` | Sell with wallet fees | both |
 | `coin-quote-long-route` | A long route, opened | both |
-| `trade-facts` | The rows alone, one still unknown | both |
 
 ### CoinReturnStrip
 
@@ -1660,7 +1657,7 @@ Find a wallet, filter the payments, share or export: one row above the map and a
 
 [blocks/coin/OrderTicket.tsx](blocks/coin/OrderTicket.tsx) · examples [blocks/coin/OrderTicket.example.tsx](blocks/coin/OrderTicket.example.tsx) · `/dev/ui#blocks/coin/OrderTicket`
 
-Limit and DCA under Buy and Sell, in Market's own shape so switching never moves the eye: what you pay, then what sets the order off at the same size, its settings, what all that will do, the same cost rows, the action.
+Limit and DCA under Buy and Sell: what you pay, then what sets the order off at the same size, its settings, and as rows what all that will do and cost.
 
 | Example | Title | Frame |
 | --- | --- | --- |

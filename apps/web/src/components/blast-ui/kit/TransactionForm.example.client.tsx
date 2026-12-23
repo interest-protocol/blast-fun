@@ -1,6 +1,5 @@
 "use client";
 
-import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -14,9 +13,8 @@ import { FlipButton } from "./IconButton.tsx";
 import { KitButton } from "./KitButton.tsx";
 import type { ActionBlock } from "./MainAction.tsx";
 import { PasteChip } from "./PasteChip.tsx";
-import { Switch } from "./Switch.tsx";
 import { Tile } from "./Tile.tsx";
-import { FormSetting, TransactionForm, type TransactionFormProps } from "./TransactionForm.tsx";
+import { TransactionForm, type TransactionFormProps } from "./TransactionForm.tsx";
 import styles from "./TransactionForm.example.module.css";
 
 const act = () => {};
@@ -52,15 +50,6 @@ function Pair({ children }: Readonly<{ children: readonly [ReactNode, ReactNode]
   return <>{children[0]}<FlipButton label="Swap the two coins" off={false} onFlip={act} />{children[1]}</>;
 }
 
-function Small({ id, label, value, sign, unit }: Readonly<{ id: string; label: string; value: string; sign?: string; unit?: string }>) {
-  const [typed, setTyped] = useState(value);
-  return <FieldBox className={clsx(styles.small, sign && styles.signed)} element="div" num size="sm" surface="toolbar">
-    {sign ? <span aria-hidden="true">{sign}</span> : null}<FieldBoxInput aria-label={label} id={id} inputMode="decimal" {...decimalFieldProps(setTyped)} value={typed} />{unit ? <span aria-hidden="true">{unit}</span> : null}
-  </FieldBox>;
-}
-
-const SPANS = [{ value: "min", label: "min" }, { value: "hour", label: "hour" }, { value: "day", label: "day" }, { value: "week", label: "week" }] as const;
-
 const slippage = <Presets aria-label="Max slippage" onPick={act} options={["0.5%", "1%", "2%"].map((value) => ({ value, label: value }))} surface="toolbar" value="1%" />;
 
 function Address({ value }: Readonly<{ value: string }>) {
@@ -80,19 +69,11 @@ function swap(id: string, amount: string, out: string, usd: string, props: Parti
   };
 }
 
-/** A trigger beside an amount: the market cap it waits for, at the amount's own size. */
-function Target({ id, label, cap, percent, picks }: Readonly<{ id: string; label: string; cap: string; percent: string; picks: readonly string[] }>) {
-  const [typed, setTyped] = useState(cap);
-  const sign = picks[0].slice(0, 1);
-  return <AmountField fit id={id} label={label} lead="$" top={<span className="num">Now $13.7K</span>} trailing={<Small id={`${id}-percent`} label="Percent from now" sign={sign} unit="%" value={percent} />} value={typed} {...decimalFieldProps(setTyped)}
-    sub={<><span /><Presets aria-label="Percent from now" onPick={act} options={picks.map((value) => ({ value, label: value }))} surface="toolbar" value={`${sign}${percent}%`} /></>} />;
-}
-
 const STORIES = {
   one: {
     "aria-label": "Withdraw", action: { verb: "Withdraw 2 SUI", onPress: act },
     inputs: <><Pay amount="2" balance="140.1 SUI" id="tf-one" label="You send" usd="≈ $6.40" /><Address value="pal.sui" /></>,
-    facts: [{ label: "Goes to", value: "0x5c3e…9e1a" }, BLAST_PAYS, { label: "Once sent", value: "Cannot be reversed", tone: "warn" }],
+    facts: [{ label: "Goes to", value: `0x${"5c3e9e1a".repeat(8)}` }, BLAST_PAYS, { label: "Once sent", value: "Cannot be reversed", tone: "warn" }],
   },
   empty: swap("tf-empty", "", "0", "", { action: onlyBlock({ reason: "Enter an amount", goTo: act }) }),
   ready: swap("tf-ready", "10", "971,400", "≈ $32.00"),
@@ -109,33 +90,11 @@ const STORIES = {
     error: "The swap could not be sent because the pool moved more than your max slippage allows. Nothing was sent. Code: slippage_exceeded. Reference: 7f3a-91c2-44de-a001.",
     action: { verb: "Buy", onPress: act, block: { reason: "Set a market cap below $13.7K, or the order fills right away", tone: "wrong", goTo: act } },
   },
-  limit: {
-    "aria-label": "Limit buy", action: { verb: "Place limit buy", onPress: act },
-    inputs: <><Pay amount="10" balance="140.1 SUI" id="tf-limit" usd="≈ $32.00" /><Target cap="10,300" id="tf-cap" label="Buy when market cap drops to" percent="25" picks={["−10%", "−25%", "−50%"]} /></>,
-    settings: <FormSetting htmlFor="tf-expiry" label="Expires in"><Small id="tf-expiry" label="Expires in" value="7" /><Presets aria-label="Time unit" onPick={act} options={SPANS} surface="toolbar" value="day" /></FormSetting>,
-    facts: [{ label: "Tries to buy", value: "about 1.29M JOEY" }, { label: "When", value: "Market cap is $10.3K or less" }, { label: "Not filled in 7 days", value: "Nothing is bought" }, { label: "Blast fee", value: "0.3%" }, { label: "Network fee", value: "≈ 0.05 SUI" }],
-  },
-  stop: {
-    "aria-label": "Limit sell", action: { verb: "Place limit sell", onPress: act },
-    inputs: <><Pay amount="971,400" balance="1.2M JOEY" coin="JOEY" id="tf-stop" label="You sell" usd="≈ $31.87" /><Target cap="27,400" id="tf-profit" label="Sell when market cap rises to" percent="100" picks={["+50%", "+100%", "+400%"]} /></>,
-    settings: <><FormSetting label="Also sell if it drops (stop loss)"><Switch aria-label="Stop loss" defaultChecked /></FormSetting><FormSetting htmlFor="tf-stop-cap" label="Stop at market cap"><Small id="tf-stop-cap" label="Stop at market cap" sign="$" value="9,600" /><Small id="tf-stop-percent" label="Percent below now" sign="−" unit="%" value="30" /></FormSetting>
-      <FormSetting htmlFor="tf-stop-expiry" label="Expires in"><Small id="tf-stop-expiry" label="Expires in" value="7" /><Presets aria-label="Time unit" onPick={act} options={SPANS} surface="toolbar" value="day" /></FormSetting></>,
-    facts: [{ label: "If it rises to $27.4K", value: "You get about 19.8 SUI" }, { label: "If it drops to $9.6K", value: "You get about 6.9 SUI" }, { label: "Neither in 7 days", value: "Nothing is sold" }, { label: "Blast fee", value: "0.3%" }, { label: "Network fee", value: "≈ 0.05 SUI" }],
-  },
-  dca: {
-    "aria-label": "DCA buy", action: { verb: "Start DCA", onPress: act },
-    inputs: <Pay amount="10" balance="140.1 SUI" id="tf-dca" label="You pay in total" usd="≈ $32.00" />,
-    settings: <><FormSetting htmlFor="tf-count" label="Buys"><Small id="tf-count" label="Buys" value="5" /><Presets aria-label="Buys" num onPick={act} options={["3", "5", "10", "24"].map((value) => ({ value, label: value }))} surface="toolbar" value="5" /></FormSetting>
-      <FormSetting htmlFor="tf-every" label="One every"><Small id="tf-every" label="One every" value="1" /><Presets aria-label="Time unit" onPick={act} options={SPANS} surface="toolbar" value="hour" /></FormSetting>
-      <FormSetting label="Skip buys above a market cap"><Switch aria-label="Skip buys above a market cap" /></FormSetting>
-      <FormSetting label="Send to another wallet"><Switch aria-label="Send to another wallet" /></FormSetting></>,
-    facts: [{ label: "Each buy", value: "2 SUI of JOEY" }, { label: "How often", value: "Every hour" }, { label: "First buy", value: "Now" }, { label: "Last buy", value: "In about 4 hours" }, { label: "Blast fee", value: "0.3%" }, { label: "Network fee", value: "≈ 0.05 SUI" }],
-  },
   bridge: {
     "aria-label": "Bridge", action: { verb: "Bridge 100 USDC", onPress: act },
     inputs: <Pair><Pay amount="100" balance="420 USDC" coin="USDC" id="tf-bridge" label="From Base" usd="≈ $100.00" /><Get amount="31.21" coin="SUI" label="To Sui" usd="≈ $99.87" /></Pair>,
     facts: [{ label: "You get at least", value: "31.05 SUI" }, { label: "Fee", value: "$0.13" }, { label: "Arrives", value: "In about 1 min" }],
-    details: [{ label: "Route", value: "Mayan Swift" }, { label: "Max slippage", value: "0.5%" }, { label: "If it fails", value: "USDC returns to 0x5c3e…9e1a" }],
+    details: [{ label: "Route", value: "Mayan Swift" }, { label: "Max slippage", value: "0.5%" }, { label: "If it fails", value: "USDC returns to your wallet" }],
   },
   presale: {
     "aria-label": "Buy allocation", action: { verb: "Buy allocation · 50 SUI", onPress: act },

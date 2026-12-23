@@ -1,20 +1,25 @@
 /* The one layout of a form that builds a transaction. Words, figures and rows share one left edge. */
 .form {
-  --amount-inset: .25rem;
+  --amount-inset: var(--ticket-inset, .25rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* In a sheet that is taller than the form, the room goes above the button. */
+  grid-template-rows: auto 1fr auto;
   gap: var(--blast-space-4);
   min-inline-size: 0;
 }
 
-.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-4); min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.fields { --ticket-inset: var(--amount-inset); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-4); min-inline-size: 0; margin: 0; border: 0; padding: 0; }
 .inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
 
 /* One setting a line: its name, then its field or its choices. */
-.settings { display: grid; padding-inline: var(--amount-inset); }
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-2); padding-inline: var(--amount-inset); }
 .setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 2.75rem; }
-.setting > :first-child { color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-.setting > :last-child { display: flex; align-items: center; gap: var(--blast-space-2); margin-inline-start: auto; }
+.setting > :first-child { min-inline-size: 4.25rem; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
+.setting > :last-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--blast-space-2); min-inline-size: 0; margin-inline-start: auto; }
+/* A field with its choices takes the room beside the name, so the fields of two settings line up; a narrow form puts them under the name. */
+.setting > :last-child:has(> :nth-child(2)):not(:has([role="switch"])) { flex: 1 1 16.5rem; }
+.setting > :last-child:not(:has([role="switch"])) > :nth-child(2):last-child { flex: 1; justify-content: space-between; }
 
 .facts { display: grid; gap: var(--blast-space-1); margin: 0; padding-inline: var(--amount-inset); font-size: .8125rem; line-height: 1.25rem; }
 .facts > div { display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
