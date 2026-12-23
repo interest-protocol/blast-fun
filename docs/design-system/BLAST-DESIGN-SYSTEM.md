@@ -905,6 +905,13 @@ pink active tab underline, neutral focus and meaningful live feedback.
       sentence and no paragraph. A risk or a cost is a row too: "Once
       sent", "Cannot be reversed". What can cost the trader money is never
       behind Details. `lint` refuses a `<p>` beside a `TransactionForm`.
+    - A row is one line at every width, 264px the narrowest (Jose,
+      2026-12-23): a name of one to three words and one figure, about 34
+      letters together. What does not fit is worded shorter, or is two rows.
+      "Sell at ≈ $27.4K", "≈ 19.8 SUI", never "If market cap rises to about
+      $27.4K", "Tries to sell for about 19.8 SUI". An estimate wears "≈". The
+      one exception is a wallet address, shown in full under its name
+      (`wide`). A figure is never cut, only a coin's very long name.
     - Why it cannot be sent is on the button (rule 18). Why the last press
       failed is the `error`: red, centered, right above the button, with its
       code (rule 19). A trader who said no in the wallet reads the same place

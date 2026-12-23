@@ -73,7 +73,7 @@ const STORIES = {
   one: {
     "aria-label": "Withdraw", action: { verb: "Withdraw 2 SUI", onPress: act },
     inputs: <><Pay amount="2" balance="140.1 SUI" id="tf-one" label="You send" usd="≈ $6.40" /><Address value="pal.sui" /></>,
-    facts: [{ label: "Goes to", value: `0x${"5c3e9e1a".repeat(8)}` }, BLAST_PAYS, { label: "Once sent", value: "Cannot be reversed", tone: "warn" }],
+    facts: [{ label: "Goes to", value: `0x${"5c3e9e1a".repeat(8)}`, wide: true }, BLAST_PAYS, { label: "Once sent", value: "Cannot be reversed", tone: "warn" }],
   },
   empty: swap("tf-empty", "", "0", "", { action: onlyBlock({ reason: "Enter an amount", goTo: act }) }),
   ready: swap("tf-ready", "10", "971,400", "≈ $32.00"),
@@ -86,31 +86,31 @@ const STORIES = {
   long: {
     ...swap("tf-long", "", "0", ""),
     inputs: <Pair><Pay amount="1,234,567.890123" balance="98,765,432.109876 BLASTOFF" coin="BLASTOFFTOTHEMOON" id="tf-long" usd="≈ $1,234,567.89" /><Get amount="987,654,321,098,765.432109" coin="SUPERLONGTICKER" usd="≈ $1,230,101.02" /></Pair>,
-    facts: [{ label: "You get at least", value: "977,777,777,887,777.777788 SUPERLONGTICKER" }, { label: "Blast fee", value: "0.3% · 3,703.703671 BLASTOFFTOTHEMOON" }, { label: "Network fee", value: "Paid from your SUI" }, { label: "Price impact", value: "14.2%", tone: "down" }],
+    facts: [{ label: "You get at least", value: "977,777,777.78 SUPERLONGTICKER" }, { label: "Blast fee", value: "0.3%" }, { label: "Network fee", value: "Paid from your SUI" }, { label: "Price impact", value: "14.2%", tone: "down" }],
     error: "The swap could not be sent because the pool moved more than your max slippage allows. Nothing was sent. Code: slippage_exceeded. Reference: 7f3a-91c2-44de-a001.",
     action: { verb: "Buy", onPress: act, block: { reason: "Set a market cap below $13.7K, or the order fills right away", tone: "wrong", goTo: act } },
   },
   bridge: {
     "aria-label": "Bridge", action: { verb: "Bridge 100 USDC", onPress: act },
     inputs: <Pair><Pay amount="100" balance="420 USDC" coin="USDC" id="tf-bridge" label="From Base" usd="≈ $100.00" /><Get amount="31.21" coin="SUI" label="To Sui" usd="≈ $99.87" /></Pair>,
-    facts: [{ label: "You get at least", value: "31.05 SUI" }, { label: "Fee", value: "$0.13" }, { label: "Arrives", value: "In about 1 min" }],
-    details: [{ label: "Route", value: "Mayan Swift" }, { label: "Max slippage", value: "0.5%" }, { label: "If it fails", value: "USDC returns to your wallet" }],
+    facts: [{ label: "You get at least", value: "31.05 SUI" }, { label: "Fee", value: "$0.13" }, { label: "Arrives", value: "≈ 1 min" }],
+    details: [{ label: "Route", value: "Mayan Swift" }, { label: "Max slippage", value: "0.5%" }, { label: "If it fails", value: "USDC comes back" }],
   },
   presale: {
     "aria-label": "Buy allocation", action: { verb: "Buy allocation · 50 SUI", onPress: act },
     inputs: <Pay amount="50" balance="140.1 SUI" id="tf-presale" usd="≈ $160.00" />,
-    facts: [{ label: "You get if it closed now", value: "about 1.2M STONE" }, { label: "Locked until it closes", value: "28 Dec, 18:00" }, { label: "SUI not used", value: "Refunded" }, { label: "If it misses the target", value: "Full refund" }, { label: "Tokens unlock", value: "At launch" }],
+    facts: [{ label: "If it closed now", value: "≈ 1.2M STONE" }, { label: "Locked until it closes", value: "28 Dec, 18:00" }, { label: "SUI not used", value: "Refunded" }, { label: "If it misses the target", value: "Full refund" }, { label: "Tokens unlock", value: "At launch" }],
   },
   boost: {
     "aria-label": "Boost X69", action: { verb: "Pay 25 SUI", onPress: act },
     inputs: <AmountOutput fit={false} label="On Trending at" trailing={<Coin picks={false} symbol="X69" />} value="#2 to #5" />,
     facts: [{ label: "Starts", value: "Now" }, { label: "Lasts", value: "24 hours" }, { label: "Shown with", value: "A Boosted tag" }, BLAST_PAYS],
-    details: [{ label: "First place", value: "Earned, never sold" }, { label: "Under $1,000 market cap", value: "Hidden, time keeps running" }, { label: "Blast can take it down", value: "Yes" }],
+    details: [{ label: "First place", value: "Earned, never sold" }, { label: "Market cap under $1K", value: "Hidden, still runs" }, { label: "Blast can take it down", value: "Yes" }],
   },
   launch: {
     "aria-label": "Launch JOEY", action: { verb: "Launch $JOEY", onPress: act },
     inputs: <Pay amount="5" balance="140.1 SUI" id="tf-launch" label="Your first buy" usd="≈ $16.00" />,
-    facts: [{ label: "Creation fee", value: "Free" }, { label: "Network fee, unused part returns", value: "2 SUI" }, { label: "You need", value: "7 SUI" }],
+    facts: [{ label: "Creation fee", value: "Free" }, { label: "Network fee", value: "2 SUI" }, { label: "Unused part", value: "Comes back" }, { label: "You need", value: "7 SUI" }],
   },
 } satisfies Record<string, TransactionFormProps>;
 

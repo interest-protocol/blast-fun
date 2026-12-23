@@ -460,29 +460,29 @@ function orderCosts(market: OrderMarket, { funds }: OrderForm, pay: PayCoin): Fo
   if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), network];
   // Said before the press: a cancelled order gives the quote coin back, not the coin it was paid with. Each step has its own fee.
   return [
-    { label: "Step 1: swap", value: <SwapPair pay={pay} market={market} fee={fee} /> },
-    { label: "Step 2: order", value: fee ? `${fee} fee` : "No Blast fee" },
+    { label: "Swap first", value: <SwapPair pay={pay} market={market} /> },
+    ...(fee ? [{ label: "Swap fee", value: fee }, { label: "Order fee", value: fee }] : []),
     network,
   ];
 }
 
-/** "about 970K JOEY", with its mark; the ticker alone while there is no figure. `exact`: the amount is known, so "about" only when its short figure rounds it. */
+/** "≈ 970K JOEY", with its mark; the ticker alone while there is no figure. `exact`: the amount is known, so "≈" only when its short figure rounds it. */
 function about(atoms: bigint | null, coin: Readonly<{ type: string; symbol: string; decimals: number }>, iconUrl: string | null, exact = false): ReactNode {
   const figure = atoms === null || atoms <= 0n ? null : compactFigure(String(atoms), coin.decimals);
   if (figure === null) return coin.symbol;
   const whole = exact && parseCap(figure) === Number(atoms) / 10 ** coin.decimals;
-  return <CoinAmount named amount={whole ? figure : `about ${figure}`} symbol={coin.symbol} coinType={coin.type} iconUrl={iconUrl} />;
+  return <CoinAmount named amount={whole ? figure : `≈ ${figure}`} symbol={coin.symbol} coinType={coin.type} iconUrl={iconUrl} />;
 }
 
-/** A market cap the order will hold to. It holds a price in the quote coin, so the cap is "about" unless that coin is a dollar and the figure is not rounded. */
+/** A market cap the order will hold to. It holds a price in the quote coin, so the cap is "≈" unless that coin is a dollar and the figure is not rounded. */
 function aboutCap(market: OrderMarket, cap: number): string {
   const text = capTexts(cap, market.cap)[0]!;
-  return coreCoin(market.quoteType)?.category === "Stablecoin" && parseCap(text) === cap ? text : `about ${text}`;
+  return coreCoin(market.quoteType)?.category === "Stablecoin" && parseCap(text) === cap ? text : `≈ ${text}`;
 }
 
 /**
- * What the order waits for and what it then tries, a row each; a stop loss adds the sale's second way out.
- * Nothing promises a trade: the market may only touch the target.
+ * What the order brings at the market cap it waits for; a stop loss adds the sale's second way out.
+ * The last row says it may not fill: the market may only touch the target.
  */
 function limitFacts(side: OrderSide, market: OrderMarket, { limitDraft, funds }: OrderForm, iconUrl: string | null): FormFact[] {
   const { get } = legs(market, side);
@@ -490,22 +490,16 @@ function limitFacts(side: OrderSide, market: OrderMarket, { limitDraft, funds }:
   const spend = funds.swapping ? swappedSpend(market, amount, funds) : amount;
   const gets = (cap: number | null) => about(limitReceive(market, side, spend, cap), get, side === "buy" ? iconUrl : null);
   const expiry = { label: "If not filled", value: readsAsSpan(expiryMs) ? `Expires in ${spanText(expiryMs)}` : "Expires" };
-  if (stopOn) return [
-    { label: `If market cap rises to ${capWords(market, target, "above")}`, value: <>Tries to sell for {gets(target)}</> },
-    { label: `If it drops to ${capWords(market, stop, "below")}`, value: <>Tries to sell for {gets(stop)}</> },
-    expiry,
-  ];
-  const way = limitWay(side);
   return [
-    { label: side === "buy" ? "Tries to buy" : "Tries to sell for", value: gets(target) },
-    { label: "When market cap", value: `${way === "below" ? "Drops" : "Rises"} to ${capWords(market, target, way)}` },
+    { label: `${side === "buy" ? "Buy" : "Sell"} at ${capWords(market, target, limitWay(side))}`, value: gets(target) },
+    ...(stopOn ? [{ label: `Stop at ${capWords(market, stop, "below")}`, value: gets(stop) }] : []),
     expiry,
   ];
 }
 
 const readsAsSpan = (ms: number) => ms > 0 && ms <= LONGEST_SPAN_MS;
 
-/** "about $10.3K"; no figure while the target is missing or on the wrong side of now. */
+/** "≈ $10.3K"; no figure while the target is missing or on the wrong side of now. */
 function capWords(market: OrderMarket, target: number | null, way: Way): string {
   const { cap } = market;
   return target === null || (way === "below" ? target >= cap : target <= cap) ? "your target" : aboutCap(market, target);
@@ -524,13 +518,13 @@ function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }
   const bounded = limit !== null && (side === "buy" ? limit > market.cap : limit < market.cap);
   const last = count === null || every === null ? null : `In ${spanText(every * (count - 1))}`;
   return [
-    { label: `Each ${side} of ${market.symbol}`, value: side === "buy" ? <>Spends {each}</> : each },
+    { label: `Each ${side}`, value: each },
     { label: "How often", value: every === null ? null : `Every ${everySpan(every)}` },
     // A market cap to stay within can skip the first trade too, so only the start is promised.
     { label: bounded ? "Starts" : `First ${side}`, value: "Now" },
     ...(bounded ? [
       { label: `Number of ${side}s`, value: `Up to ${count ?? "all"}` },
-      { label: "Only while market cap", value: `Is ${side === "buy" ? "below" : "above"} ${aboutCap(market, limit)}` },
+      { label: side === "buy" ? "Only below" : "Only above", value: `${aboutCap(market, limit)} market cap` },
     ] : [{ label: `Last ${side}`, value: last }]),
     ...recipientFacts(dca.recipient?.trim()),
   ];
@@ -538,15 +532,15 @@ function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }
 
 /** Another wallet, in full: it is where the money goes. */
 const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient && validRecipient(recipient) ? [
-  { label: "All proceeds go to", value: recipient, tone: "warn" },
+  { label: "All proceeds go to", value: recipient, tone: "warn", wide: true },
   { label: "Once sent", value: "Cannot be reversed", tone: "warn" },
 ] : []);
 
-/** "SUI → USDSUI · 0.3% fee", each coin with its mark. */
-function SwapPair({ pay, market, fee }: Readonly<{ pay: PayCoin; market: OrderMarket; fee: string | null }>) {
+/** "SUI → USDSUI", each coin with its mark. */
+function SwapPair({ pay, market }: Readonly<{ pay: PayCoin; market: OrderMarket }>) {
   return <span className={styles.swapPair}>
     <span><CoinMark coin={{ key: pay.type, coinType: pay.type, iconUrl: pay.iconUrl ?? null, symbol: pay.symbol }} size={16} />{pay.symbol} →</span>
-    <span><CoinMark coin={{ key: market.quoteType, coinType: market.quoteType, iconUrl: null, symbol: market.quoteSymbol }} size={16} />{market.quoteSymbol}{fee && ` · ${fee} fee`}</span>
+    <span><CoinMark coin={{ key: market.quoteType, coinType: market.quoteType, iconUrl: null, symbol: market.quoteSymbol }} size={16} />{market.quoteSymbol}</span>
   </span>;
 }
 
