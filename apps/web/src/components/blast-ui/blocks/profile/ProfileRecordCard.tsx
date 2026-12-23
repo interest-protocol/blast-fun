@@ -19,7 +19,7 @@ import { ProfileClaimRow, ProfileRecord, RecordBest } from "./ProfileBoard.tsx";
 import { RecordChart } from "./RecordChart.tsx";
 import { byResult, portfolioReturn, tradeReturn } from "./trade-result.ts";
 import styles from "./ProfileBoard.module.css";
-import { canCreatePnlCard, cardSkipNote, PNL_PERIODS, pnlFigure, pricedTotals, rowFigure, skipCount, skipNote, type PnlPeriod } from "./pnl-model.ts";
+import { canCreatePnlCard, cardSkipNote, coinNames, PNL_PERIODS, pnlFigure, pricedTotals, rowFigure, skipCount, skipNote, type PnlPeriod } from "./pnl-model.ts";
 import type { PnlCard } from "./pnl-card.ts";
 
 /**
@@ -124,7 +124,8 @@ function cardAction(record: ReturnType<typeof recordState>, callsign: string, wa
 /** The coins an approximate total skips, named on a badge; the reason is one tap away. */
 function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>) {
   if (!approximate) return null;
-  const shown = excluded.length > 3 ? [...excluded.slice(0, 3), (excluded.length - 3) + " more"] : excluded;
+  const names = coinNames(excluded);
+  const shown = names.length > 3 ? [...names.slice(0, 3), (names.length - 3) + " more"] : names;
   const all = shown.length === 1 ? shown[0]! : shown.slice(0, -1).join(", ") + " and " + shown.at(-1);
   const note = excluded.length === 0 ? "Blast can’t price every trade here yet, so this is close but not exact."
     : "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
