@@ -187,6 +187,18 @@ export default defineConfig([
     plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "loading-words": loadingWords, "ssr-style": ssrStyle } } },
     rules: { "blast-ui/loading-words": "error", "blast-ui/ssr-style": "error" },
   },
+  {
+    // These still write a wait, and open changes are rewriting them: presale payments (#1491) and the Bridge form.
+    // Take a file off this list with the change that settles it.
+    files: [
+      "apps/web/src/components/social/bridge/BridgeOutForm.tsx",
+      "apps/web/src/components/social/commit/CommitPanel.tsx",
+      "apps/web/src/components/social/commit/payment-status.ts",
+      "apps/web/src/components/social/commit/use-commit-swap.ts",
+      "apps/web/src/components/social/sign-in-gate.ts",
+    ],
+    rules: { "blast-ui/loading-words": "off" },
+  },
   { settings: { next: { rootDir: "apps/web/" } } },
   {
     // Server code reads parsed settings, never the environment (U8, #779).
