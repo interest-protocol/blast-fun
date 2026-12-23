@@ -186,6 +186,17 @@ export function isOverviewReturn(event: Event) {
   return overviewReturns.has(event);
 }
 
+/**
+ * A profile section opens where it starts, under the cover and the header. A reader who is already above that line
+ * stays where they are (Jose, 2026-12-23: History jumped to the very top).
+ */
+export function showProfileStart() {
+  const starts = [...document.querySelectorAll("[data-profile-start]")].filter(node => node.getClientRects().length > 0)
+    .map(node => node.getBoundingClientRect().top - (parseFloat(getComputedStyle(node).scrollMarginTop) || 0));
+  const past = Math.min(...starts);
+  if (past < 0) window.scrollBy({ top: past, behavior: "instant" });
+}
+
 // Keep one history entry when switching tools, including from the phone menu.
 export function showProfileSection(hash: string, profileReturn = "profile-link-settings") {
   const { history, location } = window;
@@ -193,19 +204,22 @@ export function showProfileSection(hash: string, profileReturn = "profile-link-s
   if (!hash) {
     if (history.state?.profileReturn) {
       const path = location.pathname;
+      const top = window.scrollY;
       window.addEventListener("popstate", event => {
         if (location.pathname !== path || location.hash) return;
         overviewReturns.add(event);
-        // Native history restores scroll after popstate, before the next paint.
+        // Native history restores the old scroll after popstate, before the next paint. This press is not a step back.
         window.requestAnimationFrame(() => {
-          if (location.pathname === path && !location.hash) window.scrollTo({ top: 0, behavior: "instant" });
+          if (location.pathname !== path || location.hash) return;
+          window.scrollTo({ top, behavior: "instant" });
+          showProfileStart();
         });
       }, { capture: true, once: true });
       history.back();
       return;
     }
     history.replaceState(history.state, "", location.pathname + location.search);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.requestAnimationFrame(showProfileStart);
   } else if (currentProfileTool()) {
     history.replaceState(history.state, "", hash);
   } else {

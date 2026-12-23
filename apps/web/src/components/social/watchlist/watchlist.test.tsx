@@ -7,7 +7,8 @@ import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
-import { FollowingPresales, WatchlistCardView } from "./WatchlistCard";
+import { FollowingList } from "./FollowingPresales";
+import { WatchlistCardView } from "./WatchlistCard";
 import { cachedWatchlistCalls } from "./watchlist-cache.ts";
 import { fetchWatchlistKeys } from "./watchlist-client.ts";
 import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine, type WatchlistRow } from "./watchlist-model";
@@ -270,7 +271,7 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
 
   const rows: WatchlistRow[] = [open, pending, rowOfSummary(summary(4, { name: "Cobalt", phase: "funded" }))];
   const html = renderToStaticMarkup(<WatchlistCardView items={rows} nowMs={NOW} status="ready" total={3} />);
-  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(text, /Following 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
   assert.match(html, /aria-label="Notify me for Sable"/);
   assert.equal((html.match(/href="\/presale\//g) ?? []).length, 3);
@@ -292,7 +293,7 @@ test("the boards' watchlist: a presale now trading is a coin row (ticker, price,
   const unpriced = rowOfSummary(summary(8, { name: "Quiet", phase: "trading", price_usd: null, multiple: null }));
   const changes = new Map([[id(6), 1820], [id(7), -305]]);
   const html = renderToStaticMarkup(<WatchlistCardView changes={changes} items={[pending, open, unpriced, coin, falling]} nowMs={NOW} status="ready" total={5} />);
-  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(text, /Following 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Quiet Trading/);
   assert.match(html, /<span class="up">\+18\.2%<\/span>/);
   assert.match(html, /<span class="down">−3\.05%<\/span>/);
@@ -366,16 +367,16 @@ test("a stale viewer read never publishes keys, a failed save never broadcasts",
   assert.deepEqual([...next.getSnapshot().ids], [id(1)]);
 });
 
-test("profile Following uses unframed rows and a centered empty state without changing the rail", () => {
-  const empty = renderToStaticMarkup(<FollowingPresales items={[]} status="ready" nowMs={NOW} />);
+test("profile Following is the one shared list, with its bell and an empty state that leads to a presale", () => {
+  const empty = renderToStaticMarkup(<FollowingList items={[]} status="ready" nowMs={NOW} />);
   assert.match(empty, /No followed presales yet/);
   assert.match(empty, /href="\/"/);
   assert.doesNotMatch(empty, /data-aside-card|compactEmpty|<h3/);
   const pending = rowOfSummary(summary(2, { name: "Sable", phase: "pending" }));
   const coin = rowOfSummary(summary(3, { name: "Kite", phase: "trading", price_usd: "0.12" }));
-  const rows = renderToStaticMarkup(<FollowingPresales items={[pending, coin]} status="ready" nowMs={NOW}
+  const rows = renderToStaticMarkup(<FollowingList items={[pending, coin]} status="ready" nowMs={NOW}
     changes={new Map([[coin.presale_id, 571]])} />);
-  assert.match(rows, /Coin.*Price · 24h.*Kite.*\+5.71%.*Sable.*Notify me for Sable/);
-  assert.equal((rows.match(/data-list-row=/g) ?? []).length, 2);
+  assert.match(rows, /Coin.*Price · Status.*KITE.*\+5.71%.*SABLE.*Notify me for Sable/i);
+  assert.equal((rows.match(/data-slot="data-row"/g) ?? []).length, 2);
   assert.doesNotMatch(rows, /data-aside-card|listCard|<h3/);
 });

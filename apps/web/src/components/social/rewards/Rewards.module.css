@@ -30,12 +30,12 @@
 .row:active { background: var(--raised); }
 .row:focus-visible { box-shadow: var(--focus); }
 .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.t b { font-size: 0.9375rem; font-weight: 600; letter-spacing: -.01em; }
+.t b { font-size: 1rem; font-weight: 700; color: var(--ink); }
 .t > span { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The gate's `.pf2-row .t span` reaches the round inside the name too: 13 px. */
 .t b .rd { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
 .v { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.v b { font-size: 0.9375rem; font-weight: 600; }
+.v b { font-size: 1rem; font-weight: 600; }
 .v span { font-size: 0.8125rem; font-weight: 600; }
 .v .muted { font-weight: 500; color: var(--muted); }
 .row > svg:last-child { width: 1.125rem; height: 1.125rem; color: var(--faint); }

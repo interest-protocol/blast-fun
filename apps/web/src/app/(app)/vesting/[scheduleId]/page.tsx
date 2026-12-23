@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title = `${coinDisplayAlias(schedule.coin_type)?.symbol ?? schedule.coin_symbol ?? "Coin"} vesting · Blast`;
     const description = `Public ${schedule.terms.kind === "linear" ? "regular" : "custom-date"} vesting schedule on Sui. ${schedule.refund_recipient ? "Cancelable" : "Irrevocable"}. Status: ${schedule.status}.`;
     return {
-      title,
+      title: { absolute: title },
       description,
       alternates: { canonical: `${SITE_ORIGIN}${vestingPath(scheduleId)}` },
       openGraph: {
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       },
     };
   } catch {
-    return { title: "Vesting · Blast", robots: { index: false } };
+    return { title: { absolute: "Vesting · Blast" }, robots: { index: false } };
   }
 }
 export default async function VestingPage({ params }: Props) {

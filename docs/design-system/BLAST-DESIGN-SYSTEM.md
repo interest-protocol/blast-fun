@@ -169,8 +169,8 @@ where it stands now.
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
   32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
   checks every Home V2 stylesheet, the generated kit included; the few derived
-  values sit in `spacing-ledger.ts` with their reason. `--s2`, `--s3`,
-  `--s4` and `--s6` remain only for pages outside Home V2.
+  values sit in `spacing-ledger.ts` with their reason. `--s3` and
+  `--s4` remain only for pages outside Home V2.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
   `--rd-xs`), 16 (`--rd-f`) for a sheet's top corners, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
