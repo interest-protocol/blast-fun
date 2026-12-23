@@ -1352,7 +1352,7 @@ test("batched receipt accounting reads the leaderboard's ledgers and gives each 
         [[W.kai, "trade_buy", "100"], [KAI_SECOND_WALLET, "trade_buy", "200"], [W.kai, "trade_sell", "80"]],
         "both wallets, in chain order, with the hidden sale's row dropped after it was counted");
       assert.equal(together.get(FEED_STORY_ACCOUNTS.nova)!.rows.length, 1, "another account's rows never leak in");
-      assert.deepEqual(together.get(FEED_STORY_ACCOUNTS.ghost), { rows: [], truncated: false });
+      assert.deepEqual(together.get(FEED_STORY_ACCOUNTS.ghost), { rows: [], truncated: false, heldAssets: [] });
     } finally {
       await Promise.all([pool.end(), replica.end()]);
     }

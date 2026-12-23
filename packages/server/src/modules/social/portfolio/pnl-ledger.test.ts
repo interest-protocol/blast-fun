@@ -86,8 +86,8 @@ test("batched reads cover every account, and each account gets the rows its own 
     [["wallet-a", 1], ["wallet-b", 2], ["wallet-a", 3]], "an account's wallets stay interleaved in chain order");
   assert.deepEqual(chainOrder(together.get("ember")!), [["wallet-c", 4]],
     "a row with no recognized origin is dropped after it is counted");
-  assert.deepEqual(together.get("quiet"), { rows: [], truncated: false });
-  assert.deepEqual(together.get("unlinked"), { rows: [], truncated: false });
+  assert.deepEqual(together.get("quiet"), { rows: [], truncated: false, heldAssets: [] });
+  assert.deepEqual(together.get("unlinked"), { rows: [], truncated: false, heldAssets: [] });
   assert.equal(together.size, 4, "every account on the page gets an answer, including one with no wallet");
 });
 
