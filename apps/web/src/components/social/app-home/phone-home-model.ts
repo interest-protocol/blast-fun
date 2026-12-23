@@ -11,12 +11,14 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy, PhoneTickerMover } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
@@ -76,8 +78,14 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
     ...(sellReturn && { sellReturn }),
-    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type, kind: tradedKind(venue) },
   };
+}
+
+/** Where a trade landed says where its coin is; an order routed through other markets says neither. */
+function tradedKind(venue: HomeTickerTrade["venue"]): OpeningCoin["kind"] {
+  if (venue === "blast_curve") return "bonding";
+  return venue && isMigratorVenue(venue) ? "graduated" : undefined;
 }
 
 /** Coins the quiet ticker names at once: enough to read the market, few enough to read at a glance. */
@@ -108,6 +116,7 @@ export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVE
     href: view.href,
     logo: view.logo,
     change: view.change,
+    opening: view,
   }));
 }
 

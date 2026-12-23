@@ -3,6 +3,7 @@
  * the coin, then one short phrase whose figure carries the event's colour. Read in a second:
  * the icon says what kind of news, the ticker says which coin, the figure says how much.
  */
+import type { OpeningCoin } from "../../opening-coin.ts";
 import { compactNumber } from "./dollar-text.ts";
 
 export type TickerHintKind = "bonded" | "bonding" | "launch" | "cap" | "rush" | "volume";
@@ -16,7 +17,7 @@ export type TickerHintView = Readonly<{
   tier: number;
   /** Bonding, 90% bonded and $1M market cap flash gold, as the rows' rings do; the rest green. */
   gold: boolean;
-  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string }>;
+  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; kind?: OpeningCoin["kind"] }>;
   /** Words between the ticker and the figure ("is", "hit"); empty for none. */
   before: string;
   /** The figure, in the event's colour ("90%", "$1.2K", "10 buys"). */
