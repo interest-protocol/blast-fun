@@ -7,6 +7,7 @@ import { namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/r
 import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 import { appNewCurveSources, HOME_DISCOVER_COIN_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -292,6 +293,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
       AND a.kind = ANY(${kindList}::text[])
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN ${presaleCp}::bigint ELSE ${marketCp}::bigint END
       ${fewCoins}
+      AND NOT ${UNSOLD_LEFTOVER}
       ${tradeFloor}
       ${tinyFloor}
   ),

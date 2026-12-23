@@ -40,6 +40,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.blast_pnl_receipt_wallets",
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
+  "chain_read_v1.dex_swap_volume",
   "chain_read_v1.wallet_balances",
   "chain_read_v1.wallet_sync",
   "chain_read_v1.coin_holder_history",
@@ -681,6 +682,15 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.blast_pnl_receipt_wallets AS SELECT * FROM blast_infra_fixture.pnl_receipt_wallets;
   ALTER VIEW chain_read_v1.blast_pnl_receipt_wallets OWNER TO blast_indexer;
   GRANT SELECT ON chain_read_v1.blast_pnl_receipt_wallets TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.dex_swap_volume (
+    checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, event_slot BIGINT NOT NULL, timestamp_ms BIGINT NOT NULL,
+    venue TEXT NOT NULL, pool_id TEXT NOT NULL, coin_type TEXT NOT NULL, quote_type TEXT NOT NULL, quote_amount NUMERIC NOT NULL, usd_value NUMERIC,
+    PRIMARY KEY (checkpoint, tx_slot, event_slot, coin_type)
+  );
+  ALTER TABLE blast_infra_fixture.dex_swap_volume OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume;
+  ALTER VIEW chain_read_v1.dex_swap_volume OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.dex_swap_volume TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.pnl_receipt_settlements (
     checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, event_slot BIGINT NOT NULL, part BIGINT NOT NULL,
     quote_type TEXT NOT NULL, quote_amount NUMERIC NOT NULL, usd_value NUMERIC,
