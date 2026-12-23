@@ -37,3 +37,12 @@ test("the trade card clips, so Buy sticks above the bottom bar on a short window
   // The page's scroll padding already clears the bar. Counted twice, "Not enough USDC" scrolled the amount under the header.
   assert.doesNotMatch(values(".pinZone [data-trade-notice]", "scroll-margin-block").join(), /--shell-dock-clearance/);
 });
+
+/** On 2026-12-23 the ticket faded to the page above Buy, and the band behind the button took the page's colour, so Buy sat outside its card. */
+test("the action's band is the card's colour, never the page's", () => {
+  const bands: string[] = [];
+  for (const sheet of [css, read("./coin-trade-card.module.css")]) {
+    sheet.walkRules(/\[data-trade-action\]$|^\.action$/, (rule) => rule.walkDecls(/^background/, ({ value }) => { bands.push(value); }));
+  }
+  assert.deepEqual(bands, ["linear-gradient(transparent, var(--card) .5rem)"]);
+});

@@ -1,4 +1,4 @@
-.card { composes: surface from "../../blast-ui/FadeCard.module.css"; }
+.card { composes: surface solid from "../../blast-ui/FadeCard.module.css"; }
 [data-blast-ui] .card:global(.k-card) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

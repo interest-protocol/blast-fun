@@ -46,8 +46,8 @@ import { creatorNextStep } from "./creator-next-step.tsx";
 import { useSaleDetails } from "./SaleDetails";
 import { shareSale } from "./share-sale.ts";
 
-/** The right column's box, on Home's card surface. */
-const SIDE_BOX = clsx(cx("card side-box"), fade.surface);
+/** The right column’s box. It holds the main button, so it keeps one fill. */
+const SIDE_BOX = clsx(cx("card side-box"), fade.surface, fade.solid);
 
 /** Tokens a commitment buys at the presale price after the oversubscription refund, as whole tokens (both in the sale's coin). */
 function tokensFor(committed: number, fill: number, presalePrice: number | null): number | null {
