@@ -1,13 +1,14 @@
 # Blast web audio
 
 The Sound button sits above the service dot at the bottom of the desktop rail; on desktop Home, M opens it too. The
-phone Profile menu and Feel in touch Settings open the same menu: background music, **Trades and alerts**, and one
-volume for both.
+phone Profile menu and Feel in touch Settings open the same menu: background music, **Trades and alerts**, **Pages and
+menus**, and one volume for all.
 
 ## What sounds
 
-There is one sound on Blast, a cash drawer and its bells: the ka-ching (Jose, 2026-12-23). A buy is the ka-ching and a
-sell is the same one reversed. Everything else is a piece of it, so nothing here has a sound of its own.
+Trades and alerts have one sound, a cash drawer and its bells: the ka-ching (Jose, 2026-12-23). A buy is the ka-ching and
+a sell is the same one reversed. An alert and a failure are pieces of it. Moving around is Dew, a drop in still water
+(Jose, 2026-12-23), about 22 dB under the ka-ching.
 
 | When | Sound |
 | --- | --- |
@@ -17,8 +18,15 @@ sell is the same one reversed. Everything else is a piece of it, so nothing here
 | Your own buy or sell fails | The drawer shuts and no bell rings, once per transaction |
 | An alert arrives | The two bells alone, soft |
 | The open coin graduates | The ka-ching from $1,000 |
+| A menu, window, sheet or fold opens, or closes | A drop, or the same drop turned around |
+| A tab or a segment changes | A smaller drop, one of three |
+| Another page arrives | A drop of its own |
 
-Presses, pages, tabs and panels make no sound. Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
+Moving around sounds by what changed on the page, so a press that changes nothing is silent and no component opts in
+(`navigation-sound.ts`). Typing is silent, and so is anything that opens by itself. One move makes one sound: a link in a
+menu gives the page's sound, not the menu's too, and a newer drop cuts the one before it.
+
+Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
 started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second. A
 transaction sounds once, however many trades it makes.
 The coin's own page decides what is heard: a coin that trades in many pools sounds for all of them while in view.
@@ -32,9 +40,10 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
 ## Rules
 
 - Off until the reader turns it on. `blast.sound` is Trades and alerts, which the account keeps; `blast.soundLevels`
-  holds the volume on this device.
+  holds the volume and Pages and menus on this device. Pages and menus goes with Trades and alerts until the reader
+  chooses.
 - A page that plays nothing downloads no sound file. The player is its own chunk, loaded once the page is idle and only
-  while Trades and alerts is on, or when the Sound menu opens. The sound file, `blast-kaching.mp3` (69 KB), comes
+  while one of the two switches is on, or when the Sound menu opens. The sound file, `blast-sounds.mp3` (87 KB), comes
   after that, on the first press.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
   "Sound starts with your next click".
@@ -51,7 +60,9 @@ Play cues through `useFeelSound().play`. A trade needs no call of its own: its t
 Every clip was made for Blast in code (synthesis, no samples). The masters, the scripts and the listening board are in
 the workspace at `outputs/audio/2026-12-23-blast-sound-sets/`; `src/kaching.py` makes every
 sound, and `src/web_files.py` writes the MP3 file and the table in `sound-clips.ts`. The ka-ching and its
-reverse are the two Jose picked on 2026-12-23: the script stops when it would make anything else.
+reverse are the two Jose picked on 2026-12-23: the script stops when it would make anything else. Dew is in
+`outputs/audio/2026-12-23-navigation-sounds/`. It sits in the file 20 dB louder than it plays, because MP3 drops detail
+that quiet, and the player turns it back down.
 
 *Cozy Vinyl Groove* starts off in an independent tab. Opening Sound does not fetch it. Turning music on loads the
 track, loops it across in-app navigation and keeps playing while the tab is hidden. Reloading the tab restores the

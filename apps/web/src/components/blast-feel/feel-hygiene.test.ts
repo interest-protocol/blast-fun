@@ -32,11 +32,11 @@ test("a page that plays nothing loads none of the player", async () => {
   for (const { name, text } of await sources()) {
     if (!["FeelProvider.tsx", "feel-play.ts", "index.ts", "sound-levels.ts", "sound-status.ts", "feel-sound-pref.ts"].includes(name)) continue;
     const loaded = [...text.matchAll(/^(?:import|export) (?!type)[^;]*? from "([^"]+)";/gm)].map(([, from]) => from);
-    assert.deepEqual(loaded.filter((from) => /feel-mount|sound-player|sound-clips|trade-sound|coin-sounds|sound-turn/.test(from!)), [], name);
+    assert.deepEqual(loaded.filter((from) => /feel-mount|navigation-sound|sound-player|sound-clips|trade-sound|coin-sounds|sound-turn/.test(from!)), [], name);
   }
 });
 
 test("the shipped sound file stays small", async () => {
   const { size } = await stat(new URL(`../../../public${SOUND_FILE}`, HERE));
-  assert.ok(size < 80_000);
+  assert.ok(size < 90_000);
 });

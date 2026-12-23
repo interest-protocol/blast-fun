@@ -5,18 +5,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 
 import type { FeelSignal } from "./feel-cues.ts";
 import type { FeelPlayOptions } from "./feel-gate.ts";
-import type { FeelAudio } from "./feel-mount.ts";
+import type { FeelAudio, SoundPreview } from "./feel-mount.ts";
 import { answerFeel } from "./feel-play.ts";
 import { FeelScope } from "./feel-scope.ts";
 import { setSoundEnabled, useSoundEnabled } from "./feel-sound-pref.ts";
 import type { CoinSoundSource } from "./coin-sounds.ts";
+import { usePageSounds } from "./sound-levels.ts";
 import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 
 /**
  * The page's sounds and touch feedback, mounted once for the app.
  *
  * Nobody pays for sound they did not ask for: the player is a separate chunk that loads once the page is idle
- * and only while sound is on, and the sound file downloads on the first press after that.
+ * and only while a sound switch is on, and the sound file downloads on the first press after that.
  */
 export type FeelContextValue = Readonly<{
   /** Trades and alerts sound on this device. */
@@ -29,7 +30,7 @@ export type FeelContextValue = Readonly<{
   /** Gets the player ready before a press on a Sound control, so that press can start it. */
   prepare: () => Promise<void>;
   /** Lets the reader hear what a Sound control just changed. */
-  preview: () => void;
+  preview: (what: SoundPreview) => void;
   /** False when the reader asked for reduced motion: the layer then animates nothing. */
   motion: boolean;
   /** Whether a provider is above: false means the layer is simply not mounted here. */
@@ -93,6 +94,7 @@ export function useFeelMotion(): boolean {
 
 export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
   const soundEnabled = useSoundEnabled();
+  const wanted = usePageSounds() || soundEnabled;
   const reducedMotion = useReducedMotion();
   const audioRef = useRef<FeelAudio | null>(null);
   const scopeRef = useRef<FeelScope | null>(null);
@@ -117,13 +119,13 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
       // The page works without sound; opening the Sound controls tries again.
     }
   }, []);
-  useEffect(() => (soundEnabled && !audioRef.current ? whenIdle(() => void prepare()) : undefined), [prepare, soundEnabled]);
+  useEffect(() => (wanted && !audioRef.current ? whenIdle(() => void prepare()) : undefined), [prepare, wanted]);
 
   const play = useCallback<FeelContextValue["play"]>((signal, options) => audioRef.current?.play(signal, options), []);
   useEffect(() => answerFeel(play), [play]);
   const follow = useCallback<FeelContextValue["follow"]>((source) => audioRef.current?.follow(source) ?? (() => undefined), []);
-  const preview = useCallback<FeelContextValue["preview"]>(() => {
-    if (audioRef.current) audioRef.current.preview();
+  const preview = useCallback<FeelContextValue["preview"]>((what) => {
+    if (audioRef.current) audioRef.current.preview(what);
     else void prepare();
   }, [prepare]);
 
@@ -134,6 +136,7 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
     if (shownPath.current === pathname) return;
     shownPath.current = pathname;
     scopeRef.current?.releaseNodes();
+    audioRef.current?.page();
   }, [pathname]);
 
   const value = useMemo<FeelContextValue>(

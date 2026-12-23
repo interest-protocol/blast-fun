@@ -7,7 +7,7 @@ import { startFeelAudio } from "./feel-mount.ts";
 import { FeelScope, type FeelEventTarget, type FeelScopeHost } from "./feel-scope.ts";
 import { adoptAccountSound, FEEL_SOUND_KEY, motionAllowed, resetSoundEnabledCache, setSoundEnabled, soundChangeMark } from "./feel-sound-pref.ts";
 import { SOUND_CLIPS, SOUND_FILE } from "./sound-clips.ts";
-import { soundLevels, SOUND_LEVELS_KEY } from "./sound-levels.ts";
+import { saveLevels, soundLevels, SOUND_LEVELS_KEY } from "./sound-levels.ts";
 import type { SoundPlayerDependencies } from "./sound-player.ts";
 import { soundStatus } from "./sound-status.ts";
 
@@ -117,7 +117,8 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
   const clock = { now: 10_000, visible: true };
-  const audio = startFeelAudio({ target: events.target, scope, player, music: () => null, now: () => clock.now, visible: () => clock.visible });
+  const document = { location: { pathname: "/", origin: "https://blast.fun" }, querySelectorAll: () => [] } as unknown as Document;
+  const audio = startFeelAudio({ target: events.target, document, scope, player, music: () => null, now: () => clock.now, visible: () => clock.visible });
   /** Another tab wrote `blast.sound`. */
   const otherTab = (value: boolean) => {
     values.set(FEEL_SOUND_KEY, JSON.stringify(value));
@@ -140,6 +141,7 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
   const step = () => {
     clock.now += 1_000;
   };
+  audio.page();
   events.emit("pointerdown", PRESS);
   events.emit("keydown", { key: "Enter" });
   for (const kind of EVERY_SIGNAL) {
@@ -222,10 +224,41 @@ test("a device that had Taps and pages on hears nothing for it, and keeps its vo
   rig.close();
 });
 
+test("Pages and menus goes with Trades and alerts until the reader chooses, and then each is on its own", async () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
+  const heard = () => {
+    const from = rig.log.clips.length;
+    rig.clock.now += 1_000;
+    rig.audio.page();
+    rig.audio.play({ kind: "notification" });
+    return rig.log.clips.slice(from);
+  };
+  assert.deepEqual(heard(), [], "nothing before the first press");
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
+  assert.deepEqual(heard(), ["page", "alert"]);
+  rig.clock.visible = false;
+  assert.deepEqual(heard(), [], "nothing in another tab");
+  rig.clock.visible = true;
+  saveLevels({ pages: false });
+  assert.deepEqual(heard(), ["alert"]);
+  saveLevels({ pages: true });
+  setSoundEnabled(false);
+  assert.equal(rig.log.state, "running", "the speaker stays while one of the two is on");
+  assert.deepEqual(heard(), ["page"]);
+  rig.audio.preview("pages");
+  await settle();
+  assert.equal(rig.log.clips.at(-1), "open");
+  saveLevels({ pages: false });
+  assert.equal(rig.log.state, "suspended");
+  assert.deepEqual(heard(), []);
+  rig.close();
+});
+
 test("turning it on in the menu plays a buy inside that press; off stops at once, here and from another tab", async () => {
   const rig = page({}, true);
   setSoundEnabled(true);
-  rig.audio.preview();
+  rig.audio.preview("trades");
   await settle();
   assert.deepEqual([rig.log.built, rig.log.clips], [1, ["buy"]]);
   setSoundEnabled(false);
@@ -269,11 +302,11 @@ test("a failed download is reported and the next press tries again", async () =>
 
 test("a preview answers its own press: only the last one plays, and none that comes late", async () => {
   const rig = page({ [FEEL_SOUND_KEY]: "true" });
-  rig.audio.preview();
-  rig.audio.preview();
+  rig.audio.preview("trades");
+  rig.audio.preview("trades");
   await settle();
   assert.deepEqual(rig.log.clips, ["buy"]);
-  rig.audio.preview();
+  rig.audio.preview("trades");
   rig.clock.now += 2_000;
   await settle();
   assert.deepEqual(rig.log.clips, ["buy"]);
