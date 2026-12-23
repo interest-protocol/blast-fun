@@ -32,7 +32,7 @@ import { socialParameter, socialSingle } from "@blast/server/modules/social/rout
 import { liveLineOf, readLivePositions, type LivePosition } from "./live.ts";
 import { readSharedWallets } from "./shared-wallets.ts";
 import { PRIVATE_STAMP, checkEligibility, readListedCoin, readListedCoinRow, walletsDigest, type ListedCoin } from "./stamp.ts";
-import { insertThesis, readThesisRows, type ThesisRow } from "./store.ts";
+import { insertThesis, readThesisAuthor, readThesisRows, type ThesisRow } from "./store.ts";
 
 export type SocialCoinThesesDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -184,15 +184,14 @@ export function createSocialCoinThesesRoutes(dependencies: SocialCoinThesesDepen
     if (gate.reason === "syncing") throw new SocialRouteError("position_syncing");
     if (!gate.stamp) throw new SocialRouteError("not_eligible", { extra: { reason: gate.reason } });
     const { stamp, digest } = gate;
-    const account = ctx.account!;
+    const accountId = ctx.account!.account_id;
     const thesisId = createId();
-    const stored = await ctx.transaction(
-      (social) => insertThesis(social, { thesisId, coinType: coin.coin_type, accountId: account.account_id, text: checked.text, stamp, digest, perCoinHour: dependencies.perCoinHour }),
-      { label: "social.coin_thesis" },
-    );
+    const { author, stored } = await ctx.transaction(async (social) => ({
+      author: await readThesisAuthor(social, accountId),
+      stored: await insertThesis(social, { thesisId, coinType: coin.coin_type, accountId, text: checked.text, stamp, digest, perCoinHour: dependencies.perCoinHour }),
+    }), { label: "social.coin_thesis" });
     if ("refused" in stored) throw new SocialRouteError(stored.refused);
-    const identity: IdentityRow = { account_id: account.account_id, callsign: account.callsign, display_name: account.display_name, avatar_url: account.avatar_url, x_handle: account.x_handle, verified: account.verified };
-    const row: ThesisText = { ...identity, thesis_id: thesisId, text: checked.text, created_ms: String(stored.created_ms) };
+    const row: ThesisText = { ...author, thesis_id: thesisId, text: checked.text, created_ms: String(stored.created_ms) };
     // Posted from the wallets it names, at the balance it names.
     const now: LivePosition = stamp.position === "shared" && digest !== null ? { balance: stamp.balance_atoms, digest } : null;
     return ctx.json(thesisOf(row, stamp, liveOf(stamp, digest, now)), 201);

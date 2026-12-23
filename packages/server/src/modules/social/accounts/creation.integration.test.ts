@@ -762,6 +762,9 @@ test("launch-code and creator recruits remain in the combined count when social 
     const importedPage = await (await fixture.invitees(MEMBER.did)).json();
     assert.equal(importedPage.invitees[0].avatar_url, avatar);
     assert.equal(importedPage.invitees[0].x_handle, "legacy_recruit");
+    await fixture.admin.query("UPDATE social_accounts SET hide_x = true WHERE account_id = $1", [recruit.account_id]);
+    assert.equal((await (await fixture.invitees(MEMBER.did)).json()).invitees[0].x_handle, null, "an invitee who hides their X is not named by it");
+    assert.equal((await fixture.me(did("legacy-recruit"))).account!.x_handle, "legacy_recruit", "the owner still reads their own");
     await fixture.admin.query("UPDATE social_accounts SET picture = 'none' WHERE account_id = $1", [recruit.account_id]);
     assert.equal((await (await fixture.invitees(MEMBER.did)).json()).invitees[0].avatar_url, null, "an explicit generated-avatar choice wins over the legacy image");
     const uploaded = "https://images.example.test/uploaded.png";

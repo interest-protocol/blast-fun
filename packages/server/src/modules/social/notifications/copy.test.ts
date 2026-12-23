@@ -17,7 +17,7 @@ function row(fields: Partial<NotificationRow>): NotificationRow {
     sale_name: "Meridian", sale_symbol: "MRDN", sale_icon_url: "https://cdn/m.png", quote_decimals: 6, lifecycle: "open",
     start_ms: String(NOW - 2 * DAY), end_ms: String(NOW + 6 * HOUR - 14 * 60_000 + 12 * 60_000), raise_target: "250000000000",
     total_commitments: "184221000000", venue: "bluefin",
-    callsign: null, display_name: null, avatar_url: null, x_handle: null, why: null,
+    callsign: null, display_name: null, avatar_url: null, why: null,
     ...fields,
   };
 }
@@ -29,7 +29,7 @@ test("UI-13 copy: the design's six sample notifications, verbatim", () => {
   assert.deepEqual(fill.presale, { presale_id: P, coin_type: undefined, name: "Meridian", symbol: "MRDN", icon_url: "https://cdn/m.png" });
 
   const follow = renderNotification(row({
-    kind: "follow", data: { usd: "2000" }, callsign: "mirachen", display_name: "Mira Chen", x_handle: "mirachen",
+    kind: "follow", data: { usd: "2000" }, callsign: "mirachen", display_name: "Mira Chen", verified: true,
     why: "Been using their app for months…",
   }), NOW);
   assert.deepEqual([follow.title, follow.sub], ["Mira blasted $2,000 into Meridian", "“Been using their app for months…”"]);
