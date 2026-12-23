@@ -305,9 +305,10 @@ test("a price that changed is reviewed on the card at its new figure before the 
   const priced = { ...RULES, creation_fee: "2000000000" };
   const context = { rules: RULES, launch_fee: "0", post_quantum: { worker, fee_mist: "3000000000" }, publish: { available: true, reasons: [] } };
   let save = () => Promise.resolve();
+  let answer: Partial<LaunchDraftResponse> = {};
   const api = () => ({
     getAccessToken: () => Promise.resolve("token"),
-    fetch: () => Promise.resolve(Response.json({ ...stored(), publishing: false, logo_url: "https://example.com/pip.png", rules: priced, launch_fee: "2000000000" })),
+    fetch: () => Promise.resolve(Response.json({ ...stored(), publishing: false, logo_url: "https://example.com/pip.png", rules: priced, launch_fee: "2000000000", ...answer })),
   });
   const locks = Object.getOwnPropertyDescriptor(navigator, "locks");
   Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
@@ -340,6 +341,10 @@ test("a price that changed is reviewed on the card at its new figure before the 
   assert.equal(launchCosts(initialLaunchState(launched.context))?.fee, 2_000_000_000n, "the next blank coin starts at the new price too");
   // Another failure, and only the draft read back after it carries the new price.
   assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
+  // Nor may Resume pay for the post-quantum coin another tab has begun in this draft meanwhile.
+  answer = { publishing: true, rules: RULES, launch_fee: "0", payment_state: "waiting", post_quantum: context.post_quantum };
+  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
+  answer = {};
   // A post-quantum coin does not pay the launch price, so a new one never stops it.
   assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), true)).reviewAgain, false);
   // The post-quantum price is not on the draft, so the refusal's own terms replace the page's.

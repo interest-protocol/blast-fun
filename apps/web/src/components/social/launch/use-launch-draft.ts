@@ -18,7 +18,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
+import { currentLaunchPayment, launchCosts, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
 import { LaunchMayExist, LaunchPriceChanged, LaunchReviewAgain } from "./launch-pay-refusal";
@@ -93,7 +93,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     pendingReset: keepTyping ? current.pendingReset : null,
     draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules,
-    ...(frozen ? {} : { context: withCurrentPrice(current.context, body) }),
+    context: withCurrentPrice(current.context, body, frozen),
     venueMoved: movedFromCetus(body.draft, draft) || (keepTyping && sameDraft && current.venueMoved),
     publishing: body.publishing,
     ...(keepImages ? {} : { logoUrl: body.logo_url, cover: body.cover, pendingImages: null }),
@@ -114,9 +114,9 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   return true;
 }
 
-/** An unpublished draft is read back at today's launch price: the next blank editor starts from that, not from the page's first load. */
-function withCurrentPrice(context: LaunchState["context"], { launch_fee, rules }: LaunchDraftResponse): LaunchState["context"] {
-  if (!context.rules || launch_fee === undefined || launch_fee === context.launch_fee) return context;
+/** A draft not `frozen` by its publication is read back at today's launch price: the next blank editor starts from that, not from the page's first load. */
+function withCurrentPrice(context: LaunchState["context"], { launch_fee, rules }: LaunchDraftResponse, frozen: boolean): LaunchState["context"] {
+  if (frozen || !context.rules || launch_fee === undefined || launch_fee === context.launch_fee) return context;
   return { ...context, launch_fee, rules: { ...context.rules, creation_fee: rules.creation_fee } };
 }
 
@@ -1066,9 +1066,14 @@ async function runLaunch(
 }
 
 /** Launching: saves, then signs and sends the three steps, resuming saved progress. */
-function launchStopped(error: unknown): Pick<LaunchState, "publishError" | "publishCancelled"> {
+function launchStopped(error: unknown, reconciled: boolean): Partial<LaunchState> {
+  // A no in the wallet is a calm status, not an alert.
   const stopped = publishStopped(error, "Launching could not finish.", "launch_failed");
-  return { publishError: stopped.message, publishCancelled: stopped.cancelled };
+  return {
+    deposit: error instanceof LaunchFundingError ? error.deposit : null,
+    publishError: stopped.message, publishCancelled: stopped.cancelled,
+    ...routedStop(error, reconciled),
+  };
 }
 
 /** A retry must never silently use another tab's new fee recipient. */
@@ -1097,6 +1102,12 @@ export function answeredByReadBack(attempted: LaunchState, error: unknown): bool
   if (!refund || refund.refund_digest === attempted.stored?.recovery?.refund?.refund_digest) return false;
   launchStore.set({ sheetOpen: false, publishStep: null, publishError: null });
   return true;
+}
+
+/** The draft read back can also cost more than the one attempted, whatever stopped the launch: Resume must not pay that unseen. */
+function costReadBack(attempted: LaunchState, error: unknown): unknown {
+  const owed = (state: LaunchState) => launchCosts(state)?.fee ?? 0n;
+  return error instanceof LaunchReviewAgain || owed(launchStore.get()) <= owed(attempted) ? error : new LaunchPriceChanged();
 }
 
 async function checkLaunchProgress(creator: string, draftId: string, version: number, progress: LaunchDraftResponse["launch_progress"]) {
@@ -1216,16 +1227,10 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         }
         const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
         if (reconciled && answeredByReadBack(current, error)) return;
-        // The draft read back can carry a new price whatever stopped the launch: Resume must not pay it unseen.
-        const repriced = reconciled && !(error instanceof LaunchReviewAgain) && creationFeeOf(launchStore.get()) !== creationFeeOf(current);
-        const stop = repriced ? new LaunchPriceChanged() : error;
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
-          deposit: stop instanceof LaunchFundingError ? stop.deposit : null,
-          // A no in the wallet is a calm status, not an alert.
-          ...launchStopped(stop),
-          ...routedStop(stop, Boolean(reconciled)),
+          ...launchStopped(reconciled ? costReadBack(current, error) : error, Boolean(reconciled)),
         });
       })
       .finally(() => {
