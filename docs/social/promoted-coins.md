@@ -277,8 +277,8 @@ The `GET` list also carries, for every recent order, what the gas pool recorded
 for its payment. An order the gas pool recorded as a success that never became
 a day is money we hold with nothing to show for it, and the list flags it. That
 is the one thing on this page to act on without being asked: settle it if a
-spot is free, or refund it. Refund only an order more than a day old: until
-then the job above still gives it the first spot that opens.
+spot is free, or refund it. Refund only an order more than two days old: the
+job above gives it the first spot that opens for a day after its payment's time.
 
 One hole in that flag, named here because the list is what we would act on: it
 reads the gas pool's own record, so a payment the pool never finished recording

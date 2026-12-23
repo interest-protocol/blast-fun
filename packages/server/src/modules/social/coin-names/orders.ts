@@ -85,7 +85,17 @@ export async function sweepCoinNames(orders: CoinNameOrders, now: Date, buyer: s
   // One at a time: two paid orders for one name both pass the check above, and
   // the second must see the first one's row before it tries.
   for (const row of paid) await markPaid(orders, { id: row.id, digest: row.digest, now });
-  // A paid hold this batch did not reach keeps its name for the next sweep: lapsing it would free a name that was paid for.
+  await lapseHolds(orders, now);
+}
+
+/** The sweep's second half on its own, under the lock, so an unpaid hold lapses on time when nobody buys anything. It gives no name to anyone. */
+export async function lapseCoinNameHolds(orders: CoinNameOrders, now: Date): Promise<void> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
+  await lapseHolds(orders, now);
+}
+
+async function lapseHolds(orders: CoinNameOrders, now: Date): Promise<void> {
+  // A paid hold the sweep did not reach keeps its name for the next one: lapsing it would free a name that was paid for.
   // One whose name was banned lapses, because it never becomes a name and its refund starts from there.
   await orders.write(
     "mission_control_coin_name",
@@ -99,12 +109,6 @@ export async function sweepCoinNames(orders: CoinNameOrders, now: Date, buyer: s
          OR (o.state = 'paid' AND o.ends_at <= $1::timestamptz)`,
     [now],
   );
-}
-
-/** The sweep on its own, under its lock, so an unpaid hold lapses on time when nobody buys anything. */
-export async function lapseCoinNameHolds(orders: CoinNameOrders, now: Date): Promise<void> {
-  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
-  await sweepCoinNames(orders, now);
 }
 
 /** Turns a held or lapsed order into its year, unless another live row has the name or it is banned. */
