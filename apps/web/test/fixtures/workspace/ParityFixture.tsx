@@ -321,7 +321,7 @@ function PortfolioSurface({ variant }: Readonly<{ variant: string }>) {
         nowMs={NOW}
         data={{
           mode: variant === "visitor" ? "visitor" : variant === "loading" ? "loading" : "ready", portfolio: variant === "loading" ? "loading" : variant === "error" ? "error" : "ready", figures: portfolioFigures(portfolio), valuation: portfolioCoverage(portfolio), priced: pricedFigures(portfolio),
-          today: null, history: { "1w": historyRead, "1m": historyRead, all: historyRead }, isPublic: false, coins: variant === "empty" || variant === "loading" ? [] : unpriced ? PORTFOLIO_COINS.filter((coin) => coin.usd === null) : PORTFOLIO_COINS, prices: new Map(), holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
+          today: null, history: { "1w": historyRead, "1m": historyRead, all: historyRead }, coins: variant === "empty" || variant === "loading" ? [] : unpriced ? PORTFOLIO_COINS.filter((coin) => coin.usd === null) : PORTFOLIO_COINS, prices: new Map(), holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
           holdingsFailed: false, hidden: false, rewards: { status: variant === "loading" ? "loading" : "ready", coins: [], latest: [], retry: noop },
         }}
       />

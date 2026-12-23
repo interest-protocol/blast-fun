@@ -109,7 +109,6 @@ function PortfolioSummaryDetails({ data, hidden, refreshing, failed, refresh }: 
       <div className={portfolioStyles.who}>
         {account && <ActorAvatar identity={{ kind: "account", callsign: account.callsign, name: name!, avatarUrl: account.avatar_url, verified: account.verified }} size={28} />}
         <span className={portfolioStyles.owner}>{name}</span>
-        <span className={portfolioStyles.private}>Only you</span>
       </div>
       {total !== null && <div>
         <p className={portfolioStyles.label}>Portfolio value</p>

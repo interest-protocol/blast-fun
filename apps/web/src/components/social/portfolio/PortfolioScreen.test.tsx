@@ -106,7 +106,6 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
     "/api/social/me/portfolio/coins?page=1&q=&hide_small=true&wallet=active",
     "/api/social/me/presales?view=positions",
     "/api/social/me/rewards?limit=5",
-    "/api/social/me/settings",
   ];
   await waitFor(() => reads.length >= expected.length, "the landed page's private reads");
   assert.deepEqual(reads.sort(), expected);

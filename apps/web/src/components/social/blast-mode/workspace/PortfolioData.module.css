@@ -54,12 +54,6 @@
 .owner {
   min-width: 0;
 }
-.private {
-  margin-left: auto;
-  flex: none;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
 .summary .card p {
   margin: 0;
 }

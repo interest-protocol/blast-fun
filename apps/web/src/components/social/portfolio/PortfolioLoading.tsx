@@ -7,7 +7,6 @@ import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { EyeIcon, ArrowDownIcon, ArrowUpIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
-import { LockIcon } from "../profile/ProfileIcons";
 import { CreatorEarningsSkeleton } from "../creator-earnings/CreatorEarningsSkeleton";
 import creator from "../creator-earnings/CreatorEarnings.module.css";
 import { RewardsSkeleton } from "../rewards/RewardsSkeleton";
@@ -75,7 +74,6 @@ export function PortfolioLoading() {
               <IconButton aria-label="Hide amounts" className={portfolio.eye} disabled size="xs">
                 <EyeIcon />
               </IconButton>
-              <span aria-hidden="true" className={portfolio.priv}><LockIcon /><Text>Only you</Text></span>
             </span>
             <div className={clsx(portfolio.val, "num")} data-long={total !== null && total.whole.length > 11 || undefined}>
               {total ? <>{total.whole}{total.cents && <span className={portfolio.c}>{total.cents}</span>}</> : <Text>Amount</Text>}

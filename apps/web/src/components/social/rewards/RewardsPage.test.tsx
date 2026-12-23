@@ -142,7 +142,6 @@ test("OA-45, TS-5: Portfolio's Claims tab shows the rewards that came in", async
     portfolio: "ready",
     figures: { total: 1, coins: 1, committed: 0, claimable: 0 },
     today: null,
-    isPublic: false,
     coins: [],
     prices: new Map(),
     holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
