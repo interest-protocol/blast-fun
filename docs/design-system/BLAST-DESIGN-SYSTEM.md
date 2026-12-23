@@ -95,7 +95,8 @@ to find existing patterns. Import the specific kit module directly.
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
 | Expandable controls | `DisclosureButton`, `DisclosureSummary` from `kit/DisclosureButton.tsx`. They own the chevron, a quote's rate line included |
-| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
+| A window (a sheet on a phone, a dialog on a desktop) | `KitWindow` |
+| Other overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
 A page supplies content, state and layout. Choose a named variant for the
@@ -132,7 +133,7 @@ when you change a screen that uses it, move that screen to the kit.
 | Older | Use |
 | --- | --- |
 | `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox`, which draw the same box |
-| `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
+| `blast-ui/Sheet.tsx` | `KitWindow` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
 
 A control keeps these behaviours in both generations: a native button that defaults to

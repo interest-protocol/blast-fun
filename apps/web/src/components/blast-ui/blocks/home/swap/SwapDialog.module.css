@@ -7,6 +7,8 @@
   --ticket-inset: 0.5rem;
   /* Room for a full press on each percent, beside the dollars. */
   --pick: 2.75rem;
+  /* With the keyboard open, the amount in focus scrolls clear of the button standing over the form. */
+  scroll-padding-block-end: 5rem;
 }
 
 /* Reserve one line for the buy price through direction changes and late price data. */
@@ -48,7 +50,8 @@
 .dock {
   position: sticky;
   z-index: 2;
-  inset-block-end: 0;
+  /* Down through the window's own bottom padding, or the form shows under it. */
+  inset-block-end: calc(-1 * var(--edge));
   margin: 0 calc(-1 * var(--edge)) calc(-1 * var(--edge));
   padding: 0.5rem var(--edge) var(--edge);
   background: var(--card);
