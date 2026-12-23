@@ -164,6 +164,8 @@ export type BridgeStatusStep = Readonly<{
   /** `move` spins, `done` checks, `refund` shows the refund ring, `unknown` a warning. */
   state: "move" | "done" | "refund" | "unknown";
   title: string;
+  /** Its status is still being read: a skeleton stands in the title's place. */
+  waiting?: boolean;
   sub: string;
   /** 0–1. */
   progress: number;
@@ -487,7 +489,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
           {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundArrow /></span> : null}
           {view.state === "unknown" ? <span aria-hidden="true" className="ws-ring ref"><AlertCircleIcon /></span> : null}
           <div>
-            <p className="ws-stt">{view.title}</p>
+            <p className="ws-stt">{view.waiting ? <SkeletonText>{view.title}</SkeletonText> : view.title}</p>
             <p className="ws-sts num" data-up={view.state === "done"}>{amount(view.sub)}</p>
           </div>
         </div>

@@ -927,11 +927,11 @@ test("a bridge on its way shows and is followed at once; past ones land together
   await waitFor(() => rows().length > 0, "the bridge on its way");
   assert.equal(rows().length, 1, "the past one waits for the other direction");
   await waitFor(() => read.includes("0xnew"), "its status is asked for");
-  assert.match(rows()[0]?.getAttribute("aria-label") ?? "", /checking/);
+  assert.match(rows()[0]?.getAttribute("aria-label") ?? "", /not checked yet/);
   assert.ok(rows()[0]?.querySelector(".ws-rcs [aria-hidden]"), "a skeleton in the figure's place");
   await panel.click(rows()[0] ?? null);
-  assert.match(panel.q(".ws-st")?.textContent ?? "", /Checking…/);
-  assert.doesNotMatch(panel.q(".ws-st")?.textContent ?? "", /On the way|Confirming/);
+  assert.ok(panel.q(".ws-stt > [aria-hidden]"), "a skeleton in the title's place");
+  assert.doesNotMatch(panel.q(".ws-st")?.textContent ?? "", /Confirming/);
   const lines = () => panel.q(".ws-st .ws-rows")?.childElementCount;
   const waiting = lines();
   arrived.resolve({ sourceTxHash: "0xnew", clientStatus: "COMPLETED", toAmount: "18.7", initiatedAt: "2026-12-21T12:05:33Z", completedAt: "2026-12-21T12:05:43Z" });

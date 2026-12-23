@@ -148,8 +148,9 @@ export function routeOf(row: Pick<RecentInput, "chain" | "outbound">): Readonly<
   return row.outbound ? { from: "Sui", to: other } : { from: other, to: "Sui" };
 }
 
+/** `reading` is the shape of a skeleton, never words a person reads: nobody knows yet how it stands. */
 const RECENT_TEXT: Readonly<Record<RowState, string>> = {
-  pending: "On the way", done: "Arrived", refunded: "Refunded", failed: "Not sent", reading: "Checking…", unread: "Couldn’t check",
+  pending: "On the way", done: "Arrived", refunded: "Refunded", failed: "Not sent", reading: "On the way", unread: "Couldn’t check",
 };
 const RECENT_LOOK: Readonly<Record<RowState, BridgeRecentRow["state"]>> = {
   pending: "move", done: "done", refunded: "refund", failed: "refund", reading: "unknown", unread: "unknown",
@@ -158,6 +159,9 @@ const RECENT_LOOK: Readonly<Record<RowState, BridgeRecentRow["state"]>> = {
 export function recentRow(row: RecentInput): BridgeRecentRow {
   const { from, to } = routeOf(row);
   const arrived = row.state === "done" && row.got;
+  const waiting = row.state === "reading";
+  let spoken = waiting ? "not checked yet" : RECENT_TEXT[row.state].toLowerCase();
+  if (arrived) spoken = `arrived ${row.got}`;
   return {
     key: row.hash,
     unverifiedSymbols: !row.outbound,
@@ -165,8 +169,8 @@ export function recentRow(row: RecentInput): BridgeRecentRow {
     route: `${from} → ${to}`,
     state: RECENT_LOOK[row.state],
     text: arrived ? `+${row.got}` : RECENT_TEXT[row.state],
-    waiting: row.state === "reading",
-    label: `${from} to ${to}, ${row.sent}, ${arrived ? `arrived ${row.got}` : RECENT_TEXT[row.state].toLowerCase()}`,
+    waiting,
+    label: `${from} to ${to}, ${row.sent}, ${spoken}`,
   };
 }
 
@@ -210,7 +214,7 @@ export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announc
   const shared = { step: "status", title: RECENT_TEXT[input.state], href: input.href, button: "Bridge more" } as const;
   // The fee is known from the start, so it does not land with the arrival and move the button.
   const receipt = { fee: input.fee ?? "", took: "" };
-  if (input.state === "reading") return { ...shared, state: "move", progress: 0, sub: "Asking Mayan", route: { ...route, got: "…" }, receipt };
+  if (input.state === "reading") return { ...shared, waiting: true, state: "move", progress: 0, sub: "Asking Mayan", route: { ...route, got: "…" }, receipt };
   if (input.state === "unread") return { ...shared, state: "unknown", progress: 0, sub: "See it on Mayan", route: { ...route, got: "—" }, receipt };
   if (input.state === "done") {
     return {

@@ -46,7 +46,7 @@ test("recent rows read as the board's states", () => {
   assert.equal(recentRow({ ...base, outbound: true, state: "failed" }).route, "Sui → Base");
   // Not read yet, or not readable: no claim that it is still on its way, to the eye or to a screen reader.
   const reading = recentRow({ ...base, state: "reading" });
-  assert.deepEqual([reading.waiting, reading.state, reading.label], [true, "unknown", "Base to Sui, 100 USDC, checking…"]);
+  assert.deepEqual([reading.waiting, reading.state, reading.label], [true, "unknown", "Base to Sui, 100 USDC, not checked yet"]);
   const unread = recentRow({ ...base, state: "unread" });
   assert.deepEqual([unread.waiting, unread.state, unread.text], [false, "unknown", "Couldn’t check"]);
 });
@@ -88,7 +88,7 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(refunded.sub, "Back as USDC to Blast");
 
   const reading = statusStep({ ...input, state: "reading" });
-  assert.deepEqual([reading.title, reading.progress, reading.route.got], ["Checking…", 0, "…"]);
+  assert.deepEqual([reading.waiting, reading.progress, reading.route.got], [true, 0, "…"], "its title is a skeleton");
   const unread = statusStep({ ...input, state: "unread" });
   assert.deepEqual([unread.state, unread.title, unread.sub, unread.href], ["unknown", "Couldn’t check", "See it on Mayan", input.href]);
 });
