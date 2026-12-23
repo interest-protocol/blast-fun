@@ -18,6 +18,7 @@ export function soundTurn(onChange: (mine: boolean) => void, locks: LockManager 
   /** No lock to be had: a tab then plays only while it is in view. */
   let alone = !locks;
   let taking = false;
+  let inView = false;
   let request: AbortController | null = null;
   let release = () => undefined as void;
 
@@ -43,8 +44,9 @@ export function soundTurn(onChange: (mine: boolean) => void, locks: LockManager 
       const lost = mine;
       set(false);
       // Another tab took over: wait for that one to close. A lock that was never given is not asked for again.
-      if (lost) ask(false);
-      else alone = true;
+      if (lost) return ask(false);
+      alone = true;
+      set(inView);
     };
     locks!.request(LOCK, steal ? { steal } : { signal: own.signal }, granted).catch(refused);
   };
@@ -52,12 +54,14 @@ export function soundTurn(onChange: (mine: boolean) => void, locks: LockManager 
 
   return {
     take: () => {
+      inView = true;
       if (ended || mine || taking) return;
       if (alone) return set(true);
       request?.abort();
       ask(true);
     },
     leave: () => {
+      inView = false;
       if (alone) set(false);
     },
     stop: () => {

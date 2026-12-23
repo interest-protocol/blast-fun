@@ -268,18 +268,18 @@ test("a failed download is reported and the next press tries again", async () =>
   rig.log.fail = true;
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(soundStatus.getState(), { state: "ready", failed: ["trades"] });
+  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: [], failed: ["trades"] });
   rig.log.fail = false;
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(soundStatus.getState(), { state: "ready", failed: [] });
+  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: ["trades"], failed: [] });
   assert.equal(rig.log.loads.length, 2);
   // A file that fails later leaves the one that plays alone.
   rig.log.fail = true;
   saveLevels({ taps: true });
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(soundStatus.getState(), { state: "ready", failed: ["taps"] });
+  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: ["trades"], failed: ["taps"] });
   rig.close();
 });
 

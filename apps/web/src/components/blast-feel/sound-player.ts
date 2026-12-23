@@ -39,7 +39,7 @@ export class SoundPlayer {
   readonly #deps: SoundPlayerDependencies;
   readonly #banks = new Map<SoundFile, Bank>();
   readonly #loading = new Map<SoundFile, Promise<void>>();
-  readonly #playing = new Set<Playing>();
+  readonly #playing = new Map<Playing, SoundFile>();
   #context: AudioContext | null = null;
   #output: GainNode | null = null;
   #volume = 70;
@@ -53,6 +53,10 @@ export class SoundPlayer {
   /** Sound can come out now. False before a press, and while a phone call or another app holds the speaker. */
   get running(): boolean {
     return this.#context?.state === "running";
+  }
+
+  get loaded(): readonly SoundFile[] {
+    return [...this.#banks.keys()];
   }
 
   /** The files that did not load. The next press tries them again. */
@@ -103,13 +107,14 @@ export class SoundPlayer {
       this.#playing.delete(playing);
       level.disconnect();
     };
-    this.#playing.add(playing);
+    this.#playing.set(playing, file);
     source.start(at, Math.max(0, start + bank.skew), length);
     return playing;
   }
 
-  stop(): void {
-    for (const playing of [...this.#playing]) playing.stop();
+  /** Cuts what plays, or only what comes out of `file`. */
+  stop(file?: SoundFile): void {
+    for (const [playing, from] of [...this.#playing]) if (!file || from === file) playing.stop();
   }
 
   /** Lets the speaker go while nothing may sound. The next `wake` takes it back. */

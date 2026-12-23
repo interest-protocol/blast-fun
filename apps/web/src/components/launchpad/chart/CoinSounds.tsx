@@ -17,7 +17,7 @@ import { heardSwap, heardTrade, type SoundPage } from "./coin-sound-trades.ts";
  */
 export function CoinSounds({ coinType, poolKey, quoteDecimals }: Pick<SoundPage, "coinType" | "poolKey" | "quoteDecimals">) {
   const { soundEnabled, follow } = useFeel();
-  const ready = useStore(soundStatus, ({ state }) => state === "ready");
+  const ready = useStore(soundStatus, ({ state, loaded }) => state === "ready" && loaded.includes("trades"));
   const { wallet } = useActiveWallet(soundEnabled);
   const linked = useOwnWallets();
   const rate = useCoinPriceCurrency()?.rate ?? null;

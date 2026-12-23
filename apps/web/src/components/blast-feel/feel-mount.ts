@@ -136,7 +136,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     if (!player.running) trades.silence();
     const wanted = files();
     soundStatus.setState(wanted.length
-      ? { state: player.running ? "ready" : "waiting", failed: player.failed.filter((file) => on[file]) }
+      ? { state: player.running ? "ready" : "waiting", loaded: player.loaded, failed: player.failed.filter((file) => on[file]) }
       : SOUND_OFF, true);
   };
   const player = new SoundPlayer({ ...host.player, onState: () => report() });
@@ -150,10 +150,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   const turn = (file: SoundFile, next: boolean) => {
     if (on[file] === next) return;
     on[file] = next;
-    if (!next) {
-      trades.silence();
-      player.stop();
-    }
+    if (!next) player.stop(file);
     if (!files().length) player.rest();
     report();
   };
@@ -184,9 +181,11 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     play,
     follow: (source) => followCoin(source, {
       hear: (trade) => {
-        if (on.trades && player.running) trades.hear(trade, !host.visible());
+        // The reader's own trade already sounded with its result, whatever wallet the stream names.
+        if (on.trades && player.running && !gate.sounded(trade.digest)) trades.hear(trade, !host.visible());
       },
       silence: () => trades.silence(),
+      moved: () => trades.moved(),
     }),
     preview: (file) => {
       gate.gesture();

@@ -34,7 +34,8 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
   `blast-taps.mp3` (26 KB) only with its own switch on.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
   "Sound starts with your next click".
-- Nothing is queued. A cue that finds the sound off, blocked or held by another app is dropped, and trades replayed
+- A press on a Sound control answers with the sound it changed. The first time, that waits for its file, up to 1.5 s.
+- Nothing else is queued. A cue that finds the sound off, blocked or held by another app is dropped, and trades replayed
   after a lost connection never sound.
 - The audio session is `ambient`: an iPhone's silent switch mutes it. An iPhone also sets music volume with its own
   buttons only, so there the slider moves the effects, and at 0 it silences the music too.

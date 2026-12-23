@@ -8,6 +8,7 @@ import type { Playing, PlayOptions } from "./sound-player.ts";
 
 export type HeardTrade = Readonly<{
   coin: string;
+  digest: string;
   /** Prices compare within one pool: another pool can quote another coin. */
   pool: string;
   side: "buy" | "sell";
@@ -76,6 +77,8 @@ export function onBeat(at: number, now: number, music: number): number {
 const LEAD_S = 0.08;
 /** From one hit until the next may sound. */
 const QUIET_S = 1;
+/** More than can sound at once: the longest clip is 2.5 s. */
+const RECENT_KEPT = 16;
 
 export type TradeVoice = Readonly<{
   now: number;
@@ -99,6 +102,8 @@ export class TradeSounds {
   #coin = "";
   readonly #prices = new Map<string, readonly number[]>();
   #heard: Heard | null = null;
+  /** The last sounds handed to the player: a huge buy rings on after the next one starts. */
+  #recent: readonly Playing[] = [];
 
   constructor(voice: TradeVoice, music: () => number | null) {
     this.#voice = voice;
@@ -116,25 +121,29 @@ export class TradeSounds {
     const size = tradeSize(trade.usd);
     if (size < (away ? 2 : 1)) return;
     const { now } = this.#voice;
-    // A hit still to come was timed for a reader who has just left or come back.
-    if (this.#heard && this.#heard.away !== away && now < this.#heard.startsAt) this.silence();
     const usd = trade.usd ?? 0;
     const heard = this.#heard && now < this.#heard.startsAt + QUIET_S ? this.#heard : null;
     // One sound per moment, and it is the biggest trade's: that one takes over from a smaller one.
     const pending = heard !== null && now < heard.startsAt;
     if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
-    const { startsAt, call } = pending ? heard : this.#start(trade.coin, away && !heard);
+    const { startsAt, call } = pending ? heard : this.#start(trade.coin, away && !heard?.away);
     const hit = this.#voice.play(clipFor(trade.side, size, note), { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
     if (!hit) return;
     heard?.hit.stop();
     this.#heard = { size, usd, away, startsAt, hit, call };
+    this.#recent = [...this.#recent, ...(pending ? [] : call), hit].slice(-RECENT_KEPT);
+  }
+
+  /** The reader left or came back: a sound still to come was timed for where they were. */
+  moved(): void {
+    if (this.#heard && this.#voice.now < this.#heard.startsAt) this.silence();
   }
 
   /** Drops what is playing or still to come. */
   silence(): void {
-    const heard = this.#heard;
+    for (const sound of this.#recent) sound.stop();
+    this.#recent = [];
     this.#heard = null;
-    if (heard) for (const sound of [...heard.call, heard.hit]) sound.stop();
   }
 
   /** When a new sound's hit lands: after the coin's call, on the music's beat, or almost at once. */

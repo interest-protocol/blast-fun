@@ -61,6 +61,11 @@ export class FeelGate {
     this.#lastGesture = this.#now();
   }
 
+  /** Whether a result with this id sounded already. */
+  sounded(id: string): boolean {
+    return this.#ids.has(id);
+  }
+
   /** Why `signal` may not sound now, or null when it may. Does not record anything. */
   refusal(signal: FeelSignal, options: FeelPlayOptions = {}): FeelRefusal | null {
     if (this.#lastGesture === null) return "no-gesture";

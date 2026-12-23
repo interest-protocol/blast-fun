@@ -64,10 +64,11 @@ test("a late answer to an old request never gives the turn away or takes it", as
 test("where the browser gives no lock, a tab asks once and plays only while it is in view", async () => {
   const { asks, heard, turn } = slowLocks();
   const refused = turn();
-  asks[0]!.reject();
-  await turnOver();
-  assert.equal(asks.length, 1);
   refused.take();
+  for (const ask of asks) ask.reject();
+  await turnOver();
+  assert.equal(asks.length, 2, "nothing is asked again");
+  assert.deepEqual(heard, [true], "the tab in view plays at once");
   refused.leave();
   assert.deepEqual(heard, [true, false]);
 

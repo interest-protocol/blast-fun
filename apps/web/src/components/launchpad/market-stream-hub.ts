@@ -653,7 +653,7 @@ export class MarketStreamHub {
     if (this.deps.visible() || this.cancelHidden) return;
     if (!this.awake()) return this.pause();
     if (this.narrowed) this.queueReconcile();
-    this.resume();
+    else this.resume();
   }
 
   /** Whether the tab may hold a socket: it is in view, or a coin's sound keeps it. */
@@ -794,14 +794,21 @@ export class MarketStreamHub {
 
   private reconcile(): void {
     const wanted = this.wanted();
-    if (nothingWanted(wanted)) return this.narrowed && this.subscribers.length ? this.pause() : this.linger();
+    if (this.idle(wanted)) return this.linger();
     this.cancelLinger?.();
     this.cancelLinger = null;
+    if (nothingWanted(wanted)) return this.pause();
     const current = this.connection;
     if (current && (!current.hello || current.settable) && !this.conflicts(current, wanted)) this.change(current, wanted);
     else if (!current || !sameExpected(current.expected, wanted.expected) || !sameTopics(topics(current), wantedTopics(wanted))) this.redial(wanted);
     this.nameCoins(this.connection!);
     this.publish();
+    if (this.narrowed) this.resume();
+  }
+
+  /** Nothing is wanted, and no screen waits for the hidden tab to be shown again. */
+  private idle(wanted: Wanted): boolean {
+    return nothingWanted(wanted) && !(this.narrowed && this.subscribers.length > 0);
   }
 
   /**
@@ -815,8 +822,7 @@ export class MarketStreamHub {
     this.cancelLinger ??= this.deps.schedule(() => {
       this.cancelLinger = null;
       const connection = this.connection!;
-      const wanted = this.wanted();
-      if (!nothingWanted(wanted)) return;
+      if (!this.idle(this.wanted())) return;
       if (!hasHintDemand()) return this.close();
       // A relay without `set` cannot drop the topics: its hint clients fall back to their own socket.
       if (connection.hello && !connection.settable && !sameTopics(connection.held, NO_TOPICS)) return this.close();
@@ -832,7 +838,7 @@ export class MarketStreamHub {
 
   /** A socket with no topics closes a linger after the tab stops requesting hints. */
   private hintDemandEnded(): void {
-    if (!this.connection || !nothingWanted(this.wanted())) return;
+    if (!this.connection || !this.idle(this.wanted())) return;
     this.cancelLinger?.();
     this.cancelLinger = null;
     this.linger();
@@ -1309,13 +1315,13 @@ export class MarketStreamHub {
     if (this.deps.visible()) {
       this.cancelHidden?.();
       this.cancelHidden = null;
+      this.connection?.priceValues.shown(this.now());
       if (this.narrowed) {
         // No screen saw what arrived meanwhile: they all catch up from a new fence.
         this.pause();
         this.narrowed = false;
         this.reconcile();
       }
-      this.connection?.priceValues.shown(this.now());
       this.checkPrices();
       this.resumeTradeHints();
       if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
@@ -1458,6 +1464,8 @@ export class MarketStreamHub {
     connection.unavailableLast = false;
     this.publish();
     const current = () => this.connection === connection && connection.source === source;
+    /** For what the screens read. A narrowed tab's screens are paused, even before the relay stops sending. */
+    const reading = () => current() && !this.narrowed;
     // Only a missing hello ends a socket that answers: a pool without its fence is that pool's alone.
     this.cancelHello = this.deps.schedule(() => { if (current()) this.reconnect(true); }, HELLO_DEADLINE_MS);
     let heartbeatTimeoutMs: number | null = null;
@@ -1492,14 +1500,14 @@ export class MarketStreamHub {
       if (!data) return;
       const heartbeat = readObject(data);
       const clock = displayPriceClockSchema.safeParse(heartbeat?.prices);
-      if (clock.success) {
+      if (clock.success && !this.narrowed) {
         const change = connection.priceValues.advance(clock.data, this.now());
         for (const price of change?.prices ?? []) connection.readyPrices.add(price.coin_type);
         this.sendPrices(connection, change);
         if (change && current()) this.publish();
       }
       const held = connection.held.homeLanes;
-      if (!held?.length) return;
+      if (!held?.length || this.narrowed) return;
       // The relay sends each complete batch before the heartbeat. A missing last
       // part or final delta has no later delta to expose the gap on a quiet lane.
       const sequences = heartbeat?.lane_seq;
@@ -1536,7 +1544,7 @@ export class MarketStreamHub {
     // One lane's snapshot parts or delta. A frame out of sequence (one was lost) reopens the socket,
     // whose next `set` sends each lane whole again.
     source.addEventListener("home_lane", ({ data }) => {
-      if (!current() || !connection.homeLanesSupported || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || !connection.homeLanesSupported || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const frame = homeLaneFrameSchema.safeParse(readObject(data));
       if (!frame.success || !connection.held.homeLanes?.includes(frame.data.lane)) return;
       const lane = frame.data.lane;
@@ -1551,7 +1559,7 @@ export class MarketStreamHub {
       }
     });
     source.addEventListener("discovery", (event) => {
-      if (current()) this.discover(connection, event.data ?? "");
+      if (reading()) this.discover(connection, event.data ?? "");
     });
     source.addEventListener("tape", (event) => {
       if (current()) this.tape(connection, event.data ?? "");
@@ -1567,7 +1575,7 @@ export class MarketStreamHub {
       }
     });
     source.addEventListener("coin_tape", ({ data }) => {
-      if (current() && data) this.coinTapeFrame(connection, data);
+      if (reading() && data) this.coinTapeFrame(connection, data);
     });
     source.addEventListener("price_status", ({ data }) => {
       if (!current() || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
@@ -1579,7 +1587,7 @@ export class MarketStreamHub {
       this.publish();
     });
     source.addEventListener("prices", (event) => {
-      if (!current() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       let frame: DisplayPriceFrame;
       try {
         frame = displayPriceFrameSchema.parse(JSON.parse(event.data));
@@ -1620,7 +1628,7 @@ export class MarketStreamHub {
     // A deployment mismatch (or an older relay giving up): the relay ends this socket; reconnect with backoff.
     source.addEventListener("resync", () => { if (current()) this.reconnect(); });
     source.addEventListener("presale", (event) => {
-      if (!current() || (connection.presaleFence === null && !connection.leavingPresale) || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || (connection.presaleFence === null && !connection.leavingPresale) || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       let frame: PresaleMarketFrame;
       try {
         frame = presaleMarketFrameSchema.parse(JSON.parse(event.data));
@@ -1813,7 +1821,7 @@ export class MarketStreamHub {
     pool.devHealth = devHealth && { ...devHealth, asOf: checkpoint };
     Object.assign(pool, { fence: checkpoint, covered: lastEvent, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, priceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
     // A bid placed while the stream was away has no frame of its own.
-    if (status.opening_round) safely(() => publishChartRound({ poolKey: key, openingRound: parseOpeningRound(status.opening_round, "opening_round"), provenance }));
+    if (status.opening_round && !this.narrowed) safely(() => publishChartRound({ poolKey: key, openingRound: parseOpeningRound(status.opening_round, "opening_round"), provenance }));
     this.fenced(connection, key, pool);
     return true;
   }
@@ -2072,6 +2080,7 @@ export class MarketStreamHub {
       if (!this.awake()) return this.pause();
       // The socket was lost while the tab is hidden: the grace is over, whatever was left of it.
       if (!this.deps.visible()) {
+        this.socket = "connecting";
         this.narrow();
         if (nothingWanted(this.wanted())) return;
       }

@@ -392,6 +392,28 @@ test("the kept coin's screen can go, and the turn can come, while the tab is hid
   assert.deepEqual(gone.source().pools(), [OTHER], "the screen that stayed gets its stream back");
   assert.equal(gone.source().closed, false);
 
+  gone.setVisible(false);
+  gone.fire(HIDDEN_GRACE_MS);
+  await settle();
+  gone.hub.subscribe({ pools: [CURVE], coin: FLUFF, expected, listener: gone.chart.listener });
+  await settle();
+  gone.fire(500);
+  await settle();
+  assert.deepEqual([gone.source().pools(), gone.source().closed], [[CURVE], false], "its screen came back");
+
+  const swapped = await keptCoin();
+  swapped.setVisible(false);
+  swapped.fire(HIDDEN_GRACE_MS);
+  for (const screen of swapped.screens) screen.stop();
+  await settle();
+  const next = watcher([OTHER]);
+  swapped.hub.subscribe({ pools: next.pools, expected, listener: next.listener });
+  await settle();
+  swapped.advance(LINGER_MS);
+  swapped.setVisible(true);
+  await settle();
+  assert.deepEqual([swapped.source().pools(), next.states.at(-1)], [[OTHER], "connecting"], "a screen opened meanwhile is not cut off");
+
   const late = await keptCoin();
   late.release();
   late.setVisible(false);
@@ -2599,6 +2621,28 @@ test("a tab shown again keeps a recent price for 5 seconds while it reconnects, 
   s.advance(121_000);
   s.setVisible(true);
   assert.deepEqual(told.slice(back), ["paused", "lapsed", "connecting"]);
+});
+
+test("a tab that kept a coin's sound returns with the price it had, not an older server's", async () => {
+  const s = setup();
+  const told = priceScreen(s);
+  s.hub.subscribe({ pools: [CURVE], coin: FLUFF, expected: null, listener: watcher().listener });
+  s.hub.keepWhileHidden(FLUFF);
+  await settle();
+  openPrice(s, 10, "2");
+  if (s.source().sets().length) s.source().answer();
+  const from = told.length;
+  s.setVisible(false);
+  s.advance(HIDDEN_GRACE_MS);
+  assert.deepEqual(s.source().sets().at(-1)!.price_coins, []);
+  openPrice(s, 11, "2.5");
+  s.source().answer();
+  s.advance(22_000);
+  assert.equal(told.includes("2.5"), false, "a paused screen gets no price");
+  s.setVisible(true);
+  await settle();
+  openPrice(s, 9, "1.9");
+  assert.equal(told.slice(from).some((each) => each === "1.9" || each === "lapsed"), false, "told: " + told.slice(from).join());
 });
 
 test("a background ticker takes only spare slots after visible prices", async () => {
