@@ -40,7 +40,8 @@ type WalletRow = {
  * The caller's account, by Privy DID, in one statement. A member is the DID's
  * Mission Control profile (`mission_control_account_identities`, provider
  * `privy`); its account is the `social_accounts` row of that profile, and its
- * callsign, display name, avatar and X handle are the profile's. Without a
+ * display name, avatar and X handle are the profile's, and so is its callsign
+ * until the member takes a handle of their own (0235). Without a
  * member identity the account is the new account holding the DID. The one row
  * always comes back: `member_profile_id` says whether a member row is missing.
  * Never selects a Privy DID or an X subject (only whether one is linked).
@@ -50,7 +51,7 @@ const ACCOUNT_BY_DID = `
     CASE WHEN a.deleted_at IS NULL THEN member.profile_id END AS member_profile_id,
     CASE WHEN a.deleted_at IS NULL THEN a.account_id END AS account_id,
     CASE WHEN a.account_id IS NULL THEN NULL WHEN a.profile_id IS NULL THEN 'new' ELSE 'member' END AS kind,
-    COALESCE(p.callsign, a.callsign) AS callsign,
+    COALESCE(a.callsign, p.callsign) AS callsign,
     -- UI-06: the account's own name and picture choice win (as in social_account_identities, 0062).
     COALESCE(a.display_name, p.display_name) AS display_name,
     CASE a.picture WHEN 'upload' THEN a.picture_url WHEN 'none' THEN NULL
@@ -110,7 +111,7 @@ const ACCOUNT_BY_ID = `
     NULL::uuid AS member_profile_id,
     a.account_id,
     CASE WHEN a.profile_id IS NULL THEN 'new' ELSE 'member' END AS kind,
-    COALESCE(p.callsign, a.callsign) AS callsign,
+    COALESCE(a.callsign, p.callsign) AS callsign,
     CASE WHEN a.profile_id IS NULL THEN a.display_name ELSE p.display_name END AS display_name,
     CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END AS avatar_url,
     CASE WHEN a.profile_id IS NULL THEN a.x_handle ELSE p.x_handle END AS x_handle,

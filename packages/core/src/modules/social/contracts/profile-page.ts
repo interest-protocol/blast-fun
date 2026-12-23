@@ -182,7 +182,7 @@ export const socialProfileEditSchema = z.strictObject({
   source_avatar_url: nullableProfileText,
   upload_available: z.boolean(),
   callsign: z.string().optional(),
-  callsign_editable: z.boolean().optional(),
+  callsign_editable: z.boolean().optional().meta({ description: "False for a Season Zero member, for pages from before members could change their handle. Every account can." }),
   hide_x: z.boolean().optional().meta({ description: "Whether public reads leave out the account's X handle. Present when requested with ?include_hide_x=1." }),
 }).meta({
   title: "Social profile edit state",
@@ -202,7 +202,7 @@ export const socialProfileEditRequestSchema = z.strictObject({
   hide_x: z.boolean().optional(),
 }).meta({
   title: "Social profile edit request",
-  description: "PUT /api/social/me/profile: display_name, bio (empty clears it), links (a handle by service; empty clears one, and one left out keeps its own), picture, cover (none clears it), hide_x (true leaves the X handle out of public reads; the verified mark stays), and callsign (new social accounts only). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
+  description: "PUT /api/social/me/profile: display_name, bio (empty clears it), links (a handle by service; empty clears one, and one left out keeps its own), picture, cover (none clears it), hide_x (true leaves the X handle out of public reads; the verified mark stays), and callsign (a Season Zero card keeps the name it was issued with, and that name stays its owner's). Callsigns are unique across current and previous social identities, Mission Control and reserved names.",
 });
 
 export type SocialProfileEditRequest = Readonly<z.infer<typeof socialProfileEditRequestSchema>>;

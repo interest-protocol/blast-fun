@@ -43,7 +43,7 @@ const ENSURE_MEMBER_ACCOUNTS = `
 const ACCOUNTS_BY_CALLSIGN = `
   SELECT i.account_id
   FROM unnest($1::text[]) WITH ORDINALITY AS input(callsign, position)
-  JOIN social_account_identities i ON i.callsign = input.callsign
+  JOIN social_account_callsigns i ON i.callsign = input.callsign
   ORDER BY input.position`;
 
 export const defaultsSet = socialOperatorCommand<{ callsigns: string[] }>({

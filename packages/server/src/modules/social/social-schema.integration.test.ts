@@ -71,6 +71,10 @@ async function insertNewAccount(db: Pick<Pool, "query">, n: number, callsign: st
   return accountId;
 }
 
+function setCallsign(db: Pick<Pool, "query">, accountId: string, callsign: string | null) {
+  return db.query("UPDATE social_accounts SET callsign = $2 WHERE account_id = $1", [accountId, callsign]);
+}
+
 /** A Mission Control member's account: its profile holds the callsign. */
 async function insertProfileAccount(db: Pick<Pool, "query">, n: number, profileId: string): Promise<string> {
   const accountId = uuid(0x2000 + n);
@@ -122,9 +126,9 @@ test("T-001-AC-1: one callsign namespace across profiles and social accounts, un
       code: "23514",
       constraint: "mission_control_profiles_callsign_not_reserved",
     });
-    // A profile-backed account holds no callsign of its own; a new account must.
+    // A profile-backed account can go without a callsign of its own; a new account cannot.
     const profile = await insertProfile(admin, 4, "pilot_four");
-    await insertProfileAccount(admin, 4, profile);
+    const member = await insertProfileAccount(admin, 4, profile);
     await assert.rejects(
       admin.query("INSERT INTO social_accounts (account_id, privy_did) VALUES ($1, 'did:privy:no-callsign')", [uuid(0x3000)]),
       { code: "23514", constraint: "social_accounts_profile_or_callsign" },
@@ -160,6 +164,9 @@ test("T-001-AC-1: one callsign namespace across profiles and social accounts, un
     for (const [first, second, constraint] of [
       [(db: PoolClient) => insertProfile(db, 6, "racer_six"), (db: PoolClient) => insertNewAccount(db, 6, "racer_six"), "social_accounts_callsign_taken"],
       [(db: PoolClient) => insertNewAccount(db, 7, "racer_seven"), (db: PoolClient) => insertProfile(db, 7, "racer_seven"), "mission_control_profiles_callsign_taken"],
+      // A member takes a handle, then gives it up for the original name: nobody slips in either time.
+      [(db: PoolClient) => setCallsign(db, member, "racer_eight"), (db: PoolClient) => insertNewAccount(db, 8, "racer_eight"), "social_accounts_callsign_key"],
+      [(db: PoolClient) => setCallsign(db, member, null), (db: PoolClient) => insertNewAccount(db, 9, "racer_eight"), "social_accounts_callsign_taken"],
     ] as const) {
       const a = await admin.connect();
       const b = await admin.connect();
