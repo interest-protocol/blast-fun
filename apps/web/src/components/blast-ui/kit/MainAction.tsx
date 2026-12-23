@@ -38,10 +38,23 @@ const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "prim
 
 /** The second tap of a double tap on a fix lands on the action it uncovered. */
 const DOUBLE_TAP_MS = 500;
+/** How long after a release its click may still come. */
+const CLICK_DELAY_MS = 500;
 
 type Act = Readonly<{ kind: "trade" | "fix" | "go"; run: () => void }>;
-/** A press when it began: `words` are the button's own, without the figures a live quote moves. */
-type PressStart = Readonly<{ kind: Act["kind"] | null; words: string; at: number }>;
+
+/** One finger, mouse or key on the button. */
+type Press = Readonly<{
+  /** The pointer's number, or the key. */
+  id: number | string;
+  /** What the button offered when the press began: null while off, and for a press that began elsewhere. */
+  kind: Act["kind"] | null;
+  /** The button's words then, without the figures a live quote moves. */
+  words: string;
+  at: number;
+  /** Null while it is down. */
+  endedAt: number | null;
+}>;
 
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
@@ -51,47 +64,68 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  * pressing by itself.
  */
 function usePress(act: Act | null) {
-  const pointer = useRef<PressStart | null>(null);
-  /** Enter and Space, while they are down. */
-  const keys = useRef<Readonly<Record<string, PressStart | undefined>>>({});
+  const presses = useRef<readonly Press[]>([]);
   const fixedAt = useRef(-Infinity);
   const kind = act?.kind ?? null;
-  const now = (event: SyntheticEvent<HTMLButtonElement>): PressStart => ({ kind, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp });
 
-  /** Where the press behind a click began. A screen reader's click has none: it begins and ends here. */
-  const startsOf = (event: MouseEvent<HTMLButtonElement>): readonly PressStart[] => {
+  const isDown = (id: Press["id"]) => presses.current.some((press) => press.id === id && press.endedAt === null);
+
+  function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
+    // Those that ended have had their click by now.
+    const others = presses.current.filter((press) => press.id !== id && press.endedAt === null);
+    presses.current = [...others, { id, kind: beganHere ? kind : null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, endedAt: null }];
+  }
+  function end(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>) {
+    if (!isDown(id)) begin(id, event, false);
+    presses.current = presses.current.map((press) => press.id === id ? { ...press, endedAt: event.nativeEvent.timeStamp } : press);
+  }
+  function cancel(id: Press["id"]) {
+    presses.current = presses.current.filter((press) => press.id !== id);
+  }
+  /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none. */
+  function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {
     // Only a finger or a mouse counts its clicks.
-    if (event.detail > 0) {
-      const start = pointer.current ?? now(event);
-      pointer.current = null;
-      return [start];
-    }
-    // With two keys down, which one clicked is unknown, so both count.
-    const starts = Object.values(keys.current).filter((start) => start !== undefined);
-    return starts.length > 0 ? starts : [now(event)];
-  };
+    const source = click.detail > 0 ? "number" : "string";
+    const pointerId = click instanceof window.PointerEvent ? click.pointerId : null;
+    const candidates = presses.current.filter(({ id, endedAt }) => typeof id === source && (endedAt === null || click.timeStamp - endedAt < CLICK_DELAY_MS));
+    const own = candidates.filter(({ id }) => id === pointerId);
+    const behind = own.length > 0 ? own : candidates;
+    const clicked = behind.find(({ endedAt }) => endedAt !== null);
+    presses.current = presses.current.filter((press) => press !== clicked);
+    return behind;
+  }
 
   return {
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary) pointer.current = now(event);
+      if (event.isPrimary) begin(event.pointerId, event);
     },
+    onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+      if (event.isPrimary) end(event.pointerId, event);
+    },
+    onPointerCancel(event: PointerEvent<HTMLButtonElement>) { cancel(event.pointerId); },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       const { key, repeat } = event;
       if (key !== "Enter" && key !== " ") return;
       if (repeat && key === "Enter") event.preventDefault();
-      // A key already down when the focus arrived did not press this button.
-      if (!keys.current[key]) keys.current = { ...keys.current, [key]: { ...now(event), ...(repeat && { kind: null }) } };
+      // A repeat with no press of its own: the key was already down when the focus arrived.
+      if (!repeat || !isDown(key)) begin(key, event, !repeat);
     },
-    onKeyUp({ key }: KeyboardEvent<HTMLButtonElement>) {
-      // Space clicks right after this event.
-      setTimeout(() => { keys.current = { ...keys.current, [key]: undefined }; });
+    onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
+      // Enter clicks when it goes down, Space when it lifts.
+      if (event.key === "Enter") cancel("Enter");
+      if (event.key === " ") end(" ", event);
     },
-    onBlur() { keys.current = {}; },
+    onBlur() {
+      presses.current = presses.current.filter(({ id }) => typeof id === "number");
+    },
     onClick(event: MouseEvent<HTMLButtonElement>) {
-      const { words, at } = now(event);
-      const fresh = startsOf(event).every((start) => start.kind === kind && start.words === words && start.at - fixedAt.current >= DOUBLE_TAP_MS);
-      if (act === null || !fresh) return;
-      if (act.kind === "fix") fixedAt.current = at;
+      const { timeStamp } = event.nativeEvent;
+      const words = wordsOf(event.currentTarget);
+      const behind = take(event);
+      const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
+      if (act === null || began - fixedAt.current < DOUBLE_TAP_MS) return;
+      if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
+      if (act.kind === "fix") fixedAt.current = timeStamp;
       act.run();
     },
   };
@@ -128,7 +162,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
   </>;
 }
 
-/** Lets a key on an off button reach `usePress`: Firefox still clicks when Space lifts. */
+/** Lets a key on an off button reach `usePress`, so its release does not trade once the button is ready. */
 const seePress = () => {};
 
 type State = Readonly<{

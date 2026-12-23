@@ -4,16 +4,25 @@ import test, { type TestContext } from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 
+type Sent = readonly [type: "pointerdown" | "pointerup" | "pointercancel" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
+
+/** A click from a finger or mouse counts clicks in `detail`; one from a key or a screen reader has 0. */
+const down = (pointerId = 1, at = 0): Sent => ["pointerdown", { at, pointerId }];
+const up = (pointerId = 1, at = 0): Sent[] => [["pointerup", { at, pointerId }], ["click", { at, pointerId, detail: 1 }]];
+const anonymous = (events: Sent[]): Sent[] => events.map(([type, init]) => type === "click" ? [type, { ...init, pointerId: -1 }] : [type, init]);
+const SHIFT: Sent[] = [["keydown", { key: "Shift" }], ["keyup", { key: "Shift" }]];
+const SPACE_DOWN: Sent = ["keydown", { key: " " }];
+const SPACE_UP: Sent[] = [["keyup", { key: " " }], ["click"]];
+
 async function mount(t: TestContext) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
   const ran: string[] = [];
-  /** Browser events on the button, in one go. A click from a finger or mouse counts clicks in `detail`; one from a key or a screen reader has 0. */
-  const send = async (...events: [type: "pointerdown" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }][]) => {
+  const send = async (...events: Sent[]) => {
     const sent = events.map(([type, { at = 0, ...init } = {}]) => {
       const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
       const event = new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init });
@@ -27,15 +36,9 @@ async function mount(t: TestContext) {
     ran,
     send,
     draw: (props: Partial<MainActionProps>) => act(async () => root.render(<MainAction onPress={() => ran.push("trade")} verb="Buy PIP" {...props} />)),
-    press: (at = 0) => send(["pointerdown", { at, detail: 1 }], ["click", { at, detail: 1 }]),
-    /** The end of a press on a key: its timers run too. */
-    release: async (key: "Enter" | " ") => {
-      await send(["keyup", { key }], ...(key === " " ? [["click", {}] as ["click", object]] : []));
-      await act(async () => t.mock.timers.tick(1));
-    },
+    press: (at = 0) => send(down(1, at), ...up(1, at)),
     button: () => host.querySelector("button")!,
     said: () => host.querySelector('[role="status"]')!.textContent,
-    close: () => act(async () => root.unmount()),
   };
 }
 
@@ -52,7 +55,6 @@ test("a blocked main button says why and never trades; a press goes to the missi
   assert.equal(view.said(), "This coin isn’t trading right now");
   await view.press();
   assert.deepEqual(view.ran, ["field"]);
-  await view.close();
 });
 
 test("a fix solves it without trading, and the second tap of a double tap does not trade either", async (t) => {
@@ -63,14 +65,11 @@ test("a fix solves it without trading, and the second tap of a double tap does n
   await view.draw({ block: null });
   await view.press(1_200);
   assert.deepEqual(view.ran, ["fix"]);
-  await view.send(["pointerdown", { at: 1_400, detail: 1 }], ["click", { at: 1_600, detail: 1 }]);
+  await view.send(down(1, 1_400), ...up(1, 1_600));
   assert.deepEqual(view.ran, ["fix"], "it began too soon, however late it ends");
   await view.press(1_700);
   assert.deepEqual(view.ran, ["fix", "trade"]);
-  await view.close();
 });
-
-const SHIFT = [["keydown", { key: "Shift" }], ["keyup", { key: "Shift" }]] as const;
 
 test("a press that starts while the button is off or says something else never trades, even when it ends on a ready button", async (t) => {
   const view = await mount(t);
@@ -80,37 +79,41 @@ test("a press that starts while the button is off or says something else never t
   ];
   for (const state of states) {
     await view.draw(state);
-    await view.send(["pointerdown", { detail: 1 }]);
+    await view.send(down());
     await view.draw({});
-    await view.send(...SHIFT, ["click", { detail: 1 }]);
+    await view.send(...SHIFT, ...up());
     assert.deepEqual(view.ran, [], `finger or mouse, ${JSON.stringify(state)}`);
 
     await view.draw(state);
-    await view.send(["keydown", { key: " " }]);
+    await view.send(SPACE_DOWN);
     await view.draw({});
-    await view.send(...SHIFT);
-    await view.release(" ");
+    await view.send(...SHIFT, ...SPACE_UP);
     assert.deepEqual(view.ran, [], `Space, ${JSON.stringify(state)}`);
     await view.press();
     assert.deepEqual(view.ran.splice(0), ["trade"], "the next press counts");
   }
-  await view.close();
 });
 
-test("two presses at once that began on a waiting button never trade", async (t) => {
+test("presses that overlap never trade when they began on a waiting button", async (t) => {
   const view = await mount(t);
-  await view.draw({ waiting: true });
-  await view.send(["pointerdown", { detail: 1 }], ["keydown", { key: " " }]);
-  await view.draw({});
-  await view.release(" ");
-  await view.send(["pointerdown", { detail: 1, isPrimary: false }], ["click", { detail: 1 }]);
-  await view.draw({ waiting: true });
-  await view.send(["keydown", { key: "Enter" }], ["keydown", { key: " " }]);
-  await view.release("Enter");
-  await view.draw({});
-  await view.release(" ");
-  assert.deepEqual(view.ran, []);
-  await view.close();
+  const overlaps: Record<string, [waiting: Sent[], ready: Sent[]]> = {
+    "mouse and Space": [[down(), SPACE_DOWN], [...SPACE_UP, ...up()]],
+    "mouse and finger": [[down(1), down(2)], [...up(2), ...up(1)]],
+    "mouse and finger, in a browser whose click names no pointer": [[down(1), down(2)], [...anonymous(up(2)), ...anonymous(up(1))]],
+    "Enter and Space": [[["keydown", { key: "Enter" }], SPACE_DOWN, ["keyup", { key: "Enter" }]], SPACE_UP],
+    "Space twice": [[SPACE_DOWN, ...SPACE_UP, SPACE_DOWN], SPACE_UP],
+    "a lifted finger whose click comes late": [[down(2), up(2)[0]!], [up(2)[1]!]],
+    "Space pressed before the button had the focus": [[], SPACE_UP],
+  };
+  for (const [name, [waiting, ready]] of Object.entries(overlaps)) {
+    await view.draw({ waiting: true });
+    await view.send(...waiting);
+    await view.draw({});
+    await view.send(...ready);
+    assert.deepEqual(view.ran, [], name);
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["trade"], `${name}: the next press counts`);
+  }
 });
 
 test("a held Enter presses once", async (t) => {
@@ -119,23 +122,25 @@ test("a held Enter presses once", async (t) => {
   const [first] = await view.send(["keydown", { key: "Enter" }], ["click"]);
   const [again] = await view.send(["keydown", { key: "Enter", repeat: true }]);
   assert.deepEqual([first!.defaultPrevented, again!.defaultPrevented, view.ran], [false, true, ["trade"]], "the browser turns each repeat into a click");
-  await view.close();
 });
 
-test("no ordinary press is lost: a screen reader's click, and a figure that moves under the finger", async (t) => {
+test("no ordinary press is lost", async (t) => {
   const view = await mount(t);
-  await view.draw({ waiting: true });
-  await view.send(["keydown", { key: "Enter" }], ["click"], ...SHIFT);
-  await view.release("Enter");
-  await view.draw({});
-  await view.send(["click"]);
-  assert.deepEqual(view.ran.splice(0), ["trade"], "a click with no press of its own");
-  await view.draw({ verb: "Buy 47,604 PIP" });
-  await view.send(["pointerdown", { detail: 1 }]);
-  await view.draw({ verb: "Buy 47,599.5 PIP" });
-  await view.send(["click", { detail: 1 }]);
-  assert.deepEqual(view.ran, ["trade"]);
-  await view.close();
+  const presses: Record<string, [before: Partial<MainActionProps>, begins: Sent[], ends: Sent[]]> = {
+    "a screen reader's click after Enter on a waiting button": [{ waiting: true }, [["keydown", { key: "Enter" }], ["click"], ["keyup", { key: "Enter" }]], [["click"]]],
+    "a figure that moves under the finger": [{ verb: "Buy 47,604 PIP" }, [down()], up()],
+    "a finger after one that scrolled away, in a browser whose click names no pointer": [{ waiting: true }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3), ...anonymous(up(3))]],
+    "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
+    "an impatient second tap": [{ waiting: true }, [down(2), ...up(2)], [down(3), ...up(3)]],
+    "Space": [{}, [SPACE_DOWN], SPACE_UP],
+  };
+  for (const [name, [before, begins, ends]] of Object.entries(presses)) {
+    await view.draw(before);
+    await view.send(...begins);
+    await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
+    await view.send(...ends);
+    assert.deepEqual(view.ran.splice(0), ["trade"], name);
+  }
 });
 
 test("waiting keeps the verb; working and done say so; none of them trades", async (t) => {
@@ -154,5 +159,4 @@ test("waiting keeps the verb; working and done say so; none of them trades", asy
   await view.draw({});
   await view.press();
   assert.deepEqual(view.ran, ["trade"]);
-  await view.close();
 });
