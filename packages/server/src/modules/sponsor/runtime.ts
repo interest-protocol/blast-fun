@@ -22,6 +22,7 @@ import {
 import {
   createSponsorChain,
   createSponsorTransactionLookup,
+  findSponsorTransaction,
   type SponsorChain,
   type SponsorTransactionLookup,
 } from "./chain.ts";
@@ -211,9 +212,7 @@ export function presaleSponsorTransactionLookup(): SponsorTransactionLookup {
   });
 }
 
-/** The time of the newest checkpoint the presale identity's node has: how far it has caught up. */
-export async function presaleNodeTimeMs({ signal }: Readonly<{ signal: AbortSignal }>): Promise<number> {
-  const { response } = await presaleNodeClient().ledgerService.getServiceInfo({}, { abort: signal });
-  if (!response.timestamp) throw new Error("The presale node gave no checkpoint time.");
-  return Number(response.timestamp.seconds) * 1_000;
+/** What the presale identity's node knows of a digest, and when it does not know it, how far that node has got. */
+export async function findPresaleTransaction(digest: string, options: Readonly<{ signal: AbortSignal }>): ReturnType<typeof findSponsorTransaction> {
+  return findSponsorTransaction(presaleNodeClient(), digest, options);
 }
