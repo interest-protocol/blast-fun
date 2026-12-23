@@ -176,7 +176,7 @@ export function CurveTradeProvider({
           dropOwnTrade(id);
           // The form says what failed. A toast that still says "sent" says it too.
           if (hasActiveToast(id)) show("Trade failed on Sui", { id, tone: "error", sub: "No coins were traded.", href: explorerUrl ?? undefined, transaction: { digest, status: "confirmed", side: direction } });
-          else playFeel({ kind: "error" }, { id: digest });
+          else if (show.same()) playFeel({ kind: "error" }, { id: digest });
           return;
         }
         if (status === "pending" && !showPendingReceipt) return;

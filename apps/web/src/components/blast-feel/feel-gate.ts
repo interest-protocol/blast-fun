@@ -27,13 +27,8 @@ export const FEEL_FRESH_GESTURE_MS = 1000;
 
 /** The sounds that follow money rather than a press. */
 const MONEY_KINDS: ReadonlySet<FeelSignalKind> = new Set<FeelSignalKind>(["buy", "sell", "land", "claim", "error"]);
-/** Sounds remembered by id: far more than one page plays before the oldest can no longer repeat. */
-const IDS_KEPT = 200;
-
-function keep(ids: Set<string>, id: string): void {
-  ids.add(id);
-  if (ids.size > IDS_KEPT) ids.delete(ids.values().next().value!);
-}
+/** Results remembered by id: far more than one page reports before the oldest can no longer repeat. */
+const IDS_KEPT = 50;
 
 export type FeelPlayOptions = Readonly<{
   /**
@@ -55,8 +50,6 @@ export class FeelGate {
   #lastTap = Number.NEGATIVE_INFINITY;
   readonly #lastMoney = new Map<FeelSignalKind, number>();
   readonly #ids = new Set<string>();
-  /** Transactions the open coin's market already played. */
-  readonly #market = new Set<string>();
 
   constructor(now: () => number, visible: () => boolean = () => true) {
     this.#now = now;
@@ -73,18 +66,13 @@ export class FeelGate {
     return this.#ids.has(id);
   }
 
-  /** The market played this transaction: the reader's order that a keeper filled is not heard again with its toast. */
-  traded(digest: string): void {
-    keep(this.#market, digest);
-  }
-
   /** Why `signal` may not sound now, or null when it may. Does not record anything. */
   refusal(signal: FeelSignal, options: FeelPlayOptions = {}): FeelRefusal | null {
     if (this.#lastGesture === null) return "no-gesture";
     if (!this.#visible()) return "hidden";
     const now = this.#now();
     if (options.fresh === true && now - this.#lastGesture > FEEL_FRESH_GESTURE_MS) return "stale";
-    if (options.id !== undefined && (this.#ids.has(options.id) || this.#market.has(options.id))) return "repeat";
+    if (options.id !== undefined && this.#ids.has(options.id)) return "repeat";
     if (signal.kind === "tap" && now - this.#lastTap < FEEL_TAP_MIN_GAP_MS) return "tap-rate";
     if (options.id === undefined && MONEY_KINDS.has(signal.kind)) {
       const last = this.#lastMoney.get(signal.kind);
@@ -102,7 +90,10 @@ export class FeelGate {
     const now = this.#now();
     if (signal.kind === "tap") this.#lastTap = now;
     if (MONEY_KINDS.has(signal.kind)) this.#lastMoney.set(signal.kind, now);
-    if (options.id !== undefined) keep(this.#ids, options.id);
+    if (options.id !== undefined) {
+      this.#ids.add(options.id);
+      if (this.#ids.size > IDS_KEPT) this.#ids.delete(this.#ids.values().next().value!);
+    }
     return true;
   }
 }

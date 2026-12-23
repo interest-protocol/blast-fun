@@ -166,7 +166,9 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   };
   const play = (signal: FeelSignal, options?: FeelPlayOptions) => {
     // A cue that finds no running sound is dropped: a wallet's answer never plays late.
-    if (!on[isResult(signal) ? "trades" : "taps"] || !player.running || !gate.admit(signal, options)) return;
+    if (!on[isResult(signal) ? "trades" : "taps"] || !player.running) return;
+    if (options?.id !== undefined && trades.played(options.id)) return;
+    if (!gate.admit(signal, options)) return;
     if (signal.kind === "tap") taps += 1;
     player.play(clipOf(signal, taps));
   };
@@ -182,8 +184,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     follow: (source) => followCoin(source, {
       hear: (trade) => {
         // The reader's own trade sounds once, whichever comes first: its toast, or the market when a keeper filled an order.
-        if (!on.trades || !player.running || gate.sounded(trade.digest)) return;
-        if (trades.hear(trade, !host.visible())) gate.traded(trade.digest);
+        if (on.trades && player.running && !gate.sounded(trade.digest)) trades.hear(trade, !host.visible());
       },
       silence: () => trades.silence(),
       moved: () => trades.moved(),

@@ -20,7 +20,7 @@ function rig(music: number | null = null) {
     sounds.hear({ coin: "0x1::fluff::FLUFF", digest: "d", event: "1:1:1", pool: "curve", side: "buy", usd, price: 1, ...change }, away);
   /** What came out of the speaker: everything not dropped before it started. */
   const heard = () => hits.filter(({ at, cutAt }) => cutAt === null || cutAt > at).map(({ clip }) => clip);
-  return { clock, hits, hear, heard, silence: () => sounds.silence(), moved: () => sounds.moved() };
+  return { clock, hits, hear, heard, silence: () => sounds.silence(), moved: () => sounds.moved(), played: (digest: string) => sounds.played(digest) };
 }
 
 test("ten trades that arrive together make one sound: the biggest one's", () => {
@@ -33,6 +33,20 @@ test("ten trades that arrive together make one sound: the biggest one's", () => 
   clock.now += 1.1;
   hear(5);
   assert.deepEqual(heard(), ["bigsell", "buy3"], "a second later the next one sounds");
+});
+
+test("only a transaction that was really heard counts as heard", () => {
+  const { clock, hear, silence, played } = rig();
+  hear(20, { digest: "small" });
+  hear(300, { digest: "big" });
+  hear(5, { digest: "late" });
+  assert.deepEqual(["small", "big", "late"].map(played), [false, true, false]);
+  clock.now += 2;
+  silence();
+  assert.equal(played("big"), true);
+  hear(20, { digest: "dropped" });
+  silence();
+  assert.equal(played("dropped"), false, "it never came out of the speaker");
 });
 
 test("for a second after a hit only a bigger size cuts in, and it cuts the hit short", () => {

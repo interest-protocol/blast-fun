@@ -81,6 +81,8 @@ const LEAD_S = 0.08;
 const QUIET_S = 1;
 /** More than can sound at once: the longest clip is 2.5 s. */
 const RECENT_KEPT = 16;
+/** Transactions remembered as heard: far more than play before a filled order's toast. */
+const PLAYED_KEPT = 200;
 
 export type TradeVoice = Readonly<{
   now: number;
@@ -95,7 +97,7 @@ function clipFor(side: HeardTrade["side"], size: Size, note: number): TradeClip 
 
 const smallGain = (usd: number | null) => Math.min(1.15, 0.55 + ((usd ?? 25) / 75) * 0.6);
 
-type Heard = Readonly<{ size: Size; usd: number; away: boolean; startsAt: number; hit: Playing; call: readonly Playing[] }>;
+type Heard = Readonly<{ digest: string; size: Size; usd: number; away: boolean; startsAt: number; hit: Playing; call: readonly Playing[] }>;
 
 export class TradeSounds {
   readonly #voice: TradeVoice;
@@ -106,14 +108,15 @@ export class TradeSounds {
   #heard: Heard | null = null;
   /** The last sounds handed to the player: a huge buy rings on after the next one starts. */
   #recent: readonly Playing[] = [];
+  readonly #played = new Set<string>();
 
   constructor(voice: TradeVoice, music: () => number | null) {
     this.#voice = voice;
     this.#music = music;
   }
 
-  /** `away`: the page is behind another tab. Only trades of $100 or more sound, after the coin's own call. True when it sounds. */
-  hear(trade: HeardTrade, away: boolean): boolean {
+  /** `away`: the page is behind another tab. Only trades of $100 or more sound, after the coin's own call. */
+  hear(trade: HeardTrade, away: boolean): void {
     if (trade.coin !== this.#coin) {
       this.silence();
       this.#coin = trade.coin;
@@ -121,21 +124,32 @@ export class TradeSounds {
     }
     const note = this.#note(trade);
     const size = tradeSize(trade.usd);
-    if (size < (away ? 2 : 1)) return false;
+    if (size < (away ? 2 : 1)) return;
     const { now } = this.#voice;
     const usd = trade.usd ?? 0;
     const heard = this.#heard && now < this.#heard.startsAt + QUIET_S ? this.#heard : null;
     // One sound per moment, and it is the biggest trade's: that one takes over from a smaller one.
     const pending = heard !== null && now < heard.startsAt;
-    if (heard && size <= heard.size && !(pending && usd > heard.usd)) return false;
+    if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
     const { startsAt, call } = pending ? heard : this.#start(trade.coin, away && !heard?.away);
     const hit = this.#voice.play(clipFor(trade.side, size, note), { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
-    if (!hit) return false;
+    if (!hit) return;
+    if (pending) this.#played.delete(heard.digest);
+    this.#remember(trade.digest);
     heard?.hit.stop();
-    this.#heard = { size, usd, away, startsAt, hit, call };
+    this.#heard = { digest: trade.digest, size, usd, away, startsAt, hit, call };
     const ringing = this.#recent.filter((sound) => sound !== heard?.hit);
     this.#recent = [...ringing, ...(pending ? [] : call), hit].slice(-RECENT_KEPT);
-    return true;
+  }
+
+  /** Whether a trade of this transaction was heard: an order a keeper filled is not heard again with its toast. */
+  played(digest: string): boolean {
+    return this.#played.has(digest);
+  }
+
+  #remember(digest: string): void {
+    this.#played.add(digest);
+    if (this.#played.size > PLAYED_KEPT) this.#played.delete(this.#played.values().next().value!);
   }
 
   /** The reader left or came back: a sound still to come was timed for where they were. */
@@ -145,6 +159,7 @@ export class TradeSounds {
 
   /** Drops what is playing or still to come. */
   silence(): void {
+    if (this.#heard && this.#voice.now < this.#heard.startsAt) this.#played.delete(this.#heard.digest);
     for (const sound of this.#recent) sound.stop();
     this.#recent = [];
     this.#heard = null;
