@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ActionState } from "../transaction/action-machine.ts";
@@ -28,9 +29,11 @@ function render(action: ActionState<MigrationInput>, settlement: Settlement = { 
   return renderToStaticMarkup(<MigrationPanel state={state} venue={venue} signerKinds={["privy", "wallet"]} controls={controls} />);
 }
 
-function buttons(html: string): string[] {
-  return [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]!);
-}
+const allButtons = (html: string) => [...new JSDOM(html).window.document.querySelectorAll("button")];
+const isOff = (button: HTMLButtonElement) => button.disabled || button.getAttribute("aria-disabled") === "true";
+/** The buttons a press works on, and those that hold their place without acting. */
+const buttons = (html: string) => allButtons(html).filter((button) => !isOff(button)).map((button) => button.textContent);
+const off = (html: string) => allButtons(html).filter(isOff).map((button) => button.textContent);
 
 test("a ready launch offers the public action to any wallet, independent of Blast's automation", () => {
   const html = render(actions.editing);
@@ -84,7 +87,8 @@ test("while the launch is re-read after a failure, nothing is claimed", () => {
   const html = render(actions.blocked, { status: "checking" });
   assert.match(html, /Reading the launch from Sui/);
   assert.doesNotMatch(html, /Migration complete|already migrated/);
-  assert.deepEqual(buttons(html), [], "no new attempt while the read is in flight");
+  assert.deepEqual(buttons(html), ["Cancel"], "no new attempt while the read is in flight");
+  assert.deepEqual(off(html), ["Review again"], "the button waits in its place");
 });
 
 test("an unanswered check offers to read again, never a completion", () => {
@@ -108,11 +112,31 @@ test("this wallet's migration is complete only with its Migrated transaction", (
   assert.deepEqual(buttons(html), []);
 });
 
-test("without a signing connection the action stays visible, disabled, with the reason and no alternative", () => {
-  const html = renderToStaticMarkup(<MigrationUnavailable venue="bluefin" reason="This app is not connected to a released Blast deployment." />);
-  assert.match(html, /<button[^>]*disabled[^>]*>Complete migration<\/button>/);
-  assert.match(html, /not connected to a released Blast deployment/);
+test("without a signing connection the button stays and says why it is off", () => {
+  const html = renderToStaticMarkup(<MigrationUnavailable venue="bluefin" />);
+  assert.deepEqual(buttons(html), []);
+  assert.deepEqual(off(html), ["Migration isn’t open here yet"]);
   assert.match(html, /Migration venue.*Bluefin/);
+});
+
+test("from the review to the last confirmation the button stays, says the step and sends nothing twice", () => {
+  const { review, signing, reconciling, succeeded } = actions;
+  if (review.phase !== "review" || signing.phase !== "signing") return assert.fail();
+  const approved = { ...review, phase: "preflighting", purpose: "approval" } as const;
+  const shown = [actions.preflighting, approved, signing, reconciling, succeeded].map((action) => render(action));
+  assert.deepEqual(shown.map(buttons), [[], [], [], [], []]);
+  assert.deepEqual(shown.map(off), [
+    ["Approve and sign", "Cancel"], ["Migrating…", "Cancel"], ["Confirm in your wallet…", "Cancel"], ["Migrating…"], ["Migrating…"],
+  ]);
+  const [fact] = review.review.facts;
+  for (const html of shown.slice(1, 3)) assert.ok(html.includes(fact!.value), "what is being signed stays on screen");
+  assert.doesNotMatch(shown.join(), /Migration complete/);
+});
+
+test("a wallet that never answers can be left", () => {
+  assert.deepEqual(buttons(render(actions["choosing-signer"])), ["Continue with Blast wallet", "Connect Sui wallet", "Cancel"]);
+  assert.deepEqual(buttons(render(actions.connecting)), ["Cancel"]);
+  assert.deepEqual(off(render(actions.connecting)), ["Connecting wallet…"]);
 });
 
 test("when this wallet's transaction lost the race, the completion says it failed and never that nothing was submitted", () => {

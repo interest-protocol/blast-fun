@@ -6,9 +6,10 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { StatusText } from "../primitives/StatusText";
-import type { SignerKind } from "../transaction/action-machine";
+import type { FactChange, FreshReview, SignerKind } from "../transaction/action-machine";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
 import type { LaunchpadChain } from "../transaction/preflight";
 import styles from "./Migration.module.css";
@@ -20,14 +21,10 @@ type Controls = Pick<
   "submit" | "chooseSigner" | "cancel" | "approve" | "recheck" | "acknowledge" | "checkAgain"
 >;
 
-const SIGNER_LABEL: Readonly<Record<SignerKind, string>> = { privy: "Privy wallet", wallet: "Sui wallet" };
+const SIGNER_LABEL: Readonly<Record<SignerKind, string>> = { privy: "Continue with Blast wallet", wallet: "Connect Sui wallet" };
 
 function Intro({ venue }: Readonly<{ venue: string }>) {
-  return (
-    <>
-      <div className={styles.intro}><span>Migration venue</span><DexIdentity venue={venue} size={20} /></div>
-    </>
-  );
+  return <div className={styles.intro}><span>Migration venue</span><DexIdentity venue={venue} size={20} /></div>;
 }
 
 function Caution({ children }: Readonly<{ children: ReactNode }>) {
@@ -71,9 +68,7 @@ function SettlementNote({ state, controls }: Readonly<{ state: MigrationFlowStat
       return (
         <>
           <Caution>{settlement.message}</Caution>
-          <div className={styles.actions}>
-            <KitButton onClick={controls.checkAgain}>Check again</KitButton>
-          </div>
+          <KitButton block onClick={controls.checkAgain}>Check again</KitButton>
         </>
       );
     default:
@@ -81,142 +76,154 @@ function SettlementNote({ state, controls }: Readonly<{ state: MigrationFlowStat
   }
 }
 
-function MigrationBlocked({ state, action, controls }: Readonly<{ state: MigrationFlowState; action: Extract<MigrationFlowState["action"], { phase: "blocked" }>; controls: Controls }>) {
+/** The review stays on screen while it is checked once more and signed. */
+function Review({ review, changes = [] }: Readonly<{ review: FreshReview; changes?: readonly FactChange[] }>) {
   return (
     <>
-      <Caution>{action.block.message}</Caution>
-      {action.block.details.length > 0 ? (
-        <ul className={styles.details}>
-          {action.block.details.map((detail) => (
-            <li key={detail}>{detail}</li>
-          ))}
-        </ul>
+      {changes.length > 0 ? (
+        <div className={styles.message} role="alert">
+          <StatusText tone="caution">The on-chain state changed. Check the new review before you approve.</StatusText>
+          <ul className={styles.details}>
+            {changes.map((change) => (
+              <li key={change.key}>
+                {change.label}: {change.before ?? "none"} → {change.after ?? "none"}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
-      <SettlementNote state={state} controls={controls} />
-      {state.settlement.status === "checking" ? null : (
-        <div className={styles.actions}>
-          <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
-            Review again
-          </KitButton>
-          <KitButton onClick={controls.cancel}>Cancel</KitButton>
-        </div>
-      )}
+      <Facts facts={review.facts} />
     </>
   );
 }
 
-function MigrationFailed({ state, action, controls }: Readonly<{ state: MigrationFlowState; action: Extract<MigrationFlowState["action"], { phase: "failed" }>; controls: Controls }>) {
-  return (
-    <>
-      <Caution>{action.message}</Caution>
-      <TransactionNote digest={action.digest} explorerUrl={action.explorerUrl} />
-      <SettlementNote state={state} controls={controls} />
-      {state.settlement.status === "checking" ? null : (
-        <div className={styles.actions}>
-          <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
-            Review again
-          </KitButton>
-        </div>
-      )}
-    </>
-  );
-}
-
-function MigrationAmbiguous({ action, controls }: Readonly<{ action: Extract<MigrationFlowState["action"], { phase: "ambiguous" }>; controls: Controls }>) {
-  return (
-    <>
-      <Caution>{action.message}</Caution>
-      {action.reason === "evidence-missing" ? (
-        <p className={styles.note}>
-          Transaction <code className={styles.digest}>{action.digest}</code> completed without migrating the launch.
-        </p>
-      ) : (
-        <p className={styles.note}>
-          Transaction <code className={styles.digest}>{action.digest}</code> will not be signed or sent again
-          automatically. No other migration can start here until Sui settles it.
-        </p>
-      )}
-      <div className={styles.actions}>
-        <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.recheck}>
-          Check again
-        </KitButton>
-        {/* Only a settled transaction may be left: an unresolved one could still migrate the launch. */}
-        {action.reason === "evidence-missing" ? <KitButton onClick={controls.acknowledge}>Back</KitButton> : null}
-      </div>
-    </>
-  );
-}
-
-function Phase({ state, venue, signerKinds, controls }: Readonly<{ state: MigrationFlowState; venue: string; signerKinds: readonly SignerKind[]; controls: Controls }>) {
+/** What each step tells above the button. */
+function Step({ state, venue, signerKinds, controls }: Readonly<{ state: MigrationFlowState; venue: string; signerKinds: readonly SignerKind[]; controls: Controls }>) {
   const { action } = state;
   switch (action.phase) {
     case "editing":
-      return (
-        <>
-          {action.notice ? <Caution>{action.notice.message}</Caution> : null}
-          <div className={styles.actions}>
-            <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
-              Complete migration
-            </KitButton>
-          </div>
-        </>
-      );
+      return action.notice ? <Caution>{action.notice.message}</Caution> : null;
     case "choosing-signer":
       return (
-        <>
-
-          <div className={styles.actions}>
-            {signerKinds.map((kind) => (
-              <KitButton key={kind} onClick={() => controls.chooseSigner(kind)}>
-                {SIGNER_LABEL[kind]}
-              </KitButton>
-            ))}
-            <KitButton onClick={controls.cancel}>Cancel</KitButton>
-          </div>
-        </>
+        <div className={styles.actions}>
+          {signerKinds.map((kind) => (
+            <KitButton block key={kind} onClick={() => controls.chooseSigner(kind)}>
+              {SIGNER_LABEL[kind]}
+            </KitButton>
+          ))}
+        </div>
       );
-    case "connecting":
-      return <p className={styles.note} role="status">Connecting your {SIGNER_LABEL[action.signerKind]}…</p>;
     case "preflighting":
-      return <ReviewSkeleton venue={venue} />;
+      return action.purpose === "approval" ? <Review review={action.review} /> : <ReviewSkeleton venue={venue} />;
     case "blocked":
-      return <MigrationBlocked state={state} action={action} controls={controls} />;
-    case "review":
-      return <ApprovalReview action={action} controls={controls} />;
-    case "signing":
-      return <p className={styles.note} role="status">Waiting for your signature in the wallet…</p>;
-    case "rejected":
       return (
         <>
-          <p className={styles.message}>{action.message}</p>
-          <div className={styles.actions}>
-            <KitButton variant="primary" className={styles.primary} size="xl" onClick={controls.submit}>
-              Review again
-            </KitButton>
-          </div>
+          <Caution>{action.block.message}</Caution>
+          {action.block.details.length > 0 ? (
+            <ul className={styles.details}>
+              {action.block.details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          ) : null}
+          <SettlementNote state={state} controls={controls} />
         </>
       );
+    case "review":
+      return <Review review={action.review} changes={action.changes} />;
+    case "signing":
+      return <Review review={action.review} />;
+    case "rejected":
+      return <p className={styles.message}>{action.message}</p>;
     case "reconciling":
       return (
-        <p className={styles.note} role="status">
-          Confirming transaction <code className={styles.digest}>{action.digest}</code> on Sui. It is not complete
-          until Sui records the launch&apos;s Migrated event.
+        <p className={styles.note}>
+          Confirming transaction <code className={styles.digest}>{action.digest}</code> on Sui.
         </p>
       );
-    case "succeeded":
-      // Completion shows only from the settlement; a succeeded action without one is still confirming.
-      return <p className={styles.note} role="status">Confirming the migration on Sui…</p>;
     case "failed":
-      return <MigrationFailed state={state} action={action} controls={controls} />;
+      return (
+        <>
+          <Caution>{action.message}</Caution>
+          <TransactionNote digest={action.digest} explorerUrl={action.explorerUrl} />
+          <SettlementNote state={state} controls={controls} />
+        </>
+      );
     case "ambiguous":
-      return <MigrationAmbiguous action={action} controls={controls} />;
+      return (
+        <>
+          <Caution>{action.message}</Caution>
+          <p className={styles.note}>
+            Transaction <code className={styles.digest}>{action.digest}</code>{" "}
+            {action.reason === "evidence-missing"
+              ? "completed without migrating the launch."
+              : "will not be signed or sent again automatically. No other migration can start here until Sui settles it."}
+          </p>
+        </>
+      );
+    // Completion shows only from the settlement; a succeeded action without one is still confirming.
+    case "connecting":
+    case "succeeded":
+      return null;
+  }
+}
+
+/** What the card's one button says and does at each step; null where the trader picks a wallet instead. */
+function mainActionOf({ action, settlement }: MigrationFlowState, controls: Controls): MainActionProps | null {
+  const approve = { verb: "Approve and sign", onPress() {} };
+  switch (action.phase) {
+    case "editing":
+      return { verb: "Complete migration", onPress: controls.submit };
+    case "choosing-signer":
+      return null;
+    case "connecting":
+      return { ...approve, working: "Connecting wallet…" };
+    case "preflighting":
+      return action.purpose === "review" ? { ...approve, waiting: true } : { ...approve, working: "Migrating…" };
+    case "review":
+      return {
+        verb: action.changes.length > 0 ? "Approve the updated review" : "Approve and sign",
+        onPress: () => controls.approve(action.review.id),
+        terms: action.review.id,
+      };
+    case "signing":
+      return { ...approve, working: action.review.signer.kind === "wallet" ? "Confirm in your wallet…" : "Migrating…" };
+    case "reconciling":
+    case "succeeded":
+      return { ...approve, working: "Migrating…" };
+    case "blocked":
+    case "rejected":
+    case "failed":
+      // While the launch is read again, a new attempt waits for the answer.
+      return { verb: "Review again", onPress: controls.submit, waiting: settlement.status === "checking" };
+    case "ambiguous":
+      return { verb: "Check again", onPress: controls.recheck };
+  }
+}
+
+/** The way out under the button. It keeps its place, off, while a review is read, checked and signed. */
+function SecondAction({ action, controls }: Readonly<{ action: MigrationFlowState["action"]; controls: Controls }>) {
+  switch (action.phase) {
+    case "choosing-signer":
+    case "connecting":
+    case "blocked":
+    case "review":
+      return <KitButton block onClick={controls.cancel}>Cancel</KitButton>;
+    case "preflighting":
+    case "signing":
+      return <KitButton block disabled>Cancel</KitButton>;
+    case "ambiguous":
+      // Only a settled transaction may be left: an unresolved one could still migrate the launch.
+      return action.reason === "evidence-missing" ? <KitButton block onClick={controls.acknowledge}>Back</KitButton> : null;
+    default:
+      return null;
   }
 }
 
 function Completed({
   completion,
   lostRace,
-}: Readonly<{ completion: MigrationCompletion; venue: string; lostRace: boolean }>) {
+}: Readonly<{ completion: MigrationCompletion; lostRace: boolean }>) {
   if (completion.by === "you") {
     return (
       <>
@@ -247,32 +254,35 @@ export function MigrationPanel({
   signerKinds,
   controls,
 }: Readonly<{ state: MigrationFlowState; venue: string; signerKinds: readonly SignerKind[]; controls: Controls }>) {
-  const { settlement } = state;
+  const { action, settlement } = state;
+  const completed = settlement.status === "completed" ? settlement : null;
+  const main = completed ? null : mainActionOf(state, controls);
   return (
-    <section className={styles.migration} aria-label="Complete migration" data-phase={state.action.phase}>
+    <section className={styles.migration} aria-label="Complete migration" data-phase={action.phase}>
       <Intro venue={venue} />
-      <div aria-live="polite" className={styles.migration}>
-        {settlement.status === "completed" ? (
-          <Completed completion={settlement} venue={venue} lostRace={state.action.phase === "failed" && state.action.stage === "execution"} />
+      <div aria-live="polite" className={styles.step}>
+        {completed ? (
+          <Completed completion={completed} lostRace={action.phase === "failed" && action.stage === "execution"} />
         ) : (
-          <Phase state={state} venue={venue} signerKinds={signerKinds} controls={controls} />
+          <Step state={state} venue={venue} signerKinds={signerKinds} controls={controls} />
         )}
       </div>
+      {completed ? null : (
+        <div className={styles.actions}>
+          {main ? <MainAction {...main} /> : null}
+          <SecondAction action={action} controls={controls} />
+        </div>
+      )}
     </section>
   );
 }
 
-/** The action while this app cannot sign at all: visible, disabled, with the reason. */
-export function MigrationUnavailable({ venue, reason }: Readonly<{ venue: string; reason: string }>) {
+/** The action while this app cannot sign at all: the button stays and says so. */
+export function MigrationUnavailable({ venue }: Readonly<{ venue: string }>) {
   return (
     <section className={styles.migration} aria-label="Complete migration">
       <Intro venue={venue} />
-      <p className={styles.message}>{reason}</p>
-      <div className={styles.actions}>
-        <KitButton variant="primary" className={styles.primary} size="xl" disabled>
-          Complete migration
-        </KitButton>
-      </div>
+      <MainAction verb="Complete migration" block={{ reason: "Migration isn’t open here yet" }} onPress={() => {}} />
     </section>
   );
 }
@@ -317,20 +327,17 @@ export function CompleteMigration({
   return <MigrationPanel state={state} venue={venue} signerKinds={signers.kinds} controls={flow} />;
 }
 
-/** The review's facts and its two buttons, the same boxes while they are read and once they are there. */
-function ReviewLayout({ facts, actions }: Readonly<{ facts: readonly Readonly<{ key: string; label: ReactNode; value: ReactNode }>[]; actions: ReactNode }>) {
+/** The review's facts, the same boxes while they are read and once they are there. */
+function Facts({ facts }: Readonly<{ facts: readonly Readonly<{ key: string; label: ReactNode; value: ReactNode }>[] }>) {
   return (
-    <>
-      <dl className={styles.facts}>
-        {facts.map((fact) => (
-          <div key={fact.key} className={styles.fact}>
-            <dt>{fact.label}</dt>
-            <dd>{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className={styles.actions}>{actions}</div>
-    </>
+    <dl className={styles.facts}>
+      {facts.map((fact) => (
+        <div key={fact.key} className={styles.fact}>
+          <dt>{fact.label}</dt>
+          <dd>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -359,43 +366,8 @@ function ReviewSkeleton({ venue }: Readonly<{ venue: string }>) {
   return (
     <SkeletonRegion label="Checking the migration on Sui">
       <div aria-hidden="true" className={styles.reviewPending}>
-        <ReviewLayout
-          facts={facts.map(([label, value]) => ({ key: label, label: <SkeletonText>{label}</SkeletonText>, value: <SkeletonText>{value}</SkeletonText> }))}
-          actions={<>
-            <KitButton className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
-            <KitButton disabled><SkeletonText>Cancel</SkeletonText></KitButton>
-          </>}
-        />
+        <Facts facts={facts.map(([label, value]) => ({ key: label, label: <SkeletonText>{label}</SkeletonText>, value: <SkeletonText>{value}</SkeletonText> }))} />
       </div>
     </SkeletonRegion>
-  );
-}
-
-function ApprovalReview({ action, controls }: Readonly<{ action: Extract<MigrationFlowState["action"], { phase: "review" }>; controls: Controls }>) {
-  return (
-    <>
-      {action.changes.length > 0 ? (
-        <div className={styles.message} role="alert">
-          <StatusText tone="caution">The on-chain state changed. Check the new review before you approve.</StatusText>
-          <ul className={styles.details}>
-            {action.changes.map((change) => (
-              <li key={change.key}>
-                {change.label}: {change.before ?? "none"} → {change.after ?? "none"}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <ReviewLayout
-        facts={action.review.facts}
-        actions={<>
-          <KitButton variant="primary" className={styles.primary} size="xl" onClick={() => controls.approve(action.review.id)}>
-            {action.changes.length > 0 ? "Approve the updated review" : "Approve and sign"}
-          </KitButton>
-          <KitButton onClick={controls.cancel}>Cancel</KitButton>
-        </>}
-      />
-    </>
   );
 }
