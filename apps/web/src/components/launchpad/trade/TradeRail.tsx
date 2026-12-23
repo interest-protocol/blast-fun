@@ -18,6 +18,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import clsx from "clsx";
 import { useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
+import { WAITING } from "#web/components/social/trade/trade-ticket.ts";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { compactTradeText, pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -545,11 +546,11 @@ function CurveTradeButton<Input extends TradeInput>({ state, controller, conditi
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const off = wallet?.pending === true || !(ready || visitor);
+  const waiting = wallet?.pending ? WAITING.session : !ready && !visitor && (conditions.reading ? "Reading the coin" : WAITING.price);
   const block = stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths);
   return <>
     <MainAction data-trade="" verb={visitor ? "Sign in" : label} onPress={visitor ? openSignIn : trade}
-      block={block} waiting={off} working={workingWords(state, conditions.side)} />
+      block={block} waiting={waiting} working={workingWords(state, conditions.side)} />
     {state.phase === "review" ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null}
   </>;
 }

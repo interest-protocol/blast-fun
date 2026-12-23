@@ -112,6 +112,9 @@ export type TradeTicketCta = Readonly<{
   block?: TradeBlock;
 }>;
 
+/** What an off trade button without a reason waits for, read out. */
+export const WAITING = { session: "Restoring your session", balance: "Checking your balance…", price: "Finding the best price" } as const;
+
 /** The one-press fix for a balance that could not be read. */
 export const BALANCE_FAILED = "Balance didn’t load. Try again";
 

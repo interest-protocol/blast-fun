@@ -97,6 +97,7 @@ test("while the coin is read the button keeps its verb; a failed read stands on 
   for (const direction of ["buy", "sell"] as const) {
     const reading = render(editing, { reading: true, direction });
     assert.deepEqual(main(reading.html), { words: direction === "buy" ? "Buy TOAD" : "Sell 10 TOAD", off: true, busy: true });
+    assert.match(reading.html, /role="status">Reading the coin</);
   }
   const failed = render(editing, { problem: "The node did not answer." });
   assert.match(failed.text, /The node did not answer\. .*Trading didn’t load\. Try again/);
