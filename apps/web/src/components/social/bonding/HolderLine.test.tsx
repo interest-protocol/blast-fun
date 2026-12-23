@@ -453,17 +453,15 @@ test("the trader's own trade takes the old balance off the card but keeps its pl
   assert.ok(open && card() === open, "it is one card throughout");
 });
 
-test("a card whose new balance never arrives gives up its place", async (t) => {
+test("a card keeps its place for as long as its new balance takes", async (t) => {
   const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
   await waitFor(() => /10 JOEY.*\$100/.test(container.textContent ?? ""), "the card before the trade", 5_000);
   await render(null);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await act(async () => { void invalidateAfter(client, { kind: "trade" }); t.mock.timers.tick(1); });
-  await act(async () => { t.mock.timers.tick(7_000); });
-  assert.ok(container.querySelector("[data-coin-position]"), "still waiting");
-  await act(async () => { t.mock.timers.tick(1_500); });
-  // Not `equal` with null: on a failure that prints the whole page.
-  assert.ok(!container.querySelector("[data-coin-position]"), "the card still waits");
+  await act(async () => { t.mock.timers.tick(60_000); });
+  assert.ok(container.querySelector('[data-coin-position] [aria-busy="true"]'), "still waiting");
+  assert.doesNotMatch(container.textContent ?? "", /10 JOEY/);
 });
 
 test("when the trade panel does not read again, the card reads the balance itself", async (t) => {

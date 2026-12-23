@@ -368,15 +368,17 @@
   .pinZone {
     position: sticky;
     top: var(--stick-top, 5rem);
-    display: grid;
+    /* A column, not a grid: a card on its way out takes its gap with it (`.positionPlace`), which a grid row cannot. */
+    display: flex;
+    flex-direction: column;
     /*
-     * Each card keeps its own height. Without this the grid shares the cap between them and shrinks
+     * Each card keeps its own height. Without this the column shares the cap between them and shrinks
      * the Buy box to fit: at 1366x650 it came out 388px against its 511px of content, and since a
      * card clips what overflows, "Buy AUG" sat 109px below the card's own edge with no way to
      * reach it. The cap belongs to the block, and the block scrolls; the cards do not shrink.
      */
-    grid-auto-rows: max-content;
-    gap: 1rem;
+    --card-gap: 1rem;
+    gap: var(--card-gap);
     /*
      * Never taller than the screen under the header: a Buy button below the fold cannot be pressed,
      * and a check nobody scrolls to is not a check. Past the cap the block scrolls inside itself,
@@ -396,6 +398,7 @@
   @media (max-height: 47.999rem) {
     .pinZone { position: static; max-height: none; overflow: visible; }
   }
+  .pinZone > *, .pinZone > .positionSlot > * { flex-shrink: 0; }
 
   /*
    * The ticket's action sticks above the bottom bar (`.action` in coin-trade-card.module.css). A clip is not a scroller,
@@ -1340,7 +1343,7 @@
   .page[data-coin-page] .marketChart .marketStats .stats > div { grid-column: auto; }
   .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1.25rem; font-weight: 650; }
   .page[data-coin-page] .marketChart .pressure { margin-top: .75rem; }
-  .page[data-coin-page] .pinZone { gap: .75rem; }
+  @media (width >= 80rem) { .page[data-coin-page] .pinZone { --card-gap: .75rem; } }
   .page[data-coin-page] .pinZone > .card { padding: 1.5rem; }
   @container coin-page (width >= 72rem) {
     .page[data-coin-page] .layout:not([data-no-trade]) {
@@ -1614,6 +1617,27 @@
 .page[data-coin-page] .addresses .creator > a { flex: none; }
 .page[data-coin-page] .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
 .page[data-coin-page] .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/*
+ * After a full sell the card fades where it stands, then the cards below glide up into its place. A first buy opens the
+ * place, and the card settles into it. `Collapse` owns the height and says when it is over; under reduced motion or from
+ * the keyboard its own rules stand, and nothing travels.
+ */
+.positionPlace.positionPlace { flex-shrink: 0; }
+.positionPlace.positionPlace:is([data-starting-style], [data-ending-style]) { margin-block-end: calc(-1 * var(--card-gap, 0px)); }
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-blast-input="keyboard"])) .positionPlace {
+    transform-origin: top;
+    transition:
+      height var(--t3) var(--ease-std), margin-block-end var(--t3) var(--ease-std),
+      opacity var(--t2) var(--ease-std) 60ms, transform var(--t3) var(--ease-std);
+  }
+  :global(html:not([data-blast-input="keyboard"])) .positionPlace[data-ending-style] {
+    transition:
+      height var(--t3) var(--ease-io), margin-block-end var(--t3) var(--ease-io),
+      opacity var(--t1) var(--ease-std), transform var(--t2) var(--ease-std);
+  }
+  :global(html:not([data-blast-input="keyboard"])) .positionPlace:is([data-starting-style], [data-ending-style]) { transform: scale(.97); }
+}
 .positionCard {
   composes: surface from "../../FadeCard.module.css";
   display: grid;
@@ -1757,7 +1781,8 @@
   .positionCard strong { color: var(--ink); line-height: 2rem; font-size: 1.375rem; letter-spacing: -.025em; }
   .positionCard summary .priceChange { font-size: .875rem; font-weight: 600; }
   .positionCard summary::-webkit-details-marker { display: none; }
-  .positionCard summary:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }
+  /* Inside the card: its place clips what overflows. */
+  .positionCard summary:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
   .positionCard dl {
     margin-inline: 1rem;
     padding-block: .75rem 1rem;
