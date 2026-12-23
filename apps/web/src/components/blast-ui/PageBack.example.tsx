@@ -2,8 +2,7 @@ import { BackBar, BackButton, BackLink, PageBack } from "./PageBack.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 import { HelmetMark } from "./Icons.tsx";
 import { RouteLink } from "./NavigationLink.tsx";
-import { online } from "./example-service-health.ts";
-import { ServiceStatusButton } from "./ServiceStatus.tsx";
+import { ServiceWarningExample } from "./PageBack.example.client.tsx";
 import { HeaderBarExample } from "./blocks/home/desktop/example-bar.tsx";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader.tsx";
 import type { KitExample } from "./kit/catalog/example.ts";
@@ -20,7 +19,7 @@ const examples: KitExample[] = [
     render: () => <PhoneHeader homeHref="/" wallet={null} lead={<BackLink header href="/" label="Launches" />} /> },
   { id: "return-phone-full", title: "Worst case: a way back, a service warning and the longest balance", frame: "phone", height: 112,
     render: () => <PhoneHeader accountState="signed-in" homeHref="/" lead={<BackLink header href="/" label={LONG} />}
-      status={<ServiceStatusButton mobile status={{ ...online, label: "Prices may be delayed", tone: "degraded" }} />}
+      status={<ServiceWarningExample />}
       wallet={{ value: "$888,888", hasUnpricedAssets: true, today: { text: "\u221277%", dir: "down" } }} /> },
   { id: "return-profile", title: "Connections to profile", frame: "both",
     render: () => <PageBack parent={{ href: "/@raven", label: "@raven" }} fixedParent /> },
