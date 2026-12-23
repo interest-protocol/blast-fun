@@ -1,4 +1,4 @@
-import { FollowExample } from "./CoinMetadataRow.example.client.tsx";
+import { FollowExample, FollowIconExample, FollowRetryExample } from "./CoinMetadataRow.example.client.tsx";
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import { CoinMetadataRow, CoinProjectLinks } from "./CoinMetadataRow.tsx";
 import type { CoinShareModel } from "./coin-share-card.ts";
@@ -19,7 +19,13 @@ const examples: KitExample[] = [
     <CoinProjectLinks links={["Website", "Docs", "Audit", "X", "Telegram"].map(label => ({ label, url: URLS[label]! }))}><FollowExample /></CoinProjectLinks>
   } /> },
   { id: "coin-project-links-share", title: "Project links with share card and short link", frame: "both",
-    render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={links} share={share} />} /> },
+    render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={links} share={share} follow={<FollowIconExample />} />} /> },
+  { id: "coin-project-links-followed", title: "Project links, coin followed", frame: "both",
+    render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={links} share={share} follow={<FollowIconExample initial />} />} /> },
+  { id: "coin-project-links-follow-retry", title: "Project links, followed coins failed to load", frame: "both",
+    render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={links} share={share} follow={<FollowRetryExample />} />} /> },
+  { id: "coin-follow-alone", title: "Follow on a coin with no share card or links", frame: "both",
+    render: () => <CoinMetadataRow metadata={<CoinProjectLinks links={[]} follow={<FollowIconExample />} />} /> },
 ];
 
 export default examples;

@@ -416,16 +416,15 @@ test("stale venue data is marked delayed without losing the graduated view", () 
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
 });
 
-test("the coin header and its fallback omit the watchlist star for regular and test launches", () => {
+test("the coin header and its fallback each have one follow icon, and none for a test launch", () => {
   for (const state of ["live", "migrated"] as const) {
     const page = coinScreenFixture(state);
     assert.ok(page.curve.state === "available");
     const curve = page.curve.data;
     const testPage: CoinPage = { ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } };
-    for (const charted of [true, false]) {
-      const stars = (source: CoinPage) => JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted))).querySelectorAll("[data-blast-star]");
-      assert.equal(stars(page).length, 0);
-      assert.equal(stars(testPage).length, 0);
+    for (const charted of [true, false]) for (const [source, icons] of [[page, 1], [testPage, 0]] as const) {
+      const doc = JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted)));
+      assert.equal(doc.querySelectorAll('button[aria-label^="Follow $"]').length, icons);
     }
   }
 });

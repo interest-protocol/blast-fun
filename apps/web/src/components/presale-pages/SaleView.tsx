@@ -75,6 +75,7 @@ import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
+import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
@@ -133,7 +134,7 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   </div>;
 }
 
-function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresaleDetail; coinPage?: boolean }>) {
+function FollowSale({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const sale = detail.presale;
@@ -149,10 +150,9 @@ function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresa
       })
       .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
   }
-  const size = coinPage ? "md" : "lg";
   return gate.signedIn
-    ? <CoinFollow following={on} onToggle={toggle} size={size} />
-    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size={size}>Follow</KitButtonLink>;
+    ? <CoinFollow following={on} onToggle={toggle} size="lg" />
+    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Follow</KitButtonLink>;
 }
 
 /**
@@ -364,12 +364,12 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
       <CoinPromoteLink coin={promotedSale(sale)} />
     </span>
-    <CoinProjectLinks links={links}>
-      {editable ? <>
+    <CoinProjectLinks links={links} follow={<FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />}>
+      {editable && <>
         <CoverButton details={details} sale={sale} />
         <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></IconButton>
         <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
-      </> : <FollowSale coinPage detail={detail} />}
+      </>}
     </CoinProjectLinks>
   </>;
 }
