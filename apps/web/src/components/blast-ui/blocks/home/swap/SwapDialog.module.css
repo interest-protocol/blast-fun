@@ -68,8 +68,8 @@
   [data-blast-ui] .dialog.picking { overflow-y: auto; scroll-padding-block: 3.5rem 0; }
   [data-blast-ui] .dialog .picker > :global(.sw-q) {
     position: sticky; z-index: 1; inset-block-start: 0;
-    background: linear-gradient(var(--chip), var(--chip)), var(--card);
-    box-shadow: 0 -.5rem 0 var(--card), 0 .25rem 0 var(--card);
+    background: linear-gradient(var(--chip), var(--chip)), var(--glass-ground);
+    box-shadow: 0 -.5rem 0 var(--glass-ground), 0 .25rem 0 var(--glass-ground);
   }
   [data-blast-ui] .dialog .picker.picker, [data-blast-ui] .dialog .pickList.pickList { flex: none; overflow: visible; }
 }

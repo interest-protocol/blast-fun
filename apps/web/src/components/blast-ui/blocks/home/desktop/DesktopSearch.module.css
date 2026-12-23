@@ -46,7 +46,7 @@
   [data-blast-ui] .searchDialog.searchDialog { overflow-y: auto; scroll-padding-block-start: 3.5rem; }
   .searchField {
     position: sticky; z-index: 1; inset-block-start: 0;
-    background: var(--card);
-    box-shadow: 0 -.5rem 0 var(--card), 0 .25rem 0 var(--card);
+    background: var(--glass-ground);
+    box-shadow: 0 -.5rem 0 var(--glass-ground), 0 .25rem 0 var(--glass-ground);
   }
 }
