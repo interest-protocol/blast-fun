@@ -1179,7 +1179,7 @@
   .main [data-page-head] > div:first-child {
     display: contents;
   }
-  .main [data-page-head] h1 {
+  .main [data-page-head] > div:first-child > :first-child {
     grid-column: 1 / -1;
   }
   .ruleWide {
