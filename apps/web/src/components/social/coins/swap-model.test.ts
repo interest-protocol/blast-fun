@@ -189,8 +189,8 @@ test("R3-33-AC-1: the panels and the detail are the quote's figures, formatted; 
   assert.equal(unpriced.inUsd, "—");
   assert.equal(swapPanels({ inCoin: USDC, outCoin: SUI, snapshot: answered(quoteOf({ in_coin: USDC.coinType, out_coin: SUI.coinType, amount_out_usd: null })), hidden: false }).outUsd, "—");
   assert.deepEqual(swapPanels({ inCoin: SUI, outCoin: USDC, snapshot: IDLE_TRADE_QUOTE, hidden: true }).inBalance, "Balance ••••");
-  // WS-8: the worst-case balance rounds up to the next unit, never `1000M`.
-  assert.equal(swapPanels({ inCoin: { ...SUI, atoms: 999_999_999_990_000_000n }, outCoin: USDC, snapshot: IDLE_TRADE_QUOTE, hidden: false }).inBalance, "Balance 1B\u00a0SUI");
+  // WS-8: the worst-case balance rounds down, never up to `1B` nor to `1000M`.
+  assert.equal(swapPanels({ inCoin: { ...SUI, atoms: 999_999_999_990_000_000n }, outCoin: USDC, snapshot: IDLE_TRADE_QUOTE, hidden: false }).inBalance, "Balance 999.99M\u00a0SUI");
   // While a new amount is asked, the last answer stays — faint.
   const asking = { ...answered(quoteOf()), key: "another question", quote: null, loading: true };
   assert.equal(asking.quote, null);

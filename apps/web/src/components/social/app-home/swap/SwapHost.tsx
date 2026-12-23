@@ -389,6 +389,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
+    empty: controls.inBalanceShown && !controls.inCoin.atoms,
     ...slippageView(state, controls, choosingLocked, action, line),
   };
 

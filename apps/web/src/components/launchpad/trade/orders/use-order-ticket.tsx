@@ -14,7 +14,7 @@ import { usdText } from "#web/components/social/coins/swap-model.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { compactFigure } from "#web/lib/market-format.ts";
+import { balanceFigure, compactFigure } from "#web/lib/market-format.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -575,12 +575,12 @@ function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach 
 }>) {
   const { amount, setAmount, funds: { balance, spendable } } = form;
   return <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
-      balance={balance === null ? null : <TradeBalance figure={compactFigure(String(balance), decimals) ?? "0"} unit={symbol} />}
+      balance={balance === null ? null : <TradeBalance figure={balanceFigure(balance, decimals)} unit={symbol} />}
       amount={<TextField line id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
-      presets={<AmountPresets disabled={!spendable || locked} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
+      presets={<AmountPresets disabled={spendable === null || locked} off={() => !spendable} selected={(percents) => pickedTradePreset(amount, spendable, decimals, percents)}
         onPick={(preset) => spendable !== null && setAmount(tradePresetAmount(preset, spendable, decimals))} />} />;
 }
 

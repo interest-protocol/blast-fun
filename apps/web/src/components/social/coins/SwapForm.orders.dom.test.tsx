@@ -536,6 +536,22 @@ for (const tab of ["Limit", "DCA"] as const) for (const side of ["sell", "buy"] 
   });
 }
 
+for (const [kind, page] of KINDS) {
+  test(`with no ${kind} to sell every share is off, on every tab, and the percents can still be set`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: "0", traded: "0", sui: "0" }), { down: false });
+    const { choose, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers, ...page });
+    // On a curve, Market reads its own session: `TradeRail.test.tsx`.
+    for (const tab of page.host === "rail" ? ["Limit", "DCA"] : ["Limit", "DCA", "Market"]) {
+      await choose(tab);
+      await settle();
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")];
+      const enabled = (words: string) => buttons.filter((button) => button.textContent === words).map((button) => !button.disabled);
+      assert.deepEqual([enabled("25%"), enabled("Max"), enabled("Edit")], [[false], [false], [true]], tab);
+    }
+  });
+}
+
 test("a list that names the coin with nothing is never shown as an empty balance", async (t) => {
   const { address, signers } = orderDesk(t, refused);
   const balance = { down: true };

@@ -29,6 +29,12 @@ export function compactFigure(atoms: string | null | undefined, decimals: number
   return atLeastPow10(amount, 0) ? qtyExact(amount) : amtExact(amount);
 }
 
+/** What a wallet holds, short like `compactFigure` but rounded down: typed back, it never asks for more than there is. */
+export function balanceFigure(atoms: bigint, decimals: number): string {
+  const amount = { n: atoms, scale: decimals };
+  return atLeastPow10(amount, 0) ? qtyExact(amount, "floor") : amtExact(amount, "floor");
+}
+
 /** A JavaScript number as a plain decimal, never in exponent form: `1.2e-7` → `0.00000012`. */
 export function numberDecimal(value: number): string {
   const [mantissa = "0", power = "0"] = value.toExponential().split("e");
