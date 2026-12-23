@@ -93,6 +93,15 @@ test("a tapped lane stands until the pager arrives or a finger takes it; a swipe
     await card.scroll(1);
     await pause();
 
+    // The trip is over once it arrives: a later move picks its lane, with no finger or wheel seen.
+    await card.scroll(2);
+    await pause();
+    assert.deepEqual(picked.splice(0), [2], "the trip outlived its arrival");
+    await card.show(2);
+    await card.show(1);
+    await card.scroll(1);
+    await pause();
+
     // Another tap before the first trip counts as over, then a late frame on the lane just left.
     await card.show(2);
     await card.scroll(1.4);
@@ -114,6 +123,22 @@ test("a tapped lane stands until the pager arrives or a finger takes it; a swipe
     await card.scroll(0);
     await pause();
     assert.deepEqual(picked, [0], "the finger's lane was not picked");
+    await card.show(0);
+
+    // Back to New before the first step: the pager stands there already, and the trip must still stop.
+    await card.show(2);
+    await card.show(0);
+    assert.deepEqual(card.scrolls.at(-1), jump(0), "the trip to Graduated went on");
+
+    // One swipe that rests just short of Bonding, then turns back with the finger still down.
+    await card.touch();
+    await card.scroll(0.986);
+    await pause();
+    assert.deepEqual(picked.splice(0), [0, 1]);
+    await card.show(1);
+    await card.scroll(0);
+    await pause();
+    assert.deepEqual(picked, [0], "following the finger counted as a tap");
     await card.show(0);
 
     // A plain swipe, with no tap before it.
