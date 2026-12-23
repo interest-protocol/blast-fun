@@ -20,7 +20,7 @@ import { MissingFigure, WaitingFigure } from "./WaitingFigure.tsx";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
 /** `balance: null` is a balance not known: `waiting` while its first read is out, else that read failed or is too old to show. */
-type WalletHolding = Readonly<{ address: string; symbol: string } & ({ balance: null; waiting?: boolean } | { balance: bigint; decimals: number; share: number | null })>;
+type WalletHolding = Readonly<{ address: string; symbol: string; waiting?: boolean } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
 
 type NamedHolding = Readonly<{ name: "Dev" | "Launcher"; wallet: WalletHolding }>;
 

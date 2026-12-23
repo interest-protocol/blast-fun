@@ -21,7 +21,7 @@ const source = {
 function DevRow({ isError, pages = [page], visible = true }: Readonly<{ isError: boolean; pages?: (typeof page)[]; visible?: boolean }>) {
   const snapshot = { isError, data: { pages } } as unknown as Parameters<typeof useWalletHolding>[4];
   const dev = useWalletHolding(source, "dev", "0x2::sui::SUI", visible, snapshot, undefined, isError);
-  if (dev?.balance === null) return <output>{"waiting" in dev && dev.waiting ? "waiting" : "none"}</output>;
+  if (dev?.balance === null) return <output>{dev.waiting ? "waiting" : "none"}</output>;
   return <output>{dev?.balance.toString()}</output>;
 }
 
