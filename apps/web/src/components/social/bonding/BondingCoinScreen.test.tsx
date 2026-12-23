@@ -419,9 +419,10 @@ test("stale venue data is marked delayed without losing the graduated view", () 
 test("the coin header and its fallback each have one follow icon, and none for a test launch", () => {
   for (const state of ["live", "migrated"] as const) {
     const page = coinScreenFixture(state);
-    assert.ok(page.curve.state === "available");
-    const curve = page.curve.data;
-    const testPages = TEST_SUI_COIN_TYPES.map((quoteType): CoinPage => ({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType } } } }));
+    const { curve } = page;
+    assert.ok(curve.state === "available");
+    const { data } = curve;
+    const testPages = TEST_SUI_COIN_TYPES.map((quoteType): CoinPage => ({ ...page, curve: { ...curve, data: { ...data, launch: { ...data.launch, quoteType } } } }));
     for (const charted of [true, false]) for (const [source, icons] of [[page, 1], ...testPages.map((one) => [one, 0] as const)] as const) {
       const doc = JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted)));
       assert.equal(doc.querySelectorAll('button[aria-label^="Follow $"]').length, icons);
