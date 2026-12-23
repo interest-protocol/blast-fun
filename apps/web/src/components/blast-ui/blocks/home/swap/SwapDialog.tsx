@@ -11,6 +11,7 @@ import { focusForTyping } from "../focus-for-typing.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { BackButton } from "../../../PageBack.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
@@ -18,7 +19,7 @@ import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from
 import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import { MainAction, type ActionBlock } from "../../../kit/MainAction.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -196,7 +197,7 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
         }}
       >
         <KitDialogHeader
-          back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}
+          back={picking ? <BackButton onClick={on.onBack} /> : undefined}
           className={styles.head}
           sub={picking ? undefined : (
             <p className={clsx("num", styles.price)}>

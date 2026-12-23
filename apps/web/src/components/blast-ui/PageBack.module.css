@@ -6,6 +6,7 @@
   display: inline-flex;
   align-items: center;
   flex: 0 1 auto;
+  justify-self: start;
   gap: .125rem;
   min-block-size: var(--back-size);
   min-inline-size: var(--back-size);

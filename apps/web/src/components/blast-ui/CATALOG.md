@@ -329,10 +329,13 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | Example | Title | Frame |
 | --- | --- | --- |
 | `return-coin` | Coin from Trending | desktop |
+| `return-coin-long` | Worst case: a long page name is cut, never pushing the buttons on the right | desktop |
 | `return-phone` | Phone return to Launches | phone |
+| `return-phone-full` | Worst case: a way back, a service warning and the longest balance | phone |
 | `return-profile` | Connections to profile | both |
 | `return-title` | Above a page title | both |
 | `return-title-screen` | Above a screen that starts with its title | both |
+| `return-button` | Inside a drawer, a sheet or a panel: named, arrow only, off | both |
 
 ### PageHeader
 
@@ -2409,7 +2412,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home (or a page's way back) and the wallet button with today's move when signed in, or Sign in for guests.
+The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home, a page's way back (`lead`), and the wallet button with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |

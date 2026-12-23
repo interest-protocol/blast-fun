@@ -37,7 +37,7 @@ import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
@@ -1605,7 +1605,7 @@ function TrailTransfers({ view, beside, member, center, focus, names, dev, units
   return <section data-trail-scroll="" className={styles.trailScroll} aria-label="Recent transfers" tabIndex={0}>
     <div className={styles.part}>
       {member && <div className={styles.detailHead}>
-        <KitButton size="sm" variant="line" onClick={() => onMember(undefined)}><PreviousIcon />{names.get(member) ?? holderAddress(member)}</KitButton>
+        <BackButton aria-label={`${names.get(member) ?? holderAddress(member)}, back to every transfer`} label={names.get(member) ?? holderAddress(member)} onClick={() => onMember(undefined)} />
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       {center && services}

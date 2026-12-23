@@ -347,8 +347,6 @@
   gap: .75rem;
 }
 
-.back { justify-self: start; }
-
 .strength {
   display: block;
   font-weight: 500;
