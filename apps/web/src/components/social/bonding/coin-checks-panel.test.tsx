@@ -217,7 +217,7 @@ test("the Bundle row stays with a neutral answer while wallets are read only in 
   const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedCheckRow read={{ ...LINKED_READS.none, links }} units={LINKED_UNITS} />)).window.document.querySelector("[data-state]");
   const partly = drawn(evidenceFixture({ groups: [] }))!;
   assert.equal(partly.getAttribute("data-state"), "none");
-  assert.equal(partly.querySelector("button")!.getAttribute("aria-label"), "None so far. Some links may be missing. Open the map");
+  assert.equal(partly.querySelector("button")!.getAttribute("aria-label"), "None so far. May miss links. Open the map");
   assert.match(drawn(evidenceFixture({ groups: [], pending: 40 }))!.querySelector("button")!.getAttribute("aria-label")!, /^No answer yet\. 40 of 80 wallets read/);
   assert.equal(drawn(LINKED_READS.none.links)!.getAttribute("data-state"), "ok");
   assert.equal(drawn(presaleNoHistoryFixture()), null);
