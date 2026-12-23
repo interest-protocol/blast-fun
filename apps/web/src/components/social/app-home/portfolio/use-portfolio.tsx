@@ -335,6 +335,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       // A sale waiting on settlement keeps its Sell: a second press rechecks it and frees the reservation.
       held: available || pending,
+      pending,
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
       disabledReason,

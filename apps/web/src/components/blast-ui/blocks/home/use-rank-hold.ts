@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
 import { rankAnchor, type RankAnchor } from "../../use-rank-motion.ts";
+import { BuyModeFaces } from "./desktop/buy-mode-faces.ts";
 
-type Slot<T> = RankAnchor & Readonly<{ group: string; key: string; index: number; row: T }>;
+type Slot<T> = RankAnchor & Readonly<{ group: string; key: string; index: number; row: T; rows: readonly T[] }>;
 
 function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>, rows: readonly T[], group: string) {
   const element = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-list-row]") : null;
@@ -12,7 +13,7 @@ function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>,
   const index = Array.prototype.indexOf.call(event.currentTarget.children, element);
   const row = rows[index];
   const key = element.dataset.listRow;
-  return row && key ? { group, key, index, row, ...rankAnchor(element) } : null;
+  return row && key ? { group, key, index, row, rows, ...rankAnchor(element) } : null;
 }
 
 /** Reserve one displayed slot. Every other coin follows the live order, including new arrivals. */
@@ -29,7 +30,21 @@ function orderedRows<T>(rows: readonly T[], keyOf: (row: T) => string, slot: Slo
   return { rows: shown, inactive };
 }
 
+/** Buy mode: no coin moves while the mouse is over the list. One that left stays, inert, and new ones wait at the end. */
+function stillRows<T>(rows: readonly T[], keyOf: (row: T) => string, slot: Slot<T>) {
+  const live = new Map(rows.map((row) => [keyOf(row), row]));
+  const inactive = new Set<string>();
+  const shown = slot.rows.map((row) => {
+    const key = keyOf(row);
+    const now = live.get(key);
+    if (!live.delete(key)) inactive.add(key);
+    return now ?? row;
+  });
+  return { rows: [...shown, ...live.values()], inactive };
+}
+
 export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string) {
+  const still = use(BuyModeFaces) !== null;
   const [slot, setSlot] = useState<Slot<T> | null>(null);
   const interaction = useRef<{ hover: Slot<T> | null; focus: Slot<T> | null; press: Slot<T> | null }>({
     hover: null, focus: null, press: null,
@@ -51,7 +66,7 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     if (active.focus && !active.focus.element.contains(document.activeElement)) update("focus", null);
   });
   const pinned = slot?.group === group ? slot : null;
-  const shown = orderedRows(rows, keyOf, pinned);
+  const shown = still && pinned ? stillRows(rows, keyOf, pinned) : orderedRows(rows, keyOf, pinned);
   const endPress = () => {
     if (!interaction.current.press) return;
     cancelAnimationFrame(releaseFrame.current);
@@ -66,10 +81,11 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     onPointerOver: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "mouse") return;
       const next = findSlot(event, shown.rows, group);
-      if (next || !interaction.current.hover?.element.inert) update("hover", next);
+      // In Buy mode the gap between two coins is still the list.
+      if (next || (!still && !interaction.current.hover?.element.inert)) update("hover", next);
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
-      if (event.pointerType === "mouse" && event.target === event.currentTarget) update("hover", null);
+      if (!still && event.pointerType === "mouse" && event.target === event.currentTarget) update("hover", null);
     },
     onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
       cancelAnimationFrame(releaseFrame.current);

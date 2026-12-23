@@ -1,37 +1,62 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
-const { act } = await import("react");
+const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { BuyModeFace } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
+const { BuyModeBar, BuyModeFace } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
+const { useRankHold } = await import("#web/components/blast-ui/blocks/home/use-rank-hold.ts");
 const { useBuyMode } = await import("./use-buy-mode.ts");
 const { SETTLE_MS } = await import("./buy-mode-press.ts");
 
 type Mode = ReturnType<typeof useBuyMode>;
+type Test = { after: (run: () => unknown) => void };
+type Draw = Readonly<{ ready?: boolean; guest?: boolean; wallet?: string; coins?: readonly string[] }>;
 
-async function open(t: { after: (run: () => unknown) => void }) {
+/** The list under the mode, as Home draws it: held in place by the mouse. */
+function List({ coins, side }: Readonly<{ coins: readonly string[]; side: { steps: string[]; covered: number; send: (step: number) => void } }>) {
+  const { rows, inactive, controls } = useRankHold(coins, (key) => key, "list");
+  return <ol {...controls}>{rows.map((key) => <li data-list-row={key} inert={inactive.has(key)} key={key}>
+    <button data-copy={key} type="button">Copy</button>
+    <BuyModeFace coin={{ key, symbol: key.toUpperCase(), href: `/coin/${key}`, terms: "", buy: side, sell: { ...side, blocked: "You don’t hold this coin" } }} />
+  </li>)}</ol>;
+}
+
+async function open(t: Test) {
   const sent: number[] = [];
   const said: string[] = [];
   let mode!: Mode;
+  const keep = (now: Mode) => { mode = now; };
   const side = { steps: ["Buy 2 SUI"], covered: 1, send: (step: number) => { sent.push(step); } };
-  function Page({ ready = true, guest = false }: Readonly<{ ready?: boolean; guest?: boolean }>) {
-    mode = useBuyMode({ place: true, ready, guest, onSignIn: () => said.push("sign in") });
-    return <BuyModeFaces value={mode.register}><div><BuyModeFace coin={{ key: "cat", symbol: "CAT", buy: side, sell: side }} /></div></BuyModeFaces>;
+  function Page({ ready = true, guest = false, wallet = "0xme", coins = ["cat"] }: Draw) {
+    const now = useBuyMode({ place: true, ready, wallet: wallet || undefined, guest, onSignIn: () => said.push("sign in") });
+    useLayoutEffect(() => keep(now));
+    return <>
+      <BuyModeBar amount="2" coin="SUI" news={now.news} on={now.on} onExit={now.leave} />
+      <BuyModeFaces value={now.register}><List coins={coins} side={side} /></BuyModeFaces>
+    </>;
   }
   const page = document.createElement("div");
   document.body.replaceChildren(page);
   const root = createRoot(page);
   t.after(() => act(async () => root.unmount()));
-  const draw = (props: Parameters<typeof Page>[0] = {}) => act(async () => root.render(<Page {...props} />));
+  const draw = (props: Draw = {}) => act(async () => root.render(<Page {...props} />));
   await draw();
+  const mouse = (at: Element, type: string, buttons = 0, button = 0) => {
+    const event = new window.Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { pointerId: 1, pointerType: "mouse", clientX: 5, clientY: 5, button, buttons });
+    at.dispatchEvent(event as unknown as Event);
+  };
   return {
-    draw, page, said, sent,
+    draw, mouse, page, said, sent,
     on: () => mode.on,
+    row: (key: string) => page.querySelector(`[data-list-row="${key}"]`)!,
+    order: () => [...page.querySelectorAll("[data-list-row]")].map((row) => row.getAttribute("data-list-row") + (row.hasAttribute("inert") ? " gone" : "")),
     face: () => page.querySelector("[data-buy-mode-face]"),
+    status: () => page.querySelector("[role=status]")?.textContent,
     toggle: async () => { let words: string | null = ""; await act(async () => { words = mode.toggle(); }); return words; },
   };
 }
@@ -40,33 +65,59 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
-  const { face, on, page, sent, toggle } = await open(t);
+  const { face, mouse, on, page, row, sent, status, toggle } = await open(t);
   assert.equal(face(), null);
   assert.equal(await toggle(), "Buy mode on");
-  const element = face();
-  assert.ok(element);
-  const mouse = (type: string, buttons: number) => {
-    const event = new window.Event(type, { bubbles: true, cancelable: true });
-    Object.assign(event, { pointerId: 1, pointerType: "mouse", clientX: 5, clientY: 5, button: 0, buttons });
-    element.dispatchEvent(event as unknown as Event);
-  };
-  mouse("pointerover", 0);
+  assert.ok(face());
+  const copy = page.querySelector("[data-copy]")!;
   now += SETTLE_MS;
-  await act(async () => { mouse("pointerdown", 1); mouse("pointerup", 0); });
+  await act(async () => mouse(row("cat"), "pointerdown", 1));
+  assert.equal(face()?.textContent, "Buy 2 SUICAT", "the amount and the coin it buys");
+  assert.equal(status(), "Buy 2 SUI · CAT", "said aloud too, and in full where a corner of the coin is covered");
+  assert.ok(copy.hasAttribute("inert"), "nothing under the words takes a key");
+  await act(async () => mouse(row("cat"), "pointerup"));
   assert.deepEqual(sent, [0]);
-  assert.equal(element.textContent, "Buy 2 SUICAT", "the amount and the coin it buys");
+  await waitFor(() => status() === "", "the sent trade to clear");
+  assert.equal(copy.hasAttribute("inert"), false);
+  await act(async () => mouse(row("cat"), "pointerdown", 2, 2));
+  assert.equal(status(), "You don’t hold this coin · CAT");
   assert.equal(await toggle(), "Buy mode off");
   assert.equal(on(), false);
-  assert.equal(page.querySelector("[data-buy-mode-face]"), null);
+  assert.equal(face(), null);
+  assert.equal(copy.hasAttribute("inert"), false);
+  assert.equal(row("cat").getAttributeNames().includes("data-buy-mode-coin"), false);
 });
 
-test("signing out, another tab and a hidden page turn it off, and it stays off after", async (t) => {
-  const { draw, on, toggle } = await open(t);
+test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {
+  const { draw, mouse, order, page, row, toggle } = await open(t);
+  await draw({ coins: ["cat", "dog", "fox"] });
   await toggle();
-  await draw({ ready: false });
-  assert.equal(on(), false);
-  await draw();
-  assert.equal(on(), false);
+  await act(async () => mouse(row("dog"), "pointerover"));
+  await draw({ coins: ["frog", "fox", "cat"] });
+  assert.deepEqual(order(), ["cat", "dog gone", "fox", "frog"]);
+  // From one coin to the next, over the gap between them.
+  const list = page.querySelector("ol")!;
+  await act(async () => { mouse(list, "pointerover"); mouse(list, "pointermove"); mouse(row("fox"), "pointerover"); });
+  assert.deepEqual(order(), ["cat", "dog gone", "fox", "frog"]);
+  await act(async () => {
+    const out = new window.Event("pointerout", { bubbles: true });
+    Object.assign(out, { pointerType: "mouse", relatedTarget: document.body });
+    row("fox").dispatchEvent(out as unknown as Event);
+  });
+  assert.deepEqual(order(), ["frog", "fox", "cat"]);
+});
+
+test("signing out, a wallet not known, another tab and a hidden page turn it off, and it stays off after", async (t) => {
+  const { draw, on, toggle } = await open(t);
+  for (const lost of [{ ready: false }, { wallet: "" }]) {
+    await toggle();
+    assert.equal(on(), true);
+    await draw(lost);
+    assert.equal(on(), false);
+    assert.equal(await toggle(), null);
+    await draw();
+    assert.equal(on(), false);
+  }
   await toggle();
   t.mock.getter(document, "hidden", () => true);
   await act(async () => document.dispatchEvent(new window.Event("visibilitychange") as unknown as Event));

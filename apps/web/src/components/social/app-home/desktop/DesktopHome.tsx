@@ -147,7 +147,8 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHotkeysOpen(true);
   // Posts holds no coin lists, so the mode has no place there.
-  const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, guest, onSignIn: signIn });
+  const { address } = useHomeWalletIdentity();
+  const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, wallet: address, guest, onSignIn: signIn });
   const announce = useHomeKeys({
     keys, home, walletReady, onPortfolio, onPreset, onBuyMode: buyMode.toggle, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
@@ -185,7 +186,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   });
 
   const ctx: DesktopListContext = {
-    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.on,
+    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.wallet,
     // Shift opens the buy dialog for a coin that trades; a presale has none, so Shift joins as a press does.
     tap: (buy, coin, dialog) => dialog && buy.route !== "join" ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
@@ -224,7 +225,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
       <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
-      <BuyModeBar on={buyMode.on} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
+      <BuyModeBar on={buyMode.on} news={buyMode.news} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
@@ -240,7 +241,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               order={tabOrderControls({ keys, tabs })}
             />
           </div>
-          {launches && <TopCoins>
+          {launches && <TopCoins still={buyMode.on}>
             <HomeStrip topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
           </TopCoins>}
           <div className={styles.body}>

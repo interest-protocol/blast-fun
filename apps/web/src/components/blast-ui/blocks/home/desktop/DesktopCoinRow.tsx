@@ -48,7 +48,7 @@ export type DesktopCoinRowProps = Readonly<{
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   quickSell?: QuickSellControl;
-  /** Buy mode is on: the whole row trades. */
+  /** Buy mode is on: the whole row trades, so its ⚡ and Sell step out and leave their room. */
   buyMode?: BuyModeCoin;
   /** This row's buy is on its way. */
   busy?: boolean;
@@ -65,24 +65,26 @@ export type DesktopCoinRowProps = Readonly<{
 export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
   const holderId = useId();
   const [preview, setPreview] = useState(false);
+  // In Buy mode the card would hide the coin beside it, which still takes the press.
+  const shown = preview && !buyMode;
   const before = useBefore(coin, coin.tick ?? 0);
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const tick = coin.tick ?? 0;
   // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
-  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
+  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy && !buyMode
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
     : undefined;
   return (
-    <HoverTip say={coin.name} open={preview} onOpenChange={(open, { reason }) => {
+    <HoverTip say={coin.name} open={shown} onOpenChange={(open, { reason }) => {
       if (reason === "escape-key") setPreview(open);
     }} detail={<CoinDetails coin={coin} holderId={holderId} holderRisk={holderRisk} />}>
-      <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol}
+      <div className={clsx("k-qb", quickBuy && (buyMode ? tradeStyles.room : tradeStyles.dock), quickSell && tradeStyles.row)} data-t={coin.symbol}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreview(true); }}
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
-        <CoinRow holderId={preview && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
-        <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
+        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
+        {!buyMode && <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />}
         <BuyModeFace coin={buyMode} />
       </div>
     </HoverTip>

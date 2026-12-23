@@ -79,19 +79,21 @@ const DASH = "—";
 export function DesktopCoinCard({ coin, quickBuy, quickSell, buyMode, pinned = false, busy = false, onQuickBuy, arrival, pop, inactive = false, watch, variant = "trending" }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
-  const sellAction = useCardSell(coin.name, quickSell, pinned);
+  // In Buy mode the whole card trades, so its ⚡, Sell and First buy step out.
+  const bolt = buyMode ? null : quickBuy;
+  const sellAction = useCardSell(coin.name, buyMode ? undefined : quickSell, pinned);
   const before = useBefore(coin);
   const age = coin.presale?.clock ?? coin.age;
   const paid = usePaidCoin(coin.key);
-  const firstBuy: FirstBuyPress | undefined = quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
+  const firstBuy: FirstBuyPress | undefined = bolt
+    ? { label: `First buy: ${quickBuyLabel(bolt, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: bolt.signs, busy }
     : undefined;
   return (
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
       <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={bolt} quickSell={sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
           <span className={styles.heading}>
             <span className={styles.title}>

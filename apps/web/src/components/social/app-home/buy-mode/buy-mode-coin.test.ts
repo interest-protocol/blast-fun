@@ -8,7 +8,7 @@ import { buyModeCoin } from "./buy-mode-coin.ts";
 
 const QUICK = { amount: "0.25", pay: "sui", slippageBps: 100 } as const;
 const RICH = { sui: "5000000000", usdc: "0" };
-const HELD = { held: true, onSell: () => {} };
+const HELD = { held: true, out: "SUI", slippagePct: 1, onSell: () => {} };
 
 function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
   return {
@@ -20,7 +20,7 @@ function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
 
 type Input = Parameters<typeof buyModeCoin>[0];
 const coin = (over: Partial<Input> = {}) => buyModeCoin({
-  key: "cat", symbol: "CAT", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
+  key: "cat", symbol: "CAT", href: "/coin/cat", wallet: "0xme", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
 });
 
 test("each step sends exactly the amount the coin shows, on the row's own buy and Sell", () => {
@@ -41,9 +41,19 @@ test("each step sends exactly the amount the coin shows, on the row's own buy an
 test("the wallet decides how far a buy climbs, and a short one never turns to another coin", () => {
   assert.equal(coin().buy.covered, 4);
   assert.equal(coin({ balances: { sui: "600000000", usdc: "9000000" } }).buy.covered, 2);
-  assert.equal(coin({ balances: null }).buy.covered, null);
+  assert.equal(coin({ balances: null }).buy.blocked, "Reading your balance");
   assert.equal(coin({ balances: { sui: "1", usdc: "9000000" } }).buy.blocked, "Not enough SUI");
   assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Set a Buy preset first");
+});
+
+test("a press holds only for the wallet, the coins and the slippage it was made with", () => {
+  const { terms } = coin();
+  assert.equal(coin({ tap: () => {} }).terms, terms);
+  for (const over of [
+    { wallet: "0xother" }, { quick: { ...QUICK, pay: "usdc" } }, { quick: { ...QUICK, slippageBps: 500 } },
+    { sell: { ...HELD, out: "USDC" } }, { sell: { ...HELD, slippagePct: 5 } },
+  ] satisfies readonly Partial<Input>[]) assert.notEqual(coin(over).terms, terms, JSON.stringify(over));
+  assert.equal(coin().sell.into, "SUI");
 });
 
 test("a coin with a trade on its way, one not held and one that cannot trade here say so", () => {
@@ -51,6 +61,8 @@ test("a coin with a trade on its way, one not held and one that cannot trade her
     const { buy, sell } = coin(over);
     assert.deepEqual([buy.blocked, sell.blocked], ["Trade on its way", "Trade on its way"]);
   }
+  // Sent and not settled: another press must not become a second sale.
+  assert.equal(coin({ sell: { ...HELD, pending: true } }).sell.blocked, "Trade on its way");
   assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You don’t hold this coin");
   assert.equal(coin({ sell: { ...HELD, disabled: true, disabledReason: "Choose a different payout currency" } }).sell.blocked, "Choose a different payout currency");
   const shown = coin({ row: null });

@@ -371,10 +371,11 @@ function NarrowActivity({ row }: Readonly<{ row: DesktopTrendingRow }>) {
 }
 
 function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
-  const { coin, quickBuy, quickSell } = row;
+  const { buyMode, coin, quickBuy, quickSell } = row;
   if (!quickBuy) return null;
+  // In Buy mode the whole row trades: the buttons step out and leave their room, so the name stays put.
   return (
-    <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined}>
+    <span className={clsx(styles.buyDock, styles.paired, buyMode && styles.away)} data-sell={quickSell ? "" : undefined}>
       <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} busy={row.busy ?? false} disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop"
         label={quickBuyLabel(quickBuy, coin.name)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} signs={quickBuy.signs} presale={Boolean(coin.presale)}
         tip={quickBuyTip(quickBuy, true)} />

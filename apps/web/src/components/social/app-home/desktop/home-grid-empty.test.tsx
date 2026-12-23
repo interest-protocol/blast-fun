@@ -28,6 +28,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
   return <LaunchesPanel
     personal={{ held: false, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
+    buyMode={null}
     board={pending ? null : emptyBoard}
     figuresOf={() => { throw new Error("The fixture has no coins"); }}
     home={home}
