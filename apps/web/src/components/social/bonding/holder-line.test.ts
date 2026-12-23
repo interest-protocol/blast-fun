@@ -17,6 +17,12 @@ test("a holder reads the market cap they bought in at and the P&L at today's", (
   assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { value: "$120.01", basis: "$120", entry: "$12K", pnl: "+$0.01", percent: "+<0.1%", tone: "up" });
 });
 
+test("coins somebody sent add to the value alone: the entry and the P&L stay the bought coins'", () => {
+  const bought = holderLine(HELD, SUPPLY, "84000");
+  assert.deepEqual(holderLine({ ...HELD, received_atoms: "5000000000" }, SUPPLY, "84000"), { ...bought, value: "$1.3K" });
+  assert.deepEqual(holderLine({ basis_usd: "0.00", basis_usd_exact: "0", tracked_balance: "0", received_atoms: "5000000000" }, SUPPLY, "84000"), { value: "$420", basis: null });
+});
+
 test("a gain or loss keeps its sign and never rounds up to a milestone", () => {
   assert.equal(holderLine(HELD, SUPPLY, "11999.5")?.percent, "−<0.1%");
   assert.equal(holderLine(HELD, SUPPLY, "11988")?.percent, "−0.1%");

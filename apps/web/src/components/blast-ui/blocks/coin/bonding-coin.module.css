@@ -1668,7 +1668,9 @@
 .positionValue strong, .positionValue .priceChange { font-size: 1.75rem; letter-spacing: -.035em; font-weight: 650; line-height: 2rem; }
 .positionCard dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
 .positionCard dl > :nth-child(2) { text-align: center; }
-.positionCard dl > :last-child { text-align: end; }
+.positionCard dl > :nth-child(3) { text-align: end; }
+.positionCard dl > .receivedPart { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.positionCard .receivedPart dd { margin: 0; }
 .positionCard dt { font-size: .75rem; line-height: 1rem; color: var(--muted); }
 .positionCard dd { margin: .25rem 0 0; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .page[data-coin-page] .headerPrice .holderLine[aria-hidden] { display: none; }

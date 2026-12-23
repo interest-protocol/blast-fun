@@ -1393,7 +1393,7 @@ Buying a coin's name (`contracts/coin-names.ts`).
 
 [blocks/coin/CoinPosition.tsx](blocks/coin/CoinPosition.tsx) · examples [blocks/coin/CoinPosition.example.tsx](blocks/coin/CoinPosition.example.tsx) · `/dev/ui#blocks/coin/CoinPosition`
 
-`unknownCost` names why the cost is unknown, when the position says (tokens received by transfer).
+`unknownCost` names why there is no cost, when the position says (every token was sent).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1401,7 +1401,8 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-loss` | Open loss | both |
 | `coin-with-orders` | Position with open orders | both |
 | `coin-untracked` | Unknown cost basis | both |
-| `coin-transfer` | Tokens received by transfer | both |
+| `coin-transfer` | Every token received | both |
+| `coin-received-part` | Part of the tokens received | both |
 | `coin-reading` | Cost still being read | both |
 | `coin-rereading` | Balance read again after a trade | both |
 | `coin-wallets` | Held across two wallets | both |
@@ -2542,6 +2543,7 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `portfolio-wallet` | Phone wallet money (board) | phone |
 | `portfolio-wallet-unavailable` | Unknown portfolio value with funding actions | phone |
 | `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
+| `portfolio-wallet-received` | Phone wallet money: coins somebody sent, a part of a holding or all of it | phone |
 
 ### DesktopPost
 
@@ -3011,6 +3013,7 @@ What someone holds and what they sold out of, in one frame: the switch moves not
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
 | `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
+| `positions-received` | Coins somebody sent, a part of a holding or all of it | both |
 | `positions-empty` | No holdings | both |
 
 ### PositionSheet
@@ -3023,6 +3026,7 @@ One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of
 | --- | --- | --- |
 | `position-sheet-gain` | Position in profit, with its PnL card | both |
 | `position-sheet-loss` | Position at a loss | both |
+| `position-sheet-received` | Position somebody added to | both |
 | `position-sheet-no-cost` | Position with no known cost | both |
 
 ### ProfileBoard

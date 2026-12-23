@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
 
 import { socialPnlSchema, type SocialPnl } from "./pnl.ts";
-import { portfolioCoinSchema, type PortfolioCoin } from "./portfolio.ts";
+import { PORTFOLIO_RECEIVED_PARAM, portfolioCoinSchema, type PortfolioCoin } from "./portfolio.ts";
 import { socialAddressSchema, socialCallsignSchema } from "./primitives.ts";
 
 /**
@@ -30,6 +30,11 @@ export const SOCIAL_WALLET_PAGE_ROUTE = "GET /api/social/wallets/{address}";
 /** `/api/social/wallets/{address}`. */
 export function socialWalletPagePath(address: string): string {
   return `/api/social/wallets/${encodeURIComponent(address)}`;
+}
+
+/** What the web's wallet page asks for: the public book, and each coin with its cost and the part somebody sent. */
+export function publicWalletPagePath(address: string): string {
+  return `${socialWalletPagePath(address)}?research=page&${PORTFOLIO_RECEIVED_PARAM}=1`;
 }
 
 /** The web page for a wallet: `/wallet/{address}`. */

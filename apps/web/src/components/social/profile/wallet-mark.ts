@@ -1,5 +1,6 @@
 import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
+import { boughtAtoms, boughtUsd } from "#web/lib/bought-part.ts";
 
 function cents(value: string) {
   return BigInt(value.replace(".", ""));
@@ -12,10 +13,11 @@ function dollars(value: bigint) {
 
 /** Prices can move between confirmed reads. Only revalue identical, fully costed lots. */
 function mark(asset: PnlAsset, coin: PortfolioCoin | undefined): PnlAsset {
-  if (!coin || coin.balance !== asset.tracked_balance || !coin.basis_complete || coin.basis_usd !== asset.basis_usd) return asset;
-  if (asset.tracked_balance === "0" || asset.basis_usd === null || asset.unrealized_usd === null || coin.value_usd === null) return asset;
-  if (!/^[0-9]+\.[0-9]{2}$/.test(coin.value_usd)) return asset;
-  const gain = cents(coin.value_usd) - cents(asset.basis_usd);
+  if (!coin || boughtAtoms(coin).toString() !== asset.tracked_balance || !coin.basis_complete || coin.basis_usd !== asset.basis_usd) return asset;
+  if (asset.tracked_balance === "0" || asset.basis_usd === null || asset.unrealized_usd === null) return asset;
+  const value = boughtUsd(coin);
+  if (value === null || !/^[0-9]+\.[0-9]{2}$/.test(value)) return asset;
+  const gain = cents(value) - cents(asset.basis_usd);
   if (gain === cents(asset.unrealized_usd)) return asset;
   const total = asset.realized_usd === null || asset.total_usd === null ? null : dollars(gain + cents(asset.realized_usd));
   return { ...asset, unrealized_usd: dollars(gain), total_usd: total };
