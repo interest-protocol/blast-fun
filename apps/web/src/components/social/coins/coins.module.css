@@ -259,8 +259,8 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 /* Keep picker and purchase anchors still while only their contents change. */
 [data-blast-ui] .sheet.sheet:has(.flow) { width: min(28.75rem, 100%); height: min(40rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden; padding: 1.5rem; }
 .flow.reveal { animation: none; }
-/* The clip leaves room for the back button's touch area, which hangs over the title's corner. */
-.flow { flex: 1; min-height: 0; overflow: clip; overflow-clip-margin: .5rem; }
+/* The .5rem around the content keeps the back button's touch area, which hangs over the title's corner, inside the clip. */
+.flow { flex: 1; min-height: 0; margin: -.5rem; padding: .5rem; overflow: hidden; }
 .flow > .head { flex: none; }
 .flow .head { --title-line: 1.75rem; padding-right: 2.75rem; gap: 0.5rem; }
 .flow .head h2 { font-family: var(--font); font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
@@ -314,7 +314,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 :global(.sale-trade-panel) .amt input { font-size: 1.875rem; }
 /* The same cap through the fitted size, which the touch rule below reads. */
 :global(.sale-trade-panel) .amtRow { --amount-max-size: 1.875rem; }
-:global(.sale-trade-panel) .flow { min-height: 27.5rem; max-height: min(40.625rem, 80dvh); }
+:global(.sale-trade-panel) .flow { min-height: 28.5rem; max-height: calc(min(40.625rem, 80dvh) + 1rem); }
 :global(.sale-trade-panel) .reveal { animation: none; }
 
 /* Swap's dialog and picker only (the Swap board): deposit, withdrawal and embedded purchase panels keep their layout. */

@@ -65,6 +65,8 @@
 /* The desktop panel already stops at the window's edge: every row shows, and only a window shorter than the list scrolls. */
 .panel .controls { max-block-size: none; }
 .info { min-inline-size: 2.75rem; }
+/* On the right, where the guide's own button stood, and no taller than the head. */
+.back.back { justify-self: end; margin-block: -.25rem; }
 /* A list that has to scroll fades at its end, so a row half in view reads as more below. */
 @supports (animation-timeline: scroll()) {
   .controls {

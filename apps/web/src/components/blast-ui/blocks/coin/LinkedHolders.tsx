@@ -1605,7 +1605,7 @@ function TrailTransfers({ view, beside, member, center, focus, names, dev, units
   return <section data-trail-scroll="" className={styles.trailScroll} aria-label="Recent transfers" tabIndex={0}>
     <div className={styles.part}>
       {member && <div className={styles.detailHead}>
-        <BackButton aria-label={`${names.get(member) ?? holderAddress(member)}, back to every transfer`} label={names.get(member) ?? holderAddress(member)} onClick={() => onMember(undefined)} />
+        <BackButton aria-label={`Back from ${names.get(member) ?? holderAddress(member)}`} label={names.get(member) ?? holderAddress(member)} onClick={() => onMember(undefined)} />
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       {center && services}
