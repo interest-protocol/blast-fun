@@ -91,3 +91,14 @@ export async function assertHomeRowButtons(page: Page) {
     assert.ok(seen.every(row => row.whole && row.lines === 1 && row.apart && !row.clipped), `${width}px: one line, apart from Sell, tickers whole: ${JSON.stringify(seen)}`);
   }
 }
+
+/** Home holds every row at one height, with room for two lines of ticker above the age. */
+export async function assertLongTickerLines(page: Page) {
+  const ticker = page.locator("[data-long] .ticker").first();
+  await ticker.evaluate(node => { node.textContent = "W".repeat(32); });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const lines = await ticker.evaluate(node => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)));
+    assert.equal(lines, 2, `${width}px: the longest ticker takes two lines`);
+  }
+}
