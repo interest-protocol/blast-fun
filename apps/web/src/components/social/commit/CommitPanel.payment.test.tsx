@@ -98,7 +98,7 @@ test("featured purchase uses the existing allocation and commit checks with term
   const action = container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
   assert.equal(amount.value, "");
   assert.equal(action.disabled, true);
-  assert.match(container.textContent!, /Estimated allocation.*Allocation details.*Add a message/s);
+  assert.match(container.textContent!, /Estimated allocation.*Allocation details.*Add a thesis/s);
   assert.match(container.textContent!, /Locked until close\. Full refund if the target is missed/);
   await act(async () => { setInputValue(amount, "1"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(action.disabled, true, "the existing minimum still applies");
@@ -278,7 +278,7 @@ test("an invalid restored message opens its modal and keeps purchase disabled", 
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} compact purchase draft={{coinType: TSUI.coinType, amount: "10", why: "https://example.com"}} /></SocialViewerProvider>)));
   const message = container.querySelector<HTMLTextAreaElement>("textarea")!;
   assert.ok(message.closest('[role="dialog"]'));
-  assert.match(container.querySelector('[role="dialog"]')!.textContent!, /Add a message/);
+  assert.match(container.querySelector('[role="dialog"]')!.textContent!, /Add a thesis/);
   assert.equal(container.querySelectorAll("details:not(.balance)").length, 0);
   assert.equal(message.getAttribute("aria-invalid"), "true");
   assert.equal(container.querySelector<HTMLButtonElement>('.k-btn.pri')?.disabled, true);

@@ -112,6 +112,8 @@ export const queryKeys = {
   home: {
     all: [ROOT, "public", "home"] as const,
     holderTheses: (launchId?: string) => [ROOT, "public", "home", "holder-theses", launchId] as const,
+    /** `GET /api/launchpad/theses`: the theses written on a launch before its coin had the one box. */
+    launchTheses: (launchId: string) => [ROOT, "public", "home", "launch-theses", launchId] as const,
     /** `GET /api/social/home/theses?coin=`: a listed coin's theses, one row per author, or every thesis of one `author`. */
     coinTheses: (coinType: string, author?: string) => [ROOT, "public", "home", "coin-theses", coinType, ...(author === undefined ? [] : [author])] as const,
     /** Which of a listed coin's theses its reads answered as private: written by those reads, never fetched, and apart from them so refreshing them leaves it. */

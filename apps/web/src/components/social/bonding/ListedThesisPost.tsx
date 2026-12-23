@@ -1,27 +1,23 @@
 "use client";
 
 import { useContext, useId, useState, type MouseEvent, type ReactNode } from "react";
-import clsx from "clsx";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
 import { personName } from "@blast/core/lib/format.ts";
-import { WHY_MAX_CODE_POINTS, validateWhy, whyLength, type WhyTextRefusal } from "@blast/core/modules/social/whys/validate.ts";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { PositionStamp, type StampLive } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { FieldGroup, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { checkThesis, postLabel, ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
 import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { QueryRefusal, healsByItself, recheckFailed } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -120,12 +116,10 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
     onSuccess: (result) => { if (result.status === "ok") void client.invalidateQueries({ queryKey: queryKeys.home.coinTheses(coinType) }); },
   }, client);
   const stamp = useId();
-  const said = useId();
-  const checked = text.trim() === "" ? null : validateWhy(text);
-  const problem = checked && !checked.ok ? checked.code : null;
+  const checked = checkThesis(text);
 
   async function submit() {
-    if (!checked?.ok || write.isPending) return;
+    if (!checked.text || write.isPending) return;
     setFailure(null);
     const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
     if (result.status === "ok" || (result.status === "refused" && (result.code === "not_eligible" || result.code === "position_syncing"))) onAnswered();
@@ -135,53 +129,17 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
 
   return (
     <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <Card open head={<><Me /><div id={stamp}><MyStamp position={position} symbol={symbol} /></div></>}>
-        <div className={styles.write}>
-          {/* The label makes the line under the words part of the field's touch target. */}
-          <label className={styles.words}>
-            <TextArea aria-describedby={`${stamp} ${said}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={styles.field}
-              disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={whyThis(symbol)} resize="none" rows={1} value={text}
-              onChange={(event) => { onText(event.target.value); setFailure(null); }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                if (isEnterSubmit(event)) void submit();
-              }} />
-            <span className={styles.line}>
-              <span className={failure ? styles.failure : "sr-only"} aria-live="polite" id={said}>{failure ? <DiagnosticText message={failure} /> : problem && WHY_TEXT_MESSAGES[problem]}</span>
-              {failure ? null : <Counter text={text} />}
-            </span>
-          </label>
-          <KitButton type="submit" className={styles.send} size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>{problem ? STOPPED[problem] : "Post"}</KitButton>
-        </div>
-      </Card>
+      <ThesisCard open head={<><Me /><div id={stamp}><MyStamp position={position} symbol={symbol} /></div></>}>
+        <ThesisField text={text} onText={(next) => { onText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
+          describedBy={stamp} disabled={write.isPending} failure={failure} onSubmit={() => void submit()}
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} status={write.isPending ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+      </ThesisCard>
     </form>
-  );
-}
-
-/** One card for every state: the head over the row. `open` has the writer's picture, so its row starts under their name. */
-function Card({ head, open = false, children }: Readonly<{ head: ReactNode; open?: boolean; children: ReactNode }>) {
-  return (
-    <FieldGroup className={clsx(styles.post, open && styles.open)} variant="amount">
-      <div className={styles.head}>{head}</div>
-      <div className={styles.row}>{children}</div>
-    </FieldGroup>
   );
 }
 
 /** The question a thesis answers, in the field and on the box that can't take one yet. */
 const whyThis = (symbol: string) => `Why $${symbol}?`;
-
-/** Why words can't be posted, on Post itself; short enough that Post never changes size. */
-const STOPPED: Readonly<Record<WhyTextRefusal, string>> = { why_has_link: "No links", why_too_long: "Too long", why_invalid: "One line", why_empty: "Post" };
-
-/** From here on the count shows. */
-const COUNT_FROM = WHY_MAX_CODE_POINTS - 40;
-
-function Counter({ text }: Readonly<{ text: string }>) {
-  const length = whyLength(text.normalize("NFC").trim());
-  return length < COUNT_FROM ? null : <span className={styles.counter} aria-live="off" data-over={length > WHY_MAX_CODE_POINTS || undefined}>{length}/{WHY_MAX_CODE_POINTS}</span>;
-}
 
 /** The viewer as their theses show them. */
 function Me() {
@@ -191,7 +149,7 @@ function Me() {
   return (
     <div className={styles.me}>
       <AvatarBall decorative name={personName(person)} src={account?.avatar_url} toneKey={person.callsign} />
-      <b className={styles.name}>{personName(person, "@")}</b>
+      <ThesisCardTitle>{personName(person, "@")}</ThesisCardTitle>
       {account?.verified ? <VerifiedMark size="s" tip /> : null}
     </div>
   );
@@ -215,7 +173,7 @@ function MyStamp({ position, symbol }: Readonly<{ position: ThesisPosition; symb
 function ClosedBox({ symbol, children }: Readonly<{ symbol: string; children: ReactNode }>) {
   return (
     <div className={styles.box}>
-      <Card head={<b className={styles.name}>{whyThis(symbol)}</b>}>{children}</Card>
+      <ThesisCard head={<ThesisCardTitle>{whyThis(symbol)}</ThesisCardTitle>}>{children}</ThesisCard>
     </div>
   );
 }
@@ -229,10 +187,10 @@ function EmptyBox() {
 function BoxSkeleton() {
   return (
     <SkeletonRegion className={styles.box} label="Checking your position">
-      <Card open head={<>
-        <div className={styles.me}><SkeletonBox className={styles.face} round /><b className={styles.name}><SkeletonText>Your name</SkeletonText></b></div>
+      <ThesisCard open head={<>
+        <div className={styles.me}><SkeletonBox className={styles.face} round /><ThesisCardTitle><SkeletonText>Your name</SkeletonText></ThesisCardTitle></div>
         <SkeletonText>1.2% $4.3K</SkeletonText>
-      </>}><SkeletonText>Why this coin?</SkeletonText></Card>
+      </>}><SkeletonText>Why this coin?</SkeletonText></ThesisCard>
     </SkeletonRegion>
   );
 }

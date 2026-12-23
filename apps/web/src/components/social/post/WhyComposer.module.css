@@ -1,26 +1,14 @@
-/*
- * "Add why" on a post (T-021, OA-13): the commit dialog's why box (`.whybox`,
- * FEATURE-MAP §4) on the card, with the design's own values. The collapsed
- * control is the quiet small button, aligned to the start of the body.
- */
+/* "Add thesis" on a post: the quiet small button, aligned to the start of the body, and the box it opens. */
 .add { align-self: flex-start; margin-top: 0.125rem; }
 
-.whybox { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.125rem; }
-.whybox[data-pointer-reveal] { transition: opacity var(--t2) var(--ease), transform var(--t2) var(--ease); }
+.box { margin-top: 0.125rem; }
+.box[data-pointer-reveal] { transition: opacity var(--t2) var(--ease), transform var(--t2) var(--ease); }
 @starting-style {
-  .whybox[data-pointer-reveal] { opacity: 0; transform: translateY(0.25rem); }
+  .box[data-pointer-reveal] { opacity: 0; transform: translateY(0.25rem); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .whybox[data-pointer-reveal] { transition-property: opacity; transition-duration: var(--t1) !important; transition-timing-function: var(--ease-std); }
+  .box[data-pointer-reveal] { transition-property: opacity; transition-duration: var(--t1) !important; transition-timing-function: var(--ease-std); }
   @starting-style {
-    .whybox[data-pointer-reveal] { opacity: .85; transform: none; }
+    .box[data-pointer-reveal] { opacity: .85; transform: none; }
   }
 }
-.lbl { display: flex; justify-content: space-between; font-size: 0.8125rem; }
-.lbl b { font-weight: 600; }
-.counter { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
-.counter.near { color: var(--warn); }
-.whybox textarea { min-height: 3.5rem; }
-.hint { font-size: 0.75rem; color: var(--down); min-height: 0; }
-.hint:empty { display: none; }
-.actions { display: flex; justify-content: flex-end; gap: 0.5rem; }

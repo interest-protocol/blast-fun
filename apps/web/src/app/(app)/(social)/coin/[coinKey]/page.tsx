@@ -20,7 +20,7 @@ import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInte
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
-import { coinChartOptions, coinScreenSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
+import { coinChartOptions, coinScreenSlots, type CoinActionSlots, type ThesesSlot } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
@@ -29,7 +29,7 @@ import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigra
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
 import { CoinTradeExecution, GraduatedCoinTrade } from "#web/components/launchpad/trade/CoinTradeEntry.tsx";
 import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slot.tsx";
-import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
+import { LaunchTheses } from "#web/components/launchpad/theses/LaunchThesesEntry.tsx";
 import { hasReleasedSigningDeployment, serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
@@ -66,10 +66,7 @@ function activityLink(launchId: string, value: string | string[] | undefined): s
   }
 }
 
-// A confirmed launch's Theses, with posting where this app names its deployment.
-const THESES = ({ launchId, symbol }: Readonly<{ launchId: string; symbol: string | null }>) => (
-  <CoinThesesSlot launchId={launchId} symbol={symbol} />
-);
+const THESES: ThesesSlot = (launch) => <LaunchTheses {...launch} />;
 
 // Complete migration is public: any connected wallet may run it while the
 // launch object is MigrationReady on a supported route, whatever the watcher does.

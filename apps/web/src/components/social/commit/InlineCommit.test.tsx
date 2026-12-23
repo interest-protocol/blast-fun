@@ -84,7 +84,7 @@ test("compact details and message modals preserve the form, draft, and purchase 
     message.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
   await close();
-  assert.match(buttons[1].textContent!, /Edit message/);
+  assert.match(buttons[1].textContent!, /Edit thesis/);
   for (let round = 0; round < 2; round++) {
     await open(buttons[0]); await close();
     assert.ok(container.querySelector('input[inputmode="decimal"]') === amount, "amount input remains mounted");

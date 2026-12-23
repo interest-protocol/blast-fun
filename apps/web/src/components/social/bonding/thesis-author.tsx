@@ -1,7 +1,8 @@
-import { personName } from "@blast/core/lib/format.ts";
+import { personName, shortAddress } from "@blast/core/lib/format.ts";
 import type { CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
 import styles from "./ListedTheses.module.css";
 
 /** Who wrote a thesis: the picture and the name both open the profile. */
@@ -11,4 +12,10 @@ export function thesisAuthor(author: CoinThesis["author"]) {
     author: <Link href={author.path} title={`@${author.callsign}`}>{personName(author, "@")}</Link>,
     verified: author.verified,
   };
+}
+
+/** A writer known only by their wallet: one tap copies it. */
+export function walletAuthor(address: string) {
+  const name = shortAddress(address);
+  return { avatar: <AvatarBall decorative name={name} toneKey={address} />, author: <CopyName name={name} value={address} /> };
 }

@@ -17,12 +17,11 @@ import { Sheet, SheetClose, SheetDock, SheetHeading } from "#web/components/blas
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPrimary, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
-import { validateWhy, WHY_MAX_CODE_POINTS, whyLength } from "@blast/core/modules/social/whys/validate.ts";
 
+import { checkThesis, ThesisCard, ThesisCardTitle, ThesisField } from "../post/ThesisBox.tsx";
 import { useSignInDraft } from "../sign-in-draft";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
@@ -124,9 +123,8 @@ const BUSY_LABEL: Readonly<Record<CommitPhase, string>> = {
 };
 
 function whyValidationMessage(why: string): string | null {
-  if (why.trim().length === 0) return null;
-  const checked = validateWhy(why);
-  return checked.ok ? null : WHY_TEXT_MESSAGES[checked.code];
+  const { problem } = checkThesis(why);
+  return problem && WHY_TEXT_MESSAGES[problem];
 }
 
 function blastPhaseLabel(phase: CommitPhase | null, routed: boolean, payWith: CommitPayCoin, quoteCoin: CommitPayCoin): string {
@@ -305,7 +303,6 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
   const prefix = useId();
   const amountId = `amt-${prefix}`;
   const whyId = `why-${prefix}`;
-  const hintId = `hint-${prefix}`;
   const primaryId = `go-${prefix}`;
   const noteId = `note-${prefix}`;
   const payWith = sale.quoteCoin;
@@ -337,7 +334,6 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
   const terms = commitTerms(sale, amounts.quote);
   const phaseLabel = blastPhaseLabel(phase, routed, payWith, sale.quoteCoin);
   const offLine = commitStatusText(blockers, allocationUsed, walletExpected);
-  const length = whyLength(why);
 
   const submitting = useRef(false);
   async function submit() {
@@ -386,7 +382,7 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
     ownAmount.current = element;
     if (amountRef) amountRef.current = element;
   };
-  return { active, allocationUsed, conversion, balanceLine, balance, payCoin, insufficient, canSwap, walletCoinsState, walletFee, walletCoins, quoteCoin, swapCoin, routed, payment, paymentChanged, pickPayment, paymentChoice, attachAmount, sale, inline, purchase, onDetails, amounts, amountId, whyId, hintId, noteId, payWith, setTyped, typed, why, setWhy, whyError, input, terms, busy, session, offLine, length, invalidAmount, amountDescribedBy, action, primaryId, primaryExtra, submit, phaseLabel, refused, pending };
+  return { active, allocationUsed, conversion, balanceLine, balance, payCoin, insufficient, canSwap, walletCoinsState, walletFee, walletCoins, quoteCoin, swapCoin, routed, payment, paymentChanged, pickPayment, paymentChoice, attachAmount, sale, inline, purchase, onDetails, amounts, amountId, whyId, noteId, payWith, setTyped, typed, why, setWhy, whyError, input, terms, busy, session, offLine, invalidAmount, amountDescribedBy, action, primaryId, primaryExtra, submit, phaseLabel, refused, pending };
 }
 
 function paymentConversion(input: CommitInput, routed: boolean, atoms: string | null): string {
@@ -441,38 +437,12 @@ function presetText(coin: WalletCoinView | null, walletFee: CommitPanelProps["wa
 
 const minAtoms = (a: bigint, b: bigint) => (a < b ? a : b);
 
-function CommitWhy({ why, whyError, whyId, hintId, length, busy, setWhy }: Readonly<{ why: string; whyError: string | null; whyId: string; hintId: string; length: number; busy: boolean; setWhy: (value: string) => void }>) {
+/** The thesis that goes out with the contribution. */
+function CommitWhy({ controls: { why, whyId, busy, setWhy } }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
   return (
-      <div className={styles.whybox}>
-        <div className={styles.whyLbl}>
-          <label htmlFor={whyId}>
-            <b>Why are you in?</b> <em>optional</em>
-          </label>
-          <span className={clsx(styles.counter, styles.num, length > 250 && styles.near)}>
-            {length}/{WHY_MAX_CODE_POINTS}
-          </span>
-        </div>
-        <TextArea
-          aria-describedby={hintId}
-          aria-invalid={whyError ? true : undefined}
-          disabled={busy}
-          id={whyId}
-          // Four times the limit in UTF-16 units, so a long paste is still
-          // caught by `validateWhy` and counted in code points, not clipped.
-          maxLength={WHY_MAX_CODE_POINTS * 4}
-          onChange={(event) => setWhy(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
-          }}
-          placeholder="Add a note"
-          resize="none"
-          rows={2}
-          value={why}
-        />
-        <span className={styles.hint} id={hintId}>
-          {whyError ?? ""}
-        </span>
-      </div>
+    <ThesisCard head={<ThesisCardTitle>Why are you in?</ThesisCardTitle>}>
+      <ThesisField text={why} onText={setWhy} label="Why are you in?" placeholder="Add a note" disabled={busy} fieldId={whyId} />
+    </ThesisCard>
   );
 }
 
@@ -634,7 +604,7 @@ function CommitTermsList({ controls, compact, tokens, fill }: Readonly<{ control
 }
 
 function CommitPurchaseOptions({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { amounts, terms, sale, onDetails, why, whyError, whyId, hintId, length, busy, setWhy } = controls;
+  const { amounts, terms, sale, onDetails, why, whyError, whyId, busy } = controls;
   const [open, setOpen] = useState(whyError !== null);
   const [kind, setKind] = useState<"allocation" | "message">(whyError ? "message" : "allocation");
   const [lastError, setLastError] = useState(whyError);
@@ -648,13 +618,13 @@ function CommitPurchaseOptions({ controls }: Readonly<{ controls: ReturnType<typ
   return <>
     <div className={styles.compactDetails}>
       <ButtonBase aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("allocation"); setOpen(true); }}>Allocation details <span aria-hidden="true">→</span></ButtonBase>
-      <ButtonBase aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("message"); setOpen(true); }}>{why ? "Edit message" : "Add a message"} <span className="sr-only">Optional</span><span aria-hidden="true">→</span></ButtonBase>
+      <ButtonBase aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("message"); setOpen(true); }}>{why ? "Edit thesis" : "Add a thesis"} <span className="sr-only">Optional</span><span aria-hidden="true">→</span></ButtonBase>
     </div>
     <Sheet initialFocus={kind === "message" ? () => document.getElementById(whyId) : undefined} labelledBy={titleId} onRequestClose={close} open={open}>
       <SheetClose onClick={close} />
-      <SheetHeading id={titleId} title={kind === "message" ? "Add a message" : "Allocation details"} />
+      <SheetHeading id={titleId} title={kind === "message" ? "Add a thesis" : "Allocation details"} />
       {kind === "message" ? <>
-        <CommitWhy why={why} whyError={whyError} whyId={whyId} hintId={hintId} length={length} busy={busy} setWhy={setWhy} />
+        <CommitWhy controls={controls} />
         <KitButton block onClick={close}>Done</KitButton>
       </> : <>
         <CommitTermsList compact controls={controls} tokens="—" fill={fill} />
@@ -666,10 +636,9 @@ function CommitPurchaseOptions({ controls }: Readonly<{ controls: ReturnType<typ
 }
 
 function CommitExtras({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { purchase, sale, why, whyError, whyId, hintId, length, busy, setWhy, onDetails } = controls;
+  const { purchase, sale, whyError, onDetails } = controls;
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (whyError && disclosure.current) disclosure.current.open = true; }, [whyError]);
-  const whyField = <CommitWhy why={why} whyError={whyError} whyId={whyId} hintId={hintId} length={length} busy={busy} setWhy={setWhy} />;
   return <>
       {purchase ? <>
         <details className={styles.disclosure}>
@@ -679,8 +648,8 @@ function CommitExtras({ controls }: Readonly<{ controls: ReturnType<typeof useCo
         <Link className={styles.detailsLink} href={`/presale/${sale.presaleId}`} onClick={onDetails} prefetch={false}>Presale details <span aria-hidden="true">→</span></Link>
       </> : null}
       <details className={clsx(styles.disclosure, styles.optional)} ref={disclosure}>
-        <DisclosureSummary>Add a message <span>Optional</span></DisclosureSummary>
-        {whyField}
+        <DisclosureSummary>Add a thesis <span>Optional</span></DisclosureSummary>
+        <CommitWhy controls={controls} />
       </details>
   </>;
 }

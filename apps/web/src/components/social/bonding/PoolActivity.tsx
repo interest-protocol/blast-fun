@@ -4,7 +4,6 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { fetchHomeThread } from "../coin-home/home-client.ts";
 import { exactAtoms } from "@blast/core/web/exact-amount.ts";
@@ -15,6 +14,7 @@ import { POOL_TRADES_LOOKBACK } from "../coins/indexed-pool-live.ts";
 import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/coin/pool-traders.ts";
 import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
@@ -22,7 +22,7 @@ import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { ListedThesisPost } from "./ListedThesisPost.tsx";
-import { ListedTheses, useListedTheses, usePrivateReads } from "./ListedTheses.tsx";
+import { hasFailed, ListedTheses, ThesesUnavailable, useListedTheses, usePrivateReads, type OlderPlace } from "./ListedTheses.tsx";
 import { HOLDS_NOW, holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import styles from "./ListedTheses.module.css";
@@ -77,7 +77,8 @@ function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol
 /**
  * A trading coin's theses: the box, each author's thesis with its stamp, then the older theses, written on trades.
  * When the theses read fails (a 404 included) or is slow, the tab is the older theses alone, and stays that way for
- * the visit: a late answer never pushes down what someone is reading. The next visit has it.
+ * the visit: a late answer never pushes down what someone is reading. The next visit has it. With no older thesis to
+ * read, a failure says so beside Retry.
  */
 export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly<{
   coinType: string;
@@ -85,11 +86,12 @@ export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly
   /** There are older theses to read. */
   reading: boolean;
   /** The older theses as the whole tab, or under the box; `after` theses, only their own rows show. */
-  older: (under?: Readonly<{ after: boolean }>) => ReactNode;
+  older: (under?: OlderPlace) => ReactNode;
 }>) {
   const [posted, setPosted] = useState<readonly CoinThesis[]>([]);
   const [slow, setSlow] = useState(false);
   const [olderOnly, setOlderOnly] = useState(false);
+  const [refused, setRefused] = useState(false);
   const read = useListedTheses(coinType);
   const known = usePrivateReads(coinType);
   const waiting = !read.data;
@@ -103,8 +105,11 @@ export function TradingCoinTheses({ coinType, symbol, reading, older }: Readonly
   // With no older thesis to read there is nothing to push down, so a late answer still takes the panel.
   const yields = waiting && (failed || (slow && reading));
   if (yields && reading && !olderOnly) setOlderOnly(true);
-  if (olderOnly || yields) return older();
-  if (!read.data) return <PendingPanel label="Loading theses" />;
+  // The server takes no theses on this coin: its older ones are all there is, one or none.
+  const refusal = read.error instanceof PublicError && read.error.httpStatus === 404;
+  if (refusal && !refused) setRefused(true);
+  if (olderOnly || refusal || (yields && (reading || refused))) return older();
+  if (!read.data) return hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   const served = read.data.pages.flatMap((page) => page.theses);
   // Let go for good: a page that drops the thesis later must not bring back the stamp it was posted with.
   const pending = unserved(posted, served);
@@ -141,9 +146,10 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   after?: boolean;
   empty?: string;
 }>) {
-  if (read.isPending) return after ? null : <PendingPanel label="Loading theses" />;
-  if (!read.data || read.data.coin_type !== coinType) return after ? null : <EmptyState title="Theses unavailable"
-    action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+  if (read.data?.coin_type !== coinType) {
+    if (after) return null;
+    return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
+  }
   const posts = holderPosts(read.data.holders)
     .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
   if (!posts.length) return after ? null : <EmptyState title={empty ?? (read.data.next_rank ? "No theses from top holders" : "No holder theses yet")} />;

@@ -80,11 +80,17 @@
 }
 
 .stamped > .who > .time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
   grid-row: 2;
   grid-column: 1 / -1;
   justify-self: start;
   font-size: 0.8125rem;
 }
+
+.stamped .tag { height: 1.25rem; }
 
 .tag {
   display: inline-flex;
