@@ -438,7 +438,11 @@ for (const side of ["From", "To"] as const) {
       assert.equal(card.primary()?.getAttribute("aria-busy"), "true", "the button still waits for the wallet");
       await act(async () => answered.resolve());
       await waitFor(() => card.primary()?.textContent === "Enter an amount", "the switch counts");
+      await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
       await act(async () => connected.resolve());
+      await waitFor(() => card.primary()?.textContent === "Switch to Ethereum", "a change made while the wallet came back counts");
+      await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.ethereum.chainId));
+      assert.equal(card.primary()?.textContent, "Enter an amount");
       assert.deepEqual(source.steps, ["switch:1"], "the wallet was asked once");
       assert.equal(source.subscriptions.size, 1);
       await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));

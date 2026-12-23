@@ -193,6 +193,18 @@ for (const [flow, signerOf] of [["a trade", walletCommitSigner], ["a withdrawal"
   }
 }
 
+test("a press that ended before the wallet reconnects asks that wallet nothing", async (t) => {
+  const f = walletFixture();
+  t.after(f.cleanup);
+  for (const signerOf of [walletCommitSigner, walletSessionSigner]) {
+    const press = new AbortController();
+    const signing = Promise.resolve(signerOf(ADDRESS).signTransaction(bytes, press.signal));
+    press.abort();
+    await assert.rejects(signing, { name: "AbortError" });
+  }
+  assert.equal(f.silentConnects() + f.connects(), 0, "some wallets prompt on a silent connect too");
+});
+
 test("a wallet that prompts on a silent connect and is refused is not asked again", async (t) => {
   const f = walletFixture();
   t.after(f.cleanup);

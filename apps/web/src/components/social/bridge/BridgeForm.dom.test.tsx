@@ -1398,11 +1398,10 @@ test("a balance that fails to load never hides a pending Solana send", async (t)
   const calls = newCalls();
   const wallet = solana();
   rememberSolanaSubmission(wallet.address, "sol-earlier", { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
-  let asked = 0;
-  const form = await mount(fakeSdk(calls, [QUOTES.solToSuiUsdc], { balance: async () => { asked += 1; throw new Error("down"); } }), calls, wallet);
+  const form = await mount(fakeSdk(calls, [QUOTES.solToSuiUsdc], { balance: async () => { throw new Error("down"); } }), calls, wallet);
   try {
     await form.pickSol();
-    await waitFor(() => asked > 0 && form.client.isFetching({ queryKey: ["bridge", "balance"] }) === 0, "the failed read");
+    await waitFor(() => form.container.querySelector("[aria-label='Try again, balance']"), "the failed read is on screen");
     assert.equal(form.button().textContent, "Check Solana transfer");
     assert.match(form.text(), /Last Solana send is pending/);
     assert.doesNotMatch(form.text(), /bridge_balance_failed/);
@@ -1413,15 +1412,23 @@ test("a balance that fails to load never hides a pending Solana send", async (t)
 
 test("a send that may have gone out is settled first, also when Mayan pauses the card", async (t) => {
   t.after(() => window.localStorage.clear());
-  window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`);
   const calls = newCalls();
-  const form = await mount(fakeSdk(calls, [coded(9999)]), calls);
+  const sdk = fakeSdk(calls, [coded(9999)]);
+  const answer = Promise.withResolvers<void>();
+  const form = await mount({ ...sdk, quote: async (input) => { await answer.promise; return sdk.quote(input); } }, calls);
+  const input = form.container.querySelector<HTMLInputElement>("input")!;
   try {
-    await form.type("0.01");
-    await waitFor(() => calls.quotes.length === 1 && form.client.isFetching({ queryKey: ["bridge", "quote"] }) === 0, "Mayan's answer");
+    await act(async () => { setInputValue(input, "0.01"); input.dispatchEvent(testEvent("input")); });
+    await waitFor(() => form.client.isFetching({ queryKey: ["bridge", "quote"] }) === 1, "Mayan is asked");
+    await act(async () => {
+      window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`);
+      window.dispatchEvent(new window.StorageEvent("storage", { key: EVM_RECORD }));
+    });
+    await waitFor(() => form.button().textContent === "I checked, start over", "another tab's send");
+    await act(async () => answer.resolve());
     assert.match(form.codes(), /bridge_send_unconfirmed/);
     assert.equal(form.button().textContent, "I checked, start over");
-    await form.press();
+    await act(async () => form.button().click());
     await waitFor(() => form.button().textContent === "Bridging is paused", "the pause, once the send is settled");
     assert.match(form.codes(), /bridge_paused/);
   } finally {
@@ -1429,31 +1436,41 @@ test("a send that may have gone out is settled first, also when Mayan pauses the
   }
 });
 
-test("a press that fails after the account changed says nothing on the new account's card", async () => {
-  const calls = newCalls();
-  const sdk = fakeSdk(calls, [QUOTE]);
-  let failing: Promise<void> | null = null;
-  const form = await mount({ ...sdk, quote: async (input) => {
-    if (failing && input.destination === BLAST) await failing;
-    return sdk.quote(input);
-  } }, calls);
-  try {
-    await form.pickUsdc();
-    await form.type("20");
-    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
-    const late = Promise.withResolvers<void>();
-    failing = late.promise;
-    await act(async () => form.button().click());
-    await waitFor(() => form.blocked(), "the press preparing");
-    await form.rerender(evm(), "first", true, "Test wallet", `0x${"cd".repeat(32)}`);
-    await act(async () => late.reject(new Error("down")));
-    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the new account's own quote");
-    assert.doesNotMatch(form.text(), /bridge_quote_failed/);
-    assert.equal(calls.sends, 0);
-  } finally {
-    await form.unmount();
-  }
-});
+for (const failsFirst of [true, false]) {
+  test(`a press that fails ${failsFirst ? "before" : "after"} the account changes says nothing on the new account's card`, async () => {
+    const calls = newCalls();
+    const sdk = fakeSdk(calls, [QUOTE]);
+    let failing: Promise<void> | null = null;
+    const form = await mount({ ...sdk, quote: async (input) => {
+      if (failing && input.destination === BLAST) await failing;
+      return sdk.quote(input);
+    } }, calls);
+    try {
+      await form.pickUsdc();
+      await form.type("20");
+      await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+      const answer = Promise.withResolvers<void>();
+      failing = answer.promise;
+      await act(async () => form.button().click());
+      await waitFor(() => form.blocked(), "the press preparing");
+      const fail = () => act(async () => answer.reject(new Error("down")));
+      const change = () => form.rerender(evm(), "first", true, "Test wallet", `0x${"cd".repeat(32)}`);
+      if (failsFirst) {
+        await fail();
+        await waitFor(() => /bridge_quote_failed/.test(form.text()), "the first account's failure");
+        await change();
+      } else {
+        await change();
+        await fail();
+      }
+      await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the new account's own quote");
+      assert.doesNotMatch(form.text(), /bridge_quote_failed/);
+      assert.equal(calls.sends, 0);
+    } finally {
+      await form.unmount();
+    }
+  });
+}
 
 test("the allowance is checked again on the fresh quote", async () => {
   const calls = newCalls();

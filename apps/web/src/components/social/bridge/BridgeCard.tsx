@@ -48,11 +48,12 @@ function useEvmNetwork(wallet: EvmWallet | null, sourceId: string | null, connec
   useEffect(() => {
     if (!wallet) return;
     let cancelled = false;
-    const beforeRead = revision.current;
+    let beforeRead = revision.current;
     void wallet.provider().then(async (provider) => {
       if (cancelled) return;
       listen(provider);
-      if (revision.current !== beforeRead) return;
+      // A change made before this provider was listened to is only in the read; one it reports from here on is newer.
+      beforeRead = revision.current;
       const id = await readEvmChain(provider);
       if (!cancelled && revision.current === beforeRead) observe(id);
     }).catch(() => {

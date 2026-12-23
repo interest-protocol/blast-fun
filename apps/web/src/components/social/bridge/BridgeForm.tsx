@@ -329,7 +329,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
   const { chain, info, token, to } = selection;
   const queryClient = useQueryClient();
   const [walletPending, setWalletPending] = useState(false);
-  const [failure, setFailure] = useState<Readonly<{ text: string; record: string | null }> | null>(null);
+  const [failure, setFailure] = useState<Readonly<{ text: string; record: string | null; inputs: string }> | null>(null);
   const [feeReview, setFeeReview] = useState<FeeReview | null>(null);
   const [feeOpen, setFeeOpen] = useState(false);
   // The inputs for a fresh route or lower rate that needs review.
@@ -345,14 +345,12 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
   /** The send from this wallet that is not settled, from any tab. */
   const record = held ?? solanaSignature;
   // A send recorded since the press began leads: that press's failure must not hide its warning.
-  if (failure && failure.record !== record) setFailure(null);
+  // It says nothing about another account, wallet or pair either.
+  if (failure && (failure.record !== record || failure.inputs !== inputs)) setFailure(null);
   const latest = useRef({ solana: solanaAddress, inputs });
   useLayoutEffect(() => { latest.current = { solana: solanaAddress, inputs }; }, [solanaAddress, inputs]);
   const began = useRef({ record, inputs });
-  /** Another account's form may be on screen by now: this press's failure says nothing about that one. */
-  const setFailed = (text: string) => {
-    if (began.current.inputs === latest.current.inputs) setFailure({ text, record: began.current.record });
-  };
+  const setFailed = (text: string) => setFailure({ text, ...began.current });
   const running = useRef(false);
   // The person's no in the wallet, or a press that may no longer open one: neither is a failure.
   const ended = useRef(false);

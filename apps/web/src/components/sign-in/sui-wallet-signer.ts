@@ -239,7 +239,7 @@ export function externalWalletApp(address: string): string | null {
   return wallet?.features.includes("sui:signPersonalMessage") ? wallet.name : null;
 }
 
-/** Signing uses the session's wallet and authorized address, independently of its selected account. `press`: no wallet opens once it ended. */
+/** Signing uses the session's wallet and authorized address, independently of its selected account. `press`: no wallet is asked to connect once it ended. */
 export async function suiSigningAccount(address: string, kind?: SocialWalletKind | null, press?: PressSignal) {
   const { kit, expected, matches, connection, discovered, unknown, legacyName, matchesWallet, wallet } = signingWallet(address, kind);
   if (unknown) throw new WalletAccountError(UNKNOWN_WALLET_APP);
@@ -252,7 +252,8 @@ export async function suiSigningAccount(address: string, kind?: SocialWalletKind
   if (!wallet) throw new WalletAccountError(`${legacyName ?? rememberedWalletName(expected) ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
-  // answer with no accounts would clear its selected account.
+  // answer with no accounts would clear its selected account. Some wallets prompt here too.
+  press?.throwIfAborted();
   const silent = connection.isConnected ? null : await silentConnect(kit, wallet);
   const restored = silent?.accounts.find(matches);
   if (!restored) press?.throwIfAborted();
