@@ -273,10 +273,13 @@ export function fewHoldersStat(holders: number | null | undefined, firstDay = fa
 
 const DAY_MS = 86_400_000;
 
-/** The coin was under a day old when this was read. An unknown launch date does not count as new. */
-export function inFirstDay({ launched_ms, opened_ms, activity }: Pick<HomeCoin, "launched_ms" | "opened_ms" | "activity">): boolean {
-  const born = launched_ms ?? opened_ms;
-  return born !== null && born > activity.to_ms - DAY_MS;
+/**
+ * The coin is under a day old, by the newest clock and the earliest launch date the screen has of it. An unknown
+ * date does not count as new. `liveAtMs` is when a live frame counted the holders.
+ */
+export function inFirstDay(reads: readonly Pick<HomeCoin, "launched_ms" | "opened_ms" | "activity">[], liveAtMs: number | null = null): boolean {
+  const born = reads.flatMap((read) => read.launched_ms ?? read.opened_ms ?? []);
+  return born.length > 0 && Math.min(...born) > Math.max(liveAtMs ?? 0, ...reads.map((read) => read.activity.to_ms)) - DAY_MS;
 }
 
 /** The venues whose every swap the read counts (`dex_swaps`), and the curve. A pool elsewhere may trade unseen. */
@@ -354,7 +357,7 @@ export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders
   return {
     ...stats,
     liq: poolStat(liquidityUsd),
-    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin)), inFirstDay(coin)),
+    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin)), inFirstDay([coin], latest?.holderRead?.atMs)),
     // The live frames count a trade before the next read does.
     trades: noTradesStat([coin], latest?.tradedSinceMs),
     ...(curve && { curve }),

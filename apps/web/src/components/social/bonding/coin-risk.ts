@@ -54,7 +54,7 @@ export type CheckStats = CoinStats & Readonly<{
 export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder" };
 
 /** Largest when it leaves out service wallets, as Top 10 does when the read says so. */
-export const LARGEST_SERVICES_WORD = "Largest excl. service wallets";
+export const LARGEST_SERVICES_WORD = "Largest excl. services";
 export const LARGEST_SERVICES_NOTE = "Largest holder’s share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
 
 /** A check's label in a row with room: Top 10 and Largest state what they leave out. */
@@ -186,10 +186,12 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
   });
   // An answered Bundle keeps the card (and its New to Blast row) even when no share has a figure.
   if (rows.length === 0 && !bundle && !stats.curve) return null;
+  // Few holders is no warning on the first day, so nothing else would hold back a Low over a dev that may have sold it all.
+  const saleUnmeasured = stats.saleUnmeasured || (stats.holders?.unbanded && stats.dev?.sold && stats.dev.sellPercent === undefined);
   // Bundle is read outside the stats and counts once it has a band.
   const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state, cleanLaunch(stats)];
   const worst = (["extreme", "risk", "watch", "ok"] as const).find((state) => states.includes(state));
-  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }), ...(stats.saleUnmeasured && { saleUnmeasured: true as const }) };
+  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }), ...(saleUnmeasured && { saleUnmeasured: true as const }) };
 }
 
 /** Bundle's band, or where its read stands (`linkedCheckState`). */

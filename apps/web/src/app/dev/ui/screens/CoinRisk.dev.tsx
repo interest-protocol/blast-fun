@@ -17,7 +17,7 @@ import styles from "./screens.module.css";
 /*
  * Coins that look clean because almost nobody holds or trades them. Every share is near zero, so
  * the Checks card, the chip beside Buy and the share card must warn on what is missing. A coin on its
- * first day is the exception: launched on the form's defaults it is Low, and only its own terms can warn.
+ * first day is the exception: few holders is no warning then, and every other check still counts.
  */
 
 const noTrades = { text: "None", value: 0, say: "No trades in the last 24 hours" };

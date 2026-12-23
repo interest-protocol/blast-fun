@@ -117,7 +117,7 @@ export function previewChecks(preview: Preview, detail?: Detail): CheckStats {
     dev: developer,
     ...(developer?.sold && developer.sellPercent === undefined && { saleUnmeasured: true }),
     snipers: currentShare(coin.stats?.snipers),
-    holders: fewHoldersStat(previewHolders(preview, detail), inFirstDay(row) && (!detail || inFirstDay(detail))),
+    holders: fewHoldersStat(previewHolders(preview, detail), inFirstDay(detail ? [row, detail] : [row], live?.holdersAtMs)),
     trades: noTradesStat(detail ? [row, detail] : [row], live?.tradedSinceMs),
     liq: poolStat(poolUsd(row, detail)),
   };

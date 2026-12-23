@@ -62,6 +62,9 @@ describe("coinChecks", () => {
     assert.equal(checks?.rows.find((row) => row.key === "holders")?.state, undefined, "the count is still there, in plain ink");
     assert.equal(coinChecks({ ...shares, dev: share10(1_300) })?.worst, "risk", "a dev that kept 13% is High on day one too");
     assert.equal(coinChecks({ holders })?.worst, undefined, "no launch terms and no shares: nothing to judge");
+    const sold = { ...share10(0), text: "Holds 0% · sold", sold: true as const };
+    assert.equal(judgedChecks({ ...shares, dev: sold }, "ok").level, null, "the dev may have sold everything");
+    assert.equal(judgedChecks({ ...shares, dev: { ...sold, sellPercent: 10 } }, "ok").level, "ok", "a small measured sale is fine");
   });
 
   it("warns on a thin pool and gives a deep one no credit", () => {
@@ -215,7 +218,7 @@ describe("Top 10 that leaves out service wallets", () => {
     assert.match(text.label, /Top 10 hold 25\.5%, service wallets left out/);
     assert.equal(checkLabel("top10", top10), "Top 10 excl. service wallets");
     assert.equal(checkLabel("top10", share10(2_550)), "Top 10");
-    assert.equal(checkLabel("largest", top10), "Largest excl. service wallets");
+    assert.equal(checkLabel("largest", top10), "Largest excl. services");
     assert.equal(checkLabel("largest", share10(900)), "Largest holder");
     assert.match(checkNote("largest", top10) ?? "", /^Largest holder’s share, leaving out .*gas station/);
     assert.equal(checkNote("top10", share10(2_550)), SUPPLY_NOTE);

@@ -57,6 +57,7 @@ test("an hour-old coin on the defaults still warns for who holds it and who sold
   assert.deepEqual([level({ largest: share(500) }), level({ largest: share(1_100) })], ["watch", "risk"]);
   assert.deepEqual([level({ top10: share(4_500) }), level({ snipers: share(900) }), level({}, "risk")], ["risk", "risk", "risk"]);
   assert.equal(level({ dev: { ...share(0), sold: true, sellPercent: 60 } }), "risk", "the dev sold most of its buy");
+  assert.equal(level({ dev: { ...share(0), sold: true } }), null, "the dev sold an amount nobody measured");
   assert.equal(level({ unread: true }), null, "a share nobody has read yet is not Low");
   assert.deepEqual(riskFacts(coinChecks(fresh)).map(({ label, value, state }) => [label, value, state]), [["Holders", "Only 3 · new coin", undefined]]);
 });
@@ -69,16 +70,18 @@ test("a coin launched on an earlier default stays Low", () => {
     assert.equal(curve.gap?.value, change);
     assert.equal(curve.warning, undefined);
     assert.equal(curve.incomplete, false);
+    assert.equal(judgedChecks({ curve, holders: fewHoldersStat(0, true) }, "none").level, "ok");
   }
-  assert.equal(shapeCheck(12n, 17n)?.state, undefined, "between the two defaults");
 });
 
 test("shape grades use the target, at exact boundaries, on either side", () => {
   for (const [multiple, state] of [[2n, "watch"], [5n, "risk"], [20n, "extreme"]] as const) {
-    assert.equal(shapeCheck(17n * multiple, 17n)?.state, state);
     assert.equal(shapeCheck(6n, 17n * multiple)?.state, state);
-    assert.notEqual(shapeCheck(17n * multiple - 1n, 17n)?.state, state);
     assert.notEqual(shapeCheck(6n, 17n * multiple - 1n)?.state, state);
+  }
+  // Up to the first default (17 beside 17) a higher start is no warning; past it, the distance from today's default counts.
+  for (const [virtual, state] of [[12n, undefined], [17n, undefined], [18n, "watch"], [29n, "watch"], [30n, "risk"], [119n, "risk"], [120n, "extreme"]] as const) {
+    assert.equal(shapeCheck(virtual, 17n)?.state, state, `${virtual} beside 17`);
   }
   assert.equal(shapeCheck(1n, 0n), null);
   assert.equal(shapeCheck(0n, 1n), null);
@@ -108,7 +111,7 @@ test("a large virtual reserve keeps Extreme visible even without holders or a ma
   assert.equal(values["Est. price change"], "−99.87%");
   assert.equal(values["Funds to pool"], "98.5%");
   assert.equal(values["Burn per sale"], "2%");
-  assert.equal(values["Burned"], "24.98% est. at graduation");
+  assert.equal(values["Est. burn by graduation"], "24.98%");
   assert.equal(values["Supply to one wallet"], "10%");
   assert.equal(values["Supply to wallets"], undefined);
   assert.equal(curve.allocations.at(-1)?.name, "0xdead");
@@ -263,7 +266,7 @@ test("a wallet share of the raise warns even if the pool gets over 90% and the w
 test("Risk combines the burn in one row and counts the pending sell burn once", () => {
   const burns = { sell: null, supply: 1000n, burned: 70n, pending: 30n, toBurn: 230n };
   const rows = (toBurn: bigint | null) => curveRisk({ ...input, burns: { ...burns, toBurn } }).facts.filter(f => /burn/i.test(f.label));
-  assert.deepEqual(rows(230n), [{ label: "Burned", value: "30% est. at graduation" }]);
+  assert.deepEqual(rows(230n), [{ label: "Est. burn by graduation", value: "30%" }]);
   assert.deepEqual(rows(null), [{ label: "Burned", value: "10%" }]);
   assert.deepEqual(rows(950n), []);
 });

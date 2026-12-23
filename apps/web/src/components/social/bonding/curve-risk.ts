@@ -49,6 +49,13 @@ export const PRICE_CHANGE = "Est. price change";
 
 export const START_AMOUNT_NOTE = "Sets the starting price. Doesn’t count toward the goal.";
 
+/** A starting price 2x from the default's is Medium, 5x High, 20x Extreme. */
+function startBand(big: bigint, small: bigint): RiskState | undefined {
+  if (big >= small * 20n) return "extreme";
+  if (big >= small * 5n) return "risk";
+  return big >= small * 2n ? "watch" : undefined;
+}
+
 /** The starting price beside a default shape's, in like units, and how far off it is. */
 function besideDefault(virtual: bigint, target: bigint, shape: Readonly<{ virtual: number; raise: number }>) {
   const actual = virtual * BigInt(shape.raise);
@@ -57,16 +64,18 @@ function besideDefault(virtual: bigint, target: bigint, shape: Readonly<{ virtua
 }
 
 /**
- * The launch terms' shape against the form's defaults. Today's default opens lowest and the first one
- * highest, so every coin launched on a default, or between the two, carries no band; outside them the band
- * grows with the distance from the nearer one. Only the terms count: a first tiny buy must not trigger a verdict.
+ * The launch terms' shape against the form's default. The first default opened higher, so a coin launched
+ * on it, or between the two, carries no band; any other shape is graded by its distance from today's.
+ * Only the terms count: a first tiny buy must not trigger a verdict.
  */
 export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null {
   if (virtual <= 0n || target <= 0n) return null;
   const today = besideDefault(virtual, target, LAUNCH_CURVE_SHAPE);
   const first = besideDefault(virtual, target, LAUNCH_FIRST_CURVE_SHAPE);
-  const [big, small] = today.bps < 0n ? [today.normal, today.actual] : [first.actual, first.normal];
-  const state = big >= small * 20n ? "extreme" : big >= small * 5n ? "risk" : big >= small * 2n ? "watch" : undefined;
+  const pastFirst = first.bps > 0n && !isRounding(first.bps);
+  let state: RiskState | undefined;
+  if (today.bps < 0n) state = startBand(today.normal, today.actual);
+  else if (pastFirst) state = startBand(today.actual, today.normal);
   // With the goal and coins for sale held fixed, the opening price scales
   // directly with virtualQuote. The figure compares with today's default.
   const change = today.bps < 0n ? -today.bps : today.bps;
@@ -222,7 +231,7 @@ function burnFacts(burns: BurnFigures) {
   if (sell?.active) facts.push({ label: "Burn per sale", value: sell.rate });
   if (supply && total) {
     const share = supplyShare(total.atoms, supply);
-    facts.push({ label: "Burned", value: total.projection ? `${share} est. at graduation` : share });
+    facts.push({ label: total.projection ? "Est. burn by graduation" : "Burned", value: share });
   }
   return facts;
 }

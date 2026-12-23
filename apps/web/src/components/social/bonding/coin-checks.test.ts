@@ -120,10 +120,13 @@ test("few holders carry no band until the coin is a day old, and an unknown age 
   const { activity } = saleCoin();
   const day = 86_400_000;
   const aged = (launched_ms: number | null, opened_ms: number | null = null) => ({ launched_ms, opened_ms, activity });
-  assert.equal(inFirstDay(aged(activity.to_ms - day + 1)), true);
-  assert.equal(inFirstDay(aged(activity.to_ms - day)), false);
-  assert.equal(inFirstDay(aged(null, activity.to_ms)), true);
-  assert.equal(inFirstDay(aged(null)), false);
+  assert.equal(inFirstDay([aged(activity.to_ms - day + 1)]), true);
+  assert.equal(inFirstDay([aged(activity.to_ms - day)]), false);
+  assert.equal(inFirstDay([aged(null, activity.to_ms)]), true);
+  assert.equal(inFirstDay([aged(null)]), false);
+  assert.equal(inFirstDay([aged(activity.to_ms - 60_000), aged(null)]), true, "one read knows the date");
+  assert.equal(inFirstDay([aged(activity.to_ms - 60_000), aged(activity.to_ms - 2 * day)]), false, "the older date stands");
+  assert.equal(inFirstDay([aged(activity.to_ms - day + 1_000)], activity.to_ms + 1_000), false, "the live count is from after its first day");
   const holders = (launched_ms: number) => checkStatsOf({ coin: saleCoin({ holders: 3, launched_ms }), streamed: null, latest: null, liquidityUsd: null }).holders;
   assert.deepEqual([holders(activity.to_ms - 60_000)?.unbanded, holders(activity.to_ms - 2 * day)?.unbanded], [true, undefined]);
   assert.deepEqual([holders(activity.to_ms - 60_000)?.text, holders(activity.to_ms - 2 * day)?.text], ["Only 3 · new coin", "Only 3"]);
