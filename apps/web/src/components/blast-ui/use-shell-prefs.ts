@@ -61,58 +61,20 @@ export function useShellPrefs(): ShellPrefs {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_SHELL_PREFS);
 }
 
-/** How long a column toggle animates (`AppShell.module.css`: its longest delay plus duration). */
-const LAYOUT_MOTION_MS = 240;
-let shellTransition: ViewTransition | undefined;
-let layoutMotionTimer: ReturnType<typeof setTimeout> | undefined;
-
 /** Changes one preference: remembered on this device and applied to the page at once. */
 export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs[K]): void {
   writeShellPref(storage(), name, value);
   const root = blastUiRoot();
-  if (name === "theme") root?.setAttribute("data-theme-selected", "");
-  // Inside a view transition the columns morph as snapshots (blast-ui.css), so the grid itself never animates.
-  let snapshots = false;
-  const apply = () => {
-    const next = { ...snapshot(), [name]: value };
-    if (root) {
-      if (name === "railMini") root.setAttribute("data-rail-selected", "");
-      // Without view transitions the shell's columns animate only while the viewer folds one; arriving on or leaving Home snaps.
-      if (!snapshots && (name === "railMini" || name === "asideCollapsed") && !prefersReducedMotion() && document.documentElement.dataset?.blastInput !== "keyboard") {
-        root.setAttribute("data-shell-moving", "");
-        clearTimeout(layoutMotionTimer);
-        layoutMotionTimer = setTimeout(() => root.removeAttribute("data-shell-moving"), LAYOUT_MOTION_MS);
-      }
-      const attributes = shellPrefAttributes(next);
-      for (const [attribute, attributeValue] of Object.entries(attributes)) {
-        if (attributeValue === null) root.removeAttribute(attribute);
-        else root.setAttribute(attribute, attributeValue);
-      }
+  const next = { ...snapshot(), [name]: value };
+  if (root) {
+    for (const [attribute, attributeValue] of Object.entries(shellPrefAttributes(next))) {
+      if (attributeValue === null) root.removeAttribute(attribute);
+      else root.setAttribute(attribute, attributeValue);
     }
-    // The phone's status bar follows the chosen theme (`FEATURE-MAP-R3.md` §1).
-    if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
-    notifyShellPrefs();
-  };
-  shellTransition?.skipTransition?.();
-  shellTransition = undefined;
-  const html = typeof document === "undefined" ? null : document.documentElement;
-  html?.classList.remove("blast-shell-changing");
-  const start = typeof document === "undefined" ? undefined : document.startViewTransition?.bind(document);
-  if (!root || !start || (name !== "railMini" && name !== "asideCollapsed") || html?.dataset?.blastInput === "keyboard") {
-    apply();
-    return;
   }
-  // Snapshot the column change once and morph the shell's regions, instead of reflowing the feed every frame.
-  // Reduced motion keeps the transition for its short crossfade alone.
-  html?.classList.add("blast-shell-changing");
-  snapshots = true;
-  const transition = start(apply);
-  shellTransition = transition;
-  transition.finished.finally(() => {
-    if (shellTransition !== transition) return;
-    shellTransition = undefined;
-    html?.classList.remove("blast-shell-changing");
-  }).catch(reportViewTransitionError);
+  // The phone's status bar follows the chosen theme (`FEATURE-MAP-R3.md` §1).
+  if (typeof document !== "undefined") syncThemeColor(document, next.theme, window.matchMedia(DARK_QUERY).matches);
+  notifyShellPrefs();
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";

@@ -38,7 +38,7 @@ const CONTRAST_DARK = "(prefers-contrast: more) and (prefers-color-scheme: dark)
 // Faint ink on glass (--glass-faint) takes the same raised value as the page's faint ink.
 const LIGHT = "--muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4;";
 const DARK = "--muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967;";
-const SOLID = "--glass: var(--bg); --glass-card: var(--card);";
+const SOLID = "--glass-card: var(--card);";
 const NO_BLUR = "[data-blast-ui] *, [data-blast-ui] *::before, [data-blast-ui] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }";
 const EDGE = "outline: 1px solid var(--hair-2); outline-offset: -1px;";
 
@@ -67,7 +67,7 @@ test("Increase Contrast edges every surface", () => {
   // The kit's glass edges itself: every dialog, menu and sheet wears it (`sheet-look.test.ts`).
   assert.match(kit, /@media \(prefers-contrast:more\)\{\[data-blast-ui\] \.k-glass,\[data-blast-ui\] \.k-glass-thick\{[^}]*--layer-shadow:inset 0 0 0 1\.5px /);
   const edged = [
-    ["./AppShell.module.css", ".balancePopup, .menu, .tabbar"],
+    ["./AppShell.module.css", ".moreMenu"],
     // OA-28 M1: the toast is sonner's `li`, named by its attribute so the edge wins over sonner's `outline: none`.
     ["./Toasts.module.css", "ol.toasts > li.toast[data-sonner-toast]"],
   ];

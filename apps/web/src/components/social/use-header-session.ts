@@ -1,26 +1,18 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { AppShellProps } from "#web/components/blast-ui/AppShell.tsx";
 
-export type HeaderSession = Required<Pick<AppShellProps, "signedIn" | "viewer" | "viewerLoading" | "viewerError">>;
+export type HeaderSession = Required<Pick<AppShellProps, "signedIn" | "viewer" | "viewerLoading">> & Readonly<{ viewerError: boolean }>;
 
 /** Use the verified server answer only until the browser's first session resolution. */
-export function useHeaderSession(
-  initial: HeaderSession | null,
-  live: HeaderSession,
-  signOut?: () => Promise<void>,
-): HeaderSession & Pick<AppShellProps, "onSignOut"> {
+export function useHeaderSession(initial: HeaderSession | null, live: HeaderSession): HeaderSession {
   const hydrated = useHydrated();
   const [resolved, setResolved] = useState(hydrated);
   if (!resolved && !live.viewerLoading) setResolved(true);
-  const onSignOut = useCallback(async () => {
-    await signOut?.();
-    setResolved(true);
-  }, [signOut]);
-  return { ...(!resolved && live.viewerLoading && initial ? initial : live), onSignOut: signOut ? onSignOut : undefined };
+  return !resolved && live.viewerLoading && initial ? initial : live;
 }
 
 /** Keep the callsign the server read only until the browser first knows who is signed in. */

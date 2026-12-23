@@ -47,7 +47,7 @@ test("OA-31: every scaled press has a reduced-motion fallback that dips instead,
 
 test("the specificity reader agrees with the cascade on the cases this file relies on", () => {
   assert.deepEqual(specificity(".card:active:not(:has(button:active, a:active, .extra:active)) .face"), [0, 5, 0]);
-  assert.deepEqual(specificity(":global([data-blast-ui]) :is(.backbar a, .sort):active"), [0, 3, 1]);
+  assert.deepEqual(specificity(":global([data-blast-ui]) :is(.links a, .sort):active"), [0, 3, 1]);
   assert.deepEqual(specificity(".tabbar a:active svg"), [0, 2, 2]);
   assert.deepEqual(specificity("button.total:active"), [0, 2, 1]);
   assert.deepEqual(specificity(".switch:active::after"), [0, 2, 1]);
@@ -77,16 +77,14 @@ test("OA-31: the controls the press audit found still answer, by the gate's hous
     assert.ok(found.length > 0, `${name}: no press for ${selector}`);
     return found.map((rule) => rule.body).join(";");
   };
-  // Pills, chips, icon buttons and shared buttons scale .97; a glyph alone (the rail's and tab bar's icons) .94, the same visible step.
+  // Pills, chips, icon buttons and shared buttons scale .97; a glyph alone (the rail's icons) .94, the same visible step.
   assert.match(press("social/post/RocketButton.module.css", ".rocket:active"), /scale\(\.97\)/);
   assert.match(press("blast-ui/Controls.module.css", ".button:active"), /scale\(\.97\)/);
-  assert.match(press("blast-ui/AppShell.module.css", ".tabbar a:active svg"), /scale\(\.94\)/);
   assert.match(press("blast-ui/AppShell.module.css", ".navItem:active svg"), /scale\(\.94\)/);
   // The press snaps in and the release eases back on the base transition.
   assert.match(press("blast-ui/Controls.module.css", ".button:active"), /transition-duration:0s/);
   // Flush rows take --hair; a row that is already grey a step deeper.
   assert.match(press("blast-ui/AppShell.module.css", "a.mitem:active"), /background: var\(--hair\)/);
-  assert.match(press("blast-ui/AppShell.module.css", '[role="menuitemradio"].mitem:active'), /background: var\(--hair\)/);
   assert.match(press("social/search/Search.module.css", ".item.kb:active"), /background: var\(--hair-2\)/);
 });
 
@@ -101,6 +99,6 @@ test("OA-31: only real controls press — rows reused on a div (a pending sale) 
   assert.ok(mitem.length > 0);
   for (const selector of mitem) {
     assert.ok(selector.includes(':not([aria-disabled="true"], :disabled)'), selector);
-    assert.ok(keys(selector).every((key) => /^(?:a|button|\[role="menuitem(?:radio)?"\])\.mitem\b/.test(key)), selector);
+    assert.ok(keys(selector).every((key) => /^(?:a|button|\[role="menuitem"\])\.mitem\b/.test(key)), selector);
   }
 });

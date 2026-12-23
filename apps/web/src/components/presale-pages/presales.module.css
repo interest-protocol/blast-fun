@@ -5,7 +5,6 @@
  * blast-ui.css where the design overrides them. Components emit both the
  * module class and its plain name (`cx`), so shared global rules still apply.
  */
-:global([data-blast-ui]) .backbar { display: flex; align-items: center; gap: 0.5rem; height: max(44px, 2.75rem); margin: 1.3125rem 0px 0.8125rem; }
 /* The `.status` chip is defined once, in `blast-ui.css` (R3-04). */
 :global([data-blast-ui]) .sale-tag { margin: 0; color: var(--ink-2); font-size: .9375rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .sale-sec { margin-top: 0.8125rem; padding: 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; }
@@ -174,11 +173,11 @@
 /* ---------- OA-31 press response (design/blast-feel-preview-oa31.html, sha256 04625a00…c0670d32) ---------- */
 /* Pills and chips shrink a touch; rows that sit flush take `--hair`; text links dip.
    A row that is a `div` (a backer without a profile) never presses. */
-:global([data-blast-ui]) :is(.backbar a, .links a, .links button):active { transform: scale(.97); }
+:global([data-blast-ui]) :is(.links a, .links button):active { transform: scale(.97); }
 :global([data-blast-ui]) a.fr-row:active { background: var(--hair); }
 :global([data-blast-ui]) :is(.bk a):active { opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) :is(.backbar a, .links a, .links button, .ovl):active { transform: none; opacity: .7; }
+  :global([data-blast-ui]) :is(.links a, .links button, .ovl):active { transform: none; opacity: .7; }
 }
 
 .tabBody { min-height: 9.5rem; }
@@ -258,10 +257,8 @@
 :global([data-blast-ui]) .sale-holder-pagination { justify-content: space-between; }
 
 /* ---------- The Sale and Coin boards (2026-10-27): the presale page while live and once trading ---------- */
-/* The way back and the recent coins share one row over the page and its right column; the buy box starts beside the cover. */
-:global([data-blast-ui]) .sale-top { display: flex; align-items: center; gap: 0.5rem; min-width: 0; min-height: 4.5rem; padding-block: 0.75rem; }
-:global([data-blast-ui]) .sale-top > :last-child:not(.backbar) { flex: 1 1 0; }
-:global([data-blast-ui]) .sale-top .backbar { flex: none; height: auto; margin: 0; }
+/* The recent coins stand over the page and its right column, their place held while they load; the buy box starts beside the cover. */
+:global([data-blast-ui]) .sale-top { min-width: 0; min-height: 4rem; padding-block: 0.5rem; }
 :global([data-blast-ui]) .sale-main { min-width: 0; }
 :global([data-blast-ui]) .sale-head { margin-bottom: 1rem; }
 @media (min-width: 1220px) { :global([data-blast-ui]) .sale-top { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }

@@ -36,7 +36,7 @@ export function CoinPriceRow() {
   const publish = (price: string) => publishChartPrice(POOL_KEY, { provenance: PROVENANCE, poolKey: POOL_KEY, cursor: null, price });
   const slot = <div className={styles.slot} />;
   return (
-    <AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in">
+    <AppShell signedIn={false} viewer={null} notificationsHref="/notifications" phoneChrome={null}>
       <BondingCoinScreen activityAnchored page={LIVE_COIN_PAGE} details={null} slots={{
         activity: <LastTradeSource latest={latest} />, chart: <div className={styles.slot}><ChartLastTrade placement="candle" /></div>, discovery: null, execution: slot, holders: slot,
         market: null, overview: null, theses: null,

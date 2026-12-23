@@ -483,8 +483,8 @@ interactive controls on their own surfaces so they remain distinct from the page
 - Compose `surface` on the kit card. Start at `--card` and reach `--bg` at
   the bottom or 35rem, whichever comes first. The first 3rem hold the title
   colour.
-  Use `--card-lit` for a soft highlight, with no top rule, side outline,
-  inset ring or divider between the heading and the first row.
+  Draw no top rule, side outline, inset ring or divider between the heading
+  and the first row.
 - Add `solid` to a card that holds its main button: the trade ticket, Launch, the
   Airdrop summary, a presale's side box, creator fees and a vesting claim (Jose, 2026-12-23). It
   keeps `--card` to its bottom edge, so the button sits on the card. On a faded card

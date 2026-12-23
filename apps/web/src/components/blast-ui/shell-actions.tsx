@@ -13,8 +13,7 @@ export type { ShellActionName } from "./nav.ts";
  * opener with `useShellAction`. With nothing registered:
  *
  * - `openSignIn` falls back to the `/sign-in` page (the control is a link);
- * - `openSearch` (rail Search, top-bar search icon, `/`), `openNotifications`
- *   (the rail and top-bar bell while there is no notifications page),
+ * - `openSearch` (rail Search, top-bar search icon, `/`),
  *   `openFund` (creator fees), `openDeposit` (the wallet's and the portfolio card's Deposit, Settings' Deposit), `openWithdraw`
  *   (the wallet's and Settings' Withdraw), `openBridge` (Bridge beside them) and `openCoin` (a coin row of the profile's holdings) do nothing.
  *

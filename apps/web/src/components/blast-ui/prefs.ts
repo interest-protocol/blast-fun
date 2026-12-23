@@ -2,12 +2,11 @@ import { SHELL_STATUS_DARK, SHELL_STATUS_LIGHT } from "../../lib/site-theme-colo
 
 /**
  * The shell's per-device preferences (canonical UI §1, tokens.md §1): the
- * theme, the collapsed rail, the collapsed right column, the hidden
- * amounts and the pinned recap. They live in `localStorage` under the prototype's keys, as JSON,
+ * theme, the hidden amounts and the hidden small balances. They live in `localStorage` under the prototype's keys, as JSON,
  * and never reach the server. The page root (`[data-blast-ui]`) carries them
  * as data attributes, which the CSS reads; `SHELL_PREFS_BOOT_SCRIPT` sets
- * those attributes before the first paint, so a stored dark theme or a
- * collapsed rail never flashes the default first.
+ * those attributes before the first paint, so a stored theme never flashes
+ * the default first.
  */
 
 /** Every palette by the theme it belongs to; the first of each is what a new visitor gets. */
@@ -28,16 +27,10 @@ export const THEME_SETTINGS: readonly ThemeSetting[] = ["system", "light", "dark
 
 export type ShellPrefs = Readonly<{
   theme: ThemeSetting;
-  /** The left rail at 80px (icons over short labels). */
-  railMini: boolean;
-  /** Home's right column folded to its 44px expand button. */
-  asideCollapsed: boolean;
   /** The privacy eye: balances read `••••`. */
   amountsHidden: boolean;
   /** Omit holdings below one whole coin from lists, without changing totals. */
   hideSmallBalances: boolean;
-  /** Home's "Today on Blast" pinned: it sticks to the top while the feed scrolls (FEATURE-MAP §16). */
-  recapPinned: boolean;
 }>;
 
 export type ShellPrefName = keyof ShellPrefs;
@@ -45,24 +38,15 @@ export type ShellPrefName = keyof ShellPrefs;
 /** Storage keys, as the prototype names them. */
 export const SHELL_PREF_KEYS: Readonly<Record<ShellPrefName, string>> = {
   theme: "blast.theme",
-  railMini: "blast.railMini",
-  asideCollapsed: "blast.collapsed",
   amountsHidden: "blast.hideBal",
   hideSmallBalances: "blast.hideSmallBalances",
-  recapPinned: "blast.recapPin",
 };
-
-/** Below this viewport width a first visit starts with the rail collapsed. */
-export const RAIL_MINI_BELOW_PX = 1400;
 
 /** What the server renders: nothing is known about the device yet. */
 export const DEFAULT_SHELL_PREFS: ShellPrefs = Object.freeze({
   theme: "dark",
-  railMini: false,
-  asideCollapsed: false,
   amountsHidden: false,
   hideSmallBalances: true,
-  recapPinned: false,
 });
 
 export type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -80,24 +64,14 @@ function isTheme(value: unknown): value is ThemeSetting {
   return value === "system" || value === "light" || value === "dark";
 }
 
-/**
- * The device's preferences. Missing or unreadable values fall back to the
- * defaults; the rail's default is collapsed when `viewportWidth` is under
- * 1400 (a first visit), and the stored choice wins after that.
- */
-export function readShellPrefs(storage: PrefStorage | null, viewportWidth: number): ShellPrefs {
+/** The device's preferences. Missing or unreadable values fall back to the defaults. */
+export function readShellPrefs(storage: PrefStorage | null): ShellPrefs {
   const theme = stored(storage, SHELL_PREF_KEYS.theme);
-  const railMini = stored(storage, SHELL_PREF_KEYS.railMini);
-  const asideCollapsed = stored(storage, SHELL_PREF_KEYS.asideCollapsed);
   const amountsHidden = stored(storage, SHELL_PREF_KEYS.amountsHidden);
-  const recapPinned = stored(storage, SHELL_PREF_KEYS.recapPinned);
   return {
     theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
-    railMini: typeof railMini === "boolean" ? railMini : viewportWidth < RAIL_MINI_BELOW_PX,
-    asideCollapsed: asideCollapsed === true,
     amountsHidden: amountsHidden === true,
     hideSmallBalances: stored(storage, SHELL_PREF_KEYS.hideSmallBalances) !== false,
-    recapPinned: recapPinned === true,
   };
 }
 
@@ -118,11 +92,8 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
   return {
     "data-theme": prefs.theme === "system" ? null : prefs.theme,
     "data-theme-setting": prefs.theme,
-    "data-rail": prefs.railMini ? "mini" : "full",
-    "data-aside": prefs.asideCollapsed ? "collapsed" : "open",
     "data-amounts": prefs.amountsHidden ? "hidden" : "shown",
     "data-small-balances": prefs.hideSmallBalances ? "hidden" : "shown",
-    "data-recap": prefs.recapPinned ? "pinned" : "free",
   };
 }
 
@@ -131,11 +102,8 @@ export function shellPrefsFromAttributes(read: (name: string) => string | null):
   const theme = read("data-theme-setting");
   return {
     theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
-    railMini: read("data-rail") === "mini",
-    asideCollapsed: read("data-aside") === "collapsed",
     amountsHidden: read("data-amounts") === "hidden",
     hideSmallBalances: read("data-small-balances") !== "shown",
-    recapPinned: read("data-recap") === "pinned",
   };
 }
 
@@ -169,11 +137,6 @@ export function restoreThemeColor(doc: Document): void {
   }
 }
 
-/** The account menu's Appearance item: System → Light → Dark → System. */
-export function nextTheme(theme: ThemeSetting): ThemeSetting {
-  return theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-}
-
 /** "System", "Light" or "Dark". */
 export function themeLabel(theme: ThemeSetting): string {
   return theme[0]!.toUpperCase() + theme.slice(1);
@@ -202,7 +165,6 @@ function bootShellPrefs(
   };
   const theme = read("blast.theme");
   const setting = theme === "light" || theme === "dark" || theme === "system" ? theme : "dark";
-  const rail = read("blast.railMini");
   if (setting === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", setting);
   root.setAttribute("data-theme-setting", setting);
@@ -224,11 +186,8 @@ function bootShellPrefs(
     }
   };
   applyThemeColor();
-  root.setAttribute("data-rail", (typeof rail === "boolean" ? rail : width < 1400) ? "mini" : "full");
-  root.setAttribute("data-aside", read("blast.collapsed") === true ? "collapsed" : "open");
   root.setAttribute("data-amounts", read("blast.hideBal") === true ? "hidden" : "shown");
   root.setAttribute("data-small-balances", read("blast.hideSmallBalances") !== false ? "hidden" : "shown");
-  root.setAttribute("data-recap", read("blast.recapPin") === true ? "pinned" : "free");
 
   // A reload can paint the market before React knows whether the account has cards.
   // Consume the tab's last measurements once, never on a new visit or after a resize.

@@ -1,5 +1,4 @@
 [
-  "apps/web/src/components/blast-ui/AppShell.auth.test.tsx",
   "apps/web/src/components/blast-ui/AppShell.swap.test.tsx",
   "apps/web/src/components/blast-ui/BlastMenu.test.tsx",
   "apps/web/src/components/blast-ui/menus-oa31.test.tsx",
@@ -25,7 +24,6 @@
   "apps/web/src/components/social/competitions/swap-competitions.test.tsx",
   "apps/web/src/components/social/create/CreateScreen.test.tsx",
   "apps/web/src/components/social/feed-query.test.tsx",
-  "apps/web/src/components/social/happening/TrendingCoinSparkline.test.tsx",
   "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx",
   "apps/web/src/components/social/notifications/use-notification-arrivals.test.tsx",
   "apps/web/src/components/social/profile/ConnectionsView.test.tsx",
@@ -39,7 +37,6 @@
   "apps/web/src/components/social/trade/trade-quote-overload.test.tsx",
   "apps/web/src/components/social/trade/trade-quote-query.test.tsx",
   "apps/web/src/components/social/trade/trade-quotes.test.tsx",
-  "apps/web/src/components/social/use-header-session.test.tsx",
   "apps/web/src/components/vesting/VestingDetail.test.tsx",
   "apps/web/src/lib/query/query.test.tsx"
 ]

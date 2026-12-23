@@ -78,15 +78,10 @@
   /* Two lines of description on phones (the shared textarea floor is 5.5rem); it still grows by drag. */
   :global([data-blast-ui]) .lc-page .lc-desc { min-height: 3.5rem; }
   /* Review: the sticky money sentence can run to three lines (a 32-character ticker), so the space above the folds tightens on the
-     4/8 scale (back link 4px above and below, title and step bar 8px apart, hero 8px over the folds), 22px in all, and the
+     4/8 scale (title and step bar 8px apart, hero 8px over the folds), and the
      Signatures row still ends 8px clear of the bar's fade at 390 x 844. Text sizes stay. */
   :global([data-blast-ui]) .lc-page[data-step="review"] { --page-title-gap: 0.5rem; }
-  :global([data-blast-ui]) .lc-page[data-step="review"] > :global(.backbar) { margin-block: 0.25rem; }
   :global([data-blast-ui]) .lc-page[data-step="review"] :global(.cr-review) { gap: 0.5rem; }
-}
-@media (max-width: 760px) and (pointer: coarse) {
-  /* Keep the same Review budget while clearing the sticky header. */
-  :global([data-blast-ui]) .lc-page[data-step="review"] > :global(.backbar) { margin-block: 0.5rem 0; }
 }
 
 

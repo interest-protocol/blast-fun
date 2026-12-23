@@ -10,7 +10,6 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { preventMenuTypeahead } from "./menu-keys.ts";
 import menuStyles from "./BlastMenu.module.css";
-import { ChevronIcon } from "./Icons.tsx";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { closeMenuMotion, menuMotionMode, openMenuMotion } from "./menu-motion";
 import { usePhoneLayout } from "./use-shell-prefs";
@@ -19,7 +18,7 @@ export type { BlastMenuPlacement } from "./menu-placement.ts";
 
 /**
  * A menu on base-ui's `Menu` (OA-28 M2b) with the gate's version 5 look and
- * motion: the account menu, the Create menu and a post's More menu.
+ * motion: the rail's More, a sale's Share and the pickers of a form.
  *
  * **base-ui owns** the menu's semantics (`role="menu"`/`"menuitem"`, the
  * trigger's `aria-haspopup`/`aria-expanded`/`aria-controls`), the arrow keys
@@ -48,19 +47,8 @@ export type { BlastMenuPlacement } from "./menu-placement.ts";
  *   closing is caught when its trigger is pressed again (base-ui keeps the
  *   popup while its exit runs and reopens it; the exit is cancelled).
  *
- * Triggers are `BlastMenuTrigger`s, inside `trigger` or detached with a
- * `handle` (`useMenuHandle`) when they live elsewhere in the shell; a
- * trigger's `payload` picks the placement.
+ * Its trigger is a `BlastMenuTrigger`, given as `trigger`.
  */
-
-export type MenuHandle<Payload> = Menu.Handle<Payload>;
-
-/** One handle per menu instance, for triggers that live away from the menu (the shell's rail and bars). */
-export function useMenuHandle<Payload>(): MenuHandle<Payload> {
-  return useState(() => Menu.createHandle<Payload>())[0];
-}
-
-type TriggerProps<Payload> = Menu.Trigger.Props<Payload>;
 
 /**
  * A menu's trigger: base-ui's `Menu.Trigger`, opening on the click instead of
@@ -68,11 +56,11 @@ type TriggerProps<Payload> = Menu.Trigger.Props<Payload>;
  * which reads `aria-expanded` as the click arrives). Pressing it while its
  * menu closes opens it again.
  */
-export function BlastMenuTrigger<Payload>({ onMouseDown, onPointerDown, ...props }: TriggerProps<Payload>) {
-  // A detached trigger learns its state from the menu once the page is the browser's; the server's HTML still says it is closed.
+export function BlastMenuTrigger({ onMouseDown, onPointerDown, ...props }: Menu.Trigger.Props) {
+  // The trigger learns its state from the menu once the page is the browser's; the server's HTML still says it is closed.
   const closedOnServer = useHydrated() ? null : { "aria-expanded": false };
   return (
-    <Menu.Trigger<Payload>
+    <Menu.Trigger
       {...closedOnServer}
       {...props}
       onMouseDown={(event) => {
@@ -92,51 +80,8 @@ export const BlastMenuSeparator = Menu.Separator;
 export const BlastMenuLinkItem = Menu.LinkItem;
 export const BlastMenuRadioGroup = Menu.RadioGroup;
 export const BlastMenuRadioItem = Menu.RadioItem;
-export const BlastMenuRadioItemIndicator = Menu.RadioItemIndicator;
-export const BlastMenuCheckboxItem = Menu.CheckboxItem;
-export const BlastMenuCheckboxItemIndicator = Menu.CheckboxItemIndicator;
 
-export function BlastSubmenu({ label, className, trigger, triggerClassName, children }: Readonly<{
-  label: string;
-  className: string;
-  trigger: ReactNode;
-  triggerClassName: string;
-  children: ReactNode;
-}>) {
-  const container = usePortalContainer();
-  const phone = usePhoneLayout();
-
-  return (
-    <Menu.SubmenuRoot highlightItemOnHover={false}>
-      <Menu.SubmenuTrigger className={clsx(triggerClassName, menuStyles.submenuTrigger)} openOnHover={false}>
-        {trigger}
-        <ChevronIcon />
-      </Menu.SubmenuTrigger>
-      <Menu.Portal container={container}>
-        <Menu.Positioner
-          align={phone ? "center" : "start"}
-          className={menuStyles.submenuPositioner}
-          collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
-          collisionPadding={8}
-          positionMethod="fixed"
-          side={phone ? "top" : "inline-start"}
-          sideOffset={phone ? 4 : 16}
-        >
-          <Menu.Popup
-            aria-label={label}
-            aria-labelledby={undefined}
-            className={clsx("k-glass-thick", className, menuStyles.popup, menuStyles.submenuPopup)}
-          >
-            {children}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.SubmenuRoot>
-  );
-}
-
-export function BlastMenu<Payload>({
-  handle,
+export function BlastMenu({
   actionsRef,
   trigger,
   anchored = false,
@@ -150,11 +95,9 @@ export function BlastMenu<Payload>({
   surface,
   children,
 }: Readonly<{
-  /** For detached triggers (`useMenuHandle`). */
-  handle?: MenuHandle<Payload>;
-  actionsRef?: Menu.Root.Props<Payload>["actionsRef"];
-  /** An inline trigger (a `BlastMenuTrigger`). */
-  trigger?: ReactNode;
+  actionsRef?: Menu.Root.Props["actionsRef"];
+  /** The control that opens it (a `BlastMenuTrigger`). */
+  trigger: ReactNode;
   /** Keep the popup beside its trigger on phones instead of docking it as a sheet. */
   anchored?: boolean;
   /** The menu's accessible name (`aria-label`). */
@@ -163,12 +106,12 @@ export function BlastMenu<Payload>({
   id?: string;
   /** The menu box's classes. */
   className: string;
-  placement: (payload: Payload | undefined) => BlastMenuPlacement;
+  placement: () => BlastMenuPlacement;
   finalFocus?: Menu.Popup.Props["finalFocus"];
   onOpenChange?: (open: boolean) => void;
   /** `kit`: Home's menu: the shared thick glass with the kit popover's corners and inset, and kit.css row styles; put `mm-i` on its rows. */
   surface?: "kit";
-  children: ReactNode | ((payload: Payload | undefined) => ReactNode);
+  children: ReactNode;
 }>) {
   const container = usePortalContainer();
   const [open, setOpen] = useState(false);
@@ -189,10 +132,11 @@ export function BlastMenu<Payload>({
     popup.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]')?.focus({ preventScroll: true });
   }, [anchored, open, popup]);
 
+  const at = placement();
+  const offset = at.sideOffset;
   return (
-    <Menu.Root<Payload>
+    <Menu.Root
       actionsRef={actionsRef}
-      handle={handle}
       highlightItemOnHover={false}
       modal={false}
       onOpenChange={(next, details) => {
@@ -203,46 +147,38 @@ export function BlastMenu<Payload>({
       open={open}
       triggerId={triggerId}
     >
-      {({ payload }) => {
-        const at = placement(payload);
-        const offset = at.sideOffset;
-        return (
-          <>
-            {trigger}
-            <Menu.Portal container={container} ref={docked ? focusModal : undefined}>
-              {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
-              {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
-              <Menu.Positioner
-                align={at.align}
-                alignOffset={at.alignOffset ?? 0}
-                className={menuStyles.positioner}
-                data-anchored={anchored || undefined}
-                collisionAvoidance={at.avoid === "flip" ? { side: "flip", align: "shift", fallbackAxisSide: "none" } : { side: "shift", align: "shift", fallbackAxisSide: "none" }}
-                collisionPadding={8}
-                positionMethod="fixed"
-                side={at.side}
-                sideOffset={typeof offset === "number" ? offset : (data) => offset(data.side as "top" | "bottom" | "right" | "left")}
-              >
-                <Menu.Popup
-                  aria-label={label}
-                  aria-describedby={describedBy}
-                  // The menu is named by its label, not by its trigger.
-                  aria-labelledby={undefined}
-                  className={clsx("k-glass-thick", surface === "kit" && menuStyles.kit, className, menuStyles.popup)}
-                  data-kit={surface === "kit" ? "" : undefined}
-                  id={id}
-                  finalFocus={finalFocus}
-                  onKeyDown={preventMenuTypeahead}
-                  ref={setPopup}
-                  style={{ "--menu-ox": at.originX } as CSSProperties}
-                >
-                  {typeof children === "function" ? children(payload) : children}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </>
-        );
-      }}
+      {trigger}
+      <Menu.Portal container={container} ref={docked ? focusModal : undefined}>
+        {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
+        {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
+        <Menu.Positioner
+          align={at.align}
+          alignOffset={at.alignOffset ?? 0}
+          className={menuStyles.positioner}
+          data-anchored={anchored || undefined}
+          collisionAvoidance={at.avoid === "flip" ? { side: "flip", align: "shift", fallbackAxisSide: "none" } : { side: "shift", align: "shift", fallbackAxisSide: "none" }}
+          collisionPadding={8}
+          positionMethod="fixed"
+          side={at.side}
+          sideOffset={typeof offset === "number" ? offset : (data) => offset(data.side as "top" | "bottom" | "right" | "left")}
+        >
+          <Menu.Popup
+            aria-label={label}
+            aria-describedby={describedBy}
+            // The menu is named by its label, not by its trigger.
+            aria-labelledby={undefined}
+            className={clsx("k-glass-thick", surface === "kit" && menuStyles.kit, className, menuStyles.popup)}
+            data-kit={surface === "kit" ? "" : undefined}
+            id={id}
+            finalFocus={finalFocus}
+            onKeyDown={preventMenuTypeahead}
+            ref={setPopup}
+            style={{ "--menu-ox": at.originX } as CSSProperties}
+          >
+            {children}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
     </Menu.Root>
   );
 }
