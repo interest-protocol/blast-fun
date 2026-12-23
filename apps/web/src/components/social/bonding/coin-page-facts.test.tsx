@@ -9,8 +9,8 @@ import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx"
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
-import { fixtureCoinMarket, fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
+import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { coinOpensQuery } from "#web/components/social/prices/use-coin-returns.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 
@@ -67,7 +67,7 @@ function screen(page: CoinPage) {
   }} />;
 }
 
-function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"1h" | "6h" | "24h" | "7d" | "all", number | null>>, author: { callsign: string; avatarUrl: string | null } | null = null) {
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"1h" | "6h" | "24h" | "7d" | "30d" | "all", number | null>>, { highUsd, author = null }: Readonly<{ highUsd?: number | null; author?: { callsign: string; avatarUrl: string | null } | null }> = {}) {
   const page = coinScreenFixture(lifecycle);
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
@@ -83,13 +83,17 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
     { coins: [row(coinType, { holders_as_of_ms: page.coin.provenance.timestampMs! - 1, ...over })], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
   );
   if (moves) {
-    const market = fixtureCoinMarket({ coin_type: coinType });
-    client.setQueryData([...queryKeys.home.all, "market", coinType, "returns"], {
-      ...market, change_7d_bps: moves["7d"] ?? null, change_6h_bps: moves["6h"] ?? null, change_launch_bps: moves.all ?? null,
-      windows: Object.fromEntries(Object.entries(market.windows)
-        .map(([key, window]) => [key, { ...window, change_bps: moves[key as keyof typeof moves] ?? null }])),
-    });
+    const now = Date.now();
+    // The opening price each move is measured from, for a price of $1 now.
+    const open = (range: keyof typeof moves) => moves[range] == null ? null : (1 / (1 + moves[range] / 10_000)).toFixed(18);
+    client.setQueryData(coinOpensQuery(coinType).queryKey, { clockMs: now, checkpoint: 0, price: {
+      presale_id: null, coin_type: coinType, tier: "5m", from_ms: 0, points: [], price_usd: "1", price_as_of_ms: now,
+      price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+      opens: { "1h": open("1h"), "6h": open("6h"), "24h": open("24h"), "7d": open("7d"), "30d": open("30d") },
+    } });
+    client.setQueryData(["coin-all-time-high", coinType], { price: "1", usd: null, firstUsd: moves.all == null ? null : Number(open("all")) / 10 ** 6 });
   }
+  if (highUsd !== undefined) client.setQueryData(["coin-all-time-high", coinType], { price: "1", usd: highUsd, firstUsd: null });
   return new JSDOM(renderToStaticMarkup(withQueryClient(client, screen(page)))).window.document;
 }
 
@@ -115,18 +119,17 @@ function checkRow(doc: Document, label: string): string | undefined {
 
 
 test("price returns run from one hour to launch and keep zero distinct from missing", () => {
-  const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "7d": 810, all: 0 });
+  const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": 810, "30d": -1250, all: 0 });
   const shown = chips(doc);
   assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
   assert.ok(shown[2]?.startsWith("1D"));
-  // 1M has no return figure yet: its tile is the range shortcut alone.
-  assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M Launch0.00%");
+  assert.equal(shown.slice(3).join(" "), "1W+8.10% 1M−12.5% Launch0.00%");
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
 test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", () => {
   const avatarUrl = "https://images.example/nova.png";
-  const bylines = [...paint({}, "migrated", undefined, { callsign: "nova", avatarUrl }).querySelectorAll('[class*="creator"]')]
+  const bylines = [...paint({}, "migrated", undefined, { author: { callsign: "nova", avatarUrl } }).querySelectorAll('[class*="creator"]')]
     .filter((one) => one.textContent?.startsWith("Dev"));
   assert.ok(bylines.length > 1);
   for (const byline of bylines) {
@@ -138,11 +141,17 @@ test("the dev's picture opens their profile wherever the page names them; a dev 
   assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
 });
 
-test("missing returns keep their chart shortcuts available", () => {
-  const doc = paint({}, "migrated", { "1h": 120, "6h": null });
-  assert.deepEqual(chips(doc).slice(0, 2), ["1h+1.20%", "6h—"]);
-  assert.equal(chips(paint())[5], "Launch—");
+test("a missing return is a dash, a return still being read is blank, and both keep the shortcut", () => {
+  const doc = paint({}, "migrated", { "1h": 120, "6h": 10, "24h": 15, "7d": 20, "30d": 30 });
+  assert.equal(chips(doc).at(-1), "Launch—");
   assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 6);
+  assert.equal(chips(paint()).at(-1), "Launch");
+});
+
+test("a period from before the coin had a price is not offered", () => {
+  const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "24h": 500, "7d": null, "30d": null, all: 6200 });
+  assert.deepEqual([...doc.querySelectorAll("[data-return-window]")].map((tile) => tile.getAttribute("data-return-window")), ["1h", "6h", "24h", "all"]);
+  assert.equal(chips(doc).at(-1), "Launch+62%");
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
@@ -299,9 +308,15 @@ test("a check with no figure draws no row, and the level stands on the rest", ()
   assert.equal(checkRow(empty, "Largest holder"), undefined);
 });
 
-test("USD high keeps the historical cap and explains gaps independently of the current quote", () => {
+test("USD high is the chart's own high at the supply in circulation, and a coin without one has no figure", () => {
+  const figure = (usd: number | null) => paint({}, "migrated", undefined, { highUsd: usd }).querySelector('[data-market-fact="USD high"] dd')?.textContent;
+  assert.match(figure(1e-6) ?? "", /^\$/);
+  assert.equal(figure(null), undefined);
+});
+
+test("USD high keeps the historical cap for a chart without dollars, and explains gaps", () => {
   for (const complete of [true, false]) {
-    const doc = paint({ recorded_high: { usd: "41000", at_ms: Date.UTC(2026, 11, 12, 10, 4, 8), all_stamped: complete } });
+    const doc = paint({ recorded_high: { usd: "41000", at_ms: Date.UTC(2026, 11, 12, 10, 4, 8), all_stamped: complete } }, "migrated", undefined, { highUsd: null });
     const high = doc.querySelector('[data-market-fact="USD high"] button')!;
     assert.equal(high.textContent, complete ? "$41K" : "$41K*");
     const note = high.getAttribute("aria-description")!;

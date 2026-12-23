@@ -168,6 +168,12 @@ export function tradedHigh(bars: readonly Bar[], openTraded: boolean): number {
   }, 0);
 }
 
+/** What the first bar opened at in dollars, at its own time's price. Null when no bar has a dollar price. */
+export function dollarOpen(bars: readonly Bar[]): number | null {
+  const [rate] = barRates(bars);
+  return bars[0] && rate ? bars[0].open * rate : null;
+}
+
 /** The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. */
 export function dollarHigh(bars: readonly Bar[], openTraded: boolean): number | null {
   const rates = barRates(bars);

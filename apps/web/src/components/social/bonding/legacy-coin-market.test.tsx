@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { CREATE_HASHI_BTC_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
-import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
@@ -1000,7 +1000,6 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   // Not the placeholder's sample date, so the rendered date proves it came from the read.
   const launchedMs = Date.UTC(2024, 2, 4, 12);
   const provenance = { source: "blast-infra", network: null, deployment: null, checkpoint: 1, timestampMs: now, observedAt: now, lagMs: 0 } as const;
-  const { interval } = DEFAULT_CHART_CONTROLS;
   const home = {
     coins: [{
       ...fixtureMarket(0), lifecycle: "migrated", price_usd: "2", price_as_of_ms: now, change_24h_bps: 720, launched_ms: launchedMs,
@@ -1013,16 +1012,24 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
     const url = new URL(String(input), window.location.origin);
     if (url.pathname.endsWith("/candles")) return Response.json({
       provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 1, timestamp_ms: now, observed_ms: now, lag_ms: 0 },
-      interval, migration: null,
+      interval: url.searchParams.get("interval"), migration: null,
       candles: [{
-        bucket_start: candleBucketStart(interval, now), interval, open: "1", high: "1", low: "1", close: "1",
-        volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: null, buys: 1, sells: 0, trades: 1,
+        bucket_start: candleBucketStart(url.searchParams.get("interval") as CandleInterval, now), interval: url.searchParams.get("interval"), open: "1", high: "1", low: "1", close: "1",
+        volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: "0.5", buys: 1, sells: 0, trades: 1,
       }],
     });
     if (url.pathname === "/api/social/home/coins") {
       await homeRead.promise;
       return Response.json(home);
     }
+    if (url.pathname === "/api/social/prices" && url.searchParams.has("opens")) return Response.json({
+      window: "24h", clock_ms: now, as_of: home.as_of,
+      prices: [{
+        presale_id: null, coin_type: coin.coinType, tier: "5m", from_ms: 0, points: [], price_usd: "2", price_as_of_ms: now,
+        price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+        opens: { "1h": "2", "6h": "1.6", "24h": "1.9", "7d": "1", "30d": "4" },
+      }],
+    });
     if (url.pathname !== "/api/launchpad/discovery") return Response.json({}, { status: 404 });
     return Response.json({
       view: "graduated",
@@ -1063,6 +1070,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   assert.equal(change()?.getAttribute("data-direction"), "up");
   const daily = container.querySelector('[data-return-window="24h"]');
   assert.equal(daily?.textContent, "1D" + change()?.textContent?.split(" ")[0]);
+  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent),
+    ["1h0.00%", "6h+25%", daily?.textContent, "1W+100%", "1M−50%", "All+300%"], "a listed coin has every period too");
   // What the data has: the launch date and the type. The creator is not in any read: nothing drawn for it.
   // A pool coin's date is its package's publish time: when the coin was created.
   assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
@@ -1076,7 +1085,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   const { queryKey } = coinsByIdsQuery([coin.coinType], "24h", undefined, "row");
   await act(async () => { client.setQueryData(queryKey, (read) => read && { ...read, coins: read.coins.map((row) => ({ ...row, change_24h_from_ms: now - 3 * 3_600_000 })) }); });
   await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
-  assert.equal(daily?.textContent, "1D");
+  assert.equal(daily?.textContent, "1D+5.26%", "1D compares with a whole day ago, never with three hours");
   assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
 });
 

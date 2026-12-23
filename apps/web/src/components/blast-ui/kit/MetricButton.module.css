@@ -50,7 +50,8 @@
 @media (pointer: coarse) {
   .metric[data-size="compact"]::before { content: ""; position: absolute; inset: -.375rem 0; }
 }
-@container (min-width: 32rem) {
+/* Six of the widest, "Launch +12.3K%", fit side by side from here. */
+@container (min-width: 43rem) {
   .metric[data-size="compact"] { flex-direction: row; gap: .25rem; min-block-size: 1.75rem; }
   .metric[data-size="compact"]::after { display: none; }
   .metric[data-size="compact"]::before { inset-block: -.5rem; }
