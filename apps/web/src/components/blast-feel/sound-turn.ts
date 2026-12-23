@@ -7,51 +7,63 @@ const LOCK = "blast-trade-sounds";
 export type SoundTurn = Readonly<{
   /** The reader is using this tab: it plays from now on. */
   take: () => void;
+  /** The reader left this tab. It keeps its turn, unless this browser cannot tell the tabs apart. */
+  leave: () => void;
   stop: () => void;
 }>;
 
 export function soundTurn(onChange: (mine: boolean) => void, locks: LockManager | undefined = globalThis.navigator?.locks): SoundTurn {
-  if (!locks) {
-    onChange(true);
-    return { take: () => undefined, stop: () => onChange(false) };
-  }
   let ended = false;
   let mine = false;
-  let waiting: AbortController | null = null;
+  /** No lock to be had: a tab then plays only while it is in view. */
+  let alone = !locks;
+  let taking = false;
+  let request: AbortController | null = null;
   let release = () => undefined as void;
+
   const set = (next: boolean) => {
     if (mine === next) return;
     mine = next;
     onChange(next);
   };
-  const hold = () => {
-    if (ended) return;
-    set(true);
-    return new Promise<void>((resolve) => { release = resolve; });
-  };
-  const wait = () => {
-    const request = new AbortController();
-    waiting = request;
-    void locks.request(LOCK, { signal: request.signal }, hold).catch(() => {
-      // Given up here, or taken over by the tab the reader moved to: then wait for that one to close.
-      if (request.signal.aborted) return;
+  const ask = (steal: boolean) => {
+    const own = new AbortController();
+    request = own;
+    taking = steal;
+    const granted = () => {
+      // Asked again or stopped in the meantime: this answer comes too late, so the lock goes straight back.
+      if (ended || request !== own) return;
+      taking = false;
+      set(true);
+      return new Promise<void>((resolve) => { release = resolve; });
+    };
+    const refused = () => {
+      if (ended || request !== own) return;
+      taking = false;
+      const lost = mine;
       set(false);
-      if (!ended) wait();
-    });
+      // Another tab took over: wait for that one to close. A lock that was never given is not asked for again.
+      if (lost) ask(false);
+      else alone = true;
+    };
+    locks!.request(LOCK, steal ? { steal } : { signal: own.signal }, granted).catch(refused);
   };
-  wait();
+  if (!alone) ask(false);
+
   return {
     take: () => {
-      if (mine || ended) return;
-      waiting?.abort();
-      void locks.request(LOCK, { steal: true }, hold).catch(() => {
-        set(false);
-        if (!ended) wait();
-      });
+      if (ended || mine || taking) return;
+      if (alone) return set(true);
+      request?.abort();
+      ask(true);
+    },
+    leave: () => {
+      if (alone) set(false);
     },
     stop: () => {
+      if (ended) return;
       ended = true;
-      waiting?.abort();
+      request?.abort();
       set(false);
       release();
     },

@@ -127,7 +127,10 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const play = useCallback<FeelContextValue["play"]>((signal, options) => audioRef.current?.play(signal, options), []);
   const follow = useCallback<FeelContextValue["follow"]>((source) => audioRef.current?.follow(source) ?? (() => undefined), []);
-  const preview = useCallback<FeelContextValue["preview"]>((file) => void prepare().then(() => audioRef.current?.preview(file)), [prepare]);
+  const preview = useCallback<FeelContextValue["preview"]>((file) => {
+    if (audioRef.current) audioRef.current.preview(file);
+    else void prepare();
+  }, [prepare]);
 
   // R3-13: a ball still flying when the route changes goes with the page it was on.
   const pathname = usePathname();

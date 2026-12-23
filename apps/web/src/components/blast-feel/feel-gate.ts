@@ -69,7 +69,7 @@ export class FeelGate {
     if (options.fresh === true && now - this.#lastGesture > FEEL_FRESH_GESTURE_MS) return "stale";
     if (options.id !== undefined && this.#ids.has(options.id)) return "repeat";
     if (signal.kind === "tap" && now - this.#lastTap < FEEL_TAP_MIN_GAP_MS) return "tap-rate";
-    if (MONEY_KINDS.has(signal.kind)) {
+    if (options.id === undefined && MONEY_KINDS.has(signal.kind)) {
       const last = this.#lastMoney.get(signal.kind);
       if (last !== undefined && now - last < FEEL_MONEY_EVENT_MS) return "money-event";
     }

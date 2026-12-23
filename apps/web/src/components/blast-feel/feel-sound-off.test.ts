@@ -41,7 +41,7 @@ function recorder() {
       createGain: () => ({ ...node(), gain: param() }),
       createDynamicsCompressor: () => ({ ...node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }),
       createBufferSource: () => ({
-        ...node(), buffer: null as unknown, playbackRate: param(), stop: () => undefined,
+        ...node(), buffer: null as unknown, stop: () => undefined,
         start(_at: number, offset: number, length: number) {
           const { file } = this.buffer as unknown as { file: string };
           const hit = names.find((entry) => entry.file === file && entry.length === length && Math.abs(entry.start + DECODER_DELAY_S - offset) < 0.0015);
@@ -197,18 +197,18 @@ test("a fresh device stays silent and downloads nothing, whatever happens on the
     const rig = page(stored);
     await everyCue(rig);
     assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.loads, rig.log.clips], [0, 0, [], []]);
-    assert.equal(soundStatus.getState(), "off");
+    assert.equal(soundStatus.getState().state, "off");
     rig.close();
   }
 });
 
 test("a saved opt-in waits for the first press, then plays trades and alerts but no taps", async () => {
   const rig = page({ [FEEL_SOUND_KEY]: "true" });
-  assert.equal(soundStatus.getState(), "waiting");
+  assert.equal(soundStatus.getState().state, "waiting");
   assert.deepEqual([rig.log.built, rig.log.loads], [0, []], "a page view alone costs nothing");
   rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
   await settle();
-  assert.equal(soundStatus.getState(), "ready");
+  assert.equal(soundStatus.getState().state, "ready");
   assert.deepEqual(rig.log.loads, ["/audio/blast-trades.mp3"], "the taps file stays on the server");
   rig.audio.play({ kind: "navigate" });
   rig.audio.play({ kind: "buy" }, { id: "0xa" });
@@ -268,11 +268,30 @@ test("a failed download is reported and the next press tries again", async () =>
   rig.log.fail = true;
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.equal(soundStatus.getState(), "failed");
+  assert.deepEqual(soundStatus.getState(), { state: "ready", failed: ["trades"] });
   rig.log.fail = false;
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.equal(soundStatus.getState(), "ready");
+  assert.deepEqual(soundStatus.getState(), { state: "ready", failed: [] });
   assert.equal(rig.log.loads.length, 2);
+  // A file that fails later leaves the one that plays alone.
+  rig.log.fail = true;
+  saveLevels({ taps: true });
+  rig.events.emit("pointerdown", PRESS);
+  await settle();
+  assert.deepEqual(soundStatus.getState(), { state: "ready", failed: ["taps"] });
+  rig.close();
+});
+
+test("a preview answers its own press: only the last one plays, and none that comes late", async () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
+  rig.audio.preview("trades");
+  rig.audio.preview("trades");
+  await settle();
+  assert.deepEqual(rig.log.clips, ["buy4"]);
+  rig.audio.preview("trades");
+  rig.clock.now += 2_000;
+  await settle();
+  assert.deepEqual(rig.log.clips, ["buy4"]);
   rig.close();
 });

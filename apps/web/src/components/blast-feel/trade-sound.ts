@@ -74,9 +74,8 @@ export function onBeat(at: number, now: number, music: number): number {
 
 /** Long enough for the rest of one checkpoint's trades to arrive, so the biggest of them is the one heard. */
 const LEAD_S = 0.08;
+/** From one hit until the next may sound. */
 const QUIET_S = 1;
-/** In another tab each sound is a whole phrase, so they come further apart. */
-const AWAY_QUIET_S = 3;
 
 export type TradeVoice = Readonly<{
   now: number;
@@ -91,7 +90,7 @@ function clipFor(side: HeardTrade["side"], size: Size, note: number): TradeClip 
 
 const smallGain = (usd: number | null) => Math.min(1.15, 0.55 + ((usd ?? 25) / 75) * 0.6);
 
-type Heard = Readonly<{ size: Size; usd: number; startsAt: number; quietUntil: number; hit: Playing }>;
+type Heard = Readonly<{ size: Size; usd: number; away: boolean; startsAt: number; hit: Playing; call: readonly Playing[] }>;
 
 export class TradeSounds {
   readonly #voice: TradeVoice;
@@ -108,40 +107,50 @@ export class TradeSounds {
 
   /** `away`: the page is behind another tab. Only trades of $100 or more sound, after the coin's own call. */
   hear(trade: HeardTrade, away: boolean): void {
+    if (trade.coin !== this.#coin) {
+      this.silence();
+      this.#coin = trade.coin;
+      this.#prices.clear();
+    }
     const note = this.#note(trade);
     const size = tradeSize(trade.usd);
     if (size < (away ? 2 : 1)) return;
     const { now } = this.#voice;
+    // A hit still to come was timed for a reader who has just left or come back.
+    if (this.#heard && this.#heard.away !== away && now < this.#heard.startsAt) this.silence();
     const usd = trade.usd ?? 0;
-    const heard = this.#heard && now < this.#heard.quietUntil ? this.#heard : null;
+    const heard = this.#heard && now < this.#heard.startsAt + QUIET_S ? this.#heard : null;
     // One sound per moment, and it is the biggest trade's: that one takes over from a smaller one.
     const pending = heard !== null && now < heard.startsAt;
     if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
-    const startsAt = pending ? heard.startsAt : this.#start(trade.coin, away && !heard);
+    const { startsAt, call } = pending ? heard : this.#start(trade.coin, away && !heard);
     const hit = this.#voice.play(clipFor(trade.side, size, note), { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
     if (!hit) return;
     heard?.hit.stop();
-    this.#heard = { size, usd, startsAt, quietUntil: pending ? heard.quietUntil : now + (away ? AWAY_QUIET_S : QUIET_S), hit };
+    this.#heard = { size, usd, away, startsAt, hit, call };
+  }
+
+  /** Drops what is playing or still to come. */
+  silence(): void {
+    const heard = this.#heard;
+    this.#heard = null;
+    if (heard) for (const sound of [...heard.call, heard.hit]) sound.stop();
   }
 
   /** When a new sound's hit lands: after the coin's call, on the music's beat, or almost at once. */
-  #start(coin: string, called: boolean): number {
+  #start(coin: string, called: boolean): Pick<Heard, "startsAt" | "call"> {
     const { now } = this.#voice;
     const soon = now + LEAD_S;
     if (called) {
       const { notes, at } = coinCall(coin);
-      notes.forEach((note, index) => this.#voice.play(`buy${note}` as TradeClip, { at: soon + at[index]! * CALL_STEP_S }));
-      return soon + at[2]! * CALL_STEP_S + 0.24;
+      const call = notes.map((note, index) => this.#voice.play(`buy${note}` as TradeClip, { at: soon + at[index]! * CALL_STEP_S }));
+      return { startsAt: soon + at[2]! * CALL_STEP_S + 0.24, call: call.filter((sound) => sound !== null) };
     }
     const music = this.#music();
-    return music === null ? soon : onBeat(soon, now, music);
+    return { startsAt: music === null ? soon : onBeat(soon, now, music), call: [] };
   }
 
-  #note({ coin, pool, price }: HeardTrade): number {
-    if (coin !== this.#coin) {
-      this.#coin = coin;
-      this.#prices.clear();
-    }
+  #note({ pool, price }: HeardTrade): number {
     if (price === null) return MIDDLE_NOTE;
     const recent = this.#prices.get(pool) ?? [];
     this.#prices.set(pool, [...recent.slice(1 - PRICE_WINDOW), price]);

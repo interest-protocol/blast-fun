@@ -16,12 +16,14 @@ pages**, and one volume for all three.
 
 Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
 started gives way to a bigger trade, and after that only a bigger size (small, $100, $1,000) cuts in for a second.
+The coin's own page decides what is heard: a coin that trades in many pools sounds for all of them while in view.
 While the music plays, trades land on its beat (`onBeat` in `trade-sound.ts` has the measured offsets).
 
 In another tab, only trades of $100 or more on the coin left open sound, after three notes that are always that
 coin's. For this the tab keeps that coin's pools streaming, and nothing else (`keepWhileHidden` in the market stream
-hub). Of several open tabs only the one used last does this, so a trader costs at most one extra live connection, and
-only with Trades and alerts on. A locked phone stops the page, so it is silent there.
+hub); every screen pauses, and coming back opens a fresh connection, as without sound. Of several open tabs only the
+one used last does this (`sound-turn.ts`), so a trader costs at most one extra live connection, and only with Trades
+and alerts on. A browser without Web Locks plays only in view. A locked phone stops the page, so it is silent there.
 
 ## Rules
 
@@ -34,7 +36,8 @@ only with Trades and alerts on. A locked phone stops the page, so it is silent t
   "Sound starts with your next click".
 - Nothing is queued. A cue that finds the sound off, blocked or held by another app is dropped, and trades replayed
   after a lost connection never sound.
-- The audio session is `ambient`: an iPhone's silent switch mutes it.
+- The audio session is `ambient`: an iPhone's silent switch mutes it. An iPhone also sets music volume with its own
+  buttons only, so there the slider moves the effects, and at 0 it silences the music too.
 
 Play cues through `useFeelSound().play`. Name a transaction with `{ id: digest }` so it sounds once.
 

@@ -1,3 +1,4 @@
+import type { MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamHub, MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 import { soundTurn } from "./sound-turn.ts";
 import type { HeardTrade } from "./trade-sound.ts";
@@ -5,40 +6,53 @@ import type { HeardTrade } from "./trade-sound.ts";
 export type CoinSoundSource = Readonly<{
   coinType: string;
   /** The stream the coin's screen already has. */
-  hub: Pick<MarketStreamHub, "observe" | "keepWhileHidden">;
+  hub: Pick<MarketStreamHub, "observe" | "keepWhileHidden" | "subscribe">;
   /** The trade as the reader should hear it, or null for one that stays silent. */
   read: (frame: MarketTrade) => HeardTrade | null;
+  /** The same for a trade in a pool the screen does not chart, for a coin that trades in many. In view only. */
+  readElsewhere: ((swap: MarketCoinSwap) => HeardTrade | null) | null;
+}>;
+
+export type CoinSoundOutput = Readonly<{
+  hear: (trade: HeardTrade) => void;
+  /** Drops what is still to come. */
+  silence: () => void;
 }>;
 
 /**
  * Hears the open coin's trades. While this tab has the sound turn, the coin alone keeps streaming when the reader
  * moves to another tab.
  */
-export function followCoin({ coinType, hub, read }: CoinSoundSource, hear: (trade: HeardTrade) => void): () => void {
+export function followCoin({ coinType, hub, read, readElsewhere }: CoinSoundSource, { hear, silence }: CoinSoundOutput): () => void {
   let playing = false;
   let rest = () => undefined as void;
   const turn = soundTurn((mine) => {
     playing = mine;
     rest();
     rest = mine ? hub.keepWhileHidden(coinType) : () => undefined;
+    if (!mine) silence();
   });
-  const take = () => {
-    if (document.visibilityState !== "hidden") turn.take();
+  const looked = () => {
+    if (document.visibilityState === "hidden") turn.leave();
+    else turn.take();
   };
-  take();
-  document.addEventListener("visibilitychange", take);
-  window.addEventListener("focus", take);
-  const stop = hub.observe(coinType, {
-    live: () => undefined,
-    trade: (frame) => {
-      const trade = playing ? read(frame) : null;
-      if (trade) hear(trade);
-    },
+  looked();
+  document.addEventListener("visibilitychange", looked);
+  window.addEventListener("focus", looked);
+  const play = (trade: HeardTrade | null) => {
+    if (playing && trade) hear(trade);
+  };
+  const stop = hub.observe(coinType, { live: () => undefined, trade: (frame) => play(read(frame)) });
+  const elsewhere = readElsewhere && hub.subscribe({
+    pools: [], swapCoin: coinType, expected: null,
+    listener: { state: () => undefined, coinTape: (_swaps, arrival) => play(arrival && readElsewhere(arrival)) },
   });
   return () => {
     stop();
-    document.removeEventListener("visibilitychange", take);
-    window.removeEventListener("focus", take);
+    elsewhere?.stop();
+    document.removeEventListener("visibilitychange", looked);
+    window.removeEventListener("focus", looked);
     turn.stop();
+    silence();
   };
 }

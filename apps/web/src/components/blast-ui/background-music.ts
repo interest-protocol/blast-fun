@@ -71,7 +71,11 @@ function musicPlayer(): HTMLAudioElement {
     backgroundMusic.setState("failed");
   };
   // The set is mixed for 70, where the track plays as it was recorded.
-  followLevels(({ volume }) => { audio.volume = Math.min(1, (volume / 70) ** 2); });
+  followLevels(({ volume }) => {
+    audio.volume = Math.min(1, (volume / 70) ** 2);
+    // An iPhone ignores `volume`: there the slider can only silence the music.
+    audio.muted = volume === 0;
+  });
   player = audio;
   return audio;
 }

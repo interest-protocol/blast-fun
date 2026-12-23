@@ -22,7 +22,7 @@ import { followSoundEnabled } from "./feel-sound-pref.ts";
 import type { SoundFile } from "./sound-clips.ts";
 import { followLevels } from "./sound-levels.ts";
 import { browserAudioContext, fetchSound, SoundPlayer, type SoundPlayerDependencies } from "./sound-player.ts";
-import { soundStatus, type SoundStatus } from "./sound-status.ts";
+import { SOUND_OFF, soundStatus } from "./sound-status.ts";
 import { followCoin, type CoinSoundSource } from "./coin-sounds.ts";
 import { TradeSounds } from "./trade-sound.ts";
 
@@ -121,6 +121,8 @@ export type FeelAudio = Readonly<{
   dispose: () => void;
 }>;
 
+const PREVIEW_LIMIT_MS = 1_500;
+
 /**
  * The provider's whole audio path, mounted once: one player, one gate in front
  * of it, the open coin's trades, and the delegated cue listeners. It follows
@@ -130,12 +132,13 @@ export type FeelAudio = Readonly<{
 export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   const on: Record<SoundFile, boolean> = { trades: false, taps: false };
   const files = () => (["trades", "taps"] as const).filter((file) => on[file]);
-  const status = (): SoundStatus => {
-    if (!files().length) return "off";
-    if (player.failed) return "failed";
-    return player.running ? "ready" : "waiting";
+  const report = () => {
+    if (!player.running) trades.silence();
+    const wanted = files();
+    soundStatus.setState(wanted.length
+      ? { state: player.running ? "ready" : "waiting", failed: player.failed.filter((file) => on[file]) }
+      : SOUND_OFF, true);
   };
-  const report = () => soundStatus.setState(status(), true);
   const player = new SoundPlayer({ ...host.player, onState: () => report() });
   const gate = new FeelGate(host.now, host.visible);
   const trades = new TradeSounds({
@@ -143,10 +146,14 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     play: (clip, options) => player.play(clip, options),
   }, host.music);
   let taps = 0;
+  let previews = 0;
   const turn = (file: SoundFile, next: boolean) => {
     if (on[file] === next) return;
     on[file] = next;
-    if (!next) player.stop();
+    if (!next) {
+      trades.silence();
+      player.stop();
+    }
     if (!files().length) player.rest();
     report();
   };
@@ -175,20 +182,27 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   if (host.pressed) gesture();
   return {
     play,
-    follow: (source) => followCoin(source, (trade) => {
-      if (on.trades && player.running) trades.hear(trade, !host.visible());
+    follow: (source) => followCoin(source, {
+      hear: (trade) => {
+        if (on.trades && player.running) trades.hear(trade, !host.visible());
+      },
+      silence: () => trades.silence(),
     }),
     preview: (file) => {
       gate.gesture();
       if (!on[file]) return;
+      const preview = ++previews;
+      const asked = host.now();
       void player.wake([file]).then(() => {
-        if (on[file]) player.play(file === "trades" ? "buy4" : "tap0");
+        // The first one waits for its file. One that took too long no longer answers the press.
+        const current = preview === previews && host.now() - asked < PREVIEW_LIMIT_MS;
+        if (current && on[file] && host.visible()) player.play(file === "trades" ? "buy4" : "tap0");
       });
     },
     dispose: () => {
       for (const stop of unfollow) stop();
       player.dispose();
-      soundStatus.setState("off", true);
+      soundStatus.setState(SOUND_OFF, true);
     },
   };
 }

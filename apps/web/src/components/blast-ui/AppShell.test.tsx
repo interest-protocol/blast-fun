@@ -56,7 +56,7 @@ test("Home and the app share a fixed five-place rail and palette", () => {
     const page = new JSDOM(shell({ homeHeader: route === "/" }, route)).window.document;
     const nav = page.querySelector('[data-shell-rail]')!;
     assert.deepEqual([...nav.querySelectorAll(":scope > :first-child > :is(a,button)")].map(node => node.getAttribute("aria-label")), ["Home", "Swap", "Leaderboard", "More", "Search"], route);
-    assert.ok(nav.querySelector('button[aria-label="Sound"][aria-pressed="false"]'), route);
+    assert.ok(nav.querySelector('button[aria-label="Sound"][aria-haspopup="dialog"]'), route);
     assert.equal(nav.querySelector('[href="/history"], [href="/launch"]'), null);
     assert.equal(nav.getAttribute("data-open"), null);
   }

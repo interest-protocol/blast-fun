@@ -6,7 +6,6 @@ export type PlayOptions = Readonly<{
   /** When to start, on the player's own clock; now when absent. */
   at?: number;
   gain?: number;
-  rate?: number;
 }>;
 
 /** One clip on its way out. `stop` cuts it short, or drops it when it has not started. */
@@ -44,7 +43,7 @@ export class SoundPlayer {
   #context: AudioContext | null = null;
   #output: GainNode | null = null;
   #volume = 70;
-  #failed = false;
+  readonly #failed = new Set<SoundFile>();
   #disposed = false;
 
   constructor(deps: SoundPlayerDependencies) {
@@ -56,8 +55,9 @@ export class SoundPlayer {
     return this.#context?.state === "running";
   }
 
-  get failed(): boolean {
-    return this.#failed;
+  /** The files that did not load. The next press tries them again. */
+  get failed(): readonly SoundFile[] {
+    return [...this.#failed];
   }
 
   get now(): number {
@@ -78,7 +78,7 @@ export class SoundPlayer {
     return Promise.all([resumed, ...files.map((file) => this.#load(context, file))]).then(() => undefined);
   }
 
-  play(clip: SoundClip, { at = 0, gain = 1, rate = 1 }: PlayOptions = {}): Playing | null {
+  play(clip: SoundClip, { at = 0, gain = 1 }: PlayOptions = {}): Playing | null {
     const file = fileOf(clip);
     const bank = this.#banks.get(file);
     const context = this.#context;
@@ -87,13 +87,14 @@ export class SoundPlayer {
     const source = context.createBufferSource();
     const level = context.createGain();
     source.buffer = bank.buffer;
-    source.playbackRate.value = rate;
     level.gain.value = gain;
     source.connect(level);
     level.connect(this.#output);
     const playing: Playing = {
       stop: () => {
         if (!this.#playing.delete(playing)) return;
+        // Not started yet, or held back with the context: it must never come out.
+        if (at > context.currentTime || context.state !== "running") return source.stop();
         level.gain.setTargetAtTime(0, context.currentTime, CUT_S / 4);
         source.stop(context.currentTime + CUT_S);
       },
@@ -141,7 +142,11 @@ export class SoundPlayer {
     output.gain.value = outputGain(this.#volume);
     output.connect(limiter);
     limiter.connect(context.destination);
-    context.onstatechange = () => this.#deps.onState?.();
+    context.onstatechange = () => {
+      // A phone call or another app took the speaker: what was playing does not carry on afterwards.
+      if (context.state !== "running") this.stop();
+      this.#deps.onState?.();
+    };
     this.#context = context;
     this.#output = output;
     return context;
@@ -153,11 +158,10 @@ export class SoundPlayer {
       .then((bytes) => context.decodeAudioData(bytes))
       .then((buffer) => {
         if (this.#disposed) return;
-        this.#failed = false;
+        this.#failed.delete(file);
         this.#banks.set(file, { buffer, skew: decoderSkew(buffer.getChannelData(0), buffer.sampleRate) });
       }, () => {
-        // The next press tries again.
-        this.#failed = true;
+        this.#failed.add(file);
       })
       .finally(() => {
         this.#loading.delete(file);

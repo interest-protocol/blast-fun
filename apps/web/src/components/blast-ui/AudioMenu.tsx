@@ -59,9 +59,10 @@ export function useSoundState(): SoundState {
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
   const { soundEnabled } = useFeel();
   const { taps } = useSoundLevels();
-  const status = useStore(soundStatus);
+  const held = useStore(soundStatus, ({ state }) => state !== "ready");
   useEffect(restoreBackgroundMusic, []);
-  const waiting = status === "waiting" || music === "blocked";
+  // The player itself arrives after the page: until it is there, nothing sounds either.
+  const waiting = (held && (soundEnabled || taps)) || music === "blocked";
   if (waiting) return { on: false, waiting, label: "Sound starts with your next click" };
   const on = soundEnabled || taps || music === "playing" || music === "starting";
   return { on, waiting, label: on ? "Sound on" : "Sound off" };
@@ -71,11 +72,15 @@ export function SoundGlyph({ state }: Readonly<{ state: SoundState }>) {
   return <span className={styles.glyph} data-waiting={state.waiting || undefined}>{state.on ? <SoundIcon /> : <SoundOffIcon />}</span>;
 }
 
+function LoadFailed({ when }: Readonly<{ when: boolean }>) {
+  return when ? <small role="status">Didn’t load. Your next click retries.</small> : null;
+}
+
 function Effects() {
   const { soundEnabled, prepare, preview } = useFeel();
   const choose = useContext(SoundChoice);
   const { volume, taps } = useSoundLevels();
-  const failed = useStore(soundStatus, (status) => status === "failed");
+  const failed = useStore(soundStatus, (status) => status.failed);
   // Ready before the press that turns sound on, so that press can start it.
   useEffect(() => void prepare(), [prepare]);
   const moved = useRef(false);
@@ -88,14 +93,14 @@ function Effects() {
   return <div className={styles.effects}>
     {/* Each control plays what it changed, so the page's own tap stays out of it. */}
     <label className={styles.row}>
-      <span>Trades and alerts{failed && soundEnabled ? <small role="status">Didn’t load. Your next click retries.</small> : null}</span>
+      <span>Trades and alerts<LoadFailed when={failed.includes("trades")} /></span>
       <Switch aria-label="Trades and alerts" checked={soundEnabled} data-feel-sound="" onCheckedChange={(on) => {
         choose(on);
         if (on) preview("trades");
       }} variant="settings" />
     </label>
     <label className={styles.row}>
-      <span>Taps and pages</span>
+      <span>Taps and pages<LoadFailed when={failed.includes("taps")} /></span>
       <Switch aria-label="Taps and pages" checked={taps} data-feel-sound="" onCheckedChange={(on) => {
         saveLevels({ taps: on });
         if (on) preview("taps");
