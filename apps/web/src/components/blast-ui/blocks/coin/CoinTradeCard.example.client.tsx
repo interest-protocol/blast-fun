@@ -79,7 +79,7 @@ function storyAction(story: Story, filled: boolean, verb: string) {
   if (story === "signed-out") return { verb: "Sign in", onPress };
   if (story === "reading") return { verb, waiting: true, onPress };
   if (story === "over") return { verb, block: { reason: "Not enough USDC", tone: "wrong" as const }, onPress };
-  if (story === "review") return { verb: "Price changed. Confirm swap", onPress };
+  if (story === "review") return { verb: "Price changed. Confirm buy", onPress };
   return { verb, block: filled ? null : { reason: "Enter an amount" }, onPress };
 }
 

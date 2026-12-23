@@ -266,11 +266,12 @@ function usePayoutWarning(seal: Seal | null, answered: boolean, quote: SocialTra
 }
 
 /** The second look a press asks for when the sealed quote is worse than the one pressed on, in the button's words. */
-function swapReview(seal: Seal | null, quote: SocialTradeQuote | null, cta: ReturnType<typeof swapCta>, asked: string | null): Review | null {
+function swapReview(seal: Seal | null, quote: SocialTradeQuote | null, cta: ReturnType<typeof swapCta>, asked: string | null, side: ReturnType<typeof tradeAction>): Review | null {
+  const confirm = `Confirm ${side === "trade" ? "swap" : side}`;
   if (seal === null || quote?.min_out == null || !cta.enabled || cta.action !== "trade") return null;
-  if (BigInt(quote.min_out) < seal.minOut) return { verb: "Price changed. Confirm swap", priceChanged: true, sealed: true };
+  if (BigInt(quote.min_out) < seal.minOut) return { verb: `Price changed. ${confirm}`, priceChanged: true, sealed: true };
   if (asked === null) return null;
-  return { verb: `${asked === HIGH_IMPACT ? HIGH_IMPACT : "Low payout"}. Confirm swap`, priceChanged: false, sealed: true };
+  return { verb: `${asked === HIGH_IMPACT ? HIGH_IMPACT : "Low payout"}. ${confirm}`, priceChanged: false, sealed: true };
 }
 
 /** What a side's balance line shows: the coin with its number, if there is one to show. Display only; spending reads `useSwapInputBalance`. */
@@ -503,7 +504,7 @@ export function useSwapFormControls({
   });
   const balancePending = swapBalancePending(trading, active, balance);
   const { warning, asked } = usePayoutWarning(seal, sealed.quote !== null, quote, locked);
-  const review = swapReview(seal, sealed.quote, cta, asked);
+  const review = swapReview(seal, sealed.quote, cta, asked, tradeAction(inCoin, outCoin, focus));
   const waiting = seal !== null && !locked && review === null;
   const title = tradeTitle(inCoin, outCoin, focus);
   const action = swapButton(cta, title, balancePending, review);
