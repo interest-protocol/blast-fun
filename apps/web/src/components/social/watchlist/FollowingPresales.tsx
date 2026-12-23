@@ -12,7 +12,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useCommitClock } from "../commit/commit-clock.ts";
-import { NotifyBell, useWatchedChanges } from "./WatchlistCard.tsx";
+import { useWatchedChanges } from "./WatchlistCard.tsx";
 import { useWatchlistRows } from "./Watchlist.tsx";
 import { rowOfSummary, watchedCoin, watchlistLine, watchlistOrder, type WatchlistRow } from "./watchlist-model.ts";
 
@@ -48,14 +48,13 @@ export function FollowingList({ items, status, changes, nowMs, onRetry, errorMes
   if (status === "error" && !items.length) empty = <ActivityError title="Followed presales could not load" retry={onRetry}>
     {errorMessage ? <DiagnosticText message={errorMessage} /> : null}</ActivityError>;
   else if (searching && items.length) empty = <NoMatches what="presales" onClear={clear} />;
-  return <DataList action columns={PRESALE_COLUMNS.saved} empty={empty} label="Followed presales" pending={pending} search={field(!pending)}
+  return <DataList columns={PRESALE_COLUMNS.saved} empty={empty} label="Followed presales" pending={pending} search={field(!pending)}
     items={watchlistOrder(items).filter(item => matches(item.symbol, item.name))} itemKey={item => item.presale_id}
     row={item => <CoinRow {...presaleCoin({ ...item, verified_team: item.verifiedTeam })} {...figures(item, nowMs, changes ? changes.get(item.presale_id) : null)}
-      action={item.phase === "pending" ? <NotifyBell presale={item} /> : null}
       sub={item.phase === "trading" && item.multiple !== null ? watchlistLine(item, nowMs) : item.name} />} />;
 }
 
-/** The presales this account follows, in the rail's order, with live prices and the bell for the ones not open yet. */
+/** The presales this account follows, in the rail's order, with live prices. */
 export function FollowingPresales({ nowMs }: Readonly<{ nowMs: number }>) {
   const { rows, signedIn, retry } = useWatchlistRows();
   const items = rows?.items.map(item => rowOfSummary(item.presale)) ?? [];

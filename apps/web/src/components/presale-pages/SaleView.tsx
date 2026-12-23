@@ -49,7 +49,7 @@ import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { SaleAccessCard } from "./SaleAccess";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { short } from "@blast/core/lib/format.ts";
 import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
@@ -73,7 +73,6 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
-import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -93,7 +92,7 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon, RocketIcon, ShieldIcon } from "./PresaleIcons";
+import { RocketIcon, ShieldIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -1049,58 +1048,19 @@ function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   );
 }
 
-/** The action follows the lifecycle; reaching a target alone never closes this flow. */
-function LifecycleBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleDetail; now: number; commit?: SaleCommit }>) {
+/** The commit bar while the sale takes commitments; reaching a target alone never closes this flow. */
+function CommitBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleDetail; now: number; commit?: SaleCommit }>) {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
   const gate = useSignInGate();
-  const store = useViewerStateStore();
-  const target = { kind: "presale", presale_id: sale.presale_id } as const;
-  const on = useViewerFollow(target) === true;
-  if (funding.open) {
-    return (
-      <div className={cx("m-commitbar onSale")}>
-        <span className={cx("t")}>
-          <b className={cx("num")}>{funding.label}</b>
-          <span>Closes in <TimeLeft now={now} to={sale.end_ms} /></span>
-        </span>
-        <BlastButton commit={commit} gate={gate} held={heldTargetOfSale(sale)} presaleId={sale.presale_id} label={`Commit ${sale.quote_symbol}`} />
-      </div>
-    );
-  }
-  if (sale.phase !== "pending") return null;
+  if (!funding.open) return null;
   return (
     <div className={cx("m-commitbar onSale")}>
       <span className={cx("t")}>
-        {opensAt(sale.start_ms) === null ? (
-          <>
-            <b>{NOT_OPEN_YET}</b>
-            <span>No date set</span>
-          </>
-        ) : (
-          <>
-            <b className={cx("num")}>Opens in <TimeLeft now={now} to={sale.start_ms} /></b>
-            <DateStamp at={sale.start_ms} label="presale opening time" />
-          </>
-        )}
+        <b className={cx("num")}>{funding.label}</b>
+        <span>Closes in <TimeLeft now={now} to={sale.end_ms} /></span>
       </span>
-      <KitButton
-        aria-pressed={on}
-        icon={<BellIcon />}
-        size="xl"
-        variant={on ? "default" : "primary"}
-        wrap
-        onClick={async (event: MouseEvent) => {
-          if (!gate.signedIn) {
-            gate.openSignIn(event);
-            if (!event.defaultPrevented) window.location.assign(gate.signInHref);
-            return;
-          }
-          await store?.setFollowing(target, !on);
-        }}
-      >
-        {on ? "Notifying" : "Notify me"}
-      </KitButton>
+      <BlastButton commit={commit} gate={gate} held={heldTargetOfSale(sale)} presaleId={sale.presale_id} label={`Commit ${sale.quote_symbol}`} />
     </div>
   );
 }
@@ -1616,7 +1576,7 @@ export function SaleView({
           {position}
           {board}
           <LiveCoinPromotions coin={promotedSale(sale)} />
-          <LifecycleBar commit={commit} detail={detail} now={now} />
+          <CommitBar commit={commit} detail={detail} now={now} />
         </div>
       </div>
     </div>

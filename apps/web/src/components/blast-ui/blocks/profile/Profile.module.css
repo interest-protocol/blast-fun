@@ -123,11 +123,6 @@ label.epAv { cursor: pointer; }
 .epLink label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--ink-2); }
 .epLink svg { flex: none; width: 1rem; height: 1rem; }
 
-/* The watchlist's bell (§5.3): on = following the presale. */
-.listCard .lrow > .notify { color: var(--muted); }
-.listCard .lrow > .notify[data-on] { color: var(--ink); background: var(--chip); }
-.notify[data-on] svg path:first-child { fill: currentColor; fill-opacity: .14; }
-
 .overview:not([hidden]) { display: contents; }
 /* A server preview is hidden even without CSS or script until the device explicitly shows amounts. */
 [data-blast-ui][data-amounts="shown"] .overview[hidden][data-wallet-preview] { display: contents !important; }

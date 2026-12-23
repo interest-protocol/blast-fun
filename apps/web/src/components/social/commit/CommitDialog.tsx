@@ -1,6 +1,6 @@
 "use client";
 
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useId, useRef } from "react";
@@ -20,7 +20,7 @@ import type { WalletCoinView } from "../coins/coin-model";
 import { CommitReceipt } from "./CommitReceipt";
 import type { ContributionReceipt } from "./commit-receipt";
 import { CommitPanel, type CommitPanelProps } from "./CommitPanel";
-import { commitDialogLabel, saleDialogLine, saleFacts, saleFooterLinkStyle, type CommitSaleRead } from "./commit-view";
+import { commitDialogLabel, saleDialogLine, saleFacts, type CommitSaleRead } from "./commit-view";
 import styles from "./commit.module.css";
 
 /**
@@ -239,25 +239,15 @@ export type SaleDialogProps = Readonly<{
   detail: CommitSaleRead;
   nowMs: number;
   followed?: number;
-  /** The bell of a pending sale: `null` hides it (a visitor goes through the gate). */
-  notify?: Readonly<{ on: boolean; toggle: () => void }> | null;
 }>;
 
-/**
- * The sale dialog: every state but `open` (FEATURE-MAP §11). One line, then
- * the state's action.
- *
- * The footer link's style is the **gate's** rule, which is the reverse of what
- * `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both state. See
- * `saleFooterLinkStyle`.
- */
 function PendingSaleOpening({ at }: Readonly<{ at: number }>) {
   return at > 0 ? <>Opens <DateStamp at={at} label="presale opening time" />.{" "}</> : <>No opening date yet.{" "}</>;
 }
 
-export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, followed = 0, notify = null }: SaleDialogProps) {
+/** The sale dialog: every state but `open` (FEATURE-MAP §11). One line, then the way to the sale's page. */
+export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, followed = 0 }: SaleDialogProps) {
   const labelId = useId();
-  const quiet = saleFooterLinkStyle(detail.presale.phase) === "quiet";
   const href = `/presale/${detail.presale.presale_id}`;
   return (
     <Sheet className={styles.trade} labelledBy={labelId} onClosed={onClosed} onRequestClose={onRequestClose} open={open}>
@@ -272,19 +262,7 @@ export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, foll
         {detail.presale.phase === "pending" ? <PendingSaleOpening at={detail.presale.start_ms} /> : null}
         {saleDialogLine(detail, nowMs)}
       </p>
-      {detail.presale.phase === "pending" && notify ? (
-        <KitButton aria-pressed={notify.on} block onClick={notify.toggle} size="xl" variant={notify.on ? "default" : "primary"}>
-          {notify.on ? "Notifying" : "Notify me"}
-        </KitButton>
-      ) : null}
-      {quiet ? (
-        <Link className={styles.sheetLink} href={href} onClick={onRequestClose}>
-          Open the presale page
-          <Chevron />
-        </Link>
-      ) : (
-        <KitButtonLink block href={href} onClick={onRequestClose} size="xl">Open the presale page</KitButtonLink>
-      )}
+      <KitButtonLink block href={href} onClick={onRequestClose} size="xl">Open the presale page</KitButtonLink>
     </Sheet>
   );
 }

@@ -39,7 +39,6 @@ import { allowlistLeafQuery, presaleViewerQuery, walletIdentityQuery, walletIden
 import type { FeedOverlays } from "../feed-ui/shell-bridge";
 import { useSignInDraft } from "../sign-in-draft";
 import { useCaptureViewerScope, useSocialViewer, type SocialViewer } from "../SignInGate";
-import { useViewerFollow, useViewerStateStore } from "../ViewerState";
 import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import { createCommitQuotes } from "./commit-quote";
@@ -433,7 +432,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
         />
       ) : null}
       {displayedDetail ? (
-        <NotifyingSaleDialog key={`sale:${displayedDetail.presale.presale_id}`} onClosed={closed} detail={displayedDetail} followed={followedCount} nowMs={nowMs} onRequestClose={close} open={saleOpen} />
+        <SaleDialog key={`sale:${displayedDetail.presale.presale_id}`} onClosed={closed} detail={displayedDetail} followed={followedCount} nowMs={nowMs} onRequestClose={close} open={saleOpen} />
       ) : null}
     </>
   );
@@ -449,29 +448,6 @@ function walletCoinsAt(wallet: SocialWallet | null | undefined, address: string)
 function paymentCoinOf(page: Awaited<ReturnType<typeof fetchTradeCoins>> | undefined, coinType: string) {
   const found = page?.coins.find((coin) => coin.coin_type === coinType);
   return found ? tradableCoinView(found) : null;
-}
-
-/**
- * The sale dialog with its "Notify me" (§11, a pending sale): the presale
- * follow every other surface uses (`setFollowing` on the viewer-state store),
- * so the sale page's own bell and this button are one state. A visitor gets
- * the sign-in sheet.
- */
-function NotifyingSaleDialog(props: Omit<SaleDialogProps, "notify">) {
-  const sale = props.detail.presale;
-  const viewer = useSocialViewer();
-  const run = useShellActions();
-  const store = useViewerStateStore();
-  const target = useMemo(() => ({ kind: "presale", presale_id: sale.presale_id }) as const, [sale.presale_id]);
-  const on = useViewerFollow(target) === true;
-  const toggle = async () => {
-    if (!viewer.signedIn) {
-      run("openSignIn");
-      return;
-    }
-    await store?.setFollowing(target, !on);
-  };
-  return <SaleDialog {...props} notify={{ on, toggle: () => void toggle() }} />;
 }
 
 function signerForWallet(wallet: SocialWallet | null, readEmbedded: (address: string) => CommitSigner | null): SponsoredSigner | null {
