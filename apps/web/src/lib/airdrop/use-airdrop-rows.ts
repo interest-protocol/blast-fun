@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+// react-doctor-disable-next-line react-doctor/no-flush-sync -- A file must be drawn before the next key or press reaches the list; this page has no view transitions.
 import { flushSync } from "react-dom";
 
 import { applyLoad, applyPaste, isFilled, isListPaste, rowsFromText, type AirdropMode, type DraftRow, type RowsDraft } from "#web/lib/airdrop/airdrop-model.ts";
