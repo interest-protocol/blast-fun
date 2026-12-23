@@ -70,12 +70,12 @@ function OwnedPromotions({ coin }: Readonly<{ coin: PromotedCoin }>) {
   return <CoinPromotions symbol={coin.symbol} boost={boost} name={name} />;
 }
 
-/** The header's Promote link and the coin's short link. Nothing while the page has no Promote card. */
+/** The header's Promote link and the coin's short link. Like the card, it is there while the sale is read, so what follows it does not move; nothing once the page has no card. */
 export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
   const keys = promotionKeys(coin);
-  const { until, onSale, opensAt } = usePromotion(keys.boost);
+  const { until, onSale, opensAt, pending: boosting } = usePromotion(keys.boost);
   const { live, offer, pending } = useCoinNameRead(keys.name);
-  const boost = until !== null || onSale || opensAt !== null;
+  const boost = boosting || until !== null || onSale || opensAt !== null;
   if (!boost && !live && !offer && !pending) return null;
   return <PromoteLink name={live && { name: live.name, url: coinNameUrl(live.name) }} />;
 }

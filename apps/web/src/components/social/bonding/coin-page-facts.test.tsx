@@ -138,7 +138,7 @@ test("the dev's picture opens their profile wherever the page names them; a dev 
   assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
   const room = (author?: Parameters<typeof paint>[3]) => paint({}, "live", undefined, author).querySelector("[data-coin-chart-header] .creator")?.classList.contains("pictureRoom");
   assert.deepEqual([room(), room({ callsign: "nova", avatarUrl: null })], [true, false], "the picture's place is kept until it lands");
-  assert.ok(paint({}, "live").querySelector("[data-coin-chart-header] .addresses")?.lastElementChild?.matches(".creator"), "last in its row, so its late picture moves nothing and a missing one leaves no hole");
+  assert.ok(paint({}, "live").querySelector('[data-coin-chart-header] .addresses > [href="#promote"] + .creator:last-child'), "last in its row, so its late picture moves nothing and a missing one leaves no hole");
 });
 
 test("missing returns keep their chart shortcuts available", () => {

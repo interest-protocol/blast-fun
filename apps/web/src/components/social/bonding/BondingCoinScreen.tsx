@@ -245,7 +245,7 @@ function promotedLaunch({ page, view: { identity }, details }: LaunchHeaderProps
   return { key: coinType, symbol, coinType, iconUrl: iconUrl || details?.iconUrl || null, quoteType, quoteSymbol };
 }
 
-/** Before the dev in the header's address row, whose name and picture arrive late and so go last. */
+/** Before the dev in the header's address row, whose name and picture arrive late. */
 function LaunchPromoteLink(props: LaunchHeaderProps) {
   const coin = promotedLaunch(props);
   return coin && <CoinPromoteLink coin={coin} />;
@@ -1009,11 +1009,11 @@ function CoinHeaderMetadata({ page, view, details, expected, share, sharePending
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <span className={styles.addresses}>
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
+      <LaunchPromoteLink page={page} view={view} details={details} />
+      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
       {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="xs" target="_blank" variant="text"><XLogo />Fees @{assigned}</KitButtonLink>}
-      <LaunchPromoteLink page={page} view={view} details={details} />
-      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} sharePending={sharePending} risk={risk}
       follow={view.identity.coinType && <FollowCoin coinType={view.identity.coinType} symbol={view.identity.symbol} quoteType={view.identity.quoteType} />} />
@@ -1030,11 +1030,11 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
   return <span className={styles.creator}><CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={shortId(dev)} /></span>;
 }
 
-function PoolMetadata({ coinType, dev, follow, createdAt, pending }: Readonly<{
-  coinType: string; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
+function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
+  coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   return <>
-    <span className={styles.addresses}><CoinAddress coinType={coinType} /><CatalogDev dev={dev} /></span>
+    <span className={styles.addresses}><CoinAddress coinType={coinType} />{promote}<CatalogDev dev={dev} /></span>
     <span className={styles.headerExtra}>
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
       {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
@@ -1611,10 +1611,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   // Home has no row for SUI, so My coins cannot show it.
-  const metadata = <>
-    <PoolMetadata coinType={coinType} dev={dev} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
-    {promotions.link}
-  </>;
+  const metadata = <PoolMetadata coinType={coinType} promote={promotions.link} dev={dev} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);

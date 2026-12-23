@@ -206,7 +206,7 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
     });
     const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, creatorSource: source } } };
     const screen = coinScreen(coinPage, false, true, undefined, false, true);
-    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent;
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent!;
   }
   assert.doesNotMatch(header("address", 1n), /@moon/);
   assert.doesNotMatch(header("claim", 0n), /@moon/);
@@ -216,7 +216,12 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.equal(signedWithdrawal({ ...event, kind: "owner_balances_claimed" }, event.actor), true);
   assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
   client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
-  assert.match(header("claim", 1n), /Dev @moon/);
+  const unnamed = header("claim", 1n);
+  assert.match(unnamed, /PromoteDev @moon$/);
+  // The dev's profile takes the handle's place and names the fees by themselves: behind the dev, where they move nothing.
+  assert.ok(page.curve.state === "available");
+  client.setQueryData(["coin-launch-author", { address: event.actor, timestampMs: page.curve.data.launch.createdAtMs }], { callsign: "nova", avatarUrl: null });
+  assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
   client.clear();
 });
 
