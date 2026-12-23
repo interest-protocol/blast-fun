@@ -5,7 +5,7 @@ import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersSho
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useRaiseAllTimeHigh, useSharedLifetimeUsd } from "#web/components/launchpad/chart/use-all-time-high.ts";
-import { type MarketFact } from "./CoinPageParts.tsx";
+import type { MarketFact } from "./CoinPageParts.tsx";
 import { CoinCapFigure } from "./CoinHeaderParts.tsx";
 import { HEADER_FACT_LABELS } from "./coin-market-facts.ts";
 import styles from "./coin-header-facts.module.css";
