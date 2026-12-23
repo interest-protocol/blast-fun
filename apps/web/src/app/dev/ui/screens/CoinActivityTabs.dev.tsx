@@ -9,7 +9,7 @@ import { ActivityAmount, CompactTradeList, CompactTradeRow, useTradeVisibility, 
 import { WalletAddress } from '#web/components/launchpad/activity/WalletAddress.tsx';
 import { WalletTradesProvider } from '#web/components/launchpad/activity/wallet-trades.tsx';
 import { isTradeUnderDollar } from '#web/components/launchpad/activity/small-trades.ts';
-import { ThesesView } from '#web/components/launchpad/theses/ThesesView.tsx';
+import { MarketsOlderTheses } from './Markets.dev.tsx';
 import { shortAddress } from '@blast/core/lib/format.ts';
 import layout from '#web/components/blast-ui/blocks/coin/bonding-coin.module.css';
 
@@ -58,6 +58,6 @@ export function CoinActivityTabs({ tab = 'trades', worth = 'MC' }: Readonly<{ ta
     <CoinTradingActivity coin defaultTab={tab} key={tab} trades={<Trades worth={worth} />}
       holders={<HoldersTape holders={holders} suiNames={new Map([[trades[1].wallet, "luna.sui"]])} supply={{atoms:"1000000000", decimals:0}} emptyNote="No holders reported." />}
       top={<TraderResults data={{ through_ms: 0, buyers_today: null, public_traders: [] }} hidden={false} />}
-      posts={<ThesesView state={{ section: { status: 'empty' }, loadingMore: false, moreError: null }} symbol="PICO" onRetry={()=>{}} onMore={()=>{}} />} />
+      posts={<MarketsOlderTheses />} />
   </div>;
 }

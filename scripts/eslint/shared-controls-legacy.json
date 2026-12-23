@@ -19,8 +19,6 @@
   "apps/web/src/components/launchpad/search/LaunchpadSearch.tsx": 1,
   "apps/web/src/components/launchpad/search/SearchResults.tsx": 0,
   "apps/web/src/components/launchpad/TerminalSearch.tsx": 0,
-  "apps/web/src/components/launchpad/theses/ComposerForm.tsx": 4,
-  "apps/web/src/components/launchpad/theses/ThesesView.tsx": 0,
   "apps/web/src/components/presale-pages/bits.tsx": 0,
   "apps/web/src/components/presale-pages/BuyerVestingCard.tsx": 0,
   "apps/web/src/components/presale-pages/SaleAside.tsx": 0,

@@ -121,7 +121,7 @@ function amountBlock({ refusal, input }: CommitButtonState, { focusAmount, openM
       return { reason: cap ? `Wallet limit is ${cap}` : "That’s over the wallet limit", tone: "wrong", goTo: focusAmount };
     }
     case "why":
-      return { reason: "Fix your message", tone: "wrong", goTo: openMessage };
+      return { reason: "Fix your thesis", tone: "wrong", goTo: openMessage };
     default:
       return null;
   }

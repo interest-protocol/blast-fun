@@ -9,7 +9,9 @@ import { holdersCursor } from "@blast/core/modules/launchpad-contract/holders.ts
 import { encodeCursor, decodeCursor } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { FIXTURE_ALPHA_THESES } from "../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
+import { thesesPage, thesisEligibility, thesisRow } from "../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 import { launchIdOf } from "../stub/board.ts";
+import { launchThesesAnswer } from "../stub/coin-page.ts";
 import { COINS, openHome, stub } from "../lib/home.ts";
 
 const path = "/coin/" + encodeURIComponent(COINS.AUG!.coinType);
@@ -77,53 +79,33 @@ test("hovering each trader icon explains its direction without toggling the over
 });
 
 for (const frame of ["phone", "desktop"] as const) {
-  test(frame + " thesis editor validates evidence and keeps cancelled drafts", async t => {
+  test(frame + " a launch's coin takes a thesis in the box every coin has, over the older ones", async t => {
     const { page } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
-    const button = (name: RegExp) => page.getByRole("button", { name });
+    const coinType = COINS.AUG!.coinType;
+    const launchId = launchIdOf(COINS.AUG!.n);
+    const older = FIXTURE_ALPHA_THESES.theses.map(post => ({ ...post, launchId }));
+    const mine = "Watching liquidity and returning buyers after graduation.";
+    const answer = (url: string, body: unknown) => page.route(({ pathname }) => pathname === url, route => route.fulfill({ json: body }));
+    await answer("/api/social/home/theses", { ...thesesPage(), coin_type: coinType });
+    await answer("/api/social/me/home/theses/eligibility", { ...thesisEligibility("holds"), coin_type: coinType });
+    await answer("/api/social/me/home/theses", thesisRow(99, "trader_you", { text: mine, hoursAgo: 0 }));
+    await answer("/api/launchpad/theses", launchThesesAnswer(launchId, older));
+    await page.reload({ waitUntil: "load" });
     await page.getByRole("tab", { name: /^Theses/ }).click();
-    const write = button(/^Write a thesis$/);
-    const viewport = page.viewportSize()!;
-    await write.waitFor();
-    assert.ok((await write.boundingBox())!.width < viewport.width / 2);
-    await write.click();
-    const dialog = page.getByRole("dialog", { name: /Thesis on/ });
-    await dialog.waitFor();
-    const box = (await dialog.boundingBox())!;
-    assert.ok(box.y >= 0 && box.y + box.height <= viewport.height + 1);
-    if (frame === "desktop") assert.ok(Math.abs(box.y + box.height / 2 - viewport.height / 2) <= 1);
-    assert.equal(await dialog.getByRole("button", { name: /^Disclosure/ }).count(), 0);
-    assert.equal(await dialog.getByRole("checkbox", { name: /Share the wallet/ }).count(), 0);
-    const body = page.locator("textarea:visible").first();
-    assert.ok((await body.boundingBox())!.width <= box.width - 24);
-    const text = "Watching liquidity and returning buyers after graduation.";
-    await body.fill(text);
-    await page.getByText("Bullish", { exact: true }).click();
-    await button(/Add evidence link/).click();
-    const link = page.getByLabel("Evidence link 1", { exact: true });
-    assert.equal(await link.evaluate(input => input === document.activeElement), true);
-    await link.fill("invalid");
-    assert.equal(await link.getAttribute("aria-invalid"), "true");
-    await button(/Add evidence link/).click();
-    await button(/Add evidence link/).click();
-    await button(/^Post thesis$/).click();
-    assert.ok(await link.evaluate(input => input === document.activeElement), "return to the invalid URL");
-    await button(/Remove link 3/).click();
-    await button(/Remove link 2/).click();
-    await link.fill("https://example.org/research");
-    assert.notEqual(await link.getAttribute("aria-invalid"), "true");
+    const form = page.getByRole("form", { name: "Post a thesis" });
+    const field = form.getByRole("textbox", { name: "Your thesis" });
+    await field.waitFor();
+    const earlier = page.getByRole("list", { name: "Earlier theses" }).getByRole("article");
+    await earlier.first().waitFor();
+    assert.equal(await earlier.count(), older.length);
+    const box = await form.boundingBox();
+    await field.fill("https://example.org/research");
+    assert.ok(await form.getByRole("button", { name: "No links" }).isDisabled());
+    assert.deepEqual(await form.boundingBox(), box, "a refusal moves nothing");
+    await field.fill(mine);
+    await field.press("Enter");
+    await page.getByRole("list", { name: "Theses", exact: true }).getByText(mine).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-    await page.getByText("Source 1 · example.org", { exact: true }).waitFor();
-    const post = button(/^Post thesis$/);
-    const footer = (await post.boundingBox())!;
-    const expanded = (await dialog.boundingBox())!;
-    assert.ok(footer.y >= expanded.y && footer.y + footer.height <= expanded.y + expanded.height,
-      "the actions stay in the dialog with an evidence link");
-    await post.click({ trial: true });
-    await button(/Remove link 1/).click();
-    assert.equal(await link.count(), 0);
-    await button(/^Cancel$/).click();
-    await button(/Continue draft/).click();
-    assert.equal(await body.inputValue(), text);
   });
 }
 
@@ -346,7 +328,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(scroll > 0);
     const first = await trades.boundingBox();
     await activity.getByRole("tab", { name: /^Theses/ }).click();
-    await activity.getByText("No theses yet.", { exact: false }).first().waitFor();
+    await activity.getByText("No theses yet").first().waitFor();
     const after = await trades.boundingBox();
     assert.ok(first && after && Math.abs(first.y - after.y) < 2);
     assert.equal((await activity.getByRole("tabpanel").boundingBox())!.height, box.height, "empty and populated panels share one height");

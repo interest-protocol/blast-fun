@@ -102,7 +102,7 @@ test("featured purchase uses the existing allocation and commit checks with term
   assert.equal(amount.value, "");
   assert.equal(action.textContent, "Enter an amount");
   assert.ok(isOff(action));
-  assert.match(container.textContent!, /Estimated allocation.*How this presale works.*Presale details.*Add a message/s);
+  assert.match(container.textContent!, /Estimated allocation.*How this presale works.*Presale details.*Add a thesis/s);
   assert.match(container.textContent!, /Locked until close\. Unallocated payment refunded; full refund if the target is missed/);
   await act(async () => { setInputValue(amount, "1"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.match(action.textContent!, /^Minimum is /, "the existing minimum still applies");
@@ -336,7 +336,7 @@ test("an invalid restored message opens its field, and the button leads to it", 
   const disclosure = message.closest("details")!;
   assert.equal(disclosure.open, true);
   assert.equal(message.getAttribute("aria-invalid"), "true");
-  await waitFor(() => goOf(container).textContent === "Fix your message", "the reason on the button");
+  await waitFor(() => goOf(container).textContent === "Fix your thesis", "the reason on the button");
   assert.ok(isOff(goOf(container)));
   disclosure.open = false;
   await act(async () => goOf(container).click());
