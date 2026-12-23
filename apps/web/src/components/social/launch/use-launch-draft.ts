@@ -1151,14 +1151,20 @@ export function answeredByReadBack(attempted: LaunchState, error: unknown): bool
   return true;
 }
 
-/** The draft read back can also cost more than the one attempted, whatever stopped the launch: Resume must not pay that unseen. */
-function costReadBack(attempted: LaunchState, error: unknown): unknown {
+/** The draft read back can also cost more than the one confirmed, or differ from it (another tab saved it): Resume must not send that unseen. */
+function changeReadBack(attempted: LaunchState, error: unknown): unknown {
   if (error instanceof LaunchReviewAgain) return error;
+  const latest = launchStore.get();
   const before = launchCosts(attempted);
-  const now = launchCosts(launchStore.get());
-  if (!before || !now) return error;
-  const costsMore = now.fee > before.fee || now.buy > before.buy || now.quote.quote_type !== before.quote.quote_type;
-  return costsMore ? new LaunchPriceChanged() : error;
+  const now = launchCosts(latest);
+  if (before && now && (now.fee > before.fee || now.buy > before.buy || now.quote.quote_type !== before.quote.quote_type)) return new LaunchPriceChanged();
+  if (latest.publishing || latest.publishedLaunchId || sameCoin(latest, attempted)) return error;
+  return new LaunchReviewAgain("The saved draft changed. Review it before launching.", { code: "draft_stale" });
+}
+
+/** The same settings and the same two pictures. */
+function sameCoin(left: LaunchState, right: LaunchState): boolean {
+  return matchesStoredDraft(left.draft, right.draft) && left.logoUrl === right.logoUrl && left.cover?.url === right.cover?.url;
 }
 
 async function checkLaunchProgress(creator: string, draftId: string, version: number, progress: LaunchDraftResponse["launch_progress"]) {
@@ -1225,7 +1231,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     }
     const sameViewer = captureScope();
     launching.current = true;
-    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
+    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, confirmedBy: current.selfAddress, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
     const sameEditor = () => {
       const current = launchStore.get();
@@ -1281,7 +1287,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
-          ...launchStopped(reconciled ? costReadBack(current, error) : error, Boolean(reconciled)),
+          ...launchStopped(reconciled ? changeReadBack(current, error) : error, Boolean(reconciled)),
         });
       })
       .finally(() => {

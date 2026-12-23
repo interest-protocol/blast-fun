@@ -147,11 +147,11 @@ export function LaunchSheet({ state: editor, payment, onLaunch, onReset }: Reado
     leaving.current = then;
     launchStore.set({ reviewing: false });
   };
-  const reviewAgain = Boolean(state.reviewAgain && state.publishError);
+  const reviewAgain = Boolean(state.publishError) && needsReview(state);
   // Back to the review for new figures: the press's plan is let go, and it quotes again.
   const reviewFigures = () => {
     if (running) return;
-    launchStore.set({ sheetOpen: false, reviewing: true, reviewAgain: false, pressedRoute: undefined, payRoute: undefined });
+    launchStore.set({ sheetOpen: false, reviewing: true, payRoute: undefined });
   };
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
@@ -169,12 +169,7 @@ export function LaunchSheet({ state: editor, payment, onLaunch, onReset }: Reado
         // Figures that moved go back to the card, which quotes them again, before the same step resumes.
         reviewAgain={reviewAgain}
         onLaunch={sheetAction(state, reviewAgain, close, reviewFigures, onLaunch)}
-        // Not widened to "cannot proceed": inside an open sheet
-        // `canStartAnotherLaunchDraft` already requires a failure
-        // (`!sheetOpen || publishError !== null`), so the two conditions pick
-        // out the same launches here. The launch stuck on a paused pool is
-        // reached with this sheet shut, and the page offers it there.
-        onReset={!done && state.publishError && canStartAnotherLaunchDraft(state) ? onReset : undefined}
+        onReset={canLeaveLaunch(state, done) ? onReset : undefined}
         resetLabel={reset.label} resetNote={reset.note}
         returnToDraft={state.saveConflict} />
       </>}
@@ -252,6 +247,21 @@ function LaunchSheetBody({ bodyRef: body, celebration, current, deposit, done, r
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}
   </div>;
+}
+
+/**
+ * Not widened to "cannot proceed": inside an open sheet `canStartAnotherLaunchDraft` already requires a failure
+ * (`!sheetOpen || publishError !== null`), so the two conditions pick out the same launches here. The launch stuck
+ * on a paused pool is reached with this sheet shut, and the page offers it there.
+ */
+function canLeaveLaunch(state: LaunchState, done: boolean): boolean {
+  return !done && Boolean(state.publishError) && canStartAnotherLaunchDraft(state);
+}
+
+/** Whether a paused launch would now send something the creator has not read: other figures, or from another wallet. */
+function needsReview(state: LaunchState): boolean {
+  const otherWallet = Boolean(!state.publishing && state.confirmedBy && state.selfAddress && state.confirmedBy !== state.selfAddress);
+  return Boolean(state.reviewAgain) || otherWallet;
 }
 
 /** What the paused sheet's button does: close for a save conflict, back to new figures, or resume. */

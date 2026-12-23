@@ -152,14 +152,14 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Opening MCap 327.07 SUI", "Graduation MCap 4.8K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap 327.07 SUI", "Graduates at 4.8K SUI", "Pool opens at 3.8K SUI", "Pool price Same as graduation", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
   const supply = card(ready({ advancedOpen: true, advancedTab: "supply" }));
   assert.match(text(supply), /Token supply 1B/);
   assert.match(supply, /<dt>Blast<\/dt><dd><span>2\.5%<\/span>/);
-  assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at|Graduates at/);
+  assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at/);
 });
 
 test("the recipient is directly accessible before the three Advanced settings", () => {
@@ -178,7 +178,7 @@ test("one trading pair selector reflects the current coin across both valuations
   assert.doesNotMatch(html, /placeholder="Search coins"/);
   const wal = card(ready({ draft: { ...ready().draft, quote_type: WAL } }));
   assert.match(wal, /aria-label="Trading pair, WAL"/);
-  assert.match(text(wal), /Opening MCap [\d.]+ WAL Graduation MCap [\d.K]+ WAL Required/);
+  assert.match(text(wal), /Start MCap [\d.]+ WAL Graduates at [\d.K]+ WAL Pool opens at [\d.K]+ WAL/);
   assert.match(wal, /Your first buy in WAL/);
 });
 
@@ -702,7 +702,8 @@ test("a blank draft's first save takes its wizard hash out of the URL", async (t
 
 test("confirmed creation no longer asks for a second payment", () => {
   const html = text(card(ready({ publishing: true, networkFees: "wallet", accountId: "acct", receipt: { launchId: "0xabc" } })));
-  assert.match(html, /Required Paid/);
+  assert.match(html, /Your coin Live/);
+  assert.doesNotMatch(html, /Required balance/);
   assert.match(html, /Finish saving/);
 });
 

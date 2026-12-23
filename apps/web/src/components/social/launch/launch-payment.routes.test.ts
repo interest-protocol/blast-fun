@@ -94,6 +94,11 @@ test("an unlock, or another draft or wallet, clears the pin; a failed press's re
   start();
   launchStore.set({ selfAddress: `0x${"d".repeat(64)}` });
   assert.equal(launchStore.get().pressedRoute, undefined);
+
+  start();
+  launchStore.set({ reviewing: true });
+  assert.equal(launchStore.get().pressedRoute, undefined, "a new review shows today's figures, and its Confirm is held to those");
+  assert.equal(launchStore.get().reviewAgain, false);
 });
 
 test("an X fee recipient chosen after an unlock goes back to “Add X to continue”, pin or not", () => {

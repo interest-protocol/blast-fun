@@ -2779,21 +2779,15 @@ The live balance comes from the Launch signer or portfolio cache.
 
 [blocks/launch/LaunchOverview.tsx](blocks/launch/LaunchOverview.tsx) · examples [blocks/launch/LaunchOverview.example.tsx](blocks/launch/LaunchOverview.example.tsx) · `/dev/ui#blocks/launch/LaunchOverview`
 
-Launch market caps and required funds.
+The market caps a launch goes through, in order: its first trade, its graduation, and its pool.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `launch-overview` | SUI launch | both |
-| `launch-overview-large` | Large SUI first buy | both |
 | `launch-overview-unpriced` | No dollar rate yet | both |
+| `launch-overview-large` | Large market caps | both |
 | `launch-overview-loading` | Loading settings | both |
-| `launch-overview-unavailable` | Waiting for valid figures | both |
-| `launch-overview-paid` | Already paid | both |
-| `launch-overview-minimum` | Minimum plus gas | both |
-| `launch-overview-separate` | Separate first buy and gas | both |
-| `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
-| `launch-overview-payment-pending` | Waiting for payment | both |
-| `launch-overview-valuations-pending` | Waiting for valuations | both |
+| `launch-overview-unavailable` | Supply over 100% | both |
 | `launch-overview-presale` | Presale terms | both |
 
 ### LaunchPair

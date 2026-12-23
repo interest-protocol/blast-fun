@@ -155,19 +155,20 @@ test("the review sheet has everything the launch sends, a line for each group an
   const words = text(html);
   assert.match(words, /Review launch: Pip \$PIP \/ SUI/);
   assert.match(words, /Creator fees to This wallet Curve fee/, "the wallet the fees go to is named in full inside Fees");
-  assert.match(words, /First buy None Creation fee 0 SUI Gas reserve 2 SUI Required balance 2 SUI After launch Curve and pool locked/, "what cannot be undone stands right above the button");
+  assert.match(words, /Pool price Same as graduation First buy None Creation fee 0 SUI Gas reserve 2 SUI Required balance 2 SUI After launch Curve and pool locked/, "what cannot be undone stands right above the button");
   assert.equal(html.match(/data-confirm-launch=""/g)?.length, 1);
   assert.doesNotMatch(html, /<input|<p[ >]/, "nothing to fill in, and no free text");
   assert.doesNotMatch(words, /0xdead|≈/);
 
   const wallet = `0x${"1".repeat(64)}`;
   const fees = `0x${"2".repeat(64)}`;
+  const creator = `0x${"3".repeat(64)}`;
   const full = text(review({ ...done, cover: { url: "https://blob.example/banner.webp" } as LaunchState["cover"], draft: {
     ...done.draft, description: "The smallest seed on Sui.", tagline: "Plant it.", site: "https://pip.example", x_handle: "pip", first_buy: 100, burnable: false,
-    curve_bps: 7_000, recipients: [{ label: "Treasury", address: wallet, bps: 500 }], fee_recipients: [{ label: "", address: fees, bps: 500 }], holders_fee_bps: 4_500,
+    curve_bps: 7_000, creator_fee_recipient: creator, recipients: [{ label: "Treasury", address: wallet, bps: 500 }], fee_recipients: [{ label: "", address: fees, bps: 500 }], holders_fee_bps: 4_500,
   } }));
   for (const said of ["links 4 added", "The smallest seed on Sui.", "Plant it.", "Website https://pip.example", "X @pip", "First buy 100 SUI", "Team wallets 1 · 5%",
-    `1. Treasury · 5% ${wallet}`, `1. Fee wallet · 5% ${fees}`, "Locked forever 6.94%", "Unsold tokens Locked forever", "Tick spacing", "Decimals 9", "Sell burn Off", "Publishing wallet"]) assert.ok(full.includes(said), `${said} in ${full}`);
+    `1. 5% · Treasury ${wallet}`, `1. 5% · Fee wallet ${fees}`, `Creator fees to ${creator}`, "Locked forever 6.94%", "locked forever Sell burn", "Pool price", "Tick spacing", "Decimals 9", "Sell burn Off", "Publishing wallet"]) assert.ok(full.includes(said), `${said} in ${full}`);
 });
 
 test("the page shows what the wallet needs, and never a second Launch", () => {

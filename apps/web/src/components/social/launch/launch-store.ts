@@ -130,6 +130,8 @@ export type LaunchState = Readonly<{
   amountsTyped: boolean;
   /** The review is open: everything the launch sends, before Confirm. Nothing is under way yet, unlike `sheetOpen`. */
   reviewing: boolean;
+  /** The wallet the last Confirm was for: a paused launch another wallet would sign is reviewed again. */
+  confirmedBy?: string | null;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
@@ -314,6 +316,8 @@ export const launchStore = Object.freeze({
     if (previous.selfAddress !== state.selfAddress || previous.draftId !== state.draftId) {
       state = { ...state, pressedRoute: undefined, reviewAgain: false };
     }
+    // A review shows today's figures, so its Confirm is held to those and not to an earlier press's.
+    if (state.reviewing && !previous.reviewing) state = { ...state, pressedRoute: undefined, reviewAgain: false };
     if (state.deposit && state.deposit.address !== state.selfAddress) {
       state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };
     }

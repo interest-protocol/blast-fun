@@ -2,7 +2,6 @@
 import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
@@ -26,7 +25,6 @@ import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
   LAUNCH_LINK_MAX,
-  launchFigures,
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
@@ -40,11 +38,11 @@ import { BannerField } from "../create/BannerField";
 import { CoinMark, CrErr, CrField } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
-import { useQuoteUsd } from "../prices/use-quote-usd";
+import { LaunchMarketCaps } from "./LaunchMarketCaps.tsx";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, type LaunchState } from "./launch-store";
-import { paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
+import { paymentNumber } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { AdvancedSection, CreatorFees, LaunchSection } from "./LaunchSettings";
@@ -170,10 +168,8 @@ export function LaunchCard({
   const { state, rules } = form;
   const { draft } = state;
   const unit = quoteLabel(draft.quote_type);
-  const figures = launchFigures(draft, rules);
-  const usd = useQuoteUsd(draft.quote_type);
   const { amountsHidden } = useShellPrefs();
-  const end = useLaunchEnd(form, payment, launchBalanceFacts(payment, amountsHidden), launchVerb(state));
+  const end = useLaunchEnd(form, payment, launchBalanceFacts(state, payment, amountsHidden), launchVerb(state));
   useEffect(() => {
     const viewport = window.visualViewport;
     viewport?.addEventListener("resize", keepFocusedFieldVisible);
@@ -194,11 +190,7 @@ export function LaunchCard({
 
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
-      <LaunchOverview
-        opening={figures ? valuation(figures.opening, unit, usd) : "—"}
-        graduation={figures ? valuation(figures.terminal, unit, usd) : "—"}
-        required={requiredBalance(payment, true)}
-      />
+      <LaunchMarketCaps state={state} rules={rules} />
       <TransactionForm aria-label="Coin launch" {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
         inputs={<>
           <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />

@@ -145,9 +145,9 @@
 .buy label { color: var(--ink); font-size: .9375rem; font-weight: 650; }
 .progress { margin-inline-start: var(--blast-space-2); color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
-/* The name and the balance's line fill the field's 44px together. The line is held while it is empty, so the name never moves. */
+/* The name and a balance's line fill the field's 44px together, also while the balance is read. Without a balance the name stands alone, centered. */
 .buyLabel > :first-child { block-size: 1.25rem; }
-.buyLabel > span { min-height: 1.5rem; }
+.buyLabel > span:not(:empty) { min-height: 1.5rem; }
 .buy > [data-err]:not(:empty) { grid-column: 1 / -1; }
 .buy input, .fields input[inputmode="decimal"], .feeFields input { text-align: end; font-variant-numeric: tabular-nums; }
 .quantumName { display: flex; align-items: center; gap: .375rem; }

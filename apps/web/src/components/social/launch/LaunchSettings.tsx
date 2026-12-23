@@ -209,7 +209,8 @@ function TeamWallets({ form }: Readonly<{ form: Form }>) {
   const total = supplyTotalBps(draft, form.rules);
   const over = total - 10_000;
   const curve = draft.curve_bps - over;
-  return <div className={styles.group}>
+  const fixable = over > 0 && curve > 0;
+  return <div className={styles.group} data-f={over > 0 && !fixable ? "recipients" : undefined}>
     <div className={styles.fact}><h3>Team wallets</h3><b>{split.allocated_bps > 0 ? pct(split.allocated_bps) : "None"}</b></div>
     {launchFieldsLocked(form.state) ? null : <RecipientRows add="Add team wallet" form={form} label="Team wallet" list="recipients" />}
     <FactRows rows={[
@@ -217,7 +218,7 @@ function TeamWallets({ form }: Readonly<{ form: Form }>) {
       ...(split.unallocated_bps > 0 ? [{ label: "Locked forever", value: pct(split.unallocated_bps) }] : []),
       { label: "Total supply", value: pct(Math.max(total, 10_000)), total: true, ...(over > 0 && { tone: "down" as const }) },
     ]} />
-    {over > 0 && curve > 0 ? <KitButton onClick={() => edit({ curve_bps: curve })} size="lg">Set curve to {pct(curve)}</KitButton> : null}
+    {fixable ? <KitButton data-f="recipients" onClick={() => edit({ curve_bps: curve })} size="lg">Set curve to {pct(curve)}</KitButton> : null}
     <CrErr message={over > 0 ? "" : shown(form, "recipients")} path="recipients" />
   </div>;
 }
@@ -315,7 +316,6 @@ function Pool({ form }: Readonly<{ form: Form }>) {
       <FactRows rows={[
         { label: unit, value: figures ? compact(figures.poolQuote) : null },
         { label: draft.symbol || "Tokens", value: figures ? compact(figures.poolTokens) : null },
-        { label: "Pool FDV", value: figures ? <>{compact(figures.pool)} <Unit symbol={unit} /></> : null },
       ]} />
     </div>
   </>;

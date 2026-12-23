@@ -233,6 +233,15 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(launches, 0, "Launch only opens the review");
   assert.equal(launchStore.get().reviewing, true);
   assert.match(confirm()!.closest('[role="dialog"]')!.textContent!, /Launch fee3 SUI/);
+  assert.match(confirm()!.closest('[role="dialog"]')!.textContent!, /You signUp to 3 times/, "the post-quantum payment, and what Blast could not do itself");
+  // Held while the draft underneath changes: what is let go is not what was read.
+  const key = (type: string) => act(async () => { confirm()!.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true, cancelable: true })); });
+  await key("keydown");
+  await act(async () => launchStore.set({ rules: { ...rules, creation_fee: "500000001" } }));
+  await key("keyup");
+  await act(async () => confirm()!.click());
+  assert.equal(launches, 0, "a press that began on other terms launches nothing");
+  await act(async () => launchStore.set({ rules: quantum.rules }));
   const motion = recordAnimations();
   // The balance falls while the review is open: its button says so and signs nothing.
   await fund("3000001999");

@@ -192,7 +192,7 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   const finish = active && state.publishing && !!state.receipt?.launchId;
   const ready = Boolean(active && state.stored?.payment_state !== "refunded" && state.stored?.payment_state !== "refunding" && !finish && costs && !failed && !loading && !short
     && !state.pendingReset && !state.pendingImages
-    && !state.logoPreview && !state.coverPreview && !state.logoFailed);
+    && !state.logoPreview && !state.coverPreview && !state.coverRemoving && !state.logoFailed);
   const eligible = Boolean(ready && costs?.valid && !amountsPending(state) && state.logoUrl && issues.length === 0);
   return { costs, available, other, short, refusal, refusalWhy, failed, loading, eligible, busy, finish, restoring, wrongWallet, routed, routeRetry, quoting };
 }

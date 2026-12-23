@@ -49,6 +49,7 @@
 .facts dd :global(.coin-amount) > :last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The one exception: an address is never shortened, so it goes under its name. */
 .facts > [data-wide] { flex-direction: column; align-items: stretch; padding-block: var(--blast-space-1); }
+.facts > [data-wide] dt { overflow: hidden; text-overflow: ellipsis; }
 .facts > [data-wide] dd { text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .facts > [data-total] > * { color: var(--ink); font-weight: 650; }
 .facts dd[data-tone="warn"] { color: var(--warn); }

@@ -11,6 +11,7 @@ import { CoinMark } from "../create/fields";
 import { quoteLabel } from "./launch-format";
 import { launchFinePrint, launchTerms } from "./launch-facts.tsx";
 import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
+import { LaunchMarketCaps } from "./LaunchMarketCaps.tsx";
 import type { LaunchPayment } from "./launch-payment";
 import { launchReviewGroups } from "./launch-review-rows.tsx";
 import { issuesOf, launchStore, type LaunchState } from "./launch-store";
@@ -48,7 +49,8 @@ export function LaunchReviewForm({ state, rules, payment, onConfirm, onLeave, ti
 
   return <div className={styles.review}>
     <ReviewHead state={state} titleRef={titleRef} />
-    <TransactionForm aria-label="Review launch" {...end} action={{ onPress: confirm, ...action, block: action.block ? leaving(action.block, onLeave) : null, "data-confirm-launch": "" }}
+    <LaunchMarketCaps rules={rules} state={state} />
+    <TransactionForm aria-label="Review launch" {...end} action={{ asPressed: true, onPress: confirm, ...action, block: action.block ? leaving(action.block, onLeave) : null, "data-confirm-launch": "" }}
       details={launchFinePrint(state, payment, amountsHidden)} dock={dock} locked={false}
       settings={<Groups rules={rules} state={state} />} />
   </div>;

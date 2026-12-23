@@ -274,22 +274,23 @@ test("a failed publish holds Reset draft until the saved draft can be reconciled
     await waitFor(() => launchStore.get().publishError, "publish failure");
     await act(async () => launchStore.set({ sheetOpen: false }));
   }
+  // The review still shows the banner that is going: nothing launches before the server has answered.
   await act(async () => host.querySelectorAll("button")[1]?.click());
   assert.ok(removal);
-  await attempt();
-  assert.equal(launchStore.get().staleDraft, true);
-  assert.equal(startLaunchAgain(), null);
-  assert.equal(launchStore.get().draft.first_buy, 1);
-
+  await act(async () => host.querySelector("button")?.click());
+  assert.equal(launchStore.get().sheetOpen, false);
   await act(async () => {
-    coverReply.resolve(new Response(JSON.stringify({ ...stored(), version: 4, draft: initial.draft, publishing: false }), {
+    coverReply.resolve(new Response(JSON.stringify({ ...stored(), logo_url: initial.logoUrl, version: 4, draft: initial.draft, publishing: false }), {
       status: 200, headers: { "content-type": "application/json" },
     }));
     await removal;
   });
-  assert.equal(launchStore.get().version, 4, "the older cover write was acknowledged");
-  assert.equal(launchStore.get().staleDraft, true, "that write cannot resolve publish state");
+  assert.equal(launchStore.get().version, 4);
+
+  await attempt();
+  assert.equal(launchStore.get().staleDraft, true);
   assert.equal(startLaunchAgain(), null);
+  assert.equal(launchStore.get().draft.first_buy, 1);
 
   canRead = true;
   await act(async () => host.querySelector("button")?.click());
@@ -331,7 +332,7 @@ test("a price that changed is reviewed on the card at its new figure before the 
     await act(async () => launch());
     await waitFor(() => launchStore.get().publishError, "refusal");
     const { publishError, reviewAgain } = launchStore.get();
-    assert.equal(/The launch cost changed/.test(publishError!), reviewAgain);
+    assert.equal(/The launch cost changed|The saved draft changed/.test(publishError!), reviewAgain);
     return launchStore.get();
   };
 
@@ -350,6 +351,11 @@ test("a price that changed is reviewed on the card at its new figure before the 
   assert.equal((await press(() => Promise.reject(new Error("offline")), { rules: priced })).reviewAgain, true);
   answer = { rules: RULES, launch_fee: "0" };
   assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, false);
+  // Nor a team wallet another tab changed, though it costs the same.
+  answer = { rules: RULES, launch_fee: "0", draft: { ...draft, recipients: [{ label: "Team", address: `0x${"4".repeat(64)}`, bps: 100 }] } };
+  const edited = await press(() => Promise.reject(new Error("offline")));
+  assert.equal(edited.reviewAgain, true);
+  assert.match(edited.publishError!, /saved draft changed/);
   answer = {};
   // A post-quantum coin does not pay the launch price, so a new one never stops it.
   assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), { selectPostQuantum: true })).reviewAgain, false);

@@ -34,8 +34,13 @@ function settledLaunch(state: LaunchState, payment: LaunchPayment): LaunchEnd | 
   return null;
 }
 
+/** On the page nothing is in the way. */
+function runNow(then: () => void): void {
+  then();
+}
+
 /** What stands under the form, on the page and in its review: the facts, whether it can go, and why not. `leave` closes the sheet that is in the way first. */
-export function useLaunchEnd({ state, issues }: Pick<Form, "state" | "issues">, payment: LaunchPayment, facts: readonly FormFact[], verb: string, leave = (then: () => void) => then()): LaunchEnd {
+export function useLaunchEnd({ state, issues }: Pick<Form, "state" | "issues">, payment: LaunchPayment, facts: readonly FormFact[], verb: string, leave: (then: () => void) => void = runNow): LaunchEnd {
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
   const settled = settledLaunch(state, payment);
