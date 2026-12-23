@@ -37,6 +37,7 @@ const blastTextVersion = pluginVersion("blast-text");
 const importSyntax = (patterns) => patterns.map(({ regex, message }) => ({
   selector: [
     `ImportExpression[source.value=/${regex.replaceAll("/", "\\/")}/]`,
+    `ImportExpression[source.quasis.0.value.raw=/${regex.replaceAll("/", "\\/")}/]`,
     `CallExpression[callee.name='require'][arguments.0.value=/${regex.replaceAll("/", "\\/")}/]`,
   ].join(", "),
   message,
@@ -96,6 +97,13 @@ const backendPatterns = [
   { regex: "^(\\.\\.?/)*\\.\\./(apps/)?(web|workers)(/|$)", message: "The Render backend cannot depend on another app." },
 ];
 
+const workerPatterns = [
+  ...backendImplementation,
+  webAlias,
+  { regex: "^@blast/web(/|$)", message: "apps/workers must not import from apps/web." },
+  { regex: "^(\\.\\.?/)*\\.\\./(apps/)?web(/|$)", message: "apps/workers must not import from apps/web." },
+];
+
 const boundaries = [
   boundary(["{apps,packages}/**/*.{js,mjs,cjs,jsx,ts,tsx}"]),
   boundary(["packages/core/**"], [
@@ -105,14 +113,16 @@ const boundaries = [
     { regex: "^#workers/", message: "packages/core must not import from apps/*." },
     { regex: "^@blast/(web|workers)(/|$)", message: "packages/core must not import from apps/*." },
     { regex: "^(\\.\\.?/)*\\.\\./apps(/|$)", message: "packages/core must not import from apps/*." },
-    { regex: "^@blast/server(/|$)", message: "packages/core must not import from packages/server." },
+    { regex: "^(@blast|(\\.\\.?/)*\\.\\.)/server(/|$)", message: "packages/core must not import from packages/server." },
   ]),
-  boundary(["apps/workers/**"], [
-    ...backendImplementation,
-    webAlias,
-    { regex: "^@blast/web(/|$)", message: "apps/workers must not import from apps/web." },
-    { regex: "^(\\.\\.?/)*\\.\\./(apps/)?web(/|$)", message: "apps/workers must not import from apps/web." },
-  ]),
+  boundary(["apps/workers/**"], workerPatterns),
+  {
+    ...boundary(["apps/workers/{src,scripts}/**"], [
+      ...workerPatterns,
+      { regex: "^(@blast|(\\.\\.?/)*\\.\\./packages)/server(/|$)", message: "The workers' image has no packages/server. Shared code belongs in packages/core." },
+    ]),
+    ignores: ["**/*.test.*"],
+  },
   boundary(["apps/web/**"], webPatterns),
   {
     ...boundary(["apps/web/src/{app,components}/**/*.{ts,tsx}"], activeWalletPatterns),

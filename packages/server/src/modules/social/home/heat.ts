@@ -1,7 +1,7 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { tradeAtLeastUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
-import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * The HOT flame: does this coin have attention **right now**?

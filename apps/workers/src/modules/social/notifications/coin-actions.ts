@@ -11,7 +11,7 @@ import {
   type SocialWorkerStep,
   type SocialWorkerStepReport,
 } from "../worker/steps.ts";
-import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * Coin actions to the people who follow the actor or the coin (Jose,

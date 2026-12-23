@@ -20,7 +20,7 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 export function parseTradeCandlesQuery(url: URL) {
   const read = <T>(name: string, schema: z.ZodType<T>) =>

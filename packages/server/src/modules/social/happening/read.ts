@@ -37,7 +37,7 @@ import { liveOriginSql } from "@blast/core/modules/social/read-model/test-market
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { DISCOVERY_PARTICIPANT_CAP, DISCOVERY_PRESALE_GOAL_FRACTION, DISCOVERY_VOLUME_CAP, DISCOVERY_WEIGHTS } from "@blast/core/modules/social/discovery/relevance.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
-import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * Home's live public reads (contract in `contracts/happening.ts`), every one

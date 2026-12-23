@@ -22,7 +22,7 @@ import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSid
 import { HOME_MARKET_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds, type HomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
-import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 import { rollingPriceAtSql, tradeAnchorSql } from "@blast/server/modules/social/prices/price-at.ts";
 
 /**
