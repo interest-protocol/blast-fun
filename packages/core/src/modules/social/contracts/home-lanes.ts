@@ -282,7 +282,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       // A cap the lane cannot carry (an absurd price times supply) is unknown, so the lane still parses.
-      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: coin.change_24h_bps,
+      k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: usdOrNull(coin.market_cap_usd), c: bpsOrNull(coin.change_24h_bps),
       ...readObservations(coin, window),
       p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
@@ -545,8 +545,8 @@ function usdOrNull(value: string | null | undefined): string | null {
   return usd.safeParse(cut).success ? cut : null;
 }
 
-/** A stream bps string as a whole number, or null when missing, not an integer, or past ±1e9. */
-export function bpsOrNull(value: string | null | undefined): number | null {
+/** A move in bps as a whole number, or null when missing, not an integer, or past ±1e9. */
+export function bpsOrNull(value: string | number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
@@ -614,8 +614,8 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     w,
     ...lastTrade(current.a, next.a),
     ...(counted.n ? { n: counted.n, nt: counted.nt } : {}),
-    // An explicitly empty pair invalidates the previous Dev after a fee-cap change.
-    ...(next.dw && next.dw[0] === null && next.dw[1] === null ? { dw: next.dw }
+    // No sale flag means the launcher is not the Dev any more, so the pair before it is not the Dev's.
+    ...(next.dw?.[1] === null ? { dw: next.dw }
       : next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
     ...latestTraderStats(current, next),
   };

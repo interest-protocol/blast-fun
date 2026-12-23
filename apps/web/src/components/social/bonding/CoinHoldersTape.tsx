@@ -25,7 +25,7 @@ import { holderTags, holderTheses, withOwnNames } from "#web/components/blast-ui
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
-import { useDevHolding, useWalletHolders, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
+import { useWalletHolders, useWalletHolding, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
 const BATCH = 50;
 type Page = number | "top";
@@ -246,9 +246,11 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const inView = !!visible?.size;
   const theses = useHolderTheses(source?.launchId, inView);
   const { tags, smartRule } = useHolderTags(source, inView);
-  const launcher = launcherPage(ranking.pages, ranking.data?.holders ?? [], source?.dev?.address);
-  const dev = useDevHolding(source, coinType, inView, snapshot, launcher, snapshot.isError || ranking.isError);
-  const common = { symbol: options?.symbol, dev, tags, smartRule, mode, supply, suiNames, observe, theses };
+  const pageWith = (address?: string) => launcherPage(ranking.pages, ranking.data?.holders ?? [], address);
+  const failed = snapshot.isError || ranking.isError;
+  const dev = useWalletHolding(source, "dev", coinType, inView, snapshot, pageWith(source?.dev?.address), failed);
+  const launcher = useWalletHolding(source, "launcher", coinType, inView, snapshot, pageWith(source?.launcher?.address), failed);
+  const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, observe, theses };
   if (!showWallets) return { ...common, ...ranking };
   const page = native?.at(-1);
   const data = page && { holders, as_of: page.as_of, decimals: ranking.data?.decimals ?? legacy.decimals };

@@ -52,6 +52,7 @@ export type PostContext = Readonly<{
 /** A post on the tab, with what the rail and the sort read from it. */
 export type HomePost = Readonly<{
   view: PostView;
+  atMs: number;
   /** The sale its coin is, for the rail's "Talked about"; null without a coin. */
   presaleId: string | null;
   /** An automatic buy or sell without a written post. */
@@ -165,6 +166,7 @@ export function homePost(item: FeedItem, ctx: PostContext): HomePost | null {
       ...(ctx.fresh.has(id) ? { fresh: true } : {}),
       label: `Post by ${author.name}: ${head ?? text ?? ""}`.trim(),
     },
+    atMs: item.occurred_at_ms,
     presaleId: sale?.presale_id ?? null,
     trade: (item.kind === "trade_buy" || item.kind === "trade_sell") && !item.why && !item.pinned && !item.call ? item.kind : null,
     callMultiple: callResult,
@@ -185,8 +187,31 @@ function callMultiple(sale: FeedItemPresale | null): number | null {
 // pages so the end of the list advances even before the next coin appears.
 const TRADES_PER_CARD = 40;
 
-/** Collapse only adjacent automatic trades in the selected order, across page boundaries. */
-export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<string>): PostView[] {
+/** Where the loaded part of a feed with older pages ends. */
+export type FeedTail = Readonly<{
+  /** Older pages bring only posts from this time or before. */
+  untilMs: number;
+  /** The posts its last page brought. */
+  lastPage: ReadonlySet<string>;
+  /** The next page comes by itself as the reader nears the end. */
+  loading: boolean;
+}>;
+
+/**
+ * What a card says of its run, `next` being the post under it. An older page can add to the run while `next` is older
+ * than that page: nothing yet, or a pinned or raised post. A full card is final, and an open one keeps its tap.
+ */
+function moreTradesOf(run: readonly HomePost[], next: HomePost | undefined, open: boolean, tail: FeedTail | undefined): NonNullable<PostView["moreTrades"]> {
+  const known = { count: run.length - 1, buys: run.filter((post) => post.trade === "trade_buy").length, open };
+  if (!tail || run.length === TRADES_PER_CARD || (next && next.atMs >= tail.untilMs)) return known;
+  return { ...known, total: tail.loading && !open && run.every((post) => tail.lastPage.has(post.view.id)) ? "waiting" : "floor" };
+}
+
+/**
+ * Collapse only adjacent automatic trades in the selected order, across page boundaries. While older pages follow
+ * (`tail`), the run at the end can go on: its count waits for the page after the one it began on, and is a floor from then.
+ */
+export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<string>, tail?: FeedTail): PostView[] {
   const rows: PostView[] = [];
   for (let index = 0; index < posts.length;) {
     const first = posts[index++]!;
@@ -195,15 +220,14 @@ export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<st
       const end = start - 1 + TRADES_PER_CARD;
       while (index < end && posts[index]?.trade && posts[index]?.presaleId === first.presaleId) index++;
     }
-    const count = index - start;
-    if (!count) {
+    const run = posts.slice(start - 1, index);
+    if (run.length === 1) {
       rows.push(first.view);
       continue;
     }
-    const buys = posts.slice(start - 1, index).filter((post) => post.trade === "trade_buy").length;
     const open = expanded.has(first.view.id);
-    rows.push({ ...first.view, moreTrades: { count, buys, open } });
-    if (open) for (let i = start; i < index; i++) rows.push(posts[i]!.view);
+    rows.push({ ...first.view, moreTrades: moreTradesOf(run, posts[index], open, tail) });
+    if (open) rows.push(...run.slice(1).map((post) => post.view));
   }
   return rows;
 }

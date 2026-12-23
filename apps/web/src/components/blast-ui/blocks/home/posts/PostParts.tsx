@@ -26,7 +26,8 @@ export function CoinWell({ coin, frame }: Readonly<{ coin: PostCoin; frame: Post
         position={{
           mark: <WellMark coin={coin} frame={frame} />,
           title: <span className={styles.ticker}>{`$${coin.symbol}`}</span>,
-          sub: <span className={styles.name}>{coin.name}</span>,
+          // One name for the coin on a phone's row: its ticker. The link still says both.
+          sub: frame === "phone" ? undefined : <span className={styles.name}>{coin.name}</span>,
           stats: [
             { label: coin.marketCap ? "MC" : "Price", value: coin.marketCap ?? coin.price ? <WellFigure coin={coin} /> : null },
             { label: "24h", value: coin.change ? <WellChange change={coin.change} coin={coin} /> : null },
@@ -78,7 +79,7 @@ export function Curve({ percent }: Readonly<{ percent: number }>) {
 }
 
 /** Buys against sells (or buyers against sellers), then the tap that shows more. */
-export function Evidence({ up, down, children }: Readonly<{ up: string; down: string; children?: ReactNode }>) {
+export function Evidence({ up, down, children }: Readonly<{ up: ReactNode; down: ReactNode; children?: ReactNode }>) {
   return (
     <div className={styles.evidence}>
       <span className={styles.split}>

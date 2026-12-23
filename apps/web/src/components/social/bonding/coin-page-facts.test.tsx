@@ -187,6 +187,14 @@ test("Top 10 is the ten largest holders' share, not the dev's", () => {
   assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% · hasn\u2019t soldThe dev holds 43.2% and has never sold");
 });
 
+// A phone hides the rule in this narrow cell, so its name must carry it for the tap and for a screen reader.
+test("Top 10's cell says out loud which wallets it leaves out", () => {
+  const doc = paint({ trader_stats: { top10_bps: FIGURES.top10Bps, top10_excludes_services: true, dev: { bps: FIGURES.devBps, sold: false }, net_usd: null } as HomeCoin["trader_stats"] });
+  assert.equal(cell(doc, "Top 10 excl. services"), "Top 10 excl. services12%");
+  const name = doc.querySelector('[data-market-fact="Top 10 excl. services"] dt button')?.getAttribute("aria-label");
+  assert.match(name ?? "", /^Top 10 excl\. services\. .*leaving out Blast, burn, router/);
+});
+
 /*
  * A coin still filling its curve does not draw this row at all, and that is the board's answer.
  *
@@ -212,7 +220,7 @@ test("a coin still on its curve draws the progress block, not the market row", (
 // On desktop the header carries liquidity, volume and holders beside the cap; the row keeps the rest, so none repeats.
 test("the header reads liquidity, volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212USD high\u2014No figure", "The high keeps its place when the trade history is missing");
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
   assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Buyers3Top 1012%FDV$53.9K");
 });
 

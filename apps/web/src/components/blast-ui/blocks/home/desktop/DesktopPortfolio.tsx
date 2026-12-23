@@ -34,7 +34,7 @@ import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "../wallet/WalletDialog.tsx";
+import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -58,6 +58,8 @@ export type DesktopPortfolioCoin = Readonly<{
   tone?: TileTone;
   /** The coin type, so two coins with one ticker get their own tint. */
   toneKey?: string;
+  /** The presale it was sold in. */
+  presaleId?: string | null;
   /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
   href?: string;
   /** What it is worth now ("$1,234.50"). */
@@ -202,8 +204,8 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
 }
 
 /**
- * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toast dock
- * (KitToast.module.css) centres receipts in the room left of the drawer: a sale's result never lands under it.
+ * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toasts
+ * (Toasts.module.css) sit beside the drawer: a sale's result never lands under it.
  */
 function useSideDrawerFlag(open: boolean): void {
   useEffect(() => {
@@ -484,7 +486,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       </span>
     </>
   );
-  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
+  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 

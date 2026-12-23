@@ -48,8 +48,7 @@ const ROLES = [
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
   ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
-  // The Sale and Coin boards (2026-10-27): the sale and coin titles, and the raise and price figures.
-  ["components/presale-pages/presales.module.css", `${SCOPE}.sale-name`, PAGE_TITLE],
+  // The Sale and Coin boards (2026-10-27): the coin title, and the raise and price figures.
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-raised > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   // The upcoming sale's allowlist answer (2026-11-20): the viewer's amount, set like the raise above.
   ["components/presale-pages/presales.module.css", `${SCOPE}.access-figure > b`, { weight: "650", spacing: "-.04em", tabular: false }],

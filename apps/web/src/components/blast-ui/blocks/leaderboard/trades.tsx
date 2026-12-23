@@ -8,9 +8,8 @@ import {
   useState,
   useLayoutEffect,
 } from "react";
-import Decimal from "decimal.js";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { shortAddress, shortDollars } from "@blast/core/web/format.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { Tile } from "#web/components/blast-ui/kit/Tile";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton";
@@ -26,11 +25,12 @@ import { SplitBar } from "#web/components/blast-ui/SplitBar";
 import { Seg } from "#web/components/blast-ui/kit/Seg";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
-import { circulation, details, publicX } from "./feed";
+import { circulation, details, fillCap, publicX } from "./feed";
 import {
   sales,
   money,
   compactPnl,
+  saleReturn,
   nameOf,
   isAccount,
   ownerId,
@@ -165,19 +165,10 @@ function Trader({
     </div>
   );
 }
-const capFormat = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumFractionDigits: 2,
-});
-function cap(
-  total: string | null,
-  atoms: string | null,
-  supply: string | null,
-) {
-  if (!total || !atoms || !supply || Number(atoms) <= 0 || Number(supply) <= 0)
-    return "—";
-  const usd = new Decimal(total).times(supply).div(atoms);
-  return "≈$" + capFormat.format(usd.toNumber());
+// The same figure and rounding as the marks on the trade card.
+function cap(...fill: Parameters<typeof fillCap>) {
+  const usd = fillCap(...fill);
+  return usd === null ? "—" : "≈" + shortDollars(usd);
 }
 function TradeRow({
   p,
@@ -215,13 +206,6 @@ function TradeRow({
     year: "numeric",
     timeZone: "UTC",
   });
-  const pct = t.returnPct
-    ? (positive ? "+" : "") +
-      Number(t.returnPct).toLocaleString("en-US", {
-        maximumFractionDigits: 2,
-      }) +
-      "%"
-    : "";
   return (
     <article
       ref={ref}
@@ -299,7 +283,7 @@ function TradeRow({
         className={styles.pnl + " " + (positive ? styles.gain : styles.loss)}
       >
         <strong title={money(t.profitUsd)}>{compactPnl(t.profitUsd)}</strong>
-        <b>{pct}</b>
+        <b>{saleReturn(t.returnPct)}</b>
       </div>
       <div className={styles.cardAction}>
         <TradeCardButton p={p} t={t} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
@@ -9,7 +9,6 @@ import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/comp
 import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
 import { PromoteLink } from "#web/components/blast-ui/blocks/coin/PromoteLink.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx";
 import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
@@ -110,13 +109,16 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
     { onToggle: (opened) => { attempt.forget(); if (!opened && payment.paidUntil) payment.seen(); } });
   const formOpen = sale?.open === true;
   const { paidUntil } = payment;
+  const announced = useRef<number | null>(null);
   const confirmPaid = useEffectEvent((end: number) => {
-    if (!payment.seen() || end <= Date.now()) return;
-    toast(`$${coin.symbol} boosted`, { sub: `Until ${promotionTime(end, Date.now())}`, href: currentTransactionUrl(payment.digest) });
+    // An open form still shows the payment, so it is only marked as seen once that form closes.
+    const news = formOpen || payment.seen();
+    if (!news || announced.current === end || end <= Date.now()) return;
+    announced.current = end;
+    toast(`$${coin.symbol} boosted`, { id: `boost:${payment.digest ?? end}`, sub: `Until ${promotionTime(end, Date.now())}`, transaction: { digest: payment.digest, status: "confirmed" } });
   });
-  // The open form shows its own payment. One that settles with no form open is confirmed here, once.
   useEffect(() => {
-    if (paidUntil !== null && !formOpen) confirmPaid(paidUntil);
+    if (paidUntil !== null) confirmPaid(paidUntil);
   }, [paidUntil, formOpen]);
   if (pending) return "pending";
   // A payment without an answer can always be checked, whatever is on sale.

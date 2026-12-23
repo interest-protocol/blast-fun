@@ -38,7 +38,7 @@ export function LaunchLoadingFields() {
       <div className={styles.pair}><span className={styles.pairLabel}><SkeletonText>Trading pair</SkeletonText></span><SkeletonBox className={styles.waitInput} /></div>
       <div className={styles.options}>
         <div className={styles.buy}>
-          <div className={styles.quantumName}><SkeletonText>First buy</SkeletonText></div>
+          <div className={styles.buyLabel}><div className={styles.quantumName}><SkeletonText>First buy</SkeletonText></div><span /></div>
           <SkeletonBox className={styles.waitInput} />
         </div>
         <div className={styles.quantum}>

@@ -24,7 +24,7 @@ import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
-import { TOP10_NOTE, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
 import { linkedCheckState, withFewHolders, type LinkedUnits, type LinksRead } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
@@ -48,7 +48,8 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
 export function Fact({ label, children, timing, linkHolders, note }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean; note?: string }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
   const explained = note ?? (label === "Top 10" ? TOP10_NOTE : undefined);
-  const name = explained ? <Explained note={explained}>{label}</Explained> : label;
+  const ruled = label === TOP10_SERVICES_WORD;
+  const name = explained ? <Explained note={explained} rule={ruled ? SERVICES_RULE : undefined}>{ruled ? STAT_WORD.top10 : label}</Explained> : label;
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
@@ -220,7 +221,7 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
         <thead><tr><th>Destination</th><th>Supply</th><th>Funds raised</th></tr></thead>
         <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>
           <tr key={id}><th scope="row">{address
-            ? <RecipientAddress address={address} dev={name === "Dev"} />
+            ? <RecipientAddress address={address} label={name === "Dev" || name === "Launcher" ? name : undefined} />
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
       {curve.incomplete && <p>Some launch terms are unavailable.</p>}

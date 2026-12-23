@@ -79,6 +79,16 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   }, "graduated");
   assert.deepEqual(shown(statsOf(graduated)), { tx: "2,200", net: "+$41K", top10: "15%", liq: "$310K", pros: "23" }, "no dev figure, no dev item");
 
+  // Trending's read names no pool of its own; a quiet curve shows the read's paid-in money until a frame brings its own.
+  const listed = view({ row: coin("lofi", { pool_key: null, pool_liquidity: { pool_key: "cetus:0xpool", usd: "24000" } }) });
+  assert.equal(statsOf(listed).liq?.text, "$24K");
+  // The read calls a filling curve "migrated" too (it has a market): its own curve says it still fills.
+  const curve = coin("kai", { lifecycle: "migrated", curve_liquidity: { usd: "2100.00" } });
+  assert.equal(statsOf(view({ row: curve })).liq?.text, "$2.1K");
+  assert.equal(statsOf(view({ row: curve, health: { liquidityUsd: 2_600 } })).liq?.text, "$2.6K");
+  const closed = { ...curve, curve: { lifecycle: "migrated" as const, progress_bps: 10_000, quote_remaining: "0" } };
+  assert.equal(statsOf(view({ row: closed, health: { liquidityUsd: 2_600 } })).liq, undefined, "the curve's money left with graduation");
+
   const plain = view({ row: coin("plain", { creator: creator() }), tape: { buys: 200, sells: 12 }, health: { devBps: 500 } });
   assert.deepEqual(plain.view.creator && { name: plain.view.creator.name, named: plain.view.creator.named, address: plain.view.creator.address },
     { name: "0x3f2a…9c1d", named: false, address: WALLET }, "no X and no callsign: the short wallet, copied whole");
@@ -184,7 +194,7 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
   assert.equal(stats.insiders?.text, "1%");
   assert.equal(stats.bundled?.text, "2%");
   assert.equal(stats.fees?.text, "$8.25");
-  assert.match(stats.liq?.say ?? "", /Curve liquidity/);
+  assert.match(stats.liq?.say ?? "", /Real money in the bonding curve/);
   assert.equal(stats.pros?.say, "2 top traders hold it");
   assert.equal(traderHealthOf(stat, "24h", NOW).netUsd, 310.1, "net is per window");
   assert.equal(traderHealthOf(stat, "1h", NOW + 3_600_000).netUsd, null, "a window past its count hides its net");
@@ -194,6 +204,12 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
   const empty = coinStatsOf({}, { window: "1h", health: traderHealthOf(nulls, "1h", NOW) });
   assert.equal(empty.top10, undefined, "a null share shows nothing");
   assert.equal(empty.fees, undefined);
+  const paidIn = (l: string) => {
+    const frame = laneStat(homeLaneStatSchema.parse({ k: 9, t: NOW, l, m: "1", c: 0, h: 1, p: 1, w: {} }));
+    assert.ok(frame);
+    return coinStatsOf({}, { window: "1h", health: traderHealthOf(frame, "1h", NOW), curveUsd: 2_100 }).liq?.text;
+  };
+  assert.deepEqual([paidIn("live"), paidIn("migrated")], ["$2.1K", undefined], "a graduation on the feed takes the read's curve money away");
   assert.equal(traderHealthOf(nulls, "1h", NOW).sniperBps, undefined, "a key the feed has not sent stays absent");
 });
 
@@ -209,9 +225,9 @@ test("trader stats: the read's last-known stats fill a quiet row, and a frame's 
   }));
   assert.ok(frame);
   const changed = { ...frame, holdersAtMs: NOW, dev: { bps: null, sold: null } };
-  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, undefined);
-  const successor = { ...curve, traderStatsAsOfMs: NOW };
-  assert.equal(traderHealthOf(changed, "24h", NOW, false, successor).devBps, 450);
+  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, 450, "a frame without a Dev keeps the read's on screen");
+  const moved = traderHealthOf({ ...changed, dev: { bps: 460, sold: null } }, "24h", NOW, false, curve);
+  assert.deepEqual([moved.devBps, moved.devSold], [460, false], "a moved fee cap's frame has the share, the read has the sale");
   const live = coinStatsOf({}, { window: "24h", health: traderHealthOf(frame, "24h", NOW, false, curve) });
   assert.deepEqual(shown(live), { net: "−$20", top10: "22%", dev: "Dev sold" }, "on its curve, the frame wins every figure");
 

@@ -19,7 +19,7 @@ import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
@@ -43,7 +43,7 @@ import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
-import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type BoardCoin, type HomePost, type LiveCoin } from "./posts-model";
+import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type BoardCoin, type FeedTail, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -125,7 +125,6 @@ function useNewPosts(since: number | null) {
 /** What the end of a feed reads from its query: whether there is a next page, and how to ask for it. */
 type FeedPaging = Readonly<{
   hasNextPage: boolean;
-  isFetchNextPageError: boolean;
   isFetching: boolean;
   fetchNextPage: (options?: Readonly<{ cancelRefetch?: boolean }>) => unknown;
 }>;
@@ -138,7 +137,7 @@ type FeedPaging = Readonly<{
  */
 function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled: boolean) {
   const more = feed.hasNextPage;
-  const manual = stalled || feed.isFetchNextPageError || typeof IntersectionObserver === "undefined";
+  const manual = stalled || typeof IntersectionObserver === "undefined";
   const { fetchNextPage } = feed;
   const read = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
   const idle = more && !feed.isFetching;
@@ -149,6 +148,30 @@ function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
   if (loaded) return count ? null : "No theses yet";
   return failed ? "Theses did not load" : null;
+}
+
+/** Where the loaded pages end. They follow the feed's rank, which lifts a big post or one with a why above its time (`for-you.ts`). */
+function feedEnd({ pages }: FeedPages): Pick<FeedTail, "untilMs" | "lastPage"> {
+  const earlier = new Set(pages.slice(0, -1).flatMap(({ page }) => page.items.map((item) => item.entry_id)));
+  const plain = pages.flatMap(({ page }) => page.items).filter((item) => !item.pinned && !item.big && item.why === null).at(-1);
+  return {
+    untilMs: plain?.occurred_at_ms ?? Infinity,
+    lastPage: new Set(pages.at(-1)?.page.items.map((item) => item.entry_id).filter((id) => !earlier.has(id))),
+  };
+}
+
+/**
+ * The end a run can still go past; undefined once there is no older page. `failed`: the next page did not load. It
+ * stays so until the list moves on: a later read of the pages before it clears the query's own error, but nothing
+ * asks for that page again except the reader.
+ */
+function useFeedTail(data: ReturnType<typeof feedSelection> | undefined, more: boolean, nextFailed: boolean, generation: number) {
+  const position = `${generation}:${data?.pages ?? 0}`;
+  const [failedAt, setFailedAt] = useState<string | null>(null);
+  if (nextFailed && failedAt !== position) setFailedAt(position);
+  const failed = nextFailed || failedAt === position;
+  const tail: FeedTail | undefined = data && more ? { ...data.end, loading: !failed && !data.repeated } : undefined;
+  return { tail, failed };
 }
 
 function feedSelection(data: FeedPages) {
@@ -164,7 +187,7 @@ function feedSelection(data: FeedPages) {
       for (const item of page.items) recent.delete(item.entry_id);
     }
   }
-  return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated };
+  return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated, end: feedEnd(data) };
 }
 
 export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell, tradeHistory }: HomePostsInput) {
@@ -241,7 +264,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
     const { live: { marketCap, change, standout }, view } = market(coin);
     const { trades } = coin;
     return {
-      key: coin.row.coin_type, symbol: view.symbol, name: view.name, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
+      key: coin.row.coin_type, symbol: view.symbol, name: view.name, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, kind: view.kind, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
       ...(standout ? { standout } : {}),
       label: [view.symbol, `${tradesWords(trades)} in ${HOME_DEFAULT_WINDOW}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
     };
@@ -264,9 +287,10 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   });
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
-  const shown = groupTrades(posts, expanded);
+  const { tail, failed: failedEnd } = useFeedTail(feed.data, feed.hasNextPage, feed.isFetchNextPageError, generation);
+  const shown = groupTrades(posts, expanded, tail);
   const recent = feed.data?.recent;
-  const stalled = feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
+  const stalled = failedEnd || feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
   const { more, setMoreRow, onLoadOlder } = useFeedEnd(feed, feed.data?.pages ?? 0, generation, stalled);
 
   const waiting = useNewPosts(loaded ? newestAt(items) : null);
@@ -301,7 +325,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       const post = byId.get(id);
       if (!post) return;
       void store.setReaction(id, ROCKET, !post.view.rockets.pressed).then((result) => {
-        if (result.status !== "ok") kitToast({ tone: "err", text: reactionErrorMessage(result) }, { id: `rocket:${id}` });
+        if (result.status !== "ok") showToast(reactionErrorMessage(result), { tone: "error", id: `rocket:${id}` });
       });
     },
     onShare: (id) => {
@@ -309,7 +333,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
       navigator.clipboard.writeText(link).then(() => {
         setShared(id);
         window.setTimeout(() => setShared((now) => (now === id ? null : now)), SHARED_MS);
-      }, () => kitToast({ text: link }, { id: `share:${id}` }));
+      }, () => showToast(link, { tone: "neutral", id: `share:${id}` }));
     },
     onBuy: (id, dialog = false) => {
       const coin = boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);

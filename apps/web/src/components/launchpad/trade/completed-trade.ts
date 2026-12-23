@@ -98,14 +98,7 @@ export function describeCompletedTrade(trade: CompletedTrade, symbol: string, de
   return `${trade.kind} ${amounts.meme} ${symbol} for ${amounts.quote} ${quote.symbol}.`;
 }
 
-/** The toast for one completed curve trade: what its event said, or a plain confirmation when it could not be read. */
-export function curveTradeToast(
-  trade: CompletedTrade | "unavailable",
-  curve: Readonly<{ symbol: string; decimals: number; quote: Pick<QuoteAsset, "decimals" | "symbol"> }>,
-  explorerUrl: string | null,
-): Readonly<{ title: string; options: Readonly<{ href?: string; link?: string }> }> {
-  const title = trade === "unavailable"
-    ? "Trade confirmed"
-    : describeCompletedTrade(trade, curve.symbol, curve.decimals, curve.quote).replace(/\.$/, "");
-  return { title, options: explorerUrl ? { href: explorerUrl, link: "View transaction" } : {} };
+/** The toast's title for one completed curve trade: what its event said. */
+export function curveTradeTitle(trade: CompletedTrade, curve: Readonly<{ symbol: string; decimals: number; quote: Pick<QuoteAsset, "decimals" | "symbol"> }>): string {
+  return describeCompletedTrade(trade, curve.symbol, curve.decimals, curve.quote).replace(/\.$/, "");
 }

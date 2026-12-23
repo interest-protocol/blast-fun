@@ -64,7 +64,8 @@ test("Settings opens the same picker as Home and reflects the selected palette",
 });
 
 const headings = (html: string) => [...html.matchAll(/<h2 class="label" id="[^"]+">([^<]+)<\/h2>/g)].map((match) => match[1]);
-const ORDER = ["Wallets", "Appearance", "Notifications", "Transactions", "Account"];
+// Feel is for touch devices: always in the page, and hidden by its style sheet anywhere else.
+const ORDER = ["Wallets", "Appearance", "Feel", "Notifications", "Transactions", "Account"];
 const switches = (html: string) =>
   [...html.matchAll(/<button(?=[^>]*aria-checked="(true|false)")(?=[^>]*aria-label="([^"]+)")(?=[^>]*role="switch")/g)].map((match) => [match[2], match[1]]);
 
@@ -120,6 +121,11 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 4);
   assert.match(loading, /box fieldSize/);
   assert.match(loading, /class="k-sw settings"/);
+  // The page's own answer says how many wallets are coming, so the groups below keep their place.
+  const rows = (html: string) => html.split('class="walletIcon"').length - 1;
+  const waiting = (walletCount?: number) => rows(view({ mode: "loading", settings: null, walletCount }));
+  const visitor = rows(view({ mode: "visitor" }));
+  assert.deepEqual([waiting(0), waiting(), waiting(3)], [visitor, visitor + 1, rows(view())]);
   const error = view({ mode: "error", settings: null });
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);

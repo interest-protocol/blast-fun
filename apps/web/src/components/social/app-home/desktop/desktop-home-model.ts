@@ -375,6 +375,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     name,
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
+    presaleId: coin.presale_id,
     href: coinPagePath(coin.coin_type),
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
@@ -423,7 +424,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     ...(buy.details && { details: buy.details }),
     ...(buy.fee && { fee: buy.fee }),
     ...(buy.verb === "sold" && buy.sellReturn && { sellReturn: buy.sellReturn }),
-    coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone, toneKey: buy.coin.toneKey },
+    coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone, toneKey: buy.coin.toneKey, kind: buy.coin.kind },
     href: buy.coin.href,
     big: buy.big,
   };

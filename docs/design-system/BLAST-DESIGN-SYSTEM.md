@@ -170,8 +170,7 @@ where it stands now.
   16 for 12px text, 20 for 13–15px. Modules write the steps as rem, or up to
   32px as `--blast-space-1`, `-2`, `-3`, `-4`, `-6` and `-8` (the number counts 4px steps). `spacing-scale.test.ts`
   checks every Home V2 stylesheet, the generated kit included; the few derived
-  values sit in `spacing-ledger.ts` with their reason. `--s3` and
-  `--s4` remain only for pages outside Home V2.
+  values sit in `spacing-ledger.ts` with their reason.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
   `--rd-xs`), 16 (`--rd-f`) for a phone sheet, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
@@ -336,12 +335,13 @@ sticks to an edge there covers the content without a seam.
   the account menu or guest settings. More holds Send feedback, Docs,
   How Blast works, X and Telegram alongside Vesting and Airdrop.
   Pin the music toggle and the service dot at the foot of the rail.
-  On phone Home, keep normal service status in Profile. Show active warnings
-  beside the logo and keep their details open through recovery. Keep action
+  Give every phone page the same header: the logo (or the way back) and the
+  portfolio value, nothing between them. Keep normal service status in Profile.
+  Show active warnings beside the logo and keep their details open through recovery. Keep action
   blockers and retry controls where the user acts. The portfolio value and
   daily change open the wallet. Draw that button the same on every phone page,
-  as bare figures with a chevron and no box. Give the market a full-width horizontal row
-  below the header that scrolls away as the Home tabs pin.
+  as bare figures with a chevron and no box. Give the 24h strip a full-width row of its
+  own below the header on every phone page that has one. It scrolls away with the page.
   History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
   Use the shared phone navigation below the desktop breakpoint.
@@ -824,6 +824,11 @@ pink active tab underline, neutral focus and meaningful live feedback.
     subtitle and its scene no caption (the title, banner and steps say the
     state; words in the scaled scene would fall under 12px). The error, the steps, the
     note and the button show without scrolling at 390x844 and 1280x800.
+    There is one toast, `blast-ui/Toasts.tsx`. The viewer's own transaction
+    passes `transaction: { digest, status }`: a green check, what happened and
+    "View transaction" for ten seconds; `pending` until Sui shows it. Later
+    news of the same transaction reuses its id. Everybody's trades belong to
+    the header's live tape, never to a toast.
 20. Reserve the incoming rows, cards or chart from the first frame. Show
     their skeleton after 300 ms (`--t4`). Keep loading messages in the
     accessible status. Leave confirmed rows in place during a refresh.

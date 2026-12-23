@@ -28,11 +28,10 @@ export type PhoneWallet = Readonly<{
 
 export type PhoneHeaderProps = Readonly<{
   homeHref: string;
-  homeRef?: Ref<HTMLAnchorElement>;
+  barRef?: Ref<HTMLElement>;
   lead?: ReactNode;
+  /** The 24h strip. It has its own row under the bar on every page and scrolls away with the page; without it there is no row. */
   ticker?: ReactNode;
-  /** Home gives the market its own scrolling row below the sticky account bar. */
-  tickerBelow?: boolean;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
   status?: ReactNode;
@@ -46,25 +45,24 @@ export type PhoneHeaderProps = Readonly<{
 }>;
 
 /**
- * The shared mobile 48 px header (`header.bar`): the helmet home and the wallet button
- * with today's move when signed in, or Sign in for guests. The wallet button looks
- * the same on every page. Notifications sit in the tab bar's profile menu
- * (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
+ * The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home (or a
+ * page's way back) and the wallet button with today's move when signed in, or Sign in for guests.
+ * Nothing sits between them but a service warning (Jose, 2026-12-23): the 24h strip has its own
+ * row below. Notifications sit in the tab bar's profile menu (`PhoneProfileMenu`), not here
+ * (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, homeRef, lead, ticker, tickerBelow = false, status, ...account }: PhoneHeaderProps) {
-  const market = <div className={styles.tape}>{ticker}</div>;
+export function PhoneHeader({ homeHref, barRef, lead, ticker, status, ...account }: PhoneHeaderProps) {
   return <>
-    <header data-shell-topbar="" data-tape={tickerBelow ? "below" : ""} className={clsx("bar", styles.bar)}>
-      {lead ?? <Link ref={homeRef} aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
+    <header ref={barRef} data-shell-topbar="" className={clsx("bar", styles.bar)}>
+      {lead ?? <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>}
       {status}
-      {!tickerBelow && market}
       <div className={account.accountState ? styles.account : undefined} data-header-account={account.accountState}>
         <HeaderAccount {...account} />
       </div>
     </header>
-    {tickerBelow && market}
+    {ticker && <div className={styles.strip} data-shell-strip="">{ticker}</div>}
   </>;
 }
 

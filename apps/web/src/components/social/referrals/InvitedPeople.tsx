@@ -34,6 +34,7 @@ function PersonRow({ person, now }: Readonly<{ person: ReferralInvitee; now: num
   return <DataRow
     action={onX ? <TransactionLink href={"https://x.com/" + encodeURIComponent(onX.slice(1))} label={`Open ${onX} on X`} /> : null}
     href={callsign ? profilePath(callsign) : undefined}
+    label={under ? `${name} ${under}` : undefined}
     mark={<Avatar seed={callsign ?? person.id} url={person.avatar_url} size={40} />}
     name={name ?? handle ?? "Blast member"}
     sub={onX ? [under, "on X"].filter(Boolean).join(" ") : under}

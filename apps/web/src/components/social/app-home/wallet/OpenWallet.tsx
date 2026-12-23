@@ -1,0 +1,240 @@
+"use client";
+
+import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
+import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
+import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
+import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+import { accountSwitchPending, accountSwitchSignal } from "../../account-selection.ts";
+import { useWalletSuiName } from "../../account-wallets.ts";
+import { BridgePanel } from "../bridge/index.ts";
+import { useBalancesContext } from "../../coins/balances.tsx";
+import { walletCoinViews, type WalletCoinView } from "../../coins/coin-model.ts";
+import { qrMatrix } from "#web/lib/qr.ts";
+import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
+import { walletSessionSigner } from "../../coins/signers-model.ts";
+import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
+import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
+import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
+import { blastWalletSigner } from "../../commit/commit-signers.ts";
+import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
+import { useSocialViewer } from "../../SignInGate.tsx";
+import { useSocialAccount } from "../../use-social-account.ts";
+import { useWalletWithdraw, type WithdrawalPreference, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
+import { qrPath } from "./wallet-model.ts";
+import { WalletFrame } from "./WalletFrame.tsx";
+import type { WalletHostProps } from "./WalletHost.tsx";
+import { closeWallet, showWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
+
+const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
+const PENDING = "Still confirming. Press again to check; it won’t send twice.";
+
+// Opening Withdraw warms the transaction code during amount entry.
+// A failed warmup must not prevent a fresh attempt at send time.
+const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts"), import("../../sponsored-transaction.ts")]);
+
+const noToken = async () => null;
+
+type WalletCreation = "idle" | "created" | "failed";
+
+function useEmbeddedWalletCreation(wallet: SocialWallet | null, needsWallet: boolean, privy: PrivyCoinSigner | null, refreshWallet: () => void) {
+  // Sui is an extended chain in Privy: the embedded wallet is made on first use.
+  const [creation, setCreation] = useState<WalletCreation>("idle");
+  const createInFlight = useRef(false);
+  useEffect(() => {
+    if (!needsWallet || wallet === null || wallet.address !== null || wallet.signer !== "privy" || creation !== "idle" || createInFlight.current || privy === null) return;
+    createInFlight.current = true;
+
+    void privy.createWallet().then(() => {
+      setCreation("created");
+      refreshWallet();
+    }, () => {
+      createInFlight.current = false;
+      setCreation("failed");
+    });
+  }, [wallet, needsWallet, creation, refreshWallet, privy]);
+
+  const retryWallet = () => {
+    if (creation === "failed") setCreation("idle");
+    refreshWallet();
+  };
+  return { creation, retryWallet };
+}
+
+function DepositPanel({ address, creation, signer, fetching, error, onRetry }: Readonly<{
+  address: string | null;
+  creation: WalletCreation;
+  signer: SocialWallet["signer"] | undefined;
+  fetching: boolean;
+  error: boolean;
+  onRetry: () => void;
+}>) {
+  const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
+  if (address && qr) {
+    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
+  }
+  const code = depositErrorCode(creation, signer, error);
+  if (fetching || code === null) return <SpinnerRow label="Loading your address" />;
+  const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
+  return (
+    <>
+      <p className="ws-line" data-err="true"><DiagnosticText message={message} /></p>
+      <KitButton onClick={onRetry} size="sm" variant="line">Retry</KitButton>
+    </>
+  );
+}
+
+function depositErrorCode(creation: WalletCreation, signer: SocialWallet["signer"] | undefined, error: boolean) {
+  if (creation === "failed") return "wallet_creation_failed";
+  if (creation === "created") return "wallet_address_pending";
+  if (error || (signer !== undefined && signer !== "privy")) return "blast_wallet_missing";
+  return null;
+}
+
+function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
+  return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
+}
+
+/** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
+export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: WalletView }>): ReactNode {
+  const viewer = useSocialViewer();
+  const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
+  const queries = useAppQueryClient();
+  const balances = useBalancesContext();
+  const privyMounted = usePrivySessionMounted();
+  const [privy, setPrivy] = useState<PrivyCoinSigner | null>(null);
+  const getAccessToken = viewer.getAccessToken ?? noToken;
+  const walletScope = walletIdentityScope(viewer);
+  const needsWallet = needsWalletAddress(view, frame);
+  const bridgeWallet = useHomeWallet(view === "bridge");
+
+  const read = useQuery({ ...walletQuery(getAccessToken), enabled: needsWallet });
+  const { refetch } = read;
+  const wallet: SocialWallet | null = read.data ?? null;
+  const coins = useMemo(() => (wallet?.coins ? walletCoinViews(wallet) : null), [wallet]);
+  const address = wallet?.address ?? null;
+  const walletName = useWalletSuiName(needsWallet ? address : undefined);
+  const activeWallet = needsWallet ? homeWallet(address, walletName) : bridgeWallet;
+  const refreshWallet = useCallback(() => {
+    refreshAccount();
+    void queries.invalidateQueries({ queryKey: queryKeys.me.walletIdentity(walletScope) });
+    void refetch();
+  }, [refetch, refreshAccount, queries, walletScope]);
+
+  const { creation, retryWallet } = useEmbeddedWalletCreation(wallet, needsWallet, privy, refreshWallet);
+
+  const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
+  const client = useRef<ClientWithCoreApi | null>(null);
+  useEffect(() => {
+    if (active && view === "withdraw") void loadWithdrawal().catch(() => undefined);
+  }, [active, view]);
+
+  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string): Promise<WithdrawSendResult> => {
+    const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
+    if (wallet === null || signer === null || signer.address !== wallet.address) {
+      return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
+    }
+    const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
+    if (attempt.current?.key !== key) {
+      const receipt = readWithdrawReceipt(key);
+      attempt.current = { key, requestId: receipt?.requestId ?? crypto.randomUUID(), digest: receipt?.digest ?? null };
+    }
+    const current = attempt.current;
+    const rememberDigest = (digest: string) => {
+      current.digest = digest;
+      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
+    };
+    const release = () => {
+      clearWithdrawReceipt(key);
+      if (attempt.current === current) attempt.current = null;
+    };
+    const signal = accountSwitchSignal;
+    const modules = await loadWithdrawal().catch(() => null);
+    if (!modules) {
+      return { status: "failed", message: diagnosticMessage("Withdraw couldn’t load. Try again.", { code: "service_unavailable" }) };
+    }
+    if (signal.aborted || accountSwitchPending()) {
+      return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
+    }
+    const [{ runWithdraw }, { createMainnetClient }] = modules;
+    if (!client.current) client.current = createMainnetClient();
+    const result = await runWithdraw(
+      { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: current.digest, onDigest: rememberDigest },
+      { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
+    );
+    if (result.status === "pending") {
+      rememberDigest(result.digest);
+      balances.changed();
+      return { status: "pending", message: diagnosticMessage(PENDING, { code: "execution_unconfirmed" }) };
+    }
+    if (result.status === "failed") {
+      if (result.digest) {
+        balances.changed();
+        release();
+      } else if (result.balanceChanged) {
+        void refreshWalletCoinBalance(queries, signer.address, coin.coinType);
+      }
+      return result.cancelled ? { status: "failed", message: result.message, cancelled: true } : { status: "failed", message: result.message };
+    }
+    release();
+    balances.changed();
+    return { status: "sent", digest: result.digest };
+  };
+
+  const onSent = (sent: WithdrawSent) => {
+    showToast(`Sent ${sent.amountText}`, { transaction: { digest: sent.digest, status: "confirmed" } });
+  };
+
+  const withdrawing = active && view === "withdraw";
+  const settings = useQuery({
+    ...settingsQuery(getAccessToken, account?.account_id),
+    enabled: withdrawing && !!account,
+  });
+  // Resolve the account choice alongside the wallet. A failed read is not an opt-out.
+  const withdrawalPreference = (): WithdrawalPreference => {
+    if (accountStatus === "error") return { status: "error", retry: refreshAccount };
+    if (accountStatus !== "ready") return { status: "pending" };
+    if (!account) return { status: "ready" };
+    if (settings.isError) return { status: "error", retry: () => { void settings.refetch(); } };
+    if (!settings.data) return { status: "pending" };
+    return { status: "ready", undoAccount: transactionDelayEnabled(settings.data) ? account.account_id : undefined };
+  };
+  const withdraw = useWalletWithdraw({
+    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent, onDone: () => closeWallet(place),
+    preference: withdrawalPreference(),
+  });
+
+  const close = () => closeWallet(place);
+
+  const panel = (shown: WalletTab) => {
+    if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
+    // In the drawer nothing else on screen names the sending wallet, so the line carries it — and its
+    // full address, so one press copies the exact wallet.
+    if (shown === "withdraw") {
+      const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
+      return <WalletWithdraw from={from} view={withdraw} onDeposit={() => showWallet("deposit")} />;
+    }
+    return <DepositPanel address={address} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
+  };
+
+  const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;
+  return (
+    <>
+      {bridge}
+      <WalletFrame activeWallet={activeWallet} frame={frame} panel={panel} place={place} view={view} />
+    </>
+  );
+}

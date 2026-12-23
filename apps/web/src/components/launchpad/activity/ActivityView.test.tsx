@@ -631,9 +631,10 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.equal(receipt?.getAttribute("aria-hidden"), "false");
   assert.equal(receipt?.hasAttribute("inert"), false);
   assert.equal(receipt?.querySelector("time"), null);
-  assert.doesNotMatch(receipt?.textContent ?? "", /Trade time|Price|View trade|ago/);
+  assert.doesNotMatch(receipt?.textContent ?? "", /Trade time|View trade|ago/);
   assert.equal(receipt?.querySelectorAll("dt").length, 3);
-  assert.equal(receipt?.querySelector("a"), null);
+  // The row already links to the trade; the one link here is the way to the trader where a phone's row drops the face.
+  assert.deepEqual([...receipt!.querySelectorAll("a")].map((link) => link.textContent), ["Profile"]);
   assert.ok(transaction.isConnected);
   assert.equal(first.getAttribute("aria-expanded"), "true");
   await act(async () => first.click());
@@ -751,7 +752,8 @@ test("recent trades link only named event-time profiles and retain wallet identi
   assert.equal((html.match(/aria-label="Wallet trader"/g) ?? []).length, 0);
   assert.equal(html.split(`href="${explorerAccountUrl("suiscan", row.actor!)}"`).length - 1, 1);
   assert.match(html, new RegExp(`aria-label="View wallet ${shortAddress(row.actor!)} on Suiscan"`));
-  assert.equal((html.match(/href="\/@/g) ?? []).length, 1);
+  // Only the named trade leads to a profile: from the face, and from the opened trade for a phone, which has no face.
+  assert.equal((html.match(/href="\/@/g) ?? []).length, 2);
   // The prefix can hide on narrow screens. Adjacent spans still form one address.
   assert.ok(JSDOM.fragment(html).textContent?.includes(shortAddress(row.actor!)));
 });
@@ -763,7 +765,7 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   const history = { ...state, view: { ...state.view!, rows: [tagged, { ...row, kind: "venue_buy" as const, position: "1:0:0:0" }] } };
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
-    assert.match(html, /Dev\. This wallet launched the coin\./);
+    assert.match(html, /Dev\. This wallet owns the coin’s creator fees now\./);
     assert.match(html, /Whale\. A trade met Blast’s large-trade size/);
     assert.match(html, /Sniper\. This wallet’s first buy came soon after public trading opened/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);
@@ -803,13 +805,28 @@ test("a trade paid in another stable shows its dollars and market cap, and one p
   assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /4 SUI — .*Paid 4 SUI Market cap —/);
 });
 
+// This fails if a coin with no known supply (SUI) keeps an MC column of dashes, or the column's name and the rows disagree.
+test("a coin with no market cap shows each trade's price, and one still being read keeps the market cap column", () => {
+  const state = activity("migrated");
+  const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
+  const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
+  const shown = (supply: { atoms: bigint; decimals: number } | null | undefined) => text(renderToStaticMarkup(
+    <ChartMarketCapSupply value={supply}>{activityElement({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
+      activity: { ...state, view: { ...state.view!, rows } } })}</ChartMarketCapSupply>));
+  for (const none of [null, { atoms: 0n, decimals: 6 }]) {
+    assert.match(shown(none), /Side Age Trader Value Price/);
+    assert.match(shown(none), /at \$2 \$2 price .*Paid 4 USDC Price \$2/);
+    assert.doesNotMatch(shown(none), /MC|[Mm]arket cap/);
+  }
+  assert.match(shown(undefined), /Value MC .*Market cap —/);
+});
+
 test("trade columns use exact USDC fills and keep events separate", () => {
   const state = activity("migrated");
   const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
   const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
   const trades = activityElement({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
     activity: { ...state, view: { ...state.view!, rows } } });
-  assert.match(text(renderToStaticMarkup(trades)), /Market cap —/);
   const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
   assert.doesNotMatch(output, /Events Flow/);
   assert.match(output, /Side Age Trader Value MC/);

@@ -7,7 +7,6 @@ import type {
   BridgeRecentRow,
   BridgeStatusStep,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
-import { splitDiagnostic } from "#web/lib/errors.ts";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "../../bridge/bridge-config.ts";
 import type { BridgeRow } from "../../bridge/bridge-sdk.ts";
@@ -32,11 +31,6 @@ export function shortWallet(address: string): string {
 
 export function walletLine(wallet: Readonly<{ name: string; address: string }> | null): string {
   return wallet ? `${wallet.name} · ${shortWallet(wallet.address)}` : "";
-}
-
-/** A V1 message without its "Code: …" suffix: the panel shows one plain line. */
-export function plainLine(text: string): string {
-  return splitDiagnostic(text).text.trim();
 }
 
 /** "2:05". */
@@ -246,9 +240,10 @@ export type FormInputs = Readonly<{
   blast?: string | null;
   route: Readonly<{ type: string | null; eta: number | null }> | null;
   line: Readonly<{ text: string; err: boolean; href?: string }>;
-  action: Readonly<{ label: string; off: boolean; busy: boolean }>;
+  action: BridgeFormStep["action"];
   locked: boolean;
   flipOff: boolean;
+  coinsLocked: boolean;
   details: Readonly<{ rate: string; minimum: string; /** True where a redemption fee can still move the figure, so it is not a floor. */ mayChange: boolean; fee: string; slippage: string; refund: string | null }> | null;
   detailsOpen: boolean;
   /** Whether this direction states a fee of its own (inbound does; outbound folds it into the minimum). */
@@ -292,6 +287,7 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
       walletAddress: input.into ? blastAt : lineAt,
     },
     flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff },
+    coinsLocked: input.coinsLocked,
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
     /*
      * No wallet and an empty form: nothing is in the places held for a route and a rate, and the only

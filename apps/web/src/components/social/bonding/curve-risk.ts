@@ -4,7 +4,7 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
-import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS } from "@blast/core/modules/social/launch/model.ts";
+import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS, LAUNCH_FIRST_CURVE_SHAPE } from "@blast/core/modules/social/launch/model.ts";
 import type { CoinRiskFact, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { burnTotal, supplyShare, type BurnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
 
@@ -13,7 +13,7 @@ export type CurveRisk = Readonly<{
   incomplete: boolean;
   gap?: CoinRiskFact;
   start?: CoinRiskFact;
-  caps?: Readonly<{ end: string; open: string; change: CoinRiskFact }>;
+  caps?: Readonly<{ end: string; open: string }>;
   warning?: CoinRiskFact;
   facts: readonly CoinRiskFact[];
   burns: readonly CoinRiskFact[];
@@ -37,24 +37,52 @@ type CurveInput = Readonly<{
   burns: BurnFigures;
   quote: string;
   amount: (n: bigint) => string;
+  /** The wallet that owns the creator fees now, and the one that launched the coin. */
+  dev: string | null;
   launcher: string | null;
 }>;
 
+/** Under 0.5% either way is the launch form's own rounding (0.12% on the default raise in Bitcoin), not a choice. */
+function isRounding(bps: bigint): boolean {
+  return bps > -50n && bps < 50n;
+}
+
+export const PRICE_CHANGE = "Est. price change";
+
 export const START_AMOUNT_NOTE = "Sets the starting price. Doesn’t count toward the goal.";
 
-/** Compare like units. A new coin with its first tiny buy must not trigger a verdict. */
+/** A starting price 2x from the default's is Medium, 5x High, 20x Extreme. */
+function startBand(big: bigint, small: bigint): RiskState | undefined {
+  if (big >= small * 20n) return "extreme";
+  if (big >= small * 5n) return "risk";
+  return big >= small * 2n ? "watch" : undefined;
+}
+
+/** The starting price beside a default shape's, in like units, and how far off it is. */
+function besideDefault(virtual: bigint, target: bigint, shape: Readonly<{ virtual: number; raise: number }>) {
+  const actual = virtual * BigInt(shape.raise);
+  const normal = target * BigInt(shape.virtual);
+  return { actual, normal, bps: (actual - normal) * 10_000n / normal };
+}
+
+/**
+ * The launch terms' shape against the form's default. The first default opened higher, so a coin launched
+ * on it, or between the two, carries no band; any other shape is graded by its distance from today's.
+ * Only the terms count: a first tiny buy must not trigger a verdict.
+ */
 export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null {
   if (virtual <= 0n || target <= 0n) return null;
-  const actual = virtual * BigInt(LAUNCH_CURVE_SHAPE.raise);
-  const normal = target * BigInt(LAUNCH_CURVE_SHAPE.virtual);
-  const [big, small] = actual >= normal ? [actual, normal] : [normal, actual];
-  const state = big >= small * 20n ? "extreme" : big >= small * 5n ? "risk" : big >= small * 2n ? "watch" : undefined;
+  const today = besideDefault(virtual, target, LAUNCH_CURVE_SHAPE);
+  const first = besideDefault(virtual, target, LAUNCH_FIRST_CURVE_SHAPE);
+  const pastFirst = first.bps > 0n && !isRounding(first.bps);
+  let state: RiskState | undefined;
+  if (today.bps < 0n) state = startBand(today.normal, today.actual);
+  else if (pastFirst) state = startBand(today.actual, today.normal);
   // With the goal and coins for sale held fixed, the opening price scales
-  // directly with virtualQuote. Keep the symmetric bands above for grading.
-  const change = (big - small) * 10_000n / normal;
+  // directly with virtualQuote. The figure compares with today's default.
+  const change = today.bps < 0n ? -today.bps : today.bps;
   const percent = change >= 1_000_000n ? shortFloorExact({ n: change, scale: 2 }) + "%" : bpsPercent(change);
-  const value = change === 0n ? (actual === normal ? "Default" : "Near default")
-    : percent + (actual > normal ? " above default" : " below default");
+  const value = isRounding(today.bps) || isRounding(first.bps) ? "Default" : percent + (today.bps > 0n ? " above default" : " below default");
   return { label: "Starting price", value, state };
 }
 
@@ -64,14 +92,17 @@ function allocation(name: string, tokens: bigint, quote: bigint): Allocation {
 
 const keyOf = (address: string) => address.toLowerCase().replace(/^0x0*/, "0x");
 
-function recipientName(key: string, address: string, launcher: string | null) {
+type MakerWallets = Readonly<{ dev: string | null; launcher: string | null }>;
+
+function recipientName(key: string, address: string, { dev, launcher }: MakerWallets) {
   if (key === "0x") return "0x0";
   if (key === keyOf(LAUNCH_DEAD_ADDRESS)) return "0xdead";
-  return launcher && key === keyOf(launcher) ? "Dev" : shortAddress(address);
+  if (dev && key === keyOf(dev)) return "Dev";
+  return launcher && key === keyOf(launcher) ? "Launcher" : shortAddress(address);
 }
 
 /** Combine split payouts by address. Keep the automatic remainder separate from wallets and burns. */
-function payouts(plan: CurveRead["plan"], launcher: string | null) {
+function payouts(plan: CurveRead["plan"], makers: MakerWallets) {
   const allocations: Allocation[] = [
     allocation("Curve", plan.curveMemeBps, 0n),
     allocation("Pool", plan.lpMemeBps, plan.lpQuoteBps),
@@ -87,7 +118,7 @@ function payouts(plan: CurveRead["plan"], launcher: string | null) {
     allocated += memeBps;
     const address = recipient.destination;
     const key = keyOf(address);
-    const name = recipientName(key, address, launcher);
+    const name = recipientName(key, address, makers);
     const id = key + "-" + allocations.length;
     allocations.push({ ...allocation(name, memeBps, quoteBps), id, address, vested: recipient.vestingTerms !== null });
     if (key === keyOf(LAUNCH_DEAD_ADDRESS) || key === "0x") {
@@ -163,14 +194,25 @@ function graduationCaps(input: CurveInput, terms: NonNullable<CurveRead["economi
     const value = divideExact(usd, { n: tokens, scale: 0 });
     return value ? readableUsd(exactText(value)) : "—";
   };
-  const before = terminal * live * terms.liquidityMeme;
-  const after = terms.liquidityQuote * (live - reserve) * reserve;
-  const delta = (after - before) * 10_000n / before;
   return {
     end: cap(terminal, reserve, live),
     open: cap(terms.liquidityQuote, terms.liquidityMeme, live - reserve),
-    change: { label: "Est. market cap change", value: (delta > 0n ? "+" : "") + bpsPercent(delta), decrease: delta < 0n },
   };
+}
+
+/**
+ * How far below the curve's last price the pool may open. Jose, 2026-12-23: 10% is Low, and from 20% to
+ * 30% it turns Medium, then High. The launch form's defaults open level with the curve, as pump's do.
+ */
+function dropBand(drop: bigint): RiskState | undefined {
+  if (drop >= 9_000n) return "extreme";
+  if (drop >= 3_000n) return "risk";
+  return drop >= 2_000n ? "watch" : undefined;
+}
+
+function priceMove(drop: bigint): string {
+  if (isRounding(drop)) return "0%";
+  return (drop < 0n ? "+" : "") + bpsPercent(-drop);
 }
 
 /** Compare quote per token directly, before rounding prices or supply valuations. */
@@ -183,11 +225,7 @@ function graduation(input: CurveInput) {
   const open = terms.liquidityQuote * (reserve ?? terms.terminalCurveMeme);
   if (end <= 0n || open <= 0n) return null;
   const drop = (end - open) * 10_000n / end;
-  const gap: CoinRiskFact = { label: "Est. price change", value: (drop < 0n ? "+" : "") + bpsPercent(-drop),
-    decrease: drop > 0n,
-    // A lower opening price does not mean someone took the difference. Wallet payouts
-    // are graded separately. Keep the safeguards for severe price drops.
-    state: drop >= 9_000n ? "extreme" : drop >= 5_000n ? "risk" : undefined };
+  const gap: CoinRiskFact = { label: PRICE_CHANGE, value: priceMove(drop), state: dropBand(drop) };
   return { gap, caps: graduationCaps(input, terms, terminal, reserve) };
 }
 
@@ -198,14 +236,14 @@ function burnFacts(burns: BurnFigures) {
   if (sell?.active) facts.push({ label: "Burn per sale", value: sell.rate });
   if (supply && total) {
     const share = supplyShare(total.atoms, supply);
-    facts.push({ label: "Burned", value: total.projection ? `${share} est. at graduation` : share });
+    facts.push({ label: total.projection ? "Est. burn by graduation" : "Burned", value: share });
   }
   return facts;
 }
 
 export function curveRisk(input: CurveInput): CurveRisk {
-  const { plan, launcher, virtual, target, raised, quote, amount } = input;
-  const { allocations, facts: split, complete } = plan ? payouts(plan, launcher) : { allocations: [], facts: [], complete: false };
+  const { plan, dev, launcher, virtual, target, raised, quote, amount } = input;
+  const { allocations, facts: split, complete } = plan ? payouts(plan, { dev, launcher }) : { allocations: [], facts: [], complete: false };
   const estimate = graduation(input);
   const start = virtual && target ? shapeCheck(virtual, target) : null;
   // A routine pricing setting belongs in the details. A flagged one must

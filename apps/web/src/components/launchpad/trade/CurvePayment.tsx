@@ -314,7 +314,7 @@ function useCurveRouteBalance(wallet: ReturnType<typeof useCoinTradeWallet>, sel
 
 function curveRoutePayment(routed: boolean, snapshot: ReturnType<typeof useTradeQuoteQuery>, body: SocialTradeQuoteRequest | null, balance: WalletCoinBalance, selected: WalletCoinView | null) {
   const { quote, nowMs } = snapshot;
-  const quoted = paymentStatus(snapshot, nowMs);
+  const quoted = paymentStatus(snapshot, body, nowMs);
   const short = balance.status === "ready" && selected !== null && routableBalance(selected.coinType, balance.atoms) < neededAtoms(body);
   const status = quoted === "ready" && short ? "insufficient-balance" : quoted;
   const ready = !routed || (status === "ready" && balance.status === "ready" && Boolean(quote?.quote_id));

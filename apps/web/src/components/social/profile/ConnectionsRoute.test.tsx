@@ -16,10 +16,10 @@ for (const tab of ["followers", "following"] as const) {
     await act(async () => root.render(<PathnameContext value={`/@kai/${tab}`}><PathParamsContext value={{ callsign: "kai" }}><ProfileRouteLoading /></PathParamsContext></PathnameContext>));
     assert.equal(container.querySelector("h1")!.textContent, tab === "followers" ? "Followers" : "Following");
     assert.equal(container.querySelector('nav a[aria-current="page"]')!.getAttribute("href"), `/@kai/${tab}`);
-    assert.equal(container.querySelector("input")!.placeholder, `Search ${tab}`);
+    assert.equal(container.querySelector("input")!.getAttribute("aria-label"), `Search ${tab}`);
     const pending = container.querySelector(`[role="status"][aria-label="Loading ${tab}"]`);
     assert.equal(pending?.getAttribute("aria-busy"), "true");
-    assert.equal(pending!.querySelectorAll('ul[aria-hidden="true"] > li').length, 4);
+    assert.equal(pending!.querySelectorAll('[aria-hidden="true"] .action .button').length, 5);
     assert.equal(pending!.querySelector("button, a"), null);
     assert.doesNotMatch(container.textContent!, /Edit profile|Settings|Presale calls/);
   });

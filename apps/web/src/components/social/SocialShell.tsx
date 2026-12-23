@@ -6,17 +6,20 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { warmCoinPage } from "./bonding/coin-frame-code.ts";
 import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
+import { readPressedCoin } from "./bonding/pressed-coin-read.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
+import { HeaderProfilePreview, ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
@@ -51,7 +54,7 @@ import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/u
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
-import { useHeaderSession, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
+import { useHeaderSession, usePendingCallsign, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
 import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balance.tsx";
 import { CoinsOverlay } from "./coins/CoinsOverlay";
@@ -95,10 +98,13 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
+  const client = useAppQueryClient();
   useFirstCoinTap();
-  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={pathname => {
-    if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinPage();
+  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
+    const market = opensMarket(pathname, coin);
+    if (market) readPressedCoin(client, pathname, coin);
+    if (market || pathname.startsWith("/coin/")) warmCoinPage();
+    else warmProfile(pathname);
   }}>{children}</RouteFeedback>;
 }
 
@@ -192,6 +198,7 @@ function SocialShellContent({
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
+  const servedCallsign = usePendingCallsign(initialSession, viewer.sessionPending === true && !viewer.signingOut);
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const refreshPortfolio = useRefreshPortfolio();
   const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
@@ -272,7 +279,9 @@ function SocialShellContent({
       subscribeNotificationArrivals={subscribeNotificationArrivals}
       {...headerSession}
     >
-      <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      <ViewerCallsignPreview value={servedCallsign}>
+        <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      </ViewerCallsignPreview>
     </AppShell>
     </DesktopHealthProvider>
     </ServiceNotices>

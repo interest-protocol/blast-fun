@@ -151,3 +151,36 @@ test("a long run splits into independently expandable groups without losing fill
   assert.deepEqual(expanded([40]), [ids[0], ...ids.slice(40, 81)]);
   assert.deepEqual(expanded([0, 40, 80]), ids);
 });
+
+test("a run an older page can lengthen never shows its count as final", () => {
+  const PAGE = 20;
+  const run = (length: number, from = 0) => Array.from({ length }, (_, n) => feedItem({
+    kind: n % 2 ? "trade_sell" : "trade_buy", why: null, entry_id: `a:${from + n + 1}:1:0:0`, occurred_at_ms: FIXTURE_NOW - (from + n) * MIN,
+  }));
+  const others = (length: number, from = 0) => Array.from({ length }, (_, n) => feedItem({
+    entry_id: `a:${from + n + 1}:1:0:0`, occurred_at_ms: FIXTURE_NOW - (from + n) * MIN,
+  }));
+  const totals = (items: readonly FeedItem[], { more = true, loading = true, open = false } = {}) => {
+    const lastPage = items.slice(Math.floor((items.length - 1) / PAGE) * PAGE);
+    const tail = { untilMs: lastPage.at(-1)!.occurred_at_ms, lastPage: new Set(lastPage.map((item) => item.entry_id)), loading };
+    const rows = shownItems(items, FIXTURE_NOW).map((item) => post(item));
+    return groupTrades(rows, new Set(open ? [rows[0]!.view.id] : []), more ? tail : undefined)
+      .flatMap(({ moreTrades }) => moreTrades ? [[moreTrades.count + 1, moreTrades.total]] : []);
+  };
+  // It ends on page 2: the count waits for that page, then stands.
+  assert.deepEqual(totals(run(PAGE)), [[20, "waiting"]]);
+  assert.deepEqual(totals([...run(31), ...others(9, 31)]), [[31, undefined]]);
+  // It goes on past the page after its first: the count so far, as a floor, with no more waiting.
+  assert.deepEqual(totals([...others(15), ...run(25, 15)]), [[25, "floor"]]);
+  // A full card is final; the rest of the run starts the next one.
+  assert.deepEqual(totals(run(40)), [[40, undefined]]);
+  assert.deepEqual(totals(run(43)), [[40, undefined], [3, "waiting"]]);
+  // A pinned post from before the run stands under it, and ends nothing.
+  const pin = feedItem({ entry_id: "l:x:open", pinned: true, occurred_at_ms: FIXTURE_NOW - 90 * MIN, presale: fixturePresale({ lifecycle: "open", end_ms: FIXTURE_NOW + MIN }) });
+  assert.deepEqual(totals([pin, ...run(19)]), [[19, "waiting"]]);
+  // The next page did not load: the count so far, never a wait without an end. No next page: the run is over.
+  assert.deepEqual(totals(run(PAGE), { loading: false }), [[20, "floor"]]);
+  assert.deepEqual(totals(run(PAGE), { more: false }), [[20, undefined]]);
+  // An open card keeps the tap that closes it.
+  assert.deepEqual(totals(run(PAGE), { open: true }), [[20, "floor"]]);
+});
