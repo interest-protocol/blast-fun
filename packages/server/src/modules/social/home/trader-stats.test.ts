@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, HOLDER_HEALTH_TOP, holderHealthOf, holderHealthWithin, knownTraderStatsOf, parseTop25, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { BudgetLapsed } from "@blast/server/modules/social/optional-source.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 const side = (kind: string, usd: string | null, unpriced = "0") => ({ kind, usd, unpriced });
@@ -185,6 +186,29 @@ test("holder health reads: a read that never settles frees its slot after slotMs
   await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
   assert.equal((await hold.read([coin("B")], counted, 50, 1))?.get("B")?.top10, "2", "past slotMs the slot is free");
   assert.equal(reads, 1);
+});
+
+test("holder health reads: one still waiting for a connection when its page gives up fills the hold, and is dropped past startMs", async () => {
+  /** A read that waits for a connection until `connect`, or until its start deadline. */
+  const queued = () => {
+    let connect = () => {};
+    const read = (startBy: AbortSignal) => new Promise<ReadonlyMap<string, HolderHealthRow>>((resolve, reject) => {
+      connect = () => { resolve(rowsOf(health("A", "1"))); };
+      startBy.addEventListener("abort", () => { reject(new BudgetLapsed("never started", { cause: startBy.reason })); }, { once: true });
+    });
+    return { read, connect: () => { connect(); } };
+  };
+  const hold = createHolderHealthHold();
+  const late = queued();
+  assert.equal(await hold.read([coin("A")], late.read, 0, 1), null, "nothing held yet: this page goes without");
+  late.connect();
+  await tick();
+  assert.equal((await hold.read([coin("A")], answer(), 0, 1))?.get("A")?.top10, "1", "the next page has it");
+
+  const strict = createHolderHealthHold({ maxReads: 1, startMs: 5 });
+  await strict.read([coin("A")], queued().read, 0, 1);
+  await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+  assert.equal((await strict.read([coin("B")], answer(health("B", "2")), 50, 1))?.get("B")?.top10, "2", "a dropped read frees its slot");
 });
 
 test("trader stats: a share that cannot be placed leaves the coin without trader_stats", () => {

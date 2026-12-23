@@ -129,15 +129,21 @@ export const HOLDER_HEALTH_BUDGET_MS = 400;
 /**
  * Ours: when the database cancels the holder health read. Well past the budget, so a read the page stopped
  * waiting for (live responses sat near the budget, and a cold one ran past a second) still lands and fills the
- * hold for the next page instead of being cancelled as wasted work. One read per coin set runs at a time, and a
- * read still waiting for a connection when the budget lapses never starts.
+ * hold for the next page instead of being cancelled as wasted work. One read per coin set runs at a time.
  */
 export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 1_500;
 /**
- * Ours: when a running read gives up its slot even if it never settled (a connection that hangs before the
- * statement timeout applies). Two seconds past the timeout, so a read the database will cancel always settles first.
+ * Ours: how long a read waits for a connection before it is dropped. Past the budget too: the read itself takes about
+ * 20 ms, so on a busy pool a page misses it by waiting, and dropping it left the coin without Top 10 and Dev until a
+ * page found the pool free.
  */
-export const HOLDER_HEALTH_SLOT_MS = HOLDER_HEALTH_STATEMENT_TIMEOUT_MS + 2_000;
+export const HOLDER_HEALTH_START_MS = 2_000;
+/**
+ * Ours: when a running read gives up its slot even if it never settled (a connection that hangs before the
+ * statement timeout applies). Two seconds past its latest start and the timeout, so a read the database will cancel
+ * always settles first.
+ */
+export const HOLDER_HEALTH_SLOT_MS = HOLDER_HEALTH_START_MS + HOLDER_HEALTH_STATEMENT_TIMEOUT_MS + 2_000;
 
 /**
  * Ours: how long a coin's last good holder health (and supply) stands in for a page whose read missed its budget
@@ -171,8 +177,8 @@ type HealthRows = ReadonlyMap<string, HolderHealthRow>;
 /** Each coin's last good holder health and supply, and the holder health reads running now (one per coin set). */
 export type HolderHealthHold = Readonly<{
   /**
-   * The page's holder health within `budgetMs`. A read that misses the budget keeps running and fills the hold when
-   * it lands, so the next page has it; this page gets each coin's held row instead, and a coin with none goes
+   * The page's holder health within `budgetMs`. A read that misses the budget, even while it waits for a connection
+   * (`startMs`), keeps going and fills the hold when it lands, so the next page has it; this page gets each coin's held row instead, and a coin with none goes
    * without (null when no coin has one). A page joins a running read of its coin set. It reads nothing when every
    * coin is held younger than `HOLDER_HEALTH_FRESH_MS`, or when `maxReads` reads already run: it serves what is held.
    */
@@ -181,15 +187,15 @@ export type HolderHealthHold = Readonly<{
   supply(coinType: string, supply: string | null): string | null;
 }>;
 
-export type HolderHealthHoldOptions = Readonly<{ maxReads?: number; slotMs?: number; now?: () => number }>;
+export type HolderHealthHoldOptions = Readonly<{ maxReads?: number; startMs?: number; slotMs?: number; now?: () => number }>;
 
-export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT, slotMs = HOLDER_HEALTH_SLOT_MS, now = Date.now }: HolderHealthHoldOptions = {}): HolderHealthHold {
+export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT, startMs = HOLDER_HEALTH_START_MS, slotMs = HOLDER_HEALTH_SLOT_MS, now = Date.now }: HolderHealthHoldOptions = {}): HolderHealthHold {
   const options = { max: HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } };
   const rows = new LRUCache<string, HeldHealth>(options);
   const supplies = new LRUCache<string, string>(options);
   // Bounded by `maxReads`: a key enters only below the cap, and leaves when its read settles or after `slotMs`.
   const running = new Map<string, Promise<HealthRows>>();
-  const start = (key: string, read: (startBy: AbortSignal) => Promise<HealthRows>, startBy: AbortSignal, checkpoint: number) => {
+  const start = (key: string, read: (startBy: AbortSignal) => Promise<HealthRows>, checkpoint: number) => {
     const free = () => { if (running.get(key) === settled) running.delete(key); };
     const stuck = setTimeout(() => {
       observeMetric("social.source", { source: SOURCE, outcome: "stuck" });
@@ -198,7 +204,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
     stuck.unref();
     // Through a resolved promise, so a read that throws synchronously still settles here (and `settled` exists
     // before the `stuck` timer can call `free`).
-    const settled: Promise<HealthRows> = Promise.resolve().then(() => read(startBy)).then((answer) => {
+    const settled: Promise<HealthRows> = Promise.resolve().then(() => read(AbortSignal.timeout(startMs))).then((answer) => {
       const atMs = now();
       for (const [coinType, row] of answer) {
         // Reads land out of order: one as of an older checkpoint never replaces a newer row (a dev's sell stays seen).
@@ -235,11 +241,11 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       }
       const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
         try {
-          return await (joined ?? start(key, read, lapsed, checkpoint));
+          return await (joined ?? start(key, read, checkpoint));
         } catch (error) {
           // Past this page's budget the failure is the lapse's, already counted as late.
           if (lapsed.aborted) throw new BudgetLapsed(`${SOURCE}: failed after its budget lapsed`, { cause: error });
-          // A joined read that lapsed under the page that started it is late for this page too.
+          // A joined read dropped at `startMs` is late for this page too.
           if (error instanceof BudgetLapsed) observeMetric("social.source", { source: SOURCE, outcome: "late" });
           throw error;
         }
