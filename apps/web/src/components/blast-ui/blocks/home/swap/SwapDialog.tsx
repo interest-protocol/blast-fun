@@ -19,6 +19,7 @@ import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/i
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { MainAction, type ActionBlock } from "../../../kit/MainAction.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -105,11 +106,16 @@ export type SwapDialogView = Readonly<{
   presets: readonly string[];
   preset: string | null;
   slippage: Readonly<{ value: string; error: string | null; readOnly: boolean }>;
-  /** The line above the button; `strong` when it says what blocks the trade. */
+  /** The line above the button; `strong` when something needs reading before the press. */
   line: Readonly<{ text: string; strong: boolean }> | null;
-  action: Readonly<{ label: string; off: boolean; status: "idle" | "busy" | "done" }>;
-  /** Read out by the polite status under the button. */
-  announce: string;
+  /** The main button (`MainAction`). `field` is where a press on a blocked one goes. */
+  action: Readonly<{
+    verb: string;
+    block?: Pick<ActionBlock, "reason" | "tone" | "fix"> & Readonly<{ field?: "pay" | "get" | "slippage" }>;
+    waiting?: boolean;
+    working?: string;
+    done?: string;
+  }>;
 }>;
 
 export type PickerFeedback = Readonly<{
@@ -223,6 +229,8 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
 }>) {
   const { pay, get, flip, action } = view;
   const slippageId = useId();
+  const slippageRef = useRef<HTMLInputElement>(null);
+  const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: () => slippageRef.current?.focus() };
   const slippageError = view.slippage.error;
   const message = slippageError ? diagnosticMessage(slippageError, { code: "invalid_swap_slippage" }) : view.line?.text;
   return (
@@ -291,18 +299,22 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
               maxLength={8}
               {...decimalFieldProps(on.onSlippage)}
               readOnly={view.slippage.readOnly}
+              ref={slippageRef}
               value={view.slippage.value}
             />
             <span aria-hidden="true">%</span>
           </FieldBox>
         </div>
-        <p className={styles.line} data-invalid={Boolean(slippageError) || undefined} data-strong={view.line?.strong || undefined} id={lineId} role="status">
+        <p className={styles.line} data-invalid={Boolean(slippageError) || undefined} data-strong={view.line?.strong || undefined} id={lineId} role={slippageError ? undefined : "status"}>
           {message ? <DiagnosticText message={message} /> : null}
         </p>
-        <KitButton aria-describedby={lineId} aria-disabled={action.off || action.status === "done"} block data-trade="" onClick={on.onPress} size="xl" status={action.status} variant="primary">
-          <span className="num">{action.label}</span>
-        </KitButton>
-        <span className="vh" role="status">{view.announce}</span>
+        <MainAction
+          {...action}
+          aria-describedby={lineId}
+          block={action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }}
+          data-trade=""
+          onPress={on.onPress}
+        />
       </div>
     </div>
   );

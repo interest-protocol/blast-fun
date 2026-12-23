@@ -14,7 +14,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -41,6 +41,8 @@ import {
   type BridgeAction,
   type CardLine,
   cardLine,
+  lineSignature,
+  solanaTransactionUrl,
   CHAINS,
   DESTINATIONS,
   exceedsBalance,
@@ -308,7 +310,7 @@ function quoteNeedsReview(fresh: Quote, agreed: Quote | undefined) {
 type FeeReview = Readonly<{ inputs: string; agreed: Quote; ask: BridgeRequest; source: SourceWallet; amount: string }>;
 
 /** Approve, switch and bridge: each re-asks Mayan for a bound quote and checks it before any wallet call. */
-function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, solanaAddress, evmWallet }: Readonly<{
+function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, solanaAddress, solanaSignature, evmWallet }: Readonly<{
   sdk: BridgeSdk;
   selection: Selection;
   keys: SendKeys;
@@ -317,6 +319,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   onPaused: (error: unknown) => void;
   onSent: () => void;
   solanaAddress: string | null;
+  /** The Solana send still pending, from any tab. */
+  solanaSignature: string | null;
   evmWallet: EvmWallet | null;
 }>) {
   const { chain, info, token, to } = selection;
@@ -331,7 +335,9 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const [cancelledFor, setCancelledFor] = useState<string | null>(null);
   const [sent, setSent] = useBridgeSubmissions();
   const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
-  const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean }> | null>(null);
+  const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean; signature: string | null }> | null>(null);
+  // A newer send ends what was said about an older one, for good.
+  if (solanaSignature && solanaNotice && solanaNotice.signature !== solanaSignature) setSolanaNotice(null);
   const evmProvider = evmWallet?.provider ?? null;
   const connected = useRef({ evm: evmProvider, solana: solanaAddress });
   useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress }; }, [evmProvider, solanaAddress]);
@@ -387,7 +393,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       const lockError = isSendRecordUnavailable(error) ? sendLockMessage() : null;
       if (checkingAddress) {
         if (connected.current.solana === checkingAddress) {
-          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true });
+          setSolanaNotice({ address: checkingAddress, text: lockError ?? "Couldn’t check Solana. Try again. Code: bridge_solana_status_failed.", error: true, signature: solanaSignature });
         }
         return;
       }
@@ -546,14 +552,14 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     }
     if (press.aborted || connected.current.solana !== address) return;
     if (result.state === "failed") {
-      setSolanaNotice({ address, text: "Solana send failed. You can bridge again. Code: bridge_solana_not_sent.", error: true });
+      setSolanaNotice({ address, text: "Solana send failed. You can bridge again. Code: bridge_solana_not_sent.", error: true, signature: result.signature });
     } else if (result.state === "confirmed") {
       onSent();
-      setSolanaNotice({ address, text: "Confirmed on Solana.", error: false });
+      setSolanaNotice({ address, text: "Confirmed on Solana.", error: false, signature: result.signature });
       void queryClient.invalidateQueries({ queryKey: ["bridge", "history", blastAddress] });
       void queryClient.invalidateQueries({ queryKey: ["bridge", "balance", "solana"] });
     } else {
-      setSolanaNotice({ address, text: "Solana hasn’t confirmed it yet.", error: false });
+      setSolanaNotice({ address, text: "Solana hasn’t confirmed it yet.", error: false, signature: result.signature });
     }
   }, { checkingAddress: address });
 
@@ -569,7 +575,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const switchTo = (source: EvmWallet) => run(() => walletStep(() => source.switchChain(info.chainId!)), { switching: true });
 
   const notice = solanaNotice?.address === solanaAddress ? solanaNotice : null;
-  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice?.text, rateChanged: rateChangedFor === inputs, cancelled: cancelledFor === inputs, sent, transfer, clearTransfer: () => setTransfer(null), approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
+  return { busy: step.isPending, switching: step.isPending && step.variables.switching === true, busyText: step.variables?.checkingAddress ? CHECKING_TEXT : walletPending ? BUSY_TEXT : PREPARING_TEXT, failed: failed ?? (notice?.error ? notice.text : null), setFailed, dismissFailed, solanaNotice: notice?.error ? null : notice, rateChanged: rateChangedFor === inputs, cancelled: cancelledFor === inputs, sent, transfer, clearTransfer: () => setTransfer(null), approve, bridge, checkSolana, checkedWallet, switchTo, feeReview, feeOpen: feeOpen && feeReview?.inputs === inputs, confirmFee, dismissFee: () => setFeeOpen(false), clearFee: (closing: NonNullable<typeof feeReview>) => setFeeReview((review) => review === closing ? null : review) };
 }
 
 /**
@@ -690,9 +696,10 @@ function cancelledLine(cancelled: boolean): CardLine | null {
   return cancelled ? { tone: "note", text: CANCELLED_TEXT } : null;
 }
 
-function solanaLine(notice: string | null | undefined, signature: string | null): CardLine | null {
-  const text = notice ?? (signature ? "Last Solana send is pending." : null);
-  return text ? { tone: "note", text } : null;
+function solanaLine(notice: Readonly<{ text: string; signature: string | null }> | null, signature: string | null): CardLine | null {
+  const text = notice?.text ?? (signature ? "Last Solana send is pending." : null);
+  // Once it confirms the saved record is gone, so the notice carries its own signature.
+  return text ? { tone: "note", text, signature: notice?.signature ?? undefined } : null;
 }
 
 function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
@@ -745,7 +752,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   const unconfirmed = useUnconfirmedEvmSend(wallet);
   const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals);
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
-  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, evmWallet: wallet?.kind === "evm" ? wallet : null });
+  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, solanaSignature: signature, evmWallet: wallet?.kind === "evm" ? wallet : null });
   const switchingNetwork = chainChoice?.switching === true;
   const { action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending } = formAction({
     reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed,
@@ -911,7 +918,7 @@ function MessageLine({ line, noteId, quote, signature, refreshing, waiting }: Re
     <div className={styles.messageSlot} id={noteId}>
       <div className={styles.quoteMessage}>
         {quote ? <BridgeQuoteSummary quote={quote} refreshing={refreshing} /> : waiting ? <BridgeQuoteLoading /> : null}
-        {line ? <MessageText line={line} signature={line.tone === "error" || line.tone === "note" ? signature : null} /> : null}
+        {line ? <MessageText line={line} signature={lineSignature(line, signature)} /> : null}
       </div>
     </div>
   );
@@ -930,7 +937,7 @@ function MessageText({ line, signature }: Readonly<{ line: CardLine; signature: 
       role={role}
     >
       <DiagnosticText message={line.text} />
-      {signature ? <> <a href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}`} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
+      {signature ? <> <a href={solanaTransactionUrl(signature)} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
     </p>
   );
 }
@@ -1072,14 +1079,15 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
         <AmountFit value={amount}>
           <b className={clsx(coinStyles.amtVal, "num", !facts && coinStyles.zero, refreshing && coinStyles.pending)}>{value}</b>
         </AmountFit>
-        <Segmented
+        <Seg
+          aria-label="Coin to receive"
           className={styles.coinPick}
           disabled={busy}
-          label="Coin to receive"
-          onChange={onTo}
-          options={DESTINATIONS.map((option, index) => [index as 0 | 1, <Named key={option.symbol} logo={option.logo} name={option.symbol} />] as const)}
+          fit
+          items={DESTINATIONS.map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
+          onValueChange={(index) => onTo(Number(index) as 0 | 1)}
           size="sm"
-          value={toIndex}
+          value={String(toIndex)}
         />
       </div>
       <div className={clsx(coinStyles.amtFoot, styles.recipient)}>

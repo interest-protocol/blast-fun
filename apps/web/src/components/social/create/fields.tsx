@@ -5,7 +5,7 @@ import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts"
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
 import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
@@ -207,16 +207,23 @@ export function CrField({
   );
 }
 
-/** A segmented choice (the shared `Segmented`); `stretch` fills its field with equal segments. */
+/** A choice between a few values (the shared `Seg`), filling its field. */
 export function CrSeg<Value extends string | number | boolean>({
   label,
   options,
   value,
   onChange,
   disabled,
-  stretch = true,
-}: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void; stretch?: boolean }>) {
-  return <Segmented className={cx(createSlots.segment)} label={label} onChange={onChange} optionDisabled={disabled} options={options} stretch={stretch} value={value} />;
+}: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void }>) {
+  return <Seg
+    aria-label={label}
+    items={options.map(([key, text]) => ({ value: String(key), label: text, disabled: disabled?.(key) }))}
+    onValueChange={(next) => {
+      const picked = options.find(([key]) => String(key) === next);
+      if (picked) onChange(picked[0]);
+    }}
+    value={String(value)}
+  />;
 }
 
 /** An on/off switch (`.switch`, `role=switch`, the System board's 46 × 28): on is ink, never pink. */

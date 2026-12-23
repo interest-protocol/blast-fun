@@ -144,7 +144,7 @@ function formView(demo: FormDemo): WalletWithdrawView {
 /** One Withdraw state with the boards' demo coins (SUI at $3.20). */
 function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
   if (demo === "done") {
-    return { step: "done", sub: "2 SUI to pal.sui", amount: "2 SUI · $6.40", to: "pal.sui", fee: "sponsored", onDone: noop, announce: "Sent 2 SUI." };
+    return { step: "done", sub: "2 SUI to pal.sui", amount: "2 SUI · $6.40", to: "pal.sui", fee: "sponsored", digest: "9xQ1111111111111111111111111111111111111111", onDone: noop, announce: "Sent 2 SUI." };
   }
   if (demo !== "list" && demo !== "none" && demo !== "empty" && demo !== "loading") return formView(demo);
   return {

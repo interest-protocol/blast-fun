@@ -87,6 +87,7 @@ to find existing patterns. Import the specific kit module directly.
 | Need | Use |
 | --- | --- |
 | Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx`. `KitReloadLink` loads a page the server could not read again |
+| The main button of a form or sheet | `MainAction` from `kit/MainAction.tsx` ([rule 18](#main-button)) |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
 | On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
@@ -132,7 +133,6 @@ when you change a screen that uses it, move that screen to the kit.
 | `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox`, which draw the same box |
 | `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
-| `blast-ui/Segmented.tsx` | `Seg`, or `SegTabs` for panels. `SegmentedLinks` stays for tabs that are links |
 
 A control keeps these behaviours in both generations: a native button that defaults to
 `type="button"`; a name on every icon-only action; a busy button that keeps its label
@@ -493,16 +493,16 @@ interactive controls on their own surfaces so they remain distinct from the page
 Every route composes these from `apps/web/src/components/blast-ui` and never
 hand-rolls them.
 
-- **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
-  Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
+- **Switches** come from `kit/Seg.tsx`, the only one: `Seg` for one choice, `SegTabs` for panels
+  and `SegLinks` when each choice has its own address. A coin's own tabs are text (`UnderlineTabs`).
   - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
   - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart. A count on the chosen option is `--ink-2`; `--muted` is too pale there.
   - A chosen toolbar button uses `--toolbar-selected`, mixed from the card. Gains and losses are written on it, and they stay at least 4.5:1.
   - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
-  - Keep the existing button and link behavior in compatibility rows.
-  - `tabs` gives a tablist with roving focus and arrow keys.
-  - Links carry `aria-current`, so the URL stays the source of truth.
-  - Segments are 32px with 16px sides and 13/600 text, sized to their labels (`sm`: 28px, 12px sides). `stretch` fills the container with equal segments while the labels fit; a tighter row sizes segments to their labels, then scrolls sideways.
+  - Every segment is the same width, so the thumb never changes size. The row fills its container; `fit` makes it as wide as its longest label needs.
+  - Segments are 32px high with 13/600 text (`sm` 28px, `lg` 40px); under a finger 40px (`sm` 32px), and each answers a press 44px high.
+  - A label stays on one line. When it does not fit a 320px phone, write a shorter one.
+  - Links carry `aria-current`, so the address stays the source of truth.
   - Icon segments keep a 16px glyph.
 - **`EmptyState`**: empty, not-found and couldn't-load messages.
   - Contents: a short title (no trailing period), at most one sentence and at
@@ -530,9 +530,8 @@ hand-rolls them.
   is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
-- no raw `.seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
-- no hand-drawn chevron path inside a trigger;
-- no `SegThumb` import outside blast-ui.
+- no raw `.k-seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
+- no hand-drawn chevron path inside a trigger.
 
 `scripts/shared-patterns.test.mjs` enforces the CSS side:
 - keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.
@@ -717,8 +716,7 @@ pink active tab underline, neutral focus and meaningful live feedback.
 1. Never use inline expansion to reveal a full address, identifier, exact
    amount, or alternate timestamp. Use a shared inspection overlay.
 2. Keep essential information and the primary action visible without disclosure.
-   A disabled primary action says why in one line beside it, naming only what
-   is missing.
+   A main button that is off says why on the button itself (rule 18).
 3. Reserve disclosure for meaningful secondary groups, such as contract details
    or longer history. The vesting detail page has no nested accordions. Rarely
    changed form options sit behind one collapsed "Advanced" disclosure that
@@ -779,17 +777,28 @@ pink active tab underline, neutral focus and meaningful live feedback.
     under it softens instead of being sliced. At 390 × 844 the last field
     above the bar ends at least 8px above the fade: the folded column's card
     drops its chrome on phones and renders nothing when it would be empty.
-18. A disabled primary action keeps its short verb ("Swap", "Publish") and
-    says why in one line next to it that names what is missing ("Add a team
-    wallet and a treasury wallet to publish.", "Not enough SUI for this
-    amount."). This holds in every off state: no amount ("Enter an amount."),
-    a failure (its sentence and code), no route, a wallet that did not load
-    or is not ready; while a sent trade waits, the button reads its running
-    verb ("Swapping…") and the line says what it waits for. Empty optional review rows stay blank. Signed out, the button
-    reads "Sign in" and the line still names what is missing. A fee the
-    wallet pays goes in the money sentence ("Network fee ≈ 0.002 SUI."),
-    never in the button label. Labels carry no "+" or "↑" glyphs ("Add
-    recipient", "Upload").
+18. <a id="main-button"></a>A main button that is off says why on the button
+    itself, where the trader already looks, never in small print beside it
+    (Jose, 2026-12-23). `MainAction` replaces the verb with the first thing
+    in the way, as an instruction with no full stop: "Enter an amount",
+    "Add a picture", "Not enough SUI". The words are full ink on a quiet
+    fill with a field's edge, and a screen reader hears each new reason.
+    `tone="wrong"` adds a warning mark for a value that cannot go through;
+    the default is for a form that is not filled in yet. A press always
+    leads somewhere if it can: `fix` solves it ("Use $5 minimum") and is
+    drawn in ink, never in the trade's pink; `goTo` moves to the missing
+    field. A press does only what the button said when it began, so one that
+    starts on a reason or on "Sign in" never trades. It is never a submit
+    button: Enter in a field does not trade. Nothing beside the button
+    repeats the reason. A failure with a code keeps its sentence and code on
+    the line above. While a balance or quote is read the verb stays and no
+    reason shows (`waiting`); a sent trade shows its running verb
+    (`working`, "Swapping…") with no ring. Keep a reason under 34 characters
+    so it fits one line at 390px; a longer one takes a second line and is
+    never cut. Empty optional review rows stay blank. Signed out, the button
+    reads "Sign in". A fee the wallet pays goes in the money sentence
+    ("Network fee ≈ 0.002 SUI."), never in the button label. Labels carry no
+    "+" or "↑" glyphs ("Add recipient", "Upload").
 19. Every error shown carries its code (and reference when there is one,
     `docs/errors.md`), as a smaller muted second line under the plain
     sentence: build it with `diagnosticMessage`/`publicErrorMessage` and
@@ -872,9 +881,9 @@ pink active tab underline, neutral focus and meaningful live feedback.
 27. A fee or token share reads as set, never rounded to a different number:
     Blast's 2.5% shows 2.5%, not 3% (`pct`, `pctText`). Whole-percent
     rounding (`share`) is only for figures the curve projects.
-28. A disabled primary button's words are often the only reason it is off,
-    so they meet 4.5:1: `--muted` on `--track` (4.77:1 light, 5.85:1 dark),
-    never `--faint` (2.18:1, 2.81:1). Text that refreshes in place (a rate
+28. The words of any other disabled button still meet 4.5:1: `--muted` on
+    `--track` (4.77:1 light, 5.85:1 dark), never `--faint` (2.18:1, 2.81:1).
+    A main button's reason takes `--ink` (rule 18). Text that refreshes in place (a rate
     being asked again) stays `--muted` too. A switch's off track carries a
     `--muted` edge so it reaches 3:1 against the card.
 29. In a step list (signing and publishing sheets) the current step's icon

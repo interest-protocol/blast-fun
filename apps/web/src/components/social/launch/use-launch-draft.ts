@@ -18,10 +18,10 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
+import { currentLaunchPayment, launchCosts, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
-import { LaunchMayExist, LaunchReviewAgain } from "./launch-pay-refusal";
+import { LaunchMayExist, LaunchPriceChanged, LaunchReviewAgain } from "./launch-pay-refusal";
 import type { LaunchPaymentRouting } from "./launch-publish-flow.ts";
 import { walletCoinViews } from "../coins/coin-model";
 import { walletQuery } from "../queries";
@@ -31,7 +31,7 @@ import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, creationFeeOf, launchFeeOf, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 import { abandonUnlessSavedSince, reloadAfterAbandonConflict } from "./launch-abandon-conflict";
 
 const SAVE_DELAY_MS = 800;
@@ -93,6 +93,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     pendingReset: keepTyping ? current.pendingReset : null,
     draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules,
+    context: withCurrentPrice(current.context, body, frozen),
     venueMoved: movedFromCetus(body.draft, draft) || (keepTyping && sameDraft && current.venueMoved),
     publishing: body.publishing,
     ...(keepImages ? {} : { logoUrl: body.logo_url, cover: body.cover, pendingImages: null }),
@@ -111,6 +112,12 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     }),
   });
   return true;
+}
+
+/** A draft not `frozen` by its publication is read back at today's launch price: the next blank editor starts from that, not from the page's first load. */
+function withCurrentPrice(context: LaunchState["context"], { launch_fee, rules }: LaunchDraftResponse, frozen: boolean): LaunchState["context"] {
+  if (frozen || !context.rules || launch_fee === undefined || launch_fee === context.launch_fee) return context;
+  return { ...context, launch_fee, rules: { ...context.rules, creation_fee: rules.creation_fee } };
 }
 
 /** A blur marks a field touched without typing in it, so only a typed amount in this same draft holds back the price fill. */
@@ -912,7 +919,12 @@ function routedStop(error: unknown, reconciled: boolean): Partial<LaunchState> {
   // carries no error (a routed refusal, or a record naming another launch).
   if (reconciled && launchStore.get().publishedLaunchId) return { sheetOpen: true, publishError: null, publishCancelled: false, reviewAgain: false };
   // Moved figures are quoted again on the card; its new figures are reviewed before the step resumes.
-  if (error instanceof LaunchReviewAgain) return { reviewAgain: true, payRoute: undefined };
+  if (error instanceof LaunchReviewAgain) {
+    // The draft just read back has the new launch price. The post-quantum price is only on the page's own context.
+    const { context } = launchStore.get();
+    const terms = error instanceof LaunchPriceChanged ? error.postQuantum : undefined;
+    return { reviewAgain: true, payRoute: undefined, ...(terms ? { context: { ...context, post_quantum: terms } } : {}) };
+  }
   // The ticket left the wallet: the launch may exist, so its progress is read again from the chain.
   if (error instanceof LaunchMayExist) return { receipt: undefined, receiptError: null };
   return {};
@@ -972,8 +984,9 @@ async function runLaunch(
     const terms = selectedPostQuantum(latest);
     const approved = selectedPostQuantum(reviewed);
     if (!sameDraft() || latest.selfAddress !== reviewed.selfAddress || latest.networkFees !== "wallet"
-      || latest.editRevision !== reviewed.editRevision || latest.rules?.creation_fee !== reviewed.rules?.creation_fee
+      || latest.editRevision !== reviewed.editRevision
       || terms?.worker !== approved?.worker || terms?.fee_mist !== approved?.fee_mist) throw new PublicError("The launch draft changed. Reopen the original draft to resume.");
+    if (creationFeeOf(latest) !== creationFeeOf(reviewed)) throw new LaunchPriceChanged();
   };
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
   await save();
@@ -1026,6 +1039,7 @@ async function runLaunch(
       creator: signer.address,
       fee: signer.fee,
       postQuantum,
+      launchFee: postQuantum ? undefined : launchFeeOf(current),
       launchSuiMist: current.stored?.payment_state === "legacy" ? own : own - worker,
       paymentState: current.stored?.payment_state,
       refundsToDraft: current.stored?.recovery !== undefined,
@@ -1052,9 +1066,14 @@ async function runLaunch(
 }
 
 /** Launching: saves, then signs and sends the three steps, resuming saved progress. */
-function launchStopped(error: unknown): Pick<LaunchState, "publishError" | "publishCancelled"> {
+function launchStopped(error: unknown, reconciled: boolean): Partial<LaunchState> {
+  // A no in the wallet is a calm status, not an alert.
   const stopped = publishStopped(error, "Launching could not finish.", "launch_failed");
-  return { publishError: stopped.message, publishCancelled: stopped.cancelled };
+  return {
+    deposit: error instanceof LaunchFundingError ? error.deposit : null,
+    publishError: stopped.message, publishCancelled: stopped.cancelled,
+    ...routedStop(error, reconciled),
+  };
 }
 
 /** A retry must never silently use another tab's new fee recipient. */
@@ -1083,6 +1102,16 @@ export function answeredByReadBack(attempted: LaunchState, error: unknown): bool
   if (!refund || refund.refund_digest === attempted.stored?.recovery?.refund?.refund_digest) return false;
   launchStore.set({ sheetOpen: false, publishStep: null, publishError: null });
   return true;
+}
+
+/** The draft read back can also cost more than the one attempted, whatever stopped the launch: Resume must not pay that unseen. */
+function costReadBack(attempted: LaunchState, error: unknown): unknown {
+  if (error instanceof LaunchReviewAgain) return error;
+  const before = launchCosts(attempted);
+  const now = launchCosts(launchStore.get());
+  if (!before || !now) return error;
+  const costsMore = now.fee > before.fee || now.buy > before.buy || now.quote.quote_type !== before.quote.quote_type;
+  return costsMore ? new LaunchPriceChanged() : error;
 }
 
 async function checkLaunchProgress(creator: string, draftId: string, version: number, progress: LaunchDraftResponse["launch_progress"]) {
@@ -1205,10 +1234,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
-          deposit: error instanceof LaunchFundingError ? error.deposit : null,
-          // A no in the wallet is a calm status, not an alert.
-          ...launchStopped(error),
-          ...routedStop(error, Boolean(reconciled)),
+          ...launchStopped(reconciled ? costReadBack(current, error) : error, Boolean(reconciled)),
         });
       })
       .finally(() => {

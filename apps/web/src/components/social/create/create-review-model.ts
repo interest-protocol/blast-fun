@@ -32,21 +32,6 @@ export function reviewLinks(draft: CreateDraft): readonly (readonly [string, str
   return rows.filter((row): row is readonly [string, string] => row[1] !== null);
 }
 
-/** "a, b and c". */
-export const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] ?? "";
-
-/**
- * The reason line under a disabled Launch or Publish (shared by both flows):
- * "Add a team wallet and a treasury wallet to publish.", "Fix the pool fees
- * to launch.". Null when nothing is missing and nothing needs fixing.
- */
-export function blockedLine(missing: readonly string[], places: readonly string[], goal: string): string | null {
-  const parts = [missing.length ? `add ${listed(missing)}` : "", places.length ? `fix ${listed(places)}` : ""].filter(Boolean);
-  if (!parts.length) return null;
-  const line = `${parts.join(" and ")} to ${goal}.`;
-  return line[0]!.toUpperCase() + line.slice(1);
-}
-
 const CREATE_FIX_PLACE: Readonly<Record<CreateIssue["section"], string>> = {
   token: "the coin",
   links: "the links",
@@ -67,28 +52,66 @@ function missingItem(draft: CreateDraft, issue: CreateIssue): string | null {
   const match = RECIPIENT_ADDRESS.exec(issue.path);
   const row = match ? draft[match[1] as "token_recipients" | "raise_recipients" | "fee_recipients"][Number(match[2])] : undefined;
   if (!row || row.address.trim()) return null;
-  const label = walletLabel(row.label.trim() || "recipient");
-  return `${/^[aeiou]/i.test(label) ? "an" : "a"} ${label[0]!.toLowerCase()}${label.slice(1)}`;
+  const label = walletInText(row.label);
+  return `${/^[aeiou]/.test(label) ? "an" : "a"} ${label}`;
 }
 
-/**
- * Why Publish is off, naming what is missing (empty review rows stay blank;
- * this line says what to add): "Add a team wallet and a treasury wallet to
- * publish.". Signed out it still names the gaps, beside "Sign in".
- */
-export function createBlockedReason(state: CreateState, issues: readonly CreateIssue[]): string {
-  const missing = new Set<string>();
-  const places = new Set<string>();
-  for (const issue of issues) {
-    const item = missingItem(state.draft, issue);
-    if (item) missing.add(item);
-    else if (issue.path === "tagline") places.add("the short description");
-    else places.add(CREATE_FIX_PLACE[issue.section]);
+/** "team wallet": a recipient's name inside a sentence. */
+function walletInText(name: string): string {
+  const label = walletLabel(name.trim() || "recipient");
+  return `${label[0]!.toLowerCase()}${label.slice(1)}`;
+}
+
+/** Fields whose own message does not say, on a button, what to do. */
+const FIX_LABEL: Readonly<Record<string, string>> = {
+  name: "Change the name",
+  symbol: "Change the ticker",
+  tagline: "Change the description",
+  decimals: "Choose 6 or 9 decimals",
+  site: "Fix the website link",
+  docs_url: "Fix the docs link",
+  audit_url: "Fix the audit link",
+  x_handle: "Fix the X handle",
+  telegram: "Fix the Telegram name",
+  quote_type: "Choose a raise coin",
+  start_ms: "Change the start time",
+  reach: "Make the wallets reach the target",
+  lift_reach: "Make the open slots reach the target",
+  buyers_bps: "Give buyers a share",
+  pool_bps: "Give the pool a share",
+  split_total: "Make the token split 100%",
+  rsplit_total: "Leave the pool part of the raise",
+  pool_fee: "Choose a pool fee",
+  "buyer_vesting.vest": "Fix the buyers’ vesting",
+  venue: "Choose another DEX",
+};
+
+/** For a field whose message is an instruction only at times ("Set a minimum"), the words for the other times. */
+const OTHERWISE_LABEL: Readonly<Record<string, string>> = {
+  target: "Waiting for the coin’s price",
+  min_commitment: "Lower the minimum",
+  allowlist: "Upload a bigger allowlist",
+  lift_max_wallets: "Allow more wallets",
+};
+
+/** The first thing to fix, as the button's own words: what pressing it opens. The field it opens says the rest. */
+export function fixLabel(draft: CreateDraft, issue: CreateIssue): string {
+  const missing = missingItem(draft, issue);
+  if (missing !== null) return `Add ${missing}`;
+  const recipient = /^(token_recipients|raise_recipients|fee_recipients)\.(\d+)\.(address|bps|vest)$/.exec(issue.path);
+  if (recipient) {
+    const list = draft[recipient[1] as "token_recipients" | "raise_recipients" | "fee_recipients"];
+    const wallet = walletInText(list[Number(recipient[2])]?.label ?? "");
+    if (recipient[3] === "bps") return `Set the ${wallet} share`;
+    return recipient[3] === "vest" ? `Fix the ${wallet} vesting` : `Fix the ${wallet}`;
   }
-  const line = blockedLine([...missing], [...places], "publish");
-  if (line) return line;
-  if (state.logoPreview !== null || state.coverPreview !== null || state.allowlistUploading) return "Wait for the uploads to finish.";
-  return "Wait for your draft to finish saving.";
+  // The two things that can be wrong with the fee shares: their sum, or a wallet named twice.
+  if (issue.path === "fee_total") return issue.message.startsWith("The shares") ? "Make the fee shares 100%" : "Give each fee share its own wallet";
+  if (FIX_LABEL[issue.path]) return FIX_LABEL[issue.path]!;
+  const message = issue.message.replace(/\.$/, "");
+  if (message.length <= 44 && /^(Add|Allow|Set|Upload|Use) /.test(message)) return message;
+  if (message.startsWith("Set a target of")) return "Raise the target";
+  return OTHERWISE_LABEL[issue.path] ?? `Fix ${CREATE_FIX_PLACE[issue.section]}`;
 }
 
 /**
@@ -196,7 +219,7 @@ function launchRows({ draft, fees }: ReviewInput): readonly ReviewRow[] {
   return [
     ...(terms.price ? [{ key: "Backers’ entry MCap", value: draftShort(draft, terms.price * draft.supply) }] : []),
     ...(terms.price && terms.launch ? [{ key: "Launch MCap", value: `${draftShort(draft, terms.fdv)} · ${premium} versus entry` }] : []),
-    { key: "Launch timing", value: draft.launch_when_filled ? "When target is reached" : "At scheduled end" },
+    { key: "Launch timing", value: draft.launch_when_filled ? "At target" : "At scheduled end" },
     { key: "Pool", value: `${ppmPct(draft.pool_fee)} pool fee`, venue: draft.venue },
     { key: "Launch window", value: `${draft.lp_days} days after it closes` },
     { key: "Liquidity", value: `${fieldNumber(Math.floor(terms.poolTokens))} ${draft.symbol || "tokens"} + ${draftMoney(draft, terms.poolQuote)}` },
@@ -263,7 +286,7 @@ export function reviewGroups(input: ReviewInput): readonly ReviewGroup[] {
     },
     { title: "Raise", summary: `Target ${draftTarget(draft)}, ${days(draft.days)}`, sections: ["raise", "join"], rows: raiseRows(input) },
     { title: "Splits", summary: `Buyers ${pctText(draft.buyers_bps)}, pool ${pctText(draft.pool_bps)}`, sections: ["split", "rsplit"], rows: splitRows(input) },
-    { title: "Launch", summary: terms.price && terms.launch ? `Opens at ${draftShort(draft, terms.fdv)} MCap` : draft.launch_when_filled ? "When target is reached" : "At scheduled end", sections: ["launch"], rows: launchRows(input) },
+    { title: "Launch", summary: terms.price && terms.launch ? `Opens at ${draftShort(draft, terms.fdv)} MCap` : draft.launch_when_filled ? "At target" : "At scheduled end", sections: ["launch"], rows: launchRows(input) },
     { title: "Trading fees", summary: `Holders ${pctText(draft.holders_bps)}${self ? `, you ${pctText(self.bps)}` : ""}`, sections: ["fees"], rows: feeRows(input) },
     {
       title: "Details",

@@ -1,6 +1,6 @@
 "use client";
 
-import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
+import { SegLinks } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { connectionsPagePath, type ConnectionTab, type SocialConnectionCounts } from "@blast/core/web/contracts/connections.ts";
 import styles from "./Connections.module.css";
@@ -8,7 +8,7 @@ import styles from "./Connections.module.css";
 const MODES = ["followers", "following"] as const;
 
 /**
- * Followers and Following are places (the shared `SegmentedLinks`). Hovering
+ * Followers and Following are places (the shared `SegLinks`). Hovering
  * or focusing a tab reads its first page ahead; a client navigation selects
  * it at once (the link prevented the browser's own navigation).
  */
@@ -22,7 +22,7 @@ export function ConnectionTabs({ callsign, tab, counts, countsLoading = false, p
   select?: (tab: ConnectionTab) => void;
 }>) {
   return <div className={styles.tabsHost}>
-    <SegmentedLinks className={styles.tabs} label="Profile connections" items={MODES.map((mode) => ({
+    <SegLinks aria-label="Profile connections" className={styles.tabs} items={MODES.map((mode) => ({
       href: connectionsPagePath(callsign, mode),
       current: tab === mode,
       onFocus: () => prefetch?.(mode),

@@ -195,6 +195,31 @@ test("a coin nobody traded for a day keeps the last line seen, level since, and 
   assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 4, market_checkpoint: 1, to_ms: NOW } })[0], [0.000025, 0.000022, 0.00002]);
 });
 
+test("on Trending's hour a pool's last trade says it was quiet for a day; a newer one does not", () => {
+  const spark = [[NOW - 7_200_000, "0.0000200"], [NOW - 60_000, "0.0000201"]];
+  const hour = { ...coin("q").activity, window: "1h" as const, from_ms: NOW - 3_600_000, events: 0, buyers: 0, sellers: 0, participants: 0 };
+  const draw = (toMs: number | undefined, live: Parameters<typeof liveFigures>[1] = {}, count = 0) => {
+    const past_line = { from_ms: NOW - 12 * 86_400_000, ...(toMs !== undefined && { to_ms: toMs }), closes_bps: [5_000, 12_500, 10_000] };
+    const row = coin("q", { lifecycle: "migrated", venue: "bluefin", curve: null, last_trade_ms: null, activity: hour, spark, past_line,
+      dex_swaps: { scope: "cetus_bluefin", count, market_checkpoint: 1, to_ms: NOW } });
+    const view = homeCoinView(row, liveFigures(row, { window: "1h", nowMs: NOW, ...live }), { column: "graduated", hot: false, nowMs: NOW });
+    return [view.spark, view.sparkPeriod, view.change?.text];
+  };
+  const seen = [[5_000, 12_500, 10_000, 10_000], "Past", undefined];
+  assert.deepEqual(draw(NOW - 12 * 86_400_000), seen, "its last trades, not its quote coin's move");
+  assert.deepEqual(draw(NOW - 86_460_000), seen, "its last minute ended a day ago");
+  assert.deepEqual(draw(NOW - 86_460_000 + 1)[0], [0.00002, 0.0000201], "the trade can be at that minute's end, inside the day");
+  assert.deepEqual(draw(NOW - 12 * 86_400_000, {}, 1)[0], [0.00002, 0.0000201], "someone swapped it in another pool this hour");
+  // Trending also shows the day's change beside the hour's, from the same row.
+  const swapped = (count: number) => coin("q", { lifecycle: "migrated", venue: "bluefin", curve: null, last_trade_ms: null, activity: hour,
+    past_line: { from_ms: NOW - 12 * 86_400_000, to_ms: NOW - 2 * 86_400_000, closes_bps: [10_000] }, dex_swaps: { scope: "cetus_bluefin", count, market_checkpoint: 1, to_ms: NOW } });
+  assert.deepEqual([0, 1].map((count) => liveFigures(swapped(count), { window: "24h", nowMs: NOW }).changeBps), [null, 180], "that swap keeps the day's change too");
+  assert.deepEqual(draw(undefined)[0], [0.00002, 0.0000201], "an older server's line has no time, and proves nothing");
+  const atMs = NOW + 1_000;
+  const stat = { checkpoint: 9, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {}, tapeTrades: { "1h": { buys: 1, sells: 0, atMs } } };
+  assert.deepEqual(draw(NOW - 12 * 86_400_000, { nowMs: atMs, stat: stat as never })[0], [0.00002, 0.0000201, 0.00002], "a live trade ends the quiet day at once");
+});
+
 test("a curve's full day without a trade is a zero on every surface, a row without that read says nothing", () => {
   const day = { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 };
   const base = { checkpoint: 9, atMs: NOW + 1_000, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {} };

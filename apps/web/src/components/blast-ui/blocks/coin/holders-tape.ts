@@ -8,6 +8,7 @@ import { holderAddress } from "./holder-address.ts";
 import { marketCapRate } from "@blast/core/modules/social/prices/valuation.ts";
 
 import { readableUsd } from "#web/lib/market-format.ts";
+import { HIGH_HOLDER_BPS } from "./coin-risk-card.ts";
 import type { HolderService } from "./service-wallets.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
@@ -38,6 +39,8 @@ export type HolderRow = Readonly<{
   value: string | null;
   /** Verified average fill price × the circulating supply used on the chart. */
   averageEntry: string | null;
+  /** Its buys are known and there are none: every token was sent to this wallet, so it has no average. */
+  neverBought: boolean;
   profit: Profit | null;
   /** Set when blast-infra lists the wallet as a service (Blast's own, a burn address, a router): the row is tagged. */
   service: HolderService | null;
@@ -174,7 +177,7 @@ export function holderShare({ share_bps: bps }: Pick<HomeHolderPosition, "share_
   if (bps === null || !Number.isFinite(bps) || bps < 0) return null;
   if (bps === 0) return "≈0%";
   // A holder just above 10% triggers High. Show the hundredths that cross the line.
-  if (bps < 10 || (bps > 1_000 && bps < 1_010)) return (bps / 100).toFixed(2) + "%";
+  if (bps < 10 || (bps >= HIGH_HOLDER_BPS && bps < 1_010)) return (bps / 100).toFixed(2) + "%";
   // Keep the same floored tenth as Largest holder, even above 10%.
   return (Math.floor(bps / 10) / 10) + "%";
 }
@@ -197,9 +200,10 @@ export function holderRows(holders: readonly HomeHolderPosition[], supply: Marke
     rank: index + 1,
     share: holderShare(holder),
     // A service wallet (a burn address, Blast's own) is no concentration risk: it is tagged, not warned about.
-    concentrated: !holder.service && (holder.share_bps ?? 0) >= 1000,
+    concentrated: !holder.service && (holder.share_bps ?? 0) >= HIGH_HOLDER_BPS,
     value: holder.value_usd === null ? null : servedText(holder.value_usd, holder.balance, readableUsd(holder.value_usd)),
     averageEntry: entryCap(holder.average_buy_usd),
+    neverBought: holder.bought_usd != null && holder.first_buy_ms === null,
     profit: holder.basis_complete ? holderProfit(holder.pnl_multiple, holder.pnl_usd, holder.basis_usd) : null,
     service: holder.service ?? null,
   }));

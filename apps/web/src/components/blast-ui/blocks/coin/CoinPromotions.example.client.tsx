@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { BoostFormExample } from "./BoostForm.example.client.tsx";
 import { CoinNameExample } from "./CoinNameForm.example.client.tsx";
+import { SUI_PRICE, USDC_PRICE } from "./CoinPrice.example.tsx";
+import type { CoinPriceValue } from "./CoinPrice.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "./CoinPromotions.tsx";
 
 type Opened = "boost" | "name" | null;
@@ -32,10 +34,10 @@ export function CoinPromotionsExample({ symbol = "X69", boost = {}, name = {}, o
   opened?: Opened;
 }>) {
   const [open, setOpen] = useState<Opened>(opened);
-  const sale = (kind: "boost" | "name", price: string, form: ReactNode): Sale =>
+  const sale = (kind: "boost" | "name", price: CoinPriceValue, form: ReactNode): Sale =>
     ({ price, open: open === kind, onOpenChange: (next) => setOpen(next ? kind : null), children: open === kind ? form : null });
   const until = isCase(boost) && boost.until ? "24 Dec, 17:20" : null;
   return <CoinPromotions symbol={symbol}
-    boost={isCase(boost) ? boostStatus(boost, sale("boost", "25 SUI", <BoostFormExample until={until} onDone={() => setOpen(null)} />)) : boost}
-    name={isCase(name) ? nameStatus(name, sale("name", "50 USDC", <CoinNameExample />)) : name} />;
+    boost={isCase(boost) ? boostStatus(boost, sale("boost", SUI_PRICE, <BoostFormExample until={until} onDone={() => setOpen(null)} />)) : boost}
+    name={isCase(name) ? nameStatus(name, sale("name", USDC_PRICE, <CoinNameExample />)) : name} />;
 }

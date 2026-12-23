@@ -12,7 +12,6 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
-import { shortMessage } from "../quick-buy-model.ts";
 import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
@@ -133,7 +132,7 @@ export type CurveControlsInput = Readonly<{
   moved: boolean;
 }>;
 
-export const CURVE_CLOSED = "This coin isn’t trading on its curve right now.";
+export const CURVE_CLOSED = "This coin isn’t trading right now.";
 export const CURVE_MOVED = "The price moved. Press again. Nothing was sent.";
 const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "preflighting", "signing", "reconciling", "review"]);
 
@@ -150,7 +149,7 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const cost = estimate === null || get === null ? null
     : `${input.direction === "buy" ? "Pay" : "Sell"} ${input.typed} ${pay.symbol} for at least ${estimate.minText} ${get.symbol}.`;
   return {
-    cta: { label, enabled: !busy && !successful && !pending && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn ? "trade" : "sign-in", ...(reason === null ? {} : { reason }) },
+    cta: { label, enabled: !busy && !successful && !pending && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn || reason === CURVE_CLOSED ? "trade" : "sign-in", ...(reason === null ? {} : { reason }), ...(reason === null || reason !== input.refusal ? {} : { field: "pay" as const }) },
     successful,
     pending,
     waiting: false,
@@ -163,11 +162,12 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   };
 }
 
-/** Why the button is off before anything is sent: the amount, the balance, or a closed curve. */
+/** Why the button is off before anything is sent: a closed curve, the amount, or the balance. */
 function curveReason({ refusal, amountAtoms, balance, pair, curve }: CurveControlsInput): string | null {
+  // Signing in or another amount does not open a closed curve.
+  if (curve.status === "ok" && !curve.live) return CURVE_CLOSED;
   if (refusal !== null) return refusal;
   if (amountAtoms !== null && balance !== null && amountAtoms > balance) return `Not enough ${pair.pay.symbol} for this amount.`;
-  if (curve.status === "ok" && !curve.live) return CURVE_CLOSED;
   return null;
 }
 
@@ -177,9 +177,9 @@ function curveError({ curve, state, moved }: CurveControlsInput): string | null 
   if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
-    case "rejected": return shortMessage(state.message);
-    case "blocked": return shortMessage(state.block.message);
-    case "editing": return state.notice ? shortMessage(state.notice.message) : moved ? CURVE_MOVED : null;
+    case "rejected": return state.message;
+    case "blocked": return state.block.message;
+    case "editing": return state.notice ? state.notice.message : moved ? CURVE_MOVED : null;
     default: return null;
   }
 }

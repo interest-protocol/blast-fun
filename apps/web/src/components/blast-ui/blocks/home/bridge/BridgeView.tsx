@@ -145,7 +145,8 @@ export type BridgeFormStep = Readonly<{
    * quote so that the rows waiting for a first rate are the same rows that land.
    */
   fees: boolean;
-  line: Readonly<{ text: string; err: boolean }>;
+  /** `href`: the Solana transaction the line speaks of. */
+  line: Readonly<{ text: string; err: boolean; href?: string }>;
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   cancel: boolean;
   /** The rate and, when open, its rows. */
@@ -569,7 +570,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
       </div>
       <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
         {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
-        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
+        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
       </div>
     </>
   );

@@ -21,8 +21,8 @@ import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { saveListContent, useListContent, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
@@ -205,12 +205,11 @@ function CurrencyControls({ coinHeader, currency, quoteSymbol }: Readonly<{
 }>) {
   const currencyHeld = !currency;
   return <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
-      {coinHeader && currency ? <PriceCurrencySelect /> : <Segmented
-        label="Price currency" size="sm"
-        options={[["usd", "USD"], ["quote", quoteSymbol]]}
-        value={currency?.currency ?? "usd"} onChange={(choice) => currency?.setCurrency(choice)}
+      {coinHeader && currency ? <PriceCurrencySelect /> : <Seg
+        aria-label="Price currency" fit size="sm"
+        items={[{ value: "usd", label: "USD", disabled: currency?.rate === null && !currency.reading }, { value: "quote", label: quoteSymbol }]}
+        value={currency?.currency ?? "usd"} onValueChange={(choice) => currency?.setCurrency(choice)}
         disabled={currencyHeld}
-        optionDisabled={(choice) => choice === "usd" && currency?.rate === null && !currency.reading}
       />}
     </div>;
 }
@@ -575,7 +574,6 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   holderSummary?: (open: () => void, holders: ReactNode) => ReactNode;
   trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; coin?: boolean; lazy?: boolean;
 }>) {
-  const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
   const [visited, setVisited] = useState(() => new Set([defaultTab]));
@@ -616,11 +614,9 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (tabs.some(([key]) => key === saved)) activate(saved);
   }, { visit });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
-    {coin ? <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
+    <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
       shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
-      : <Segmented label="Trading activity" size="md" options={tabs} value={tab} onChange={select}
-        stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />}
     {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
       {tab === "trades" && key === "trades" && !holders && holderSummary?.(showVestings, null)}
       {((coin ? visited.has(key) : tab === key) || !(lazy || key === "vestings" || key === "posts" || key === "top" || (coin && key === "holders"))) && <Activity mode={tab === key || key === "trades" || key === "holders" ? "visible" : "hidden"}><SectionBoundary subject={key}>

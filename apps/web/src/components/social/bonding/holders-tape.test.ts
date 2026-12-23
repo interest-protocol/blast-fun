@@ -188,6 +188,18 @@ test("each cost-basis column answers for itself, now that they need different th
   assert.deepEqual(tapeColumns(whole), { entry: true, profit: true });
 });
 
+test("a holder who never bought reads Received, and unknown buys stay a dash", () => {
+  const sent = { average_buy_usd: null, bought_usd: "0.00", first_buy_ms: null };
+  const rows = holderRows([
+    holder(sent),
+    holder({ ...sent, bought_usd: null }),
+    holder({ ...sent, first_buy_ms: 1 }),
+    holder({ average_buy_usd: null }),
+  ]);
+  assert.deepEqual(rows.map(row => row.neverBought), [true, false, false, false]);
+  assert.equal(tapeColumns(rows).entry, false, "Received is no average: alone it opens no column");
+});
+
 test("legacy social text cannot add a thesis column or become a holder thesis", () => {
   const spoken = holderRows([
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_buy_usd: null, why: "Still early." }),
@@ -310,7 +322,7 @@ test("wallet and account balances stay compact and concentration uses raw shares
   assert.equal(compactBalance("98,013,439.88322999"), "98.01M");
   assert.equal(compactBalance("140.90999999"), "140.9");
   assert.equal(compactBalance("0.005"), "<0.01");
-  assert.deepEqual(holderRows([null, 999, 1000, 2040].map(share_bps => holder({ share_bps }))).map(row => row.concentrated), [false, false, true, true]);
+  assert.deepEqual(holderRows([null, 1_000, 1_001, 2_040].map(share_bps => holder({ share_bps }))).map(row => row.concentrated), [false, false, true, true]);
 });
 
 test("tiny positive mobile balances show an approximation while zero stays exact", () => {

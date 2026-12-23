@@ -91,8 +91,7 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
   .disclosure[open] > summary { margin-bottom: 0.5rem; }
   .explorer, .fieldSize.fieldSize { width: 8.75rem; }
   /* Segmented controls occupy the full row below the label. */
-  .row:has(:global(.seg)) { flex-wrap: wrap; padding-block: 0.75rem; gap: 0.5rem; }
-  .row:has(:global(.seg)) .text { flex-basis: 100%; }
-  .row :global(.seg) { width: 100%; }
-  .row :global(.seg) button { flex: 1; }
+  .row:has([role="radiogroup"]) { flex-wrap: wrap; padding-block: 0.75rem; gap: 0.5rem; }
+  .row:has([role="radiogroup"]) .text { flex-basis: 100%; }
+  .row [role="radiogroup"] { width: 100%; }
 }

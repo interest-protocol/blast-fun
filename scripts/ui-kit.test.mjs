@@ -191,3 +191,14 @@ test('inline radius values follow the same scale as CSS', () => {
   }
   assert.deepEqual(scan('<div style={{borderRadius: wide ? "var(--rd-l)" : 0, borderTopLeftRadius: "50%"}} />'), []);
 });
+
+test('a main button that can be off says why, through MainAction', () => {
+  const main = jsx => scan(jsx).filter(({ message }) => /MainAction/.test(message)).length;
+  assert.equal(main('<KitButton size="xl" variant="primary" disabled={!ready}>Create</KitButton>'), 1);
+  assert.equal(main('<KitButton aria-disabled={off} size={"xl"} variant={"primary"} />'), 1);
+  assert.equal(main("<KitButton size='xl' variant={'primary'} disabled />"), 1);
+  for (const fine of ['<KitButton size="xl" variant="primary">Done</KitButton>', '<KitButton size="xl" variant="primary" disabled={false}>Done</KitButton>', '<KitButton size="sm" variant="primary" disabled={off}>Save</KitButton>',
+    '<KitButton size="xl" disabled={off}>Undo</KitButton>', '<MainAction block={block} verb="Create" />']) assert.equal(main(fine), 0, fine);
+  const old = '<KitButton size="xl" variant="primary" disabled={off} />';
+  assert.equal(scan('<><KitButton size="xl" variant="primary" disabled={off} /></>', page, '<>' + old + '</>').length, 0, 'an old one is counted, not blocked');
+});

@@ -156,10 +156,10 @@ test("with the raise coin's rate, market caps read in dollars and keep the coin 
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
   const off = card(ready());
-  assert.match(text(off), /Post-quantum publishing \+2.5 SUI.*Creation fee 1 SUI Gas reserve 2 SUI/);
+  assert.match(text(off), /Post-quantum publishing 2.5 SUI.*Creation fee 1 SUI Gas reserve 2 SUI/);
   assert.match(off, /<button(?=[^>]*aria-checked="false")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
   const on = card(ready({ selectPostQuantum: true }));
-  assert.match(text(on), /Post-quantum publishing \+2.5 SUI.*Launch fee 3.5 SUI/);
+  assert.match(text(on), /Post-quantum publishing 2.5 SUI.*Launch fee 3.5 SUI/);
   assert.doesNotMatch(text(on), /Gas reserve/);
   assert.match(text(on), /Pay 2.5 SUI before publishing. If publishing fails, we refund this fee/);
   const stored = { post_quantum: ready().context.post_quantum, publishing: true, payment_state: "paid" } as LaunchState["stored"];
@@ -168,6 +168,16 @@ test("post-quantum is a toggle on the card, and names what launching costs eithe
   assert.match(paid, /Creation fee 1 SUI/);
   assert.doesNotMatch(paid, /Pay 2.5 SUI before/);
   assert.match(on, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Post-quantum publishing")(?=[^>]*role="switch")/);
+});
+
+test("a post-quantum coin pays its own price instead of the launch price, before and after its draft is stored", () => {
+  // The contract's own 1 SUI stays in both.
+  const rules = { ...RULES, creation_fee: "5000000000" };
+  const context = { ...ready().context, rules, launch_fee: "4000000000" };
+  for (const change of [{ context, rules }, { rules, stored: { launch_fee: "4000000000" } as LaunchState["stored"] }]) {
+    assert.match(text(card(ready(change))), /Creation fee 5 SUI/);
+    assert.match(text(card(ready({ ...change, selectPostQuantum: true }))), /Launch fee 3.5 SUI/);
+  }
 });
 
 test("waiting for default amounts never asks for a graduation correction", () => {

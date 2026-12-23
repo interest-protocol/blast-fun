@@ -14,6 +14,21 @@
 [data-blast-ui] .panel .name { display: flex; align-items: center; gap: 0.25rem; }
 .nameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* A thesis: who and what they did on one line, then their words. The picture and the age stay level with that line. */
+[data-blast-ui] .panel .thesis { align-items: start; padding-block: 0.5rem; }
+[data-blast-ui] .panel .thesis :global(.sr-ago) { line-height: 1.25rem; }
+[data-blast-ui] .panel .did { flex: 1; min-width: 45%; font-weight: 400; }
+[data-blast-ui] .panel .text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
 [data-blast-ui] .panel .results:empty { flex: none; padding: 0; }
 .feedback { flex: 1; display: grid; overflow: auto; }
 

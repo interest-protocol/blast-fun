@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { utc } from "@blast/core/lib/format.ts";
+import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 
 import { SocialViewerProvider } from "../SignInGate";
@@ -18,7 +19,7 @@ import { checklistOf } from "./readiness-model";
 import { pickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowHelp, quoteRowStep, quoteSwitchMessage } from "./quote-coins";
 import { QuotePicker } from "./QuoteSheet";
 
-import { createBlockedReason, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
+import { fixLabel, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
 
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
@@ -95,12 +96,16 @@ function ready(patch: Partial<CreateState> = {}): CreateState {
 }
 
 const view = (state: CreateState) =>
-  renderToStaticMarkup(<SocialViewerProvider signedIn={state.phase !== "visitor"} sessionPending={state.phase === "loading"}><CreateView onList={() => undefined} onLogo={() => undefined} onRetry={() => undefined} signIn={<a href="/sign-in">Sign in</a>} state={state} /></SocialViewerProvider>);
+  renderToStaticMarkup(<SocialViewerProvider signedIn={state.phase !== "visitor"} sessionPending={state.phase === "loading"}><CreateView onList={() => undefined} onLogo={() => undefined} onPublish={() => undefined} onRetry={() => undefined} signIn={<a href="/sign-in">Sign in</a>} state={state} /></SocialViewerProvider>);
 /** Review's end: the payment, the reason and Publish. */
 const publishing = (state: CreateState) => view({ ...state, step: "review" }).split('<section aria-label="Publishing"')[1] ?? "";
 const publishButton = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Publish for 10 SUI(?:(?!<\/button>).)*<\/button>/s)?.[0] ?? "";
 const errors = (html: string) => [...html.matchAll(/data-err="([^"]+)" id="[^"]+" role="status">([^<]+)</g)].map((match) => `${match[1]}:${match[2]}`);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+/** A switch's choices as `[text, picked]`. */
+const choices = (html: string, label: string) =>
+  [...(html.match(new RegExp(`<div role="radiogroup" aria-label="${label}".*?</div>`, "s"))?.[0] ?? "")
+    .matchAll(/<button[^>]*aria-checked="(true|false)"[^>]*>(.*?)<\/button>/g)].map(([, on, text]) => [text!.replace(/<[^>]+>/g, ""), on]);
 const section = (html: string, id: string) => html.match(new RegExp(`<section[^>]*data-sec="${id}" id="cr-${id}"[^>]*>(.*?)</section>`, "s"))?.[1] ?? "";
 
 const checked = (html: string) => [...(html.match(/<nav aria-label="Steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "").matchAll(/<a [^>]*><svg[^>]*>.*?<\/svg>([^<]+)<\/a>/g)].map((match) => match[1]);
@@ -144,7 +149,7 @@ test("presale creation flags slurs in public text and allows an ordinary name af
     "symbol:Remove the slur from the ticker.",
   ]);
   assert.deepEqual(errors(view({ ...state, step: "details" })), ["tagline:Remove the slur from the short description."]);
-  assert.match(publishing(state), /Fix the coin and the short description to publish\./);
+  assert.match(words(publishing(state)), /Change the name/);
   const corrected = { ...state, draft: { ...state.draft, name: "Spice and Sniggers", symbol: "SPICE", tagline: "A community coin" } };
   assert.deepEqual(issuesOf(corrected), []);
 });
@@ -217,11 +222,7 @@ test("steps map to the checked sections, and hashes (old section links included)
 test("Bluefin is selected by default; Cetus stays a choice once it works", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const selections = (html: string) => {
-    const group = html.match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
-    return [...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)]
-      .map((match) => [match[2]!.replace(/<[^>]+>/g, ""), match[1]]);
-  };
+  const selections = (html: string) => choices(html, "Pool venue");
   assert.equal(blankDraft().venue, "bluefin");
   assert.deepEqual(selections(view(ready({ step: "raise" }))), [["Cetus", "false"], ["Bluefin", "true"]]);
   assert.deepEqual(selections(view(ready({ draft: { ...blankDraft(), venue: "cetus" }, step: "raise" }))), [["Cetus", "true"], ["Bluefin", "false"]]);
@@ -231,14 +232,13 @@ test("Launch exposes both timings without lifting limits and review shows the se
   for (const launch_when_filled of [true, false]) {
     const html = view(ready({ draft: { ...filledSample(), launch_when_filled }, step: "raise" }));
     const launch = section(html, "launch");
-    const group = launch.match(/<div aria-label="Launch timing"[^>]*>(.*?)<\/div>/s)?.[1] ?? "";
-    assert.deepEqual([...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map((match) => [match[2], match[1]]), [
-      ["When target is reached", String(launch_when_filled)], ["At scheduled end", String(!launch_when_filled)],
+    assert.deepEqual(choices(launch, "Launch timing"), [
+      ["At target", String(launch_when_filled)], ["At scheduled end", String(!launch_when_filled)],
     ]);
     assert.match(html, launch_when_filled ? /Closes at the target or by/ : /Closes Oct 6, 18:00 UTC/);
     assert.doesNotMatch(html, /aria-label="Stop at the target"/);
     const review = view(ready({ draft: { ...filledSample(), launch_when_filled }, step: "review" }));
-    assert.match(review, new RegExp(`<dt>Launch timing</dt><dd class="num"><span>${launch_when_filled ? "When target is reached" : "At scheduled end"}</span></dd>`));
+    assert.match(review, new RegExp(`<dt>Launch timing</dt><dd class="num"><span>${launch_when_filled ? "At target" : "At scheduled end"}</span></dd>`));
     assert.match(review, launch_when_filled ? /<dt>Closes<\/dt><dd class="num"><span>At the target, or by Oct 6, 18:00 UTC<\/span>/ : /<dt>Closes<\/dt><dd class="num"><span>Oct 6, 18:00 UTC<\/span>/);
   }
   const lifted = view(ready({ draft: { ...filledSample(), launch_when_filled: true, lift: true }, step: "raise" }));
@@ -250,8 +250,7 @@ test("Advanced offers only 6 and 9 decimals, defaults to 9, and keeps the select
   const defaults = view(ready());
   assert.match(words(defaults), /Advanced · 9 decimals/);
   assert.match(section(defaults, "decimals"), /^<h2[^>]*><button[^>]*aria-expanded="false"/);
-  const group = defaults.match(/<div aria-label="Coin decimals"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
-  assert.deepEqual([...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(\d+)<\/button>/g)].map((match) => [match[2], match[1]]), [["6", "false"], ["9", "true"]]);
+  assert.deepEqual(choices(defaults, "Coin decimals"), [["6", "false"], ["9", "true"]]);
   const selected = view(ready({ draft: { ...filledSample(), decimals: 6 }, step: "review" }));
   assert.match(selected, /<dt>Decimals<\/dt><dd class="num"><span>6<\/span>/);
   assert.match(selected, /<dt>After launch<\/dt><dd class="num"><span>Fixed supply<\/span>/);
@@ -312,9 +311,8 @@ test("the figures sit on top of Raise, what is left sits above Details' buttons,
 
 test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); nothing is sent", () => {
   const html = view(ready({ draft: filledSample(), step: "review" }));
-  assert.match(html, /role="status">Publishing opens once the presale contract is live on Sui mainnet\. Your draft is saved, so you can publish it from here then\.<\/div>/);
-  const publish = publishButton(html);
-  for (const attribute of [/aria-describedby="[^"]+-reason [^"]+-cost"/, /disabled=""/]) assert.match(publish, attribute);
+  assert.match(words(publishing(ready({ draft: filledSample() }))), /Publishing is off\. Check again/);
+  assert.equal(publishButton(html), "", "the button says it is off, not what it would do");
   assert.doesNotMatch(html, /Available balance/, "nothing to pay yet, so no balance is read");
   // An empty optional row stays blank: no filler rendered as data.
   assert.match(html, /<dt>Links<\/dt><dd class="num"><\/dd>/);
@@ -413,11 +411,11 @@ test("Raise's Opens: a scheduled start shows in the field, its help, the close a
   assert.equal(rows(start)["Closes"], utc(start + draft.days * DAY));
 });
 
-test("Publish is disabled for incomplete drafts and says why once; a complete one can publish with no checkbox", () => {
+test("Publish names the first gap of an incomplete draft instead of its price; a complete one can publish with no checkbox", () => {
   const open = { publish: { available: true } as const };
   const pending = publishing(ready(open));
-  assert.match(publishButton(pending), /disabled=""/);
-  assert.equal(words(pending).match(/Add a name, a ticker, a team wallet and a treasury wallet to publish\./g)?.length, 1);
+  assert.equal(publishButton(pending), "");
+  assert.match(pending, /<button[^>]*>(?:(?!<\/button>).)*Add a name/s);
   const complete = view(ready({ ...open, draft: filledSample(), step: "review" }));
   assert.doesNotMatch(complete, /type="checkbox"|I understand|can’t change/);
   assert.equal(complete.match(/Publishing locks these terms/g)?.length, 1);
@@ -443,14 +441,13 @@ test("the review's coin rows show a long name and ticker in full: the ticker bre
   assert.equal(renderToStaticMarkup(<TickerText symbols={["PI"]} text="PIP costs 1 PI." />), 'PIP costs 1 <span class="ticker">PI</span>.');
 });
 
-test("the publish reason names each empty wallet, also beside Sign in, and the review leaves those rows blank", () => {
+test("the review leaves an empty wallet’s row blank, and a signed-out creator is only asked to sign in", () => {
   const sample = filledSample();
   const draft = { ...sample, token_recipients: sample.token_recipients.map((row) => ({ ...row, address: "" })) };
   const open = { publish: { available: true } as const, step: "review" as const };
   const state = ready({ ...open, draft });
-  assert.equal(createBlockedReason(state, issuesOf(state)), "Add a team wallet and a treasury wallet to publish.");
   const signedOut = publishing(ready({ ...open, draft, phase: "visitor" }));
-  assert.match(words(signedOut), /Add a team wallet and a treasury wallet to publish\. Sign in/);
+  assert.match(words(signedOut), /Sign in/);
   const splits = reviewGroups({ ...state, allowlistWallets: null }).find((group) => group.title === "Splits")!.rows;
   assert.deepEqual(splits.filter((row) => /wallet$/.test(row.key)).map((row) => [row.key, row.value]), [["Team wallet", ""], ["Treasury wallet", ""], ["Team wallet", ""]]);
   const nameless = ready({ ...open, draft: { ...sample, name: "", symbol: "" } });
@@ -462,7 +459,30 @@ test("the publish reason names each empty wallet, also beside Sign in, and the r
   assert.equal(review.match(/aria-expanded="true"/g)?.length ?? 0, 0);
   assert.match(review, /<span id="cr-rv-splits-title">Splits<\/span> <span class="[^"]*cr-disclosure-note[^"]*"><span class="[^"]*cr-fold-dot[^"]*">· <\/span><span class="[^"]*cr-fold-attn[^"]*">Team wallet missing, 1 more<\/span>/);
   assert.match(readFileSync(new URL("./create.module.css", import.meta.url), "utf8"), /\.cr-fold-attn \{ color: var\(--warn\); \}/);
-  assert.equal(createBlockedReason(ready({ ...open, draft: sample }), []), "Wait for your draft to finish saving.");
+});
+
+test("a blocked Publish says the first thing to fix, short enough for its button", () => {
+  const sample = filledSample();
+  const first = (change: Partial<typeof sample>) => {
+    const state = ready({ publish: { available: true }, draft: { ...sample, ...change } });
+    return fixLabel(state.draft, issuesOf(state)[0]!);
+  };
+  assert.equal(first({ name: "" }), "Add a name");
+  assert.equal(first({ symbol: "A" }), "Change the ticker");
+  assert.equal(first({ site: "not a link" }), "Fix the website link");
+  assert.equal(first({ target: 0 }), "Set a target");
+  assert.equal(first({ target: 5 }), "Set a target of at least 1,000\u00a0USDC");
+  const dear = fixLabel(sample, { section: "raise", path: "target", message: "Set a target of at least 100,000,000,000\u00a0BLUB." });
+  assert.equal(dear, "Raise the target", "a minimum too long for the button");
+  const cheap = minimumRaiseIssue({ target: 10_000_000_000, quote_type: CREATE_SUI_QUOTE_TYPE }, "0.00000005")!;
+  assert.equal(fixLabel(sample, cheap), "Use another raise coin", "no allowed target is worth the minimum");
+  assert.equal(first({ eligibility: "open", min_commitment: 1, wallet_cap: 5_000, max_wallets: 100 }), "Make the wallets reach the target");
+  assert.equal(first({ holders_bps: sample.holders_bps - 100 }), "Make the fee shares 100%");
+  assert.equal(fixLabel(sample, { section: "fees", path: "fee_total", message: "Each fee share needs its own wallet" }), "Give each fee share its own wallet");
+  assert.equal(first({ eligibility: "open", min_commitment: 9, wallet_cap: 5 }), "Lower the minimum");
+  assert.equal(first({ buyers_bps: sample.buyers_bps - 100 }), "Make the token split 100%");
+  assert.equal(first({ token_recipients: sample.token_recipients.map((row) => ({ ...row, address: "" })) }), "Add a team wallet");
+  assert.equal(first({ token_recipients: sample.token_recipients.map((row) => ({ ...row, address: "0x12" })) }), "Fix the team wallet");
 });
 
 test("a recipient's wallet label gains \" wallet\" only when it doesn't already end in it", () => {
@@ -616,7 +636,7 @@ test("R3-42-AC-1/5, R3-86-AC-2: the picker is oa41's sheet: Raise in, its lead, 
   assert.doesNotMatch(html, /qtick|cr-qpick/);
   assert.doesNotMatch(html, /<p class="[^"]*\bqp-foot">/);
   // Closed, there is no sheet.
-  assert.doesNotMatch(view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], suiPrice: SUI_PRICE })), /role="radiogroup"/);
+  assert.doesNotMatch(view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], suiPrice: SUI_PRICE })), /aria-label="Raise in"/);
 });
 
 test("R3-86-AC-2: a pick closes the sheet a beat later (240 ms, none under reduced motion); ↑ / ↓ move between the rows and wrap", () => {
@@ -662,7 +682,7 @@ test("R3-42: with no SUI price the picker offers USDC only, and a SUI draft alwa
   assert.equal(html, "");
   const staticCurrency = view(ready({ draft: filledSample(), quotes: [CREATE_QUOTE_TYPE], step: "raise" }));
   assert.match(staticCurrency, /<span aria-label="Raised in USDC"/);
-  assert.doesNotMatch(staticCurrency, /Raised in USDC\. Change|data-cr-quote|role="radiogroup"/);
+  assert.doesNotMatch(staticCurrency, /Raised in USDC\. Change|data-cr-quote|aria-label="Raise in"/);
 });
 
 
@@ -786,7 +806,7 @@ test("Cetus selection and pool fees follow the selected quote's live reservation
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   let state = ready({ draft: { ...filledSample(), quote_type: CREATE_USDSUI_QUOTE_TYPE }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], step: "raise" });
-  const group = view(state).match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
+  const group = view(state).match(/<div role="radiogroup" aria-label="Pool venue".*?<\/div>/)?.[0] ?? "";
   assert.match(group, /<button[^>]*disabled=""[^>]*>.*?Cetus/);
   createStore.edit((draft) => ({ ...draft, venue: "cetus" }));
   assert.equal(createStore.get().draft.venue, "bluefin");
@@ -962,8 +982,7 @@ test("Runs for offers 1, 3 and 7 days; a draft saved at 14 days keeps it as a fo
   assert.deepEqual(saleDayOptions(14), [1, 3, 7, 14]);
   const runsFor = (days: 3 | 14) => {
     const html = view(ready({ draft: { ...filledSample(), days }, step: "raise" }));
-    const group = html.match(/<div[^>]*aria-label="Runs for"[^>]*>(.*?)<\/div>/s)?.[1] ?? "";
-    return [...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map(([, on, text]) => `${text}${on === "true" ? " (on)" : ""}`);
+    return choices(html, "Runs for").map(([text, on]) => `${text}${on === "true" ? " (on)" : ""}`);
   };
   assert.deepEqual(runsFor(3), ["1 day", "3 days (on)", "7 days"]);
   assert.deepEqual(runsFor(14), ["1 day", "3 days", "7 days", "14 days (on)"]);

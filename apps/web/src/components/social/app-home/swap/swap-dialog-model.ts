@@ -50,7 +50,10 @@ export function cashTradeCoin(coinType: string): SocialTradeCoin {
 export const OPEN_AMOUNT = "10";
 export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["Max", "max"]] as const;
 
-export const SLIPPAGE_ERROR = `Enter ${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%.`;
+const SLIPPAGE_RANGE = `${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%`;
+export const SLIPPAGE_ERROR = `Enter ${SLIPPAGE_RANGE}.`;
+/** The same on the button. */
+export const SLIPPAGE_REASON = `Set slippage to ${SLIPPAGE_RANGE}`;
 
 export function parseSwapSlippage(value: string): number | null {
   if (!/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/.test(value)) return null;
@@ -326,7 +329,7 @@ export function boardLine(cost: string, kind: SwapKind): string {
 
 /** What the V1 controller says about the trade, as `actionView` needs it. */
 export type ControlsState = Readonly<{
-  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string }>;
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string; /** The field that solves the reason. */ field?: "pay" | "get" }>;
   successful: boolean;
   pending: boolean;
   waiting: boolean;
@@ -334,6 +337,10 @@ export type ControlsState = Readonly<{
   warning: string | null;
   quoteError: string | null;
   cost: string | null;
+  /** The pay balance is still being read (a failed or missing read is not pending). */
+  inBalancePending?: boolean;
+  /** Set when the pay balance could not be read. */
+  retryBalance?: (() => void) | null;
 }>;
 
 /**
@@ -347,7 +354,6 @@ export type SwapControls = ControlsState & Readonly<{
   curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
-  /** The pay balance is still being read (a failed or missing read is not pending). */
   inBalancePending: boolean;
   usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
@@ -356,25 +362,30 @@ export type SwapControls = ControlsState & Readonly<{
 }>;
 
 const ENTER_AMOUNT = "Enter an amount.";
+const NO_MARKET = "No market for this trade yet. Choose a different token.";
 
-/** The button, its line and what is read out: the board's words over the V1 controller's state. */
-export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDialogView, "action" | "line" | "announce"> {
+/** The button's own words for reasons the V1 controllers write as a sentence. */
+const SHORT_REASONS: Readonly<Record<string, string>> = {
+  "This trade wouldn’t go through right now.": "This trade won’t go through now",
+};
+
+/** The button and its line: the board's words over the V1 controller's state. */
+export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDialogView, "action" | "line"> {
   const kind = swapKind(pair);
   const [, doing, done] = SWAP_WORDS[kind];
-  if (pair.get === null) return { action: { label: "Select a coin", off: true, status: "idle" }, line: null, announce: "" };
-  if (controls.successful) return { action: { label: done, off: false, status: "done" }, line: null, announce: `${done}.` };
+  const verb = swapTitle(pair, null).replace(/^Swap$/, SWAP_WORDS[kind][0]);
+  if (pair.get === null) return { action: { verb, block: { reason: "Select a coin", field: "get" } }, line: null };
+  if (controls.successful) return { action: { verb, done }, line: null };
   if (controls.pending) return {
-    action: { label: "Status unknown", off: true, status: "idle" },
+    action: { verb, block: { reason: "Status unknown", tone: "wrong" } },
     line: { text: "Check your wallet or explorer before submitting again.", strong: false },
-    announce: "",
   };
-  if (controls.cta.busy || controls.waiting) return { action: { label: doing, off: false, status: "busy" }, line: null, announce: `${doing}.` };
-  const reason = controls.cta.reason ?? null;
-  return { action: readyAction(pair, controls, reason), line: actionLine(controls, kind, reason), announce: "" };
+  if (controls.cta.busy || controls.waiting) return { action: { verb, working: `${doing}…` }, line: null };
+  return { action: readyAction(pair, controls, verb), line: actionLine(controls, kind) };
 }
 
-/** The line under the amounts: a quote error, review or warning first, then the reason the button is off, else the money sentence. */
-function actionLine(controls: ControlsState, kind: SwapKind, reason: string | null): SwapDialogView["line"] {
+/** The line under the amounts: a quote error, review or warning first, else the money sentence. The button says why it is off, so the line does not. */
+function actionLine(controls: ControlsState, kind: SwapKind): SwapDialogView["line"] {
   if (controls.quoteError !== null) return { text: controls.quoteError, strong: true };
   if (controls.review !== null) {
     const warning = controls.warning ?? "The minimum changed.";
@@ -382,19 +393,29 @@ function actionLine(controls: ControlsState, kind: SwapKind, reason: string | nu
     return { text: `${warning}${cost} Press again to trade.`, strong: true };
   }
   if (controls.warning !== null) return { text: controls.warning, strong: true };
-  if (reason === ENTER_AMOUNT) return null;
-  if (reason !== null) return { text: reason, strong: true };
+  if (controls.cta.reason !== undefined) return null;
   return controls.cost === null ? null : { text: boardLine(controls.cost, kind), strong: false };
 }
 
-/** The button with nothing in flight: sign in, enter an amount, not enough, or the trade's verb. */
-function readyAction(pair: SwapPair, controls: ControlsState, reason: string | null): SwapDialogView["action"] {
-  const idle = (label: string, off: boolean) => ({ label, off, status: "idle" as const });
-  if (controls.cta.action === "sign-in") return idle("Sign in", false);
-  if (controls.cta.action === "retry") return idle(controls.cta.label, !controls.cta.enabled);
-  if (reason === ENTER_AMOUNT) return idle("Enter an amount", true);
-  if (reason === `Not enough ${pair.pay.symbol} for this amount.`) return idle(`Not enough ${pair.pay.symbol}`, true);
-  return idle(swapTitle(pair, null).replace(/^Swap$/, SWAP_WORDS[swapKind(pair)][0]), !controls.cta.enabled);
+/** The button with nothing in flight: sign in, retry, why it is off, or the trade's verb. */
+function readyAction(pair: SwapPair, { cta, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
+  if (cta.action === "sign-in") return { verb: "Sign in" };
+  if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
+  if (cta.enabled) return { verb };
+  if (cta.reason === ENTER_AMOUNT) return { verb, block: { reason: "Enter an amount", field: "pay" } };
+  // Off with no action is the V1 controller's: it blames the wallet while the balance is still being read.
+  if (inBalancePending && cta.action === null) return { verb, waiting: true };
+  if (retryBalance) return { verb, block: { reason: "Balance didn’t load. Try again", fix: retryBalance } };
+  if (cta.reason === `Not enough ${pair.pay.symbol} for this amount.`) return { verb, block: { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" } };
+  if (cta.reason === NO_MARKET) return { verb, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" } };
+  if (cta.reason !== undefined) return { verb, block: { reason: SHORT_REASONS[cta.reason] ?? cta.reason.replace(/\.$/, ""), tone: "wrong", ...(cta.field && { field: cta.field }) } };
+  // The line above says what failed, with its code.
+  return quoteError === null ? { verb, waiting: true } : { verb, block: { reason: "Can’t trade right now", tone: "wrong" } };
+}
+
+/** A press trades (or signs in, or asks again) only while the button shows its verb. */
+export function canPress({ block, waiting, working, done }: SwapDialogView["action"]): boolean {
+  return !block && !waiting && working === undefined && done === undefined;
 }
 
 /** The pay balance as the board shows it: hidden, the amount, or nothing while it is not read (never a dash). */

@@ -232,7 +232,7 @@ test("picking the quote coin while the dollar rate is read keeps USD pickable un
   const option = (unit: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === unit)!;
   await act(async () => option("SUI").click());
   // This fails if the USD option is guarded by `pending`, which is false once SUI is chosen.
-  assert.equal(option("SUI").getAttribute("aria-pressed"), "true", "the page shows SUI");
+  assert.equal(option("SUI").getAttribute("aria-checked"), "true", "the page shows SUI");
   assert.equal(option("USD").disabled, false, "the read is still out: USD stays a choice");
   await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
   assert.equal(option("USD").disabled, false, "USD stays a choice once the read is out");

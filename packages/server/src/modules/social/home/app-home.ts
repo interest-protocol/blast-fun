@@ -31,6 +31,7 @@ import {
   isPresaleNotTrading,
   livePoolKey,
   selectHomeDiscoverPage,
+  tradedPoolKeys,
   settledPriceOf,
   type Candidate,
   type HomeBaseStage,
@@ -423,8 +424,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
-    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica,
-      picked.flatMap(({ facts }) => livePoolKey(facts) ?? [])), null), { window }),
+    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
   ]);
   const byKey = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) =>
     [column, new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]))])) as Record<AppHomeColumn, Map<string, HomeCoin>>;

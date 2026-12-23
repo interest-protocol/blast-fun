@@ -664,7 +664,7 @@ function LaunchCard({ form }: Readonly<{ form: Form }>) {
     <Card fold={fold} id="launch" title="Launch" value={`${draft.launch_when_filled ? "At target" : "At scheduled end"}, ${draft.lp_days}-day window`}>
       <div className={cx("cr-grid")}>
         <CrField help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget="Stops at the target; the pool can launch once it fills." atEnd="Launches at the scheduled end, even if it fills earlier." />} label="Launch timing">
-          <CrSeg label="Launch timing" onChange={(launch_when_filled) => edit({ launch_when_filled })} options={[[true, "When target is reached"], [false, "At scheduled end"]]} value={draft.launch_when_filled} />
+          <CrSeg label="Launch timing" onChange={(launch_when_filled) => edit({ launch_when_filled })} options={[[true, "At target"], [false, "At scheduled end"]]} value={draft.launch_when_filled} />
         </CrField>
         <CrField help="Launch the pool within this, or anyone can cancel and refund everyone." label="Launch window">
           <CrSeg label="Launch window" onChange={(lp_days) => edit({ lp_days })} options={CREATE_LP_DAYS.map((days) => [days, `${days} days`] as const)} value={draft.lp_days} />

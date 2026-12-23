@@ -23,13 +23,14 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 import { CheckIcon } from "../create/create-icons";
 import { cx, createSlots } from "../create/cx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { TransactionButton } from "#web/components/blast-ui/TransactionLink.tsx";
 import { CoinMark, CrErr, CrField, FoldList, FoldSection, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
-import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
+import { detailsSummary, reviewAttention } from "../create/create-review-model";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { coinName, coinTickers } from "./launch-review-model";
+import { coinName, coinTickers, listed } from "./launch-review-model";
 import { amountsPending, canStartAnotherLaunchDraft, focusReturnedRecipient, issuesOf, launchRecoveredLaunch, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
@@ -359,6 +360,14 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
   return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast sends the launch ticket to your wallet after publishing." : note };
 }
 
+/** A launch found again after its answer was lost: what happened, and its transaction. */
+function RecoveredLaunch({ recovered, state }: Readonly<{ recovered: LaunchRecovered; state: LaunchState }>) {
+  return <>
+    <p className={cx("snote")} role="status"><TickerText symbols={coinTickers(state)} text={recoveredLaunchText(state.draft.symbol, state.draft.quote_type, recovered)} /></p>
+    <TransactionButton digest={recovered.digest} size="md" />
+  </>;
+}
+
 function LaunchSheetBody({ celebration, current, done, recovered, state, titleRef }: Readonly<{
   celebration: "scene" | "flight" | null;
   current: number;
@@ -385,7 +394,7 @@ function LaunchSheetBody({ celebration, current, done, recovered, state, titleRe
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{sheetTitle(done, state.draft.symbol)}</h2>
     </div>
-    {recovered ? <p className={cx("snote")} role="status"><TickerText symbols={coinTickers(state)} text={recoveredLaunchText(state.draft.symbol, state.draft.quote_type, recovered)} /></p> : null}
+    {recovered ? <RecoveredLaunch recovered={recovered} state={state} /> : null}
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
     {!done ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} worker={workerLabel(state)} /> : null}

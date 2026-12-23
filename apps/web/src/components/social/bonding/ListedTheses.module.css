@@ -18,3 +18,4 @@
 
 /* The theses holders wrote on their trades, under the stamped ones. */
 .after { margin-block-start: 0.75rem; }
+.after:empty { display: none; }

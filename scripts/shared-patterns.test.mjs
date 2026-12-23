@@ -15,12 +15,11 @@ function lint(code, filename = 'apps/web/src/components/NewFeature.tsx') {
 }
 
 test('new screens use the shared tabs, empty state and dropdown trigger', () => {
-  assert.equal(lint('const x = <Segmented label="Source" options={[]} value="a" onChange={f} />').length, 0);
-  assert.equal(lint('const x = <div className="seg" role="tablist" />').at(0)?.messageId, 'seg');
-  assert.equal(lint('const x = <div className={clsx("seg", styles.sources)} />').at(0)?.messageId, 'seg');
+  assert.equal(lint('const x = <Seg aria-label="Source" items={[]} value="a" onValueChange={f} />').length, 0);
+  assert.equal(lint('const x = <div className="k-seg" role="tablist" />').at(0)?.messageId, 'seg');
+  assert.equal(lint('const x = <div className={clsx("k-seg", styles.sources)} />').at(0)?.messageId, 'seg');
   assert.equal(lint('const x = <div className={`card empty ${styles.pad}`} />').at(0)?.messageId, 'empty');
   assert.equal(lint('const x = <svg><path d="m6 9 6 6 6-6" /></svg>').at(0)?.messageId, 'chevron');
-  assert.equal(lint('import { SegThumb } from "#web/components/blast-ui/SegThumb.tsx";').at(0)?.messageId, 'thumb');
   assert.equal(lint('const x = <div role="tablist" aria-label="Views" />').at(0)?.messageId, 'tablist');
   // Words that merely contain the class names are fine.
   assert.equal(lint('const x = <div className="segment emptyRow" />').length, 0);
@@ -39,8 +38,8 @@ test('vertical chevrons signal a disclosure, never a correction, retry or price'
 });
 
 test('the primitives themselves own the markup', () => {
-  const file = 'apps/web/src/components/blast-ui/Segmented.tsx';
-  assert.equal(lint('import { SegThumb } from "./SegThumb"; const x = <div className="seg" />', file).length, 0);
+  const file = 'apps/web/src/components/blast-ui/kit/Seg.tsx';
+  assert.equal(lint('const x = <div className="k-seg" />', file).length, 0);
 });
 
 const SOURCE = new URL('../apps/web/src/', import.meta.url);

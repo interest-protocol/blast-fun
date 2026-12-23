@@ -25,10 +25,14 @@
 .status > svg { flex: none; inline-size: 1rem; block-size: 1rem; margin-block-start: 0.125rem; }
 .status[data-tone="warn"] { color: var(--warn); cursor: pointer; }
 .status[data-tone="down"] { color: var(--down); }
-.status[data-tone="up"] { color: var(--up); }
+.status[data-tone="up"] { font-weight: 600; color: var(--up); }
 
 /* The row's words start on the form's left edge; its hover surface overhangs by its own padding. */
 .rules { inline-size: calc(100% + 1rem); max-inline-size: none; margin: -0.5rem -0.5rem 0; }
 .rules p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--ink-2); }
 
 .money { margin: 0; min-block-size: 1.25rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
+
+/* The one action; once paid, View transaction joins it and the main action takes what is left, or its own row on a 320px phone. */
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; inline-size: 100%; }
+.actions.actions > button { flex: 1 1 0; min-inline-size: 6.5rem; }

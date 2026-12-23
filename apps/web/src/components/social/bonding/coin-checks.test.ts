@@ -131,6 +131,8 @@ test("no trades is said only when the newest read counted a whole day and found 
   assert.equal(text({ ...pool, dex_swaps: swaps(0) }), "None");
   for (const dex_swaps of [undefined, swaps(null), swaps(1)]) assert.equal(text({ ...pool, dex_swaps }), undefined);
   assert.equal(text({ ...pool, venue: "momentum", dex_swaps: swaps(0) }), undefined, "its pool's swaps are not counted");
+  const hour = { ...pool, activity: { ...pool.activity, window: "1h" as const }, dex_swaps: swaps(0), past_line: { from_ms: at - 3 * day, to_ms: at - 2 * day, closes_bps: [10_000] } };
+  assert.equal(text(hour), undefined, "the charted pools' last trade says nothing of any other pool");
   assert.equal(text({ ...curve, launched_ms: null, opened_ms: null, last_trade_ms: at - 2 * day }), undefined, "an unknown age proves nothing");
   // A swap counted two minutes ago may have left the day by the newer read, whichever read comes first.
   const [zero, one] = [{ ...pool, dex_swaps: swaps(0) }, { ...pool, dex_swaps: swaps(1, at - 120_000) }];

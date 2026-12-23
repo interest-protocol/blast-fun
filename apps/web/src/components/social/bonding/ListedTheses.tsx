@@ -1,15 +1,13 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
-import { bxAgo, personName } from "@blast/core/lib/format.ts";
+import { bxAgo } from "@blast/core/lib/format.ts";
 import type { CoinThesesPage, CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
-import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -17,6 +15,7 @@ import { healsByItself } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
+import { thesisAuthor } from "./thesis-author.tsx";
 import { notePrivate, pagesWithPrivate, positionOf, stampAmount, stampFigures, stampLive, type PrivateReads, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 
@@ -75,7 +74,7 @@ export function ListedTheses({ coinType, symbol, rows, posted, read }: Coin & Po
   read: ThesesRead;
 }>) {
   return (
-    <div className={styles.group}>
+    <ThesisPages read={read}>
       <ThesisList label="Theses">
         {rows.map((thesis) => (
           <li key={thesis.author.callsign}>
@@ -83,30 +82,33 @@ export function ListedTheses({ coinType, symbol, rows, posted, read }: Coin & Po
           </li>
         ))}
       </ThesisList>
-      <MoreTheses read={read} />
-    </div>
+    </ThesisPages>
   );
 }
 
-function MoreTheses({ read }: Readonly<{ read: ThesesRead }>) {
+type Paged = Readonly<{ read: Pick<ThesesRead, "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"> & Readonly<{ fetchNextPage: () => unknown }>; more?: string }>;
+
+function MoreTheses({ read, more = "Show more" }: Paged) {
   if (!read.hasNextPage) return null;
   return (
-    <KitButton className={styles.more} loading={read.isFetchingNextPage} loadingLabel="Loading more theses" onClick={() => void read.fetchNextPage()}>
-      {read.isFetchNextPageError ? "Retry" : "Show more"}
+    <KitButton className={styles.more} loading={read.isFetchingNextPage} loadingLabel="Loading more theses" onClick={() => { read.fetchNextPage(); }}>
+      {read.isFetchNextPageError ? "Retry" : more}
     </KitButton>
   );
+}
+
+/** A list of theses, over the button for its next page when there is one. */
+export function ThesisPages({ read, more, children }: Paged & Readonly<{ children: ReactNode }>) {
+  return <div className={styles.group}>{children}<MoreTheses read={read} more={more} /></div>;
 }
 
 function ListedThesis({ coinType, symbol, thesis, posted, nowMs }: Coin & Posted & Readonly<{ thesis: CoinThesis; nowMs: number }>) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const { author, earlier_count: earlier = 0 } = thesis;
-  const name = personName(author, "@");
   return (
     <ThesisPost
-      avatar={<Link aria-hidden="true" className={styles.avatar} href={author.path} tabIndex={-1}><AvatarBall decorative name={personName(author)} src={author.avatar_url} toneKey={author.callsign} /></Link>}
-      author={<Link href={author.path} title={`@${author.callsign}`}>{name}</Link>}
-      verified={author.verified}
+      {...thesisAuthor(author)}
       time={<PostedAt thesis={thesis} nowMs={nowMs} />}
       stamp={<Stamp symbol={symbol} thesis={thesis} />}
       body={thesis.text}
@@ -142,16 +144,21 @@ function factsOf(position: ThesisPosition, symbol: string) {
   ];
 }
 
+/** Older theses that could not be read, said under the ones that were. */
+export function EarlierFailed({ onRetry }: Readonly<{ onRetry: () => void }>) {
+  return (
+    <div className={styles.failed} role="status">
+      <span>Couldn’t load earlier theses</span>
+      <KitButton onClick={onRetry} size="sm">Retry</KitButton>
+    </div>
+  );
+}
+
 /** The author's older theses, each with its own stamp in the columns above it. Read only once opened. */
 function EarlierTheses({ coinType, symbol, newest, posted }: Coin & Posted & Readonly<{ newest: CoinThesis }>) {
   const read = useListedTheses(coinType, { author: newest.author.callsign });
   if (read.isPending) return <EarlierSkeleton rows={Math.min(newest.earlier_count ?? 1, 3)} />;
-  if (!read.data) return (
-    <div className={styles.failed} role="status">
-      <span>Couldn’t load earlier theses</span>
-      <KitButton onClick={() => void read.refetch()} size="sm">Retry</KitButton>
-    </div>
-  );
+  if (!read.data) return <EarlierFailed onRetry={() => void read.refetch()} />;
   const served = rowsOf(read.data.pages);
   const own = posted.filter((thesis) => thesis.author.callsign === newest.author.callsign && !served.some((row) => row.thesis_id === thesis.thesis_id));
   const rows = [...own, ...served].filter((row) => row.thesis_id !== newest.thesis_id && row.created_at_ms <= newest.created_at_ms);

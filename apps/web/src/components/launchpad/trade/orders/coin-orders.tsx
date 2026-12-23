@@ -7,13 +7,14 @@ import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price
 import { requestTradeMode } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";
 import { OrdersCard, type OrderRowView } from "#web/components/blast-ui/blocks/coin/OrdersCard.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
-import { pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
+import { pastDcaOrders, pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
 import { capAt, capText, moveText, shortSpan, spanText, type OrderMarket, type OrderSide } from "./order-math.ts";
 import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
@@ -172,14 +173,39 @@ function dcaRow(order: DcaOrder, market: OrderMarket, now: number): OrderRowView
   };
 }
 
+/** The transaction of a DCA's newest trade; the service does not promise their order. */
+function lastTrade({ trades }: Pick<DcaOrder, "trades">): string | null {
+  return trades.toSorted((a, b) => b.txnTimestamp - a.txnTimestamp)[0]?.txnDigest ?? null;
+}
+
+const PAST_READS = 3;
+const PAST_RETRY_MS = 5_000;
+
+/** The past entries of orders gone from the open list. The service may list one late, so a read that fails or misses one is asked again. */
+async function pastEntries<Order extends Readonly<{ objectId: string }>>(read: () => Promise<readonly Order[]>, gone: ReadonlySet<string>): Promise<readonly Order[]> {
+  const found = new Map<string, Order>();
+  for (let reads = 1; ; reads += 1) {
+    for (const order of await read().catch(() => [])) if (gone.has(order.objectId)) found.set(order.objectId, order);
+    if (found.size === gone.size || reads === PAST_READS) return [...found.values()];
+    await new Promise((resolve) => setTimeout(resolve, PAST_RETRY_MS));
+  }
+}
+
 /**
  * A fill happens while the trader is elsewhere, so the page says it when the
- * next read shows it: a DCA part done, or a limit order gone from the open
- * list (its past entry says whether it filled, expired or stopped out).
+ * next read shows it: a DCA part done, or an order gone from the open list
+ * (its past entry says how it ended). Several DCA parts since the last read
+ * share one toast, which links the newest; the order's own panel links each.
  */
-function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; dca: readonly DcaOrder[] }> | null | undefined, address: string | null, coinType: string, units: Units) {
+export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; dca: readonly DcaOrder[] }> | null | undefined, address: string | null, coinType: string, units: Units) {
   const toast = useToast();
   const seen = useRef<{ address: string | null; limit: Set<string>; dca: Map<string, number> } | null>(null);
+  const active = useRef(address);
+  // Null once the page is gone: a late answer must not speak for a wallet that may no longer be this one.
+  useEffect(() => {
+    active.current = address;
+    return () => { active.current = null; };
+  }, [address]);
   useEffect(() => {
     if (!orders) return;
     const previous = seen.current;
@@ -187,21 +213,26 @@ function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; 
     const dca = new Map(orders.dca.map((order) => [order.objectId, order.overview.tradesRemaining]));
     seen.current = { address, limit, dca };
     if (!previous || previous.address !== address || !address) return;
-    for (const order of orders.dca) {
+    const sayParts = (order: DcaOrder) => {
       const before = previous.dca.get(order.objectId);
-      if (before !== undefined && order.overview.tradesRemaining < before) {
-        const side = sideOf(order.overview.allocatedCoin.coin, coinType);
-        toast(`DCA ${side} ${order.overview.totalTrades - order.overview.tradesRemaining} of ${order.overview.totalTrades} done`, { sub: `$${units.symbol}` });
-      }
-    }
-    const gone = new Set(orders.limit === null ? [] : [...previous.limit].filter((id) => !limit.has(id)));
-    if (gone.size === 0) return;
-    void pastLimitOrders(address).then((past) => {
-      for (const order of past.filter((entry) => gone.has(entry.objectId))) {
+      const { allocatedCoin, totalTrades, tradesRemaining } = order.overview;
+      if (before === undefined || tradesRemaining >= before) return;
+      toast(`DCA ${sideOf(allocatedCoin.coin, coinType)} ${totalTrades - tradesRemaining} of ${totalTrades} done`, { sub: `$${units.symbol}`, href: currentTransactionUrl(lastTrade(order)) });
+    };
+    orders.dca.forEach(sayParts);
+    // The last part takes the order off the open list.
+    const goneDca = new Set([...previous.dca.keys()].filter((id) => !dca.has(id)));
+    if (goneDca.size > 0) void pastEntries(() => pastDcaOrders(address), goneDca).then((past) => {
+      if (active.current === address) past.forEach(sayParts);
+    });
+    const goneLimit = new Set(orders.limit === null ? [] : [...previous.limit].filter((id) => !limit.has(id)));
+    if (goneLimit.size > 0) void pastEntries(() => pastLimitOrders(address), goneLimit).then((past) => {
+      if (active.current !== address) return;
+      for (const order of past) {
         const side = sideOf(order.allocatedCoin.coin, coinType);
         const word = { Filled: "filled", Expired: "expired", StopLossTriggered: "stopped out", Failed: "failed", Canceled: null, Active: null }[order.status];
-        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
+        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, href: currentTransactionUrl(order.finished?.txnDigest), ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
       }
-    }).catch(() => undefined);
+    });
   }, [orders, address, coinType, units.symbol, toast]);
 }

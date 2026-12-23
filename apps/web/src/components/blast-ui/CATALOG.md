@@ -443,6 +443,14 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | `ticker-bare` | Bare | both |
 | `ticker-long` | Long | both |
 
+### TransactionLink
+
+[TransactionLink.tsx](TransactionLink.tsx) · examples [TransactionLink.example.tsx](TransactionLink.example.tsx) · `/dev/ui#TransactionLink`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `transaction-button` | Beside the main action once a transaction lands | both |
+
 ### card-coin
 
 [card-coin.tsx](card-coin.tsx) · examples [card-coin.example.tsx](card-coin.example.tsx) · `/dev/ui#card-coin`
@@ -778,6 +786,23 @@ Mounts and coverage gaps have no preceding figure to animate from; a missing fig
 | `roll-figure` | Market cap | both |
 | `roll-price` | Tiny price | both |
 
+### MainAction
+
+[kit/MainAction.tsx](kit/MainAction.tsx) · examples [kit/MainAction.example.tsx](kit/MainAction.example.tsx) · `/dev/ui#kit/MainAction`
+
+The one main button of a form or sheet: full width, 48px, pink when a press acts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `mainaction-ready` | Ready | both |
+| `mainaction-fill` | Something is missing: a press goes to the field | both |
+| `mainaction-wrong` | What was entered cannot go through | both |
+| `mainaction-fix` | A press solves it | both |
+| `mainaction-long` | A long reason takes a second line | both |
+| `mainaction-waiting` | Waiting for a balance | both |
+| `mainaction-working` | Working | both |
+| `mainaction-done` | Done | both |
+
 ### MetricButton
 
 [kit/MetricButton.tsx](kit/MetricButton.tsx) · examples [kit/MetricButton.example.tsx](kit/MetricButton.example.tsx) · `/dev/ui#kit/MetricButton`
@@ -853,6 +878,7 @@ The board's segmented choice (`.k-seg` with `role="radiogroup"`): one of a few o
 | `seg-chart-intervals-tight` | Chart intervals: seven short labels, tight segments | desktop |
 | `seg-chart-intervals-toolbar` | Coin chart toolbar: small intervals, the ones a 1h range cannot show turned off | desktop |
 | `seg-disabled` | Timeframe with an unavailable choice | phone |
+| `seg-links` | Links: each choice has its own address | desktop |
 | `seg-trending-phone` | Timeframe and scope (phone Trending) | phone |
 
 ### SortButton
@@ -1103,7 +1129,10 @@ Paying for a coin's boost on Trending (`contracts/promotions.ts`).
 | `boost-form-signed-out` | Signed out | both |
 | `boost-form-paying` | Waiting for the wallet | both |
 | `boost-form-short` | Not enough SUI | both |
+| `boost-form-failed` | The payment failed | both |
+| `boost-form-small` | A coin too small to boost | both |
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
+| `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
 | `boost-form-paid` | Paid | both |
 
@@ -1254,7 +1283,11 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-ticker` | Name that doesn't start with the ticker | both |
 | `coin-name-signed-out` | Signed out | both |
 | `coin-name-paying` | Waiting for the wallet | both |
+| `coin-name-empty` | No name yet | both |
 | `coin-name-short` | Not enough USDC | both |
+| `coin-name-closed` | Sales closed while the form was open | both |
+| `coin-name-failed` | The payment failed | both |
+| `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
 | `coin-name-bought` | Bought | both |
 
 ### CoinPosition
@@ -1273,6 +1306,16 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-reading` | Cost still being read | both |
 | `coin-rereading` | Balance read again after a trade | both |
 | `coin-wallets` | Held across two wallets | both |
+
+### CoinPrice
+
+[blocks/coin/CoinPrice.tsx](blocks/coin/CoinPrice.tsx) · examples [blocks/coin/CoinPrice.example.tsx](blocks/coin/CoinPrice.example.tsx) · `/dev/ui#blocks/coin/CoinPrice`
+
+A price with its coin's logo in place of the ticker, never split over two lines.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-price` | In a sentence | both |
 
 ### CoinPromotions
 
@@ -1666,6 +1709,22 @@ In a coin's header: the way down to the page's Promote card (`CoinPromotions`), 
 | `promote-link` | Coin without a name | both |
 | `promote-link-named` | Coin with a name: copy its link | both |
 | `promote-link-long` | Coin whose shortest name is the longest allowed | both |
+
+### PurchaseAction
+
+[blocks/coin/PurchaseAction.tsx](blocks/coin/PurchaseAction.tsx) · examples [blocks/coin/PurchaseAction.example.tsx](blocks/coin/PurchaseAction.example.tsx) · `/dev/ui#blocks/coin/PurchaseAction`
+
+The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then the wallet's step, then what to do next.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `purchase-action` | Ready to pay | both |
+| `purchase-action-signed-out` | Signed out | both |
+| `purchase-action-step` | Waiting for the wallet | both |
+| `purchase-action-block` | Pay is off, and why | both |
+| `purchase-action-retry` | It failed | both |
+| `purchase-action-check` | Paid, and the answer is not in yet | both |
+| `purchase-action-after` | Paid | both |
 
 ### PurchaseStatus
 
@@ -2555,6 +2614,7 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
 | `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
 | `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
+| `wallet-phone-withdraw-done` | Phone wallet, Withdraw flow sheet: Sent | phone |
 
 ### CreatorStepCard
 
