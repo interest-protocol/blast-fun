@@ -48,11 +48,11 @@ export class LaunchReviewAgain extends PublicError {
   }
 }
 
-/** The admin website changed a launch price since the page showed it; `postQuantum` carries that coin's new terms. */
+/** The launch costs something else than the page showed, mostly because the admin website changed a price; `postQuantum` carries that coin's new terms. */
 export class LaunchPriceChanged extends LaunchReviewAgain {
   readonly postQuantum: LaunchPostQuantumTerms | undefined;
   constructor(terms?: unknown, requestId?: string) {
-    super(`The launch price changed. ${REVIEW_AGAIN}`, { code: "price_changed", ...(requestId ? { requestId } : {}) });
+    super(`The launch cost changed. ${REVIEW_AGAIN}`, { code: "price_changed", ...(requestId ? { requestId } : {}) });
     this.name = "LaunchPriceChanged";
     this.postQuantum = launchPostQuantumTermsSchema.safeParse(terms).data;
   }

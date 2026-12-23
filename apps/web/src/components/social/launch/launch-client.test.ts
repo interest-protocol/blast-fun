@@ -128,7 +128,7 @@ test("a launch names the price the page showed, and a changed one is reviewed be
       sign: () => assert.fail("a price nobody saw cannot be signed"),
     }), (thrown: unknown) => {
       assert.ok(thrown instanceof LaunchPriceChanged);
-      assert.match(thrown.message, /The launch price changed. Review again to continue. Nothing was sent/);
+      assert.match(thrown.message, /The launch cost changed. Review again to continue. Nothing was sent/);
       assert.deepEqual(thrown.postQuantum, postQuantum);
       return true;
     });
