@@ -189,7 +189,7 @@ function LaneEmpty({ column, home, personal, shared, status }: Readonly<{
 }
 
 /** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
-export function LaunchesPanel({ personal: selection, read, board, live, stats, staleLaneBoard, figuresOf: boardFigures, pops: boardPops, tradeHistory, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+export function LaunchesPanel({ personal: selection, read, board, live, stats, staleLaneBoard, figuresOf: boardFigures, pops: boardPops, tradeHistory, view, observe: observeBoard, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   personal: LaunchSelection;
   read: Board["read"];
   board: Board["board"];
@@ -208,7 +208,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, ctx.nowMs);
-  const { personal, lanes, figuresOf, pops } = usePersonalLanes(selection, filtered, { figuresOf: boardFigures, pops: boardPops }, { nowMs: ctx.nowMs, tradeHistory });
+  const { personal, lanes, figuresOf, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf: boardFigures, pops: boardPops, observe: observeBoard }, { nowMs: ctx.nowMs, tradeHistory });
   const limit = shownRows("launches", presses);
   const { shown, ranks } = useLaneHold(lanes, view + lane, filtered.rankKey);
   useVisibleArrivals(live.arrivals, shown);

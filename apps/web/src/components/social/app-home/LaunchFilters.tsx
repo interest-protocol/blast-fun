@@ -5,6 +5,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { replaceUrl } from "#web/lib/replace-url.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { LaunchFilterControls } from "#web/components/blast-ui/blocks/home/LaunchFilterControls.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -95,7 +96,7 @@ export function launchMembership(previous: Membership | null, owner: string | nu
   return { owner, keys: positions };
 }
 
-export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner }: Pick<Portfolio, "positions" | "positionOwner">, signIn: () => void) {
+export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner, positionPresales }: Pick<Portfolio, "positions" | "positionOwner" | "positionPresales">, signIn: () => void) {
   const { signedOut, onlyHeld, onlyFollowed } = switches;
   const follows = useLaunchFollows(onlyFollowed);
   const [previous, setPrevious] = useState<Membership | null>(null);
@@ -114,8 +115,11 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
     (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
   // The coins both switches keep, once each has settled.
   const members = useMemo(() => launchMembers(heldKeys, followedKeys), [heldKeys, followedKeys]);
+  // The same coins after a refresh are the same read, so their ids keep one identity.
+  const ids = launchReadIds(members, [positionPresales, follows.presaleIds]).join();
+  const readIds = useMemo(() => new Set(ids ? ids.split(",") : []), [ids]);
   const reason = launchEmptyReason(heldKeys, followedKeys, follows.following, follows.limit);
-  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason, members,
+  return { controls, key, notice, waiting, held: onlyHeld, followed: onlyFollowed, reason, members, readIds,
     clear: () => selectFilters(false, false), failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }
@@ -125,6 +129,12 @@ export function launchMembers(held: Positions | undefined, followed: ReadonlySet
   if (typeof held === "string" || followed === null) return null;
   if (held && followed) return new Set([...held].filter((key) => followed.has(key)));
   return held ?? followed ?? null;
+}
+
+/** What the by-id read takes for each of those coins. It refuses a whole batch over one type it cannot read, such as a pool's LP token. */
+export function launchReadIds(members: ReadonlySet<string> | null, presales: readonly (ReadonlyMap<string, string> | undefined)[]): readonly string[] {
+  return [...members ?? []].map((key) => presales.find((ids) => ids?.has(key))?.get(key) ?? key)
+    .filter((id) => COIN_TYPE.test(id) || SUI_OBJECT_ID_PATTERN.test(id)).toSorted();
 }
 
 /** Only a complete read can explain an empty board across all stages. */

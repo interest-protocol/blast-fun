@@ -129,6 +129,11 @@ export function followedBuyKeys(coins: readonly HomeCoin[]): ReadonlySet<string>
   return new Set(coins.filter(boughtByFollows).map(coin => statKey(coin.coin_type)));
 }
 
+/** The presale each of these coins came from, by coin type: the by-id read knows such a coin only by its presale. */
+export function presaleIdsOf(coins: readonly Readonly<{ coin_type: string; presale_id?: string | null }>[]): ReadonlyMap<string, string> {
+  return new Map(coins.flatMap(({ coin_type, presale_id }) => presale_id ? [[statKey(coin_type), presale_id] as const] : []));
+}
+
 /**
  * The Following rows in Trending's sort: by the sort's figure, highest first, rows with no figure
  * last, ties in the read's order (the coins the traders you follow bought most recently first).

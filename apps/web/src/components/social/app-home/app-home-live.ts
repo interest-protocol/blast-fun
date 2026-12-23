@@ -788,6 +788,17 @@ function curvePosition(coin: AppHomeCoin, stat: LiveStat | undefined, ready: boo
   return { closing, progressBps, column };
 }
 
+/** Where one coin read on its own belongs right now, by the board's rules and its newest progress; null when no lane lists it. */
+export function livePosition(coin: AppHomeCoin, stat: LiveStat | undefined, nowMs: number): Readonly<{ column: AppHomeColumn; coin: AppHomeCoin; progressBps: number }> | null {
+  const { lifecycle } = readStage(coin);
+  if (lifecycle === "migrated") return { column: "graduated", coin, progressBps: 10_000 };
+  if (stat?.lifecycle === "migrated") return { column: "graduated", coin: closedCurve(coin, "migrated"), progressBps: 10_000 };
+  const position = missedTarget(coin, nowMs) ? null : curvePosition(coin, stat, lifecycle === "migration_ready");
+  if (!position) return null;
+  const { column, progressBps, closing } = position;
+  return { column, coin: closing ? closedCurve(coin, "migration_ready") : coin, progressBps };
+}
+
 /**
  * Resolve each type once across HTTP, independently refreshed lanes and discovery. `filters` names the lanes the
  * read already filtered: a row its own progress moves into one must match that lane's filter too.
