@@ -178,8 +178,8 @@ type HealthRows = ReadonlyMap<string, HolderHealthRow>;
 export type HolderHealthHold = Readonly<{
   /**
    * The page's holder health within `budgetMs`. A read that misses the budget, even while it waits for a connection
-   * (`startMs`), keeps going and fills the hold when it lands, so the next page has it; this page gets each coin's held row instead, and a coin with none goes
-   * without (null when no coin has one). A page joins a running read of its coin set. It reads nothing when every
+   * (`startMs`), keeps going and fills the hold when it lands, so the next page has it; this page gets each coin's held
+   * row instead, and a coin with none goes without (null when no coin has one). A page joins a running read of its coin set. It reads nothing when every
    * coin is held younger than `HOLDER_HEALTH_FRESH_MS`, or when `maxReads` reads already run: it serves what is held.
    */
   read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number, checkpoint: number): Promise<HealthRows | null>;
@@ -250,8 +250,10 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
           throw error;
         }
       }, null), budgetMs, null);
-      // The hold as it is now: a read that landed while this page waited may have filled it.
-      return fresh ?? rowsOf(heldOf(types));
+      // The hold as it is now: a read that landed while this page waited may have filled it, or holds a newer row
+      // than the read this page joined.
+      const landed = heldOf(types);
+      return fresh ? new Map([...fresh].map(([coinType, row]) => [coinType, landed.get(coinType)?.row ?? row])) : rowsOf(landed);
     },
     supply(coinType, supply) {
       if (supply === null) return supplies.get(coinType) ?? null;

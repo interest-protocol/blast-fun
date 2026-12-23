@@ -232,6 +232,15 @@ test("holder health hold: a read as of an older checkpoint never replaces a newe
   assert.equal(held?.get("B")?.top10, "2", "the late read still fills a coin nothing newer holds");
 });
 
+test("holder health reads: a page whose read lands behind a newer one gets the newer row", async () => {
+  const hold = createHolderHealthHold();
+  const slow = lateRead();
+  const page = hold.read([coin("A"), coin("B")], slow.read, 1_000, 10);
+  await hold.read([coin("A")], answer({ ...health("A", "1", "0xdev"), dev_sold: true }), 50, 20);
+  slow.land(rowsOf({ ...health("A", "1", "0xdev"), dev_sold: false }, health("B", "2")));
+  assert.deepEqual([(await page)?.get("A")?.dev_sold, (await page)?.get("B")?.top10], [true, "2"]);
+});
+
 test("holder health hold: a page past its budget serves the hold as it is then, not as it was when it started", async () => {
   const hold = createHolderHealthHold();
   const slow = lateRead();
