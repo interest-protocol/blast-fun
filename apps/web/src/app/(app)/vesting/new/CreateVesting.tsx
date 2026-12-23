@@ -1,5 +1,6 @@
 "use client";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { landOnField } from "#web/components/blast-ui/kit/land-on-field.ts";
 import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
@@ -239,7 +240,7 @@ function useCreationForm(initialCoin?: string) {
   /** Marks the field and moves to it. */
   function showIssue(field: string) {
     setSubmitted(true);
-    document.getElementById(`vesting-${field}`)?.focus();
+    landOnField(document.getElementById(`vesting-${field}`));
   }
   async function prepare() {
     if (pendingReview) {

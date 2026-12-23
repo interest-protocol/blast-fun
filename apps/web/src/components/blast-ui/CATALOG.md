@@ -1134,7 +1134,7 @@ The Blast agent's vault action for the owner's Main wallet to sign: what moves, 
 
 [blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
 
-The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, or the next step while there is none), then one status line, a progress track that fills once sending starts, and the facts.
+The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, once there is one), then one status line, a progress track that fills once sending starts, and the facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |

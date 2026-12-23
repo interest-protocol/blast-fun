@@ -81,10 +81,11 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     clear() {
       replace({ ...draft, rows: [newRow()] }, `Cleared ${plural(filled)}`);
     },
-    /** Empties the list after an airdrop, with no Undo: those wallets were just paid. */
-    reset() {
+    /** Empties the list an airdrop paid, with no Undo: those wallets were just paid. A list that replaced it since stays. */
+    reset(paid: RowsDraft["rows"]) {
+      const row = newRow();
       setUndo(null);
-      setDraft({ ...draft, rows: [newRow()] });
+      setDraft((shown) => (shown.rows === paid ? { ...shown, rows: [row] } : shown));
     },
     restore() {
       if (!undo) return;

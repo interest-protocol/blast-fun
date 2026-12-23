@@ -84,16 +84,12 @@
 .facts dd { margin: 0; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 /* Reserve the reason line even while the wallet is loading or signed out. */
 .action { display: grid; grid-template-rows: minmax(1.25rem, auto) auto; gap: 0.75rem; margin-top: 1.5rem; }
-/* Only the primary action is the big button; Start over and the reason line keep their own size. */
-.action > :is(button, a):not(.secondary, .reason) { grid-row: 2; }
-/* The line above Send: what it waits for (amber, a tap goes to the field), an error, or who pays the gas. One line kept in every state. */
+/* Start over takes the row under it. */
+.action > button:not(.secondary) { grid-row: 2; }
+/* The line above Send: an error, or who pays the gas. Send itself says what it waits for. One line kept in every state. */
 .reason { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; min-height: 1.25rem; margin: 0; padding: 0; color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.25rem; text-align: left; }
-.reason svg { flex: none; width: 0.875rem; height: 0.875rem; color: var(--warn); }
-button.reason { color: var(--warn); font-weight: 550; }
-/* Tripled to outrank the kit button's padding and height, so it sits as one line like the gas note. */
-.reason.reason.reason { min-height: 1.25rem; height: auto; padding: 0; justify-content: flex-start; }
+.reason svg { flex: none; width: 0.875rem; height: 0.875rem; }
 .reason[data-tone="down"] { color: var(--down); }
-.reason[data-tone="down"] svg { color: var(--down); }
 .secondary { justify-self: center; }
 /* The All transactions row, kept empty before sending so Send and the facts never move when it appears. */
 .foot { min-height: 2.5rem; margin-top: 0.75rem; }
@@ -131,7 +127,8 @@ a.batch:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offs
     bottom: var(--shell-dock-clearance, 0px);
     z-index: 5;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* A long reason on Send takes a second line before it squeezes the total. */
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
     align-items: center;
     gap: 0.25rem 0.75rem;
     margin-top: 1rem;
@@ -142,10 +139,11 @@ a.batch:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offs
   .dockTotal { grid-row: 1; grid-column: 1; min-width: 0; margin: 0; font: 600 1.0625rem/1.5rem var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dockMeta { grid-row: 2; grid-column: 1; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; font-variant-numeric: tabular-nums; }
   /* Send (or Sign in) on the right of the total and its cost line; alone and full width while there is no total. */
-  .dock > :is(button, a):not(.reason) { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+  .dock > button:not(.secondary) { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
   .dock[data-bare] { grid-template-columns: minmax(0, 1fr); }
-  .dock[data-bare] > :is(button, a):not(.reason) { grid-row: 1; grid-column: 1; }
+  .dock[data-bare] > button:not(.secondary) { grid-row: 1; grid-column: 1; }
   .dock > .reason { grid-row: 3; grid-column: 1 / -1; }
+  .dock > .secondary { grid-row: 4; grid-column: 1 / -1; }
   .dockMeta[data-tone="warn"] { color: var(--warn); }
   .dockMeta[data-tone="down"] { color: var(--down); }
 }

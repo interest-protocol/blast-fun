@@ -17,10 +17,10 @@ import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { airdropChain, estimateAirdropGas } from "./airdrop-chain.ts";
-import { AIRDROP_BATCH_SIZE, batchesOf, draftIssue, parseRows, sameAmountAtoms, totalAtoms } from "#web/lib/airdrop/airdrop-model.ts";
-import { AirdropStopped, NOT_SAVED, newRun, recordPhase, runAirdrop, runDone, runRecipients, type AirdropRun, type BatchPhase, type BatchView } from "./airdrop-run.ts";
+import { AIRDROP_BATCH_SIZE, batchesOf, draftIssue, parseRows, sameAmountAtoms, totalAtoms, type RecipientList } from "#web/lib/airdrop/airdrop-model.ts";
+import { AirdropStopped, NOT_SAVED, isSameProgress, newRun, recordPhase, runAirdrop, runDone, runList, runRecipients, type AirdropRun, type BatchPhase, type BatchView } from "./airdrop-run.ts";
 import { forgetRun, readSavedRun, saveRun } from "./airdrop-storage.ts";
-import { useAirdropRows } from "#web/lib/airdrop/use-airdrop-rows.ts";
+import { useAirdropRows, type AirdropRows } from "#web/lib/airdrop/use-airdrop-rows.ts";
 
 /** The gas estimate waits for typing to stop, then simulates one batch on the node. */
 const ESTIMATE_DEBOUNCE_MS = 600;
@@ -32,7 +32,6 @@ export const DECLINED = "You declined in your wallet. Batches already sent stay 
 
 type Phases = ReadonlyMap<number, Readonly<{ phase: BatchPhase; message: string | null }>>;
 
-/** `concurrency`: batches in flight at once after the first (`BLAST_AIRDROP_CONCURRENCY`). */
 /** The kept airdrop to resume; a paid one stays kept only as a record, so there is nothing to show. */
 function readUnfinished(sender: string) {
   const saved = readSavedRun(sender);
@@ -47,6 +46,41 @@ const paidInFull = (outcome: string | AirdropRun): outcome is AirdropRun => type
 const clearable = (run: AirdropRun | null, running: boolean, sender: string | null): run is AirdropRun =>
   !!run && !running && run.sender === sender && !inFlight(run);
 
+type AirdropList = Pick<AirdropRows, "rows" | "mode" | "amount" | "undo"> & Readonly<{ parsed: RecipientList }>;
+
+/** An airdrop started here and its list as it was then: the draft can still change behind it, by a file that finished loading late. */
+type Started = Readonly<{ id: string; list: AirdropList }>;
+
+const listOf = (run: AirdropRun | null, started: Started | null): AirdropList | null => (run && started?.id === run.id ? started.list : null);
+
+/** The airdrop in the card: one kept on this device for the active wallet, resumed or its result shown before any new one. */
+function useShownRun(sender: string | null, draftRows: AirdropRows["rows"]) {
+  const [run, setRun] = useState<AirdropRun | null>(null);
+  const [phases, setPhases] = useState<Phases>(new Map());
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [rowsAtFinish, setRowsAtFinish] = useState<AirdropRows["rows"] | null>(null);
+  function show(next: AirdropRun | null) {
+    setRun(next);
+    setRowsAtFinish(null);
+    setPhases(new Map());
+    setError(null);
+  }
+  if (sender && loadedFor !== sender) {
+    setLoadedFor(sender);
+    show(readUnfinished(sender));
+  }
+  // A result stays until the next list is started or changed.
+  const finished = !!run && runDone(run);
+  if (finished && !running) {
+    if (!rowsAtFinish) setRowsAtFinish(draftRows);
+    else if (rowsAtFinish !== draftRows && hasEntries(draftRows)) show(null);
+  }
+  return { run, setRun, phases, setPhases, running, setRunning, error, setError, finished, unfinished: finished ? null : run, show };
+}
+
+/** `concurrency`: batches in flight at once after the first (`BLAST_AIRDROP_CONCURRENCY`). */
 export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
@@ -56,29 +90,20 @@ export function useAirdrop(concurrency: number) {
   const draft = useAirdropDraft(sender);
   const { coin, decimals, parsed, issue, transactions } = draft;
 
-  // A run kept on this device for the active wallet: resumed, or its result shown, before any new one.
-  const [run, setRun] = useState<AirdropRun | null>(null);
-  const [phases, setPhases] = useState<Phases>(new Map());
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  if (sender && loadedFor !== sender) {
-    setLoadedFor(sender);
-    setRun(readUnfinished(sender));
-    setPhases(new Map());
-    setError(null);
-  }
-
-  // A finished airdrop has cleared its list; its result stays in the card until the next list starts.
-  const finished = !!run && runDone(run);
-  if (finished && !running && hasEntries(draft.rows.rows)) {
-    setRun(null);
-    setPhases(new Map());
-    setError(null);
-  }
+  const { run, setRun, phases, setPhases, running, setRunning, error, setError, finished, unfinished, show } = useShownRun(sender, draft.rows.rows);
+  const [started, setStarted] = useState<Started | null>(null);
 
   const estimate = useGasEstimate(sender, coin?.coinType ?? null, issue === null && !run ? parsed.recipients : null, transactions);
   const batches = useMemo(() => batchViews(run, phases), [run, phases]);
+  const { rows, mode, amount, undo } = draft.rows;
+  const draftList: AirdropList = { rows, mode, amount, undo, parsed };
+  const startedList = listOf(unfinished, started);
+  // One read back from this device shows its own wallets.
+  const recipients = startedList ? undefined : unfinished?.recipients;
+  const keptDecimals = unfinished?.decimals ?? 0;
+  const keptList = useMemo(() => (recipients ? runList({ recipients, decimals: keptDecimals }) : null), [recipients, keptDecimals]);
+  /** What a press on Send pays, so one that began over another list sends nothing. */
+  const listKey = useMemo(() => recipientsKey(parsed.recipients), [parsed.recipients]);
 
   // A second click lands before React re-renders `running`: this ref stops it starting a second send.
   const starting = useRef(false);
@@ -90,11 +115,26 @@ export function useAirdrop(concurrency: number) {
     });
   }
 
+  /** The draft as an airdrop, once nothing blocks it. */
+  function draftRun(sender: string): AirdropRun | null {
+    if (issue !== null || !coin) return null;
+    return newRun({
+      sender,
+      coinType: coin.coinType,
+      symbol: coin.symbol,
+      unit: coin.metadataAvailable === false ? "atoms" : undefined,
+      decimals,
+      recipients: parsed.recipients,
+      batchSize: AIRDROP_BATCH_SIZE,
+    });
+  }
+
   async function send(sender: string) {
-    const resumable = finished ? null : run;
-    const fresh = !resumable;
-    const prepared = resumable ?? (issue === null && coin ? newRun({ sender, coinType: coin.coinType, symbol: coin.symbol, decimals, recipients: parsed.recipients, batchSize: AIRDROP_BATCH_SIZE }) : null);
+    const fresh = !unfinished;
+    const prepared = unfinished ?? draftRun(sender);
     if (!prepared) return;
+    const list = fresh ? draftList : startedList;
+    if (fresh) setStarted({ id: prepared.id, list: draftList });
     if (prepared.sender !== sender) {
       setError(SWITCHED);
       return;
@@ -105,10 +145,11 @@ export function useAirdrop(concurrency: number) {
     const owner = prepared.sender;
     const outcome = await withAirdropLock(owner, async () => {
       // Another tab may have sent batches since this one loaded: start from what is kept now. A different
-      // kept airdrop means this tab is stale (another tab finished this one, or started another): send nothing.
+      // kept airdrop, or none, means this tab is stale (another tab finished this one, cleared it, or started another): send nothing.
       const kept = readSavedRun(owner);
-      if (kept && (fresh ? !runDone(kept) : kept.id !== prepared.id)) return fresh ? BUSY : STALE;
-      const current = fresh ? prepared : kept ?? prepared;
+      if (fresh && kept && !runDone(kept)) return BUSY;
+      if (!fresh && kept?.id !== prepared.id) return STALE;
+      const current = fresh || !kept ? prepared : kept;
       if (!saveRun(current)) return NOT_SAVED;
       setRun(current);
       return runAirdrop(current, {
@@ -129,20 +170,27 @@ export function useAirdrop(concurrency: number) {
     });
     setError(typeof outcome === "string" ? outcome : runProblem(outcome));
     setRunning(false);
-    // Every wallet paid: the list clears itself. The run stays kept as paid, so a stale tab's Resume finds
+    // Every wallet paid: their list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.
-    if (paidInFull(outcome)) draft.rows.reset();
+    if (list && paidInFull(outcome)) draft.rows.reset(list.rows);
     void refreshWalletCoinBalance(queries, owner, prepared.coinType);
   }
 
-  /** Clears a finished airdrop, or one where nothing is in flight, so a new one can start. */
-  function clear() {
+  /** Clears an airdrop with nothing in flight, so a new one can start. One another tab sent more of stays: it says who was paid. */
+  async function clear() {
     if (!clearable(run, running, sender)) return;
-    forgetRun(run.sender);
-    setRun(null);
-    setPhases(new Map());
-    setError(null);
-    draft.rows.reset();
+    const problem = await withAirdropLock(run.sender, async () => {
+      const kept = readSavedRun(run.sender);
+      if (kept && !isSameProgress(kept, run)) return STALE;
+      forgetRun(run.sender);
+      return null;
+    });
+    if (problem !== null) {
+      setError(problem);
+      return;
+    }
+    show(null);
+    if (startedList) draft.rows.reset(startedList.rows);
   }
 
   return {
@@ -150,6 +198,8 @@ export function useAirdrop(concurrency: number) {
     viewer,
     sender,
     walletKind: active.wallet?.signer ?? null,
+    walletError: viewer.signedIn && active.isError && !sender,
+    retryWallet: active.refetch,
     walletLoading: viewer.sessionPending || (viewer.signedIn && active.isPending),
     chooseCoin: (next: WalletCoinView) => {
       draft.setCoin(next);
@@ -157,12 +207,19 @@ export function useAirdrop(concurrency: number) {
     },
     estimate,
     run,
+    /** What the form shows: the wallets Resume pays, or the draft. */
+    list: startedList ?? keptList ?? draftList,
+    listKey,
     finished,
+    /** The airdrop that is sending or can be resumed: the form is its own until it is finished. */
+    unfinished,
     batches,
     running,
     error,
     start,
     clear,
+    /** Puts a finished airdrop's result away. */
+    dismiss: () => show(null),
     canClear: clearable(run, running, sender),
     node: signing.node,
   };
@@ -252,7 +309,7 @@ async function withAirdropLock<T>(sender: string, work: () => Promise<T>): Promi
 function runProblem(run: AirdropRun): string | null {
   if (runDone(run)) return null;
   return run.batches.some((record) => record.outcome === "failure")
-    ? "Some batches failed on chain. Try again sends them as new transactions."
+    ? "Some batches failed on chain. Resume sends them as new transactions."
     : "Some batches are not confirmed yet. Resume checks them and sends the rest.";
 }
 
@@ -267,7 +324,7 @@ function batchViews(run: AirdropRun | null, phases: Phases): BatchView[] {
 
 /** The first batch's identity: an estimate measured on another list is never used for this one. */
 function firstBatchKey(recipients: readonly Readonly<{ address: string; atoms: bigint }>[]): string {
-  return fingerprint(batchesOf(recipients)[0] ?? []);
+  return recipientsKey(batchesOf(recipients)[0] ?? []);
 }
 
 /** The whole airdrop's gas, at most: one simulated batch, once typing stops. */
@@ -289,12 +346,9 @@ function useGasEstimate(sender: string | null, coinType: string | null, recipien
   }, queries);
 }
 
-function fingerprint(recipients: readonly Readonly<{ address: string; atoms: bigint }>[]): string {
-  let hash = 0;
-  for (const { address, atoms } of recipients) {
-    for (const char of address + atoms.toString()) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  }
-  return `${recipients.length}:${hash}`;
+/** Every wallet and amount in full: two lists that share a short hash would pass for one. */
+function recipientsKey(recipients: readonly Readonly<{ address: string; atoms: bigint }>[]): string {
+  return recipients.map(({ address, atoms }) => `${address}:${atoms}`).join();
 }
 
 /** A build or node failure in words a trader can act on; the raw message stays out of the page. */
