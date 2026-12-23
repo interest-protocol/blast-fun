@@ -545,10 +545,10 @@ test("desktop: sound downloads nothing until it is on, and a saved opt-in waits 
   await trades.and(muted.page.locator('[aria-checked="false"]')).waitFor();
   await menu.getByRole("switch", { name: "Taps and pages" }).and(muted.page.locator('[aria-checked="false"]')).waitFor();
   assert.deepEqual(none, [], "opening the menu fetches no sound");
-  const file = muted.page.waitForResponse((response) => response.url().endsWith("/audio/blast-trades.mp3"));
+  const file = muted.page.waitForResponse((response) => response.url().endsWith("/audio/blast-kaching.mp3"));
   await trades.click();
   assert.equal((await file).status(), 200);
-  assert.deepEqual(none, ["/audio/blast-trades.mp3"]);
+  assert.deepEqual(none, ["/audio/blast-kaching.mp3"]);
 
   const saved = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   const later = requested(saved.page);
@@ -557,7 +557,7 @@ test("desktop: sound downloads nothing until it is on, and a saved opt-in waits 
   assert.deepEqual(later, []);
   await saved.page.locator("body").press("Shift");
   await saved.page.locator('[aria-label="Sound"][aria-description="Sound on"]').waitFor();
-  assert.deepEqual(later, ["/audio/blast-trades.mp3"]);
+  assert.deepEqual(later, ["/audio/blast-kaching.mp3"]);
 });
 
 test("desktop: More keeps feedback and external links while Sound and service status stay on the rail", async (t) => {

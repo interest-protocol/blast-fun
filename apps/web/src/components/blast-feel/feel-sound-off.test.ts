@@ -210,11 +210,11 @@ test("a saved opt-in waits for the first press, then plays trades and alerts but
   rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
   await settle();
   assert.equal(soundStatus.getState().state, "ready");
-  assert.deepEqual(rig.log.loads, ["/audio/blast-trades.mp3"], "the taps file stays on the server");
+  assert.deepEqual(rig.log.loads, ["/audio/blast-kaching.mp3"], "the taps file stays on the server");
   rig.audio.play({ kind: "navigate" });
   rig.audio.play({ kind: "buy" }, { id: "0xa" });
   rig.audio.play({ kind: "notification" });
-  assert.deepEqual(rig.log.clips, ["bought", "alert"], "clips start after the decoder's own delay");
+  assert.deepEqual(rig.log.clips, ["buy", "alert"], "clips start after the decoder's own delay");
   rig.close();
 });
 
@@ -232,8 +232,8 @@ test("the reader's own toast takes over from the market's sound still to come, u
   });
   rig.events.emit("pointerdown", PRESS);
   for (let turn = 0; turn < 5; turn += 1) await settle();
-  sold({ coin: "0x1::fluff::FLUFF", digest: "0xa", event: "1:1:1", pool: "curve", side: "sell", usd: 250, price: 1 });
-  assert.deepEqual(rig.log.clips, ["bigsell"]);
+  sold({ coin: "0x1::fluff::FLUFF", digest: "0xa", event: "1:1:1", side: "sell", usd: 250 });
+  assert.deepEqual(rig.log.clips, ["sell"]);
   rig.clock.visible = false;
   rig.audio.play({ kind: "sell" }, { id: "0xa" });
   assert.deepEqual([rig.log.clips.length, rig.log.stopped], [1, 0], "in another tab the market's sound stays");
@@ -246,7 +246,7 @@ test("taps play only with their own switch, which leaves trades off", async () =
   const rig = page({ [SOUND_LEVELS_KEY]: '{"volume":40,"taps":true}' });
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(rig.log.loads, ["/audio/blast-taps.mp3"]);
+  assert.deepEqual(rig.log.loads, ["/audio/blast-drawer.mp3"]);
   rig.audio.play({ kind: "buy" });
   rig.audio.play({ kind: "navigate" });
   assert.deepEqual(rig.log.clips, ["nav"]);
@@ -262,7 +262,7 @@ test("turning it on in the menu plays a buy inside that press; off stops at once
   setSoundEnabled(true);
   rig.audio.preview("trades");
   await settle();
-  assert.deepEqual([rig.log.built, rig.log.clips], [1, ["buy4"]]);
+  assert.deepEqual([rig.log.built, rig.log.clips], [1, ["buy"]]);
   setSoundEnabled(false);
   assert.equal(rig.log.state, "suspended", "the speaker is let go");
   await everyCue(rig);
@@ -271,7 +271,7 @@ test("turning it on in the menu plays a buy inside that press; off stops at once
   rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
   await settle();
   rig.audio.play({ kind: "land" });
-  assert.deepEqual([rig.log.clips.at(-1), rig.log.resumed], ["bought", 1]);
+  assert.deepEqual([rig.log.clips.at(-1), rig.log.resumed], ["buy", 1]);
   rig.otherTab(false);
   rig.audio.play({ kind: "sell" });
   assert.equal(rig.log.clips.length, 2);
@@ -313,10 +313,10 @@ test("a preview answers its own press: only the last one plays, and none that co
   rig.audio.preview("trades");
   rig.audio.preview("trades");
   await settle();
-  assert.deepEqual(rig.log.clips, ["buy4"]);
+  assert.deepEqual(rig.log.clips, ["buy"]);
   rig.audio.preview("trades");
   rig.clock.now += 2_000;
   await settle();
-  assert.deepEqual(rig.log.clips, ["buy4"]);
+  assert.deepEqual(rig.log.clips, ["buy"]);
   rig.close();
 });
