@@ -83,9 +83,9 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-right-click={quickBuy ? "" : undefined} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
-      <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
+      <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} data-coin-link="" href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
@@ -188,7 +188,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }>) {
   if (!quickBuy && !quickSell) return null;
   return (
-    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, tradeStyles.actions)}>
+    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, tradeStyles.actions)} data-trade-buttons="">
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes}
           disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} presale={Boolean(coin.presale)} onIntent={quickBuy.onIntent}

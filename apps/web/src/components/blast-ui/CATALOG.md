@@ -162,6 +162,16 @@ A {@link DataRow} about a coin.
 | `copy-button` | Copy buttons: address, link and chip | both |
 | `copy-glyph` | Copy glyph before and after, with its status | both |
 
+### CursorGlow
+
+[CursorGlow.tsx](CursorGlow.tsx) · examples [CursorGlow.example.tsx](CursorGlow.example.tsx) · `/dev/ui#CursorGlow`
+
+The mouse in the theme's colour: its pictures, and a soft light that trails it (Jose, 2026-12-23).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `cursor-glow` | Move the mouse: the theme's light trails it and text keeps its contrast | desktop |
+
 ### DataList
 
 [DataList.tsx](DataList.tsx) · examples [DataList.example.tsx](DataList.example.tsx) · `/dev/ui#DataList`
@@ -249,6 +259,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `profile-avatar-pending` | Restoring identity | both |
 | `profile-account-pending` | Verifying wallet | both |
 | `profile-account-error` | Account unavailable | both |
+| `phone-header-served-balance` | Balance that came with the page, account still loading | phone |
 | `desktop-header-switching` | Switching wallets, balance pending | desktop |
 | `desktop-header-switching-cached` | Switching wallets, cached amounts withheld | desktop |
 | `phone-header-switching` | Switching wallets, balance pending | phone |
@@ -2297,6 +2308,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-portfolio-unpriced` | Portfolio sheet with an unpriced holding | desktop |
 | `desktop-portfolio-long-preset` | Portfolio sheet with an exact fractional Quick Buy | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
+| `desktop-header-served-balance` | Balance that came with the page, account still loading | desktop |
 
 ### DesktopPreset
 

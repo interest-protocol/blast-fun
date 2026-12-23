@@ -13,6 +13,7 @@ import "./kit/kit.css";
 import "./cursor-images.gen.css";
 import "./cursors.css";
 import "./coin-motion.css";
+import { CursorGlow } from "./CursorGlow.tsx";
 import { defaultTheme } from "./default-theme.ts";
 import { bricolage, geist, geistMono } from "./fonts";
 import { ShellPrefsBoot } from "./ShellPrefsBoot";
@@ -41,6 +42,7 @@ export function BlastUiRoot({
       <LibraryProviders nonce={nonce}>
         <QueryProvider>{children}</QueryProvider>
       </LibraryProviders>
+      <CursorGlow />
     </div>
   );
 }

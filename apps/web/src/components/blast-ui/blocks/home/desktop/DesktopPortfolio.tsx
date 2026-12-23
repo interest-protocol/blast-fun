@@ -15,6 +15,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Keyb
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { Chip } from "../../../kit/Chip.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -27,6 +28,7 @@ import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
 import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
+import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
@@ -201,6 +203,17 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
         <Drawer finalFocus={pill} onClose={() => setOpen(false)} portfolio={portfolio} />
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** The balance that came with the page, in the finished pill's look and place, while the wallet's own read is on its way. */
+export function DesktopServedBalance({ header, tokens, onOpen }: Pick<DesktopBalanceProps, "header" | "tokens"> & Readonly<{ onOpen: () => void }>) {
+  return (
+    <Chip aria-expanded={false} aria-haspopup="dialog" aria-label={`${walletLabel(header)} ${holdingsLabel(header, tokens)} Open portfolio.`}
+      className={clsx(styles.pill, toolbar.action)} data-header-balance="loading" num onClick={onOpen}>
+      <BalanceFace header={header} tokens={tokens} />
+      <PanelRightIcon className={styles.drawerIcon} />
+    </Chip>
   );
 }
 
@@ -491,7 +504,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       </span>
     </>
   );
-  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
+  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} data-coin-link="" href={coin.href}>{face}</Link>;
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 
@@ -512,7 +525,7 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
   const { gain } = coin;
   if (!gain) {
     const cell = (
-      <span className={clsx("pf-g num", styles.noGain)}>
+      <span className="pf-g num">
         <b aria-hidden="true" className={styles.none}>{missing.text ?? "—"}</b>
       </span>
     );
@@ -537,7 +550,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
     );
   }
   return (
-    <span className={clsx("pf-a", tradeStyles.portfolio)}>
+    <span className={clsx("pf-a", tradeStyles.portfolio)} data-trade-buttons="">
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} routed={buy.routed} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
@@ -548,7 +561,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
 function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key: string) => void }>) {
   const missing = coin.gainMissing ?? {};
   return (
-    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol}>
+    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol} data-right-click={coin.buy ? "" : undefined}>
       <div className={clsx("pf-row", styles.row)}>
         <CoinCell coin={coin} said={rowSaid(coin, missing)} />
         <ValueCell coin={coin} />

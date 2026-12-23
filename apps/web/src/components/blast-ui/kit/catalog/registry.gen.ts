@@ -14,6 +14,7 @@ import coinRow from "#web/components/blast-ui/CoinRow.example.tsx";
 import coinTypeTag from "#web/components/blast-ui/CoinTypeTag.example.tsx";
 import copyAddress from "#web/components/blast-ui/CopyAddress.example.tsx";
 import copyButton from "#web/components/blast-ui/CopyButton.example.tsx";
+import cursorGlow from "#web/components/blast-ui/CursorGlow.example.tsx";
 import dataList from "#web/components/blast-ui/DataList.example.tsx";
 import dateStamp from "#web/components/blast-ui/DateStamp.example.tsx";
 import disclosure from "#web/components/blast-ui/Disclosure.example.tsx";
@@ -268,6 +269,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(coinTypeTag, { component: "CoinTypeTag", path: "src/components/blast-ui/CoinTypeTag.tsx", layer: 2 }),
   ...withSource(copyAddress, { component: "CopyAddress", path: "src/components/blast-ui/CopyAddress.tsx", layer: 2 }),
   ...withSource(copyButton, { component: "CopyButton", path: "src/components/blast-ui/CopyButton.tsx", layer: 2 }),
+  ...withSource(cursorGlow, { component: "CursorGlow", path: "src/components/blast-ui/CursorGlow.tsx", layer: 2 }),
   ...withSource(dataList, { component: "DataList", path: "src/components/blast-ui/DataList.tsx", layer: 2 }),
   ...withSource(dateStamp, { component: "DateStamp", path: "src/components/blast-ui/DateStamp.tsx", layer: 2 }),
   ...withSource(disclosure, { component: "Disclosure", path: "src/components/blast-ui/Disclosure.tsx", layer: 2 }),

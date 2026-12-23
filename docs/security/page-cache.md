@@ -61,6 +61,9 @@ can choose it.
 Rules for twins (also in `apps/web/AGENTS.md`):
 
 - read no viewer data, cookie, request header or query;
+  the layout around it is the strict page's own, so it reads the account and
+  the balance only for a verified sign-in on a page load (`readHeaderSession`,
+  `readHeaderWallet`), and a stored copy's render has neither;
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
   hand-over page; needed before a coin, profile or post family goes on). A
   twin throws when its backend read fails or answers "unavailable", so a
@@ -177,8 +180,8 @@ pass or fail line per check and exits with the number of failures:
 
 - U1: a second anonymous request is served from the stored copy, with no nonce;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce; the twin address answers 404 to a signed-in visitor, and
-  its `.rsc` payload to everyone;
+  keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
+  signed-in visitor (an anonymous one gets the same public copy as at `/`);
 - U3: two stored answers carry two different gate cookies, and the cookie opens
   the API (a 200 from the feed);
 - U4 (request rule only): a client navigation is never a stored copy;

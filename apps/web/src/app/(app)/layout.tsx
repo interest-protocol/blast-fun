@@ -18,6 +18,7 @@ import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { expectedWallets, hasPrivySessionCookie, readHeaderSession } from "#web/modules/social/accounts/header-session.ts";
+import { readHeaderWallet } from "#web/modules/social/accounts/header-wallet.ts";
 
 /** Shared shell and session survive navigation between social, presale, settings and sign-in pages. */
 export default async function AppLayout({
@@ -71,6 +72,7 @@ export default async function AppLayout({
           initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
           accountSeed={initialAccount?.accountSeed}
           walletCount={expectedWallets(initialAccount, accountRequest)}
+          servedWallet={readHeaderWallet(accountRequest, initialAccount?.accountSeed, backendPrivateServerRead)}
         >
           <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
             <SocialRouteFeedback>{shell}</SocialRouteFeedback>
