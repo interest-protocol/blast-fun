@@ -13,7 +13,7 @@ import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explo
 import { PrivyCoinSignerBridge } from "#web/components/social/coins/signers.tsx";
 import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
-import { coinNamePrice, coinNameUntil, coinNameUrl, termText, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
+import { coinNamePrice, coinNameUntil, coinNameUrl, termText, useCoinNamePurchase, useCoinNameRead, type UnansweredName } from "../coin-names/use-coin-name.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { PROMOTION_PLACES, promotionPrice, promotionTime } from "./promotion-flow.ts";
 import { useBoostPayment, usePromotion, usePromotionPurchase } from "./use-promotion.ts";
@@ -128,7 +128,8 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
 
 function useNameStatus(coin: PromotedCoin): CoinNameStatus | "pending" | null {
   const { live, offer, pending } = useCoinNameRead(promotionKeys(coin).name);
-  const sale = useSale(offer, coinNamePrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} />);
+  const [unanswered, setUnanswered] = useState<UnansweredName | null>(null);
+  const sale = useSale(offer, coinNamePrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} unanswered={unanswered} onUnanswered={setUnanswered} />);
   if (pending) return "pending";
   if (!live && !sale) return null;
   return {

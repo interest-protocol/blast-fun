@@ -8,7 +8,7 @@ import { CoinPrice, type CoinPriceValue } from "./CoinPrice.tsx";
 /** What a press on Pay does next: pays the price shown, tries again after a failure, or asks what became of a payment. */
 export type PurchasePress = "pay" | "retry" | "check";
 
-/** A press this soon after Pay came back belongs to the press that brought it back. */
+/** A press this soon after a press could pay again belongs to the one before it. */
 const DOUBLE_TAP_MS = 500;
 
 /**
@@ -27,11 +27,11 @@ export function PurchaseAction({ price, signedIn, press, step, after, block = nu
   waiting?: boolean;
 }> & Pick<MainActionProps, "onPress" | "type" | "aria-describedby">) {
   const paying = signedIn && after === null;
-  const blocked = block !== null;
-  const unblockedAt = useRef(-Infinity);
-  useEffect(() => blocked ? () => { unblockedAt.current = performance.now(); } : undefined, [blocked]);
+  const harmless = block !== null || press === "check";
+  const armedAt = useRef(-Infinity);
+  useEffect(() => harmless ? () => { armedAt.current = performance.now(); } : undefined, [harmless]);
   const act = () => {
-    if (performance.now() - unblockedAt.current >= DOUBLE_TAP_MS) onPress();
+    if (harmless || performance.now() - armedAt.current >= DOUBLE_TAP_MS) onPress();
   };
   return <MainAction {...props} onPress={act} block={paying ? block : null} waiting={paying && waiting} working={step ? `${step}…` : null}
     verb={after ?? (signedIn ? <PayVerb press={press} price={price} /> : "Sign in")} />;

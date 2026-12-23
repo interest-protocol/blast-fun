@@ -17,7 +17,7 @@ import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useActiveWallet } from "../use-active-wallet.ts";
 import { useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
-import { blockedBy, failedButton, purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
+import { blockedBy, failedButton, failureText, purchaseFailure, readAgain, type PurchaseFailure } from "../purchase-failure.ts";
 import { BOOSTS_CLOSED, buyPromotion, PROMOTION_PLACES, promotionPrice, promotionTime, readMyPromotions, readPromotion, settledPromotion, SPOTS_TAKEN } from "./promotion-flow.ts";
 import { dropSentBoost, keepSentBoost, readSentBoost, useSentBoost } from "./sent-boosts.ts";
 
@@ -186,7 +186,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       press: open ? "check" : button.press,
       block: open ? null : closed?.block ?? button.block,
       note: closed?.note ?? "",
-      error: errorText(failure, closed !== null, payment),
+      error: failureText(failure, closed !== null) || paymentText(payment),
       onPay: () => {
         if (!account) openSignIn();
         else void (open ? payment.check() : pay());
@@ -248,18 +248,13 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
     const { failure } = phase;
     if (phase.step) return;
     setPhase({ step: "Checking", failure });
-    if (blockedBy(failure) === "balance") {
-      if (!await holds(SUI_COIN_TYPE, BigInt(offer.price_mist))) return setPhase({ step: "", failure });
-    } else await queries.invalidateQueries({ queryKey: publicKey(coin.key) });
-    setPhase({ step: "", failure: null });
+    const clear = blockedBy(failure) === "balance"
+      ? await holds(SUI_COIN_TYPE, BigInt(offer.price_mist))
+      : await readAgain(queries, publicKey(coin.key));
+    setPhase({ step: "", failure: clear ? null : failure });
   }
 
   return { bridge, pay, recheck, ...phase };
-}
-
-/** The line above the button. While the sale is closed only a failed payment is worth it: "Press Pay again" would be wrong. */
-function errorText(failure: PurchaseFailure | null, closed: boolean, payment: BoostPayment): string {
-  return failure && (!closed || failure.next === "retry") ? failure.error : paymentText(payment);
 }
 
 /** What to say about a payment whose result is not known. */

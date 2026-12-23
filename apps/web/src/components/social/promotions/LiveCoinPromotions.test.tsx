@@ -223,6 +223,30 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   assert.equal(calls.length, asked, "no order until Pay itself is pressed");
 });
 
+test("the second tap of a double tap on a boost's check never pays", async (t) => {
+  const other = "00000000-0000-4000-8000-000000000002";
+  t.after(() => dropSentBoost(wallet, key, other));
+  let settle = expired;
+  const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: noAnswer });
+  const open = await button("Boost 25 SUI");
+  await act(() => open.click());
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  settle = noAnswer;
+  localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:${key}`]: { id: other, until: null, at: Date.now() - 11 * 60_000 } }));
+  await act(() => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "blast.boosts" })));
+  const inForm = (label: string) => waitFor(() => [...form()!.querySelectorAll("button")].find((item) => item.textContent === label && item.getAttribute("aria-busy") !== "true"), label);
+  const check = await inForm("Check payment");
+  // A slow machine must not turn the double tap into two presses.
+  const clock = performance.now();
+  t.mock.method(performance, "now", () => clock);
+  settle = expired;
+  await act(() => check.click());
+  const pay = await inForm("Pay 25 SUI");
+  const asked = calls.length;
+  await act(() => pay.click());
+  assert.equal(calls.length, asked, "neither a check nor an order");
+});
+
 test("a boost refused for want of a spot can be paid for once one opens, without a press to ask", async (t) => {
   let free: number | null = null;
   const read = { ends_at_ms: null, get offer() { return { ...offer, taken: free === null ? 1 : 4, free_at_ms: free }; } };

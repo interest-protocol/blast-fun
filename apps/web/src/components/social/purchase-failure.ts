@@ -1,3 +1,5 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import type { PurchasePress } from "#web/components/blast-ui/blocks/coin/PurchaseAction.tsx";
 import { diagnosticMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
@@ -21,6 +23,19 @@ export type Refusal = Readonly<{ text: string; next: AfterFailure }>;
 /** What Pay waits for after a refusal; null when a press can act. */
 export function blockedBy(failure: PurchaseFailure | null): PurchaseBlock["about"] | null {
   return failure === null || typeof failure.next === "string" ? null : failure.next.about;
+}
+
+/** The failure's line. While the sale is closed, only what became of a payment is worth saying: "Press Pay again" would be wrong. */
+export function failureText(failure: PurchaseFailure | null, closed: boolean): string {
+  if (failure === null) return "";
+  const aboutPaying = failure.next === "pay" || blockedBy(failure) === "balance" || blockedBy(failure) === "sale";
+  return closed && aboutPaying ? "" : failure.error;
+}
+
+/** Reads a sale again. False when no answer came: what stood in the way still does. */
+export async function readAgain(queries: QueryClient, queryKey: QueryKey): Promise<boolean> {
+  await queries.invalidateQueries({ queryKey, exact: true });
+  return queries.getQueryState(queryKey)?.status !== "error";
 }
 
 /** The form's button after a failure. `recheck` asks again whether Pay can work; a name to change is the form's own field. */
