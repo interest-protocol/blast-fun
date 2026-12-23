@@ -270,6 +270,12 @@ export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   return { window, document: window.document } as TestDom;
 }
 
+/** Whether a press on the main button would not run its action: it is off, or it says what is in the way. */
+export function isOff(button: Element | null): boolean {
+  if (button === null) throw new Error("no button to read");
+  return button.getAttribute("aria-disabled") === "true" || !button.classList.contains("pri");
+}
+
 export function recordClipboardWrites(t: TestContext) {
   const writes: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");

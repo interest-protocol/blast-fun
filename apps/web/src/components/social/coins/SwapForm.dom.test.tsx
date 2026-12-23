@@ -2,7 +2,7 @@ import { sellPresetAmount, typedAmount, type TradeAmount } from "#web/components
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS, DEFAULT_SWAP_MODE } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 
@@ -85,7 +85,7 @@ for (const ending of ["reset", "dismiss", "unmount", "pending"] as const) {
         assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "100");
         assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
         assert.equal(container.querySelector<HTMLButtonElement>("[data-flip]")!.disabled, true);
-        assert.match(container.querySelector('[role="status"]')!.textContent!, /Swap successful/);
+        assert.equal(container.querySelector('[role="status"]')!.textContent, "Successful");
         await act(async () => button.click());
         assert.equal(trades, ending === "reset" ? 2 : 1, "success cannot submit a second swap");
         if (ending === "reset") {
@@ -229,8 +229,8 @@ test("sign-in keeps the swap amount and pair, asks for a fresh quote, and never 
     await act(async () => button.click());
     assert.equal(signIns, 1);
     await render(false, true);
-    assert.equal(button.disabled, true);
-    assert.match(button.textContent ?? "", /Restoring session/);
+    assert.equal(isOff(button), true);
+    assert.deepEqual([button.textContent, button.getAttribute("aria-busy")], ["Swap", "true"], "the verb stays while the session is read");
     await render(true);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     assert.equal(dom.document.querySelector('[data-coin-focus]'), input);
@@ -279,7 +279,7 @@ test("the pay balance keeps one slot through session restore, signer resolution 
     const first = slot()!;
     const action = host.querySelector<HTMLButtonElement>("[data-trade]")!;
     assert.equal(action.textContent, "Swap");
-    assert.equal(action.disabled, true);
+    assert.equal(isOff(action), true);
     assert.ok(first.querySelector('[aria-label="Checking balance"]'));
     await render(true, true, null);
     assert.equal(slot(), first);
@@ -288,7 +288,7 @@ test("the pay balance keeps one slot through session restore, signer resolution 
     assert.equal(answers.size, 2);
     assert.equal(host.querySelectorAll('[aria-label="Checking balance"]').length, 2, "each side says it is reading");
     assert.equal(action.textContent, "Swap", "the action stays in place while the private read finishes");
-    assert.equal(action.disabled, true);
+    assert.equal(isOff(action), true);
     assert.equal(slot(), first);
     assert.ok(first.querySelector('[aria-label="Checking balance"]'));
     await act(async () => { for (const answer of answers.values()) answer("42000000000"); await settleQueries(client); });
@@ -373,10 +373,10 @@ test("a rejected trade releases the busy controls and asks the person to check t
     )));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.equal(button.textContent, "Swap", "the button keeps its verb; the line above says what failed");
+    assert.equal(button.textContent, "Can’t trade right now", "the line above says what failed");
     assert.match(container.querySelector('[role="alert"]')!.textContent!, /Check your wallet before retrying/);
     assert.equal(button.getAttribute("aria-busy"), null);
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, false);
@@ -412,7 +412,7 @@ test("a declined signature keeps its line and lets the same amount be pressed ag
     assert.equal(calls, 1);
     assert.match(container.querySelector('p[role="status"]')!.textContent!, /You didn’t confirm it/);
     assert.equal(container.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
-    assert.equal(button.disabled, false, "nothing was sent, so the button stays on");
+    assert.equal(isOff(button), false, "nothing was sent, so the button stays on");
     await pressTrade(button, client);
     assert.equal(calls, 2, "a second press asks the wallet again");
   } finally {
@@ -444,9 +444,9 @@ test("the estimate stays on past the server quote's expiry; a press whose sealed
     )));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 650)); });
-    assert.equal(button.disabled, false, "the estimate carries no expiry");
+    assert.equal(isOff(button), false, "the estimate carries no expiry");
     await act(async () => button.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     assert.equal(asks, 2, "the press asked for its sealed quote");
@@ -490,7 +490,7 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
     assert.equal(asks, 2, "the press sealed once");
     assert.match(container.textContent ?? "", /could not be confirmed/);
-    assert.equal(button.disabled, false, "the next press is the retry");
+    assert.equal(isOff(button), false, "the next press is the retry");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5_600)); });
     assert.equal(asks, 2, "a failed seal is never asked again on its own");
     answers.push({ status: "ok", body: refused, httpStatus: 200 });
@@ -501,7 +501,7 @@ test("a press whose seal fails or is refused ends at once: the line says why, no
     assert.doesNotMatch(container.textContent ?? "", /could not be confirmed/, "the next press clears the failed line");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1_000)); });
     assert.equal(asks, 3, "a refused seal is never asked again on its own");
-    assert.equal(button.disabled, false, "the estimate stands (it is never read again here): the next press asks again");
+    assert.equal(isOff(button), false, "the estimate stands (it is never read again here): the next press asks again");
     answers.push({ status: "ok", body: { ...quote, quote_id: "sealed-retry" }, httpStatus: 200 });
     await act(async () => button.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
@@ -616,10 +616,10 @@ for (const [outcome, found] of [["pending", "reopening"], ["unknown", "reopening
       assert.equal(button.getAttribute("aria-disabled"), "true");
       assert.equal(button.textContent, "Successful");
     } else {
-      assert.equal(button.disabled, true);
+      assert.equal(isOff(button), true);
       assert.equal(button.textContent, "Swapping…");
       assert.equal(container.querySelector('[id$="-cost"]')!.textContent, "Waiting for your wallet. Check it before you trade again.");
-      assert.doesNotMatch(container.textContent!, /Successful|Swap successful/);
+      assert.doesNotMatch(container.textContent!, /Successful/);
     }
     await act(async () => button.click());
     assert.equal(container.querySelector<HTMLInputElement>("input")!.disabled, true);
@@ -684,31 +684,31 @@ test("a remounted form with a retained quote cache requires a new answer on retu
     await render(true);
     await debounce();
     assert.equal(reads, 1);
-    assert.equal(submit().disabled, false);
+    assert.equal(isOff(submit()), false);
     await render(false);
     await render(true);
     await debounce();
     assert.equal(reads, 2, "the first return gets a new dry run");
-    assert.equal(submit().disabled, false);
+    assert.equal(isOff(submit()), false);
 
     await act(async () => root.unmount());
     root = createRoot(container);
     await render(true);
     await debounce();
     assert.equal(reads, 2, "an ordinary same-request remount can reuse its fresh quote");
-    assert.equal(submit().disabled, false);
+    assert.equal(isOff(submit()), false);
     await render(false);
     holdAnswer = true;
     await render(true);
-    assert.equal(submit().disabled, true, "return cannot submit the previous mount's quote during debounce");
+    assert.equal(isOff(submit()), true, "return cannot submit the previous mount's quote during debounce");
     await debounce();
     assert.equal(reads, 3, "return starts a distinct quote read despite the retained five-minute cache");
-    assert.equal(submit().disabled, true, "fresh wallet facts cannot enable trade while its new quote is withheld");
+    assert.equal(isOff(submit()), true, "fresh wallet facts cannot enable trade while its new quote is withheld");
     assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "100", "return retains the user's amount");
     assert.ok(answer, "a new quote answer is pending");
     await act(async () => answer!());
     await flush();
-    assert.equal(submit().disabled, false, "eligibility returns only after the new dry run settles");
+    assert.equal(isOff(submit()), false, "eligibility returns only after the new dry run settles");
   } finally {
     const readsBeforeUnmount = reads;
     await act(async () => root.unmount());
@@ -763,7 +763,7 @@ for (const side of ["buy", "sell"] as const) {
       for (const amount of ["1", "12"]) {
         await render(amount);
         assert.equal(action.getAttribute("aria-busy"), "true");
-        assert.equal(action.disabled, true);
+        assert.equal(isOff(action), true);
         assert.equal(minimum.textContent, empty);
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
         assert.equal(container.querySelector("[data-trade]"), action);

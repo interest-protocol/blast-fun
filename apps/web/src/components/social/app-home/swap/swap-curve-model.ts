@@ -9,6 +9,8 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import { amountBlock, type AmountRefusal } from "#web/components/launchpad/trade/amount.ts";
+import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
@@ -119,9 +121,9 @@ export type CurveControlsInput = Readonly<{
   pair: SwapPair;
   direction: CurveDirection;
   signedIn: boolean;
-  /** The typed amount as text, and why the curve refuses it (`Enter an amount.` when empty). */
+  /** The typed amount as text, and why the curve refuses it. */
   typed: string;
-  refusal: string | null;
+  refusal: AmountRefusal | null;
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
   balance: bigint | null;
@@ -132,7 +134,7 @@ export type CurveControlsInput = Readonly<{
   moved: boolean;
 }>;
 
-export const CURVE_CLOSED = "This coin isn’t trading right now.";
+const CURVE_CLOSED: TradeBlock = { reason: "This coin isn’t trading right now", tone: "wrong" };
 export const CURVE_MOVED = "The price moved. Press again. Nothing was sent.";
 const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "preflighting", "signing", "reconciling", "review"]);
 
@@ -144,12 +146,12 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const busy = BUSY.has(state.phase);
   const pay = pair.pay;
   const get = pair.get;
-  const reason = curveReason(input);
+  const block = curveBlock(input);
   const label = input.direction === "buy" ? `Buy ${get?.symbol ?? ""}` : `Sell ${pay.symbol}`;
-  const cost = estimate === null || get === null ? null
+  const cost = estimate === null || get === null || block !== undefined ? null
     : `${input.direction === "buy" ? "Pay" : "Sell"} ${input.typed} ${pay.symbol} for at least ${estimate.minText} ${get.symbol}.`;
   return {
-    cta: { label, enabled: !busy && !successful && !pending && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn || reason === CURVE_CLOSED ? "trade" : "sign-in", ...(reason === null ? {} : { reason }), ...(reason === null || reason !== input.refusal ? {} : { field: "pay" as const }) },
+    cta: { label, enabled: !busy && !successful && !pending && block === undefined && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn || block === CURVE_CLOSED ? "trade" : "sign-in", ...(block ? { block } : {}) },
     successful,
     pending,
     waiting: false,
@@ -163,12 +165,12 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
 }
 
 /** Why the button is off before anything is sent: a closed curve, the amount, or the balance. */
-function curveReason({ refusal, amountAtoms, balance, pair, curve }: CurveControlsInput): string | null {
+function curveBlock({ refusal, amountAtoms, balance, pair, curve }: CurveControlsInput): TradeBlock | undefined {
   // Signing in or another amount does not open a closed curve.
   if (curve.status === "ok" && !curve.live) return CURVE_CLOSED;
-  if (refusal !== null) return refusal;
-  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return `Not enough ${pair.pay.symbol} for this amount.`;
-  return null;
+  if (refusal !== null) return amountBlock(refusal);
+  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" };
+  return undefined;
 }
 
 /** What went wrong, said once: the curve read, the press's refusal or failure, or the price moving. */

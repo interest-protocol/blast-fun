@@ -100,24 +100,30 @@ export function tradeSide(inType: string, outType: string): SocialTradeSide {
   return "buy";
 }
 
+/** Why the main button is off, in the button's own words. `field` is what the trader changes: a press goes there. */
+export type TradeBlock = Readonly<{ reason: string; tone?: "wrong"; field?: "pay" | "get" | "slippage" }>;
+
 export type TradeTicketCta = Readonly<{
+  /** The verb. While the button is off it stays only when `block` is absent: a price or a wallet is being read. */
   label: string;
   enabled: boolean;
   action: "trade" | "sign-in" | null;
   busy: boolean;
-  reason?: string;
-  quoting?: true;
+  block?: TradeBlock;
 }>;
+
+/** The one-press fix for a balance that could not be read. */
+export const BALANCE_FAILED = "Balance didn’t load. Try again";
+
+/** A failure whose sentence and code stand on the line above the button. */
+export const CANT_TRADE: TradeBlock = { reason: "Can’t trade right now", tone: "wrong" };
 
 type CtaCopy = Readonly<{
   label: string;
   quotedLabel: string;
   busyLabel: string;
-  signIn: Readonly<{ label: string; reason?: string }>;
-  emptyReason?: string;
-  walletReason: string;
-  insufficient: (gas: boolean) => Readonly<{ label?: string; reason?: string }>;
-  unavailable: (reason: NonNullable<NonNullable<TradeQuoteSnapshot["quote"]>["unavailable_reason"]>) => string | undefined;
+  insufficient: (gas: boolean) => TradeBlock;
+  unavailable: (reason: NonNullable<NonNullable<TradeQuoteSnapshot["quote"]>["unavailable_reason"]>) => TradeBlock;
 }>;
 
 /** Every trade surface uses this order before enabling a money action. Copy stays with its presentation. */
@@ -134,37 +140,37 @@ export function tradeTicketCta(input: Readonly<{
   /** The quote is the browser's estimate: a priced one with no `quote_id` trades (the press seals it). */
   estimate?: boolean;
 }>, copy: CtaCopy): TradeTicketCta {
-  const off = (label = copy.label, reason?: string): TradeTicketCta => ({ label, enabled: false, action: null, busy: false, ...(reason ? { reason } : {}) });
-  const signIn = (): TradeTicketCta => ({ ...copy.signIn, enabled: true, action: "sign-in", busy: false });
-  if (input.sessionPending) return off("Restoring session…");
-  if (!input.signedIn) return signIn();
-  if (input.balanceKnown === false) return off(copy.label, "Your wallet could not load.");
-  if (input.busy) return { ...off(copy.busyLabel), busy: true };
-  if (input.failed) return off();
-  if (input.amount === null || input.amount <= 0n) return off(copy.label, copy.emptyReason);
-  if (input.overBalance) return { ...off(), ...copy.insufficient(false) };
-  return quotedCta(input, copy, off, signIn);
+  const off = (block?: TradeBlock, label = copy.label): TradeTicketCta => ({ label, enabled: false, action: null, busy: false, ...(block ? { block } : {}) });
+  if (input.sessionPending) return off();
+  if (!input.signedIn) return SIGN_IN;
+  if (input.balanceKnown === false) return off({ reason: "Your wallet could not load", tone: "wrong" });
+  if (input.busy) return { ...off(undefined, copy.busyLabel), busy: true };
+  if (input.failed) return off(CANT_TRADE);
+  if (input.amount === null || input.amount <= 0n) return off({ reason: "Enter an amount", field: "pay" });
+  if (input.overBalance) return off(copy.insufficient(false));
+  return quotedCta(input, copy, off);
 }
+
+const SIGN_IN: TradeTicketCta = { label: "Sign in", enabled: true, action: "sign-in", busy: false };
 
 /** The ticket's state from its quote, once the amount and balance allow a trade. */
 function quotedCta(
   input: Readonly<{ snapshot: TradeQuoteSnapshot; nowMs: number; estimate?: boolean }>,
   copy: CtaCopy,
-  off: (label?: string, reason?: string) => TradeTicketCta,
-  signIn: () => TradeTicketCta,
+  off: (block?: TradeBlock, label?: string) => TradeTicketCta,
 ): TradeTicketCta {
   const { quote, error, loading } = input.snapshot;
-  if (quote === null) return error !== null && !loading ? off() : { ...off(), quoting: true };
-  if (quote.unavailable_reason !== null) return off(copy.label, copy.unavailable(quote.unavailable_reason));
+  if (quote === null) return off(error !== null && !loading ? CANT_TRADE : undefined);
+  if (quote.unavailable_reason !== null) return off(copy.unavailable(quote.unavailable_reason));
   const refused = match(quote.offer_refused)
-    .with("insufficient_balance", () => ({ ...off(), ...copy.insufficient(quote.balance_failure?.reason === "gas") }))
-    .with("sign_in", signIn)
-    .with("account_required", "blast_wallet_missing", () => off(copy.label, copy.walletReason))
+    .with("insufficient_balance", () => off(copy.insufficient(quote.balance_failure?.reason === "gas")))
+    .with("sign_in", () => SIGN_IN)
+    .with("account_required", "blast_wallet_missing", () => off({ reason: "Your Blast wallet isn’t ready yet", tone: "wrong" }))
     .otherwise(() => null);
   if (refused !== null) return refused;
   // The browser's estimate stays live while the same amount is asked again: the press seals a fresh quote anyway.
-  if (loading && input.estimate !== true) return off(copy.quotedLabel);
+  if (loading && input.estimate !== true) return off(undefined, copy.quotedLabel);
   // The browser's estimate has no `quote_id`: the press seals it.
   const tradable = (input.estimate === true && quote.quote_id === null) || isOffered(quote, input.nowMs);
-  return tradable ? { label: copy.quotedLabel, enabled: true, action: "trade", busy: false } : off(copy.quotedLabel);
+  return tradable ? { label: copy.quotedLabel, enabled: true, action: "trade", busy: false } : off(undefined, copy.quotedLabel);
 }

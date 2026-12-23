@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 
 import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 window.reducedMotion = true;
@@ -126,10 +126,10 @@ test("Swap uses the selected coin's exact balance when the wallet list fails", a
   await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
   await waitFor(() => dialog.textContent?.includes("Balance 80\u00a0USDC"), "balance falls after selecting Max");
   assert.equal(amount.value, "95.2406");
-  assert.equal(dialog.querySelector<HTMLButtonElement>("[data-trade]")?.disabled, true);
+  assert.equal(isOff(dialog.querySelector("[data-trade]")), true);
   await act(async () => { setInputValue(amount, "100"); amount.dispatchEvent(testEvent("input")); });
-  assert.match(dialog.textContent!, /Not enough USDC for this amount/);
-  assert.equal(dialog.querySelector<HTMLButtonElement>("[data-trade]")?.disabled, true);
+  assert.equal(dialog.querySelector("[data-trade]")!.textContent, "Not enough USDC");
+  assert.equal(isOff(dialog.querySelector("[data-trade]")), true);
 });
 
 for (const status of ["traded", "pending"] as const) {
@@ -140,7 +140,7 @@ for (const status of ["traded", "pending"] as const) {
     await act(async () => { setInputValue(input, "100"); input.dispatchEvent(testEvent("input")); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = document.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await act(async () => button.click());
     await act(async () => settleQueries(h.client));
     if (status === "traded") {
@@ -155,7 +155,7 @@ for (const status of ["traded", "pending"] as const) {
       assert.equal(input.disabled, false);
       assert.equal(document.querySelector("[data-out]")!.textContent, "—");
       assert.doesNotMatch(button.textContent!, /Successful/);
-      assert.equal(button.disabled, true, "an empty form cannot repeat the previous swap");
+      assert.equal(isOff(button), true, "an empty form cannot repeat the previous swap");
       await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
       await act(async () => h.motion.finishAll());
     }

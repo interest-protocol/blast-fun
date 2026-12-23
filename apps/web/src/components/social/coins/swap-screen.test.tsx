@@ -9,7 +9,7 @@ import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialTradeQuote } from "@blast/core/web/contracts/trades.ts";
 
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
+import { isOff, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { mountSwap, swapDom } from "../../../../test/fixtures/social/coins/coins.test-support.tsx";
 import { CoinSheet, type CoinSheetTrading } from "./CoinSheet";
@@ -18,7 +18,7 @@ import { DEFAULT_SWAP_MODE, FIXTURE_WALLET_ADDRESS } from "../../../../test/fixt
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { FINDING_PRICE, PLAIN_SWAP_PAIR } from "./swap-model";
+import { PLAIN_SWAP_PAIR } from "./swap-model";
 import { AmountPresets } from "./AmountPresets.tsx";
 import { TokenPickerBody } from "./TokenPicker";
 
@@ -186,7 +186,7 @@ test("typing an amount reads a quote, says its cost beside the button, and the d
   await screen.type("100"); await screen.settle();
   assert.match(screen.container.textContent!, /341.99/);
   assert.match(screen.trade().textContent!, /^Swap$/);
-  assert.equal(screen.trade().disabled, false);
+  assert.equal(isOff(screen.trade()), false);
   const detail = screen.container.querySelector<HTMLButtonElement>(".txSum")!;
   await screen.act(async () => detail.click());
   assert.equal(detail.getAttribute("aria-expanded"), "true");
@@ -195,12 +195,12 @@ test("typing an amount reads a quote, says its cost beside the button, and the d
   assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["SUI", "USDC"], "each ticker takes the shared class");
 });
 
-test("a short fee balance is said once, by the money sentence, and the button keeps its verb, off", async (t) => {
+test("a short fee balance: the button says so and the money sentence keeps the figures", async (t) => {
   const short = { ...sample(), quote_id: null, offer_refused: "insufficient_balance" as const, balance_failure: { reason: "gas" as const, coin_type: SUI.coinType, required_atoms: "2820419", available_atoms: "0" } };
   const screen = await mountSwap(t, trading({ requestQuote: async () => ({ status: "ok", body: short, httpStatus: 200 }) }));
   await screen.type("100"); await screen.settle();
-  assert.equal(screen.trade().textContent, "Swap");
-  assert.equal(screen.trade().disabled, true);
+  assert.equal(screen.trade().textContent, "Not enough SUI for the network fee");
+  assert.equal(isOff(screen.trade()), true);
   assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /^The network fee needs [\d.]+\u00a0SUI\. You have [\d.]+\u00a0SUI\.$/);
   assert.equal(screen.container.querySelector('[role="alert"]'), null);
 });
@@ -231,8 +231,8 @@ test("a real trade blocks controls while pending and asks approval for an unspon
     trade: async (ask) => { calls += 1; if (calls === 1) return pending.promise; assert.equal(ask.acceptFee, true); return { status: "failed", message: "Wallet refused", code: null }; },
   }));
   await screen.type("500");
-  assert.equal(screen.trade().textContent, "Swap");
-  assert.equal(screen.container.querySelector('[id$="-cost"]')!.textContent, "Not enough SUI for this amount.", "the off button's reason is the line above it");
+  assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");
+  assert.equal(screen.container.querySelector('[id$="-cost"]')?.textContent ?? "", "", "and nothing repeats it");
   await screen.type("100"); await screen.settle();
   await screen.press();
   assert.equal(screen.trade().getAttribute("aria-busy"), "true");
@@ -242,7 +242,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /Network fee ≈ 0\.00257\u00a0SUI\./);
   await screen.press();
   assert.equal(calls, 2);
-  assert.equal(screen.trade().textContent, "Swap");
+  assert.equal(screen.trade().textContent, "Can’t trade right now");
   assert.match(screen.container.querySelector('[role="alert"]')!.textContent!, /Wallet refused/);
   assert.equal(screen.container.querySelector<HTMLInputElement>("input")!.disabled, false);
 });
@@ -252,9 +252,8 @@ test("R3-33-AC-7 and AC-9: a wallet session's fee line; a visitor's button signs
   assert.match(text(session), /Network fee Paid from your SUI/);
   assert.doesNotMatch(text(session), /Paid by Blast|Free/);
   const visitor = render(SUI_TO_USDC, { signedIn: false });
-  assert.match(button(visitor), /aria-describedby="[^"]*-cost"/);
   assert.match(text(button(visitor)), /^Sign in$/);
-  assert.match(text(visitor), /Sign in to swap\./, "the line above the button gives the short reason; the button keeps its label");
+  assert.doesNotMatch(text(visitor), /Sign in to swap/, "said once, on the button");
 });
 
 test("the empty You get is muted (the Swap board's text3); picker keyboard highlighting also works with a touch screen", () => {
@@ -321,8 +320,7 @@ test("the swap coin list marks the selected coin with a neutral check", () => {
 test("the dock's Swap opens the trade screen on the plain swap's pair: sell USDC, get SUI (the gate's `bxDrawerCoin('trade')`)", () => {
   const html = render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }]);
   assert.match(text(html), /You pay Balance 860 USDC USDC .*You get Balance 412\.38 SUI — SUI/);
-  assert.match(button(html), />Swap<\/button>$/);
-  assert.match(text(html), /Enter an amount\./);
+  assert.match(button(html), />Enter an amount<\/span><\/button>$/);
 });
 
 test("the picker labels a presale allocation and allows buying it only on the output side", () => {
@@ -383,7 +381,7 @@ test("Swap board: the sheet, the flip and the action keep the board's geometry",
   assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn pri xl block/, "the kit's largest action");
+  assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
   assert.match(css, /button\.txSum\[data-ui-button\] \{[^}]*color: var\(--muted\); font-size: 13px; font-weight: 500; \}/);
 });
 
@@ -415,7 +413,7 @@ test("typing is priced from the browser's route; a press asks the server once", 
   for (const ms of [320, 0, 0]) await tick(ms);
   assert.deepEqual(routed.at(-1), 100_000_000_000n, "the typed amount is routed in the browser");
   assert.equal(served, 0, "no server call while typing");
-  assert.equal(screen.trade().disabled, false, "the estimate turns the button on");
+  assert.equal(isOff(screen.trade()), false, "the estimate turns the button on");
   await screen.act(async () => screen.trade().click());
   await tick(0);
   assert.equal(served, 1, "the press seals the quote on the server, once");
@@ -456,7 +454,7 @@ async function freshQuoteSwap(t: import("node:test").TestContext, estimate?: Par
   await screen.type("100");
   await tick(320);
   await answer(1, estimate);
-  assert.equal(screen.trade().disabled, false, "the first quote is offered");
+  assert.equal(isOff(screen.trade()), false, "the first quote is offered");
   /** A real press: focus lands on the button, then the click (jsdom does not focus on click). */
   const click = async () => { await screen.act(async () => { screen.trade().focus(); screen.trade().click(); }); };
   return { ...screen, asked, sent, tick, answer, click, holdTrade, finishTrade: () => release!({ status: "traded" }) };
@@ -480,7 +478,7 @@ test("one press submits the sealed quote as soon as it arrives and shows success
   assert.deepEqual(screen.sent, ["q1.fresh-2"], "another press while sending does not trade");
   await screen.act(async () => screen.finishTrade());
   assert.equal(screen.trade().textContent, "Successful");
-  assert.equal(screen.container.querySelector('[role="status"]')!.textContent, "Swap successful.");
+  assert.equal(screen.container.querySelector('[role="status"]')!.textContent, "Successful");
 });
 
 test("a lower signed minimum waits for a fresh press even if the estimate is above the shown minimum", async (t) => {
@@ -526,11 +524,11 @@ test("closing the screen while sealing prevents the trade from sending", async (
   assert.deepEqual(screen.sent, []);
 });
 
-test("MA-8: while the first answer is asked the button keeps its name; the indicator, named for the wait, shows only after 300 ms", () => {
-  const html = renderToStaticMarkup(<LoadingIndicator label={FINDING_PRICE}>Swap</LoadingIndicator>);
+test("MA-8: while more is loading a button keeps its name; the indicator, named for the wait, shows only after 300 ms", () => {
+  const html = renderToStaticMarkup(<LoadingIndicator label="Loading more coins">Show more</LoadingIndicator>);
   assert.match(html, /role="status"/);
-  assert.match(html, new RegExp(`aria-label="${FINDING_PRICE}"`));
-  assert.match(html, /<span aria-hidden="true" class="[^"]*actionLabel[^"]*">Swap<\/span>/);
+  assert.match(html, /aria-label="Loading more coins"/);
+  assert.match(html, /<span aria-hidden="true" class="[^"]*actionLabel[^"]*">Show more<\/span>/);
   const css = readFileSync(new URL("../../blast-ui/LoadingIndicator.module.css", import.meta.url), "utf8");
   assert.match(css, /\.spinner \{[^}]*animation:[^;}]*loadingWait var\(--t4\) step-end/, "the ring waits --t4 (300 ms) before it shows");
   assert.match(css, /\.actionLabel \{[^}]*animation: loadingHold var\(--t4\) step-end/, "the label holds until then");
