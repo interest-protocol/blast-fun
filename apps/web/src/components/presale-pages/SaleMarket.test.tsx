@@ -43,7 +43,7 @@ const view = (coin = fixtureMarket(), overrides = {}) => (
         quote_type: coin.quote.type,
         quote_symbol: coin.quote.symbol,
         quote_decimals: coin.quote.decimals,
-        atoms: "0",
+        atoms: "4200000000",
         usd: null,
         usd_complete: false,
       },
@@ -267,6 +267,7 @@ test("Coin board: Volume 24h shows a compact total without a breakdown", () => {
   assert.match(unpriced, />31\.7M USDC</, "compact like the neighbouring figures, never a wrapped long amount");
   assert.doesNotMatch(unpriced, /data-copy-value/);
   assert.doesNotMatch(renderToStaticMarkup(view(coin, { volume: [unnamed] })), /Volume 24h|an unlisted coin/);
+  assert.doesNotMatch(renderToStaticMarkup(view(coin, { volume: [{ ...amount("0", false), usd: null, atoms: "0" }] })), /Volume 24h/, "the server's zero row is no proof of a day without trades");
   // A read with the day's sum (curve trades plus DEX swaps) shows Home's figure for the same coin, not the pool's own volume.
   const summed = { ...coin, dex_volume: { usd: "52340.5", usd_complete: false, venues: {
     cetus: { usd: "52340.5", usd_complete: true }, bluefin: { usd: null, usd_complete: false },
