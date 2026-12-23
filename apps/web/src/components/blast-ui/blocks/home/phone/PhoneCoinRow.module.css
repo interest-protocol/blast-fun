@@ -278,15 +278,16 @@
   position:relative; z-index:2; flex:0 0 44px;
   width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
 }
-/* Bound both sides of the gap so a long ticker and the actions never share a tap.
-   The extra .25rem keeps Copy as far from Sell as Sell is from Buy. */
+/* Bound both sides of the gap so a long ticker and the actions never share a tap. */
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
-[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:calc(var(--trade-width) + .25rem); }
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
+  /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
+  [data-phone-home] .row .copy { right:1px; }
 }
 @container phone-coin (width < 24rem) {
   /* Keep the symbol, Copy and Boosted in place before and after wallet verification. */
