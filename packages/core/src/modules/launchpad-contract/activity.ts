@@ -408,6 +408,20 @@ export type ClassifiedActivityPage = Readonly<{ activity: readonly ActivityRow[]
 
 const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as const;
 
+function parseActivityTradeFacts(row: Record<string, unknown>, kind: ActivityKind, field: string): Pick<ActivityRow, "labels" | "volumeUsd"> {
+  const labels = row.labels === undefined ? [] : contractValue(tradeLabelsSchema, row.labels, `${field}.labels`, "must list known trade labels");
+  if (labels.length && (!isActivityTrade({ kind }) || new Set(labels).size !== labels.length)) {
+    throw new ContractViolation(`${field}.labels`, "must list each label once on a trade");
+  }
+  if (row.volume_usd !== undefined && !isActivityTrade({ kind })) {
+    throw new ContractViolation(`${field}.volume_usd`, "is recorded on trades only");
+  }
+  return {
+    ...(labels.length ? { labels } : {}),
+    ...(row.volume_usd === undefined ? {} : { volumeUsd: parseUsdString(row.volume_usd, `${field}.volume_usd`) }),
+  };
+}
+
 function parseActivityRow(value: unknown, field: string): ActivityRow {
   const row = record(value, field);
   const stamp = parseStamp(row, field);
@@ -439,13 +453,7 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
   }
   const amounts: Record<string, bigint> = {};
   for (const name of names) amounts[name] = parseAtomic(amountsValue[name], `${field}.amounts.${name}`, 64);
-  const labels = row.labels === undefined ? [] : contractValue(tradeLabelsSchema, row.labels, `${field}.labels`, "must list known trade labels");
-  if (labels.length && (!isActivityTrade({ kind }) || new Set(labels).size !== labels.length)) {
-    throw new ContractViolation(`${field}.labels`, "must list each label once on a trade");
-  }
-  if (row.volume_usd !== undefined && !isActivityTrade({ kind })) throw new ContractViolation(`${field}.volume_usd`, "is recorded on trades only");
-  const volumeUsd = row.volume_usd === undefined ? {} : { volumeUsd: parseUsdString(row.volume_usd, `${field}.volume_usd`) };
-  return { position, ...stamp, kind, source, actor, lifecycle, amounts, ...(labels.length ? { labels } : {}), ...volumeUsd };
+  return { position, ...stamp, kind, source, actor, lifecycle, amounts, ...parseActivityTradeFacts(row, kind, field) };
 }
 
 /**
