@@ -96,6 +96,13 @@ const backendPatterns = [
   { regex: "^(\\.\\.?/)*\\.\\./(apps/)?(web|workers)(/|$)", message: "The Render backend cannot depend on another app." },
 ];
 
+const workerPatterns = [
+  ...backendImplementation,
+  webAlias,
+  { regex: "^@blast/web(/|$)", message: "apps/workers must not import from apps/web." },
+  { regex: "^(\\.\\.?/)*\\.\\./(apps/)?web(/|$)", message: "apps/workers must not import from apps/web." },
+];
+
 const boundaries = [
   boundary(["{apps,packages}/**/*.{js,mjs,cjs,jsx,ts,tsx}"]),
   boundary(["packages/core/**"], [
@@ -107,12 +114,14 @@ const boundaries = [
     { regex: "^(\\.\\.?/)*\\.\\./apps(/|$)", message: "packages/core must not import from apps/*." },
     { regex: "^@blast/server(/|$)", message: "packages/core must not import from packages/server." },
   ]),
-  boundary(["apps/workers/**"], [
-    ...backendImplementation,
-    webAlias,
-    { regex: "^@blast/web(/|$)", message: "apps/workers must not import from apps/web." },
-    { regex: "^(\\.\\.?/)*\\.\\./(apps/)?web(/|$)", message: "apps/workers must not import from apps/web." },
-  ]),
+  boundary(["apps/workers/**"], workerPatterns),
+  {
+    ...boundary(["apps/workers/{src,scripts}/**"], [
+      ...workerPatterns,
+      { regex: "^(@blast|(\\.\\.?/)*\\.\\./packages)/server(/|$)", message: "The workers' image has no packages/server. Shared code belongs in packages/core." },
+    ]),
+    ignores: ["**/*.test.*"],
+  },
   boundary(["apps/web/**"], webPatterns),
   {
     ...boundary(["apps/web/src/{app,components}/**/*.{ts,tsx}"], activeWalletPatterns),

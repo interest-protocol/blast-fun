@@ -2,7 +2,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 import type { HomeBounds } from "./sql.ts";
-import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 // Cap work on the (coin_type, timestamp_ms DESC) index. The extra row distinguishes the
 // exact limit from truncation. Never pass a high from a trailing window off as a lifetime high.

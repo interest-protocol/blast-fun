@@ -14,7 +14,7 @@ import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 import { positionWalletSql } from "@blast/server/modules/social/home/trader-stats.ts";
 import type { ReadCache } from "@blast/server/modules/social/read-cache.ts";
 import type { TopCoinCount, TopCoinCounts, TopCoinCountsHold } from "@blast/server/modules/social/happening/top-coin-counts.ts";
-import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /** Runtime uses a dedicated read for counts. Callers with a single transaction keep that snapshot. */
 export type HappeningDatabase = ReadableDatabase & { readonly countReader?: ReadableDatabase };

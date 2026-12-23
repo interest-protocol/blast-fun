@@ -14,7 +14,7 @@ import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
 import { LAUNCH_ROLES } from "../home/launch-roles.ts";
 import { COIN_ROW, CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, STILL_NAMED, type NotificationCursor } from "./store.ts";
-import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * The Signals page's read (contract in `contracts/signals.ts`): an account's

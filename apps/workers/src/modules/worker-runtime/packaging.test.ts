@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
@@ -14,6 +14,12 @@ function deployedWorkers(): string[] {
   const list = spawnSync(START_SCRIPT, ["--list"], { encoding: "utf8", timeout: 30_000 });
   assert.equal(list.status, 0, list.stderr);
   return list.stdout.trim().split("\n");
+}
+
+/** What the image copies from the repository. */
+function imageSources(): string[] {
+  const dockerfile = readFileSync(join(WORKERS, "Dockerfile"), "utf8");
+  return [...dockerfile.matchAll(/^COPY (?!--from)(.+) \S+$/gm)].flatMap((match) => match[1]!.split(" "));
 }
 
 test("every Render worker service starts a listed worker, every listed worker has a service, and start.sh refuses unknown names", () => {
@@ -38,7 +44,7 @@ test("the image is pinned, installs without devDependencies, runs as a non-root 
   assert.match(dockerfile, /TZ=UTC/);
   assert.match(dockerfile, new RegExp(`^CMD \\["${START}"\\]$`, "m"));
   const ignore = readFileSync(join(WORKERS, "Dockerfile.dockerignore"), "utf8").split("\n");
-  const sources = [...dockerfile.matchAll(/^COPY (?!--from)(.+) \S+$/gm)].flatMap((match) => match[1]!.split(" "));
+  const sources = imageSources();
   assert.ok(sources.length >= 8);
   for (const source of sources) {
     assert.ok(existsSync(join(ROOT, source)), `${source} exists`);
@@ -72,7 +78,8 @@ const WORKER_MAINS: Readonly<Record<string, string>> = {
   social: "modules/social/worker/main.ts",
 };
 
-test("each worker loads only its own main module, no devDependency and no .tsx module, so the image's npm ci --omit=dev is enough", () => {
+test("each worker loads only its own main module, files the image copies, no devDependency and no .tsx module, so the image is enough to start it", () => {
+  const sources = imageSources();
   const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
     packages: Record<string, { dev?: boolean; devOptional?: boolean }>;
   };
@@ -100,6 +107,9 @@ test("each worker loads only its own main module, no devDependency and no .tsx m
       const mains = Object.values(WORKER_MAINS).filter((main) => urls.some((url) => url.endsWith(`/src/${main}`)));
       assert.deepEqual(mains, [WORKER_MAINS[name]], `${name} starts its own worker`);
       assert.deepEqual(urls.filter((url) => url.endsWith(".tsx")), [], name);
+      const inImage = (file: string) => sources.some((source) => file === source || (source.endsWith("/") && file.startsWith(source)));
+      const files = urls.filter((url) => url.startsWith("file:") && !url.includes("/node_modules/")).map((url) => relative(ROOT, fileURLToPath(url)));
+      assert.deepEqual(files.filter((file) => !inImage(file)), [], `${name} loads files the image does not have`);
       if (name !== "social") assert.deepEqual(urls.filter((url) => /\/node_modules\/@interest-protocol\/blast-(?:util-)?sdk\//.test(url)), [], `${name} loads only the fresh scoped SDK graph`);
       const packages = new Set(
         urls.flatMap((url) => {

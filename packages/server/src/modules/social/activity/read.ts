@@ -19,7 +19,7 @@ import { shortAddress } from "@blast/server/modules/social/items/mapper.ts";
 import { SHOWN_PRESALES, SHOWN_ACTIVITY } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * Recent activity (contract in `contracts/activity.ts`): one keyset page of

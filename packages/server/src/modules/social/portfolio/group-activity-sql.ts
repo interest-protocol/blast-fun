@@ -1,6 +1,7 @@
 import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { TRADE_EVIDENCE_JOIN, UNSOLD_LEFTOVER, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
+import { TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 // Use the original sale or curve to decide visibility. A public swap venue
 // cannot make an excluded launch visible. Only a sale depends on presale progress.

@@ -5,7 +5,7 @@ import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.t
 import { isHomeV1Window, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { invalidCursor } from "./codec.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
-import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 export type ActivityStreamQuery = Readonly<{
   window: HomeV1Window;

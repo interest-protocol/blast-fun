@@ -6,7 +6,7 @@ import { shareBps } from "../../home/aggregate.ts";
 import { LAUNCH_ROLES } from "../../home/launch-roles.ts";
 import type { Signals } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
-import { UNSOLD_LEFTOVER } from "../../portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 // The Dev is the wallet that owns the fee cap now (launch_roles), as on Home
 // and the coin page: never the worker that published the coin.

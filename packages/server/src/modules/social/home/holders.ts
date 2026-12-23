@@ -52,7 +52,8 @@ import {
   type CostBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { ADDED_UP_UNRESOLVED, EXCLUDE_BUY_FEE, ROUTE_FEE, SIGNED_TRADE, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { ROUTE_FEE } from "@blast/core/modules/social/read-model/trade-leftover.ts";
+import { ADDED_UP_UNRESOLVED, EXCLUDE_BUY_FEE, SIGNED_TRADE, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
 
 /**

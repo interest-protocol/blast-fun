@@ -9,7 +9,8 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { decodeActivityCursor } from "../activity/read.ts";
 import { createReadCache, SHARED_READ_TTL_MS } from "../read-cache.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
-import { TRADE_EVIDENCE_JOIN, TRADE_USD, UNSOLD_LEFTOVER, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
+import { TRADE_EVIDENCE_JOIN, TRADE_USD, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 type Cut = { market: string; receipts: string };
 type Row = WalletTrades["trades"][number] & { cursor: string };

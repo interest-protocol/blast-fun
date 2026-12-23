@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import { addDecimal, shareBps } from "./aggregate.ts";
 import type { HomeBounds, SideRow } from "./sql.ts";
-import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * A holder balance from `chain_read_v1.coin_balances`, where the view's own rows are not a position ($2: the addresses
