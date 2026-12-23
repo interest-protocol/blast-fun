@@ -1157,6 +1157,14 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const lanes = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1"), "app-home");
     const migratedOrbit = lanes.columns.graduated.find((coin) => coin.symbol === "ORBIT");
     assert.deepEqual(migratedOrbit?.dex_swaps, expectedCount(2), "legacy app Home readers still get the original count");
+    // "Last trade" counts the pool's swaps, which the activity tape does not hold: JOEY's are at the clock, BCAT's was two hours ago.
+    const tradedWithin = async (seconds: number) => {
+      const page = await ok<AppHome>(await appHome(`?window=24h&graduated_trade_seconds=${seconds}`), "app-home");
+      return new Map(page.columns.graduated.map((coin) => [coin.symbol, coin.last_trade_ms]));
+    };
+    const [minute, hours] = [await tradedWithin(60), await tradedWithin(3 * 3_600)];
+    assert.deepEqual([minute.get("JOEY"), minute.has("BCAT")], [now, false]);
+    assert.deepEqual([hours.has("JOEY"), hours.get("BCAT")], [true, now - 2 * HOUR]);
     const lanesWithSides = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1&dex_sides=1"), "app-home");
     assert.deepEqual(lanesWithSides.columns.graduated.find((coin) => coin.symbol === "ORBIT")?.dex_swaps,
       { ...expectedCount(2), sides: { buys: 1, sells: 1 } }, "migrated rows carry their verified split in Launches");

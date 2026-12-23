@@ -21,6 +21,7 @@ import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { presaleIdsOf } from "../app-home-following";
 import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -107,6 +108,8 @@ export type Portfolio = Readonly<{
   balancesLoading: boolean;
   positions: Positions;
   positionOwner: string | null;
+  /** The presale each held coin came from, by coin type. */
+  positionPresales: ReadonlyMap<string, string>;
   hidden: boolean;
   coins: readonly PortfolioCoin[] | null;
   commitments: SocialPortfolio["commitments"] | null;
@@ -180,6 +183,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   useEffect(() => {
     if (owner && holdingsReady && snapshot && spent.size) reconcile(owner, snapshot, readAt);
   }, [holdingsReady, owner, readAt, reconcile, snapshot, spent]);
+  const positionPresales = useMemo(() => presaleIdsOf(snapshot ?? []), [snapshot]);
   const ticks = useTicks(state, coins);
 
   const { onOpenChange } = input;
@@ -381,6 +385,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     suiPrice,
     positions,
     positionOwner: owner,
+    positionPresales,
     hidden,
     address,
     coins,

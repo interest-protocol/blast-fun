@@ -20,7 +20,7 @@ import { homeCoinKey } from "../coin-home/home-model";
 import { useWatchlistRetry, useWatchlistSnapshot } from "../watchlist/Watchlist";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { boughtByFollows, followedBuyKeys, FOLLOWING_PAGE_CAP, followingHasMore, followingTruncated, followingNeedsMore, followingRows, followingSettled, followingState, withMarketFigures } from "./app-home-following";
+import { boughtByFollows, followedBuyKeys, FOLLOWING_PAGE_CAP, followingHasMore, followingTruncated, followingNeedsMore, followingRows, followingSettled, followingState, presaleIdsOf, withMarketFigures } from "./app-home-following";
 import { savedCoinBatches, savedCoinRows } from "./my-coins";
 
 /** The Following read's page size. */
@@ -57,12 +57,13 @@ function useFollowingPages(window: HomeV1Window, active = true) {
 /** Launches needs membership only. Use its own market facts and ordering. */
 export function useLaunchFollows(active: boolean) {
   const { viewer, enabled, read, data } = useFollowingPages("24h", active);
-  const keys = useMemo(() => {
-    if (!active || !enabled || read.isError || !data || !followingSettled(data.pages, false)) return null;
-    return followedBuyKeys(data.pages.flatMap(page => withoutTestCoins(page).coins));
+  const [keys, presaleIds] = useMemo(() => {
+    if (!active || !enabled || read.isError || !data || !followingSettled(data.pages, false)) return [null, undefined];
+    const coins = data.pages.flatMap(page => withoutTestCoins(page).coins);
+    return [followedBuyKeys(coins), presaleIdsOf(coins)];
   }, [active, data, enabled, read.isError]);
   const limit = keys && data && followingTruncated(data.pages) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null;
-  return { keys, limit, following: data?.pages[0]?.following, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
+  return { keys, presaleIds, limit, following: data?.pages[0]?.following, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
 }
 
 type MarketRead = Readonly<{ data?: Readonly<{ coins: readonly HomeCoin[] }>; isError: boolean }>;
@@ -178,30 +179,39 @@ function savedMarkets(reads: readonly SavedRead[]) {
   };
 }
 
-/** The viewer's explicit follows need no buy or recent trade. Only the open list reads them.
- * Use the same market rows and refresh cadence as the watchlist, never another query's placeholder. */
-function useSavedRows(window: HomeV1Window, active: boolean) {
-  const snapshot = useWatchlistSnapshot(active);
-  const retry = useWatchlistRetry();
-  const batches = useMemo(() => active ? savedCoinBatches(snapshot.ids) : [], [active, snapshot.ids]);
+/** These coins' market rows, read by id in batches. The same rows and refresh cadence as the watchlist, never another query's placeholder. */
+export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+  const batches = useMemo(() => active ? savedCoinBatches(ids) : [], [active, ids]);
   const market = useQueries({
     combine: savedMarkets,
-    queries: batches.map(ids => ({
-      ...followedFiguresQuery(ids, window),
+    queries: batches.map(batch => ({
+      ...followedFiguresQuery(batch, window),
       placeholderData: undefined,
       refetchInterval: marketPoll,
     })),
   }, useAppQueryClient());
-  const failed = snapshot.status === "error" || market.retries.length > 0;
+  const all = useMemo(() => savedCoinRows(ids, market.coins), [ids, market.coins]);
+  return {
+    all, missing: market.missing, loading: market.loading, failed: market.retries.length > 0, fetching: market.fetching,
+    refetch: () => Promise.all(market.retries.map(refetch => refetch())),
+  };
+}
+
+/** The viewer's explicit follows need no buy or recent trade. Only the open list reads them. */
+function useSavedRows(window: HomeV1Window, active: boolean) {
+  const snapshot = useWatchlistSnapshot(active);
+  const retry = useWatchlistRetry();
+  const market = useCoinRows(snapshot.ids, window, active);
+  const failed = snapshot.status === "error" || market.failed;
   const loading = snapshot.status !== "ready" || market.loading;
-  const all = useMemo(() => savedCoinRows(snapshot.ids, market.coins), [snapshot.ids, market.coins]);
+  const { all } = market;
   const missing = market.missing.filter(id => snapshot.ids.has(id));
   const state = followingState({ rows: all.length, failed, swept: !loading, unread: false, follows: 0 });
   return {
     all, missing, state, failed, fetching: snapshot.status === "loading" || market.fetching,
     refetch: async () => {
       if (snapshot.status === "error") await retry();
-      await Promise.all(market.retries.map(refetch => refetch()));
+      await market.refetch();
     },
   };
 }
