@@ -26,7 +26,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { QuoteAsset } from "../quote-asset.ts";
 import { sameCoin } from "./aftermath-orders.ts";
-import { capScale, chartSpan, orderTitle, limitDistance, marketPoints, orderPrices, pointsAround, pricesAsCaps, quoteRates, tradedAt, type Order, type OrderPrices, type Point } from "./order-history.ts";
+import { capScale, chartSpan, orderTitle, limitDistance, marketPoints, orderPrices, pointsAround, pricesAsCaps, quoteRates, tradedAt, tradeMarks, type Order, type OrderPrices, type Point, type TradeMark } from "./order-history.ts";
 import styles from "./orders.module.css";
 
 const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format;
@@ -145,12 +145,25 @@ function PriceLabels({ target, buy, figure, geometry }: Readonly<{ target: numbe
   </svg>;
 }
 
+/** "2", or "2–4" for trades that share a mark. */
+const tradeNumbers = ({ first, last }: TradeMark) => (first === last ? String(first + 1) : `${first + 1}–${last + 1}`);
+
+/** The mark of the trade told below the chart, wide enough for its numbers. */
+function FocusMark({ mark, label }: Readonly<{ mark: TradeMark; label: string }>) {
+  const width = Math.max(22, 10 + 7 * label.length);
+  return <svg x={mark.x + "%"} y={mark.y + "%"} overflow="visible">
+    <rect x={-width / 2} y="-11" width={width} height="22" rx="11" fill="currentColor" stroke="var(--card)" strokeWidth="2.5" />
+    <text dy=".35em" textAnchor="middle" fill="var(--card)" fontSize="11" fontWeight="700">{label}</text>
+  </svg>;
+}
+
 function Plot(props: PlotProps) {
   const { order, prices: { target, fills }, selected, select, figure } = props;
   const geometry = chartGeometry(props);
   if (!geometry) return null;
   const { targetY, marketY, lastPrice, start, last, marks, x, y, line, guide } = geometry;
-  const focus = marks[selected];
+  const placed = tradeMarks(marks.map((mark) => ({ x: x(mark.at), y: y(mark.value) })));
+  const focus = placed.find(({ first, last }) => first <= selected && selected <= last);
   function selectAt(svg: SVGSVGElement, clientX: number) {
     if (!fills.length) return;
     const rect = svg.getBoundingClientRect();
@@ -172,8 +185,8 @@ function Plot(props: PlotProps) {
           <polyline points={line.map(point => x(point.at) + "," + y(point.value)).join(" ")} fill="none" stroke="var(--ink-2)" strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </svg>
         {lastPrice && target && <circle cx={x(lastPrice.at) + "%"} cy={marketY + "%"} r="5" fill="var(--info)" />}
-        {marks.map((mark, i) => <circle key={i} cx={x(mark.at) + "%"} cy={y(mark.value) + "%"} r={i === selected ? 11 : marks.length > 20 ? 3 : 6} fill="currentColor" stroke="var(--card)" strokeWidth="2.5" />)}
-        {focus && <text x={x(focus.at) + "%"} y={y(focus.value) + "%"} dy=".35em" textAnchor="middle" fill="var(--card)" fontSize="11" fontWeight="700">{order.limit ? "✓" : selected + 1}</text>}
+        {placed.map((mark) => mark !== focus && <circle key={mark.first} cx={mark.x + "%"} cy={mark.y + "%"} r="6" fill="currentColor" stroke="var(--card)" strokeWidth="2.5" />)}
+        {focus && <FocusMark mark={focus} label={order.limit ? "✓" : tradeNumbers(focus)} />}
       </svg>
       <PriceLabels target={target} buy={order.buy} figure={figure} geometry={geometry} />
     </div>

@@ -37,10 +37,14 @@
 }
 
 /* What the order will do, last before its costs: the outcome first, then what sets it off. */
-.plan { display: grid; gap: var(--blast-space-3); padding: var(--blast-space-2) var(--ticket-inset, var(--blast-space-3)) var(--blast-space-1); }
+.plan { display: grid; gap: var(--blast-space-2); padding: var(--blast-space-2) var(--ticket-inset, var(--blast-space-3)) var(--blast-space-1); }
 .plan > p { display: grid; gap: .125rem; margin: 0; color: var(--ink-2); font-size: .8125rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .plan b { color: var(--ink); font-size: 1.125rem; font-weight: 600; line-height: 1.5rem; }
-.track { position: relative; display: flex; align-items: center; justify-content: space-between; block-size: .75rem; }
+.plan dl { display: grid; gap: var(--blast-space-1); margin: 0; font-size: .8125rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.plan dl > div { display: flex; justify-content: space-between; gap: var(--blast-space-2); }
+.plan dt { color: var(--ink-2); }
+.plan dd { flex: none; margin: 0; color: var(--ink); font-weight: 600; }
+.track { position: relative; display: flex; align-items: center; justify-content: space-between; block-size: .75rem; margin-block-start: var(--blast-space-1); }
 .track::before { content: ""; position: absolute; inset-inline: 0; block-size: .125rem; background: var(--board-tint-40); }
 .track[data-many]::before { block-size: .375rem; border-radius: var(--rd-xs); background: var(--ink-2); }
 .track i { position: relative; flex: none; inline-size: .625rem; block-size: .625rem; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 .1875rem var(--card); }

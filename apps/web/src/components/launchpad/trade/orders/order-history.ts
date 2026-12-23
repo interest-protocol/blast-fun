@@ -88,21 +88,27 @@ export type CapScale = (price: number, at: number | null, rate?: number) => numb
 /** The quote coin's dollar prices, and how long each stands for: kept by five minutes, by the hour or by the day. */
 export type Rates = Readonly<{ points: readonly Point[]; span: number }>;
 
+/** Kept by the day, a price still stands for half a day at most. */
+const LONGEST_REACH_MS = 12 * 3_600_000;
+
 /** The rate nearest a moment, unless the prices have a gap there. */
 function rateNear({ points, span }: Rates, at: number): number | null {
   const nearest = points.reduce<Point | null>((best, rate) => (best && Math.abs(best.at - at) <= Math.abs(rate.at - at) ? best : rate), null);
-  return nearest && Math.abs(nearest.at - at) <= span ? nearest.value : null;
+  return nearest && Math.abs(nearest.at - at) <= Math.min(span, LONGEST_REACH_MS) ? nearest.value : null;
 }
 
-/** Prices as market caps, the ticket's own measure, each at its own moment's dollar rate, as the coin's chart drew it then. */
+/**
+ * Prices as market caps, the ticket's own measure, each at its own moment's dollar rate, as the coin's chart drew it then.
+ * A stablecoin whose rate is not known counts as $1, as everywhere on the site (Jose, 2026-12-19), never as it is today.
+ */
 export function capScale(order: Order, rates: Rates, { cap, quotePerToken, quoteUsd }: Readonly<{ cap: number; quotePerToken: number; quoteUsd: number | null }>): CapScale {
   const today = cap / quotePerToken;
-  const steady = coreCoin(order.quote)?.category === "Stablecoin";
+  const unknown = coreCoin(order.quote)?.category === "Stablecoin" ? 1 : null;
+  const now = quoteUsd || unknown;
   return (price, at, rate) => {
     if (at === null) return price * today;
-    const then = rate ?? rateNear(rates, at);
-    if (quoteUsd && then) return price * today * then / quoteUsd;
-    return steady ? price * today : null;
+    const then = rate ?? rateNear(rates, at) ?? unknown;
+    return now && then ? price * today * then / now : null;
   };
 }
 
@@ -146,6 +152,27 @@ export function chartSpan(from: number, to: number, now: number, trades: readonl
   const context = Math.min(LEAST_CONTEXT_MS, Math.max(HOUR_MS / 2, 16 * gap));
   const around = Math.max(to - from, context);
   return { from: from - around, to: Math.min(to + around, Math.max(now, to)) };
+}
+
+/** Trades from `first` to `last` (as listed) drawn as one mark, at its place on the chart in percent. */
+export type TradeMark = Readonly<{ first: number; last: number; x: number; y: number }>;
+
+/** How far apart two marks must be, in percent of the chart's width, for each to be seen. */
+const APART = 5;
+
+/** Trades a minute apart land on one spot of a chart of hours: they are one mark there, in the middle of them. */
+export function tradeMarks(places: readonly Readonly<{ x: number; y: number }>[]): TradeMark[] {
+  const groups: { first: number; last: number }[] = [];
+  places.forEach(({ x }, i) => {
+    const group = groups.at(-1);
+    if (group && x - places[group.first]!.x < APART) group.last = i;
+    else groups.push({ first: i, last: i });
+  });
+  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  return groups.map(({ first, last }) => {
+    const members = places.slice(first, last + 1);
+    return { first, last, x: middle(members.map(({ x }) => x)), y: middle(members.map(({ y }) => y)) };
+  });
 }
 
 /** Fewer points than this do not draw a price's move. */

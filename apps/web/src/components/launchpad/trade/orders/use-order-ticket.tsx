@@ -20,6 +20,7 @@ import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
+import type { SignerSource } from "../../transaction/controller.ts";
 import { useLaunchpadSigners } from "../../transaction/LaunchpadSignerProvider.tsx";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { parseTradeAmount, type ParsedAmount } from "../amount.ts";
@@ -31,9 +32,11 @@ import {
   DCA_MAX_TRADES,
   dcaBlock,
   dcaFunded,
+  dcaMost,
   dcaRequest,
   everySpan,
   keeperSui,
+  leastPay,
   legs,
   limitBlock,
   limitFunded,
@@ -50,6 +53,7 @@ import {
   spanText,
   swappedOrderAmount,
   swappedSpend,
+  swapShortBlock,
   typedAmountBlock,
   validRecipient,
   wholeNumber,
@@ -60,17 +64,19 @@ import {
   type OrderMarket,
   type OrderSide,
 } from "./order-math.ts";
+import { useIsFetching } from "@tanstack/react-query";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { PaymentCoinSelector } from "#web/components/social/commit/PaymentCoinSelector.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
+import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
 import { refreshWalletCoinBalance, useWalletCoinBalance, walletCoinBalanceReader } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletCoins } from "#web/components/social/coins/use-wallet.ts";
 import { defaultPayCoin } from "#web/components/social/coins/pay-route.ts";
+import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
-import { PaySwapError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
+import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
 import { orderFee } from "./order-fee.ts";
 import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
 import styles from "./orders.module.css";
@@ -90,7 +96,10 @@ const UNITS = [[String(MINUTE), "min"], [String(HOUR), "hour"], [String(DAY), "d
 const options = (list: readonly (readonly [string, string])[]) => list.map(([value, label]) => ({ value, label }));
 
 /** `step`: what the wallet is asked for now, a swap first when paying with another coin. */
-type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string }>;
+type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort }>;
+
+/** A swap refused for bringing too little for a limit order: what it was to pay, and the least that would do. */
+type SwapShort = Readonly<{ coin: string; paid: bigint; least: bigint }>;
 
 /** `price`: dollars per coin from the wallet read, for the swap's estimate only. */
 type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null; price?: number | null }>;
@@ -142,7 +151,10 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const amountAtoms = typedAtoms(parsed);
   const trades = wholeNumber(dca.trades);
   const limitDraft = limitDraftOf(limit, side, market, amountAtoms);
-  const dcaDraft = { side, customRecipient, amount: amountAtoms, trades, everyMs: spanMs(dca.every), limit: dca.capOn ? targetCap(dca.cap, dcaLimitWay(side), market.cap) : null, limitOn: dca.capOn };
+  const dcaDraft = {
+    side, customRecipient, amount: amountAtoms, trades, everyMs: spanMs(dca.every),
+    limit: dca.capOn ? targetCap(dca.cap, dcaLimitWay(side), market.cap) : null, limitPercent: dca.cap.by === "percent" ? dca.cap.text : undefined, limitOn: dca.capOn,
+  };
   const keeper = keeperSui(mode === "dca" ? trades : 1);
   const reserve = sameCoin(pay.type, SUI_TYPE) ? keeper : null;
   const funds: OrderFunds = {
@@ -178,6 +190,12 @@ const orderBlock = (mode: OrderMode, market: OrderMarket, drafts: Readonly<{ lim
 const orderFunded = (mode: OrderMode, market: OrderMarket, { limitDraft, dcaDraft }: OrderForm, amount: bigint) =>
   mode === "limit" ? limitFunded(market, limitDraft.side, amount) : dcaFunded(market, dcaDraft, amount);
 
+/** What of `amount` the order can take: a swap may bring more than was quoted. */
+const orderTakes = (mode: OrderMode, market: OrderMarket, { dcaDraft }: OrderForm, amount: bigint) => {
+  const most = mode === "dca" ? dcaMost(market, dcaDraft) : amount;
+  return amount < most ? amount : most;
+};
+
 /** The order the wallet is asked for stays on the ticket, with its tab and side, until the wallet answers. */
 export type Placing = Readonly<{
   /** The market the order was read at, while it is placed; null once that is over. */
@@ -188,10 +206,33 @@ export type Placing = Readonly<{
 
 const NOT_READY = "Your wallet is not ready. Try again.";
 
-/** Why this signer may not sign the order on screen, which was read from the wallet at `owner`. */
-function signerProblem(signer: LaunchpadSigner | null, owner: string | undefined): string | null {
-  if (!signer || !owner) return NOT_READY;
-  return normalizeSuiAddress(signer.address) === normalizeSuiAddress(owner) ? null : "Your wallet changed. Check the order, then press again.";
+/** Why the order on screen, read from the wallet at `owner`, may not be signed now: the account's wallet and the one that signs must both still be it. */
+function walletProblem(owner: string | undefined, now: readonly (string | null | undefined)[]): string | null {
+  if (!owner || now.some((address) => !address)) return NOT_READY;
+  return now.every((address) => normalizeSuiAddress(address!) === normalizeSuiAddress(owner)) ? null : "Your wallet changed. Check the order, then press again.";
+}
+
+function checkWallet(problem: () => string | null) {
+  const found = problem();
+  if (found) throw new OrderSignError(found);
+}
+
+/** The wallet that signs, checked now and right before each signature: the reads and builds in between take seconds. */
+async function connectWallet(signers: SignerSource, problem: () => string | null): Promise<LaunchpadSigner> {
+  // The wallet's own code loads at the first press.
+  const signer = signers.current() ?? await signers.connect(signers.kinds[0]!).catch(() => { throw new OrderSignError(NOT_READY); });
+  checkWallet(problem);
+  return {
+    ...signer,
+    signTransaction: async (bytes) => {
+      checkWallet(problem);
+      return signer.signTransaction(bytes);
+    },
+    signPersonalMessage: signer.signPersonalMessage && (async (message) => {
+      checkWallet(problem);
+      return signer.signPersonalMessage!(message);
+    }),
+  };
 }
 
 /**
@@ -205,25 +246,17 @@ function useSubmitOrder(mode: OrderMode, side: OrderSide, market: OrderMarket, f
   const toast = useToast();
   const refreshOrders = useRefreshOrders();
   const queries = useAppQueryClient();
+  const { queryKey: activeWallet } = useActiveWalletQuery();
   const owner = useActiveWallet().wallet?.address ?? undefined;
   const submit = async () => {
     if (phase.kind === "signing" || form.block || form.unread) return;
-    setPhase({ kind: "signing", step: form.funds.swapping ? "swap" : "order" });
-    placing.hold(market);
-    const signer = signers.current() ?? await signers.connect(signers.kinds[0]!).catch(() => null);
-    const problem = signerProblem(signer, owner);
-    if (!signer || problem) {
-      setPhase({ kind: "failed", message: problem ?? NOT_READY });
-    } else {
-      // Both the orders and the balances moved, or may have.
-      const reread = () => {
-        void refreshOrders(signer.address);
-        void invalidateAfter(queries, { kind: "balances" });
-      };
-      const changed = () => signerProblem(signers.current() ?? signer, owner);
-      await submitOrder({ mode, side, market, form, pay, onSwapped, signer, setPhase, freshBalance, toast, reread, watched: placing.watched, changed });
-    }
-    placing.hold(null);
+    const problem = () => walletProblem(owner, [queries.getQueryData(activeWallet)?.address, signers.current()?.address]);
+    // Both the orders and the balances moved, or may have.
+    const reread = () => {
+      if (owner) void refreshOrders(owner);
+      void invalidateAfter(queries, { kind: "balances" });
+    };
+    await submitOrder({ mode, side, market, form, pay, onSwapped, signers, setPhase, freshBalance, toast, reread, placing, problem });
   };
   return { phase, submit };
 }
@@ -235,22 +268,22 @@ type SubmitOrder = Readonly<{
   form: OrderForm;
   pay: PayCoin;
   onSwapped: () => void;
-  signer: LaunchpadSigner;
+  signers: SignerSource;
   setPhase: (phase: Phase) => void;
   freshBalance: ReturnType<typeof useFreshPayBalance>;
   toast: ShowToast;
   /** Reads the wallet's orders and balances again. */
   reread: () => void;
-  watched: () => boolean;
-  /** Why the wallet that swapped is no longer the one to place the order, if so. */
-  changed: () => string | null;
+  placing: Placing;
+  /** Why the wallet is not the one the order on screen was read from, if so. */
+  problem: () => string | null;
 }>;
 
 /**
- * The press once the wallet is ready: the swap when paying with another coin, then the order. A plain
- * function, outside the hook, so the React Compiler never compiles its try/catch.
+ * The press: the wallet, the swap when paying with another coin, then the order. A plain function,
+ * outside the hook, so the React Compiler never compiles its try/catch.
  */
-async function submitOrder({ mode, side, market, form, pay, onSwapped, signer, setPhase, freshBalance, toast, reread, watched, changed }: SubmitOrder) {
+async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, setPhase, freshBalance, toast, reread, placing, problem }: SubmitOrder) {
   const fee = orderFee();
   const { swapping, keeper } = form.funds;
   let swapped: bigint | null = null;
@@ -261,18 +294,22 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signer, s
    * After a swap the quote coin is in the wallet: a toast that stays until dismissed says so.
    * `unsure`: the order or the swap may have landed after all, so nothing is said to be left over.
    */
-  const fail = (message: string, unsure = false) => {
-    setPhase({ kind: "failed", message });
+  const fail = (message: string, unsure = false, short?: SwapShort) => {
+    setPhase({ kind: "failed", message, short });
     const held = swapped !== null && !unsure ? `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}` : null;
     if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
-    else if (!watched()) toast(message, { tone: "error" });
+    else if (!placing.watched()) toast(message, { tone: "error" });
     if (swapped === null && !unsure) return;
     // The coin is spent, or may be: the next order starts from an empty amount, paid with what the wallet holds now.
     if (swapped !== null) onSwapped();
     form.setAmount("");
     reread();
   };
+  const covers = (received: bigint) => orderFunded(mode, market, form, swappedOrderAmount(market, received, keeper));
+  setPhase({ kind: "signing", step: swapping ? "swap" : "order" });
+  placing.hold(market);
   try {
+    const signer = await connectWallet(signers, problem);
     if (swapping) {
       // The balance on screen may be old: the swap is checked against the wallet as it is now.
       const balance = await freshBalance(signer.address, pay.type);
@@ -281,19 +318,18 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signer, s
         fail("Your balance changed. Check the amount. Nothing was sent.");
         return;
       }
-      const covers = (received: bigint) => orderFunded(mode, market, form, swappedOrderAmount(market, received, keeper));
-      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers });
+      const fits = (received: bigint) => {
+        const amount = swappedOrderAmount(market, received, keeper);
+        return orderTakes(mode, market, form, amount) === amount;
+      };
+      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits });
       swapped = swap.received;
       swapDigest = swap.digest;
-      const problem = changed();
-      if (problem) {
-        fail(problem);
-        return;
-      }
+      checkWallet(problem);
       setPhase({ kind: "signing", step: "order" });
     }
     // Proceeds in SUI also pay the keeper's gas and the network fee: the order allocates the rest.
-    const amount = swapped === null ? paidAtoms : swappedOrderAmount(market, swapped, keeper);
+    const amount = orderTakes(mode, market, form, swapped === null ? paidAtoms : swappedOrderAmount(market, swapped, keeper));
     if (!orderFunded(mode, market, form, amount)) {
       fail("The swap brought too little to place the order.");
       return;
@@ -314,7 +350,10 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signer, s
     setTimeout(reread, 6_000);
     toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, amount), href: currentTransactionUrl(placed.digest) });
   } catch (error) {
-    fail(orderFailure(error, swapped !== null), error instanceof OrderUncertainError || error instanceof PaySwapUnsureError);
+    const least = mode === "limit" && error instanceof PaySwapShortError ? leastPay(paidAtoms, pay.decimals, (amount) => covers(error.leastFor(amount))) : null;
+    fail(orderFailure(error, swapped !== null), error instanceof OrderUncertainError || error instanceof PaySwapUnsureError, least === null ? undefined : { coin: pay.type, paid: paidAtoms, least });
+  } finally {
+    placing.hold(null);
   }
 }
 
@@ -355,7 +394,7 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, typed);
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
   const { phase, submit } = useSubmitOrder(mode, side, market, form, pay, payChoice.reset, placing);
-  const action = useOrderAction(actionVerb(mode, side), form, pay, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
+  const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
   const signing = phase.kind === "signing";
   return {
     id,
@@ -395,30 +434,35 @@ function about(atoms: bigint | null, coin: Readonly<{ type: string; symbol: stri
   return <CoinAmount named amount={whole ? figure : `about ${figure}`} symbol={coin.symbol} coinType={coin.type} iconUrl={iconUrl} />;
 }
 
-/** A market cap the order will hold to. It holds a price in the quote coin, so the cap is "about" unless that coin is a dollar. */
+/** A market cap the order will hold to. It holds a price in the quote coin, so the cap is "about" unless that coin is a dollar and the figure is not rounded. */
 function aboutCap(market: OrderMarket, cap: number): string {
   const text = capTexts(cap, market.cap)[0]!;
-  return coreCoin(market.quoteType)?.category === "Stablecoin" ? text : `about ${text}`;
+  return coreCoin(market.quoteType)?.category === "Stablecoin" && parseCap(text) === cap ? text : `about ${text}`;
 }
 
-/** "If market cap drops 25% to $10.3K, buy about 970K JOEY"; a sell's stop loss is its other way out: "Or if it drops 30% to $9.6K (stop loss), sell for about 6.9 SUI". */
+/** "If market cap drops 25% to about $10.3K, try to buy about 970K JOEY"; with a stop loss, a sell's two ways out, a line each. Nothing promises a trade: the market may only touch the target. */
 function limitPlan(side: OrderSide, market: OrderMarket, { limit, limitDraft, funds }: OrderForm, iconUrl: string | null): OrderPlan {
   const { get } = legs(market, side);
   const { amount, target, stop, stopOn } = limitDraft;
   const spend = funds.swapping ? swappedSpend(market, amount, funds) : amount;
-  const does = (cap: number | null) => <>{side === "buy" ? "buy" : "sell for"} {about(limitReceive(market, side, spend, cap), get, side === "buy" ? iconUrl : null)}</>;
-  return { outcomes: [
-    { key: "target", before: `If market cap ${moveWords(market, limit.target, target, limitWay(side))},`, does: does(target) },
-    ...(stopOn ? [{ key: "stop", before: `Or if it ${moveWords(market, limit.stop, stop, "below")} (stop loss),`, does: does(stop) }] : []),
-  ] };
+  const gets = (cap: number | null) => about(limitReceive(market, side, spend, cap), get, side === "buy" ? iconUrl : null);
+  if (stopOn) return {
+    does: "Try to sell, whichever comes first",
+    ways: [
+      { key: "target", when: `If market cap ${moveWords(market, null, target, "above")}`, gets: gets(target) },
+      { key: "stop", when: `Or ${moveWords(market, null, stop, "below")} (stop loss)`, gets: gets(stop) },
+    ],
+  };
+  return { before: `If market cap ${moveWords(market, limit.target, target, limitWay(side))},`, does: <>{side === "buy" ? "try to buy" : "try to sell for"} {gets(target)}</> };
 }
 
-/** "drops 25% to $10.3K"; without its figures while the target is missing or on the wrong side of now. */
-function moveWords(market: OrderMarket, typed: Target, target: number | null, way: Way): string {
+/** "drops 25% to about $10.3K", or without the percent when `typed` is null; without its figures while the target is missing or on the wrong side of now. */
+function moveWords(market: OrderMarket, typed: Target | null, target: number | null, way: Way): string {
   const { cap } = market;
   const verb = way === "below" ? "drops" : "rises";
   if (target === null || (way === "below" ? target >= cap : target <= cap)) return `${verb} to your target`;
-  return `${verb} ${typed.by === "percent" ? String(Number(typed.text)) : percentAway(cap, target)}% to ${aboutCap(market, target)}`;
+  const percent = typed?.by === "percent" ? String(Number(typed.text)) : percentAway(cap, target);
+  return `${verb}${typed ? ` ${percent}%` : ""} to ${aboutCap(market, target)}`;
 }
 
 /** "Spend 2 SUI every hour" / "5 buys of JOEY, first now, last in 4 hours". */
@@ -432,10 +476,7 @@ function dcaPlan(side: OrderSide, market: OrderMarket, { dcaDraft, funds }: Orde
   const every = everyMs > 0 && everyMs <= LONGEST_SPAN_MS ? everyMs : null;
   const each = about(spend === null || count === null ? null : spend / BigInt(count), pay, side === "sell" ? iconUrl : null, !funds.swapping);
   const pace = every === null ? "a bit at a time" : `every ${everySpan(every)}`;
-  return {
-    outcomes: [{ key: "dca", does: <>{side === "buy" ? "Spend" : "Sell"} {each} {pace}</>, after: dcaTerms(side, market, count, every, limit) }],
-    trades: count ?? 2,
-  };
+  return { does: <>{side === "buy" ? "Spend" : "Sell"} {each} {pace}</>, after: dcaTerms(side, market, count, every, limit), trades: count ?? 2 };
 }
 
 /** "5 buys of JOEY, first now, last in 4 hours"; a limit may skip any of them, so the count is then a most, and no time is promised. */
@@ -455,27 +496,42 @@ function SwapPair({ pay, market, fee }: Readonly<{ pay: PayCoin; market: OrderMa
 }
 
 /** The action's state: sign in, still reading, the step under way, or the one reason it cannot go with its fix. */
-function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, working: string | null, onPress: () => void): OrderTicketAction {
+function useOrderAction(verb: string, form: OrderForm, pay: PayCoin, phase: Phase, working: string | null, onPress: () => void): OrderTicketAction {
   const wallet = useCoinTradeWallet();
   const gate = useSignInGate();
+  const lost = useLostWallet();
   const signedIn = wallet?.signedIn ?? gate.signedIn;
   const pending = wallet?.pending ?? gate.sessionPending;
   return {
     verb,
     signIn: !signedIn && !pending ? { href: gate.signInHref, onClick: gate.openSignIn } : null,
-    waiting: pending || (form.unread && !form.rereadBalance),
+    waiting: pending || lost?.reading === true || (form.unread && !form.rereadBalance),
     working,
-    block: pending ? null : actionBlock(form, pay.decimals),
+    block: pending ? null : lostBlock(lost) ?? actionBlock(form, pay, phase),
     onPress,
   };
 }
 
-function actionBlock({ block, funds, limitDraft, rereadBalance, setAmount }: OrderForm, decimals: number): OrderTicketAction["block"] {
+/** The account's wallet when it is not known: still being read, or to be asked for again; null once it is. */
+function useLostWallet(): Readonly<{ reading: boolean; retry: () => void }> | null {
+  const { wallet, isPending, refetch } = useActiveWallet();
+  const asking = useIsFetching({ queryKey: useActiveWalletQuery().queryKey, exact: true }, useAppQueryClient()) > 0;
+  return wallet?.address ? null : { reading: isPending || asking, retry: () => void refetch() };
+}
+
+/** An order goes to the wallet it was read from, so without one the first thing to do is ask for it again. */
+const lostBlock = (lost: ReturnType<typeof useLostWallet>): OrderTicketAction["block"] =>
+  lost && !lost.reading ? { reason: "Wallet didn’t load. Try again", field: "amount", fix: lost.retry } : null;
+
+function actionBlock(form: OrderForm, pay: PayCoin, phase: Phase): OrderTicketAction["block"] {
+  const { funds, limitDraft, rereadBalance, setAmount } = form;
   // Any other reason about the amount would be a guess without the balance.
-  if (rereadBalance && funds.swapping && funds.balance === null && limitDraft.amount > 0n) return { reason: "Read your balance again", field: "amount", fix: rereadBalance };
+  if (rereadBalance && funds.swapping && funds.balance === null && limitDraft.amount > 0n) return { reason: BALANCE_FAILED, field: "amount", fix: rereadBalance };
+  const short = phase.kind === "failed" && phase.short?.coin === pay.type && phase.short.paid === limitDraft.amount ? phase.short : null;
+  const block = form.block ?? (short && swapShortBlock(short.least, funds));
   if (!block) return null;
   const { fix } = block;
-  return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, decimals)) };
+  return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, pay.decimals)) };
 }
 
 function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
@@ -507,7 +563,7 @@ function capField(now: number, way: Way, state: Target, picks: readonly OrderCho
   const target = targetCap(state, way, now);
   const shown = (by: Target["by"], figure: (target: number) => string) => state.by === by ? state.text : target === null ? "" : figure(target);
   return {
-    cap: shown("cap", (cap) => Math.round(cap).toLocaleString("en-US")),
+    cap: shown("cap", (cap) => cap.toLocaleString("en-US", cap < 100 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 0 })),
     onCap: (text) => onChange({ by: "cap", text }),
     percent: shown("percent", (cap) => percentAway(now, cap)),
     onPercent: (text) => onChange({ by: "percent", text }),

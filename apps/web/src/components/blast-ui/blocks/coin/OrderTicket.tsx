@@ -65,13 +65,14 @@ export type DcaTicket = Readonly<{
   limit: TargetField & Optional;
 }>;
 
-/** One thing the order can do, as a sentence: "If market cap drops 25% to $10.3K," before it, "buy about 970K JOEY", and what it takes after. */
-type PlanOutcome = Readonly<{ key: string; before?: string; does: ReactNode; after?: string }>;
-
 /** What the order will do, in its own figures, for someone who has never placed one (Jose, 2026-12-23). */
 export type OrderPlan = Readonly<{
-  /** A sell with a stop loss has two, told the same way. */
-  outcomes: readonly PlanOutcome[];
+  /** A sentence: "If market cap drops 25% to about $10.3K," before it, "try to buy about 970K JOEY", and what it takes after. */
+  before?: string;
+  does: ReactNode;
+  after?: string;
+  /** Two ways out of one sale, a line each: when, and what it then gets. */
+  ways?: readonly Readonly<{ key: string; when: string; gets: ReactNode }>[];
   /** How many trades a DCA draws on its line, first to last. */
   trades?: number;
 }>;
@@ -191,10 +192,11 @@ function CapInput({ id, label, field }: Readonly<{ id: string; label: string; fi
 /** Past this many, dots would touch: the line alone says "many". */
 const MOST_DOTS = 24;
 
-/** What the order will do: each outcome and when, then a DCA's trades, one dot each. */
-function Plan({ plan: { outcomes, trades } }: Readonly<{ plan: OrderPlan }>) {
+/** What the order will do and when, then its ways out, or a DCA's trades, one dot each. */
+function Plan({ plan: { before, does, after, ways, trades } }: Readonly<{ plan: OrderPlan }>) {
   return <div className={styles.plan}>
-    {outcomes.map(({ key, before, does, after }) => <p key={key}>{before && <span>{before} </span>}<b>{does}</b>{after && <span> {after}</span>}</p>)}
+    <p>{before && <span>{before} </span>}<b>{does}</b>{after && <span> {after}</span>}</p>
+    {ways && <dl>{ways.map(({ key, when, gets }) => <div key={key}><dt>{when}</dt><dd>{gets}</dd></div>)}</dl>}
     {trades !== undefined && <Dots trades={trades} />}
   </div>;
 }
@@ -263,7 +265,7 @@ function DcaOptions({ id, dca, open, onOpen }: Readonly<{ id: string; dca: DcaTi
       </div>
     </Collapse>
     {/* Outside the options, so closing them never hides where the money goes. */}
-    {dca.recipient && <p className={styles.note}>All proceeds go to {dca.recipient}. This cannot be undone.</p>}
+    {dca.recipient && !dca.recipientMissing && <p className={styles.note}>All proceeds go to {dca.recipient}. This cannot be undone.</p>}
   </div>;
 }
 

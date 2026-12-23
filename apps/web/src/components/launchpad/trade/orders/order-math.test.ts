@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaRequest, keeperSui, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
+import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, keeperSui, leastPay, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
 import { parseTradeAmount } from "../amount.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
@@ -48,6 +48,8 @@ test("a percent and a market cap write each other, on the side the order needs",
 
 test("two caps that differ never read the same", () => {
   assert.deepEqual(capTexts(13_700, 10_275), ["$13.7K", "$10.3K"]);
+  assert.deepEqual(capTexts(1_950_001, 1_000_000), ["$1.95M", "$1M"]);
+  assert.deepEqual(capTexts(0.25, 999_960), ["$0.25", "$1M"], "a cap above zero is never $0");
   assert.deepEqual(capTexts(2_000_000, 2_000_100), ["$2,000,000", "$2,000,100"]);
   assert.deepEqual(capTexts(1_600_000, 1_599_999.9), ["$1,600,000", "$1,599,999.9"]);
   assert.deepEqual(capTexts(1_600_000, 1_599_999.9999), ["$1,600,000", "$1,599,999.9999"]);
@@ -174,11 +176,46 @@ test("a DCA limit is rounded against the trade, never past the cap that was type
   assert.equal(dcaRequest(market, { side: "buy", amount: 2_000n * SUI + 2n, trades: 2, everyMs: 60_000, limit: 27_400 }, wallet, null).strategy?.minPrice, 1_000_000_000_001_000n);
   // A floor past what the contract's own figure holds is refused, never wrapped.
   const vast = { side: "buy" as const, amount: 2n * 10n ** 17n, trades: 2, everyMs: 60_000, limit: 27_400, limitOn: true };
-  assert.equal(dcaFunded(market, vast, vast.amount), false);
+  assert.ok(vast.amount > dcaMost(market, vast));
   assert.equal(dcaBlock(market, vast, funds(10n ** 18n))?.reason, "Enter a smaller amount");
   // 0.006 JOEY a sell brings 1.5 MIST: neither 1 nor 2 holds the cap, so nothing goes.
   const tiny = funds(null, { pay: { symbol: "JOEY", decimals: 6 }, balance: 12_000n, spendable: 12_000n });
   assert.equal(dcaBlock(market, { side: "sell", amount: 12_000n, trades: 2, everyMs: 60_000, limit: 6_850, limitOn: true }, tiny)?.reason, "Each sell is too small");
+});
+
+test("a DCA limit typed as a percent holds to the last atom, however its cap in dollars rounds", () => {
+  const vast = { trades: 2, everyMs: 60_000 };
+  // Astra, 2026-12-23: +10% of $13,700 is 15,070.000000000002 to a float, and two atoms of 20,000,000,000 JOEY went missing.
+  const buys = { ...vast, side: "buy" as const, amount: 22_000n * SUI, limit: capAway(13_700, "sell", "10") };
+  assert.equal(dcaRequest(market, { ...buys, limitPercent: "10" }, wallet, null).strategy?.minPrice, 20_000_000_000_000_000n);
+  const sells = { ...vast, side: "sell" as const, amount: 4n * 10n ** 18n, limit: capAway(13_700, "buy", "17.5") };
+  assert.equal(dcaRequest(market, { ...sells, limitPercent: "17.5" }, wallet, null).strategy?.minPrice, 825_000_000_000_000n);
+  assert.equal(dcaRequest(market, { ...buys, limit: 15_070 }, wallet, null).strategy?.minPrice, 20_000_000_000_000_000n, "a typed cap was always exact");
+});
+
+test("a DCA spends no more than its limit can be written for", () => {
+  // $500 a coin of nine decimals at $0.00000005, two buys under $1,000: Astra's case of 2026-12-23.
+  const cheap: OrderMarket = { ...usdcMarket, decimals: 9, cap: 500, quotePerToken: 0.00000005 };
+  const draft = { side: "buy" as const, trades: 2, everyMs: 60_000, limit: 1_000, limitOn: true };
+  const most = dcaMost(cheap, { ...draft, amount: 0n });
+  assert.ok(most > 3_663_000_000n && most < 3_700_000_000n, "the least a swap brings passes, what it is quoted for does not");
+  const held = funds(null, { pay: { symbol: "SUI", decimals: 9, price: 1 }, swapping: true, balance: 10n ** 15n, spendable: 10n ** 15n });
+  assert.equal(dcaBlock(cheap, { ...draft, amount: 3_712n * SUI }, held)?.reason, "Enter a smaller amount");
+  assert.equal(dcaBlock(cheap, { ...draft, amount: 3_600n * SUI }, held), null);
+  const full = dcaRequest(cheap, { ...draft, amount: most }, wallet, null);
+  assert.ok(full.strategy!.minPrice <= full.strategy!.maxPrice, "all of it still fits");
+  assert.equal(dcaMost(cheap, { ...draft, amount: 0n, limit: null }), 2n ** 64n - 1n, "without a limit, any amount a coin can hold");
+});
+
+test("a swap refused for too little names the amount that would do", () => {
+  const usdc = { symbol: "USDC", decimals: 6, price: 1 };
+  const held = funds(null, { pay: usdc, swapping: true, balance: 90_000_000n, spendable: 90_000_000n });
+  // 5 USDC falls short; from 5.2468 on it does not.
+  const least = leastPay(5_000_000n, 6, (amount) => amount >= 5_246_800n)!;
+  assert.equal(least, 5_280_000n, "half a percent over, in three figures");
+  assert.deepEqual([swapShortBlock(least, held).reason, swapShortBlock(least, held).fix], ["Use 5.28\u00a0USDC ($5 minimum)", least]);
+  assert.equal(swapShortBlock(least, { ...held, balance: 5_100_000n, spendable: 5_100_000n }).reason, "Not enough USDC for the $5 minimum and gas");
+  assert.equal(leastPay(5_000_000n, 6, () => false), null);
 });
 
 test("a DCA limit too small to hold blocks the order; it never leaves the request without it", () => {
@@ -266,12 +303,12 @@ test("a swap into SUI places what is left after the keeper's gas and the network
 test("a swapped order is judged on the least it brings, and shows what it should bring", () => {
   const usdc = { symbol: "USDC", decimals: 6, price: 1 };
   const held = funds(null, { pay: usdc, swapping: true, balance: 90_000_000n, spendable: 90_000_000n });
-  // $5 of USDC at SUI $0.56: about 8.93 SUI, at least 8.81 SUI after 1% slippage and Blast's 0.3%, $4.89 after 0.08 SUI gas.
+  // $5 of USDC at SUI $0.56: about 8.93 SUI, at least 8.81 SUI after 1% slippage and Blast's 0.3%, $4.88 after the swap's own gas and the order's 0.08 SUI.
   assert.equal(swapFloor(5_000_000n, usdc, market, 30), 8_812_499_999n);
-  assert.equal(limitBlock(market, { ...buy, amount: 5_000_000n }, held)?.reason, "Use 5.17\u00a0USDC ($5 minimum)");
+  assert.equal(limitBlock(market, { ...buy, amount: 5_000_000n }, held)?.reason, "Use 5.18\u00a0USDC ($5 minimum)");
   assert.equal(limitBlock(market, { ...buy, amount: 6_000_000n }, held), null);
   const spend = swappedSpend(market, 6_000_000n, held)!;
-  assert.ok(spend > swapFloor(6_000_000n, usdc, market, 30)! - 80_000_000n && spend < swapEstimate(6_000_000n, usdc, market)!);
+  assert.ok(spend > swapFloor(6_000_000n, usdc, market, 30)! - 100_000_000n && spend < swapEstimate(6_000_000n, usdc, market)!);
   assert.ok(limitReceive(market, "buy", spend, buy.target)! > 0n, "the ticket says what the order gets, never a dash");
   assert.equal(dcaBlock(market, { ...dca, amount: 4_000_000n }, held), null, "DCA has no dollar minimum");
   assert.equal(dcaBlock(market, { ...dca, amount: 40_000n }, held)?.reason, "Enter more: 0.08\u00a0SUI goes to gas");

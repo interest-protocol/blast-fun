@@ -96,8 +96,7 @@ function usePress(act: Act | null, asPressed: boolean) {
   const keep = (isKept: (press: Press) => boolean) => { presses.current = presses.current.filter(isKept); };
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
-    // Those that ended have had their click by now.
-    keep((press) => press.id !== id && press.down);
+    keep((press) => press.id !== id);
     if (kind === null) seeOff(event);
     presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
@@ -108,12 +107,13 @@ function usePress(act: Act | null, asPressed: boolean) {
     presses.current = [...presses.current.filter((press) => press.id !== id), ...ended];
     setTimeout(() => keep((press) => !ended.includes(press)), clickDelay);
   }
-  /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none. */
+  /** The press behind a click, or every press it may be when the browser does not say. A screen reader's click has none; a click that comes too late finds none either. */
   function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {
     // Only a finger or a mouse counts its clicks.
     const source = click.detail > 0 ? "number" : "string";
     const pointerId = click instanceof window.PointerEvent ? click.pointerId : null;
-    const candidates = presses.current.filter(({ id }) => typeof id === source);
+    // A finger or mouse clicks once it has lifted: one still down, or let go somewhere else, did not click.
+    const candidates = presses.current.filter(({ id, down }) => typeof id === source && (source === "string" || !down));
     const own = candidates.filter(({ id }) => id === pointerId);
     const behind = own.length > 0 ? own : candidates;
     const clicked = behind.find(({ down }) => !down);
@@ -145,7 +145,7 @@ function usePress(act: Act | null, asPressed: boolean) {
     },
     onBlur() { keep(({ id }) => typeof id === "number"); },
     onClick(event: MouseEvent<HTMLButtonElement>) {
-      const { buttons, timeStamp } = event.nativeEvent;
+      const { buttons, detail, timeStamp } = event.nativeEvent;
       // Another mouse button is still down: the browser never said when this press began.
       if (buttons !== 0) return;
       const words = wordsOf(event.currentTarget);
@@ -153,10 +153,11 @@ function usePress(act: Act | null, asPressed: boolean) {
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
       if (act === null || isSecondTap(began, words)) return;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
+      // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.
+      if (asPressed && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
       recent.current = { ...recent.current, actedAt: timeStamp };
-      if (!asPressed || behind.length === 0) return act.run();
-      // Which of two presses clicked is not known: neither goes.
-      if (behind.length === 1) behind[0]!.run?.();
+      const run = asPressed ? behind[0]?.run : null;
+      (run ?? act.run)();
     },
   };
 }

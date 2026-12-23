@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { Transaction } from "@mysten/sui/transactions";
 import { matchesDcaRecipient, ORDER_CALLS } from "./aftermath-orders.ts";
-import { chartSpan, limitDistance, describeOrder, marketPoints, orderList, orderPrices, pointsAround, capScale, pricesAsCaps, quoteRates, type Point } from "./order-history.ts";
+import { chartSpan, limitDistance, describeOrder, marketPoints, orderList, orderPrices, pointsAround, capScale, pricesAsCaps, quoteRates, tradeMarks, type Point } from "./order-history.ts";
 import type { DcaOrder, LimitOrder } from "./aftermath-orders.ts";
 
 const sui = "0x2::sui::SUI";
@@ -117,8 +118,24 @@ test("a past price reads as the market cap of its own moment, never at today's r
   assert.equal(capsOf(at([0.1, 7])), null, "a trade with no rate near it keeps the whole order in prices");
   assert.equal(capsOf(at([0.1, 1]), kept([{ at: 5 * day, value: 1 }])), null, "a later rate says nothing about an earlier trade");
   assert.equal(capsOf(at([0.1, 1]), rates, { ...page, quoteUsd: null }), null);
+  assert.equal(capsOf(at([0.1, 0.45]), kept([{ at: 0.98 * day, value: 2 }])), null, "a day's one price does not reach across it");
   // Astra, 2026-12-23: a five-minute history with a hole lent a trade the rate of ten hours later.
   assert.equal(capsOf(at([0.1, 1]), kept(rates.points.map((rate) => ({ ...rate, at: rate.at + 10 / 24 * day })), 300_000)), null, "each rate stands for its own five minutes");
+});
+
+test("a stablecoin's unknown rate counts as a dollar, never as whatever it is today", () => {
+  const order = { ...describeOrder(dca, false), quote: USDC_COIN_TYPE };
+  const scale = capScale(order, { points: [{ at: 0, value: 0.95 }], span: 300_000 }, { cap: 980, quotePerToken: 1, quoteUsd: 0.98 });
+  assert.deepEqual([scale(1, 0), scale(1, 86_400_000)].map((cap) => Math.round(cap!)), [950, 1_000]);
+});
+
+test("trades that would sit on one spot of the chart are one mark, in the middle of them", () => {
+  const at = (...xs: number[]) => tradeMarks(xs.map((x) => ({ x, y: 2 * x })));
+  assert.deepEqual(at(10, 30, 50).map(({ first, last, x }) => [first, last, x]), [[0, 0, 10], [1, 1, 30], [2, 2, 50]]);
+  assert.deepEqual(at(40, 44, 80), [{ first: 0, last: 1, x: 42, y: 84 }, { first: 2, last: 2, x: 80, y: 160 }]);
+  const many = at(...Array.from({ length: 255 }, (_, i) => 5 + 91 * i / 254));
+  assert.ok(many.length > 10 && many.length <= 19, "a long run stays a row of marks, never one");
+  assert.equal(many.at(-1)!.last, 254);
 });
 
 test("a market point keeps the rate it was worked out with, so its cap is the coin's own dollar price", () => {
