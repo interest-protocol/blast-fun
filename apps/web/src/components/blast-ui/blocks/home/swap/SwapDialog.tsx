@@ -305,7 +305,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
             <span aria-hidden="true">%</span>
           </FieldBox>
         </div>
-        <p className={styles.line} data-invalid={Boolean(slippageError) || undefined} data-strong={view.line?.strong || undefined} id={lineId} role="status">
+        <p className={styles.line} data-invalid={Boolean(slippageError) || undefined} data-strong={view.line?.strong || undefined} id={lineId} role={slippageError ? undefined : "status"}>
           {message ? <DiagnosticText message={message} /> : null}
         </p>
         <MainAction

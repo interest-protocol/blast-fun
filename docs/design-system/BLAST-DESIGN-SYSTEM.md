@@ -784,23 +784,23 @@ pink active tab underline, neutral focus and meaningful live feedback.
     (Jose, 2026-12-23). `MainAction` replaces the verb with the first thing
     in the way, as an instruction with no full stop: "Enter an amount",
     "Add a picture", "Not enough SUI". The words are full ink on a quiet
-    fill with a field's edge. `tone="wrong"` adds a warning mark for a value
-    that cannot go through and is read out; the default is for a form that is
-    not filled in yet. A press always leads somewhere if it can: `fix` solves
-    it ("Use $5 minimum") and is drawn in ink, never in the trade's pink;
-    `goTo` moves to the missing field. A press does only what the button
-    said when it began, so one that starts on a reason or on "Sign in" never
-    trades. It is never a submit button: Enter in a field does not trade.
-    Nothing beside the button repeats the reason. A failure with a code keeps its sentence and code on the line
-    above. While a balance or quote is read the verb stays and no reason
-    shows (`waiting`); a sent trade shows its running verb (`working`,
-    "Swapping…") with no ring. Keep a reason under 34 characters so it fits
-    one line at 390px; a longer one takes a second line and is never cut.
-    Empty optional review rows stay blank. Signed out, the button reads
-    "Sign in". A fee the
-    wallet pays goes in the money sentence ("Network fee ≈ 0.002 SUI."),
-    never in the button label. Labels carry no "+" or "↑" glyphs ("Add
-    recipient", "Upload").
+    fill with a field's edge, and a screen reader hears each new reason.
+    `tone="wrong"` adds a warning mark for a value that cannot go through;
+    the default is for a form that is not filled in yet. A press always
+    leads somewhere if it can: `fix` solves it ("Use $5 minimum") and is
+    drawn in ink, never in the trade's pink; `goTo` moves to the missing
+    field. A press does only what the button said when it began, so one that
+    starts on a reason or on "Sign in" never trades. It is never a submit
+    button: Enter in a field does not trade. Nothing beside the button
+    repeats the reason. A failure with a code keeps its sentence and code on
+    the line above. While a balance or quote is read the verb stays and no
+    reason shows (`waiting`); a sent trade shows its running verb
+    (`working`, "Swapping…") with no ring. Keep a reason under 34 characters
+    so it fits one line at 390px; a longer one takes a second line and is
+    never cut. Empty optional review rows stay blank. Signed out, the button
+    reads "Sign in". A fee the wallet pays goes in the money sentence
+    ("Network fee ≈ 0.002 SUI."), never in the button label. Labels carry no
+    "+" or "↑" glyphs ("Add recipient", "Upload").
 19. Every error shown carries its code (and reference when there is one,
     `docs/errors.md`), as a smaller muted second line under the plain
     sentence: build it with `diagnosticMessage`/`publicErrorMessage` and

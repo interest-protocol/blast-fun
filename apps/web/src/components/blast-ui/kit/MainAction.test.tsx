@@ -13,10 +13,10 @@ async function mount(t: TestContext) {
   const root = createRoot(host);
   const ran: string[] = [];
   /** Browser events on the button, in one go. A click from a finger or mouse counts clicks in `detail`; one from a key or a screen reader has 0. */
-  const send = async (...events: [type: "pointerdown" | "keydown" | "keyup" | "click", init?: MouseEventInit & KeyboardEventInit & { at?: number }][]) => {
+  const send = async (...events: [type: "pointerdown" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }][]) => {
     const sent = events.map(([type, { at = 0, ...init } = {}]) => {
-      const Event = type.startsWith("key") ? window.KeyboardEvent : window.MouseEvent;
-      const event = new Event(type, { bubbles: true, cancelable: true, ...init });
+      const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
+      const event = new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init });
       Object.defineProperty(event, "timeStamp", { value: at });
       return event;
     });
@@ -39,17 +39,17 @@ async function mount(t: TestContext) {
   };
 }
 
-test("a blocked main button says why, never trades, and a press goes to the missing field", async (t) => {
+test("a blocked main button says why and never trades; a press goes to the missing field, and with nowhere to go it is off", async (t) => {
   const view = await mount(t);
   await view.draw({ block: { reason: "Enter an amount", goTo: () => view.ran.push("field") } });
-  assert.equal(view.button().textContent, "Enter an amount");
-  assert.equal(view.button().getAttribute("aria-disabled"), "true");
-  assert.equal(view.button().disabled, false, "the reason stays in reach of the keyboard");
-  assert.equal(view.said(), "", "an empty form is not an error to read out");
+  assert.deepEqual([view.button().textContent, view.said()], ["Enter an amount", "Enter an amount"]);
+  assert.equal(view.button().getAttribute("aria-disabled"), null, "a press leads somewhere, so it is not announced as off");
   await view.press();
   assert.deepEqual(view.ran, ["field"]);
-  await view.draw({ block: { reason: "Not enough SUI", tone: "wrong" } });
-  assert.equal(view.said(), "Not enough SUI");
+  await view.draw({ block: { reason: "This coin isn’t trading right now", tone: "wrong" } });
+  assert.equal(view.button().getAttribute("aria-disabled"), "true");
+  assert.equal(view.button().disabled, false, "the reason stays in reach of the keyboard");
+  assert.equal(view.said(), "This coin isn’t trading right now");
   await view.press();
   assert.deepEqual(view.ran, ["field"]);
   await view.close();
@@ -94,6 +94,22 @@ test("a press that starts while the button is off or says something else never t
     await view.press();
     assert.deepEqual(view.ran.splice(0), ["trade"], "the next press counts");
   }
+  await view.close();
+});
+
+test("two presses at once that began on a waiting button never trade", async (t) => {
+  const view = await mount(t);
+  await view.draw({ waiting: true });
+  await view.send(["pointerdown", { detail: 1 }], ["keydown", { key: " " }]);
+  await view.draw({});
+  await view.release(" ");
+  await view.send(["pointerdown", { detail: 1, isPrimary: false }], ["click", { detail: 1 }]);
+  await view.draw({ waiting: true });
+  await view.send(["keydown", { key: "Enter" }], ["keydown", { key: " " }]);
+  await view.release("Enter");
+  await view.draw({});
+  await view.release(" ");
+  assert.deepEqual(view.ran, []);
   await view.close();
 });
 

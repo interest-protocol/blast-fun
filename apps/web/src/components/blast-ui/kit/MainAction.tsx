@@ -11,7 +11,7 @@ import styles from "./MainAction.module.css";
 export type ActionBlock = Readonly<{
   /** Replaces the verb: what to do ("Enter an amount") or what is wrong ("Not enough SUI"). No full stop. */
   reason: string;
-  /** `fill` (default): something is still missing. `wrong`: what was entered cannot go through; it gets a warning mark and is read out. */
+  /** `fill` (default): something is still missing. `wrong`: what was entered cannot go through; it gets a warning mark. */
   tone?: "fill" | "wrong";
   /** A press solves it, and `reason` names what the press does ("Use $5 minimum"). It never runs the action itself. */
   fix?: () => void;
@@ -33,12 +33,15 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
   onPress: () => void;
 }>;
 
+/** The kit look of each state; a reason sits on the quiet fill. */
+const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
+
 /** The second tap of a double tap on a fix lands on the action it uncovered. */
 const DOUBLE_TAP_MS = 500;
 
-type Act = Readonly<{ kind: "trade" | "fix"; run: () => void }>;
+type Act = Readonly<{ kind: "trade" | "fix" | "go"; run: () => void }>;
 /** A press when it began: `words` are the button's own, without the figures a live quote moves. */
-type PressStart = Readonly<{ kind: Act["kind"] | null; words: string; at: number; key?: string }>;
+type PressStart = Readonly<{ kind: Act["kind"] | null; words: string; at: number }>;
 
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
@@ -49,32 +52,46 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  */
 function usePress(act: Act | null) {
   const pointer = useRef<PressStart | null>(null);
-  const held = useRef<PressStart | null>(null);
+  /** Enter and Space, while they are down. */
+  const keys = useRef<Readonly<Record<string, PressStart | undefined>>>({});
   const fixedAt = useRef(-Infinity);
   const kind = act?.kind ?? null;
   const now = (event: SyntheticEvent<HTMLButtonElement>): PressStart => ({ kind, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp });
-  return {
-    onPointerDown(event: PointerEvent<HTMLButtonElement>) { pointer.current = now(event); },
-    onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      if (event.repeat && event.key === "Enter") event.preventDefault();
-      if (held.current !== null) return;
-      // A key already down when the focus arrived did not press this button.
-      held.current = { ...now(event), key: event.key, ...(event.repeat && { kind: null }) };
-    },
-    onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
-      // Space clicks right after this event.
-      if (event.key === held.current?.key) setTimeout(() => { held.current = null; });
-    },
-    onBlur() { held.current = null; },
-    onClick(event: MouseEvent<HTMLButtonElement>) {
-      const click = now(event);
-      // A click from a key, or from a screen reader (which has no press of its own), counts no clicks.
-      const start = (event.detail === 0 ? held.current : pointer.current) ?? click;
+
+  /** Where the press behind a click began. A screen reader's click has none: it begins and ends here. */
+  const startsOf = (event: MouseEvent<HTMLButtonElement>): readonly PressStart[] => {
+    // Only a finger or a mouse counts its clicks.
+    if (event.detail > 0) {
+      const start = pointer.current ?? now(event);
       pointer.current = null;
-      if (act === null || start.kind !== kind || start.words !== click.words) return;
-      if (start.at - fixedAt.current < DOUBLE_TAP_MS) return;
-      if (act.kind === "fix") fixedAt.current = click.at;
+      return [start];
+    }
+    // With two keys down, which one clicked is unknown, so both count.
+    const starts = Object.values(keys.current).filter((start) => start !== undefined);
+    return starts.length > 0 ? starts : [now(event)];
+  };
+
+  return {
+    onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+      if (event.isPrimary) pointer.current = now(event);
+    },
+    onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+      const { key, repeat } = event;
+      if (key !== "Enter" && key !== " ") return;
+      if (repeat && key === "Enter") event.preventDefault();
+      // A key already down when the focus arrived did not press this button.
+      if (!keys.current[key]) keys.current = { ...keys.current, [key]: { ...now(event), ...(repeat && { kind: null }) } };
+    },
+    onKeyUp({ key }: KeyboardEvent<HTMLButtonElement>) {
+      // Space clicks right after this event.
+      setTimeout(() => { keys.current = { ...keys.current, [key]: undefined }; });
+    },
+    onBlur() { keys.current = {}; },
+    onClick(event: MouseEvent<HTMLButtonElement>) {
+      const { words, at } = now(event);
+      const fresh = startsOf(event).every((start) => start.kind === kind && start.words === words && start.at - fixedAt.current >= DOUBLE_TAP_MS);
+      if (act === null || !fresh) return;
+      if (act.kind === "fix") fixedAt.current = at;
       act.run();
     },
   };
@@ -86,7 +103,7 @@ function usePress(act: Act | null) {
  * It keeps the focus in every state. A long reason takes a second line rather than being cut.
  */
 export function MainAction({ verb, block, waiting, working, done, onPress, className, ...props }: MainActionProps) {
-  const { words, spoken = "", look, act = null, busy, goTo } = stateOf({ verb, block, waiting, working, done, onPress });
+  const { words, spoken = "", look, act = null, busy } = stateOf({ verb, block, waiting, working, done, onPress });
   const pressHandlers = usePress(act);
   return <>
     <KitButton
@@ -95,11 +112,11 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
       aria-busy={busy}
       aria-disabled={act === null}
       block
+      onUnavailablePress={seePress}
       className={clsx((look === "blocked" || look === "wrong") && styles.blocked, className)}
-      onUnavailablePress={() => goTo?.()}
       size="xl"
       status={look === "done" ? "done" : "idle"}
-      variant={look === "fix" ? "ink" : "primary"}
+      variant={look ? VARIANTS[look] : "primary"}
       wrap
     >
       <span className={clsx("num", styles.words)}>
@@ -111,15 +128,17 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
   </>;
 }
 
+/** Lets a key on an off button reach `usePress`: Firefox still clicks when Space lifts. */
+const seePress = () => {};
+
 type State = Readonly<{
   words: ReactNode;
   /** Read out when it appears. */
   spoken?: string;
-  look?: "blocked" | "wrong" | "fix" | "done";
-  /** What a press does. Without it the button is off, and a press goes to `goTo`. */
+  look?: keyof typeof VARIANTS;
+  /** What a press does. Without it the button is off. */
   act?: Act;
   busy?: true;
-  goTo?: () => void;
 }>;
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
@@ -128,9 +147,8 @@ function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActi
   if (working) return { words: working, spoken: working, busy: true };
   if (block) {
     const { reason, tone, fix, goTo } = block;
-    const spoken = tone === "wrong" ? reason : undefined;
-    if (fix) return { words: reason, spoken, look: "fix", act: { kind: "fix", run: fix } };
-    return { words: reason, spoken, look: tone === "wrong" ? "wrong" : "blocked", goTo };
+    if (fix) return { words: reason, spoken: reason, look: "fix", act: { kind: "fix", run: fix } };
+    return { words: reason, spoken: reason, look: tone === "wrong" ? "wrong" : "blocked", ...(goTo && { act: { kind: "go", run: goTo } }) };
   }
   if (waiting) return { words: verb, busy: true };
   return { words: verb, act: { kind: "trade", run: onPress } };
