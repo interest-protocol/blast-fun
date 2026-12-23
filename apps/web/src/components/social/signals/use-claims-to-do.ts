@@ -3,12 +3,15 @@
 import { useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { CREATE_QUOTE_TYPE, quotePriceType } from "@blast/core/web/contracts/create.ts";
+import type { CreatorEarning } from "@blast/core/web/contracts/creator-earnings.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import { creatorCapsHref } from "#web/components/blast-ui/blocks/profile/creator-caps.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useUnlocks } from "#web/components/vesting/use-unlocks.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
+import type { WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import { usePresaleClaims } from "../claim/ClaimButton.tsx";
 import { projectClaimPosition } from "../claim/claim-projection.ts";
 import { claimCanRetry } from "../claim/claims.ts";
@@ -38,7 +41,19 @@ export function useRates(types: readonly (string | null | undefined)[]): Readonl
   return { rateOf, pending: reads.some(read => read.isPending) };
 }
 
+const noRate: RateOf = () => null;
 const launchId = (row: Readonly<{ launchId: string }>) => row.launchId;
+
+/** The fees there are to claim, with the price of each coin they and the unlocks pay. An empty one has no row, so its price is not read. */
+function usePricedClaims(earnings: readonly CreatorEarning[], fees: readonly WalletLaunchReward[], unlocks: readonly DirectoryRow[]) {
+  const earned = earnings.filter(row => earningToDo(row, noRate).length);
+  const owed = fees.filter(row => feeToDo(row, noRate).length);
+  const { rateOf, pending } = useRates([
+    ...earned.map(row => PAY_COIN_TYPES[row.quote_symbol]), ...owed.map(({ quote }) => quote), ...unlocks.map(row => row.coin_type),
+  ]);
+  // Two claims of a kind stand in the order of their dollars, and a row never moves once it is shown.
+  return { earned, owed, rateOf, unordered: pending && (owed.length + earned.length > 1 || unlocks.length > 1) };
+}
 
 /** Everything the account can claim now: fees first, then presales, creator caps and unlocks. */
 export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: string }> | null, now: number) {
@@ -51,22 +66,19 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
   const presales = useMePresales(active && wallet !== null, true, wallet ?? undefined);
   const caps = useCreatorCapNotices(account?.account_id ?? null, true);
   const unlocks = useUnlocks();
-  const { rateOf, pending: unpriced } = useRates([
-    ...earnings.earnings.map(row => PAY_COIN_TYPES[row.quote_symbol]), ...fees.rows.map(({ quote }) => quote), ...unlocks.rows.map(row => row.coin_type),
-  ]);
+  const { earned, owed, rateOf, unordered } = usePricedClaims(earnings.earnings, fees.rows, unlocks.rows);
   if (!active) return { rows: [], claims, pending: true };
 
   const positions = presales.status === "ready" ? presales.value.positions : [];
   const rows = uniqueItems([
-    ...largestFirst([...fees.rows.flatMap(row => feeToDo(row, rateOf)), ...earnings.earnings.flatMap(row => earningToDo(row, rateOf))]),
+    ...largestFirst([...owed.flatMap(row => feeToDo(row, rateOf)), ...earned.flatMap(row => earningToDo(row, rateOf))]),
     ...largestFirst(positions.flatMap(position => presaleToDo(projectClaimPosition(position, claims), now))),
     ...caps.coins.map(row => capsToDo(row, caps.setup ? null : wallet, creatorCapsHref(account.callsign))),
     ...earnings.vestings.flatMap(allocationToDo),
     ...largestFirst(unlocks.rows.map(row => unlockToDo(row, unlocks.now, rateOf))),
   ]).filter(({ act }) => act.kind !== "claim" || (claims.available && claims.supports(act.target.kind) && claimView(claims, act.target).state !== "done"));
-  // Without its price a claim has no place in the order, and a row never moves once it is shown.
   const walletReads = wallet !== null && (fees.status === "loading" || presales.status === "loading");
-  return { rows, claims, pending: claims.walletPending || walletReads || earnings.status === "loading" || caps.pending || unlocks.pending || unpriced };
+  return { rows, claims, pending: claims.walletPending || walletReads || earnings.status === "loading" || caps.pending || unlocks.pending || unordered };
 }
 
 type Claims = ReturnType<typeof usePresaleClaims>;

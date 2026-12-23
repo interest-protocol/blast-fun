@@ -129,12 +129,15 @@ export function signalPeople(items: readonly SignalItem[]): readonly SignalFace[
 
 const shareOf = (people: readonly SignalPerson[], callsign: string) => people.find(({ account }) => account?.callsign === callsign);
 
+/** Whether a share is new: the server says so, or this device knows the row was not on screen yet, which names no one. */
+const newShare = (row: Readonly<{ new: boolean }>, share: SignalPerson, isNew: boolean) => share.new || (isNew && !row.new);
+
 /** The row as one person made it: their share, never the group's. Null when they had no part in it. */
 export function personItem(item: SignalItem, callsign: string): SignalItem | null {
   if (!facesOf(item).some(person => person.callsign === callsign)) return null;
   if ("presale" in item) {
     const share = shareOf(item.presale.people, callsign);
-    return share ? { ...item, isNew: share.new, presale: { ...item.presale, people: [share] } } : null;
+    return share ? { ...item, isNew: newShare(item.presale, share, item.isNew), presale: { ...item.presale, people: [share] } } : null;
   }
   if ("bonding" in item) {
     const share = shareOf(item.people, callsign);
@@ -143,7 +146,29 @@ export function personItem(item: SignalItem, callsign: string): SignalItem | nul
   if (!("trade" in item)) return item;
   const share = shareOf(item.trade.people, callsign)!;
   const { trades, usd, price_usd, first_ms, last_ms } = share;
-  return { ...item, at: last_ms, isNew: share.new, trade: { ...item.trade, trades, usd, price_usd, first_ms, last_ms, new: share.new, people: [share] } };
+  return { ...item, at: last_ms, isNew: newShare(item.trade, share, item.isNew), trade: { ...item.trade, trades, usd, price_usd, first_ms, last_ms, new: share.new, people: [share] } };
+}
+
+/** Whether one person's row says all that is new of it. */
+function saysAll(item: SignalItem, callsign: string): boolean {
+  const people = "trade" in item ? item.trade.people : "presale" in item ? item.presale.people : [];
+  const fresh = people.filter(share => share.new);
+  return (fresh.length ? fresh : people).every(({ account }) => account?.callsign === callsign);
+}
+
+/** A new row of a visit: when it last changed, and whether the reader has all of it before them. */
+export type NewRow = Readonly<{ key: string; at: number; onScreen: boolean }>;
+
+/** What is new of the rows a visit opened with, as they are `live` now, and which of them are among the `shown` ones. */
+export function newRows(opened: readonly SignalItem[], live: readonly SignalItem[], shown: readonly SignalItem[], person: string | null): readonly NewRow[] {
+  const now = new Map(live.map(item => [item.key, item]));
+  const visible = new Set(shown.flatMap(({ isNew, key }) => isNew ? [key] : []));
+  return opened.flatMap(item => {
+    const current = now.get(item.key);
+    if (!item.isNew && !current?.isNew) return [];
+    const latest = current && current.at > item.at ? current : item;
+    return [{ key: item.key, at: latest.at, onScreen: visible.has(item.key) && (person === null || saysAll(latest, person)) }];
+  });
 }
 
 /** One person's rows, by when they did it; everybody's when nobody is picked. */

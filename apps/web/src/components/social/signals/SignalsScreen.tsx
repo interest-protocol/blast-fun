@@ -29,7 +29,7 @@ import { portfolioQuery } from "../queries.ts";
 import { SignInLink, useSocialViewer } from "../SignInGate.tsx";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account.ts";
 import {
-  claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, personWeek, roleOf, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
+  claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, newRows, personWeek, roleOf, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
   type SignalFace, type SignalFacts, type SignalItem, type SignalKind, type SignalRow, type ToDo, type YouPlace,
 } from "./signals-model.ts";
 import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./SignalsView.tsx";
@@ -91,9 +91,8 @@ function picked({ choice, ...filters }: ReturnType<typeof useFilters>, first: Op
   const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
   const { rows, waiting } = steady(pick(first.items), pick(live));
   const groups = signalGroups(uniqueItems([...rows, ...pick(older)]), { kind, limit, you: who || searching ? null : you });
-  const all = steady(first.items, live);
-  const unseen = [...waiting, ...all.waiting].some(({ isNew }) => isNew);
-  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen, visit: all.rows };
+  const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
+  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen, news: newRows(first.items, live, groups.flatMap(group => group.items), who) };
 }
 
 /** What the page opened with. Another wallet's money never stays on it. */
@@ -297,15 +296,16 @@ export function SignalsScreen() {
 
 function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | "status" | "refresh">) {
   const viewer = useSocialViewer();
+  const accountId = account?.account_id ?? null;
   const hidden = useAmountsHidden();
   const now = useChartClock(5_000, true) ?? 0;
 
   const { pages, own, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
 
-  const filters = useFilters(`signals:${account?.account_id ?? ""}`);
+  const filters = useFilters(`signals:${accountId ?? ""}`);
   const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.still);
-  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen, visit } = picked(filters, first, you, live, pages.olderItems);
-  useSeenPage(account?.account_id ?? null, unseen ? null : pages.fresh, whole ? visit : null, groups.flatMap(group => group.items));
+  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen, news } = picked(filters, first, you, live, pages.olderItems);
+  useSeenPage(accountId, pages.fresh, news, { whole, unseen });
 
   const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
   const priceOf = (coinType: string) => market(coinType)?.price_usd ?? null;
@@ -313,7 +313,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const facts = { now, priceOf, curveOf: (coinType: string) => market(coinType)?.curve, heldOf, person: who, hidden };
 
   const doing = liveToDo(claimRows, sale, crowd, facts);
-  const show = () => open({ items: account ? stillNew(live, account.account_id) : live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
+  const show = () => open({ items: stillNew(live, accountId), people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
   // Shown once, whole: the skeletons give way in one step, and what comes later waits.
   if (!opened && settled) show();
   const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
