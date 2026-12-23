@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 
 const FILTER_FIELDS = [
   "min_cap", "max_cap", "min_holders", "min_volume", "max_volume", "verified", "age_minutes", "progress_bps", "trade_seconds",
@@ -62,6 +62,19 @@ type FilterFacts = Readonly<{
   progressBps: number | null;
   lastTradeMs: number | null;
 }>;
+
+/** A Home row as the lane filters read it: verified is the check it shows, and a sale's age is its opening. */
+export function appHomeFilterFacts(coin: AppHomeCoin): FilterFacts {
+  return {
+    marketCapUsd: coin.market_cap_usd === null ? null : Number(coin.market_cap_usd),
+    holders: coin.holders,
+    volumeUsd: coin.volume_usd === null ? null : Number(coin.volume_usd),
+    verified: coin.verified_team === true || coin.known_deployer,
+    launchedMs: coin.launched_ms ?? coin.sale?.start_ms ?? null,
+    progressBps: coin.progress_bps,
+    lastTradeMs: coin.last_trade_ms,
+  };
+}
 
 export function matchesAppHomeLaneFilter(filter: AppHomeLaneFilter | undefined, facts: FilterFacts, clockMs: number): boolean {
   if (!filter) return true;

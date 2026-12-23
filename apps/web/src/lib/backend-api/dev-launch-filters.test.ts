@@ -40,12 +40,13 @@ test("Dev narrows New against the server's published board when the upstream lac
 for (const column of ["new", "graduating", "graduated"] as const) {
   test(`Dev's Verified filter on ${column} keeps the coin with the check, in the lane its progress gives it`, async () => {
     const board = new Board().read("24h");
-    for (const lane of Object.values(board.columns)) for (const row of lane) row.known_deployer = false;
-    const verified = board.columns[column][0]!;
-    verified.known_deployer = true;
-    // The legacy board lists a 44% curve under Bonding; Home shows it in New.
+    const mark = (row: (typeof board.columns.new)[number], on: boolean) => Object.assign(row, { known_deployer: on, verified_team: on || undefined });
+    for (const lane of Object.values(board.columns)) for (const row of lane) mark(row, false);
+    const verified = mark(board.columns[column][0]!, true);
+    // The legacy board lists a 44% curve under Bonding; Home shows it first in New, even when New is full.
     if (column === "new") {
       verified.progress_bps = 4_474;
+      verified.curve!.progress_bps = 4_474;
       board.columns.graduating.splice(-1, 1, board.columns.new.shift()!);
     }
     const urls: string[] = [];

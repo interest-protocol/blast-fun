@@ -1,9 +1,10 @@
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomeReadPaths, appHomeSchema, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { appHomeFilterParams, matchesAppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomeReadPaths, appHomeSchema } from "@blast/core/modules/social/contracts/app-home.ts";
+import { appHomeFilterFacts, appHomeFilterParams, matchesAppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { parseAppHomeRequest } from "@blast/server/modules/social/home/app-home-request.ts";
 import type { RelayConfig } from "@blast/server/private/relay-config.ts";
+import { liveBoard } from "#web/components/social/app-home/app-home-live.ts";
 
 type Relay = (request: Request) => Promise<Response>;
 
@@ -26,11 +27,6 @@ const BOARD_PATHS = appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW);
  */
 export function readsLegacyDevBoard(config: Readonly<{ legacyDevHomeBoard: boolean; relay: Pick<RelayConfig, "devHomeBoard"> }>): boolean {
   return config.legacyDevHomeBoard && !config.relay.devHomeBoard;
-}
-
-/** A legacy board can split New and Bonding elsewhere, so a row's lane comes from its own progress, as on screen. */
-function isBonding(row: Pick<AppHomeCoin, "curve" | "progress_bps">): boolean {
-  return row.curve?.lifecycle === "migration_ready" || (row.progress_bps ?? 0) >= APP_HOME_BONDING_MIN_BPS;
 }
 
 /**
@@ -76,25 +72,14 @@ export async function readDevLaunchFilters(
   const board = appHomeSchema.safeParse(await source.json().catch(() => undefined));
   if (!board.success || board.data.window !== read.window) return response;
 
-  const { columns, clock_ms: clock } = board.data;
-  // Fullest first: a row that moves lanes keeps its place when a lane is cut to its size.
-  const filling = [...columns.graduating, ...columns.new];
-  columns.new = filling.filter((row) => !isBonding(row));
-  columns.graduating = filling.filter(isBonding);
-  for (const column of APP_HOME_COLUMNS) {
-    const filter = read.filters[column];
-    columns[column] = columns[column].filter((coin) => matchesAppHomeLaneFilter(filter, {
-      marketCapUsd: coin.market_cap_usd === null ? null : Number(coin.market_cap_usd),
-      holders: coin.holders,
-      volumeUsd: Number(coin.volume_usd),
-      verified: coin.known_deployer,
-      launchedMs: coin.launched_ms ?? null,
-      progressBps: coin.progress_bps,
-      lastTradeMs: coin.last_trade_ms,
-    }, clock)).slice(0, APP_HOME_COLUMN_ROWS);
-  }
+  const { clock_ms: clock } = board.data;
+  // A legacy board can split New and Bonding elsewhere: each row takes the lane Home shows it in, then the filters apply.
+  const lanes = liveBoard(board.data.columns, [], new Map(), clock);
+  const columns = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
+    column, lanes[column].filter((coin) => matchesAppHomeLaneFilter(read.filters[column], appHomeFilterFacts(coin), clock)),
+  ]));
 
   const outgoing = new Headers(source.headers);
   for (const name of ["content-encoding", "content-length", "etag", "last-modified", "set-cookie"]) outgoing.delete(name);
-  return Response.json(board.data, { headers: outgoing });
+  return Response.json({ ...board.data, columns }, { headers: outgoing });
 }

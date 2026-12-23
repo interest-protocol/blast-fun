@@ -1,6 +1,7 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, compareBondingProgress, compareNewProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { appHomeFilterFacts, matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_NEW_SPAN_MS, HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
@@ -787,11 +788,16 @@ function curvePosition(coin: AppHomeCoin, stat: LiveStat | undefined, ready: boo
   return { closing, progressBps, column };
 }
 
-/** Resolve each type once across HTTP, independently refreshed lanes and discovery. */
+/**
+ * Resolve each type once across HTTP, independently refreshed lanes and discovery. `filters` names the lanes the
+ * read already filtered: a row its own progress moves into one must match that lane's filter too.
+ */
 export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats, nowMs: number,
-  filtered?: Partial<Record<AppHomeColumn, boolean>>): Board {
+  filters: AppHomeFilters = {}): Board {
   const { graduated, movedIn, ready, curves } = boardMembership(read, launches, nowMs);
-  const accepts = (column: AppHomeColumn, key: string) => !filtered?.[column] || read[column].some((row) => boardKey(row) === key);
+  const accepts = (column: AppHomeColumn, key: string, coin: AppHomeCoin, progressBps: number) => !filters[column]
+    || read[column].some((row) => boardKey(row) === key)
+    || matchesAppHomeLaneFilter(filters[column], { ...appHomeFilterFacts(coin), progressBps }, nowMs);
   const fresh = [];
   const bonding = [];
   for (const [key, coin] of curves) {
@@ -804,8 +810,7 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const position = curvePosition(coin, stat, ready.has(key));
     if (!position) continue;
     const { column, progressBps, closing } = position;
-    // A row moving from another column has not passed this column's server predicates.
-    if (!accepts(column, key)) continue;
+    if (!accepts(column, key, coin, progressBps)) continue;
     if (column === "new") fresh.push({ coin, coinType: coin.coin_type, progressBps, launchedMs: coin.launched_ms ?? coin.sale?.start_ms ?? coin.opened_ms ?? null });
     else bonding.push({ coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type, progressBps });
   }
