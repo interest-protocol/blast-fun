@@ -222,9 +222,10 @@ type Candidates = {
 };
 type Identity = Pick<SmartMoneyScore, "callsign" | "avatarUrl"> & { actor: string };
 
-/** $2 a callsign: every wallet the account of that name shows publicly now, traded or not. */
+/** $2 any callsign of an account: every wallet it shows publicly now, traded or not. */
 const LISTED_WALLETS_SQL = `SELECT s.address, s.callsign, NULL, true
-  FROM (${sharedWalletsOfSql(`ARRAY(SELECT address FROM (${addressesOfCallsignSql("$2")}) linked)`)}) s WHERE s.callsign=$2`;
+  FROM (${sharedWalletsOfSql(`ARRAY(SELECT address FROM (${addressesOfCallsignSql("$2")}) linked)`)}) s
+  WHERE s.callsign=(SELECT i.callsign FROM social_account_callsigns c JOIN social_account_identities i ON i.account_id=c.account_id WHERE c.callsign=$2)`;
 
 // Only page actors go to the primary. A stale replica cannot release a revoked
 // wallet, old callsign or avatar. Profile membership is checked again there too.
@@ -263,7 +264,7 @@ async function publish(primary: ReadableDatabase, page: Candidates, query: Query
   // Only release current, primary-confirmed names. Never attach an address to
   // an individual account sale or to a leaderboard entry.
   const publicWallets = profile ? page.wallets
-    .filter(row => identities.get(row.wallet)?.callsign === query.callsign)
+    .filter(row => identities.has(row.wallet))
     .map(row => row.wallet) : undefined;
   return {
     asOfMs: Number(page.asOfMs),

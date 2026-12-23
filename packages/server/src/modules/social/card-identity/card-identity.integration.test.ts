@@ -42,6 +42,10 @@ test("real runtime role serves all card editions and restricts unpublished artwo
       crew: record.crew, edition: record.edition, published_card_id: record.edition === "blast-launch-day" ? null : record.cardId,
     });
     assert.equal(identities.no_card, null);
+    // A member's badge follows them to a handle of their own, and stays on the name their card was issued with.
+    await admin.query("UPDATE social_accounts SET callsign = 'kai_new' WHERE profile_id = (SELECT profile_id FROM mission_control_profiles WHERE callsign = 'kaimoreno')");
+    const renamed = await (await publicRead(new Request(`https://blast.fun${CARD_IDENTITY_PATH}?callsigns=kai_new,kaimoreno`), testClient())).json();
+    assert.deepEqual(renamed, { kai_new: identities.kaimoreno, kaimoreno: identities.kaimoreno });
     assert.doesNotMatch(JSON.stringify(identities), /bytesBase64|sha256|profile_id|privy|avatar|blob/);
     assert.equal((await publicRead(new Request(`https://blast.fun${CARD_IDENTITY_PATH}?callsigns=kai,invalid!`), testClient())).status, 400);
 

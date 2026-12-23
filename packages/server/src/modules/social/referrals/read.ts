@@ -71,7 +71,7 @@ export async function readReferralInvitees(
   const { rows } = await database.read<ReferralInvitee>(
     `SELECT * FROM (${RECRUITS_SQL}
     SELECT COALESCE(a.profile_id, r.recruit_id)::text AS id, i.callsign,
-      COALESCE(i.display_name, p.display_name, p.callsign) AS display_name,
+      COALESCE(i.display_name, p.display_name, i.callsign, p.callsign) AS display_name,
       CASE WHEN a.account_id IS NULL THEN COALESCE(p.avatar_reference, p.x_avatar_reference) ELSE i.avatar_url END AS avatar_url,
       CASE WHEN a.hide_x THEN NULL ELSE COALESCE(i.x_handle, p.x_handle) END AS x_handle,
       floor(extract(epoch FROM r.joined_at) * 1000)::float8 AS joined_at_ms

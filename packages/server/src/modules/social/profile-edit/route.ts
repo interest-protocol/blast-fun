@@ -68,6 +68,14 @@ const UPDATE_EDIT = `
     profile_updated_at = now()
   WHERE account_id = $1`;
 
+/** A member who takes the name on their Season Zero profile again holds none of their own (0235). */
+const UPDATE_CALLSIGN = `
+  UPDATE social_accounts a SET callsign = next.callsign, profile_updated_at = now()
+  FROM (SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM social_accounts mine JOIN mission_control_profiles p ON p.profile_id = mine.profile_id
+    WHERE mine.account_id = $1 AND p.callsign = $2::text) THEN NULL ELSE $2::text END AS callsign) next
+  WHERE a.account_id = $1 AND a.callsign IS DISTINCT FROM next.callsign`;
+
 const UPDATE_COVER = `
   UPDATE social_accounts SET profile_cover_url = $2, profile_updated_at = now()
   WHERE account_id = $1`;
@@ -120,7 +128,7 @@ async function changeCallsign(social: ModuleTransaction<"social">, accountId: st
   const reason = await callsignUnavailableReason(social, callsign, findBlockedTerm, accountId);
   if (reason) throw callsignRefusal(reason);
   try {
-    await social.write("social_accounts", "UPDATE social_accounts SET callsign = $2, profile_updated_at = now() WHERE account_id = $1 AND callsign IS DISTINCT FROM $2", [accountId, callsign]);
+    await social.write("social_accounts", UPDATE_CALLSIGN, [accountId, callsign]);
   } catch (error) {
     throw insertRefusal(error) ?? error;
   }
@@ -146,11 +154,10 @@ function editableLinks(input: unknown) {
   return links.length ? Object.fromEntries(links.map(([kind, handle]) => [kind, handle || null])) : null;
 }
 
-function editableCallsign(value: unknown, account: SocialAccount): string | null {
+function editableCallsign(value: unknown): string | null {
   if (value === undefined) return null;
   const callsign = normalizeSocialCallsign(socialInput(z.string(), value, "invalid_callsign"));
   if (!isSocialCallsign(callsign)) throw new SocialRouteError("invalid_callsign");
-  if (account.kind === "member" && callsign !== account.callsign) throw new SocialRouteError("invalid_request");
   return callsign;
 }
 
@@ -170,8 +177,9 @@ export type SocialProfileEditRouteDependencies = Readonly<{
  * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, links?, picture?, cover?: "none", hide_x? }`: bucket
  *   `social_account_update`; closed body (`invalid_request`), the name
  *   (`invalid_display_name`, then `blocked_term`), then one update. The
- *   answer is the sheet's state after it. Only social accounts can rename
- *   callsigns; old names stay owned by that account and resolve to it.
+ *   answer is the sheet's state after it. Every account can rename its
+ *   callsign; old names stay owned by that account and resolve to it. A
+ *   Season Zero member's card keeps the name it was issued with.
  * - `PUT /api/social/me/profile/picture` or `/cover`: the image as the body (its
  *   `Content-Type`), at most 2 MiB; bucket `social_picture_upload`. Decoded
  *   and re-encoded outside any transaction (`invalid_image`), stored at its
@@ -229,7 +237,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
       PUT: kit.route({ ...spec, name: SOCIAL_PROFILE_EDIT_ROUTE, bucket: "social_account_update" }, async (context) => {
         const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "links", "picture", "cover", "hide_x"]);
         checkOwner(context.request, context.account!, body.cover !== undefined);
-        const callsign = editableCallsign(body.callsign, context.account!);
+        const callsign = editableCallsign(body.callsign);
         if (!socialProfileEditRequestSchema.shape.picture.safeParse(body.picture).success) {
           throw new SocialRouteError("invalid_request");
         }
@@ -249,7 +257,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         const accountId = context.account!.account_id;
         const edit = await timed("social.profile_edit", () =>
           context.transaction(async (social: ModuleTransaction<"social">) => {
-            if (callsign !== null && context.account!.kind === "new") await changeCallsign(social, accountId, callsign, findBlockedTerm);
+            if (callsign !== null) await changeCallsign(social, accountId, callsign, findBlockedTerm);
             if (name !== null || picture !== null || bio !== null || links !== null || hideX !== null || removeCover) {
               await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio, removeCover, links && JSON.stringify(links), hideX]);
             }

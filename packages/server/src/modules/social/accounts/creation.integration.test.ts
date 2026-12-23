@@ -676,6 +676,15 @@ test("referrals are atomic at signup for generated and explicit identities; exis
       await assert.rejects(fixture.web.query("UPDATE social_accounts SET referrer_account_id = NULL WHERE account_id = $1", [account.account_id]), { code: "23514" });
     }
     await refusal(await fixture.routes.create.POST(...invitedCreate(EXISTING.did, {}, MEMBER.callsign)), 409, "account_exists");
+    // A member's own handle and the name on their profile credit the same account.
+    const { rows: [member] } = await fixture.admin.query<{ account_id: string }>(`INSERT INTO social_accounts (account_id, profile_id, callsign)
+      SELECT $1::uuid, profile_id, 'taken_new' FROM mission_control_profiles WHERE callsign = $2
+      ON CONFLICT (profile_id) DO UPDATE SET callsign = EXCLUDED.callsign RETURNING account_id`, [uuid(0x77), MEMBER.callsign]);
+    for (const [n, referrer] of ["taken_new", MEMBER.callsign].entries()) {
+      const account = await created(await fixture.routes.create.POST(...invitedCreate(did(`member_ref_${n}`), { callsign: `member_ref_${n}` }, referrer)));
+      const { rows } = await fixture.admin.query("SELECT referrer_account_id FROM social_accounts WHERE account_id = $1", [account.account_id]);
+      assert.equal(rows[0].referrer_account_id, member!.account_id, referrer);
+    }
     for (const referrer of ["unknown_referrer", "../invalid", "self_referred"]) {
       const account = await created(await fixture.routes.create.POST(...invitedCreate(did(referrer), { callsign: referrer === "self_referred" ? referrer : `invalid_ref_${referrer === "../invalid" ? "two" : "one"}` }, referrer)));
       const { rows } = await fixture.admin.query("SELECT referrer_account_id FROM social_accounts WHERE account_id = $1", [account.account_id]);

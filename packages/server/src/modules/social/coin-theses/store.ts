@@ -67,7 +67,7 @@ function authorThesesSql(cursor: boolean): string {
   return `SELECT ${THESIS_COLUMNS}
   FROM social_coin_theses t
   ${AUTHOR_JOIN}
-  WHERE t.author_account_id = (SELECT account_id FROM social_account_identities WHERE callsign = $3)
+  WHERE t.author_account_id = (SELECT account_id FROM social_account_callsigns WHERE callsign = $3)
     AND t.coin_type = $1 AND t.state = 'active' ${cursor ? before("$4", "$5") : ""}
   ${ORDER}`;
 }

@@ -78,6 +78,12 @@ test(
       assert.equal(page.publicWallets, undefined);
       assert.equal(page.accountWallets, undefined);
       assert.deepEqual((await read("callsign=maya&outcome=all")).publicWallets, [activityWallets.public]);
+      // A name the account had before finds the same wallets.
+      await admin.query("INSERT INTO social_callsign_aliases (callsign, account_id) SELECT 'maya_before', account_id FROM social_accounts WHERE callsign='maya'");
+      const { publicWallets, accountWallets } = await read("callsign=maya&outcome=all");
+      const before = await read("callsign=maya_before&outcome=all");
+      assert.deepEqual([before.publicWallets, before.accountWallets], [publicWallets, accountWallets]);
+      assert.ok(accountWallets.length > 0);
       const older = await read("callsign=maya&outcome=all&before=" + page.next);
       assert.deepEqual([older.publicWallets, older.accountWallets], [undefined, undefined]);
       assert.equal(page.wallets[0].callsign, "maya");

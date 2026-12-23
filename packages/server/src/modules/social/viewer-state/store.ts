@@ -17,13 +17,13 @@ const REACTIONS = `
   WHERE account_id = $1 AND entry_id = ANY($2::text[])
   GROUP BY entry_id`;
 
-/** Followed accounts by their current callsign (a member's callsign is its profile's). */
+/** Followed accounts by any callsign of theirs. */
 const FOLLOWED_CALLSIGNS = `
-  SELECT i.callsign
-  FROM social_account_identities i
+  SELECT c.callsign
+  FROM social_account_callsigns c
   JOIN social_follows f
-    ON f.follower_account_id = $1 AND f.target_kind = 'account' AND f.target_id = i.account_id::text
-  WHERE i.callsign = ANY($2::text[])`;
+    ON f.follower_account_id = $1 AND f.target_kind = 'account' AND f.target_id = c.account_id::text
+  WHERE c.callsign = ANY($2::text[])`;
 
 /**
  * Which of these accounts (by current callsign) follow the caller: one key lookup each.

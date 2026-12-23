@@ -1043,9 +1043,45 @@ test("social callsigns can change without moving the account; previous names rem
     await assert.rejects(admin.query(
       "INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES (gen_random_uuid(), 'did:privy:alias-takeover', 'kai_new')",
     ), (error: unknown) => error instanceof DatabaseError && error.constraint === "social_accounts_callsign_taken");
-    const member = await ok<SocialProfileEdit>(await editGet("/api/social/me/profile", { authorization: bearer("did:privy:quinn") }), "profile-edit-response", "private, no-store");
-    assert.equal(member.callsign_editable, false);
-    await refused(await editPut({ callsign: "quinn_new" }, { authorization: bearer("did:privy:quinn") }), 400, "invalid_request");
+  });
+});
+
+test("a Season Zero member takes a handle of their own: every name stays theirs, and the profile keeps the original", { skip }, async () => {
+  await withFixture(async ({ admin, get, editGet, editPut, follow }) => {
+    // The original name is always free for its owner, even once a blocked term covers it.
+    await admin.query("INSERT INTO social_blocked_terms (term, added_by) VALUES ('quinn', 'test')");
+    const quinn = { authorization: bearer("did:privy:quinn") };
+    const rename = async (callsign: string) =>
+      (await ok<SocialProfileEdit>(await editPut({ callsign }, quinn), "profile-edit-response", "private, no-store")).callsign;
+    const own = async () => (await admin.query<{ account_id: string; callsign: string | null }>(
+      "SELECT a.account_id, a.callsign FROM social_accounts a JOIN mission_control_profiles p USING (profile_id) WHERE p.callsign = 'quinn'",
+    )).rows[0]!;
+    const before = await own();
+    assert.equal(before.callsign, null);
+    // Pages from before this change offer no field to a member.
+    assert.equal((await ok<SocialProfileEdit>(await editGet("/api/social/me/profile", quinn), "profile-edit-response", "private, no-store")).callsign_editable, false);
+
+    await refused(await editPut({ callsign: "kai" }, quinn), 409, "callsign_taken");
+    assert.equal(await rename("pilot_new"), "pilot_new");
+    assert.equal(await rename("pilot_two"), "pilot_two");
+    assert.deepEqual(await own(), { account_id: before.account_id, callsign: "pilot_two" }, "the account and the original name stay");
+    for (const callsign of ["quinn", "pilot_new", "pilot_two"]) {
+      assert.equal((await ok<SocialProfile>(await get(`/api/social/profiles/${callsign}`), "profile-response")).callsign, "pilot_two", callsign);
+      const blocked = callsign === "quinn";
+      await refused(await editPut({ callsign }, { authorization: KAI }), blocked ? 422 : 409, blocked ? "blocked_term" : "callsign_taken");
+    }
+    assert.equal((await follow("quinn", NOVA)).status, 204);
+    const found = await admin.query("SELECT DISTINCT callsign FROM social_account_search WHERE haystack LIKE '%quinn%' OR haystack LIKE '%pilot%'");
+    assert.deepEqual(found.rows, [{ callsign: "pilot_two" }]);
+
+    await refused(await editPut({ callsign: "quinn_three" }, quinn), 422, "blocked_term");
+    assert.equal(await rename("quinn"), "quinn");
+    assert.deepEqual(await own(), before, "going back leaves no handle of their own");
+    for (const callsign of ["quinn", "pilot_new", "pilot_two"]) {
+      assert.equal((await ok<SocialProfile>(await get(`/api/social/profiles/${callsign}`), "profile-response")).callsign, "quinn", callsign);
+    }
+    await assert.rejects(admin.query("UPDATE social_accounts SET callsign = 'pilot_two' WHERE callsign = 'kai'"),
+      (error: unknown) => error instanceof DatabaseError && error.constraint === "social_accounts_callsign_taken");
   });
 });
 
