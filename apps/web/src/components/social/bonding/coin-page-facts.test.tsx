@@ -133,7 +133,7 @@ test("the dev's picture opens their profile wherever the page names them; a dev 
     assert.match(byline.textContent!, /@nova/);
     const link = byline.querySelector('a[href="/@nova"]');
     assert.equal(link?.getAttribute("aria-label"), "View profile for @nova");
-    assert.ok(link?.querySelector("[data-person-avatar]"));
+    assert.ok(link?.querySelector(`img[src="${avatarUrl}"]`));
   }
   assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
 });
