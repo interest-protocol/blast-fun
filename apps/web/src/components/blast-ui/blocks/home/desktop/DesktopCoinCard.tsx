@@ -32,6 +32,7 @@ import { HolderChange, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { leadFigure, missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { rightClickRow } from "../../../right-click-buy.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
@@ -83,9 +84,9 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-right-click={rightClickRow(quickBuy)} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
-      <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
+      <Link destinationCoin={coin} aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} data-coin-link="" href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>

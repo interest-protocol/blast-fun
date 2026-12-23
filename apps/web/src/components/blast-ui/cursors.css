@@ -23,6 +23,12 @@
     cursor: var(--blast-cursor-buy, pointer) !important;
   }
 
+  /* Right-click to buy is on: a coin that a press can buy wears the bolt all over. */
+  [data-blast-ui][data-right-click-buy] :where([data-right-click="buy"], [data-right-click="buy"] [data-coin-link]),
+  [data-blast-ui][data-right-click-buy] :where([data-right-click="buy"] [data-coin-link]) :where(:hover) {
+    cursor: var(--blast-cursor-buy, pointer) !important;
+  }
+
   [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active,
   [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active :where(:hover) {
     cursor: var(--blast-cursor-pressed, pointer) !important;
@@ -38,8 +44,8 @@
     cursor: var(--blast-cursor-grabbing, grabbing) !important;
   }
 
-  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"], :where(label:has(:is([type="checkbox"], [type="radio"], [type="file"]):disabled))),
-  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"], :where(label:has(:is([type="checkbox"], [type="radio"], [type="file"]):disabled))) :where(:hover) {
+  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]:not(:where([data-wallet-pending])), :where(label:has(:is([type="checkbox"], [type="radio"], [type="file"]):disabled))),
+  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]:not(:where([data-wallet-pending])), :where(label:has(:is([type="checkbox"], [type="radio"], [type="file"]):disabled))) :where(:hover) {
     cursor: var(--blast-cursor-blocked, not-allowed) !important;
   }
 

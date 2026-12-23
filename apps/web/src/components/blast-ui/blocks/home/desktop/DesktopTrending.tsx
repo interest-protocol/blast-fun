@@ -31,6 +31,7 @@ import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type De
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
+import { rightClickRow } from "../../../right-click-buy.ts";
 import styles from "./DesktopTrending.module.css";
 import standout from "../Standout.module.css";
 
@@ -243,7 +244,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   const notable = coin.standout;
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
-    <div className="tr-r" data-tr={coin.symbol} role="row">
+    <div className="tr-r" data-right-click={rightClickRow(row.quickBuy)} data-tr={coin.symbol} role="row">
       <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
@@ -305,7 +306,7 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopT
       <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
         <span className={clsx("k-row-title k-name", styles.coinTitle)}>
-          <Link destinationCoin={coin} aria-description={tradeDescription(pop)} className={kitSlots.trendingLink} href={coin.href}>{coin.name}</Link>
+          <Link destinationCoin={coin} aria-description={tradeDescription(pop)} className={kitSlots.trendingLink} data-coin-link="" href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag href={coin.href} tip /> : null}
           {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} tip /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
