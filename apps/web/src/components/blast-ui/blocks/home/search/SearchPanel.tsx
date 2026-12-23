@@ -46,6 +46,8 @@ export type SearchPanelRow = Readonly<{
   face: SearchRowFace;
   name: string;
   sub: string;
+  /** A thesis's own words, under its author; `sub` (what they did) then sits beside the name. */
+  text?: string;
   /** Blast checked the team (admin.blast.fun). */
   verified?: boolean;
   verifiedCommunity?: boolean;
@@ -149,13 +151,13 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
             {group.rows.map((row) => {
               const index = n++;
               return (
-                <Link aria-label={[row.label, verifiedLabel(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
+                <Link aria-label={[row.label, verifiedLabel(row), row.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ")} aria-selected={index === active} className={clsx("sr-r", row.text && styles.thesis)} href={row.href} id={searchOptionId(listId, index)}
                   prefetch={group.id === "people" ? row.prefetch : undefined}
                   key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
                   onClick={(event) => onOpen(row, event)}
                   onPointerMove={() => { if (index !== active) onActive(index); }}>
                   <Face face={row.face} />
-                  <span className="sr-m"><b className={clsx("sr-n", styles.name)}><span className={styles.nameText}>{row.name}</span>{verifiedLabel(row) && <CoinVerifiedMark community={row.verifiedCommunity} size="sm" />}{row.postQuantum && <CoinPostQuantumMark decorative size="sm" />}</b><span className="sr-s">{row.sub}</span></span>
+                  <span className="sr-m"><b className={clsx("sr-n", styles.name)}><span className={styles.nameText}>{row.name}</span>{verifiedLabel(row) && <CoinVerifiedMark community={row.verifiedCommunity} size="sm" />}{row.postQuantum && <CoinPostQuantumMark decorative size="sm" />}{row.text ? <span className={clsx("sr-s", styles.did)}>{row.sub}</span> : null}</b>{row.text ? <span className={styles.text}>{row.text}</span> : <span className="sr-s">{row.sub}</span>}</span>
                   {row.figures ? (
                     <span className="sr-v num">
                       <span>{row.figures.value}</span>

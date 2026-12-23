@@ -19,8 +19,8 @@ const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "
 const person = (name: string, sub: string, tone: "cyan" | "warn" | "neutral") => ({
   key: `p:${name}`, href: `#${name}`, face: { kind: "person", name, tone } as const, name, sub, label: `${name}, ${sub}`,
 });
-const post = (who: string, title: string, ago: string, face: SearchPanelGroup["rows"][number]["face"]) => ({
-  key: `q:${who}:${ago}`, href: "#post", face, name: who, sub: title, ago, label: `Post by ${who}: ${title}, ${ago}`,
+const post = (who: string, title: string, text: string, ago: string, face: SearchPanelGroup["rows"][number]["face"]) => ({
+  key: `q:${who}:${ago}`, href: "#post", face, name: who, sub: title, text, ago, label: `Thesis by ${who}, ${title}: ${text}, ${ago}`,
 });
 
 const SNOW = coin("Snowball", "SNOW", "violet", "$52.1K", "+8.1%");
@@ -32,9 +32,9 @@ export const BOARD_GROUPS: readonly SearchPanelGroup[] = [
   { id: "coins", title: "Trending", rows: [SNOW, coin("Stone Cut", "STONE", "cyan", "$48.2K", "+12.4%"), AUG, coin("Paper Moon", "MOON", "neutral", "$9.4K", "−2.6%")] },
   { id: "people", title: "People", rows: [person("Stonecutter", "Bought $STONE", "cyan"), person("Kai", "Called $AUG 3.2×", "warn"), person("Juno", "Called $SNOW 4.3×", "neutral")] },
   { id: "posts", title: "Theses", rows: [
-    post("Stonecutter", "Bought 12M $STONE", "2m", { kind: "person", name: "Stonecutter", tone: "cyan" }),
-    post("Stone Cut", "The curve is 92% filled", "12m", { kind: "coin", symbol: "STONE", tone: "cyan" }),
-    post("Kai", "Called August", "18m", { kind: "person", name: "Kai", tone: "warn" }),
+    post("Stonecutter", "Bought 12M $STONE", "Curve is nearly full and the maker has not sold one coin. Holding through graduation.", "2m", { kind: "person", name: "Stonecutter", tone: "cyan" }),
+    post("Juno", "Sold 4M $STONE", "Took my stake out, the rest rides.", "12m", { kind: "person", name: "Juno", tone: "neutral" }),
+    post("Kai", "Called $AUG", "August graduated clean. Holding for the next leg.", "18m", { kind: "person", name: "Kai", tone: "warn" }),
   ] },
 ];
 
@@ -63,7 +63,7 @@ export function SearchExample({ query = "", groups = BOARD_GROUPS, hot = BOARD_H
   const shown = browsing ? groups.filter((group) => group.id !== "coins") : groups;
   const matches = term ? shown.map((group) => ({
     ...group,
-    rows: group.rows.filter((row) => `${row.name} ${row.sub}`.toLowerCase().includes(term)),
+    rows: group.rows.filter((row) => `${row.name} ${row.sub} ${row.text ?? ""}`.toLowerCase().includes(term)),
   })) : shown;
   const changeQuery = (next: string) => {
     setText(next);
