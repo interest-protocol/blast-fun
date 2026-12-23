@@ -1,0 +1,260 @@
+{
+  "drop": [],
+  "main": [
+    "packages/core/src/lib/web-security/rate-limits.ts",
+    "packages/core/src/modules/backend-api/private/social-home-contracts.ts",
+    "packages/core/src/modules/database/modules.ts",
+    "packages/core/src/modules/database/transaction.ts",
+    "packages/core/src/modules/launchpad-coin/transfer.ts",
+    "packages/core/src/modules/social/contracts/coin-names.ts",
+    "packages/core/src/modules/social/contracts/coin-theses.ts",
+    "packages/core/src/modules/social/contracts/errors.ts",
+    "packages/core/src/modules/social/contracts/promotions.ts",
+    "packages/core/src/modules/social/contracts/settings.ts",
+    "packages/core/src/modules/social/contracts/transactions.ts",
+    "packages/core/src/modules/social/contracts/wallets.ts",
+    "packages/core/src/modules/sponsor/intents.ts",
+    "packages/server/src/modules/launchpad-social/reads.ts",
+    "packages/server/src/modules/launchpad-social/repository.ts",
+    "packages/core/src/modules/backend-api/private/social-discovery-contracts.ts",
+    "packages/core/src/modules/social/contracts/presales.ts",
+    "packages/core/src/modules/social/commit/quote.ts",
+    "apps/web/loadtest/",
+    "apps/web/scripts/partner-api-live/",
+    "apps/web/scripts/defillama-publish.ts",
+    "packages/core/src/modules/social/read-model/naming.ts",
+    "apps/web/analytics/",
+    "docs/deploy/telegram.md",
+    "apps/web/scripts/presale-bridge-activation.ts",
+    "apps/web/src/modules/partner-api/v1/contract-baseline.json",
+    "apps/web/test/partner-api/"
+  ],
+  "dev": [
+    "packages/core/src/modules/launchpad-contract/distributions.fixture.json",
+    "packages/core/src/modules/launchpad-contract/links.fixture.json",
+    "packages/core/src/modules/launchpad-contract/links.slice2.fixture.json",
+    "eslint.config.mjs",
+    ".gitignore",
+    ".vercelignore",
+    ".dockerignore",
+    ".agents/skills/blast-frontend-review/",
+    ".claude/skills/blast-ui/",
+    "scripts/eslint/shared-controls.mjs",
+    "scripts/eslint/shared-controls-legacy.json",
+    "scripts/shared-controls.test.mjs",
+    "scripts/catalog-coverage.mjs",
+    "scripts/catalog-coverage.test.mjs",
+    "scripts/compare-pixels.test.mjs",
+    "scripts/contributor-checks.sh",
+    "scripts/contributor-checks.test.mjs",
+    "scripts/contributor-pre-push.sh",
+    "scripts/contributor-summary.mjs",
+    "scripts/eslint/fixed-sleeps-allowed.json",
+    "scripts/eslint/loading-words.mjs",
+    "scripts/eslint/shared-patterns-legacy.json",
+    "scripts/eslint/shared-patterns.mjs",
+    "scripts/eslint/ssr-style-legacy.json",
+    "scripts/eslint/ssr-style.mjs",
+    "scripts/external-coins.test.mjs",
+    "scripts/external-coins/",
+    "scripts/git-env.mjs",
+    "scripts/guide-names.mjs",
+    "scripts/guide-names.test.mjs",
+    "scripts/install-contributor-hook.sh",
+    "scripts/lint-ui-kit.mjs",
+    "scripts/loading-words.test.mjs",
+    "scripts/react-doctor-complexity-legacy.json",
+    "scripts/react-doctor-gate.mjs",
+    "scripts/react-doctor-gate.test.mjs",
+    "scripts/shared-patterns-css-legacy.json",
+    "scripts/shared-patterns.test.mjs",
+    "scripts/ssr-style.test.mjs",
+    "scripts/test-tsx-hooks.mjs",
+    "scripts/ui-kit-rules.mjs",
+    "scripts/ui-kit.test.mjs",
+    "scripts/unreachable-ui.mjs",
+    "scripts/unreachable-ui.test.mjs",
+    "scripts/unused-css.mjs",
+    "scripts/unused-css.test.mjs",
+    "scripts/verify-home-responsive.mjs"
+  ],
+  "split": {
+    "packages/core/src/modules/live/hint-frames.ts": "packages/core/src/modules/live/hint-frames-relay.ts",
+    "packages/core/src/modules/social/contracts/home-lanes.ts": "packages/core/src/modules/social/contracts/home-lanes-wire.ts"
+  },
+  "join": {
+    "docs/design-system/": "dev",
+    "docs/": "main",
+    "README.md": "main",
+    "AGENTS.md": "main",
+    "apps/web/AGENTS.md": "dev",
+    "apps/web/.env.example": "dev",
+    "scripts/test-integration.mjs": "main"
+  },
+  "hand": {
+    "apps/web/src/components/blast-ui/coin-images.ts": {
+      "main": "3036c949cccada1fdf0964073432af6acc876ca1",
+      "dev": "5f2d920b3d091d523d7d9b803ce65d080cc6b60a"
+    },
+    "apps/web/src/components/sign-in/SignIn.test.tsx": {
+      "main": "008a95a878e5372c293557887c7735657c5834d8",
+      "dev": "00f6f639912a9c2eb9516fd561e238464510e5e4"
+    },
+    "apps/web/src/components/sign-in/SignIn.tsx": {
+      "main": "ae0b8c6807c0326dc32eebccf04088cd85887214",
+      "dev": "9f2b95913c2cac7305cb5587ba023acd4ab6fbaf"
+    },
+    "apps/web/src/components/sign-in/sign-in-flow.ts": {
+      "main": "e3300333f8268a412400c74da87796165f592af8",
+      "dev": "231041004b970a8853662ec079e66fdd592bc742"
+    },
+    "apps/web/src/components/sign-in/sui-wallet-signer.test.ts": {
+      "main": "71c415bc48d423971831203562c6269e6e4ef1f9",
+      "dev": "112300730ab4e9b40f0b8b34313553fc0450b825"
+    },
+    "apps/web/src/components/sign-in/sui-wallet-signer.ts": {
+      "main": "47bb6b9f9f2d831276866ac0d8b2be094e25a8f6",
+      "dev": "112d16514b5c84b29f2d1ad60d11acaf89756b61"
+    },
+    "package.json": {
+      "main": "ea95a5d898d333c103459bc74bf1b1d91085a551",
+      "dev": "25a5c32bbba1aae1517109d6091fc72974575879"
+    },
+    "packages/core/src/lib/exact-amount.ts": {
+      "main": "43a076635624cff4eb0f69dc70d0c01f58530867",
+      "dev": "dc59493b4d464a34e778d72b38bbb9bb7fa6b415"
+    },
+    "packages/core/src/lib/explorer.ts": {
+      "main": "adcbb43486a5bd650a560c51177b407e6d3b4a51",
+      "dev": "b9cff4c1da2f21d925d60695a4a0bb44d471285f"
+    },
+    "packages/core/src/lib/social-page-routes.ts": {
+      "main": "2d775d27752d3745e1b114f2a60635ff4b7ec9d0",
+      "dev": "e099b69b98ed724a1aa75fa2fa8d212ec638691b"
+    },
+    "packages/core/src/lib/sui/coin-types.ts": {
+      "main": "fcafc9f4359ae2a6825aef8af5ce7b995c6d7197",
+      "dev": "9e11b4b356e6cfd03bdfa6e56c420ee0052cdf5f"
+    },
+    "packages/core/src/modules/launchpad-contract/activity.ts": {
+      "main": "df57de3b448f2a1c89c39067994dd94943e62479",
+      "dev": "6a9deb6b4e1dde3defbc663fff85ce998cdabd0e"
+    },
+    "packages/core/src/modules/launchpad-contract/market-stream.ts": {
+      "main": "2a750d083ced8c042610100ec0467ea92889db1b",
+      "dev": "479a2abbb3ed81a60d51d93394fa3232d2300df0"
+    },
+    "packages/core/src/modules/launchpad-contract/venue-history.ts": {
+      "main": "0c0bb8b8c3d41482a2d90b409ac3c8f144a60cec",
+      "dev": "1e35f62ec6757f743beecc7092224546d701584b"
+    },
+    "packages/core/src/modules/social/contracts/app-home-filters.ts": {
+      "main": "f5f5465a306341c2e531b7039b7e1a5c734d3207",
+      "dev": "163c5e182c24c2aa511a5f9d78ec037907e5f662"
+    },
+    "packages/core/src/modules/social/contracts/app-home.ts": {
+      "main": "72c14eab3f8c2746672fa8b864cc98c191101d43",
+      "dev": "9a3aedac9923a8ebd3dbddd35b0bd2184e812217"
+    },
+    "packages/core/src/modules/social/contracts/buy-alerts.ts": {
+      "main": "f1ac8b1885a39eefc2e4056544ddd779637f9a9f",
+      "dev": "79343e064fff3aee93efe26bf584587038354ce8"
+    },
+    "packages/core/src/modules/social/contracts/coin-market.ts": {
+      "main": "ac4007de5b8d0cdb29130daf0054ba3b27aa85f6",
+      "dev": "57b0409b712ea4d9c4ca31cf7ad6ed1a8cbae4d9"
+    },
+    "packages/core/src/modules/social/contracts/create.ts": {
+      "main": "44195bd44fae8a38ec79d714f2c2fa6fb4b89191",
+      "dev": "f0c6fbb30ac7d62757ee41d130c5afb32e385e6d"
+    },
+    "packages/core/src/modules/social/contracts/happening.ts": {
+      "main": "e0331e223c09442428ccc6a8d9d8e26d90211fe9",
+      "dev": "d9b78bd992c44cb37b5e40bc8f17009e502d1b24"
+    },
+    "packages/core/src/modules/social/contracts/home-rank.ts": {
+      "main": "1df607d2de0fdb8ae6bfae38543bbd44ee1996c4",
+      "dev": "dcd621358513c47f19bd3d119be9d8c8fa1f51a0"
+    },
+    "packages/core/src/modules/social/contracts/home-schemas.ts": {
+      "main": "d8576727f9b75df56e66a2fd8e8d6f77d47aaaee",
+      "dev": "e5f6559483c07c7cd4d477e4477c9a7677901c03"
+    },
+    "packages/core/src/modules/social/contracts/home.ts": {
+      "main": "14f79e85a347780437c5bc71377924852f7a8cef",
+      "dev": "f1cbf56848f21df12251fa47c8ecceca36b6e3f9"
+    },
+    "packages/core/src/modules/social/contracts/launch.ts": {
+      "main": "115409e62cdabadb20d49bda7546f8b7bc4fb4e8",
+      "dev": "9a44a7f81caacb0c36fcbea822386d419aaf0d84"
+    },
+    "packages/core/src/modules/social/contracts/mayan-bridge-chains.ts": {
+      "main": "73985918fdc2c129c7fe7d2cef011727393370e8",
+      "dev": "fc102bac723f46243b971b0a861bf61a63fe8855"
+    },
+    "packages/core/src/modules/social/contracts/mayan-bridge-out.ts": {
+      "main": "57560a85c2b807897f69a82f025282314227b542",
+      "dev": "84f20a2bc4b69b536cbcbc8f595b602507d20a4f"
+    },
+    "packages/core/src/modules/social/contracts/notifications.ts": {
+      "main": "ca976ea52352c2e3b88703ec965e29cfc37504b4",
+      "dev": "631a907f2733a61a346bb267ec1b2f7ba536afaf"
+    },
+    "packages/core/src/modules/social/contracts/portfolio.ts": {
+      "main": "e4b34cf83e4702d833f124d444b2c023374e081b",
+      "dev": "a2d21c8fe96e79c9f5620692a4b75218f0460f16"
+    },
+    "packages/core/src/modules/social/contracts/presale-schemas.ts": {
+      "main": "42f5cba7c4ceb20d45f2b37e674509baa2a17b41",
+      "dev": "f36cb46253f1d213298624c082084b374e8b52c5"
+    },
+    "packages/core/src/modules/social/contracts/profiles.ts": {
+      "main": "5a9871eccc95aa20e43cedabffdfd8ecb3b6d304",
+      "dev": "11279e340f848ef67ffd91f45f05399cf9982f5a"
+    },
+    "packages/core/src/modules/social/contracts/smart-money.ts": {
+      "main": "36dc9a652e7343bbb6c799d936c909fbe6a8dcdd",
+      "dev": "0cee37db2afa4fde7087f66465adc99703566cc7"
+    },
+    "packages/core/src/modules/social/contracts/trades.ts": {
+      "main": "2749ddb0e5120ac16f829d30b00f0551ac82857e",
+      "dev": "536d84a0e928af7ae8f03308dd052cb689d1059a"
+    },
+    "packages/core/src/modules/social/contracts/wallet-page.ts": {
+      "main": "6094b3af751782264bed3008fc93aa782b987f3e",
+      "dev": "be1547637164461599dc979fbf4411f0321f6696"
+    },
+    "packages/core/src/modules/social/create/model.ts": {
+      "main": "b3f85670261298316dfa59f475ebc6210decfd52",
+      "dev": "3d97e6b3d3945c3def981df8c1f4e4bfa02a5deb"
+    },
+    "packages/core/src/modules/social/launch/model.ts": {
+      "main": "ca940524f2354f69dc509242828097b6704eb53f",
+      "dev": "bfa966f1633a5ae540908115c2e840f2cf2b4d73"
+    },
+    "packages/core/src/modules/social/portfolio/core-coins.ts": {
+      "main": "5afa41598420b765a1eda5ebc55668003d6ddec4",
+      "dev": "209de322fa0c5cd6ee955d7ca2b3c4ecf61755e7"
+    },
+    "packages/core/src/modules/vesting/preparation-error.ts": {
+      "main": "3bd923a6ed1e3bc00626a2ec034410b04d65bd29",
+      "dev": "a252f1cfbf82ab8d2353fc9d042975f5dd5faddc"
+    },
+    "packages/server/package.json": {
+      "main": "a35643fc6cdc929dbc3f7e9c73587e9422e46d6a",
+      "dev": "d77c27a6275564bdc64bcc9734aea1af00770696"
+    },
+    "scripts/check-page-cache.mjs": {
+      "main": "31d42eb2ac8dee820f666376bed5f8c4f3d13e26",
+      "dev": "e04703d5367128e8566a89d649524d114aa3a219"
+    },
+    "scripts/eslint/non-web.mjs": {
+      "main": "75f91a8020a0bf2b2149d073a987e19abd7bc2c0",
+      "dev": "c930d641a99f6821467eee2d296080f45194c035"
+    },
+    "scripts/import-boundaries.test.mjs": {
+      "main": "a1f64685e2d5a97fb086673205b404028bafa83b",
+      "dev": "6f911a65088f49d4528f64949edc14e1589dc6e6"
+    }
+  }
+}
