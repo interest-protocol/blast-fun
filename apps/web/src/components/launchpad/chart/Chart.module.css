@@ -147,9 +147,6 @@
   .alertCard.intervalStatus { inset-inline-start: .75rem; translate: 0 -50%; }
 }
 .intervalStatus svg { color: var(--pink-text); }
-@media (prefers-reduced-motion: reduce) {
-  .alertCard.intervalStatus svg { display: none; }
-}
 
 .source {
   display: grid;
@@ -543,49 +540,6 @@
 .compactTools[data-phone-tools] [data-currency-mark] + .expand { margin-inline-start: 0; }
 .fullChart .chart:has([data-coin-returns]) { --full-chart-chrome: 9.25rem; }
 .fullChart .chart:has([data-coin-returns]) .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 14.25rem; }
-
-/* Range changes can resolve before the default skeleton delay. No timer holds the new plot. */
-.plotSkeleton {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: var(--blast-space-3);
-  padding-block: var(--blast-space-2);
-  pointer-events: none;
-}
-.readoutSkeleton, .timeSkeleton {
-  display: flex;
-  gap: var(--blast-space-2);
-  padding-inline-start: var(--blast-space-2);
-  margin-inline-end: 4rem;
-}
-.plotSkeleton span { animation-delay: 0s; background-color: var(--hair-2); }
-.readoutSkeleton > span { inline-size: min(18%, 3.5rem); block-size: .75rem; }
-.timeSkeleton { justify-content: space-between; }
-.timeSkeleton > span { inline-size: min(16%, 2.5rem); block-size: .5rem; }
-.priceSkeleton {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.priceSkeleton > span {
-  position: relative;
-  inline-size: 2.5rem;
-  block-size: .625rem;
-  margin-inline-start: auto;
-  margin-inline-end: var(--blast-space-2);
-}
-.priceSkeleton > span::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: calc(100% + var(--blast-space-3));
-  inline-size: calc(100cqi - 3.75rem);
-  border-block-start: 1px dashed var(--hair);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .plotSkeleton { animation: plot-wait .9s ease-in-out infinite alternate; }
-  @keyframes plot-wait { from { opacity: 1; } to { opacity: .65; } }
-}
 
 /* In a narrow coin terminal, the plot leads. Its optional controls sit next to their trigger below it. */
 .chart:has(.compactHead[data-coin-panel]) { position: relative; }

@@ -91,7 +91,10 @@ test("routed payment balance never falls back to the curve's own quote balance",
   const unavailable = render(editing, { payment: { payBalance: { status: "unavailable", retry() {} } } });
   assert.match(unavailable.text, /You pay (?:Connect|Sign in)|Balance is unavailable|see your balance/);
   assert.doesNotMatch(unavailable.text, /Balance 20 TSUI/);
-  assert.match(render(editing, { payment: { payBalance: { status: "ready", atoms: 0n } } }).text, /Balance 0 TSUI/);
+  const none = render(editing, { payment: { payBalance: { status: "ready", atoms: 0n } } });
+  assert.match(none.text, /Balance 0 TSUI/);
+  assert.match(none.html, /<button[^>]*disabled=""[^>]*>Max<\/button>/, "nothing to pick a share of");
+  assert.doesNotMatch(none.html, /<button(?=[^>]*aria-label="Edit percents")[^>]*disabled=""/, "the percents can still be set");
 });
 
 test("while the coin is read the button keeps its verb; a failed read stands on it, with its reason above", () => {

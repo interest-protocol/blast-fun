@@ -338,7 +338,7 @@
 .disclosure[open] summary { margin-bottom: 0.75rem; }
 .detailsLink { align-self: flex-start; font-size: 0.875rem; font-weight: 500; color: var(--ink-2); padding-block: 0.5rem; text-underline-offset: 0.25rem; }
 @media (hover:hover) and (pointer:fine) { .detailsLink:hover { text-decoration: underline; } }
-.optional { color: var(--muted); padding-top: var(--s4); }
+.optional { color: var(--muted); padding-top: 0.75rem; }
 .optional summary { font-weight: 400; flex-wrap: wrap; }
 .optional summary > span { font-size: 0.875rem; }
 .optional .whybox { margin-top: 0.75rem; }

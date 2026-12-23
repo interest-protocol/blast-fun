@@ -39,11 +39,12 @@ export function historyQuote(coin: HomeCoin, price: Parameters<typeof coinAtPric
 
 const compactChange = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, signDisplay: "always" });
 
-export function sinceVisit(price: string | null, baseline: string | null) {
+export function sinceVisit(price: string | null, baseline: string | null): Readonly<{ text: string; tone: "up" | "down" | null }> | null {
   const bps = changeBps(price, baseline);
   if (bps === null || !Number.isFinite(bps)) return null;
   const text = Math.abs(bps) >= 1_000_000
     ? compactChange.format(bps / 100) + "%"
     : bps === 0 ? "0%" : signPct(bps / 100);
-  return { text, direction: bps > 0 ? "up" : bps < 0 ? "down" : "flat" };
+  if (bps === 0) return { text, tone: null };
+  return { text, tone: bps > 0 ? "up" : "down" };
 }

@@ -20,6 +20,7 @@ import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.ts
 import { PhoneCoinCard } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { PhoneCoinRow, type PhoneCoinRowProps } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx";
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
+import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
@@ -201,10 +202,11 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
     home.openTab(tab);
   };
   const feedLive = useFeedLive();
+  usePublishHeaderExtras({ buy: null, prices: priceStatus });
   return <div className={styles.screen} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
     <PhoneFrame current="home" ticker={ticker} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
-      <section className={styles.section} ref={section}>
+      <section className={styles.section} data-home-lists="" ref={section}>
         <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
         <PhoneTabs personal={personalControls}
           filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}

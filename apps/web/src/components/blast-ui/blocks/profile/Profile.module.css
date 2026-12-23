@@ -27,41 +27,17 @@
 /* The replay's last frame renders here for the PNG: laid out (so text measures) but never seen. */
 .pnlReplayStage { position: fixed; top: 0; left: -200vw; width: 22.5rem; pointer-events: none; }
 
-/* ---------- private ---------- */
-
 /* ---------- holdings (Coins, Vestings, Presales) ---------- */
 .pfList { padding: 0 0.5rem; }
 .posRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem; }
 .posTop { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dips */
+/* The type scale of `DataRow`: a name, a line under it, a figure. */
 .posV { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
-.posV b { font-size: 0.875rem; font-weight: 600; }
-.posV span { font-size: 0.75rem; color: var(--muted); }
+.posV b { font-size: 1rem; line-height: 1.5rem; font-weight: 600; color: var(--ink); }
+.posV span { font-size: 0.8125rem; color: var(--muted); }
 .posV span.up { color: var(--up); font-weight: 600; }
 .posV span.down { color: var(--down); font-weight: 600; }
-
-/* Compact stepper under a position (§10.3 compact; R3-85, OA-41 `.stepper.compact`, design/blast-trading-home-oa41.html
-   8243–8280): each step centred in an equal column, 14px dots, the connector dot to dot with 4px of air at each end, done
-   steps ink with a check, the current one pink with a soft halo and the line after it filled as far as it has come. No
-   entrance (the gate animates only the sale page's stepper). */
-.stepper { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.stepper li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.125rem; padding: 1.5rem 0.125rem 0; font-size: 0.75rem; color: var(--muted); min-width: 0; }
-.stepper li::before { content: ""; position: absolute; top: 0.5rem; translate: 0 -50%; left: calc(50% + 0.75rem); right: calc(-50% + 0.75rem); height: 0.125rem; border-radius: var(--rd-xs); background: var(--track); }
-.stepper li.done::before { background: var(--ink); }
-.stepper li:last-child::before { display: none; }
-.stBar { position: absolute; top: 0.5rem; translate: 0 -50%; left: calc(50% + 0.75rem); right: calc(-50% + 0.75rem); height: 0.125rem; border-radius: var(--rd-xs); background: var(--pink-ink); transform-origin: left center; transform: scaleX(var(--p, 0)); }
-.stDot { position: absolute; top: 0; left: 50%; width: 1rem; height: 1rem; margin-left: -0.5rem; border-radius: 62.4375rem; background: var(--card); box-shadow: inset 0 0 0 0.125rem var(--hair-2); display: grid; place-items: center; color: var(--card); z-index: 1; }
-.stDot svg { width: 0.5625rem; height: 0.5625rem; stroke-width: 2.4; }
-.done .stDot { background: var(--ink); color: var(--card); box-shadow: none; }
-.now .stDot { background: var(--pink-ink); box-shadow: 0 0 0 0.1875rem var(--pink-soft); }
-.now .stDot::after { content: ""; width: 0.25rem; height: 0.25rem; border-radius: var(--rd-l); background: var(--on-pink); }
-/* Only the current step is named, so it may run past its column (the gate's `overflow: visible; text-overflow: clip`). */
-.stL { max-width: 100%; font-size: 0.75rem; font-weight: 600; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: visible; text-overflow: clip; }
-.stepper li:not(.done):not(.now) .stL { color: var(--muted); font-weight: 500; }
-/* OA-24: each compact stepper names the step it is on, not all stages on every row (the list's aria-label names it too). */
-.stepper li:not(.now) .stL { visibility: hidden; }
-.stepperCancelled { display: flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; color: var(--muted); }
-.stepperCancelled svg { flex: none; width: 0.75rem; height: 0.75rem; }
 
 /* Vesting rows: the unlocked share (`.vz-row`, `.bar.sm`). */
 .nw { white-space: nowrap; }
@@ -73,8 +49,8 @@ a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dip
 .bar i { display: block; height: 100%; border-radius: var(--rd-xs); background: linear-gradient(90deg, var(--pink-ink), var(--pink)); transform-origin: left; animation: profile-grow .9s var(--ease) both; }
 @keyframes profile-grow { from { transform: scaleX(0); } }
 .posTop .t { display: flex; flex-direction: column; line-height: 1.25rem; min-width: 0; }
-.posTop .t b { font-size: 0.875rem; font-weight: 600; }
-.posTop .t span { font-size: 0.75rem; color: var(--muted); }
+.posTop .t b { font-size: 1rem; line-height: 1.5rem; font-weight: 700; color: var(--ink); }
+.posTop .t span { font-size: 0.8125rem; color: var(--muted); }
 
 /* ---------- list cards and rows (§5.1): the right column's cards (Portfolio, Profile and Invites boards) ---------- */
 /* A 22px card padded 16/8/8; the 15/650 title 10px in; 52px rows of a 30px mark, the name over its line, and the figure. */
@@ -85,19 +61,19 @@ a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dip
 /* The System board's empty box at the list's 8px inset, its words centred both ways: equal padding above and below. */
 .listCard .compactEmpty { padding: 1rem 0.75rem; }
 .lrow { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0 0.75rem; border-radius: var(--rd-l); transition: background var(--t1) var(--ease-std); }
-.listCard .lrow > .mk { width: 2rem; height: 2rem; border-radius: var(--rd-m); }
 @media (hover: hover) and (pointer: fine) { a.lrow:hover, a.t:hover { background: var(--raised); } }
 /* OA-31 press response (the gate's `.lrow`, `.lrow > a.t`): a row that is a link or button takes `--hair`;
    a pending row is a `div` with its own link and bell, so only that link dips. */
 :is(a, button).lrow:active { background: var(--hair); }
 .lrow > a.t:active { opacity: .6; }
+/* A coin mark still loading. */
+.lrow > .mark { flex: none; width: 2rem; height: 2rem; border-radius: var(--rd-m); }
 .lrow .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25rem; }
 .lrow .t b { font-size: 0.875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lrow .t span { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lrow .v { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 .lrow .v b { font-size: 0.875rem; font-weight: 600; }
 .lrow .v span { font-size: 0.75rem; font-weight: 600; }
-.lrow .v .muted { color: var(--muted); font-weight: 500; }
 .lrow .v b.up, .lrow .v span.up { color: var(--up); }
 .lrow .v b.down, .lrow .v span.down { color: var(--down); }
 .lrow .t span b { font-size: inherit; }
@@ -109,33 +85,16 @@ a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dip
 .lrow > .chev { margin-inline: 0.25rem; }
 .coin { flex: none; width: 2rem; height: 2rem; border-radius: 62.4375rem; display: block; }
 
-/* A verified sale's name with the coin mark after it (positions, aside and profile rows): the name ellipsises, the mark never shrinks or clips. */
-.posTop .t .named, .lrow .t .named { display: flex; align-items: center; gap: 0.25rem; min-width: 0; overflow: visible; color: inherit; font-size: inherit; }
+/* A verified sale's name with the coin mark after it (aside rows): the name ellipsises, the mark never shrinks or clips. */
+.lrow .t .named { display: flex; align-items: center; gap: 0.25rem; min-width: 0; overflow: visible; color: inherit; font-size: inherit; }
 .named b { min-width: 0; }
 .lrow .t .named b { font-size: 0.875rem; }
 /* The watchlist's trading coin: its ticker, then the mark; the pair fills the row's free space so the price stays right. */
 .lrow .tickNamed { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.25rem; }
 .lrow .tickNamed > .tick { flex: 0 1 auto; }
-.outcome { display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; text-align: end; color: var(--muted); font-size: .8125rem; }
-.outcome b { font-size: 1rem; color: var(--ink); }
-.outcome .up { color: var(--up); }
-.outcome .down { color: var(--down); }
-span.why { color: var(--ink-2); }
-.spark { flex: none; display: block; width: 5.5rem; height: 1.75rem; line-height: 0; }
-
-/* Presale marks (`.mk`, 34). */
-.mk { position: relative; width: 2rem; height: 2rem; border-radius: var(--rd-l); flex: none; display: block; overflow: hidden; background: var(--chip); }
-.mk img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.mk[data-brand-shape] { background: none; }
-.mk > svg { width: 100%; height: 100%; display: block; }
 .chev { transition: transform var(--t2) var(--ease), color var(--t2) var(--ease-std); }
 
 .skeleton { background: var(--track); border-radius: var(--rd-l); animation: profile-pulse 1.4s var(--ease-std) infinite; }
-/* The small Claim's box: its 2rem height (44px on touch) and the width of "Claim" in it. */
-/* Compound selectors: they outrank the shared skeleton box's radius whichever sheet loads first. */
-.posTop > .markSkeleton { flex: none; width: 2rem; height: 2rem; border-radius: var(--rd-l); }
-.posRow > .claimSkeleton { flex: none; width: 3.5rem; height: 2rem; border-radius: var(--rd-m); }
-@media (pointer: coarse) { .posRow > .claimSkeleton { height: 44px; } }
 @keyframes profile-pulse { 50% { opacity: .55; } }
 
 /* ---------- edit sheet (OA-14; OA-44: the gate's `openEditProfile`, blast-trading-home-oa43.html) ---------- */
@@ -164,47 +123,16 @@ label.epAv { cursor: pointer; }
 .epLink label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--ink-2); }
 .epLink svg { flex: none; width: 1rem; height: 1rem; }
 
-@media (max-width: 760px) {
-  .spark { display: none; }
-}
-
 /* The watchlist's bell (§5.3): on = following the presale. */
 .listCard .lrow > .notify { color: var(--muted); }
 .listCard .lrow > .notify[data-on] { color: var(--ink); background: var(--chip); }
 .notify[data-on] svg path:first-child { fill: currentColor; fill-opacity: .14; }
 
-.historyList { list-style: none; padding: 0; margin: 0; }
-.historyRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(48%);
-  gap: .25rem .75rem;
-  padding: 0.75rem;
-
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.historyRow small { color: var(--muted); display: block; }
-.historyRow > span, .historyRow > small + small { text-align: right; }
-.historyRow time { display: block; }
-@media (max-width: 40rem) {
-  .historyRow > small { grid-column: 1 / -1; }
-  .historyRow > small + small { text-align: left; }
-}
-
 .overview:not([hidden]) { display: contents; }
 /* A server preview is hidden even without CSS or script until the device explicitly shows amounts. */
 [data-blast-ui][data-amounts="shown"] .overview[hidden][data-wallet-preview] { display: contents !important; }
-/* A page's controls above its list: flush with the page title and the cards below. */
-.toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding-block-end: 0.75rem; }
-.toolRow > * { min-width: 0; max-width: 100%; }
-
 /* A wallet's byline: leave the account link room to arrive without moving what is under it. */
 button.walletCopy { --address-preview: none; inline-size: 2.75rem; flex: none; }
 a.walletAccount { min-width: 0; max-width: calc(100% - 7rem); }
 .walletAccount span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pendingByline { display: flex; align-items: center; min-height: 2.75rem; }
-
-/* Short tabs retain enough page height for the selected tab to stay under the pointer. */
-/* The panel's own gap follows the tabs. */
-.sections.sections[role="tablist"] { margin-bottom: 0; }
-.panel { min-width: 0; min-height: calc(100svh - 9rem); }

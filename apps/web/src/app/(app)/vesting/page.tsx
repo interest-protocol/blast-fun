@@ -1,6 +1,6 @@
 import { VestingHub } from "./VestingHub.tsx";
 
-export const metadata = { title: "Vesting · Blast" };
+export const metadata = { title: { absolute: "Vesting · Blast" } };
 
 export default async function VestingPage({ searchParams }: Readonly<{
   searchParams: Promise<{ coin?: string; q?: string; view?: string }>;

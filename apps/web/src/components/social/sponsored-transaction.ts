@@ -13,7 +13,8 @@ import {
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
-import { isWalletRejection, readSponsoredBytes, WalletChangedBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import { isWalletRejection, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
 /**
  * The browser half of a chain write Blast sponsors: ask the sponsor, verify

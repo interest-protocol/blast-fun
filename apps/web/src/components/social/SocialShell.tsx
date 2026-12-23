@@ -4,7 +4,8 @@ import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profile
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
+import { warmCoinPage } from "./bonding/coin-frame-code.ts";
+import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -19,7 +20,6 @@ import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-pr
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
-import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
@@ -60,7 +60,7 @@ import { useNotificationArrivals } from "./notifications/use-notification-arriva
 import { SearchSheet } from "./search/SearchSheet";
 import { useBridge } from "./bridge/bridge-context";
 import { WatchlistProvider } from "./watchlist/Watchlist";
-import { useShellPortfolio } from "./use-shell-portfolio";
+import { useRefreshPortfolio } from "./use-shell-portfolio";
 
 const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} />;
 
@@ -96,9 +96,9 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
   useFirstCoinTap();
-  return <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
+  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinChart();
+    warmCoinPage();
   }}>{children}</RouteFeedback>;
 }
 
@@ -187,25 +187,18 @@ function SocialShellContent({
   const home = isHomePath(pathname);
   const bridge = useBridge();
   useListTraversal(isHomePath);
-  useEffect(() => isHomePath(pathname) ? idleCode(warmCoinChart) : undefined, [pathname]);
+  useEffect(() => isHomePath(pathname) ? idleCode(warmCoinPage) : undefined, [pathname]);
   const { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount } = useShellViewer();
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
-  const portfolio = useShellPortfolio({
-    enabled: viewer.signedIn && !home && !isLaunchOrProfile(pathname),
-    accountId,
-    getAccessToken: viewer.getAccessToken,
-  });
-  const shared = useMemo(
-    () => ({ state: portfolio.state, portfolio: portfolio.portfolio, refresh: portfolio.refresh }),
-    [portfolio.state, portfolio.portfolio, portfolio.refresh],
-  );
+  const refreshPortfolio = useRefreshPortfolio();
+  const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
   const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
   const subscribeNotificationArrivals = useNotificationArrivals(accountId, viewer.getAccessToken, unread.set);
   // UI-14: a deposit landing or a withdrawal going out makes every balance read again ("balances move").
-  const balances = useBalances(portfolio.refresh);
+  const balances = useBalances(refreshPortfolio);
   // The balances go in: this hook runs above the BalancesProvider it would otherwise read.
   const commit = useCommitHost({ presaleDeployed, balances });
   // R3-63: the claim transaction, beside the commit and gated the same way.
@@ -251,10 +244,10 @@ function SocialShellContent({
       aside={home ? null : rail}
       asideMini={<TrendingCoinStrip />}
       banner={banner}
+      cover={<OpeningCoinPage />}
       bridge={bridge}
       onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
-      onRetryPortfolio={portfolio.refresh}
       overlays={
         <>
           <SignInSheet />
@@ -273,7 +266,6 @@ function SocialShellContent({
           {trade.node}
         </>
       }
-      portfolio={status === "loading" ? PORTFOLIO_LOADING : portfolio.state}
       signInHref={signInHref(pathname)}
       notificationsHref={NOTIFICATIONS_PATH}
       unreadCount={unread.count}

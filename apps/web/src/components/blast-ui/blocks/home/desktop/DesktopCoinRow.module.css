@@ -214,7 +214,7 @@
 [data-blast-ui] .buys, [data-blast-ui] .risk[data-level=Low] { color:var(--up); }
 [data-blast-ui] .sells, [data-blast-ui] .risk:is([data-level=High], [data-level=Extreme]) { color:var(--down); }
 [data-blast-ui] .risk[data-level=Medium] { color:var(--warn); }
-[data-blast-ui] .risk:is([data-level=Unrated], [data-level="Checking…"]) { color:var(--muted); }
+[data-blast-ui] .risk[data-level=Unrated] { color:var(--muted); }
 
 /* Separate the rolling trade window from point-in-time ownership. */
 .details {

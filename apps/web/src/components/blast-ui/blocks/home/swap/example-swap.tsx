@@ -123,6 +123,7 @@ export const EMPTY_VIEW: SwapDialogView = {
   flip: { off: true },
   locked: false,
   picked: () => null,
+  empty: false,
   slippage: { value: "0.5", error: null, readOnly: false },
   line: null,
   action: { verb: "Swap", block: { reason: "Select a coin", field: "get" } },

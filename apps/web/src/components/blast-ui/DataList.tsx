@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { ago } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
@@ -9,13 +10,17 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { CoinVerifiedMark } from "./CoinVerifiedMark.tsx";
 import styles from "./DataList.module.css";
 import fade from "./FadeCard.module.css";
+import { EmptyState } from "./EmptyState.tsx";
 import { SearchIcon } from "./Icons.tsx";
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { CopyControl } from "./kit/CopyControl.tsx";
 import { FieldBox, FieldBoxInput } from "./kit/Field.tsx";
+import { KitButton } from "./kit/KitButton.tsx";
+import { RetryButton } from "./kit/RetryButton.tsx";
 import { Seg, type SegProps } from "./kit/Seg.tsx";
 import toolbar from "./kit/Toolbar.module.css";
 import { IntentLink } from "./NavigationLink.tsx";
+import { RowKeys } from "./row-keys.ts";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
 
 type Tone = "up" | "down" | "claim" | null;
@@ -43,7 +48,7 @@ function Rows<T>({ items, itemKey, row, virtual }: Pick<DataListProps<T>, "items
       computeItemKey={(_, item) => itemKey(item)} itemContent={(_, item) => row(item)} />;
   }
   const shown = virtual && !hydrated ? items.slice(0, FIRST_ROWS) : items;
-  return <ul className={styles.rows}>{shown.map(item => <li key={itemKey(item)}>{row(item)}</li>)}</ul>;
+  return <ul className={styles.rows}>{shown.map((item, index) => <li data-item-index={index} key={itemKey(item)}>{row(item)}</li>)}</ul>;
 }
 
 export type DataListProps<T> = Readonly<{
@@ -69,6 +74,8 @@ export type DataListProps<T> = Readonly<{
   end?: ReactNode;
   /** For a list with no fixed length: only the rows near the screen are drawn. */
   virtual?: boolean;
+  /** A few rows inside a panel that already names them: no card, no column names, as tall as its rows. */
+  inset?: boolean;
 }>;
 
 function Search({ placeholder, value = "", onChange }: NonNullable<DataListProps<never>["search"]>) {
@@ -84,16 +91,35 @@ export function RowGain({ usd, pct }: Readonly<{ usd: ReactNode; pct?: ReactNode
   return pct ? <><span className={styles.wide}>{usd}{" · "}</span>{pct}</> : usd;
 }
 
+/** When a row happened: "now", "2m ago". The whole time shows on hover. */
+export function RowTime({ at, now }: Readonly<{ at: number; now: number }>) {
+  if (!Number.isFinite(at)) return null;
+  const age = ago(at, now);
+  const iso = new Date(at).toISOString();
+  return <time dateTime={iso} title={iso.slice(0, 19).replace("T", " ") + " UTC"}>{age === "now" ? age : age + " ago"}</time>;
+}
+
+/** A search or a switch that leaves no row. */
+export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: () => void }>) {
+  return <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what}
+    action={onClear ? <KitButton size="sm" onClick={onClear}>Clear search</KitButton> : undefined} />;
+}
+
+/** Under rows that are there, when some could not be read: `text` says which. */
+export function MissingRows({ text = "Some rows could not load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
+  return <><span role="status">{text}</span><RetryButton line retry={retry} /></>;
+}
+
 /** The one switch beside a list's search. */
 export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "items" | "value" | "onValueChange" | "disabled"> & { "aria-label": string }>) {
   return <Seg className={toolbar.control} fit tight touch {...props} />;
 }
 
-function PendingRows({ label }: Readonly<{ label: string }>) {
+function PendingRows({ label, count }: Readonly<{ label: string; count: number }>) {
   return <SkeletonRegion label={"Loading " + label.toLowerCase()}>
     <div aria-hidden="true" className="k-sk-visual">
-      {Array.from({ length: 5 }, (_, index) => <div className={styles.row} key={index}>
-        <SkeletonBox className={styles.pendingMark} />
+      {Array.from({ length: count }, (_, index) => <div className={styles.row} key={index}>
+        <SkeletonBox />
         <span className={styles.main}>
           <span className={styles.name}><SkeletonText>Ticker</SkeletonText></span>
           <span className={styles.sub}><SkeletonText>Second line</SkeletonText></span>
@@ -115,18 +141,20 @@ function PendingRows({ label }: Readonly<{ label: string }>) {
  *
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
-export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual }: DataListProps<T>) {
+export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false }: DataListProps<T>) {
+  const keys = useRef<() => readonly string[]>(() => []);
+  useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   return <section aria-label={label} className={styles.list}>
     {search || filter ? <div className={styles.bar}>
       {search ? <Search {...search} /> : null}
       {filter}
     </div> : null}
-    <div className={clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-slot="data-list">
-      <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>
-      {pending ? <PendingRows label={label} />
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-slot="data-list">
+      {inset ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
+      {pending ? <PendingRows count={inset ? 1 : 5} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
-      {end ? <div className={styles.end}>{end}</div> : null}
+      {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
     </div>
   </section>;
 }

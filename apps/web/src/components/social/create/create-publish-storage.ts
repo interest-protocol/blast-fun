@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 export const publishStorageKey = (draftId: string, creator: string) =>
   `blast:create:publish:v1:${creator}:${draftId}`;

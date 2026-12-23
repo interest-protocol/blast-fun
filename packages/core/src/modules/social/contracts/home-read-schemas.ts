@@ -22,6 +22,7 @@ import {
   socialHappeningResponseSchema,
   happeningTapeEventSchema,
 } from "./home-schemas.ts";
+import { socialAsOfSchema } from "./items.ts";
 
 // Indexed coin metadata uses a u8 decimal count. Published Home documents retain
 // their older 18/38 bounds; the first-party reader must accept all indexed coins.
@@ -60,6 +61,12 @@ export const homeCoinsByIdsReadSchema = homeCoinsByIdsSchema.extend({
   pool_volumes: z
     .record(z.string(), z.xor([z.null(), z.array(amount)]))
     .optional(),
+});
+// A combined list is only as current as its oldest row. Keep each row's own source clock too, so a
+// newer row never accepts a tick from an older checkpoint.
+export const homeMarketBatchReadSchema = homeCoinsByIdsReadSchema.extend({
+  excluded: z.array(z.string()).max(50).optional(),
+  row_clocks: z.record(z.string(), z.object({ as_of: socialAsOfSchema, clock_ms: z.number().int().nonnegative() })).optional(),
 });
 // The trade lists opt in to the indexed precision for their dollar threshold.
 const threadEvent = event.extend({

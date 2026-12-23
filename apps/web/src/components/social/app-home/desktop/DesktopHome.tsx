@@ -219,7 +219,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
     </div>
-    <div className={styles.column}>
+    <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
         <h1 className="vh">Home</h1>
         <section aria-label="Lists" className={styles.lists}>

@@ -41,6 +41,8 @@ function ready(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+/** What the Launch button says, whatever draws it. */
+const launchName = (html: string) => text(/<button[^>]*data-launch=""[^>]*>(.*?)<\/button>/.exec(html)![1]!).trim();
 const form = (state: LaunchState) => ({ state, issues: issuesOf(state), rules: RULES });
 
 test("Coin asks for logo, name, ticker and description, and keeps supply kind, decimals and sell burn", () => {
@@ -287,8 +289,9 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   const signs = [...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
   assert.deepEqual(signs, [`Create \$${done.draft.symbol}`, `Register \$${done.draft.symbol}`, "Start trading"]);
   // The card names the coin on its own action, as presale Publish does.
-  assert.match(aside, /<button[^>]*data-launch=""[^>]*><span[^>]*>Launch \$PIP</);
-  assert.match(launchCard({ ...done, logoUrl: null, ...NO_WALLET }), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add logo</, "a missing logo blocks launch");
+  assert.equal(launchName(aside), "Launch $PIP");
+  assert.match(aside, /data-launch=""[^>]*aria-disabled="true"/, "it cannot be pressed while the payment is still read");
+  assert.equal(launchName(launchCard({ ...done, logoUrl: null, ...NO_WALLET })), "Add logo", "a missing logo blocks launch");
 });
 
 test("Launch is one action with one reason line, and the right column never draws a second", () => {
@@ -421,7 +424,7 @@ test("a saved TSUI draft opens on SUI once TSUI is no longer admitted; other coi
 
 test("an incomplete launch never claims readiness or renders an empty identity", () => {
   const state = { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready" as const, step: "curve" as const };
-  assert.match(launchCard({ ...state, ...NO_WALLET }), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add name, ticker and logo</);
+  assert.equal(launchName(launchCard({ ...state, ...NO_WALLET })), "Add name, ticker and logo");
   const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, step: "review" }} />));
   assert.doesNotMatch(review, /missing|\$ ·/i, "empty rows stay empty and a blank ticker never reads as a bare $");
   assert.match(review, /— — · Bonding/);

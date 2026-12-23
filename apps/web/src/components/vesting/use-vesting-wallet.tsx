@@ -83,7 +83,7 @@ export function useVestingWallet() {
   }
   async function execute(attempt: VestingAttempt, beforeSubmit?: () => void): Promise<VestingAttempt> {
     if (busy) throw new Error("A transaction is already awaiting your wallet.");
-    setPhase("Checking transaction status…");
+    setPhase("Checking transaction status");
     setBusy(true);
     return loadVestingSend().then(
       ({ executeReviewedVesting }) => executeReviewedVesting(attempt, {

@@ -60,7 +60,7 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
 type LevelStatus = { levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
 
 function levelMessage({ levels, loading, ready }: LevelStatus) {
-  if (loading) return "Loading averages…";
+  if (loading) return null;
   if (!ready) return "Averages unavailable";
   return levels.length ? null : "No qualifying trades yet";
 }
@@ -87,15 +87,18 @@ function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; 
   const id = useId();
   if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
   const detail = [hint];
-  if (setting.on && status) detail.push(describeLevels(status));
+  const levels = setting.on && status ? describeLevels(status) : "";
+  if (levels) detail.push(levels);
   const description = detail.join(" · ");
+  // The row draws its marks while it waits, so only the switch says that its averages are on their way.
+  const spoken = setting.on && status?.loading ? `${description} · Loading averages` : description;
   const note = setting.on && status ? emptyNote(status) : null;
   return <div data-ui-row="" className={styles.choice}>
     <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip>
       {note ? <span className={styles.none}>{note}</span> : <KeyPair title={title} />}
     </label>
     <HoverTip inPanel say={keyNames[title].join(" · ")} hint={description}>
-      <Switch size="sm" id={id} aria-label={title} aria-description={description} checked={setting.on} onCheckedChange={setting.toggle} />
+      <Switch size="sm" id={id} aria-label={title} aria-description={spoken} checked={setting.on} onCheckedChange={setting.toggle} />
     </HoverTip>
   </div>;
 }
@@ -123,6 +126,12 @@ function SummaryRow(status: LevelStatus) {
 
 type Levels = Filter & Readonly<{ averages?: Toggle; result: Summary | null; pending: boolean; groups?: Groups | null }>;
 
+/** One spoken wait for both groups, then how many trades the averages cover. */
+function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }) {
+  if (pending) return <span role="status" className="sr-only">Loading averages</span>;
+  return sample ? <span>Last {tradeCount(sample)}</span> : null;
+}
+
 /** Trade averages and markers in the Traders popover and phone sheet. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, info = false, display = false }: Levels & { info?: boolean; display?: boolean }) {
   if (display && groups) return <Choice info={info} title="Trade markers" setting={groups.marks} hint="Open a marker for trade times. Dots show other groups on this candle. A plus means more trades." />;
@@ -134,7 +143,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, info =
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
     <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />
     {info && on && <SummaryRow {...status("Whale")} />}
-    {info && (on || groups?.smart.on) && !pending && !!result?.sample && <span>Last {tradeCount(result.sample)}</span>}
+    {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={result?.sample} />}
   </div>;
 }
 

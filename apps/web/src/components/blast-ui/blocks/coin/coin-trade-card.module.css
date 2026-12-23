@@ -3,6 +3,7 @@
  * renders it, whatever trades the coin underneath, so these are the only rules for its parts.
  */
 .card {
+  --ticket-inset: var(--blast-space-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;

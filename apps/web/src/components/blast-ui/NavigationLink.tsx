@@ -3,6 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { isHomePath } from "./nav.ts";
+import type { OpeningCoin } from "./opening-coin.ts";
 import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";
 import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 
@@ -21,11 +22,11 @@ export function NavPending({ label, children }: Readonly<{ label?: string; child
 /** Keep Next's normal link navigation while reporting the click outside the route. */
 export function RouteLink({
   href,
-  destinationSymbol,
+  destinationCoin,
   onClick,
   onNavigate,
   ...props
-}: ComponentProps<typeof Link> & { destinationSymbol?: string }) {
+}: ComponentProps<typeof Link> & { destinationCoin?: OpeningCoin }) {
   const begin = useRouteFeedback();
   const pointerLink = useRef<HTMLAnchorElement | null>(null);
 
@@ -46,7 +47,7 @@ export function RouteLink({
         const link = pointerLink.current;
         if (link && link === document.activeElement && href.startsWith("/coin/") &&
           isHomePath(window.location.pathname) && link.closest("[data-list-row]")) link.blur();
-        begin?.(href, destinationSymbol);
+        begin?.(href, destinationCoin);
       }}
     />
   );
@@ -98,7 +99,7 @@ export function IntentLink({
   // Touch generates mouse/focus events too. Starting a route prefetch there races the
   // actual tap. Warm only shared chart code on real hover or keyboard focus.
   const warmCoinChart = useCoinIntent();
-  const coin = props.destinationSymbol !== undefined && typeof props.href === "string" && props.href.startsWith("/coin/");
+  const coin = props.destinationCoin !== undefined && typeof props.href === "string" && props.href.startsWith("/coin/");
   // A live ticker can replace the coin without remounting this link.
   const [activeHref, setActiveHref] = useState<typeof props.href | null>(null);
   return (
