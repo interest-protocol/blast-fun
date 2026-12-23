@@ -491,7 +491,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       </span>
     </>
   );
-  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} data-coin-link="" href={coin.href}>{face}</Link>;
+  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 
@@ -512,7 +512,7 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
   const { gain } = coin;
   if (!gain) {
     const cell = (
-      <span className="pf-g num">
+      <span className={clsx("pf-g num", styles.noGain)}>
         <b aria-hidden="true" className={styles.none}>{missing.text ?? "—"}</b>
       </span>
     );
@@ -537,7 +537,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
     );
   }
   return (
-    <span className={clsx("pf-a", tradeStyles.portfolio)} data-trade-buttons="">
+    <span className={clsx("pf-a", tradeStyles.portfolio)}>
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} routed={buy.routed} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
@@ -548,7 +548,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
 function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key: string) => void }>) {
   const missing = coin.gainMissing ?? {};
   return (
-    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol} data-right-click={coin.buy ? "" : undefined}>
+    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol}>
       <div className={clsx("pf-row", styles.row)}>
         <CoinCell coin={coin} said={rowSaid(coin, missing)} />
         <ValueCell coin={coin} />

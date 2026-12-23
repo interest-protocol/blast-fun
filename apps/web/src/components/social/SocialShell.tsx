@@ -54,7 +54,6 @@ import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
 import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
-import { useRightClickBuyPresses } from "./use-right-click-buy.ts";
 import { useSocialAccount } from "./use-social-account";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useHeaderSession, usePendingCallsign, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
@@ -204,7 +203,6 @@ function SocialShellContent({
   const servedCallsign = usePendingCallsign(initialSession, viewer.sessionPending === true && !viewer.signingOut);
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const setSound = useSoundSwitch();
-  useRightClickBuyPresses(accountId);
   const refreshPortfolio = useRefreshPortfolio();
   const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
   const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
