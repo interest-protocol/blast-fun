@@ -7,7 +7,7 @@ import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.
 import { sameOriginFetch, TEST_BLAST_INFRA_KEY, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 
 import { browserMarketDependencies } from "../blast-infra-browser";
-import { createActivityReader, readActivityPage, readFlow } from "./activity-client";
+import { activityReaderAfter, createActivityReader, readActivityPage, readFlow } from "./activity-client";
 
 let fixture: CoinFixtureServer;
 
@@ -62,8 +62,8 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
   Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
   const downstream = dependencies();
   let now = Date.now();
-  const fees = { retryAt: 0 };
-  const read = createActivityReader(COIN_FIXTURE.launchId, () => now, fees);
+  const relayFacts = { retryAt: 0, facts: 0 };
+  const read = createActivityReader(COIN_FIXTURE.launchId, () => now, relayFacts);
   const requests: string[] = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -83,14 +83,18 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
   assert.equal(page.rows[0]?.fees, undefined);
   assert.equal(page.rows[0]?.volumeUsd, "3.4521", "a trade keeps the dollars it was recorded with");
 
-  assert.equal(page.feeRetryMs, 300_000);
-  const seeded = await readActivityPage(COIN_FIXTURE.launchId, null, relay, fees);
-  assert.ok(seeded.kind === "rows" && seeded.feeRetryMs && seeded.feeRetryMs <= 300_000);
+  assert.deepEqual(page.relay, { retryMs: 300_000, facts: 1 });
+  const seeded = await readActivityPage(COIN_FIXTURE.launchId, null, relay, relayFacts);
+  assert.ok(seeded.kind === "rows" && seeded.relay && seeded.relay.retryMs <= 300_000);
   assert.deepEqual(requests.splice(2), [requests[1]], "the server reuses only the negotiated fee capability");
   now += 15_000;
   const again = await read(null, relay);
-  assert.ok(again.kind === "rows" && again.feeRetryMs === 285_000);
+  assert.ok(again.kind === "rows" && again.relay?.retryMs === 285_000);
   assert.deepEqual(requests.slice(2), [requests[1]], "the next poll skips the rejected flag");
+  requests.length = 0;
+  const browser = await activityReaderAfter(COIN_FIXTURE.launchId, page, () => now)(null, relay);
+  assert.ok(browser.kind === "rows" && browser.rows[0]?.volumeUsd && browser.rows[0].labelReasons);
+  assert.equal(requests.length, 1, "the browser starts from what the server found, and keeps every fact");
   const fresh = await createActivityReader(COIN_FIXTURE.launchId)(null, downstream);
   assert.ok(fresh.kind === "rows" && fresh.rows[0]?.fees, "another feed negotiates independently");
   now += 300_000;
@@ -101,8 +105,8 @@ test("classified activity survives a relay that has yet to allow the fee flag", 
 test("a relay that knows fees but not label reasons keeps fees", async () => {
   Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
   const downstream = dependencies();
-  const fees = { retryAt: 0 };
-  const read = createActivityReader(COIN_FIXTURE.launchId, Date.now, fees);
+  const relayFacts = { retryAt: 0, facts: 0 };
+  const read = createActivityReader(COIN_FIXTURE.launchId, Date.now, relayFacts);
   const requests: string[] = [];
   const relay = {
     ...downstream,
@@ -119,7 +123,7 @@ test("a relay that knows fees but not label reasons keeps fees", async () => {
   };
   const page = await read(null, relay);
   assert.ok(page.kind === "rows" && page.rows[0]?.fees);
-  assert.equal(page.kind === "rows" && page.feeRetryMs, undefined);
+  assert.equal(page.relay?.facts, 4);
   assert.deepEqual(requests.map(search => new URLSearchParams(search).has("trade_fees")), [true, false, true, false, true]);
   requests.length = 0;
   await read(null, relay);

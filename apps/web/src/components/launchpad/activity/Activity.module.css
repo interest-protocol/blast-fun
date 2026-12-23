@@ -303,7 +303,7 @@
   }
   .tradeViewport .tradeSummary [data-ui-chevron] { justify-self: end; margin-inline-end: 1rem; }
 }
-/* A wide table has room for the fill's market cap in a column of its own; a narrower one keeps it in the opened row. */
+/* A wide table gives the fill's market cap a column of its own. A narrower one says it beside or under the value (`.fillCap`). */
 .tradeCap { display: none; }
 @container (min-width: 44rem) {
   .tradeColumns, .tradeViewport[data-market-table] .tradeRow {
@@ -479,6 +479,9 @@ a.tradeAge { justify-self: start; min-inline-size: 44px; min-block-size: 44px; t
 .connection { display: block; color: var(--muted); font-size: .75rem; padding-block: .25rem; }
 
 .fillCap { display: none; }
+@container (33rem <= width < 44rem) {
+  .tradeValue .fillCap { display: block; color: var(--ink-2); font-size: .75rem; line-height: 1rem; font-weight: 400; }
+}
 /* On the coin page group who traded and when above the fill amount and cap. */
 @container coin-activity (width < 33rem) {
   .tradeViewport[data-market-table] .tradeList { margin-inline: 0; }

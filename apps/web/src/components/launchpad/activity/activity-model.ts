@@ -9,9 +9,9 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import type { CurveFlow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 
-/** What one page read amounts to. */
+/** What one page read amounts to. `relay` is what its relay accepted of the optional facts, for the next reader. */
 export type PageOutcome<Row> =
-  | Readonly<{ kind: "rows"; feeRetryMs?: number; rows: readonly Row[]; next: string | null; provenance: Provenance; lagging: boolean }>
+  | Readonly<{ kind: "rows"; relay?: Readonly<{ retryMs: number; facts: number }>; rows: readonly Row[]; next: string | null; provenance: Provenance; lagging: boolean }>
   | Readonly<{ kind: "failed"; reason: string }>;
 
 /** The rows loaded so far, newest first, and where the next page starts. */

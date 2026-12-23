@@ -33,9 +33,12 @@ async function guarded<T>(read: () => Promise<T>): Promise<T | Readonly<{ kind: 
   }
 }
 
-const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
+const FACTS_PROBE_INTERVAL_MS = 5 * 60_000;
 
-/** Optional facts, richest first. A relay may know a flag without the others: main has no fees, an older dev no dollars. */
+/**
+ * Optional facts, richest first. Relays differ: main never sends fees, and an older one of either has no dollars.
+ * Every relay that knows dollars knows label reasons, which shipped before them.
+ */
 const OPTIONAL_FACTS = [
   { tradeFees: true, labelReasons: true, volumeUsd: true },
   { labelReasons: true, volumeUsd: true },
@@ -45,30 +48,38 @@ const OPTIONAL_FACTS = [
   {},
 ] as const;
 
+/** Which of `OPTIONAL_FACTS` a relay last accepted, and when to try the richest again. */
+export type RelayFacts = { retryAt: number; facts: number };
+
 /** Only the capability is shared. Each cursor and launch still gets its own validated read. */
-export function createActivityReader(launchId: string, now = Date.now, fees: { retryAt: number; facts?: number } = { retryAt: 0 }) {
+export function createActivityReader(launchId: string, now = Date.now, relay: RelayFacts = { retryAt: 0, facts: 0 }) {
   return (cursor: string | null, dependencies: MarketDataDependencies): Promise<PageOutcome<ActivityRow>> =>
     guarded(async () => {
       const request = { cursor, limit: "50", walletLabels: true };
       // Until the probe interval passes, start from the richest set the relay last accepted.
-      let index = now() >= fees.retryAt ? 0 : fees.facts ?? OPTIONAL_FACTS.length - 1;
+      let index = now() >= relay.retryAt ? 0 : relay.facts;
       let read = await readClassifiedActivity(launchId, { ...request, ...OPTIONAL_FACTS[index] }, dependencies);
       while (index < OPTIONAL_FACTS.length - 1 && read.status !== "unavailable" && read.data.kind === "refused" && read.data.error.code === "invalid_parameter") {
         // The flags are optional on older relays. Only a successful retry proves the rest of the query was valid.
         index += 1;
         read = await readClassifiedActivity(launchId, { ...request, ...OPTIONAL_FACTS[index] }, dependencies);
-        if (read.status !== "unavailable" && read.data.kind !== "refused") Object.assign(fees, { retryAt: now() + FEE_PROBE_INTERVAL_MS, facts: index });
+        if (read.status !== "unavailable" && read.data.kind !== "refused") Object.assign(relay, { retryAt: now() + FACTS_PROBE_INTERVAL_MS, facts: index });
       }
       const result = outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
-      const feeRetryMs = fees.retryAt - now();
-      const feesMissing = !("tradeFees" in OPTIONAL_FACTS[fees.facts ?? 0]);
-      return result.kind === "rows" && feeRetryMs > 0 && feesMissing ? { ...result, feeRetryMs } : result;
+      const retryMs = relay.retryAt - now();
+      return result.kind === "rows" && retryMs > 0 ? { ...result, relay: { retryMs, facts: relay.facts } } : result;
     });
 }
 
+/** The browser's reader, starting from what the server's first page found the relay accepts. */
+export function activityReaderAfter(launchId: string, initial: PageOutcome<ActivityRow> | undefined, now = Date.now) {
+  const relay = initial?.kind === "rows" ? initial.relay : undefined;
+  return createActivityReader(launchId, now, relay && { retryAt: now() + relay.retryMs, facts: relay.facts });
+}
+
 /** The classified activity page after `cursor` (the newest when null). */
-export function readActivityPage(launchId: string, cursor: string | null, dependencies: MarketDataDependencies, fees?: { retryAt: number; facts?: number }) {
-  return createActivityReader(launchId, Date.now, fees)(cursor, dependencies);
+export function readActivityPage(launchId: string, cursor: string | null, dependencies: MarketDataDependencies, relay?: RelayFacts) {
+  return createActivityReader(launchId, Date.now, relay)(cursor, dependencies);
 }
 
 /** The curve summary's windowed flow. */
