@@ -11,6 +11,7 @@ const { createTestQueryClient, settleQueries } = await import("#web/lib/query/te
 const { SocialViewerProvider } = await import("../SignInGate");
 const { ViewerStateStore } = await import("../viewer-state-store");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
+const { toast: sonner } = await import("sonner");
 const { ConnectionsView } = await import("#web/app/(app)/(social)/crew/_profile/ConnectionsView.tsx");
 const { ProfileConnectionCounts } = await import("#web/app/(app)/(social)/crew/_profile/ProfileConnectionCounts.tsx");
 
@@ -257,6 +258,7 @@ test("loading uses the list's own rows; cached returns keep content during reval
 });
 
 test("unfollow retains its position, Undo performs a real request, failures keep context and counts", async (t) => {
+  const dismissed = t.mock.method(sonner, "dismiss");
   const toasts: string[] = [];
   const followed = new Set(["nova", "sol"]);
   let order = ["nova", "sol"];
@@ -309,7 +311,8 @@ test("unfollow retains its position, Undo performs a real request, failures keep
   await act(async () => { release!(); await settleQueries(client); });
   assert.deepEqual(methods, ["DELETE", "PUT", "PUT"]);
   assert.equal(button.getAttribute("aria-pressed"), "true");
-  assert.deepEqual(toasts.slice(1), ["Now following @nova"], "the retry takes the place of the refusal");
+  assert.equal(toasts.length, 1, "the button says it worked");
+  assert.equal(dismissed.mock.calls.at(-1)?.arguments[0], "follow:nova", "and the refusal leaves the screen");
   assert.match(container.textContent!, /2 following/);
   assert.match(originalRows[0]!.textContent!, /Follows you/);
   const secondButton = originalRows[1]!.querySelector("button")!;

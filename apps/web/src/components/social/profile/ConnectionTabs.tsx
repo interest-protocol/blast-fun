@@ -3,9 +3,9 @@
 import { UnderlineLinks } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { connectionsPagePath, type ConnectionTab, type SocialConnectionCounts } from "@blast/core/web/contracts/connections.ts";
+import { CONNECTIONS } from "./connection-list.ts";
 import styles from "./Connections.module.css";
 
-export const CONNECTIONS = { followers: "Followers", following: "Following" } as const;
 const MODES = ["followers", "following"] as const;
 
 function countOf(tab: ConnectionTab, counts: SocialConnectionCounts | undefined, loading: boolean) {

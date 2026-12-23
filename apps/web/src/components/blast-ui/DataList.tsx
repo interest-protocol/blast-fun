@@ -197,6 +197,13 @@ function RowName({ name, title, label, href, onOpen, onSelect, selected = false 
   return <span className={styles.text} title={title}>{name}</span>;
 }
 
+function RowFigure({ value, tone, note, noteTone }: Pick<DataRowProps, "value" | "tone" | "note" | "noteTone">) {
+  return <span className={styles.figure}>
+    <span className={styles.value} data-tone={tone ?? undefined}>{value}</span>
+    {note ? <span className={styles.note} data-tone={noteTone ?? undefined}>{note}</span> : null}
+  </span>;
+}
+
 /** One row of a {@link DataList}. The name presses and its hit area covers the row; copy and the action keep their own. */
 export function DataRow({ mark, name, verified = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, label, action }: DataRowProps) {
   return <div className={styles.row} data-selected={selected || undefined} data-slot="data-row">
@@ -213,10 +220,7 @@ export function DataRow({ mark, name, verified = false, copy, tag, sub, value, t
         {sub}
       </span> : null}
     </span>
-    {value === undefined ? null : <span className={styles.figure}>
-      <span className={styles.value} data-tone={tone ?? undefined}>{value}</span>
-      {note ? <span className={styles.note} data-tone={noteTone ?? undefined}>{note}</span> : null}
-    </span>}
+    {value === undefined ? null : <RowFigure value={value} tone={tone} note={note} noteTone={noteTone} />}
     {action ? <span className={styles.action}>{action}</span> : null}
   </div>;
 }

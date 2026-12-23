@@ -2,17 +2,10 @@
 
 import { useParams, usePathname } from "next/navigation";
 import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
-import { DataList, type DataListProps } from "#web/components/blast-ui/DataList.tsx";
+import { DataList } from "#web/components/blast-ui/DataList.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import type { ConnectionTab } from "@blast/core/web/contracts/connections.ts";
-import { CONNECTIONS, ConnectionTabs } from "./ConnectionTabs";
-
-/** What both lists of people share, loading or not: who, then the follow button. */
-export function connectionList(tab: ConnectionTab) {
-  return { action: "wide", columns: ["Person", ""], label: CONNECTIONS[tab] } as const satisfies Partial<DataListProps<never>>;
-}
-
-export const connectionSearchName = (tab: ConnectionTab) => `Search ${tab}`;
+import { CONNECTIONS, connectionList, connectionSearchName } from "./connection-list.ts";
+import { ConnectionTabs } from "./ConnectionTabs";
 
 export function ConnectionsLoading() {
   const pathname = usePathname();

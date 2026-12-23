@@ -3,6 +3,7 @@
 import { ProfileFollowView } from "#web/components/blast-ui/blocks/profile/ProfileFollowView.tsx";
 
 import { useState } from "react";
+import { toast as sonner } from "sonner";
 
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
@@ -26,16 +27,12 @@ export function ProfileFollow({ callsign, undo = false, followingHint, size }: R
   const following = useViewerFollow({ kind: "account", callsign }) ?? followingHint;
   const readFailed = useViewerFollowReadFailed({ kind: "account", callsign });
   const toast = useToast();
-  const [failed, setFailed] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   async function toggle() {
     if (following === undefined || gate.sessionPending || !store) return;
     const next = undo || following !== true;
     const id = `follow:${callsign}`;
-    const refused = (failure: SocialCallFailure) => {
-      setFailed(true);
-      toast(followErrorMessage(failure, next), { id, tone: "error", life: 7000 });
-    };
+    const refused = (failure: SocialCallFailure) => toast(followErrorMessage(failure, next), { id, tone: "error", life: 7000 });
     setAnnouncement("");
     try {
       const result = await store.setFollowing({ kind: "account", callsign }, next);
@@ -43,11 +40,9 @@ export function ProfileFollow({ callsign, undo = false, followingHint, size }: R
         refused(result);
         return;
       }
-      const done = next ? `Now following @${callsign}` : `Unfollowed @${callsign}`;
-      setAnnouncement(done);
-      // The button says it. Only a refusal still on screen needs correcting, in its own toast.
-      if (failed) toast(done, { id });
-      setFailed(false);
+      // An earlier refusal may still be on screen, and it is no longer true.
+      sonner.dismiss(id);
+      setAnnouncement(next ? `Now following @${callsign}` : `Unfollowed @${callsign}`);
     } catch {
       refused({ status: "error" });
     }
