@@ -761,6 +761,7 @@ The board's labelled action (`.k-btn`).
 | `kitbutton-launch` | Primary link with hotkey (Launch) | desktop |
 | `kitbutton-line` | Line, extra small, with hotkey (Swap) | desktop |
 | `kitbutton-reload` | Load a page that failed again | both |
+| `kitbutton-text-link` | Text link | both |
 | `kitbutton-variants` | Default, primary, line, text | both |
 | `kitbutton-xl-done` | Extra large with icon (Done) | phone |
 | `kitbutton-busy` | Busy | both |
