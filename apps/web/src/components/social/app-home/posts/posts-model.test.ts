@@ -77,6 +77,7 @@ test("a raising sale has its bar before Home reads the coin, so the post does no
   const bar = (patch: Parameters<typeof fixturePresale>[0]) => post(feedItem({ presale: fixturePresale({ raised: "50", raise_target: "200", ...patch }) })).view.coin?.curve;
   const over = { end_ms: FIXTURE_NOW - MIN };
   assert.deepEqual([bar({}), bar({ raised: "300" }), bar({ lifecycle: "funded", ...over }), bar({ raised: "200", ...over })], [25, 100, 25, 100]);
+  assert.equal(bar({ ...over, raised: "9999999999999999", raise_target: "10000000000000000" }), null, "one atom short of its target is not funded");
   assert.deepEqual([bar(over), bar({ start_ms: FIXTURE_NOW + MIN }), bar({ lifecycle: "pending" }), bar({ lifecycle: "cancelled" }), bar({ lifecycle: "migrated" })], [null, null, null, null, null]);
 });
 

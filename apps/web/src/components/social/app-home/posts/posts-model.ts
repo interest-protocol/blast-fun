@@ -123,10 +123,9 @@ function readCoin(sale: FeedItemPresale, nowMs: number): Omit<LiveCoin, "buy"> {
 
 /** How full a raising sale is, 0–100; null for any other. The board's rule (`raisingSales`), so its answer adds or takes no bar. */
 function saleFill({ lifecycle, start_ms, end_ms, raised, raise_target }: FeedItemPresale, nowMs: number): number | null {
-  const target = Number(raise_target);
-  const fill = Math.min(100, fillPercent(Number(raised), target));
-  const raising = lifecycle === "funded" || (lifecycle === "open" && start_ms <= nowMs && (nowMs < end_ms || fill === 100));
-  return target > 0 && raising ? fill : null;
+  const reached = BigInt(raised) >= BigInt(raise_target);
+  const raising = lifecycle === "funded" || (lifecycle === "open" && start_ms <= nowMs && (nowMs < end_ms || reached));
+  return raising && raise_target !== "0" ? Math.min(100, fillPercent(Number(raised), Number(raise_target))) : null;
 }
 
 function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined, nowMs: number): PostCoin {
