@@ -124,7 +124,7 @@ const pair = input.pair;
 test("ready: the get line, the rows and Buy", () => {
   const controls = curveControls(input);
   assert.deepEqual(controls.out, { text: "655,290", muted: false });
-  assert.deepEqual(actionView(pair, controls), { action: { verb: "Buy MOON" }, error: null, notice: null });
+  assert.deepEqual(actionView(pair, controls), { action: { verb: "Buy MOON", buys: true }, error: null, notice: null });
   assert.equal(controls.rows.facts, input.rows.facts);
 });
 

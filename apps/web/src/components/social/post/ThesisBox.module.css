@@ -15,7 +15,7 @@
 /* One line that grows with the words where the browser can (`field-sizing`); elsewhere it scrolls. At 16px a touch never
    zooms the page. */
 [data-blast-ui] .words .field.field { grid-area: 1 / 1; width: 100%; height: auto; min-height: 1.5rem; max-height: 18rem; padding: 0; font-size: 1rem; line-height: 1.5rem; field-sizing: content; }
-.line { display: flex; grid-area: 2 / 1 / span 2; min-width: 0; cursor: text; font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; }
+.line { display: flex; grid-area: 2 / 1 / span 2; min-width: 0; cursor: var(--blast-cursor-text, text); font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; }
 .failure { min-width: 0; overflow-wrap: anywhere; color: var(--down); }
 [data-blast-ui] .failure :global(.err-code) { display: inline; margin: 0; }
 .counter { flex: none; margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }

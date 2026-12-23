@@ -371,14 +371,14 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   };
   if (controls.cta.busy || controls.waiting) return { ...quiet, action: { verb, working: `${doing}…` } };
   const { quoteError, cancelled = false } = controls;
-  return { action: readyAction(controls, verb), error: cancelled ? null : quoteError, notice: cancelled ? quoteError : null };
+  return { action: readyAction(controls, verb, kind === "buy"), error: cancelled ? null : quoteError, notice: cancelled ? quoteError : null };
 }
 
 /** The button with nothing in flight: sign in, retry, why it is off, or the trade's verb. */
-function readyAction({ cta, review, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
+function readyAction({ cta, review, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string, buys: boolean): SwapDialogView["action"] {
   if (cta.action === "sign-in") return { verb: "Sign in" };
   if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
-  if (cta.enabled) return { verb: review?.verb ?? verb };
+  if (cta.enabled) return { verb: review?.verb ?? verb, buys };
   if (retryBalance) return { verb, block: { reason: BALANCE_FAILED, fix: retryBalance } };
   if (cta.block) return { verb, block: cta.block };
   // The message above says what failed, with its code. A balance being read again may clear it.

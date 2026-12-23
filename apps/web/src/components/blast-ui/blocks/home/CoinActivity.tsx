@@ -36,7 +36,14 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
 }
 
 /** What pressing `First buy` does: the card's own ⚡ press, with its spoken name. */
-export type FirstBuyPress = Readonly<{ label: string; onPress: (event: MouseEvent<HTMLButtonElement>) => void }>;
+export type FirstBuyPress = Readonly<{
+  label: string;
+  onPress: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** The press sends a buy; a presale's opens its sheet. */
+  signs: boolean;
+  /** This coin's buy is on its way. */
+  busy: boolean;
+}>;
 
 /**
  * The `First buy` cue for a coin nobody has ever traded: the ⚡ and the words, in the bolt's pink.
@@ -47,7 +54,7 @@ export type FirstBuyPress = Readonly<{ label: string; onPress: (event: MouseEven
 export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPress; className?: string }>) {
   const cue = <><svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d={BOLT_PATH} /></svg>First buy</>;
   if (!press) return <span className={clsx(styles.firstBuy, className)}>{cue}</span>;
-  return <BoardAction surface="firstBuy" aria-label={press.label} title={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>{cue}</BoardAction>;
+  return <BoardAction surface="firstBuy" data-cursor={press.signs ? "buy" : undefined} aria-busy={press.busy || undefined} aria-label={press.label} title={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>{cue}</BoardAction>;
 }
 
 /**

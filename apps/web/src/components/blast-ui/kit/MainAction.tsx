@@ -34,6 +34,8 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
   /** What just happened: "Bought". Shows a check. */
   done?: string | null;
   onPress: () => void;
+  /** The press buys, so the mouse carries the bolt over the button while it is ready. */
+  buys?: boolean;
   /** `onPress` runs as it was when the press began, so an order goes as it was on screen though a price moved before the release. */
   asPressed?: boolean;
   /** What a press sends, such as the coin, amount and address. A press that began on other terms does nothing. */
@@ -163,7 +165,7 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
  * button itself says why and what to do, where the trader already looks, and never beside it in small print.
  * It keeps the focus in every state. A long reason takes a second line rather than being cut.
  */
-export function MainAction({ verb, block, waiting, working, done, onPress, asPressed = false, terms = "", className, ...props }: MainActionProps) {
+export function MainAction({ verb, block, waiting, working, done, onPress, buys = false, asPressed = false, terms = "", className, ...props }: MainActionProps) {
   const { words, spoken = "", look, act = null, busy } = stateOf({ verb, block, waiting, working, done, onPress });
   const pressHandlers = usePress(act, { asPressed, terms });
   const shown = useRef<HTMLSpanElement>(null);
@@ -175,6 +177,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, asPre
       aria-busy={busy}
       aria-disabled={act === null}
       block
+      data-cursor={buys && act?.kind === "trade" ? "buy" : undefined}
       className={clsx(styles.main, (look === "blocked" || look === "wrong" || look === "waiting") && styles.blocked, look === "waiting" && styles.waiting, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
@@ -206,7 +209,7 @@ const stepOf = (words: ReactNode, look: State["look"], working: boolean) =>
   (look && look !== "waiting") || working ? `${look ?? "working"} ${typeof words === "string" ? words.replace(/[\d.,]+/g, "") : ""}` : "ready";
 
 /** One state at a time: of those given, the first of done, working, block and waiting shows. */
-function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "asPressed" | "terms">): State {
+function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActionProps, "className" | "buys" | "asPressed" | "terms">): State {
   if (done) return { words: done, spoken: done, look: "done" };
   if (working) return { words: working, spoken: working, busy: true };
   if (block) {

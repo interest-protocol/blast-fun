@@ -80,7 +80,7 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
     return { key: "holders", speak: spoken, node: (
     <span className={styles.holders} title={spoken}>
       <HolderIcon />
-      <span aria-hidden="true" className={top || fast ? styles.standout : styles.strong}><LiveRollText text={holdersText(holders)} /></span>
+      <span aria-hidden="true" className={clsx("num", top || fast ? styles.standout : styles.strong)}><LiveRollText text={holdersText(holders)} /></span>
       <span className="vh">{spoken}</span>
       {compact ? null : <HolderChange change={holderChange} />}
     </span>
@@ -97,7 +97,7 @@ function backersPart(backers: number): Part | null {
   return { key: "holders", speak: spoken, node: (
     <span className={styles.holders} title={spoken}>
       <HolderIcon />
-      <span aria-hidden="true" className={styles.strong}><LiveRollText text={holdersText(backers)} /></span>
+      <span aria-hidden="true" className={clsx("num", styles.strong)}><LiveRollText text={holdersText(backers)} /></span>
       <span className="vh">{spoken}</span>
     </span>
   ) };

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Checks a deployed site's shared page copies (docs/security/page-cache.md):
-//   node scripts/check-page-cache.mjs --origin https://dev.blast.fun --family home
-// No family has a twin route today, so U1 fails until one is added back.
+//   node scripts/check-page-cache.mjs --origin https://www.blast.fun --family home
+// Home is the only family with a twin route; U1 fails for the others.
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
-// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes.
+// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about five minutes.
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -21,7 +21,7 @@ const { values } = parseArgs({
     origin: { type: "string" },
     family: { type: "string", default: "home" },
     path: { type: "string" },
-    revalidate: { type: "string", default: "10" },
+    revalidate: { type: "string", default: "30" },
   },
 });
 if (!values.origin) {
@@ -46,16 +46,20 @@ const gateCookie = (response) =>
   response.headers.getSetCookie().find((cookie) => /^(__Host-)?blast_gate=/.test(cookie))?.split(";")[0] ?? null;
 const served = (response) => cache(response) === "HIT" || cache(response) === "STALE";
 
+/** The twin addresses behind each page: Home has one per layout. */
+const TWINS = { "/": ["/shared-page/feed/wide", "/shared-page/feed/phone"] }[path] ?? [`/shared-page${path}`];
+const PHONE = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148" };
+
 async function page(headers = {}, suffix = "") {
   const response = await fetch(origin + path + suffix, { headers, redirect: "manual" });
   return { response, body: await response.text() };
 }
 
 /** Anonymous requests until one is served from a stored copy (at most `tries`). */
-async function warm(tries = 4) {
+async function warm(headers = {}, tries = 4) {
   let last;
   for (let attempt = 0; attempt < tries; attempt += 1) {
-    last = await page();
+    last = await page(headers);
     if (served(last.response)) return last;
   }
   return last;
@@ -68,9 +72,11 @@ function report(id, pass, detail) {
 }
 
 // U1: a stored copy answers an anonymous request, with the nonce-free policy.
-const first = await warm();
-report("U1", served(first.response) && !hasNonce(first.response),
-  `${path}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)}`);
+for (const [label, headers] of TWINS.length > 1 ? [["wide", {}], ["phone", PHONE]] : [["page", {}]]) {
+  const first = await warm(headers);
+  report("U1", served(first.response) && !hasNonce(first.response),
+    `${path} ${label}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)}`);
+}
 
 // U2: a request with any cookie off the allowlist is never a stored copy and keeps its nonce.
 for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1"]) {
@@ -81,10 +87,11 @@ for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1
 }
 
 // U2: the twin address itself answers 404 to a signed-in visitor, and its flight payload to everyone.
-const twin = `/shared-page${path}`;
-for (const [label, suffix, headers] of [["signed-in", "", { cookie: "privy-token=synthetic" }], ["payload", ".rsc", {}]]) {
-  const response = await fetch(origin + twin + suffix, { headers, redirect: "manual" });
-  report("U2", response.status === 404, `${twin}${suffix} ${label}: status=${response.status}`);
+for (const twin of TWINS) {
+  for (const [label, suffix, headers] of [["signed-in", "", { cookie: "privy-token=synthetic" }], ["payload", ".rsc", {}]]) {
+    const response = await fetch(origin + twin + suffix, { headers, redirect: "manual" });
+    report("U2", response.status === 404, `${twin}${suffix} ${label}: status=${response.status}`);
+  }
 }
 
 // U4: a client navigation or prefetch (the router's fetch says Sec-Fetch-Dest: empty) takes the strict page.

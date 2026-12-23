@@ -107,10 +107,10 @@
 
 .map[data-zoomed] {
   touch-action: none;
-  cursor: grab;
+  cursor: var(--blast-cursor-grab, grab);
 }
 
-.map[data-zoomed]:active { cursor: grabbing; }
+.map[data-zoomed]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
 
 
 .node { transition: opacity var(--t2) var(--ease-std); }
@@ -124,8 +124,8 @@
   vector-effect: non-scaling-stroke;
 }
 
-.map [data-wallet] { cursor: grab; }
-.map [data-wallet]:active { cursor: grabbing; }
+.map [data-wallet] { cursor: var(--blast-cursor-grab, grab); }
+.map [data-wallet]:active { cursor: var(--blast-cursor-grabbing, grabbing); }
 
 /* A wallet with no tie steps back: only its outline shows, at 3:1 in both themes. */
 .node[data-series="none"] .bubble:not([data-hover], [data-dev], [data-selected]) { stroke: var(--muted); stroke-opacity: .8; }
@@ -135,7 +135,7 @@
 .node .bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
 .chips .chip[data-dev] { z-index: 1; font-size: .875rem; padding: 0 .25rem; transform: translate(-50%, -50%); background: var(--wallet-dev); color: var(--bg); }
 
-.edge { cursor: pointer; }
+.edge { cursor: var(--blast-cursor-hand, pointer); }
 
 .hit {
   fill: none;
@@ -177,7 +177,7 @@
 @keyframes linked-run { to { stroke-dashoffset: -.375rem; } }
 
 /* The wallet two holders share: outside the top holders, often empty, so it has no size to show. */
-.shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: var(--blast-cursor-hand, pointer); }
 .shared:hover { stroke: var(--ink); }
 
 .arrow { fill: var(--ink-2); }

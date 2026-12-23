@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -580,6 +580,15 @@ test("Trending and the activity line show one total trade count, never a DEX tag
   const curveCard = homeCoinView(curve, tape, { column: "new", hot: false, nowMs: NOW });
   assert.equal(curveCard.activity?.trades?.text, "4");
   assert.deepEqual([curveCard.activity?.tradeSides?.buys, curveCard.activity?.tradeSides?.sells], ["3", "1"]);
+  // The tape lapses after a quiet minute: the read's own split holds both, over its own window only.
+  const lapsed = { ...tape, tapeTrades: undefined };
+  const quiet = { ...curve, curve_trades: { buys: 2, sells: 1 } };
+  const quietCard = homeCoinView(quiet, lapsed, { column: "new", hot: false, nowMs: NOW });
+  assert.deepEqual([quietCard.activity?.trades?.text, quietCard.activity?.tradeSides?.buys, quietCard.activity?.tradeSides?.sells], ["3", "2", "1"]);
+  assert.equal(windowTrades(quiet, lapsed, quiet.activity.window === "24h" ? "1h" : "24h")?.buys, undefined);
+  assert.equal(windowTrades(quiet, tape, quiet.activity.window)?.buys, 3, "a fresh tape comes first");
+  assert.equal(windowTrades({ ...quiet, last_trade_ms: quiet.activity.to_ms + 1 }, lapsed, quiet.activity.window)?.buys, undefined, "a trade came after the read");
+  assert.equal(windowTrades({ ...quiet, activity: { ...quiet.activity, events: 0 } }, lapsed, quiet.activity.window)?.buys, undefined, "only trades under a cent: the coin reads as quiet");
   // A graduated coin with no covered count and no fresh tape shows no total: its tracked events are not all its trades.
   const uncovered = { ...liveFigures(row), dexTrades: null, dexTradeSides: undefined, tapeTrades: undefined };
   const uncoveredCard = homeCoinView(row, uncovered, { column: "graduated", hot: false, nowMs: NOW });

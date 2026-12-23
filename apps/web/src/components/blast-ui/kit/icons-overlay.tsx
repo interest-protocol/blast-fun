@@ -21,15 +21,6 @@ export function CloseIcon({ className, weight }: IconProps & Weight) {
   );
 }
 
-/** Back, on the wallet's bridge steps. Everywhere else the way back is `PageBack.tsx`. */
-export function BackIcon({ className, weight }: IconProps & Weight) {
-  return (
-    <svg {...line} className={className} height="18" strokeLinejoin="round" strokeWidth={stroke(weight)} width="18">
-      <path d="m15 6-6 6 6 6" />
-    </svg>
-  );
-}
-
 /** Account menu: Profile (also the account button's glyph). */
 export function ProfileIcon({ className }: IconProps) {
   return (

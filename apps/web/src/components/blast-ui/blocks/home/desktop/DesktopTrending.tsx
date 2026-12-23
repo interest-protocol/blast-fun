@@ -464,7 +464,7 @@ function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: Coin
 }
 
 /** The `First buy` cue's press in a row: the row's own ⚡ press, so it buys or opens Quick Buy as the ⚡ does. */
-function firstBuyPress(row: DesktopTrendingRow, onQuickBuy: QuickBuyPress) {
-  if (!row.quickBuy) return undefined;
-  return { label: `First buy: ${quickBuyLabel(row.quickBuy, row.coin.name)}`, onPress: () => onQuickBuy(row.coin, false) };
+function firstBuyPress({ busy = false, coin, quickBuy }: DesktopTrendingRow, onQuickBuy: QuickBuyPress) {
+  if (!quickBuy) return undefined;
+  return { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => onQuickBuy(coin, false), signs: quickBuy.signs, busy };
 }

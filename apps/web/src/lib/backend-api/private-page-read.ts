@@ -1,7 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
-import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
+import { backendPrivateServerRead, backendSharedPageServerRead } from "@blast/server/private/relay.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 
 export type BackendPageReadDependencies = Readonly<{
@@ -14,6 +14,16 @@ const privatePageRead: BackendPageReadDependencies = {
   origin: SITE_ORIGIN,
   headers: async () => new Headers(await headers()),
   relay: backendPrivateServerRead,
+};
+
+/**
+ * A read for a copy many viewers get (a stored page, a coin link's unfurl image): no visitor's headers, and one
+ * backend rate bucket for every such render (`SHARED_RENDER_ADDRESS`).
+ */
+export const sharedPageRead: BackendPageReadDependencies = {
+  origin: SITE_ORIGIN,
+  headers: async () => new Headers(),
+  relay: backendSharedPageServerRead,
 };
 
 export async function readPrivateBackendPage(

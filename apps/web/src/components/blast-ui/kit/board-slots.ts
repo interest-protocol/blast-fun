@@ -62,7 +62,6 @@ export const kitSlots = {
   trendingSort: "tr-srt",
   trendingTimeframe: "tr-tf",
   viewSwitch: "hm-view",
-  walletBack: "ws-bk",
   walletCoin: "k-coin sw-cb ws-tk",
   walletCopy: "ws-cp",
   walletDialog: "wsd",

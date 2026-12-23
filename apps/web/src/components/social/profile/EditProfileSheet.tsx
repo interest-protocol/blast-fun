@@ -5,7 +5,7 @@ import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
-import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
@@ -407,18 +407,7 @@ function HideXRow({ checked, disabled, onChange, xHandle }: Readonly<{ checked: 
 export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>[0]) {
   const { open, callsign, loadError, onClose, closed, name, bio, links, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, hideX, setHideX, xHandle } = useEditSheetViewControls(props);
   return (
-    <Sheet
-      className={styles.epSheet}
-      cta={<>
-        <SheetError message={message} />
-        <MainAction block={block} onPress={() => void save()} verb="Save" waiting={waiting ?? false} working={saving ? "Saving…" : null} />
-      </>}
-      initialFocus={initialFocus}
-      labelledBy="edit-profile-title"
-      onClosed={closed}
-      onRequestClose={onClose}
-      open={open}
-    >
+    <Sheet className={styles.epSheet} hasCta initialFocus={initialFocus} labelledBy="edit-profile-title" onClosed={closed} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
       <SheetHeading id="edit-profile-title" title="Edit profile" />
       <SheetError message={loadError} />
@@ -470,6 +459,10 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
         </p>
       </div>
       <ProfileLinkFields bad={badLinks} disabled={!ready || saving} first={linkInput} links={links} onEnter={() => void save()} setText={setText} />
+      <SheetCta>
+        <SheetError message={message} />
+        <MainAction block={block} onPress={() => void save()} verb="Save" waiting={waiting ?? false} working={saving ? "Saving…" : null} />
+      </SheetCta>
     </Sheet>
   );
 }
