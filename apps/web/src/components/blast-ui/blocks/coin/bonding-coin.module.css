@@ -97,6 +97,7 @@
 .tradeDock > .dockVerdict { width: 100%; }
 /* What the chip opens: the level, then one line per check with its figure in that check's colour. */
 .riskHead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-weight: 650; }
+.riskWhy { margin: .25rem 0 0; color: var(--muted); }
 .riskRows { max-block-size: 55dvh; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: .5rem; margin: .5rem 0 0; }
 .riskRows > div { position: relative; display: grid; grid-template-columns: minmax(min-content, 1fr) fit-content(65%); gap: .125rem .5rem; }
 .riskRows dt { color: var(--muted); }
