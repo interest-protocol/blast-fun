@@ -275,6 +275,14 @@ test("request paths take bounded limits and only their own list's cursor", () =>
   const buy = (body.activity as Record<string, unknown>[]).find((row) => row.kind === "curve_buy")!;
   const reasons = { whale: [{ rule: "trade_usd", value: "12400.5", cutoff: "10000" }] };
   assert.deepEqual(parseClassifiedActivityPage(CAPTURED, { ...body, activity: [{ ...buy, labels: ["whale"], label_reasons: reasons }] }).activity[0]!.labels, ["whale"]);
+  // A trade's own dollars, only on a trade and only as a USD figure.
+  const priced = (row: object) => parseClassifiedActivityPage(CAPTURED, { ...body, activity: [row] }).activity[0]!.volumeUsd;
+  assert.equal(priced(buy), undefined);
+  assert.equal(priced({ ...buy, volume_usd: "3.4521" }), "3.4521");
+  assert.throws(() => priced({ ...buy, volume_usd: 3.4521 }), ContractViolation);
+  const settled = (body.activity as Record<string, unknown>[]).find((row) => row.kind === "opening_settlement")!;
+  assert.throws(() => priced({ ...settled, volume_usd: "1" }), ContractViolation);
+  assert.equal(classifiedActivityPath(LAUNCH, { volumeUsd: true }), `/v1/launches/${LAUNCH}/activity?view=classified&limit=25&volume_usd=true`);
   assert.equal(
     classifiedActivityPath(LAUNCH, { limit: "100", cursor: activity }),
     `/v1/launches/${LAUNCH}/activity?view=classified&limit=100&cursor=${activity}`,
