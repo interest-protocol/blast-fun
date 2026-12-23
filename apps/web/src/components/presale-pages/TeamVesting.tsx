@@ -20,7 +20,7 @@ import styles from "./TeamVesting.module.css";
 type Recipient = NonNullable<SocialPresaleDetail["terms"]>["supply"]["recipients"][number];
 
 /** Each graph is one read. A larger team keeps the words, which hold for all of it. */
-const MOST_GRAPHS = 4;
+const MOST_GRAPHS = 8;
 
 /** The recipients the sale's `team_vesting` dates are of; it is null unless they all share those dates. */
 function vestingRecipients(detail: SocialPresaleDetail): readonly Recipient[] {
@@ -28,7 +28,7 @@ function vestingRecipients(detail: SocialPresaleDetail): readonly Recipient[] {
   return detail.terms?.supply.recipients.filter(recipient => recipient.vesting) ?? [];
 }
 
-/** The schedule the sale made for a recipient: its amount on the sale's own dates. A wallet can hold others of the coin, from buying or later. */
+/** Whether the schedule is the one the sale made for a recipient: its amount on the sale's own dates. A wallet can hold others of the coin, from buying or later. */
 function isSaleSchedule(row: DirectoryRow, recipient: Recipient, detail: SocialPresaleDetail) {
   const span = detail.team_vesting;
   const { terms } = row;
@@ -37,6 +37,12 @@ function isSaleSchedule(row: DirectoryRow, recipient: Recipient, detail: SocialP
   const end = Number(scheduleBounds(terms)?.[1]);
   const sameDates = start === span.start_ms && start + Number(terms.cliff_ms) === span.cliff_end_ms && end === span.end_ms;
   return sameDates && row.coin_type === detail.presale.sale_token && row.beneficiary === recipient.address && row.total === recipient.amount;
+}
+
+/** The sale's schedule for a recipient among its wallet's, or null when none or more than one could be it. */
+function saleSchedule(rows: readonly DirectoryRow[] | undefined, recipient: Recipient, detail: SocialPresaleDetail) {
+  const matches = rows?.filter(row => isSaleSchedule(row, recipient, detail)) ?? [];
+  return matches.length === 1 ? matches[0]! : null;
 }
 
 /** One schedule drawn as its own page draws it. The whole graph opens that page. */
@@ -67,7 +73,7 @@ export function TeamVesting({ detail, fallback }: Readonly<{ detail: SocialPresa
   const team = vestingRecipients(detail);
   const recipients = team.length > MOST_GRAPHS ? [] : team;
   const read = useWalletSchedules(recipients.map(recipient => recipient.address));
-  const rows = recipients.flatMap((recipient, index) => read.pages[index]?.find(row => isSaleSchedule(row, recipient, detail)) ?? []);
+  const rows = recipients.flatMap((recipient, index) => saleSchedule(read.pages[index], recipient, detail) ?? []);
   const now = useReleaseClock(rows, read.updatedAt, "list");
   if (!recipients.length) return fallback;
   if (read.pending) {

@@ -11,14 +11,15 @@
 .figures b { color: var(--ink); font-weight: 650; }
 .locked b { font-size: 1.125rem; }
 /* Green, as the next release is marked on the graph. */
-.next { display: inline-flex; align-items: center; gap: .25rem; margin-inline-start: auto; }
+.next { display: inline-flex; align-items: center; gap: .25rem; min-width: 0; margin-inline-start: auto; white-space: nowrap; }
 .next b, .next svg { color: var(--up); }
-.recipient { margin-inline-end: .75rem; }
+.next svg { flex: none; }
+.recipient { overflow: hidden; text-overflow: ellipsis; margin-inline-end: .75rem; }
 .open { display: grid; color: var(--muted); }
 @media (max-width: 760px) {
   .open { margin-inline-start: auto; }
   .next { order: 1; flex-basis: 100%; }
-  .recipient { order: 1; margin-inline: auto 0; }
+  .recipient { order: 1; margin-inline: auto 0; padding-inline-start: .5rem; }
 }
 /* The graph never takes a press or a scroll from the link around it. */
 .plot { height: 12rem; pointer-events: none; }

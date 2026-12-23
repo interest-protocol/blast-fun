@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PRESALE_PAR_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { dustQuoteUsd, isHomeTradeUnderDollar } from "./small-trades.ts";
+import { exactAtoms } from "@blast/core/web/exact-amount.ts";
+import { executionUsd } from "../chart/last-trade-usd.ts";
+import { dustQuoteUsd, isHomeTradeUnderDollar, isTradeUnderDollar } from "./small-trades.ts";
 
 const [USDC, ...OTHER_STABLES] = PRESALE_PAR_QUOTE_TYPES;
 const quote = (quote_type: string, usd: string | null) => ({
@@ -19,12 +21,14 @@ test("USDC is dust by its amount; another stable by its recorded dollars, and by
   assert.equal(isHomeTradeUnderDollar({ ...quote("0x2::sui::SUI", null)!, atoms: "1" }), false, "an unknown size is never dust");
 });
 
-test("a stable's own rate prices its dust before par", () => {
-  for (const stable of OTHER_STABLES) {
-    assert.equal(dustQuoteUsd(stable, { quoteType: stable, rate: "0.8" }), "0.8");
-    assert.equal(dustQuoteUsd(stable, null, "0.9"), "0.9");
-    assert.equal(dustQuoteUsd(stable, null), "1");
+test("a stable with no recorded dollars is dust by the dollars its row shows, whatever its rate today", () => {
+  for (const stable of PRESALE_PAR_QUOTE_TYPES) {
+    const quoteUsd = dustQuoteUsd(stable, { quoteType: stable, rate: "0.8" }, "0.9");
+    const paid = { quote: 1_100_000n, decimals: 6 };
+    assert.equal(executionUsd(undefined, stable, exactAtoms(paid.quote, paid.decimals)), "1.1");
+    assert.equal(isTradeUnderDollar({ ...paid, quoteUsd }), false);
+    assert.equal(isTradeUnderDollar({ ...paid, quoteUsd, usd: "0.88" }), true);
   }
-  assert.equal(dustQuoteUsd(USDC!, { quoteType: USDC!, rate: "0.8" }), "1");
+  assert.equal(dustQuoteUsd("0x2::sui::SUI", null, "3"), "3");
   assert.equal(dustQuoteUsd("0x2::sui::SUI", null), null);
 });

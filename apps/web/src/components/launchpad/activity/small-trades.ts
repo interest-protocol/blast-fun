@@ -31,18 +31,18 @@ export function isTradeUnderDollar({ usd, quote, decimals, quoteUsd }: Readonly<
 }
 
 /**
- * USD for one whole quote coin, as the trades lists price dust: USDC at par, else the page's rate
- * for that quote, else `fallback`, else par for another stable.
+ * USD for one whole quote coin, as the trades lists price dust with no recorded dollars: a stable at
+ * par, as the row shows it, else the page's rate for that quote, else `fallback`.
  */
 export function dustQuoteUsd(
   quoteType: string | null | undefined,
   currency: Readonly<{ quoteType: string | null; rate: string | null }> | null,
   fallback?: string | null,
 ): string | null {
+  if (isParQuote(quoteType)) return "1";
   const type = quoteType ? quotePriceType(quoteType) : null;
-  if (type === CREATE_QUOTE_TYPE) return "1";
   const rate = currency?.quoteType && type === quotePriceType(currency.quoteType) ? currency.rate : null;
-  return rate ?? fallback ?? (isParQuote(quoteType) ? "1" : null);
+  return rate ?? fallback ?? null;
 }
 
 export function isHomeTradeUnderDollar(quote: HomeEvent["quote"], floor: Exact = SMALL_TRADE): boolean {

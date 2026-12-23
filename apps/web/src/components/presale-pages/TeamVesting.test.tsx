@@ -55,11 +55,13 @@ test("a team of two is two graphs, each saying whose it is; one missing leaves t
   const half = render([schedule("1")], [team, second]);
   assert.deepEqual(half.links, []);
   assert.match(half.text, /In words/);
-  assert.match(render([], ["1", "2", "3", "4", "5"].map(id => `0x${id.repeat(64)}`)).text, /In words/, "a large team reads nothing");
+  assert.match(render([], ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(id => `0x${id.repeat(64)}`)).text, /In words/, "a large team reads nothing");
 });
 
 test("without a schedule to draw the unlocks stay in words, and a read on its way claims neither", () => {
   assert.match(render([]).text, /In words/);
+  const twin = schedule("2", { terms: { ...linear, period_ms: String(30 * DAY), periods: "6" } });
+  assert.match(render([twin, schedule("1")]).text, /In words/, "two that could be the sale's: neither is claimed to be");
   assert.match(render([schedule("1", { released: "100000000" })]).text, /In words/, "a claim this device's clock has not reached");
   assert.doesNotMatch(render(null).text, /In words|locked/);
 });
