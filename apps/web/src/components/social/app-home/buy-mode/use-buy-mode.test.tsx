@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
@@ -70,7 +71,13 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   assert.equal(await toggle(), "Buy mode on");
   assert.ok(face());
   const copy = page.querySelector("[data-copy]")!;
+  // Whoever pressed T by accident and clicks to open a coin: the bar is up and that click trades nothing.
+  assert.match(page.querySelector("[data-buy-mode-bar]")?.textContent ?? "", /Buy mode.*Click buys 2 SUI/);
+  await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
+  assert.deepEqual(sent, []);
+  assert.equal(status(), "Click again · CAT");
   now += SETTLE_MS;
+  await waitFor(() => status() === "", "the refusal to clear");
   await act(async () => mouse(row("cat"), "pointerdown", 1));
   assert.equal(face()?.textContent, "Buy 2 SUICAT", "the amount and the coin it buys");
   assert.equal(status(), "Buy 2 SUI · CAT", "said aloud too, and in full where a corner of the coin is covered");
@@ -86,6 +93,11 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   assert.equal(face(), null);
   assert.equal(copy.hasAttribute("inert"), false);
   assert.equal(row("cat").getAttributeNames().includes("data-buy-mode-coin"), false);
+});
+
+test("the frame and the bar hold to the window, so the mode shows at every scroll position", () => {
+  const css = readFileSync(new URL("../../../blast-ui/blocks/home/desktop/BuyMode.module.css", import.meta.url), "utf8");
+  for (const part of ["frame", "bar"]) assert.match(css, new RegExp(`^\\.${part} \\{\\s+position: fixed;`, "m"), part);
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {

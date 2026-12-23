@@ -55,6 +55,7 @@ import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
+import { useHomeWalletIdentity } from "../use-trading-portfolio";
 import { closeWallet, WalletHost } from "../wallet";
 import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";

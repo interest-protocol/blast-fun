@@ -15,7 +15,7 @@ const RIGHT = { button: 2, buttons: 2 };
 const SOLD_OUT = "You don’t hold this coin";
 
 /** Two coins on a page, a mouse, and a clock that moves only when told. */
-function home(change: Partial<{ covered: number; sellBlocked: string }> = {}) {
+function home({ rested = SETTLE_MS, ...change }: Partial<{ covered: number; sellBlocked: string; rested: number }> = {}) {
   let now = 0;
   let id = 0;
   const timers = new Map<number, { at: number; run: () => void }>();
@@ -84,7 +84,7 @@ function home(change: Partial<{ covered: number; sellBlocked: string }> = {}) {
   };
   const up = (at: Element, button: Fields, more: Fields = {}) => fire(at, "pointerup", { ...button, buttons: 0, ...more });
   // The coins have stood still since the mode turned on.
-  wait(SETTLE_MS);
+  wait(rested);
   return {
     cat, dog, add, faces, page, press, scope, sent, news, state, wait, fire, down, up,
     click: (at: Element, button: Fields, more: Fields = {}) => { down(at, button, more); up(at, button, more); },
@@ -279,6 +279,16 @@ test("a press the trader did not aim is refused: a coin that moved or just came,
   page.click(frog.element, LEFT);
   assert.deepEqual(page.sent, []);
   assert.equal(frog.says(), CLICK_AGAIN, "a coin that just came");
+});
+
+test("a click already on its way when the mode comes on trades nothing", () => {
+  for (const between of [0, SETTLE_MS - 1]) {
+    const { cat, click, sent, wait } = home({ rested: 0 });
+    wait(between);
+    for (const button of [LEFT, RIGHT]) click(cat.element, button);
+    assert.deepEqual(sent, [], `${between} ms after`);
+    assert.equal(cat.says(), CLICK_AGAIN);
+  }
 });
 
 test("coins carried by a scroll, a hover's own lift and a ticker elsewhere stop nothing", () => {
