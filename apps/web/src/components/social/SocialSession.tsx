@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
-import { browserPrivySession } from "#web/components/auth/privy-stored-session.ts";
+import { storedPrivySession } from "#web/components/auth/privy-stored-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -265,7 +265,7 @@ function useMemberCookie(walletActive: boolean) {
   const signedIn = (rawPrivy.ready && rawPrivy.authenticated) || walletActive;
   useEffect(() => {
     // A stored Privy token counts at hydration, before (or without) Privy's SDK starting.
-    if (signedIn || browserPrivySession()) setMemberCookie();
+    if (signedIn || storedPrivySession()) setMemberCookie();
   }, [signedIn]);
 }
 

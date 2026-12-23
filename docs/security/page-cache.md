@@ -73,9 +73,10 @@ A stored copy can be up to `revalidate` seconds old, and older for the first
 visitor after a quiet spell. The live numbers on it refetch at once after
 load. A copy over 60 seconds old paints no number: its boot script marks the
 root before first paint, CSS holds the space of every `.num` and progress bar,
-and the board's first live answer shows them (8 seconds at the latest;
-`components/shared-copy/shared-copy.ts`). A test fails on a Home figure the
-hold would miss (`shared-copy-home.test.tsx`).
+and the board's first live read shows them (8 seconds at the latest;
+`lib/shared-copy.ts`). A test fails on a Home figure the hold would miss
+(`shared-copy-home.test.tsx`). Text for screen readers is not held: a row's
+spoken summary keeps the stored figures until that same read.
 
 Three more rules in the browser:
 
@@ -98,16 +99,19 @@ A Privy session can live only in local storage and send no cookie. So the
 browser sets `blast_member` on sign-in and on each load with a live session, and
 clears it on sign-out (`components/social/member-cookie.ts`). It is off the
 allowlist, so the next load is the strict page. Signing in on a shared copy
-runs in place, with no reload.
+runs in place, with no reload (Jose, 1 Dec 2026). A browser that kept its
+stored session but lost the cookie also opens on one shared copy, signs in there
+as it does on the strict page, and gets the cookie back.
 
 ## Content Security Policy
 
 A stored page cannot carry a per-visit nonce. Shared copies get the same
 policy as the legal pages: `'unsafe-inline'` in place of the nonce and
 `'strict-dynamic'`. Script files still load only from this site, Privy and
-Turnstile. Jose accepted this weaker rule on 1 Dec 2026, with signing kept off
-shared copies until PR 4 is live. Hashes cannot replace it: Next's SRI covers
-script files only, not the inline flight scripts every page carries (U7).
+Turnstile. Jose accepted this weaker rule on 1 Dec 2026, also for a sign-in and
+trades made on the copy before the next load. Hashes cannot replace it: Next's
+SRI covers script files only, not the inline flight scripts every page carries
+(U7).
 
 ## Gate cookie
 

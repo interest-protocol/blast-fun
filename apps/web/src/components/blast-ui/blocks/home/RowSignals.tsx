@@ -1,3 +1,5 @@
+import clsx from "clsx";
+
 import { Sparkline } from "../../kit/Sparkline.tsx";
 import { hasSpark } from "../../kit/sparkline-data.ts";
 import type { PhoneCoin } from "./phone/coin.ts";
@@ -7,7 +9,7 @@ export function RowSignals({ coin, phone = false }: { coin: Pick<PhoneCoin, "act
   const chart = hasSpark(coin.spark);
   const sides = chart ? coin.activity?.tradeSides : undefined;
   return <span className={styles.signals} data-signals="">
-    {sides && (sides.buys !== "0" || sides.sells !== "0") ? <span className={styles.counts} title={sides.label} aria-label={sides.label} role="img">
+    {sides && (sides.buys !== "0" || sides.sells !== "0") ? <span className={clsx("num", styles.counts)} title={sides.label} aria-label={sides.label} role="img">
       {sides.buys !== "0" && <span>{sides.buys}</span>}
       {sides.sells !== "0" && <span className={styles.sells}>{sides.sells}</span>}
     </span> : null}

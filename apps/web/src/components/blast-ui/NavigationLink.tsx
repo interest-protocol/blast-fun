@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
-import { openedOnSharedCopy } from "#web/components/shared-copy/shared-copy.ts";
+import { openedOnSharedCopy } from "#web/lib/shared-copy.ts";
 import { isHomePath } from "./nav.ts";
 import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 import { useCoinIntent, useRouteFeedback } from "./RouteFeedback.tsx";

@@ -57,30 +57,14 @@ function figuresOf(page: Element, held: string) {
   return figures;
 }
 
-/** The board as the reader parses it, with enough rows for every kind of coin. */
-function readBoard(board: InstanceType<typeof Board>): AppHome {
-  const { columns, ...rest } = appHomeSchema.parse(board.read("24h"));
-  return { ...rest, columns: { new: columns.new.slice(0, 8), graduating: columns.graduating.slice(0, 8), graduated: columns.graduated.slice(0, 8) } };
-}
+/** Text with a digit that is no figure: a column's window, a list's name, the default buy in SUI. */
+const LABELS = ["24h", "Buy 2", "MCap · 24h", "Top 10"];
 
-test("an old copy of Home hides every figure that the market or the clock has moved since", async () => {
-  const held = heldSelector();
-  const board = new Board();
-  const nowMs = Date.now();
-  const stored = readBoard(board);
-  for (const stats of board.stats.values()) {
-    stats.cap = stats.cap * 3 + 1_234;
-    stats.holders += 57;
-    stats.vol = stats.vol * 2 + 777;
-    stats.change += 321;
-    if (stats.progress < 10_000) stats.progress = Math.min(9_000, stats.progress + 711);
-  }
-  const live = readBoard(board);
-  // The wide copy holds the phone's layout too.
-  const old = figuresOf(await paint(stored, nowMs), held);
-  const unmoved = new Set(figuresOf(await paint(live, nowMs + 5 * 3_600_000), held).map(({ text }) => text));
-  for (const { symbol, name } of board.coins.values()) unmoved.add(symbol).add(name);
-  assert.ok(old.some((figure) => figure.held));
-  const shown = old.filter(({ text, held }) => !held && (/^\d$/.test(text) || !unmoved.has(text)));
-  assert.deepEqual(shown, []);
+test("an old copy of Home hides every figure, so none can pass for the current one", async () => {
+  const { columns, ...rest } = appHomeSchema.parse(new Board().read("24h", true, {}, true));
+  // Enough rows for every kind of coin. The wide copy holds the phone's layout too.
+  const board = { ...rest, columns: { new: columns.new.slice(0, 8), graduating: columns.graduating.slice(0, 8), graduated: columns.graduated.slice(0, 8) } };
+  const figures = figuresOf(await paint(board, Date.now()), heldSelector());
+  assert.ok(figures.some((figure) => figure.held));
+  assert.deepEqual(figures.filter(({ text, held }) => !held && !LABELS.includes(text)), []);
 });

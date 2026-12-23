@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 
 import { SharedCopyMark } from "#web/components/shared-copy/SharedCopy.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
@@ -26,8 +27,11 @@ export function generateStaticParams() {
   return SHARED_PAGE_LAYOUTS.map((layout) => ({ layout }));
 }
 
+/** When this copy was built. One value for the whole render. */
+const buildTime = cache((): number => Date.now());
+
 export default async function SharedHomePage({ params }: Readonly<{ params: Promise<{ layout: string }> }>) {
-  const nowMs = Date.now();
+  const nowMs = buildTime();
   const [{ layout }, { trading }, initial] = await Promise.all([params, requestLaunchFlags(), readSharedAppHome()]);
   // A failed read on a rebuild keeps the last good copy instead of storing an
   // empty board for every visitor. The build (and `next dev`) still renders

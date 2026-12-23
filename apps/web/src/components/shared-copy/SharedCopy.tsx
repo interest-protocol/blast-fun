@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import { releaseHeldSeeds, SEED_STALE_BOOT_SCRIPT, setSharedCopy, sharedCopyBuiltAt } from "./shared-copy.ts";
+import { releaseHeldSeeds, SEED_STALE_BOOT_SCRIPT, setSharedCopy, sharedCopyBuiltAt } from "#web/lib/shared-copy.ts";
 
 const noSubscription = () => () => undefined;
 
