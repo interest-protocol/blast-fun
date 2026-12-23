@@ -39,15 +39,18 @@ export function HolderLine({ coinType, capUsd, units }: Readonly<{ coinType: str
   const atoms = holding && !holding.outdated ? holding.atoms : null;
   const position = supply && atoms !== null ? cardPosition(asset ?? (units ? walletOnly(atoms) : null), supply.atoms, capUsd, units) : null;
   const placeKept = usePlaceKept(holding, asset, emptied, position !== null);
-  const summary = position ? { ...position, pending: pending && atoms !== ZERO_ATOMS } : { line: null, balance: units ? undefined : null };
-  const card = placeKept || position ? <PositionSummary {...summary} /> : null;
+  const waiting = pending && !!atoms;
+  const card = position || placeKept ? <PositionSummary {...position ?? blank(units)} pending={waiting} /> : null;
   // Another wallet, a sign-out or hidden amounts take the card off at once; only a balance that changes moves it.
   return <>
     {holding && <CoinPositionPlacement key={holding.address} none={atoms === ZERO_ATOMS}>{card}</CoinPositionPlacement>}
     {/* Only a holder waits on screen: a viewer whose active wallet has none may hold nothing at all. */}
-    {!card && pending && atoms ? <PendingLine /> : null}
+    {!card && waiting && <PendingLine />}
   </>;
 }
+
+/** A card that keeps its place says nothing until its reads answer. */
+const blank = (units: PositionUnits | null | undefined) => ({ line: null, balance: units ? undefined : null });
 
 /** A verified wallet quantity remains useful while indexing catches up. Never infer its cost. */
 const walletOnly = (atoms: bigint): AccountPosition => ({ tracked_balance: atoms.toString(), basis_usd: null, wallets: 1, transfer: false, elsewhere: false });
@@ -64,7 +67,7 @@ function cardPosition(position: AccountPosition | null, supplyAtoms: bigint | st
  * Whether a card that was on screen keeps its place while it has nothing to say, a balance, a cost or a price still on
  * its way, however long that takes: a buy or a part sale leaves a position, and a failed read asks again by itself.
  * Only a balance of none ends it (every token sold), unless some are
- * `spread` to another wallet: then only a position that counts none in any wallet (`emptied`) ends it.
+ * `spread` to another wallet: then only a position that counts none in any other wallet (`emptied`) ends it.
  */
 function usePlaceKept(holding: HeldBalance | null, asset: AccountPosition | null, emptied: boolean, shown: boolean): boolean {
   const [last, setLast] = useState<"here" | "spread" | null>(null);
@@ -181,7 +184,7 @@ function useAccountPosition(coinType: string, holding: HeldBalance | null, getAc
   // index can stay behind for as long as it likes, so its cost is unavailable until it catches up.
   const unread = data === undefined || data.wallet_sync.status === "syncing";
   const pending = enabled && !isError && (unread || (mismatch && retried !== balance));
-  return { asset, pending, emptied: data?.balance === "0" };
+  return { asset, pending, emptied: data !== undefined && !heldElsewhere(data, address) };
 }
 
 type PositionQuery = Parameters<typeof pollInterval>[1] & Parameters<typeof recheckFailed>[0] & Readonly<{ state: Readonly<{ data?: SocialPortfolioPosition }> }>;
@@ -194,12 +197,14 @@ function positionPoll(address: string, atoms: bigint | undefined, query: Positio
   if (recheck !== false) return recheck;
   const data = query.state.data;
   if (atoms === ZERO_ATOMS && (data?.balance ?? "0") === "0") return false;
-  const behind = data !== undefined && atoms === ZERO_ATOMS && agreedPosition(data, address, atoms) === "mismatch"
-    && data.wallets.some((wallet) => !sameAddress(wallet.address, address) && wallet.balance !== "0");
+  const behind = data !== undefined && atoms === ZERO_ATOMS && heldElsewhere(data, address) && agreedPosition(data, address, atoms) === "mismatch";
   const status = data?.wallet_sync?.status ?? "ready";
   const every = NOT_READY_POLL_MS.get(behind && status === "ready" ? "stale" : status);
   return every === undefined ? false : pollInterval(every, query);
 }
+
+const heldElsewhere = (data: SocialPortfolioPosition, address: string) =>
+  data.wallets.some((wallet) => !sameAddress(wallet.address, address) && wallet.balance !== "0");
 
 /** The account's position once the index agrees with the active wallet's balance, a known zero included.
  * The position lists only wallets that hold the coin, so a wallet missing from it holds none. */

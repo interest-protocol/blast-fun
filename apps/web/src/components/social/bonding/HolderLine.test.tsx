@@ -548,8 +548,8 @@ test("selling one wallet's tokens keeps the card while another wallet holds some
     assert.ok(same(), "the other wallet still holds 20");
     assert.ok(readsAgain(), "the card is not left waiting");
   }
-  // Both wallets are empty: nothing is left to wait for, even while the index syncs.
-  world.pnl = held(null, { balance: "0", wallets: [], wallet_sync: { status: "syncing" } });
+  // The other wallet sold too: nothing is left to wait for, even if the index still counts what this one sold.
+  world.pnl = held("2", { balance: "10", indexed: "10" });
   await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
   await render(0n);
   await waitFor(() => !container.querySelector("[data-coin-position]"), "the card goes", 5_000);
