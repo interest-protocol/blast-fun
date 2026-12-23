@@ -37,7 +37,6 @@
 
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-import { isReadOutage, retryDelay, retryOnce } from "#web/lib/query/client.ts";
 import { isCommitQuoteFor, queryKeys } from "#web/lib/query/keys.ts";
 
 /** How long an answer is reused: the sale read's `s-maxage`. */
@@ -152,9 +151,7 @@ export function createCommitQuotes<F>(options: CommitQuoteOptions<F>): CommitQuo
         staleTime: 0,
         // The entry lives as long as this source (its `dispose` forgets it): a composer left open keeps its facts.
         gcTime: Number.POSITIVE_INFINITY,
-        // One quiet second ask when Blast was overloaded, before the box shows an error.
-        retry: (failures, error) => isReadOutage(error) && retryOnce(failures, error),
-        retryDelay,
+        retry: false,
       })
       .then(
         (answer) => answer.facts,

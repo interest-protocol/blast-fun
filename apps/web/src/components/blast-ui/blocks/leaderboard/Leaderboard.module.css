@@ -237,7 +237,7 @@
   font-size: 0.875rem;
   font-weight: 550;
 }
-.soldOut {
+.noHoldings {
   font-size: 0.875rem;
   color: var(--muted);
 }
