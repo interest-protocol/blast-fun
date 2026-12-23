@@ -187,9 +187,9 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDo
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
   const { bridge, pay, recheck } = usePayBoost({ coin, offer, sale, payment, attempt });
-  const { step, failure, paying } = attempt;
+  const { step, failure } = attempt;
   const { open } = payment;
-  const terms = paying ?? open?.terms ?? sale.offer ?? offer;
+  const terms = shownTerms({ offer, sale, payment, attempt });
   const receipt = useReceipt(payment);
   const closed = step || open || receipt ? null : closedSale(sale);
   return {
@@ -214,6 +214,11 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDo
       onDone,
     },
   };
+}
+
+/** The price and hours on the form: of the payment under way, then of the one that was sent, then today's. */
+function shownTerms({ offer, sale, payment, attempt }: Omit<Purchase, "coin" | "onDone">): Pick<PromotionOffer, "price_mist" | "hours"> {
+  return attempt.paying ?? payment.open?.terms ?? sale.offer ?? offer;
 }
 
 /** The boost's end once `added` hours are paid; null for a coin that has none yet. */
