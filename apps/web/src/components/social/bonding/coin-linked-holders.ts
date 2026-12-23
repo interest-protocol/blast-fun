@@ -141,10 +141,12 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
   } : undefined;
   const dev = canonicalAddress(creator);
   const days = useMapDays(coinType, expected, read.data ?? null, mapShown);
+  // Offline, the first read waits for a connection. It counts as failed, or its skeletons would never end.
+  const offline = read.isPending && read.isPaused;
   const mapped = days?.links ?? read.data;
   const named = useMemo(() => namedWallets(mapped, dev), [mapped, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, retrying: read.isPending && read.isFetched, uncovered: read.data === null, retry: () => void read.refetch() };
+  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && !offline && (enabled || read.isFetching), failed: read.isError || offline, retrying: read.isPending && read.isFetched, uncovered: read.data === null, retry: () => void read.refetch() };
 }
 
 /**

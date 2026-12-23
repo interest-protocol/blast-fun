@@ -51,10 +51,12 @@ function usePreviewCurve({ coin, row }: Preview, enabled: boolean) {
     queryFn: () => launch ? readPreviewCurve(launch, coin.address) : null,
     enabled: enabled && !!launch, retry: false, staleTime: 30_000, refetchOnWindowFocus: false,
   }, useAppQueryClient());
+  // Offline, the first read waits for a connection: no answer is coming, so the preview says so.
+  const offline = curve.isPending && curve.isPaused;
   return {
     plan: curve.isError ? undefined : curve.data ?? undefined,
-    pending: !!launch && curve.isPending,
-    failed: bonding && (!launch || curve.isError),
+    pending: !!launch && curve.isPending && !offline,
+    failed: bonding && (!launch || curve.isError || offline),
   };
 }
 

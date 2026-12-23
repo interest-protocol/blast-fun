@@ -246,8 +246,8 @@ test("the Activity destination reads the launch's activity and flow from blast-i
 
   const live = await coinPage(indexed("live"), freshAt("live"));
   const reading = activity(live, market, { explorer, anchor: "325910100:0:1:1" });
-  assert.match(words(reading), /Loading Loading trade flow/);
-  assert.match(words(reading), /Loading Loading launch activity/);
+  assert.match(words(reading), /Loading trade flow/);
+  assert.match(words(reading), /Loading launch activity/);
   assert.doesNotMatch(words(reading), /not connected yet|Venue trades/);
   assert.deepEqual(reading.props.source, {
     launchId: COIN_FIXTURE.launchId,
@@ -320,7 +320,7 @@ test("the Theses destination reads the launch's public theses and offers posting
 
   const open = theses(page, posting({ network: "mainnet", privyAppId: "privy-app", nonce: "n" }));
   assert.doesNotMatch(open, /Thesis are their authors' claims, not Blast's/);
-  assert.match(open, /Loading Fetching thesis/);
+  assert.match(open, /Loading thesis/);
   assert.match(open, /Sign in to post a thesis/);
   assert.doesNotMatch(open, /not connected yet/);
   const walletOnly = theses(page, posting({ network: "mainnet", privyAppId: null, nonce: "n" }));

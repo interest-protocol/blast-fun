@@ -99,22 +99,30 @@ function LaunchRow({ item, onChoose }: Readonly<{ item: LaunchMatch; onChoose: (
   );
 }
 
-/** Rows on their way, in a launch row's own grid. The status line above already names the search. */
+/** The first group on its way, under its own heading and in a launch row's own grid. The status line above already names the search. */
 function SearchSkeleton() {
   return (
-    <ol aria-hidden="true" className={styles.list}>
-      {[0, 1, 2].map((row) => (
-        <li key={row}>
-          <div className={styles.row}>
-            <SkeletonBox className={styles.icon} round />
-            <span className={styles.symbol}><SkeletonText>TICKER</SkeletonText></span>
-            <span className={styles.name}><SkeletonText>Name of the coin</SkeletonText></span>
-            <span className={styles.match}><SkeletonText>Ticker match</SkeletonText></span>
-            <span className={styles.identity}><SkeletonText>Launch 0x0000…0000 · Creator 0x0000…0000</SkeletonText></span>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <div aria-hidden="true" className={styles.results}>
+      <div className={styles.group}>
+        <div className={styles.groupHeader}>
+          <div className={styles.groupTitle}><SkeletonText>{GROUP_INFO.coins.label}</SkeletonText></div>
+          <p className={clsx(styles.order, styles.pendingWrap)}><SkeletonText>{GROUP_INFO.coins.order}</SkeletonText></p>
+        </div>
+        <ol className={styles.list}>
+          {[0, 1, 2].map((row) => (
+            <li key={row}>
+              <div className={styles.row}>
+                <SkeletonBox className={styles.icon} round />
+                <span className={styles.symbol}><SkeletonText>TICKER</SkeletonText></span>
+                <span className={styles.name}><SkeletonText>Name of the coin</SkeletonText></span>
+                <span className={styles.match}><SkeletonText>Ticker match</SkeletonText></span>
+                <span className={clsx(styles.identity, styles.pendingWrap)}><SkeletonText>Launch 0x0000…0000 · Creator 0x0000…0000 · Created 22 Nov ’26</SkeletonText></span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
   );
 }
 

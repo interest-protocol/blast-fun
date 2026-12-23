@@ -1569,6 +1569,13 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   await pass(200);
   await settle();
   assert.equal(shown(), "Unrated");
+  // With nothing read before either: a skeleton that waits for a connection would never end.
+  await show(false);
+  client.clear();
+  await show(true);
+  await pass(200);
+  await settle();
+  assert.equal(shown(), "Unrated");
   await show(false);
   onlineManager.setOnline(true);
   asked.length = 0;

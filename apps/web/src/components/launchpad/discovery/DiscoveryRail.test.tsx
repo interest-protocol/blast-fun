@@ -105,7 +105,7 @@ test("the rail offers exactly New, Near graduation and Graduated, explains the o
   assert.deepEqual(views, [["New", "true"], ["Near graduation", "false"], ["Graduated", "false"]]);
   assert.doesNotMatch(text(html), /\bHot\b|Trending/i);
   assert.match(text(html), /Newest launch first, by creation checkpoint\./);
-  assert.match(text(html), /Loading Fetching launches/);
+  assert.match(text(html), /Loading launches/);
 });
 
 test("Near graduation explains that it lists live and graduating launches at 60% or more", () => {

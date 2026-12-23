@@ -115,7 +115,7 @@ function LineChoice({ line, info }: Readonly<{ line: KeyLine; info: boolean }>) 
 function SummaryRow(status: LevelStatus) {
   const message = levelMessage(status);
   return <div role="status" className={styles.summary}>
-    {status.loading ? <><SkeletonBox className={styles.levelLoading} /><span className="sr-only">Loading averages</span></> : message ? <span>{message}</span> :
+    {status.loading ? <SkeletonBox className={styles.levelLoading} /> : message ? <span>{message}</span> :
       status.levels.map(level => <span key={level.side} title={tradeCount(level.count)}>
         Avg {level.side} <strong>{level.label}</strong>
       </span>)}
@@ -131,6 +131,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, info =
   const status = (group: SignalName) => ({ levels: result?.levels.filter(level => level.group === group) ?? [], loading: pending, ready: !!result, sample: result?.sample });
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
+    {pending && (on || groups?.smart.on) && <span role="status" className="sr-only">Loading averages</span>}
     {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={status("Smart Money")} hint={`${describeTag("smart-money").detail} From the latest 100 swaps.`} />}
     {info && groups?.smart.on && <SummaryRow {...status("Smart Money")} />}
     <Choice info={info} title="Whale" status={status("Whale")} setting={whale} hint={`${describeTag("whale").detail} From the latest 100 swaps.`} />

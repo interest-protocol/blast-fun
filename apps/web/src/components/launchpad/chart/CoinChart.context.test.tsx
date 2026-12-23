@@ -243,7 +243,8 @@ for (const { title, scenario } of cases) {
       await act(async () => fiveMinutes.click());
       assert.equal(container.querySelector("[data-kline-plot]"), plot);
       assert.ok(container.querySelector('[data-interval-pending] svg[aria-hidden="true"]'));
-      assert.equal(container.querySelector("[data-interval-pending]")?.textContent, "Showing 5m · Loading 1m…");
+      assert.equal(container.querySelector("[data-interval-pending]")?.textContent, "Showing 5m. Loading 1m.");
+      assert.equal(container.querySelector("[data-interval-pending] > .sr-only")?.textContent, "Showing 5m. Loading 1m.", "only the ring is drawn");
       assert.equal(selected(), "1m");
     }
     const checkCard = marker ? await openTraderCard(container, scenario === "crowded") : null;

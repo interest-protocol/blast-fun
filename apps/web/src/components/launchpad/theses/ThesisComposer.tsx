@@ -3,6 +3,7 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
@@ -28,7 +29,7 @@ export function ThesisComposer(props: Props) {
     enabled: active,
   }, useAppQueryClient());
   if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) {
-    return <KitButton className={toolbar.action} disabled loading loadingLabel="Checking wallet">Write a thesis</KitButton>;
+    return <KitButton className={toolbar.action} disabled loading loadingLabel="Checking wallet"><PlusIcon />Write a thesis</KitButton>;
   }
   if (!active) return <KitButtonLink className={toolbar.action} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
   const wallet = query.data;

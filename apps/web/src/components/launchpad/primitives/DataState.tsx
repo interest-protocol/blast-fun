@@ -37,7 +37,7 @@ export function DataState<T>({
 }: Readonly<{
   state: SectionState<T>;
   subject: string;
-  /** Names the operation while loading. Defaults to "Fetching {subject}". */
+  /** Names the operation while loading. Defaults to "Loading {subject}". */
   loading?: string;
   /** What an empty result means. Defaults to "No {subject} yet." */
   empty?: string;
@@ -51,7 +51,7 @@ export function DataState<T>({
     case "loading":
       return (
         <div className={styles.dataState} data-state="loading" aria-busy="true">
-          <p className="sr-only" role="status">{dataStatePresentation("loading").label} {loading ?? `Fetching ${subject}`}</p>
+          <p className="sr-only" role="status">{loading ?? `Loading ${subject}`}</p>
           <SkeletonBox className={styles.sectionSkeleton} />
           <SkeletonBox className={styles.sectionSkeleton} />
           <SkeletonBox className={styles.sectionSkeleton} />
