@@ -1777,6 +1777,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --down: #ffa3b1;
 }
 
+/* The editor palettes sit on a lighter ground, so the mouse's light is softer there and small red and green text stays at 4.5:1. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="night-owl"], [data-applied-palette="cobalt2"], [data-applied-palette="tokyo-night"], [data-applied-palette="one-dark"], [data-applied-palette="monokai"], [data-applied-palette="solarized-dark"], [data-applied-palette="ember"]) {
+  --mouse-light: color-mix(in srgb, var(--pink) 8%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 4%, transparent);
+}
+
 /* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
    A light palette's own colours are too deep for either. */
 [data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {

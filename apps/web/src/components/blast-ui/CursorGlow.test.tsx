@@ -7,6 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CursorGlow } = await import("./CursorGlow.tsx");
+const { focusModal } = await import("../ui-libraries/modal-focus.ts");
 
 const MOUSE = "(hover: hover) and (pointer: fine)";
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -40,8 +41,17 @@ test("the light starts under the mouse, trails it, and goes out when the mouse l
   move(60, 50);
   assert.equal(light.style.transform, "translate(60px, 50px)");
   assert.equal(light.style.transitionProperty, "", "from then on it trails");
-  document.documentElement.dispatchEvent(new window.Event("pointerleave"));
-  assert.equal(light.hasAttribute("data-on"), false);
+  for (const [target, leaving] of [[document.documentElement, "pointerleave"], [window, "blur"], [document, "visibilitychange"]] as const) {
+    move(60, 50);
+    assert.equal(light.hasAttribute("data-on"), true);
+    target.dispatchEvent(new window.Event(leaving));
+    assert.equal(light.hasAttribute("data-on"), false, leaving);
+  }
+  const dialog = document.createElement("div");
+  light.after(dialog);
+  const close = focusModal(dialog)!;
+  assert.equal(light.hasAttribute("data-modal-background"), false, "over a dialog it still trails the mouse");
+  close();
 });
 
 test("a phone and a visitor who asked for less motion get no light", async (t) => {

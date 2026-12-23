@@ -26,15 +26,27 @@ function Glow() {
   useEffect(() => {
     const light = glow.current!;
     const watching = new AbortController();
-    window.addEventListener("pointermove", ({ pointerType, clientX, clientY }) => {
+    const { signal } = watching;
+    function follow({ pointerType, clientX, clientY }: PointerEvent) {
       if (pointerType !== "mouse") return;
       // It lights up where the mouse is, and trails it from there.
-      light.style.transitionProperty = light.hasAttribute("data-on") ? "" : "opacity";
-      light.setAttribute("data-on", "");
+      if (!light.hasAttribute("data-on")) {
+        light.style.transitionProperty = "opacity";
+        light.setAttribute("data-on", "");
+      } else if (light.style.transitionProperty) {
+        light.style.transitionProperty = "";
+      }
       light.style.transform = `translate(${clientX}px, ${clientY}px)`;
-    }, { passive: true, signal: watching.signal });
-    document.documentElement.addEventListener("pointerleave", () => light.removeAttribute("data-on"), { signal: watching.signal });
+    }
+    function goOut() {
+      light.removeAttribute("data-on");
+    }
+    window.addEventListener("pointermove", follow, { passive: true, signal });
+    document.documentElement.addEventListener("pointerleave", goOut, { signal });
+    // Another tab or window can take over while the mouse stays where it is.
+    window.addEventListener("blur", goOut, { signal });
+    document.addEventListener("visibilitychange", goOut, { signal });
     return () => watching.abort();
   }, []);
-  return <div aria-hidden="true" className={styles.glow} ref={glow} />;
+  return <div aria-hidden="true" className={styles.glow} data-cursor-glow="" ref={glow} />;
 }
