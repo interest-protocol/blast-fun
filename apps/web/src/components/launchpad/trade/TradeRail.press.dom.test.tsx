@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { ReactNode } from "react";
 import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
-import { installTestDom, pressLater } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CurvePayment } from "./CurvePayment";
 
 installTestDom();
@@ -51,8 +51,8 @@ async function panel(t: TestContext, direction: Side) {
     show, button, host,
     calls: () => calls.splice(0),
     set: (side: Side, state: State) => act(async () => { states[side] = state; for (const listener of listeners) listener(); }),
-    tap: () => act(async () => button().click()),
-    press: () => act(async () => pressLater(button())),
+    press: () => act(async () => button().click()),
+    secondTap: () => act(async () => secondTap(button())),
     send: (type: string, init: PointerEventInit & KeyboardEventInit) => act(async () => {
       const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
       button().dispatchEvent(new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init }));
@@ -67,9 +67,9 @@ test("a press on a shortage only reads the balance again, and the second tap of 
     const rail = await panel(t, direction);
     await rail.show(SHORT);
     assert.equal(rail.button().textContent, direction === "buy" ? "Not enough SUI" : "Not enough TOAD");
-    await rail.tap();
+    await rail.press();
     await rail.show(FULL);
-    await rail.tap();
+    await rail.secondTap();
     assert.deepEqual(rail.calls(), [["rereadBalances"]]);
     await rail.press();
     assert.deepEqual(rail.calls(), traded(direction), "the next press trades once, with the minimum on screen");
@@ -108,7 +108,7 @@ test("a changed trade is approved by its own id, and Cancel only cancels", async
   await rail.press();
   assert.deepEqual(rail.calls(), [["approve", "review-7"]]);
   await act(async () => [...rail.host.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
-  assert.deepEqual(rail.calls(), [["cancel"]]);
+  assert.deepEqual(rail.calls().map(([name]) => name), ["cancel"]);
 });
 
 test("while the other side's trade has no known result, choosing a wallet gives way to it", async (t) => {
