@@ -513,7 +513,7 @@ type Connect = ReturnType<typeof orderDesk>["connect"];
 async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string, onSwapped: (connect: Connect) => void, orderSent: () => unknown) {
   const toasts: string[] = [];
   const orderKind = await dcaKind(ME);
-  const { asked, signed, address, connect, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
+  const { asked, signed, address, connect, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
   suiWallet(t, address, { down: false });
   const answer = globalThis.fetch;
@@ -545,7 +545,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string,
   assert.match(view.ticket.textContent!, new RegExp(`Step 1: swap.*SUI.*${usd.symbol}.*Step 2: order`), "both steps are named before the press");
   await view.press("[data-trade]");
   await view.settle();
-  return { asked, signed, toasts, view, alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
+  return { asked, signed, toasts, choose, view, alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
 }
 
 /** The swap lands: what is left of the ticket whatever came of the DCA after it. */
@@ -573,6 +573,15 @@ test("a refused swap is held against that amount only until the trader changes i
   assert.equal(view.text('[role="alert"]'), null, "its failure is not about the new amount");
   await view.type("amount", "10");
   assert.equal(view.text("[data-trade]"), "Place limit buy", "a new press asks for a new price");
+});
+
+// Astra, 2026-12-23: the next wallet had the order's own coin, and was held to the last one's swap.
+test("a refused swap is never held against another wallet", async (t) => {
+  const { view, choose } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
+  choose(OTHER);
+  await view.rereadAccount();
+  assert.doesNotMatch(view.text("[data-trade]")!, /minimum/);
+  assert.equal(view.text('[role="alert"]'), null);
 });
 
 test("a swap that landed before its order's answer was lost claims nothing is left over", async (t) => {

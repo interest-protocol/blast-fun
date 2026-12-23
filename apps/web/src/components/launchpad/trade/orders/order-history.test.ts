@@ -135,6 +135,8 @@ test("trades that would sit on one spot of the chart are one mark, in the middle
   assert.deepEqual(at(40, 44, 80), [{ first: 0, last: 1, x: 42, y: 21 }, { first: 2, last: 2, x: 80, y: 40 }]);
   // Astra, 2026-12-23: buys at $35K and $45K a minute apart were one mark at $40K, where nobody bought.
   assert.deepEqual(tradeMarks([{ x: 40, y: 80 }, { x: 41, y: 20 }]).map(({ first, last, y }) => [first, last, y]), [[0, 0, 80], [1, 1, 20]]);
+  // $35K and $41K on a chart from $20K to $70K: 19px apart where it is 200px tall.
+  assert.equal(tradeMarks([{ x: 40, y: 66 }, { x: 41, y: 56.4 }, { x: 42, y: 34 }]).length, 3);
   const many = at(...Array.from({ length: 255 }, (_, i) => 5 + 91 * i / 254));
   assert.ok(many.length > 10 && many.length <= 19, "a long run stays a row of marks, never one");
   assert.equal(many.at(-1)!.last, 254);

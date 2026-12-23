@@ -61,6 +61,9 @@ type Press = Readonly<{
 
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
+/** A second finger never clicks, nor does a mouse's right button. */
+const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
+
 /**
  * When a main button was last clicked, whatever that did: what the first tap of a double tap opens, closes or draws
  * again can leave another main button under the finger, so the whole page keeps one time. An ignored second tap does
@@ -95,12 +98,12 @@ function usePress(act: Act | null, asPressed: boolean) {
   function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {
     // Only a finger or a mouse counts its clicks.
     const source = click.detail > 0 ? "number" : "string";
-    const { pointerId, pointerType } = click instanceof window.PointerEvent ? click : { pointerId: null, pointerType: "" };
-    // A finger or mouse clicks once it has lifted: one still down, or let go somewhere else, did not click.
-    const candidates = presses.current.filter(({ id, down }) => typeof id === source && (source === "string" || !down));
+    const { pointerId, pointerType } = click instanceof window.PointerEvent ? click : { pointerId: -1, pointerType: "" };
+    // A finger or mouse clicks once it has lifted: one still down, let go somewhere else, or put down since did not click.
+    const candidates = presses.current.filter(({ id, down, at }) => typeof id === source && (source === "string" || !down) && at <= click.timeStamp);
     const own = candidates.filter(({ id }) => id === pointerId);
     // A click that names its finger or mouse ends that one's press, or one too old to be remembered: never another's.
-    const named = source === "number" && pointerType !== "";
+    const named = source === "number" && (pointerType !== "" || pointerId > 0);
     const behind = own.length > 0 || named ? own : candidates;
     const clicked = behind.find(({ down }) => !down);
     keep((press) => press !== clicked);
@@ -112,10 +115,10 @@ function usePress(act: Act | null, asPressed: boolean) {
     /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
     onUnavailablePress() {},
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary) begin(event.pointerId, event);
+      if (canClick(event)) begin(event.pointerId, event);
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary) end(event.pointerId, event, TAP_DELAY_MS);
+      if (canClick(event)) end(event.pointerId, event, TAP_DELAY_MS);
     },
     onPointerCancel(event: PointerEvent<HTMLButtonElement>) { keep(({ id }) => id !== event.pointerId); },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {

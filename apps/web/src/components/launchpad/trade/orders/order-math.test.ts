@@ -292,9 +292,9 @@ test("an order pays with the person's pick, else the routed default, else its ow
 
 test("a placed order's toast states the swap that funded it", () => {
   const paid = routedPaidText({ atoms: 25n * SUI, decimals: 9, symbol: "SUI" }, { atoms: 50_120_000n, decimals: 6, symbol: "USDC" });
-  assert.equal(placedSub({ symbol: "SUI", decimals: 9 }, 25n * SUI, 50_120_000n, usdcMarket), `Paid ${paid}. It shows under Your orders.`);
+  assert.equal(placedSub({ symbol: "SUI", decimals: 9 }, 25n * SUI, 50_120_000n, usdcMarket, 50_120_000n, keeperSui(1)), `Paid ${paid}. It shows under Your orders.`);
   assert.match(paid, /SUI → 50\.12\u00a0USDC$/);
-  assert.equal(placedSub({ symbol: "USDC", decimals: 6 }, 50_000_000n, null, usdcMarket), "It shows under Your orders.");
+  assert.equal(placedSub({ symbol: "USDC", decimals: 6 }, 50_000_000n, null, usdcMarket, 50_000_000n, keeperSui(1)), "It shows under Your orders.");
 });
 
 test("a swap into SUI places what is left after the keeper's gas and the network fee", () => {
@@ -343,6 +343,9 @@ test("the placed toast says what of a swap went into the order, what pays the ga
     `Paid ${paid}; ${sui(11n * SUI)} went into the order, ${sui(gas)} kept for gas, ${sui(SUI - gas)} stays in your wallet. It shows under Your orders.`,
   );
   assert.match(placedSub({ symbol: "SUI", decimals: 9 }, SUI, 3_700_000_000n, usdcMarket, 3_689_350_000n, 50_000_000n), /3,689\.35.USDC went into the order, 10\.65.USDC stays in your wallet\. It/, "no gas is paid in USDC");
+  // 1.235 SUI shared by three buys is 1.234999998: the toast rounds what went in, and says nothing of the two atoms left.
+  const thirds = dcaRequest(market, { ...dca, trades: 3, amount: 1_235_000_000n }, wallet, null).allocateCoinAmount;
+  assert.match(placedSub(usdc, 700_000n, 1_415_000_000n, market, thirds, 150_000_000n), /; 1\.23.SUI went into the order, 0\.18.SUI kept for gas\. It/);
 });
 
 test("a DCA sends each trade to the chosen Sui address, otherwise uses Aftermath's owner default", () => {

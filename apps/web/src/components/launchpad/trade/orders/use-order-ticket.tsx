@@ -95,11 +95,11 @@ const UNITS = [[String(MINUTE), "min"], [String(HOUR), "hour"], [String(DAY), "d
 const options = (list: readonly (readonly [string, string])[]) => list.map(([value, label]) => ({ value, label }));
 
 /** `step`: what the wallet is asked for now, a swap first when paying with another coin. */
-type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; places?: Places }>;
+type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort }>;
 const IDLE: Phase = { kind: "idle" };
 
-/** After a swap refused for bringing too little for a limit order: whether paying an amount would do, at the price it was quoted. */
-type Places = (amount: bigint) => boolean;
+/** A swap refused for bringing too little for a limit order: who was to pay with what, and whether an amount would do at the price it was quoted. */
+type SwapShort = Readonly<{ payer: string; places: (amount: bigint) => boolean }>;
 
 /** `price`: dollars per coin from the wallet read, for the swap's estimate only. */
 type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null; price?: number | null }>;
@@ -165,7 +165,7 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
   const unread = block === null && swapping && balance === null;
-  return { amount, setAmount, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
+  return { amount, setAmount, payer: `${dca.owner} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
 }
 
 function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, amount: bigint): LimitDraft {
@@ -294,8 +294,8 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
    * After a swap the quote coin is in the wallet: a toast that stays until dismissed says so.
    * `unsure`: the order or the swap may have landed after all, so nothing is said to be left over.
    */
-  const fail = (message: string, unsure = false, places?: Places) => {
-    setPhase({ kind: "failed", message, places });
+  const fail = (message: string, unsure = false, short?: SwapShort) => {
+    setPhase({ kind: "failed", message, short });
     const held = swapped !== null && !unsure ? `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}` : null;
     if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
     else if (!placing.watched()) toast(message, { tone: "error" });
@@ -334,9 +334,10 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
       fail("The swap brought too little to place the order.");
       return;
     }
-    const placed = mode === "limit"
-      ? await placeOrder(signer, { kind: "limit", request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) })
-      : await placeOrder(signer, { kind: "dca", request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) });
+    const order = mode === "limit"
+      ? { kind: mode, request: limitRequest(market, { ...form.limitDraft, amount }, signer.address, fee) }
+      : { kind: mode, request: dcaRequest(market, { ...form.dcaDraft, amount }, signer.address, fee) };
+    const placed = await placeOrder(signer, order);
     if (!placed.ok) {
       fail("The order transaction failed on chain. Only the network fee was spent.");
       return;
@@ -348,10 +349,10 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     reread();
     // Aftermath lists a new order a few seconds after it lands; read once more then.
     setTimeout(reread, 6_000);
-    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, amount, keeper), href: currentTransactionUrl(placed.digest) });
+    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), href: currentTransactionUrl(placed.digest) });
   } catch (error) {
-    const places = mode === "limit" && error instanceof PaySwapShortError ? (amount: bigint) => covers(error.leastFor(amount)) : undefined;
-    fail(orderFailure(error, swapped !== null), error instanceof OrderUncertainError || error instanceof PaySwapUnsureError, places);
+    const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
+    fail(orderFailure(error, swapped !== null), error instanceof OrderUncertainError || error instanceof PaySwapUnsureError, short);
   } finally {
     placing.hold(null);
   }
@@ -389,15 +390,17 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
   iconUrl: string | null;
 }>): ComponentProps<typeof OrderTicket> {
   const [typed, setTyped] = useState("");
-  const [phase, setPhase] = useState<Phase>(IDLE);
+  const [last, setPhase] = useState<Phase>(IDLE);
   // What came of the last press was about the amount before: once the trader changes it, nothing is held against the new one.
   const setAmount = (amount: string) => {
     setTyped(amount);
-    if (phase.kind === "failed") setPhase(IDLE);
+    if (last.kind === "failed") setPhase(IDLE);
   };
   const payChoice = usePayChoice(market, side, balances, typed.trim() !== "");
   const pay = payChoice.coin;
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, setAmount]);
+  // Another wallet, or the same one paying with another coin, was never refused.
+  const phase = last.kind === "failed" && last.short && last.short.payer !== form.payer ? IDLE : last;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
   const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped("") });
   const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
@@ -535,7 +538,7 @@ function actionBlock(form: OrderForm, pay: PayCoin, phase: Phase): OrderTicketAc
   const { funds, limitDraft, rereadBalance, setAmount } = form;
   // Any other reason about the amount would be a guess without the balance.
   if (rereadBalance && funds.swapping && funds.balance === null && limitDraft.amount > 0n) return { reason: BALANCE_FAILED, field: "amount", fix: rereadBalance };
-  const block = form.block ?? (phase.kind === "failed" && phase.places ? swapShortBlock(limitDraft.amount, funds, phase.places) : null);
+  const block = form.block ?? (phase.kind === "failed" && phase.short ? swapShortBlock(limitDraft.amount, funds, phase.short.places) : null);
   if (!block) return null;
   const { fix } = block;
   return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, pay.decimals)) };

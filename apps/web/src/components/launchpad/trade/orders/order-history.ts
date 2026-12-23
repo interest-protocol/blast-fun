@@ -160,8 +160,8 @@ type Place = Readonly<{ x: number; y: number }>;
 /** Trades from `first` to `last` (as listed) drawn as one mark. */
 export type TradeMark = Place & Readonly<{ first: number; last: number }>;
 
-/** How far apart two marks must be for each to be seen, in percent of the chart: it is about half as tall as it is wide. */
-const APART = { x: 5, y: 10 };
+/** How far apart two marks must be for each to be seen, in percent of the chart. A mark is 12px, on a chart of at least 260 by 160. */
+const APART = { x: 5, y: 8 };
 const overlap = (a: Place, b: Place) => Math.abs(a.x - b.x) < APART.x && Math.abs(a.y - b.y) < APART.y;
 
 /** Trades a minute apart at about one price land on one spot of a chart of hours: they are one mark there, in the middle of them. */

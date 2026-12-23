@@ -253,21 +253,33 @@ test("a press on a fix never places the order it uncovers, though another press 
 
 // Astra, 2026-12-23: a finger's click came late, borrowed the mouse's press, and an order went.
 test("a click so late that its press is forgotten never borrows another pointer's", async (t) => {
-  for (const mouse of [1, 0]) {
-    const view = await mount(t);
-    const [lift, click] = up(2) as [Sent, Sent];
+  const view = await mount(t);
+  const [lift, click] = up(2, 610) as [Sent, Sent];
+  const late: Record<string, Sent> = {
+    "named": click,
+    "named by its number alone": ["click", { ...click[1], pointerType: "" }],
+    "in a browser that names no pointer, before the mouse's press": anonymous([["click", { ...click[1], at: 550 }]])[0]!,
+  };
+  const order = async (sent: Sent) => {
     await view.draw({ asPressed: true, block: { reason: "Use 2,530 PIP ($5 minimum)", fix: () => view.ran.push("fix") } });
     await view.send(down(2), lift);
     await view.settle(550);
     await view.draw({ asPressed: true });
-    const [mouseUp, mouseClick] = up(mouse, 600) as [Sent, Sent];
-    await view.send(down(mouse, 600), mouseUp, click);
-    assert.deepEqual(view.ran, []);
+    return sent;
+  };
+  for (const [name, sent] of Object.entries(late)) for (const mouse of [1, 0]) {
+    await view.send(down(mouse, 600), up(mouse, 600)[0]!, await order(sent));
+    assert.deepEqual(view.ran, [], name);
+    await view.settle(1_000);
     view.pause();
-    await view.send(mouseClick);
-    assert.deepEqual(view.ran, ["trade"], "the mouse's own click still counts");
-    t.mock.timers.reset();
+    await view.press();
+    assert.deepEqual(view.ran.splice(0), ["trade"], `${name}: the next press counts`);
+    view.pause();
   }
+  const right = ([type, init]: Sent): Sent => [type, { ...init, button: 2 }];
+  const [unnamed] = anonymous([await order(click)]);
+  await view.send(right(down(1, 600)), right(up(1, 600)[0]!), unnamed!);
+  assert.deepEqual(view.ran, [], "a right mouse button never clicks, so it has no press to lend");
 });
 
 test("a held Enter presses once", async (t) => {
