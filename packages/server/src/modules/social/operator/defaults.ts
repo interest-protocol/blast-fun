@@ -58,6 +58,8 @@ export const defaultsSet = socialOperatorCommand<{ callsigns: string[] }>({
     const accounts = await transaction.read<{ account_id: string }>(ACCOUNTS_BY_CALLSIGN, [callsigns]);
     if (accounts.rows.length !== callsigns.length) throw new OperatorError("OPERATOR_TARGET_NOT_FOUND");
     const accountIds = accounts.rows.map((row) => row.account_id);
+    // Two names of one account are one account.
+    if (new Set(accountIds).size !== accountIds.length) throw new OperatorError("OPERATOR_INPUT_INVALID");
     await transaction.write("social_default_accounts", "DELETE FROM social_default_accounts");
     await transaction.write(
       "social_default_accounts",

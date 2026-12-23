@@ -1,7 +1,8 @@
 SET LOCAL lock_timeout = '3s';
 
 -- The rule before 0235 has no place for a member's own handle, and dropping one would break the links to it.
--- Rolling back while one exists stops here and changes nothing.
+-- Rolling back while one exists stops here and changes nothing. No handle can change until the end.
+LOCK TABLE social_accounts IN SHARE ROW EXCLUSIVE MODE;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM social_accounts WHERE profile_id IS NOT NULL AND callsign IS NOT NULL)
