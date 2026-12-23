@@ -259,14 +259,29 @@ export function newestHolders(...reads: readonly (HolderRead | null | undefined)
   return newest?.holders ?? null;
 }
 
-/** The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. */
-export function fewHoldersStat(holders: number | null | undefined): CoinStat | undefined {
+/**
+ * The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. On a
+ * coin's first day the row has no band and says the coin is new: every launch starts with few holders (Jose, 2026-12-23).
+ */
+export function fewHoldersStat(holders: number | null | undefined, firstDay = false): CoinStat | undefined {
   if (holders == null || holders >= FEW_HOLDERS) return undefined;
   const text = holders === 0 ? "None" : `Only ${holders}`;
-  return { text, value: holders, say: holders === 0 ? "Nobody holds this coin" : `${text} ${holders === 1 ? "wallet holds" : "wallets hold"} this coin` };
+  const say = holders === 0 ? "Nobody holds this coin" : `${text} ${holders === 1 ? "wallet holds" : "wallets hold"} this coin`;
+  if (firstDay) return { text: `${text} \u00b7 new coin`, value: holders, say: `${say}. The coin is new`, unbanded: true };
+  return { text, value: holders, say };
 }
 
 const DAY_MS = 86_400_000;
+
+/**
+ * The coin is under a day old, by the newest clock and the earliest launch date the screen has of it. An unknown
+ * date does not count as new. `liveAtMs` is when a live frame counted the holders.
+ */
+export function inFirstDay(reads: readonly Pick<HomeCoin, "launched_ms" | "opened_ms" | "activity">[], liveAtMs: number | null = null): boolean {
+  const born = reads.flatMap((read) => read.launched_ms ?? read.opened_ms ?? []);
+  return born.length > 0 && Math.min(...born) > Math.max(liveAtMs ?? 0, ...reads.map((read) => read.activity.to_ms)) - DAY_MS;
+}
+
 /** The venues whose every swap the read counts (`dex_swaps`), and the curve. A pool elsewhere may trade unseen. */
 const COUNTED_VENUES: readonly string[] = ["blast_curve", ...MIGRATOR_VENUES];
 
@@ -342,7 +357,7 @@ export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders
   return {
     ...stats,
     liq: poolStat(liquidityUsd),
-    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin))),
+    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin)), inFirstDay([coin], latest?.holderRead?.atMs)),
     // The live frames count a trade before the next read does.
     trades: noTradesStat([coin], latest?.tradedSinceMs),
     ...(curve && { curve }),
