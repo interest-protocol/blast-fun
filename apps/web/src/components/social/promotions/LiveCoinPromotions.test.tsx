@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
+import type { SentBoost } from "./sent-boosts.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -65,16 +66,22 @@ test("anyone sees whether a coin is boosted and can pay for it, without signing 
 });
 
 const id = "00000000-0000-4000-8000-000000000001";
+const other = "00000000-0000-4000-8000-000000000002";
 const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
-async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response; suiAtoms?: () => string }>, cards = 1) {
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response | Promise<Response>; suiAtoms?: () => string | Promise<string> }>, cards = 1) {
   const calls: string[] = [];
   const toasts: unknown[] = [];
+  let balance: Response | null = null;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: answers.suiAtoms!(), as_of_ms: 1 });
+    if (url.includes("balance_coin=")) {
+      balance = null;
+      balance = Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: await answers.suiAtoms!(), as_of_ms: 1 });
+      return balance;
+    }
     if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
     calls.push(url.endsWith("/settle") ? "settle" : init?.method === "POST" ? "buy" : "mine");
@@ -95,7 +102,24 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
   await show("buyer");
   const form = () => document.querySelector('section[aria-label="Boost $X69"]');
   const button = (label: string) => waitFor(() => [...document.querySelectorAll("button")].find((item) => item.textContent === label && !item.disabled), label);
-  return { host, show, calls, toasts, form, button };
+  /** The page reads the coin's boost again, as it does by itself after a while. */
+  const readAgain = () => act(() => client.invalidateQueries());
+  const press = async (label: string) => { const found = await button(label); await act(() => found.click()); };
+  const close = async () => {
+    await act(() => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await waitFor(() => form() === null || null, "the form to close");
+  };
+  /** The form has read the balance `suiAtoms` just answered, and had two looks' time to act on it. */
+  const balanceHeard = () => {
+    let looks = 0;
+    return waitFor(() => (balance?.bodyUsed && ++looks > 2) || null, "the balance to be read");
+  };
+  /** Another tab of this browser sends a payment for the same coin. */
+  const sendElsewhere = async (order: string, terms?: SentBoost["terms"]) => {
+    localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:${key}`]: { id: order, until: null, terms, at: Date.now() } }));
+    await act(() => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "blast.boosts" })));
+  };
+  return { host, show, calls, toasts, form, button, press, close, readAgain, sendElsewhere, balanceHeard };
 }
 
 const digest = "9".repeat(44);
@@ -135,7 +159,6 @@ test("while a payment has no answer it can be checked, even a day later with not
 });
 
 test("a payment sent from another tab stops this one from paying for the same boost", async (t) => {
-  const other = "00000000-0000-4000-8000-000000000002";
   t.after(() => dropSentBoost(wallet, key, other));
   const { show, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: expired, buy: () => assert.fail("nothing is ordered") });
   const open = await button("Boost 25 SUI");
@@ -206,8 +229,7 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   let suiAtoms = "24999999999";
   let reads = 0;
   const refused = () => Response.json({ status: "refused", reason: "cannot_pay" });
-  const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: expired, buy: refused, suiAtoms: () => { reads += 1; return suiAtoms; } });
-  const press = async (label: string) => { const found = await button(label); await act(() => found.click()); };
+  const { calls, form, button, press } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: expired, buy: refused, suiAtoms: () => { reads += 1; return suiAtoms; } });
   await press("Boost 25 SUI");
   await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
   await press("Pay 25 SUI");
@@ -223,8 +245,88 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   assert.equal(calls.length, asked, "no order until Pay itself is pressed");
 });
 
+test("the form keeps the price being paid until that payment ends, closed and opened again too", async (t) => {
+  t.after(() => dropSentBoost(wallet, key, other));
+  let clock = performance.now();
+  t.mock.method(performance, "now", () => clock);
+  const read: { ends_at_ms: null; offer: PromotionRead["offer"] } = { ends_at_ms: null, offer };
+  let answer = Promise.withResolvers<Response>();
+  const { host, calls, form, button, press, close, readAgain, sendElsewhere } = await sentCard(t, 11, { read, settle: expired, buy: () => answer.promise });
+  const reprice = async (sui: number) => {
+    read.offer = { ...offer, price_mist: `${sui}000000000` };
+    await readAgain();
+    await waitFor(() => host.textContent!.includes(`${sui} SUI`) || null, "the new price on the card");
+  };
+  await press("Boost 25 SUI");
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  await press("Pay 25 SUI");
+  await waitFor(() => calls.includes("buy") || null, "the order");
+  await reprice(30);
+  await close();
+  await press("Boost 30 SUI");
+  await waitFor(() => form()?.textContent!.includes("Preparing") || null, "the payment under way");
+  assert.match(form()!.textContent!, /25 SUI for 24 hours/);
+  await act(() => answer.resolve(noAnswer()));
+  await button("Try again");
+  assert.match(form()!.textContent!, /30 SUI for 24 hours/, "nothing was paid, so the price is today's");
+  answer = Promise.withResolvers();
+  // Any sooner would be a double tap.
+  clock += 600;
+  await press("Try again");
+  await act(() => answer.resolve(Response.json({ ...order, promotion_id: other, price_mist: "30000000000", state: "held", started_at_ms: null, ends_at_ms: null })));
+  await button("Check payment");
+  await reprice(35);
+  assert.match(form()!.textContent!, /30 SUI for 24 hours/, "it may still be paid at this price");
+  await sendElsewhere(other, { price_mist: "28000000000", hours: 24 });
+  assert.match(form()!.textContent!, /28 SUI for 24 hours/, "each payment has its own price");
+  await sendElsewhere(other);
+  assert.match(form()!.textContent!, /35 SUI for 24 hours/, "a payment from before prices were kept has none");
+  read.offer = { ...offer, price_mist: "40000000000", taken: 4, free_at_ms: Date.now() + HOUR };
+  await readAgain();
+  await waitFor(() => /40 SUI for 24 hours/.test(form()!.textContent!) || null, "today's price, with every spot taken");
+});
+
+test("a refusal that comes after the form was closed does not stand in the way of the next payment", async (t) => {
+  t.after(() => dropSentBoost(wallet, key, other));
+  const answer = Promise.withResolvers<Response>();
+  const balances = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+  let reads = 0;
+  let asked = 0;
+  const read = { ends_at_ms: null, get offer() { reads += 1; return offer; } };
+  const { calls, form, button, press, close, sendElsewhere, balanceHeard } = await sentCard(t, 11, {
+    read, settle: expired, suiAtoms: () => balances[asked++]!.promise,
+    buy: () => calls.filter((call) => call === "buy").length === 1 ? answer.promise : Response.json({ status: "refused", reason: "cannot_pay" }),
+  });
+  await press("Boost 25 SUI");
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  await press("Pay 25 SUI");
+  await waitFor(() => calls.includes("buy") || null, "the order");
+  await close();
+  const before = reads;
+  await act(() => answer.resolve(Response.json({ status: "refused", reason: "cannot_pay" })));
+  await waitFor(() => reads > before || null, "the refusal, after which the card reads the coin again");
+  await press("Boost 25 SUI");
+  await press("Pay 25 SUI");
+  await press("Not enough SUI");
+  await waitFor(() => asked === 1 || null, "the balance");
+  await close();
+  await press("Boost 25 SUI");
+  await act(() => balances[0]!.resolve("0"));
+  await balanceHeard();
+  await button("Pay 25 SUI");
+  await press("Pay 25 SUI");
+  await press("Not enough SUI");
+  await waitFor(() => asked === 2 || null, "the balance again");
+  await sendElsewhere(other, { price_mist: "28000000000", hours: 24 });
+  assert.match(form()!.textContent!, /28 SUI for 24 hours/, "another tab's payment shows while this one checks");
+  localStorage.setItem("blast.boosts", "{}");
+  await act(() => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "blast.boosts" })));
+  await act(() => balances[1]!.resolve("0"));
+  await balanceHeard();
+  await button("Pay 25 SUI");
+});
+
 test("the second tap of a double tap on a boost's check never pays", async (t) => {
-  const other = "00000000-0000-4000-8000-000000000002";
   t.after(() => dropSentBoost(wallet, key, other));
   let settle = expired;
   const { calls, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: noAnswer });
@@ -270,8 +372,7 @@ test("a double tap on Pay never accepts a boost that changed in between", async 
 test("a boost refused for want of a spot can be paid for once one opens, without a press to ask", async (t) => {
   let free: number | null = null;
   const read = { ends_at_ms: null, get offer() { return { ...offer, taken: free === null ? 1 : 4, free_at_ms: free }; } };
-  const { form, button } = await sentCard(t, 11, { read, settle: expired, buy: () => { free = Date.now() + 700; return Response.json({ status: "refused", reason: "no_spot" }); } });
-  const press = async (label: string) => { const found = await button(label); await act(() => found.click()); };
+  const { form, button, press } = await sentCard(t, 11, { read, settle: expired, buy: () => { free = Date.now() + 700; return Response.json({ status: "refused", reason: "no_spot" }); } });
   await press("Boost 25 SUI");
   await press("Pay 25 SUI");
   await waitFor(() => form()?.textContent!.includes("All spots are taken") || null, "the refusal");
@@ -311,7 +412,7 @@ test("the order names the end the buyer was shown, and a boost paid for since co
 
 test("a bought coin name links its payment, and a name still on sale links nothing", () => {
   const render = (bought: Parameters<typeof CoinNameForm>[0]["bought"]) => renderToStaticMarkup(<CoinNameForm coin={coin} name="x69" onName={() => undefined} problem={null} availability="available"
-    price={{ amount: "50", unit: { id: "usdc", symbol: "USDC" } }} days={365} signedIn step="" press="pay" block={null} error="" onPay={() => undefined} bought={bought} />);
+    price={{ amount: "50", unit: { id: "sui", symbol: "SUI" } }} days={365} signedIn step="" press="pay" block={null} error="" onPay={() => undefined} bought={bought} />);
   assert.ok(render({ until: "18 Dec 2027", digest, onCopy: () => undefined }).includes(`href="${paidUrl}"`));
   assert.ok(!render({ until: "18 Dec 2027", digest: null, onCopy: () => undefined }).includes("View transaction"), "a granted name has no payment");
   assert.ok(!render(null).includes("View transaction"));

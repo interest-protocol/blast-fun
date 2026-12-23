@@ -14,7 +14,8 @@ import { LaunchesScreenExample } from "#web/components/blast-ui/blocks/home/phon
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { ComposerForm } from "#web/components/launchpad/theses/ComposerForm.tsx";
 import { EMPTY_DRAFT } from "#web/components/launchpad/theses/theses-model.ts";
-import { CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { MarketOverview } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CoinCapFigure, CoinPriceFigure, MarketPriceRow } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 
 import { capturedLanes } from "./home-snapshot.dev.tsx";
 import styles from "./screens.module.css";

@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
+import { RouteLink as Link } from "./NavigationLink.tsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";

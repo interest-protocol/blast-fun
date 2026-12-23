@@ -5,6 +5,9 @@ import { SettingsBackBar } from "#web/components/social/settings/SettingsBackBar
 import { SettingsScreen } from "#web/components/social/settings/SettingsScreen.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 
+// The browser reads this page's data itself, so a return within 5 minutes needs nothing from the server.
+export const unstable_dynamicStaleTime = 300;
+
 /** The canonical UI's title while the feed is on ("Settings · Blast"); unchanged with it off. */
 export async function generateMetadata(): Promise<Metadata> {
   return (await requestLaunchFlags()).social ? { title: { absolute: "Settings · Blast" } } : {};

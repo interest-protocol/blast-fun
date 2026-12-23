@@ -40,7 +40,7 @@ const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.
 const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
 const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
-const { CoinPriceFigure } = await import("./CoinPageParts.tsx");
+const { CoinPriceFigure } = await import("./CoinHeaderParts.tsx");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
 const { fixtureMarket } = await import("../../../../test/fixtures/presale-pages/market-fixtures.ts");
 
