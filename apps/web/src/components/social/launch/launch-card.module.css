@@ -222,5 +222,7 @@
     background: none;
     outline: none;
   }
+  /* A phone sheet closes from its left corner: a coin with no banner over it stands beside that. */
+  .reviewCoin:first-child { padding-inline-start: 3rem; }
   .pairSheet .picker .pickerList .coin[aria-pressed="true"] { background: var(--home-control-on); }
 }

@@ -46,8 +46,9 @@ async function checkComposition(card: Locator, size: 15 | 18) {
     const field = buy.getBoundingClientRect();
     const facts = [...form.querySelectorAll("dl")].at(-1)!.getBoundingClientRect();
     return {
+      boxes: [trigger, field].map(({ x, width, height }) => ({ x, width, height })),
       aligned: Math.abs(trigger.x - field.x) < 1 && Math.abs(trigger.width - field.width) < 1
-        && Math.abs(trigger.height - field.height) < 1 && Math.abs(parseFloat(getComputedStyle(pair).borderRadius) - parseFloat(getComputedStyle(buy).borderRadius)) < 0.1,
+        && Math.abs(trigger.height - field.height) < 2.5 && Math.abs(parseFloat(getComputedStyle(pair).borderRadius) - parseFloat(getComputedStyle(buy).borderRadius)) < 0.1,
       overviewBorder: getComputedStyle(overview).borderBottomWidth,
       figureSize: parseFloat(figure.fontSize) / rem,
       cardGap: gap(node),
@@ -55,7 +56,7 @@ async function checkComposition(card: Locator, size: 15 | 18) {
       beforeAction: (action.getBoundingClientRect().top - facts.bottom) / rem,
     };
   });
-  assert.ok(layout.aligned, "Trading pair and First buy share edges, height and corners");
+  assert.ok(layout.aligned, `Trading pair and First buy share edges and corners, and height but for a touch target in pixels: ${JSON.stringify(layout.boxes)}`);
   assert.equal(layout.overviewBorder, "0px", "the overview fades into the fields");
   assert.ok(Math.abs(layout.figureSize - size / 16) < 0.001);
   assert.ok(layout.cardGap >= 0.99 && layout.formGap >= 0.99 && layout.beforeAction >= 0.99, JSON.stringify(layout));

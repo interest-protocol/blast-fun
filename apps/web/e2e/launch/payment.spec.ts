@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { Page } from "playwright-core";
+
 import { openHome, VIEWER } from "../lib/home.ts";
+
+/** Launch opens the review at a phone and a desktop width, with everything it costs and Confirm in view. */
+async function reviewKeepsConfirmInView(page: Page, theme: string) {
+  for (const width of [320, 1414]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.locator("[data-launch]").click();
+    const review = page.getByRole("dialog", { name: /Northern Lights/ });
+    await review.waitFor();
+    const confirm = review.locator("[data-confirm-launch]");
+    await confirm.getByText("Confirm launch", { exact: true }).waitFor();
+    for (const said of ["Creation fee", "Gas reserve", "Required balance", "Curve and pool locked"]) assert.equal(await review.getByText(said, { exact: true }).count(), 1, said);
+    const box = (await confirm.boundingBox())!;
+    assert.ok(box.y >= 0 && box.y + box.height <= 700, "Confirm stays in view");
+    if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/review-${theme}-${width}.png` });
+    await page.keyboard.press("Escape");
+    await review.waitFor({ state: "hidden" });
+  }
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`Launch payment in ${theme} keeps the draft and a single action through mode changes and the review`, async t => {
@@ -52,20 +72,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: /^Replace logo/ }).waitFor();
     await page.reload({ waitUntil: "domcontentloaded" });
     await action.getByText("Launch $GLOW", { exact: true }).waitFor();
-    for (const width of [320, 1414]) {
-      await page.setViewportSize({ width, height: 700 });
-      await action.click();
-      const review = page.getByRole("dialog", { name: /Northern Lights/ });
-      await review.waitFor();
-      const confirm = review.locator("[data-confirm-launch]");
-      await confirm.getByText("Confirm launch", { exact: true }).waitFor();
-      for (const said of ["Creation fee", "Gas reserve", "Required balance", "Curve and pool locked"]) assert.equal(await review.getByText(said, { exact: true }).count(), 1, said);
-      const box = (await confirm.boundingBox())!;
-      assert.ok(box.y >= 0 && box.y + box.height <= 700, "Confirm stays in view");
-      if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/review-${theme}-${width}.png` });
-      await page.keyboard.press("Escape");
-      await review.waitFor({ state: "hidden" });
-    }
+    await reviewKeepsConfirmInView(page, theme);
     assert.equal(await ticker.inputValue(), "GLOW");
     assert.equal(await page.locator('[data-f="first_buy"]').inputValue(), "1");
     assert.deepEqual(wallet.requests(), []);
