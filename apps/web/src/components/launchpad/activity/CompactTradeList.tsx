@@ -361,10 +361,7 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
       <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>
-      <span className={styles.tradeValue} title={figures.value}>{figures.value}
-        {figures.cap && <span className={styles.fillCap}> at {figures.cap} MC</span>}
-      </span>
-      <span className={styles.tradeCap}>{figures.cap ?? "—"}<span className="sr"> market cap</span></span>
+      <TradeWorth value={figures.value} cap={figures.cap} />
       <ControlChevron />
     </KitButton>
     {figures.href
@@ -390,6 +387,16 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
       </div>
     </div>
   </li>;
+}
+
+/** The fill's dollars and market cap. The table's width decides which of the two places shows the cap. */
+function TradeWorth({ value, cap }: Pick<TradeFigures, "value" | "cap">) {
+  return <>
+    <span className={styles.tradeValue} title={value}>{value}
+      {cap && <span className={styles.fillCap}> at {cap} MC</span>}
+    </span>
+    <span className={styles.tradeCap}>{cap ?? "—"}<span className="sr"> market cap</span></span>
+  </>;
 }
 
 function MarketAge({ at }: Readonly<{ at: number }>) {
