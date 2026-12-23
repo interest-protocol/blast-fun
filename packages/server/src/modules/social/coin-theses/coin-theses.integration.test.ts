@@ -272,6 +272,26 @@ test("a past trader with no balance is eligible as traded; a full probe window i
     assert.equal((await eligibility("nova", OTHER_COIN)).status, 404);
   }));
 
+test("a presale's coin takes theses once it trades in its pool, and not before", { skip }, () =>
+  withFixture(async ({ admin, eligibility, post }) => {
+    const [presaleId, digest] = [hex("5a1e"), "Pr1".padEnd(44, "1")];
+    await seedChainRead(admin, {
+      presales: [{
+        presale_id: presaleId, sale_token: OTHER_COIN, quote_type: QUOTE, sale_symbol: "OTHER", sale_name: "Other", sale_icon_url: "https://cdn.blast.fun/OTHER.png", sale_decimals: 9,
+        quote_symbol: "USDC", quote_decimals: 6, lifecycle: "funded", start_ms: 0, end_ms: 0, raise_target: "1000", min_commitment: "1", wallet_cap: null,
+        total_commitments: "1000", participants: 1, venue: "cetus", pool_id: null, updated_checkpoint: 1,
+      }],
+      presale_lifecycle: [{ presale_id: presaleId, state: "migrated", digest, timestamp_ms: NOW - 86_400_000, checkpoint: 40_000 }],
+      coin_balances: [{ coin_type: OTHER_COIN, owner: W.maya, balance: "1000", updated_checkpoint: 60_000 }],
+    });
+    assert.equal((await eligibility("maya", OTHER_COIN)).status, 404);
+    await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle = 'migrated', pool_id = $2 WHERE presale_id = $1", [presaleId, hex("b00")]);
+    const gate = coinThesisEligibilitySchema.parse(await (await eligibility("maya", OTHER_COIN)).json());
+    assert.deepEqual([gate.eligible, gate.reason], [true, "holds"]);
+    const posted = await created(await post("maya", { coin_type: OTHER_COIN, text: "In since the sale" }));
+    assert.equal(figures(posted.stamp).balance_atoms, "1000");
+  }));
+
 test("one ready wallet plus one with no sync row: eligibility is syncing, a post is 503, and the live line is null", { skip }, () =>
   withFixture(async ({ admin, eligibility, post, list, hold, thesis }) => {
     await hold(W.kai, "1000");

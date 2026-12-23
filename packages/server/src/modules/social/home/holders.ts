@@ -155,11 +155,12 @@ export function parseHoldersLimit(params: URLSearchParams): number {
  */
 export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
-    coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
+    coalesce(cs.supply, cs.total_supply, ps.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
   FROM ${HOME_EXACT_COIN_SOURCES} c
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON c.presale_id IS NULL AND lp.coin_type = c.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
+  LEFT JOIN chain_read_v1.presale_coin_supply ps ON c.presale_id IS NOT NULL AND ps.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE p.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
   LIMIT 1`;
@@ -227,6 +228,9 @@ export const HOLDER_WHYS_PLAIN_SQL = latestWhysSql(false);
 assertChainReadThroughViews(HOLDER_WHYS_SQL);
 assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
 
+/** Which transaction the ledger row `r` is of, and whether it is the wallet's net over that transaction's swaps (blast-infra's `BALANCE_SLOT`). */
+const TRANSACTION_SQL = "r.checkpoint::text || ':' || r.tx_slot::text AS transaction, r.event_slot = 4294967295 AS net";
+
 /**
  * $1 wallets, $2 the sale, $3 the basis kinds, $4 rows per wallet, $5 and $6
  * the presale and market pipelines' committed checkpoints: each wallet's rows
@@ -240,7 +244,7 @@ assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
  */
 export const HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
-    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
+    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete, ${TRANSACTION_SQL}
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
     SELECT a.kind, a.presale_id AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
@@ -263,7 +267,7 @@ assertChainReadThroughViews(HOLDER_LEDGER_SQL);
  */
 export const CURVE_HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
-    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
+    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete, ${TRANSACTION_SQL}
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
     SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
@@ -294,17 +298,43 @@ export const MOVED_PAST_BOUND_SQL = `
 assertChainReadThroughViews(MOVED_PAST_BOUND_SQL);
 const BALANCE_TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 
-/** Total dollars paid per whole token bought. Transfers and sales never enter either sum. */
-export function averageBuyUsd(rows: readonly Pick<CostBasisRow, "kind" | "coin_amount" | "usd_value">[], decimals: number): string | null {
+type PurchaseRow = CostBasisRow & Readonly<{ transaction?: string; net?: boolean }>;
+
+const isPresale = (row: Pick<CostBasisRow, "kind">) => row.kind === "presale_commit" || row.kind === "presale_claim";
+
+/**
+ * The rows without each unresolved trade that its transaction settles: blast-infra writes one beside the wallet's net
+ * trade when a route swapped the coin more than once (a buy split across pools), and the net carries all that was paid
+ * for all that was received. One with no net trade of the same wallet stays: what it bought is unknown.
+ */
+function settledRows<R extends PurchaseRow>(rows: readonly R[]): readonly R[] {
+  const keyOf = (row: R) => `${row.actor}|${row.transaction}`;
+  const settled = new Set(rows.filter((row) => row.net && row.transaction && row.kind !== "trade_unresolved").map(keyOf));
+  return rows.filter((row) => row.kind !== "trade_unresolved" || !settled.has(keyOf(row)));
+}
+
+/**
+ * Dollars paid per whole token bought, over the buys and the presale claims, a claim at what its commitments paid
+ * less its refund (the cost book's rule). Transfers and sales never enter either sum. Null when any purchase's
+ * dollars or tokens are unknown, or none was made.
+ */
+export function averageBuyUsd(rows: readonly PurchaseRow[], decimals: number): string | null {
+  const purchases = settledRows(rows);
+  const unknown = purchases.some((row) => row.kind === "trade_unresolved" || !isAccounted(row));
+  if (unknown || boughtForNothing(payingFills(purchases))) return null;
   let total = ZERO_EXACT;
   let atoms = 0n;
-  for (const row of rows) {
-    if (row.kind === "trade_unresolved") return null;
+  for (const row of purchases) {
     if (row.kind !== "trade_buy") continue;
     const usd = exactDecimal(row.usd_value);
     if (!usd?.n || !row.coin_amount || !/^[1-9][0-9]*$/.test(row.coin_amount)) return null;
     total = addExact(total, usd);
     atoms += BigInt(row.coin_amount);
+  }
+  for (const claim of costBasisBook({ rows: purchases.filter(isPresale), truncated: false }).presales.values()) {
+    if (claim.unknown) return null;
+    total = addExact(total, { n: claim.basis, scale: 18 });
+    atoms += claim.tokens;
   }
   return quotePerToken(total.n, total.scale, atoms.toString(), decimals);
 }
@@ -402,9 +432,12 @@ export function walletsOfHolders(
   return walletsOf;
 }
 
-/** `unknown`: the holders a wallet of which went past the cap or traded or claimed past the bounds, or with a trade that cannot establish a basis. */
-type HolderFill = CostBasisRow & Readonly<{ timestamp_ms: string }>;
-type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>; unknown: ReadonlySet<string> }>;
+type HolderFill = PurchaseRow & Readonly<{ timestamp_ms: string }>;
+/**
+ * `partial`: the holders a wallet of which went past the cap or traded or claimed past the bounds, so no figure stands.
+ * `unaccounted`: those with a trade that cannot establish a basis; what they paid may still be known (`averageBuyUsd`).
+ */
+type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>; partial: ReadonlySet<string>; unaccounted: ReadonlySet<string> }>;
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
 
@@ -414,15 +447,20 @@ function acquiredBeforeNaming(holder: HolderRow, fills: readonly HolderFill[], n
     kinds.includes(fill.kind) && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)));
 }
 
+/** The holder's average buy. A named holder's presale made before its naming is left out, and any buy made before it withholds the figure. */
 function buyPriceOf(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, decimals: number) {
   if (acquiredBeforeNaming(holder, fills, namedFrom, ["trade_buy"])) return null;
-  return averageBuyUsd(fills, decimals);
+  const presaleHidden = acquiredBeforeNaming(holder, payingFills(fills), namedFrom, PAYING_KINDS);
+  return averageBuyUsd(presaleHidden ? fills.filter((fill) => !isPresale(fill)) : fills, decimals);
 }
 
 const ACQUISITION_KINDS = ["trade_buy", "presale_claim"];
 /** The rows that paid for an acquisition: a claim spends commitments made before it. */
 const PAYING_KINDS = [...ACQUISITION_KINDS, "presale_commit"];
 const UNKNOWN_BUYS = Object.freeze({ bought_usd: null, first_buy_ms: null });
+
+/** Whether the request hides buys or claims, which every bought figure would tell. */
+const buysHidden = (context: HoldersReadContext) => ACQUISITION_KINDS.some((kind) => context.hiddenKinds.includes(kind));
 
 /** When the holder first bought or claimed tokens of the coin; null when it never did. A refund-only claim delivered nothing. */
 export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amount" | "timestamp_ms">[]): number | null {
@@ -435,7 +473,7 @@ export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amoun
   return first;
 }
 
-type PayingFill = Pick<HolderFill, "kind" | "coin_amount" | "actor" | "presale_id" | "asset_id">;
+type PayingFill = Pick<CostBasisRow, "kind" | "coin_amount" | "actor" | "presale_id" | "asset_id">;
 
 /** A claim that delivered tokens, which its commitments paid for; a refund-only claim paid for nothing. */
 function deliveredClaim(fill: PayingFill) {
@@ -455,8 +493,8 @@ export function payingFills<F extends PayingFill>(fills: readonly F[]): readonly
   return fills.filter(fill => fill.kind === "trade_buy" || deliveredClaim(fill) || (fill.kind === "presale_commit" && claimed.has(saleWalletKey(fill))));
 }
 
-/** A buy, or a commitment that paid for a claim, stamped at no dollars, which `averageBuyUsd` also takes for unpriced. */
-function boughtForNothing(paying: readonly HolderFill[]) {
+/** A buy, or a commitment that paid for a claim, stamped at no dollars: unpriced, never free. */
+function boughtForNothing(paying: readonly CostBasisRow[]) {
   return paying.some(fill => fill.kind !== "presale_claim" && exactDecimal(fill.usd_value)?.n === 0n);
 }
 
@@ -468,7 +506,7 @@ function boughtForNothing(paying: readonly HolderFill[]) {
  */
 function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
   if (!context.buys) return {};
-  if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
+  if (book === null || buysHidden(context)
     || boughtForNothing(payingFills(fills)) || acquiredBeforeNaming(row, payingFills(fills), namedFrom, PAYING_KINDS)) return UNKNOWN_BUYS;
   const bought = coinBoughtUsd(book, key);
   return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
@@ -477,7 +515,7 @@ function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBas
 function buyFields(context: HoldersReadContext, row: HolderRow, ledgers: HolderLedgers | null, namedFrom: ReadonlyMap<string, number>, decimals: number) {
   if (!context.averageBuy) return {};
   const fills = ledgers?.rows.get(row.who);
-  if (!fills || context.hiddenKinds.includes("trade_buy") || ledgers?.unknown.has(row.who)) return { average_buy_usd: null };
+  if (!fills || buysHidden(context) || ledgers?.partial.has(row.who)) return { average_buy_usd: null };
   return { average_buy_usd: buyPriceOf(row, fills, namedFrom, decimals) };
 }
 
@@ -496,7 +534,7 @@ async function readHolderLedgers(
 ): Promise<HolderLedgers | null> {
   const holderOfWallet = new Map<string, string>();
   for (const [who, wallets] of walletsOf) for (const wallet of wallets) holderOfWallet.set(wallet, who);
-  if (holderOfWallet.size === 0) return { rows: new Map(), unknown: new Set() };
+  if (holderOfWallet.size === 0) return { rows: new Map(), partial: new Set(), unaccounted: new Set() };
   let ledger: readonly HolderFill[];
   let moved: readonly Readonly<{ actor: string }>[];
   try {
@@ -519,7 +557,7 @@ async function readHolderLedgers(
   return holderLedgersOf(ledger, moved, holderOfWallet);
 }
 
-/** The ledger rows by holder, and the holders whose figures are unknown: a wallet past the cap, an unaccounted trade, or a wallet that traded or claimed past the bounds. */
+/** The ledger rows by holder, and the holders whose rows are partial or hold an unaccounted trade. */
 function holderLedgersOf(
   ledger: readonly HolderFill[],
   moved: readonly Readonly<{ actor: string }>[],
@@ -527,19 +565,20 @@ function holderLedgersOf(
 ): HolderLedgers {
   const rows = new Map<string, HolderFill[]>();
   const perWallet = new Map<string, number>();
-  const unknown = new Set<string>();
+  const partial = new Set<string>();
+  const unaccounted = new Set<string>();
   for (const row of ledger) {
     perWallet.set(row.actor, (perWallet.get(row.actor) ?? 0) + 1);
     const who = holderOfWallet.get(row.actor)!;
-    if (!isAccounted(row)) unknown.add(who);
+    if (!isAccounted(row)) unaccounted.add(who);
     const own = rows.get(who);
     if (own) own.push(row);
     else rows.set(who, [row]);
   }
-  for (const [wallet, count] of perWallet) if (count > COST_BASIS_ROWS_PER_WALLET) unknown.add(holderOfWallet.get(wallet)!);
+  for (const [wallet, count] of perWallet) if (count > COST_BASIS_ROWS_PER_WALLET) partial.add(holderOfWallet.get(wallet)!);
   // The balances were read after the bounds: a trade or claim past them may be in a balance, never in the ledger they cap.
-  for (const row of moved) unknown.add(holderOfWallet.get(row.actor)!);
-  return { rows, unknown };
+  for (const row of moved) partial.add(holderOfWallet.get(row.actor)!);
+  return { rows, partial, unaccounted };
 }
 
 /** A coin's indexed supply, else (a tracked pool coin) the node's circulating supply from the shared cached read. */
@@ -622,7 +661,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const fresh = isFreshPrice(price ?? undefined, context.nowMs) ? price : null;
   // A sale's supply is in its terms; another coin's is on chain.
   const supply = terms?.supply.total ?? market.supply;
-  const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.unknown.has(row.who)
+  const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.partial.has(row.who) || ledgers.unaccounted.has(row.who)
     ? null
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
   // The book's key, as each ledger statement names `asset_id`.
@@ -648,7 +687,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: why === null ? null : why.text,
       ...(context.why ? whyFields(why) : {}),
-      ...buyFields(context, row, book ? ledgers : null, namedFrom, coin.sale_decimals),
+      ...buyFields(context, row, ledgers, namedFrom, coin.sale_decimals),
       ...figures,
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
       ...boughtFields(context, row, book, ledgers?.rows.get(row.who) ?? [], namedFrom, key),

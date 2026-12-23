@@ -110,7 +110,11 @@ test("the coin's price is stamped only while fresh, and a missing supply stays n
   assert.equal((await readListedCoin(coin({ supply: null }), COIN, { nowMs: NOW, trackedPoolMarket: nodeSupply })).supply_atoms, "777");
   assert.equal((await readListedCoin(coin({ supply: null }), COIN, { nowMs: NOW, trackedPoolMarket: async () => ({}) })).supply_atoms, null);
   assert.equal((await readListedCoin(coin({ supply: "0" }), COIN, { nowMs: NOW })).supply_atoms, null, "a zero supply is unknown");
-  // A coin that is not a tracked pool's, or not listed at all, is not found.
+  // A presale's coin is listed once it trades in its pool.
+  const presale = { presale_id: "0x5a1e", tracked_pool_only: false };
+  assert.equal((await readListedCoin(coin(presale), COIN, { nowMs: NOW })).supply_atoms, "900");
+  await assert.rejects(readListedCoin(coin({ ...presale, pool_id: null }), COIN, { nowMs: NOW }), { code: "not_found" });
+  // A curve launch, or a coin not listed at all, is not found.
   await assert.rejects(readListedCoin(coin({ tracked_pool_only: false }), COIN, { nowMs: NOW }), { code: "not_found" });
   await assert.rejects(readListedCoin({ read: async () => result([]) } as unknown as ReadableDatabase, COIN, { nowMs: NOW }), { code: "not_found" });
 });

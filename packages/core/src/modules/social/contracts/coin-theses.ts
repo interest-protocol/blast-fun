@@ -4,11 +4,11 @@ import { feedItemAccountActorSchema, socialAsOfSchema } from "./items.ts";
 import { socialUuidSchema } from "./primitives.ts";
 
 /**
- * Theses on a listed coin (a tracked pool's coin, `INDEXED_POOL_COINS`), each with the position its
+ * Theses on a listed coin (a tracked pool's coin, `INDEXED_POOL_COINS`, or a presale's coin once it trades), each with the position its
  * author wrote it from, frozen at posting (migrations 0217 and 0223, `server/modules/social/coin-theses/`).
  * A position counts the author's shared wallets only: the ones the wallet page names. It is
  * `{ "position": "private" }` with none, and while the shared set is not the one it was stamped from.
- * A coin that is not tracked-pool-only is `404 not_found` on every route.
+ * Any other coin is `404 not_found` on every route.
  *
  * - `GET /api/social/home/theses?coin=&before=&author=`: no authentication, bucket `social_read`,
  *   read on the replica, cached 10 s at origin and edge and never served stale. A fixed page of 20.
