@@ -336,13 +336,16 @@ test("a sale names its creator by their public account now, also when it was lin
     const named = await read();
     assert.equal(named.creator?.wallet, PRESALE_STORY_WALLETS.luca);
     assert.equal(named.creator?.account?.callsign, "lucaromano");
-    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca]);
-    assert.deepEqual((await read()).creator, { wallet: PRESALE_STORY_WALLETS.luca, account: null });
-    await admin.query("UPDATE social_accounts SET privacy = 'public', sharing_since = now() WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca]);
+    await admin.query("UPDATE social_accounts SET sharing_since = now() WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca]);
     await admin.query("UPDATE social_account_wallets SET verified_at = now() WHERE address = $1", [PRESALE_STORY_WALLETS.luca]);
-    assert.equal((await read()).creator?.account?.callsign, "lucaromano", "public and linked long after the sale was created");
+    assert.equal((await read()).creator?.account?.callsign, "lucaromano", "linked long after the sale was created");
     await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [story.presaleIds.MRDN, `0x${"f".repeat(64)}`]);
-    assert.deepEqual((await read()).creator, { wallet: `0x${"f".repeat(64)}`, account: null });
+    assert.deepEqual((await read()).creator, { wallet: `0x${"f".repeat(64)}`, account: null }, "a wallet linked to nobody");
+    await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [story.presaleIds.MRDN, PRESALE_STORY_WALLETS.luca]);
+    // As closing an account leaves its row (`wallets/unlink.ts`), here with the wallet's link still there.
+    await admin.query(`UPDATE social_accounts SET deleted_at = now(), sui_address = NULL, privacy = 'private', sharing_since = NULL, portfolio_public = false
+      WHERE account_id = $1`, [PRESALE_STORY_ACCOUNTS.luca]);
+    assert.deepEqual((await read()).creator, { wallet: PRESALE_STORY_WALLETS.luca, account: null }, "a closed account");
   }));
 
 test("UI-10: a sale page reads its figures, momentum, named backers, theses, raise and terms", { skip }, () =>
