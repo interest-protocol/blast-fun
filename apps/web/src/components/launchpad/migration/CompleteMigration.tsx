@@ -190,7 +190,7 @@ function mainActionOf({ action, settlement }: MigrationFlowState, controls: Cont
       return { ...approve, working: action.review.signer.kind === "wallet" ? "Confirm in your wallet…" : "Migrating…" };
     case "reconciling":
     case "succeeded":
-      return { ...approve, working: "Migrating…" };
+      return { ...approve, working: "Confirming on Sui…" };
     case "blocked":
     case "rejected":
     case "failed":
@@ -220,10 +220,14 @@ function SecondAction({ action, controls }: Readonly<{ action: MigrationFlowStat
   }
 }
 
-function Completed({
-  completion,
-  lostRace,
-}: Readonly<{ completion: MigrationCompletion; lostRace: boolean }>) {
+/** What became of this wallet's own attempt when another one migrated the launch. */
+function ownAttempt(action: MigrationFlowState["action"]): string {
+  if (action.phase === "failed" && action.stage === "execution") return "Your transaction failed. Only the network fee was spent.";
+  if (action.phase === "ambiguous") return "Your transaction completed without migrating the launch. Only the network fee was spent.";
+  return "Nothing was submitted from your wallet.";
+}
+
+function Completed({ completion, action }: Readonly<{ completion: MigrationCompletion; action: MigrationFlowState["action"] }>) {
   if (completion.by === "you") {
     return (
       <>
@@ -242,7 +246,7 @@ function Completed({
       <p className={styles.message} role="status">
         <StatusText tone="flat">Already migrated.</StatusText>
       </p>
-      <p className={styles.note}>{lostRace ? "Your transaction failed. Only the network fee was spent." : "Nothing was submitted from your wallet."}</p>
+      <p className={styles.note}>{ownAttempt(action)}</p>
     </>
   );
 }
@@ -263,7 +267,7 @@ export function MigrationPanel({
       {/* While Sui confirms, the button already says so. */}
       <div aria-live={action.phase === "reconciling" ? "off" : "polite"} className={styles.step}>
         {completed ? (
-          <Completed completion={completed} lostRace={action.phase === "failed" && action.stage === "execution"} />
+          <Completed completion={completed} action={action} />
         ) : (
           <Step state={state} venue={venue} signerKinds={signerKinds} controls={controls} />
         )}

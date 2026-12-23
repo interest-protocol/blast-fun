@@ -10,11 +10,12 @@ import { createMigrationFlow, type MigrationDiagnostic, type MigrationFlowState 
 
 function harness(
   overrides: Partial<MigrationFixtureState> = {},
-  options: Readonly<{ onSignature?: () => void } & Pick<Parameters<typeof createMigrationFlow>[0], "report" | "readLifecycle">> = {},
+  options: Readonly<{ onSignature?: () => void; decide?: FixtureSignerBehavior["decide"] } & Pick<Parameters<typeof createMigrationFlow>[0], "report" | "readLifecycle">> = {},
 ) {
   const fixture = createMigrationFixtureChain(overrides);
   const counts = { signatures: 0, completions: [] as unknown[], diagnostics: [] as MigrationDiagnostic[] };
   const behavior: FixtureSignerBehavior = {
+    decide: options.decide,
     onRequest: () => {
       counts.signatures += 1;
       options.onSignature?.();
@@ -142,18 +143,57 @@ test("the loser of a race after signing reconciles from the launch's Migrated st
   ]);
 });
 
-test("a check left over from an earlier attempt never closes the card over an open signature", async () => {
+/** An attempt that failed and was left while its check still reads the launch, then a second one up for approval. */
+async function secondAttempt(options: Parameters<typeof harness>[1] = {}) {
   const answer = Promise.withResolvers<"Migrated">();
-  const run = harness({ simulation: "failure" }, { readLifecycle: () => answer.promise, onSignature: () => answer.resolve("Migrated") });
+  const run = harness({ simulation: "failure" }, { ...options, readLifecycle: () => answer.promise });
   run.flow.submit();
   run.flow.chooseSigner("wallet");
   while (run.flow.getState().action.phase !== "blocked") await new Promise((resolve) => setImmediate(resolve));
   run.flow.cancel();
   run.fixture.state.simulation = "success";
   await review(run);
+  return { run, answer };
+}
+
+test("a check left over from an earlier attempt never closes the card over an open signature", async () => {
+  const { run, answer } = await secondAttempt({ onSignature: () => answer.resolve("Migrated") });
   const done = await approve(run);
   assert.equal(done.action.phase, "succeeded");
   assert.deepEqual(done.settlement.status === "completed" && done.settlement.by, "you");
+});
+
+test("what that check saw closes the card once the signature is declined", async () => {
+  const { run, answer } = await secondAttempt({ decide: () => "reject" });
+  const ended = approve(run);
+  // It answers during the last check before the signature.
+  answer.resolve("Migrated");
+  const declined = await ended;
+  assert.equal(declined.action.phase, "rejected");
+  assert.deepEqual(declined.settlement.status === "completed" && declined.settlement.by, "another");
+  assert.equal(run.fixture.calls.execute, 0);
+});
+
+test("nor does it credit another wallet while this wallet's own transaction has no answer yet", async () => {
+  const { run, answer } = await secondAttempt();
+  Object.assign(run.fixture.state, { execution: "unknown", confirmation: "pending" });
+  assert.equal((await approve(run)).action.phase, "ambiguous");
+  answer.resolve("Migrated");
+  const held = await settle(run);
+  assert.deepEqual([held.action.phase, held.settlement.status], ["ambiguous", "open"]);
+  run.fixture.state.confirmation = "checkpointed";
+  run.flow.recheck();
+  const done = await settle(run);
+  assert.deepEqual(done.settlement.status === "completed" && done.settlement.by, "you");
+});
+
+test("a review that found the launch in another state is not contradicted by a check that cannot answer", async () => {
+  const run = harness({}, { readLifecycle: () => Promise.reject(new Error("offline")) });
+  run.fixture.migrateElsewhere();
+  const state = await review(run);
+  assert.match(state.action.phase === "blocked" ? state.action.block.message : "", /no longer waits for a migration/);
+  assert.equal(state.settlement.status, "unverified");
+  assert.doesNotMatch(state.settlement.status === "unverified" ? state.settlement.message : "", /whether it migrated/);
 });
 
 test("a failed simulation leaves the launch visibly ready and retryable", async () => {

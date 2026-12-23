@@ -126,7 +126,7 @@ test("from the review to the last confirmation the button stays, says the step a
   const shown = [actions.preflighting, approved, signing, reconciling, succeeded].map((action) => render(action));
   assert.deepEqual(shown.map(buttons), [[], [], [], [], []]);
   assert.deepEqual(shown.map(off), [
-    ["Approve and sign", "Cancel"], ["Migrating…", "Cancel"], ["Confirm in your wallet…", "Cancel"], ["Migrating…"], ["Migrating…"],
+    ["Approve and sign", "Cancel"], ["Migrating…", "Cancel"], ["Confirm in your wallet…", "Cancel"], ["Confirming on Sui…"], ["Confirming on Sui…"],
   ]);
   const [fact] = review.review.facts;
   for (const html of shown.slice(1, 3)) assert.ok(html.includes(fact!.value), "what is being signed stays on screen");
@@ -146,6 +146,9 @@ test("when this wallet's transaction lost the race, the completion says it faile
   assert.match(html, /Your transaction failed\. Only the network fee was spent/);
   assert.doesNotMatch(html, /because the launch had already migrated/);
   assert.deepEqual(buttons(html), []);
+  // Nor when it went through without migrating the launch.
+  const without = render(actions.ambiguous, { status: "completed", by: "another", digest: null, explorerUrl: null });
+  assert.match(without, /Your transaction completed without migrating the launch/);
 });
 
 test("an unresolved submission offers only a recheck, never a way back to another attempt", () => {

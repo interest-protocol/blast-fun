@@ -64,6 +64,9 @@ export type MigrationFlow = Readonly<{
 const STILL_READY =
   "Sui still shows this launch as migration ready, so it has not migrated. Nothing else was submitted; review the migration again to retry.";
 const UNVERIFIED = "Blast could not read the launch from Sui to tell whether it migrated. Nothing else was submitted.";
+// After a review that found the launch in another state, the check must not contradict it.
+const NOW_READY = "Sui now shows this launch as ready to migrate. Review the migration again.";
+const NOT_READ_AGAIN = "Blast could not read the launch again just now. Nothing was submitted.";
 
 /** How long each own-digest lookup may take before a foreign completion is concluded. */
 const OWN_DIGEST_TIMEOUT_MS = 5_000;
@@ -115,16 +118,18 @@ export function createMigrationFlow({
   let notifyConfirmation: ((completion: MigrationCompletion) => void) | undefined;
   // Identifies the action state a check belongs to; a check for an older one is dropped.
   let checkToken = 0;
+  // A read showed the launch migrated while this wallet's own attempt was open. A migration is final, so it stays true.
+  let seenMigrated = false;
   // Digests this flow submitted whose outcome Sui has not settled (neither succeeded nor failed).
   const unresolved = new Set<string>();
 
   /** While a submitted transaction is unresolved, nothing may leave it or start another attempt. */
   const holding = () => unresolved.size > 0;
 
-  /** Between the approval and its answer from Sui, this wallet can still sign or has just sent. */
+  /** Between the approval and its answer from Sui, this wallet can still sign or has just sent, so the credit is open. */
   function attemptOpen(): boolean {
     const now = action.getState();
-    return now.phase === "signing" || now.phase === "reconciling" || (now.phase === "preflighting" && now.purpose !== "review");
+    return holding() || now.phase === "signing" || now.phase === "reconciling" || (now.phase === "preflighting" && now.purpose !== "review");
   }
 
   /** This flow's own unresolved transaction that carries `Migrated`, if one landed. */
@@ -174,6 +179,20 @@ export function createMigrationFlow({
     for (const listener of completedListeners) listener(completion);
   }
 
+  /** Remembers what this flow sent until Sui settles it. */
+  function trackSubmission(next: ActionState<MigrationInput>) {
+    // A checkpointed transaction without `Migrated` is final: it can no longer migrate the launch.
+    if (next.phase === "ambiguous" && next.reason === "evidence-missing") unresolved.delete(next.digest);
+    else if (next.phase === "reconciling" || next.phase === "ambiguous") unresolved.add(next.digest);
+    if ((next.phase === "succeeded" || next.phase === "failed") && next.digest) unresolved.delete(next.digest);
+  }
+
+  /** Another wallet's migration, once this wallet's own attempt has ended without one. */
+  function completeByAnother() {
+    seenMigrated = true;
+    if (!attemptOpen()) complete({ by: "another", digest: null, explorerUrl: null });
+  }
+
   async function check() {
     const token = (checkToken += 1);
     settlement = { status: "checking" };
@@ -190,16 +209,16 @@ export function createMigrationFlow({
     if (lifecycle === "Migrated") {
       // Never credit another wallet with a migration this wallet's own unresolved transaction made.
       const own = await ownMigration().catch(() => null);
-      // An earlier attempt's check may not close the card over an open signature: that attempt's own end tells.
-      if (!own && attemptOpen()) return;
-      return complete(own ?? { by: "another", digest: null, explorerUrl: null });
+      return own ? complete(own) : completeByAnother();
     }
     if (token !== checkToken) return;
+    const { action: checked } = state;
+    const contradicted = checked.phase === "blocked" && checked.block.code === "stale-lifecycle";
     settlement =
       lifecycle === null
-        ? { status: "unverified", message: `${UNVERIFIED} (${failure})` }
+        ? { status: "unverified", message: `${contradicted ? NOT_READ_AGAIN : UNVERIFIED} (${failure})` }
         : lifecycle === "MigrationReady"
-          ? { status: "still-ready", message: STILL_READY }
+          ? { status: "still-ready", message: contradicted ? NOW_READY : STILL_READY }
           : { status: "open" };
     publish();
   }
@@ -218,12 +237,10 @@ export function createMigrationFlow({
     if (before.phase === "signing" && (next.phase === "reconciling" || next.phase === "ambiguous")) {
       emit({ event: "migration_manual_used", venue: diagnosticsVenue });
     }
-    // A checkpointed transaction without `Migrated` is final: it can no longer migrate the launch.
-    if (next.phase === "ambiguous" && next.reason === "evidence-missing") unresolved.delete(next.digest);
-    else if (next.phase === "reconciling" || next.phase === "ambiguous") unresolved.add(next.digest);
-    if ((next.phase === "succeeded" || next.phase === "failed") && next.digest) unresolved.delete(next.digest);
+    trackSubmission(next);
     if (settlement.status === "completed") return publish();
     if (next.phase === "succeeded") return complete({ by: "you", digest: next.digest, explorerUrl: next.explorerUrl });
+    if (seenMigrated && !attemptOpen()) return completeByAnother();
     if (needsCheck(next)) {
       publish();
       void check();
