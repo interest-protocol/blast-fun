@@ -1982,6 +1982,17 @@ A presale vault's fee rewards.
 | `coin-shared-rewards` | Creator and holders | both |
 | `coin-creator-rewards` | Creator only | both |
 
+### WaitingFigure
+
+[blocks/coin/WaitingFigure.tsx](blocks/coin/WaitingFigure.tsx) · examples [blocks/coin/WaitingFigure.example.tsx](blocks/coin/WaitingFigure.example.tsx) · `/dev/ui#blocks/coin/WaitingFigure`
+
+A figure on its way: a skeleton as wide as `sample`, and a dash in the same space once the wait is too long.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `waiting-figure` | On its way: a skeleton, then a dash in the same space after 15 seconds | both |
+| `missing-figure` | No figure: a dash at once | both |
+
 ### WalletTiers
 
 [blocks/coin/WalletTiers.tsx](blocks/coin/WalletTiers.tsx) · examples [blocks/coin/WalletTiers.example.tsx](blocks/coin/WalletTiers.example.tsx) · `/dev/ui#blocks/coin/WalletTiers`
