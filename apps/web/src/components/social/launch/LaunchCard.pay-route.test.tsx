@@ -9,7 +9,7 @@ const { document } = installTestDom();
 const { LaunchCard } = await import("./LaunchCard");
 const { initialLaunchState, issuesOf, launchStore } = await import("./launch-store");
 
-test("a Blast wallet short of its first buy reviews the swap's two amounts; any other wallet keeps “Add X to continue”", async (t) => {
+test("a Blast wallet short of its first buy reviews the swap's two amounts; any other wallet keeps “Add X”", async (t) => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { SUI_COIN_TYPE, USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
@@ -85,20 +85,17 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   // A wallet session (or an unknown signer) keeps today's way: add the coin.
   for (const walletSigner of ["wallet", null] as const) {
     await show({ walletSigner });
-    assert.equal(button().textContent, "Add funds");
-    assert.match(container.textContent!, /Add 50 USDC to continue/);
+    assert.equal(button().textContent, "Add 50 USDC");
     assert.equal(container.querySelector("[data-routed]"), null);
   }
   assert.equal(quotes.length, 0, "only a Blast wallet is quoted");
 
   await show({ walletSigner: "privy" });
-  assert.match(container.textContent!, /Getting swap quotes…/);
   await planned();
   const routed = container.querySelector('[aria-label="Paid with other coins"]');
   assert.ok(routed, "the review shows the swap");
   assert.match(routed.textContent!.replace(/\u00a0/g, " "), /^First buy20\.\d+ SUI → 50 USDC$/);
-  assert.doesNotMatch(container.textContent!, /Add 50 USDC to continue/);
-  assert.notEqual(button().textContent, "Add funds");
+  assert.doesNotMatch(container.textContent!, /Add 50 USDC/);
   assert.match(container.textContent!, /Unused gas and swap change stay in your wallet/);
   assert.equal(quotes.length, 1);
   assert.equal(quotes[0]!.in_coin, SUI_COIN_TYPE);
@@ -110,7 +107,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   client.clear();
   await show({ walletSigner: "privy" });
   await planned();
-  assert.equal(button().textContent, "Add funds");
+  assert.equal(button().textContent, "Add 50 USDC");
   // Nothing was pressed, so the card never says "Nothing was sent"; its code line names the refusal.
   assert.match(container.textContent!, /No single coin covers \$50\.00\. Most: \$7\.\d\d in SUI\. Add 50 USDC to continue\./);
   assert.match(container.textContent!, /Code: insufficient_balance\./);
@@ -121,8 +118,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   client.clear();
   const asked = quotes.length;
   await show({ walletSigner: "privy", draft: { ...draft, creator_fee_recipient: "@alice" } });
-  assert.equal(button().textContent, "Add funds");
-  assert.match(container.textContent!, /Add 50 USDC to continue/);
+  assert.equal(button().textContent, "Add 50 USDC");
   assert.equal(quotes.length, asked, "no quote for a launch the server would refuse");
 
   // While a press is on its way the card holds its quotes.

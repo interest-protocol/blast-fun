@@ -183,14 +183,7 @@
 }
 .note:empty, .note:has(> :global(.sr-only):only-child) { position: absolute; min-height: 0; }
 .message { color: var(--muted); font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
-.message[data-shortfall] { color: var(--ink); font-size: .9375rem; font-weight: 650; }
 .note button > svg { color: var(--warn); }
-.finish .launch {
-  inline-size: 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .disclosures .advanced .advToggle {
   justify-content: space-between;

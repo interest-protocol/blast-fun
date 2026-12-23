@@ -117,7 +117,7 @@ test("new SUI curve forms require a 500 SUI target and a 70% pool share", () => 
   const curve = text(renderToStaticMarkup(<CurveStep form={{ ...form(below), rules: lowRules }} />));
   assert.match(curve, /Set a raise target of at least 500 SUI/);
   assert.match(curve, /At least 70% of the SUI raise must go to the pool/);
-  assert.equal(launchBlockedReason(below, issuesOf(below)), "Fix graduation to launch.");
+  assert.equal(launchBlockedReason(below, issuesOf(below)), "Fix graduation to launch");
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
 });
 
@@ -266,9 +266,8 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   const paid = launchCard({ ...done, networkFees: "wallet" });
   assert.match(text(paid), /Gas reserve 2 SUI/);
   assert.match(paid, /Unused gas stays in your wallet/);
-  assert.match(text(paid), /Verify your selected wallet/);
   const blast = launchCard({ ...done, networkFees: "blast" });
-  assert.match(blast, /data-launch=""[^>]*disabled=""/, "an unsupported gas payer cannot submit");
+  assert.match(blast, /data-launch=""[^>]*aria-disabled="true"/, "an unsupported gas payer cannot launch");
   assert.doesNotMatch(text(aside), /Three signatures/);
   // No estimate repeats the money sentence.
   assert.doesNotMatch(aside, /≈/);
@@ -285,18 +284,16 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   const signs = [...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
   assert.deepEqual(signs, [`Create \$${done.draft.symbol}`, `Register \$${done.draft.symbol}`, "Start trading"]);
   // The card names the coin on its own action, as presale Publish does.
-  assert.match(aside, /<button[^>]*>Launch \$PIP<\/button>/);
-  assert.match(launchCard({ ...done, logoUrl: null }), /data-launch=""[^>]*disabled=""/, "a missing logo blocks launch");
-  assert.match(text(launchCard({ ...done, logoUrl: null })), /Add logo/);
+  assert.match(aside, /<button[^>]*data-launch=""[^>]*><span[^>]*>Launch \$PIP</);
+  assert.match(launchCard({ ...done, logoUrl: null }), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add logo</, "a missing logo blocks launch");
 });
 
 test("Launch is one action with one reason line, and the right column never draws a second", () => {
-  const primary = (html: string) => html.match(/class="k-btn pri\b/g)?.length ?? 0;
   const blocked = { ...ready(), step: "review" as const, logoUrl: null };
   const card = launchCard(blocked);
   assert.equal(card.match(/data-launch=""/g)?.length, 1);
-  assert.equal(primary(card), 1);
-  assert.equal(text(card).match(/Add logo/g)?.length, 1);
+  assert.doesNotMatch(card, /class="k-btn pri\b/, "no pink button while something is missing");
+  assert.equal(card.match(/>Add logo</g)?.length, 2, "on the button, and read out");
   assert.doesNotMatch(card, /Review launch|How it appears/);
   const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
   const review = renderToStaticMarkup(<ReviewStep state={{ ...ready(), step: "review", draft: { ...ready().draft, symbol } }} />);
@@ -389,7 +386,7 @@ test("a step is checked only once it is finished, and Launch says only what is m
   assert.deepEqual(LAUNCH_STEPS.filter((step) => stepDone(LAUNCH_STEPS, step, state.step, open)), ["curve", "details"]);
   assert.equal(launchBlockedReason(state, issues), "Add name and logo");
   const badSite = { ...done, step: "review" as const, draft: { ...done.draft, site: "not a website" } };
-  assert.equal(launchBlockedReason(badSite, issuesOf(badSite)), "Fix the links to launch.");
+  assert.equal(launchBlockedReason(badSite, issuesOf(badSite)), "Fix the links to launch");
   assert.match(text(launchCard(state)), /Add name and logo/);
 });
 
@@ -421,7 +418,7 @@ test("a saved TSUI draft opens on SUI once TSUI is no longer admitted; other coi
 
 test("an incomplete launch never claims readiness or renders an empty identity", () => {
   const state = { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready" as const, step: "curve" as const };
-  assert.match(launchCard(state), /data-launch=""[^>]*disabled=""/);
+  assert.match(launchCard(state), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add name, ticker and logo</);
   const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, step: "review" }} />));
   assert.doesNotMatch(review, /missing|\$ ·/i, "empty rows stay empty and a blank ticker never reads as a bare $");
   assert.match(review, /— — · Bonding/);

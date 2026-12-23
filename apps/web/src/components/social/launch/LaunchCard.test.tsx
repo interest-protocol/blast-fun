@@ -184,7 +184,8 @@ test("waiting for default amounts never asks for a graduation correction", () =>
   const state = ready();
   const draft = { ...state.draft, graduation_target: 0, virtual_quote: 0 };
   const pending = { ...state, draft, amountsFor: draft.quote_type };
-  assert.match(text(card(pending)), /Loading starting amounts/);
+  assert.doesNotMatch(text(card(pending)), /Fix graduation/);
+  assert.match(text(card(pending)), /Launch \$PIP/);
   assert.match(text(card({ ...pending, logoUrl: null })), /Add logo/);
   assert.match(text(card({ ...pending, amountsFor: null })), /Fix graduation/);
   assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
@@ -279,14 +280,15 @@ test("the fee total counts a saved draft's fee recipients, so it never disagrees
   assert.match(card(short), /data-over="true"/, "under 100 is wrong too, not only over");
 });
 
-test("an unfinished draft points to invalid fields with Launch disabled", () => {
+test("an unfinished draft names its invalid fields on the button", () => {
   const base = ready();
   const unfinished = card({ ...base, draft: { ...base.draft, x_handle: "elon/evil" } });
-  assert.match(tagAt(unfinished, "data-launch"), /disabled/);
-  assert.match(text(unfinished), /Fix the links to launch/);
+  assert.match(unfinished, /<button[^>]*data-launch=""[^>]*><span[^>]*>Fix the links to launch</);
+  assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/, "a press leads to the bad field");
 
-  // No wallet is not something the creator can fix on this page: that closes it.
-  assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /disabled/);
+  // No wallet is not something the form can fix: the button names it, once the lookup is over.
+  assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /aria-disabled="true"/);
+  assert.match(card({ ...base, selfAddress: null, checkingWallet: false }), /<button[^>]*data-launch=""[^>]*>.*Verify your selected wallet to launch</);
 });
 
 /**
@@ -375,7 +377,7 @@ test("a fee error does not invent a first-buy error", () => {
   const messages = issuesOf(broken).map((issue) => issue.message);
   assert.ok(messages.some((message) => /Make the shares add up to 100%/.test(message)), "the fees are wrong");
   assert.ok(!messages.some((message) => /first buy cannot execute/.test(message)), "and the first buy is not");
-  assert.match(text(card(broken)), /Fix the fees to launch\./);
+  assert.match(text(card(broken)), /Fix the fees to launch/);
 });
 
 test("a creator resuming a launch can still copy a recipient's address", () => {
@@ -417,7 +419,7 @@ test("following the guidance brings the first bad field on screen, not the top o
 
   const broken = ready({ recipientOpen: true, draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
-  await act(async () => container.querySelector<HTMLButtonElement>(".note button")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   // The reveal waits a frame for the row it just opened to render.
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
@@ -533,7 +535,7 @@ test("the press waits for the Creator fees panel to expand", async (t) => {
     const finished = new Promise<void>(resolve => finish.set(panel, resolve));
     Object.defineProperty(panel, "getAnimations", { configurable: true, value: () => [{ transitionProperty: "height", finished }] });
   }
-  await act(async () => container.querySelector<HTMLButtonElement>(".note button")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));

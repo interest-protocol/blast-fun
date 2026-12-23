@@ -5,7 +5,7 @@ import { INITIAL_LAUNCH_GAS_RESERVE_MIST, launchPostQuantumTermsSchema, type Lau
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { shortfallText } from "./launch-funding";
+import { addFundsText } from "./launch-funding";
 import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { walletQuery } from "../queries";
@@ -14,7 +14,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
-import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState, type PressedFor } from "./launch-store";
+import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, selectedPostQuantum, type LaunchState, type PressedFor } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -125,7 +125,7 @@ function restoringOf(state: LaunchState) {
   return Boolean(state.publishing && state.stored?.publishing && state.selfAddress && !state.publishedLaunchId && state.receipt === undefined);
 }
 
-/** The old "Add X to continue", or null when the wallet covers every payment in its own coins. */
+/** "Add X", or null when the wallet covers every payment in its own coins. */
 function directShortfall(state: LaunchState, costs: Costs, available: bigint | null, other: bigint | null) {
   return restoringOf(state) || state.stored?.payment_state === "waiting" ? null : paymentShortfall(costs, available, other);
 }
@@ -141,19 +141,20 @@ function routeView(state: LaunchState, costs: Costs, available: bigint | null, o
 
 function paymentShortfall(costs: Costs, available: bigint | null, other: bigint | null) {
   if (!costs) return null;
-  if (available !== null && available < costs.required) return shortfallText(costs.required - available, 9, "SUI");
-  if (other !== null && other < costs.buy) return shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
+  if (available !== null && available < costs.required) return addFundsText(costs.required - available, 9, "SUI");
+  if (other !== null && other < costs.buy) return addFundsText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
   return null;
 }
 
-/** The shortfall to show, and for a Blast wallet short of a payment, the review's swaps instead. */
+/** What the wallet is short of, or for a Blast wallet the review's swaps instead, and why no swap covers it. */
 function routedPayment(state: LaunchState, costs: Costs, available: bigint | null, other: bigint | null) {
   const direct = directShortfall(state, costs, available, other);
   // A Blast wallet short of a payment pays it from another coin once the review's quotes answer.
-  if (direct === null || !launchRoutes(state)) return { shortfall: direct, routed: null, routeRetry: null, quoting: false };
+  if (direct === null || !launchRoutes(state)) return { short: direct, refusal: null, routed: null, routeRetry: null, quoting: false };
   const route = routeView(state, costs, available, other);
   return {
-    shortfall: route.status === "refused" ? route.refusal : null,
+    short: route.status === "refused" ? direct : null,
+    refusal: route.status === "refused" ? route.refusal : null,
     routed: route.status === "ready" ? route.plan : null,
     routeRetry: route.status === "refused" && route.action === "retry" ? () => launchStore.set({ payRoute: undefined }) : null,
     quoting: route.status === "loading",
@@ -166,7 +167,7 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   const restoring = restoringOf(state);
   const available = sui.status === "ready" ? sui.atoms : null;
   const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  const { shortfall, routed, routeRetry, quoting } = routedPayment(state, costs, available, other);
+  const { short, refusal, routed, routeRetry, quoting } = routedPayment(state, costs, available, other);
   const loading = restoring || quoting || balances.some(b => b.status === "loading" || (b.status === "unavailable" && b.retrying));
   const busy = state.sheetOpen && !state.publishError;
   const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
@@ -174,13 +175,11 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;
-  const ready = Boolean(active && state.stored?.payment_state !== "refunded" && state.stored?.payment_state !== "refunding" && !finish && costs && !failed && !loading && !shortfall
+  const ready = Boolean(active && state.stored?.payment_state !== "refunded" && state.stored?.payment_state !== "refunding" && !finish && costs && !failed && !loading && !short
     && !state.pendingReset && !state.pendingImages
     && !state.logoPreview && !state.coverPreview && !state.logoFailed);
-  // An incomplete draft can reveal its errors, but can never reach signing.
-  const canReview = ready && !state.publishing && visibleIssues(state, issues).length > 0;
   const eligible = Boolean(ready && costs?.valid && !amountsPending(state) && state.logoUrl && issues.length === 0);
-  return { costs, available, other, shortfall, failed, loading, canReview, eligible, busy, finish, restoring, wrongWallet, routed, routeRetry, quoting };
+  return { costs, available, other, short, refusal, failed, loading, eligible, busy, finish, restoring, wrongWallet, routed, routeRetry, quoting };
 }
 
 export function checksSigner(state: LaunchState) {
