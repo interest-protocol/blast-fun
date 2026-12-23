@@ -53,6 +53,8 @@ test('a transaction form takes its facts, reasons and errors as props, never as 
   for (const other of [`import { TransactionForm as Form } from 'x'; const x = <Form />; const y = ${text}`, `const x = <Kit.TransactionForm />; const y = ${text}`]) {
     assert.equal(lint(other, 'apps/web/src/components/blast-ui/kit/NewForm.tsx')[0]?.messageId, 'formText');
   }
+  const search = `import { TransactionForm as Form } from 'x'; const x = <Search.Form />; const y = ${text}`;
+  assert.equal(lint(search, 'apps/web/src/components/social/NewForm.tsx').length, 0, 'another part of that name is not the form');
 });
 
 const SOURCE = new URL('../apps/web/src/', import.meta.url);

@@ -137,9 +137,15 @@ export function FormSetting({ label, htmlFor, children, more, open = false }: Re
   more?: ReactNode;
   open?: boolean;
 }>) {
-  const setting = <div className={styles.setting}>
+  const line = useRef<HTMLDivElement>(null);
+  const setting = <div ref={line} className={styles.setting}>
     {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}
     <div>{children}</div>
   </div>;
-  return more === undefined ? setting : <div>{setting}<Collapse keepMounted={false} open={open}><div className={styles.more}>{more}</div></Collapse></div>;
+  if (more === undefined) return setting;
+  const itsSwitch = () => line.current?.querySelector<HTMLElement>("[role='switch']") ?? null;
+  return <div>
+    {setting}
+    <Collapse focusOnClose={itsSwitch} keepMounted={false} open={open}><div className={styles.more}>{more}</div></Collapse>
+  </div>;
 }

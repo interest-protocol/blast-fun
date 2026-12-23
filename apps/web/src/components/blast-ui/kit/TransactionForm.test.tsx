@@ -7,7 +7,7 @@ import type { TransactionFormProps } from "./TransactionForm.tsx";
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { TransactionForm } = await import("./TransactionForm.tsx");
+const { FormSetting, TransactionForm } = await import("./TransactionForm.tsx");
 const { SmoothHeight } = await import("./form-motion.tsx");
 
 function mount(t: TestContext) {
@@ -46,8 +46,21 @@ test("a cleared message leaves as it last was, and nothing can be set while the 
   await render(form({ notice: <a href="/b">Second swap</a> }));
   await render(form());
   assert.equal(host.querySelector("[inert]")!.textContent, "Second swap");
+  await render(form({ error: "Same words" }));
+  await render(form({ notice: "Same words" }));
+  await render(form());
+  assert.equal(host.querySelector("[inert]")!.hasAttribute("data-failed"), false, "it leaves as a notice, not as the error before it");
   await render(form({ locked: true, action: { link: <a href="/in">Sign in</a> } }));
   assert.equal(host.querySelector("fieldset")!.disabled, true);
+});
+
+test("a setting that closes hands its focus to the switch that closed it", async (t) => {
+  const { host, render } = mount(t);
+  const setting = (open: boolean) => <FormSetting label="Send to another wallet" open={open} more={<input aria-label="Recipient" />}><button role="switch" aria-checked={open}>On</button></FormSetting>;
+  await render(setting(true));
+  host.querySelector("input")!.focus();
+  await render(setting(false));
+  assert.equal(document.activeElement, host.querySelector("[role=switch]"));
 });
 
 test("a state fades in once, and a quote that only refreshes never does", async (t) => {
