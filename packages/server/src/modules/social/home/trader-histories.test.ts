@@ -74,6 +74,11 @@ test("a wallet that is not synced costs no read, and is read as soon as it is", 
   kept.keep("maya", read({ history: unread, holdings: wallet("100", "syncing"), complete: false }), NOW + 1);
   assert.equal(kept.find("maya", "w1", wallet("100")), history);
   assert.equal(due(kept, "maya", "w1", NOW + 1 + TRADER_HISTORY_RETRY_MS), false, "it waits longer each time");
+  // A failed read is no history to keep: the first sync after it asks for the read.
+  kept.fail("maya", "w1", NOW);
+  kept.keep("maya", read({ history: unread, holdings: wallet("100", "syncing"), complete: false }), NOW + 1);
+  kept.find("maya", "w1", wallet("100"));
+  assert.equal(due(kept, "maya", "w1", NOW + 2), true);
 });
 
 test("a wallet that is never synced is tried once an hour, not every few minutes", () => {

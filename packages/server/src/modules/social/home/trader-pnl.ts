@@ -401,8 +401,8 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
     return { reads, prices, waiting: quiet.length };
   }
 
-  /** What is kept about the accounts that left the board. */
-  function forgetUnlisted(rows: ReadonlyMap<string, ListableRow>): void {
+  /** Forgets what is kept about every account that is not in `rows`. */
+  function keepOnly(rows: ReadonlyMap<string, ListableRow>): void {
     histories.prune(rows);
     for (const accounts of [longHistory, overLimitAccounts]) {
       for (const account of accounts) if (!rows.has(account)) accounts.delete(account);
@@ -417,7 +417,7 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   function scanStart(started: number): number {
     const first = started - FIRST_ACTIVITY_LOOKBACK_MS;
     if (activeSinceMs !== null && activeSinceMs >= first) return activeSinceMs;
-    histories.prune(new Map());
+    keepOnly(new Map());
     return first;
   }
 
@@ -431,7 +431,7 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
       ]);
       const rows = new Map(listable.rows.map((row) => [row.account_id, row]));
       const recent = new Set(active.rows.map((row) => row.account_id).filter((id) => rows.has(id)));
-      forgetUnlisted(rows);
+      keepOnly(rows);
       for (const account of recent) histories.expire(account);
       const { priority, staleIds } = dueQueues(rows, recent, started, waits());
       const run: TickRun = { started, signal, recent, rows, overLimit: [], skipped: 0,

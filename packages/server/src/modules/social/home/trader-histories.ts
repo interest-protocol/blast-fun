@@ -61,14 +61,14 @@ export function createTraderHistories(maxSize = TRADER_HISTORY_MAX_SIZE) {
   function drop(account: string): void {
     const entry = kept.get(account);
     if (!entry) return;
-    coins -= entry.history.book.coins.size;
+    coins -= entry.history.assetIds.length;
     kept.delete(account);
   }
 
   function put(account: string, entry: Kept): void {
     drop(account);
     kept.set(account, entry);
-    coins += entry.history.book.coins.size;
+    coins += entry.history.assetIds.length;
     // The one read longest ago goes first.
     for (const oldest of kept.keys()) {
       if (kept.size + coins <= maxSize) return;
@@ -109,7 +109,7 @@ export function createTraderHistories(maxSize = TRADER_HISTORY_MAX_SIZE) {
       const before = kept.get(account);
       if (history.unread) {
         // Nothing was read. What was known stays and is tried again; else the wallets' first sync asks for the read.
-        if (before?.wallets === wallets && before.balances !== null) {
+        if (before?.wallets === wallets && !before.history.unread) {
           const failures = recent ? 0 : before.failures + 1;
           put(account, { ...before, failures, nextReadMs: retryAt(nowMs, failures) });
         } else put(account, { history: UNREAD, wallets, balances: null, nextReadMs: nextTurn(account, nowMs), failures: 0 });
