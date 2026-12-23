@@ -25,7 +25,9 @@ async function capsAround(t: TestContext, usd: string | null | "stalled", quote 
   const deadline = new AbortController();
   t.mock.method(AbortSignal, "timeout", () => deadline.signal);
   const realFetch = globalThis.fetch;
+  let asked = false;
   globalThis.fetch = async (_input, init) => {
+    asked = true;
     init?.signal?.addEventListener("abort", () => answer.reject(new Error("The read took too long.")));
     await answer.promise;
     return new Response(null, { status: 503 });
@@ -45,7 +47,9 @@ async function capsAround(t: TestContext, usd: string | null | "stalled", quote 
   });
   const waiting = read();
   if (usd === "stalled") {
-    deadline.abort();
+    // The deadline starts with the request, and the request leaves a tick after the page asks.
+    await waitFor(() => asked, "the price request");
+    await act(async () => deadline.abort());
     await waitFor(() => read()[0] !== "", "the figures in the coin");
   } else if (usd === null) await act(async () => { answer.resolve(); await settleQueries(client); });
   else {
