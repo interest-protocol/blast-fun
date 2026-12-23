@@ -64,7 +64,8 @@ test("Home and the other phone pages share the same header height and navigation
 test("tools share the title typography in every palette and leave their width to the shell", () => {
   const create = read("../social/create/create.module.css");
   assert.doesNotMatch(create, /--page-title-top\s*:/);
-  assert.match(create, /\.cr-steps-bar\s*\{[^}]*top: var\(--page-title-top\)/);
+  // The step bar pins under the top bar, whatever height that has.
+  assert.match(create, /\.cr-steps-bar\s*\{[^}]*position: sticky; top: calc\([^}]*var\(--cr-header-height/);
   for (const page of ["./blocks/airdrop/Airdrop", "./blocks/leaderboard/Leaderboard", "./blocks/vesting/Creation", "../vesting/VestingHub"]) {
     const css = read(page + ".module.css");
     assert.doesNotMatch(css, /^\.(page|main)\s*\{[^}]*max-(width|inline-size)/m);

@@ -468,6 +468,17 @@ test("R3-42: a list uploaded for one coin asks to be uploaded again once the dra
   assert.deepEqual(messages(sui, { ...list, quote_type: CREATE_SUI_QUOTE_TYPE }), []);
 });
 
+test("an allowlist that cannot reach the target is refused, unless limits lift near the end", () => {
+  const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 10, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
+  const draft = { ...filled(), target: 50_000, eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };
+  assert.deepEqual(messages(draft, list), []);
+  assert.deepEqual(messages({ ...draft, target: 50_001 }, list), ["join:allowlist:At the most, 10 wallets raise only $50K"]);
+  assert.deepEqual(messages({ ...draft, target: 50_001, lift: true }, list).filter((message) => message.startsWith("join:allowlist")), []);
+  // 333.4 × 3 is 1,000.1999… as a float, and exactly 1,000.20.
+  assert.deepEqual(messages({ ...draft, target: 1_000.2 }, { ...list, max_cap: 333.4, leaf_count: 3 }), []);
+  assert.equal(messages({ ...draft, target: 1_000.02 }, { ...list, max_cap: 333.339999999, leaf_count: 3 }).length, 1, "a cap just under the cent falls short");
+});
+
 test("a USDC list carries over to USDsui and back: the same dollars in the same six decimals", () => {
   const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 1_000, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
   const draft = { ...filled(), eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };

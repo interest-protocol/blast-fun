@@ -11,6 +11,8 @@ export type CreatePageContext = Readonly<{
   suiPrice: CreateQuotePrice | null;
   cetusTiers: CreateCetusTiers | null;
   bluefinOptions: BluefinCreateOptions;
+  /** What a presale costs now, in MIST; null while it cannot be paid. Only a page that asks gets it (`CREATE_PRESALE_FEE_CAPABILITY`). */
+  presaleFeeMist?: string | null;
 }>;
 
 function record(value: unknown): Record<string, unknown> {
@@ -53,13 +55,18 @@ function priceValid(value: unknown): boolean {
   return keys(price, ["usd_price", "as_of_ms"]) && typeof price.usd_price === "string" && Number.isSafeInteger(price.as_of_ms);
 }
 
+function presaleFeeValid(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value));
+}
+
 /** Internal authenticated producer, with a closed primitive DTO and bounded raw JSON. */
 export function decodeCreateContext(text: string): CreatePageContext {
   if (Buffer.byteLength(text) > CREATE_CONTEXT_MAX_BYTES) throw new Error("Invalid create context");
   const wire = record(JSON.parse(text));
   if (wire.schema !== "blast.create-context.v1" || !keys(wire, ["context", "schema"])) throw new Error("Invalid create context");
   const value = record(wire.context);
-  if (!keys(value, ["bluefinOptions", "cetusTiers", "fees", "publish", "quotes", "suiPrice"])
+  const { presaleFeeMist, ...required } = value;
+  if (!keys(required, ["bluefinOptions", "cetusTiers", "fees", "publish", "quotes", "suiPrice"]) || !presaleFeeValid(presaleFeeMist)
     || !feesValid(value.fees) || !publishValid(value.publish) || !strings(value.quotes)
     || !priceValid(value.suiPrice) || !venuesValid(value)) throw new Error("Invalid create context");
   return value as CreatePageContext;

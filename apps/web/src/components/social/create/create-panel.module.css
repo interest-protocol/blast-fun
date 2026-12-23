@@ -1,0 +1,46 @@
+/* The step on one card, as Launch has it: its parts are split by hairlines, never boxes in a box. */
+.panel { composes: surface from "../../blast-ui/FadeCard.module.css"; }
+[data-blast-ui] .panel:global(.k-card) {
+  container-type: inline-size;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border-radius: var(--rd-f);
+}
+[data-blast-ui] .panel :global(.card.cr-card) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: 0;
+}
+.panel :global(.cr-fields), .panel :global(.cr-review) { gap: var(--blast-space-6); }
+/* Folded parts read like Launch's rows: the name on the left, its value on the right. */
+[data-blast-ui] .panel :global(.card.cr-folds) {
+  padding-block-start: .25rem;
+  border-top: 1px solid var(--hair);
+}
+[data-blast-ui] .panel :global(.cr-fold-h) :global(.cr-fold-row) { --control-height: 3.375rem; --control-pad: var(--blast-space-3); }
+.panel :global(.cr-fold-label) { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-3); }
+.panel :global(.cr-fold-label) > :first-child { flex: none; font-size: .9375rem; font-weight: 700; }
+.panel :global(.cr-fold-label) > :global(.cr-disclosure-note) { min-width: 0; font-size: .8125rem; text-align: end; text-wrap: balance; overflow-wrap: anywhere; }
+.panel :global(.cr-fold-dot) { display: none; }
+.panel :global(.cr-fold-body) { padding: var(--blast-space-2) var(--blast-space-3) var(--blast-space-6); }
+
+/* The form is a phone screen's only card, so it sits on the page, as Launch's does: fields, lines and buttons end where the title does. */
+@media (max-width: 760px) {
+  [data-blast-ui] .panel.panel:global(.k-card) { padding: .5rem 0 0; border-radius: 0; background: none; outline: none; }
+  /* A row's name and arrow keep that edge too; only its pressed tint reaches past it. */
+  [data-blast-ui] .panel :global(.cr-fold-h) :global(.cr-fold-row) { --control-pad: .5rem; inline-size: calc(100% + 1rem); max-inline-size: none; margin-inline: -.5rem; }
+  .panel :global(.cr-fold-body) { padding-inline: 0; }
+}
+
+/* The button is a child of the card, not of this section, so a phone can pin it while the terms scroll. */
+.publishing { display: contents; }
+.finish { composes: finish from "../launch/launch-card.module.css"; gap: 0; margin-block-start: var(--blast-space-6); }
+.gas { composes: gas from "../launch/launch-card.module.css"; }
+.message { composes: message from "../launch/launch-card.module.css"; min-height: 1.375rem; margin: 0; }
+.action { display: grid; gap: var(--blast-space-2); min-width: 0; margin-block-start: var(--blast-space-2); }
+/* A pinned button grows upward, so its line needs no place of its own. */
+@media (max-width: 760px) { .message { min-height: 0; } .message:empty { display: none; } }
+@container (max-width: 32rem) {
+  .panel :global(.cr-fold-label) { gap: var(--blast-space-2); }
+}

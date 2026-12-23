@@ -33,30 +33,12 @@ import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } f
  * diagram.
  */
 
-export function MobilePreview({ children }: Readonly<{ children: ReactNode }>) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-
-  return <>
-    <DisclosureButton
-      aria-controls={id}
-      aria-expanded={open}
-      className={cx(createSlots.previewToggle)}
-      onClick={() => setOpen(!open)}
-      variant="ghost"
-    >Preview</DisclosureButton>
-    <div className={cx("cr-preview-body")} data-open={open || undefined} id={id}>
-      {children}
-    </div>
-  </>;
-}
-
 export function PhoneCoverGuide() {
   const { width, height, minWidth, minHeight } = COVER_GUIDE;
   return <div className={cx("cr-cover-guide")}>
     <span>{`JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB · at least ${minWidth} × ${minHeight} px`}</span>
     <details>
-      <DisclosureSummary>Cover recommendations</DisclosureSummary>
+      <DisclosureSummary inline>Cover recommendations</DisclosureSummary>
       <span>{`${width} × ${height} px (3:1). Keep logos and text inside the safe area.`}</span>
     </details>
   </div>;
@@ -242,7 +224,7 @@ export function CrSwitch({ label, checked, onChange, disabled, controls, path, d
   return <ButtonBase disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx(createSlots.toggle)} onClick={() => onChange(!checked)} role="switch" />;
 }
 
-export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
+export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "";
 
 /**
  * The coin's mark (the design's `crMark`): the logo; else a gradient tile
@@ -250,7 +232,7 @@ export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
  * tile with an image icon.
  */
 export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDraft, "name">; logo: string | null; size: CoinMarkSize }>) {
-  // One gradient id per mark: the page draws the right column twice (beside the step, and under it below 1220px).
+  // One gradient id per mark: a page can draw more than one.
   const gradient = useId();
   // Local files can contain raw animation until the server returns the sanitized poster.
   const mode = useMotionMode();
@@ -375,7 +357,7 @@ export function FoldSection({ id, sectionId, title, value, fold, children }: Rea
     <section aria-labelledby={heading} className={cx("cr-fold cr-g")} data-sec={id} id={sectionId} tabIndex={-1}>
       <h2 className={cx("cr-fold-h")}>
         <DisclosureButton aria-controls={panel} aria-expanded={fold.open} className={cx(createSlots.foldRow)} onClick={fold.toggle} variant="ghost">
-          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}>· {value}</span></span>
+          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}><span className={cx("cr-fold-dot")}>· </span>{value}</span></span>
         </DisclosureButton>
       </h2>
       <Collapse id={panel} open={fold.open}>

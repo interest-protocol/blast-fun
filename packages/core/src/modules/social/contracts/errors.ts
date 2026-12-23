@@ -51,6 +51,8 @@ export const SOCIAL_ERRORS = {
   creator_x_not_found: { status: 422, retryAfter: false },
   creator_x_unavailable: { status: 503, retryAfter: true },
   logo_upload_unavailable: { status: 503, retryAfter: true },
+  // Sui would reject the transaction, which is not an outage either.
+  dry_run_failed: { status: 422, retryAfter: false },
   // Launch publishing, paid by the creator (owner ruling 2026-12-05): the
   // creating wallet holds too little SUI for the network fee, or too little of
   // the first buy's coin. Neither is an outage, so neither answers 503.
@@ -100,6 +102,8 @@ export const SOCIAL_ERRORS = {
   cover_upload_unavailable: { status: 503, retryAfter: true },
   // Create's details (R3-25): a draft becomes one sale, once.
   draft_published: { status: 409, retryAfter: false },
+  // The presale fee is not what the page showed; the current one is attached.
+  price_changed: { status: 409, retryAfter: false },
   // Withdraw to another chain: the bridge is not available now; a key reused for another withdrawal.
   bridge_unavailable: { status: 503, retryAfter: true },
   bridge_withdraw_conflict: { status: 409, retryAfter: false },
@@ -182,6 +186,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   creator_x_not_found: "We couldn’t find that X account. Check the handle and try again.",
   creator_x_unavailable: "Assigning fees to X is temporarily unavailable. Try again shortly.",
   logo_upload_unavailable: "Logo uploads are not available right now.",
+  dry_run_failed: "This transaction would fail on Sui. Nothing was signed.",
   insufficient_gas: "Add SUI to this wallet to cover the network fee, then retry.",
   insufficient_first_buy: "This wallet holds less than your first buy. Lower it or add funds, then launch again.",
   blast_wallet_missing: "Your Blast wallet is not set up yet.",
@@ -216,6 +221,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   invalid_cover: "Use a still PNG, JPEG or WebP image under 4 MB, at least 128 pixels on each side.",
   cover_upload_unavailable: "Cover uploads are not available right now.",
   draft_published: "This draft is already published as a sale.",
+  price_changed: "The price changed. Check it and try again.",
   bridge_unavailable: "Withdrawing to that chain is not available right now.",
   bridge_withdraw_conflict: "This withdrawal was already recorded differently. The recorded one is attached.",
   not_creator_recipient: "This launch's creator rights belong to another account or wallet.",

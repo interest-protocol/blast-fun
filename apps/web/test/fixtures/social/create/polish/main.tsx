@@ -43,7 +43,7 @@ const request: typeof fetch = async (input, init) => {
 };
 
 function reset() {
-  createStore.reset({ phase: "ready", ownerId: "fixture", draftId: crypto.randomUUID(), draft: { ...filledSample(), eligibility: "allowlist", lift: true, lift_access: "anyone", lift_max_wallets: 40000, lift_min: 10, launch_when_filled: true },
+  createStore.reset({ phase: "ready", presaleFeeMist: 10_000_000_000n, ownerId: "fixture", draftId: crypto.randomUUID(), draft: { ...filledSample(), eligibility: "allowlist", lift: true, lift_access: "anyone", lift_max_wallets: 40000, lift_min: 10, launch_when_filled: true },
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], suiPrice: { usd_price: "3.42", as_of_ms: Date.now() },
     cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10000]] }, bluefinOptions: { status: "ready", min_tick: -443636, max_tick: 443636 } });
 }

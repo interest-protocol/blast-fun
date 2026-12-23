@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
+import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -55,13 +56,11 @@ export function LaunchLoadingFields() {
       </div>
       <div className={styles.finish}>
         <div>
-          <dl className={styles.charges}>
+          <PaymentLines>
             {["Creation fee", "Gas reserve", "Required balance", "Available balance"].map(label => (
-              <div className={styles.charge} data-total={label === "Required balance" || undefined} key={label}>
-                <dt><SkeletonText>{label}</SkeletonText></dt><dd><SkeletonText>— SUI</SkeletonText></dd>
-              </div>
+              <PaymentLine key={label} label={<SkeletonText>{label}</SkeletonText>} total={label === "Required balance"}><SkeletonText>— SUI</SkeletonText></PaymentLine>
             ))}
-          </dl>
+          </PaymentLines>
           <p className={styles.gas}><SkeletonText>Unused gas stays in your wallet.</SkeletonText></p>
         </div>
         <SkeletonBox className={styles.waitAction} />
