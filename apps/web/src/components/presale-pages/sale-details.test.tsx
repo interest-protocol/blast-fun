@@ -74,20 +74,18 @@ test("the sale header shows a matching name and ticker once, with its stage, cre
   assert.ok(header.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
   assert.equal(document.querySelectorAll("[data-blast-star]").length, 1);
   assert.equal(header.querySelector('.sale-actions button[aria-label="Unfollow coin"]')?.getAttribute("aria-pressed"), "true");
-  assert.ok(header.querySelector(".sale-actions [data-feel-follow]"));
+  assert.equal(header.querySelector("[data-feel-follow]"), null, "the star is the only follow control");
   assert.ok(header.querySelector('.sale-creator a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
 });
 
-test("a test presale keeps its separate presale follow and only offers to remove an existing coin save", () => {
+test("a test presale only offers to remove an existing coin save", () => {
   const base = fixtureDetail("mrdn");
   const detail = { ...base, presale: { ...base.presale, quote_type: CREATE_TEST_SUI_QUOTE_TYPE } };
   const page = (on: boolean) => JSDOM.fragment(renderToStaticMarkup(<SaleView
     detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on, toggle: () => undefined }} />));
   assert.equal(page(false).querySelector("[data-blast-star]"), null);
-  const saved = page(true);
-  assert.equal(saved.querySelector("[data-blast-star]")?.getAttribute("aria-label"), "Unfollow coin");
-  assert.ok(saved.querySelector(".sale-actions [data-feel-follow]"));
+  assert.equal(page(true).querySelector("[data-blast-star]")?.getAttribute("aria-label"), "Unfollow coin");
 });
 
 test("the watchlist star announces the pending operation and blocks another press", () => {

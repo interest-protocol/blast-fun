@@ -2,7 +2,6 @@
 
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
@@ -60,7 +59,7 @@ import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
-import { CoinFollow, CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
@@ -136,27 +135,6 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   </div>;
 }
 
-function FollowSale({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const gate = useSignInGate();
-  const store = useViewerStateStore();
-  const sale = detail.presale;
-  const target = { kind: "presale", presale_id: sale.presale_id } as const;
-  const on = useViewerFollow(target) === true;
-  const toast = useToast();
-  async function toggle() {
-    if (!store) return;
-    // Shown at once; a refusal puts the button back.
-    await store.setFollowing(target, !on)
-      .then((result) => {
-        if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
-      })
-      .catch(() => toast("That didn't save", { sub: "Nothing changed. Try again in a moment." }));
-  }
-  return gate.signedIn
-    ? <CoinFollow following={on} onToggle={toggle} size="lg" />
-    : <KitButtonLink className={toolbar.filter} data-feel-follow="" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Follow</KitButtonLink>;
-}
-
 /**
  * The trust pills read the operator's flags. The pink "Verified" badge
  * sits beside the sale name.
@@ -209,15 +187,8 @@ function promotedSale(sale: SocialPresaleDetail["presale"]): PromotedCoin {
   return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol };
 }
 
-/** The "…" menu also holds the watchlist action on a compact phone header. */
-function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null; watch?: SaleWatch; compact?: boolean }>) {
+function SaleLinksMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null }>) {
   const toast = useToast();
-  // The menu mounts on open, so reading the width here cannot shift the server markup.
-  const phone = usePhoneLayout();
-  const folded = compact && phone;
-  const watchLabel = watch?.pending
-    ? saleWatchPendingLabel(watch)
-    : saleWatchLabel(watch);
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
     try {
@@ -236,13 +207,6 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
         trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="lg" tone="raised"><DotsIcon /></IconButton>} />}
       >
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
-        {folded && watch ? <BlastMenuItem
-          aria-busy={watch.pending || undefined}
-          className={cx(presaleSlots.discoveryOption)}
-          closeOnClick
-          disabled={watch.pending || watch.waiting}
-          onClick={watch.toggle}
-        >{watchLabel}</BlastMenuItem> : null}
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
@@ -251,16 +215,16 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   );
 }
 
-function saleWatchLabel(watch?: SaleWatch): string {
-  if (watch?.retry) return "Retry My coins";
-  return watch?.on ? "Unfollow coin" : "Follow coin";
+function saleWatchLabel(watch: SaleWatch): string {
+  if (watch.retry) return "Retry My coins";
+  return watch.on ? "Unfollow coin" : "Follow coin";
 }
 
 function saleWatchPendingLabel(watch: SaleWatch): string {
   return watch.on ? "Following coin" : "Unfollowing coin";
 }
 
-function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch; folds?: boolean }>) {
+function SaleWatchButton({ watch }: Readonly<{ watch?: SaleWatch }>) {
   if (!watch) return null;
   const label = saleWatchLabel(watch);
   const pendingLabel = saleWatchPendingLabel(watch);
@@ -269,7 +233,7 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
     busy={watch.pending}
     aria-pressed={watch.on}
     data-blast-star=""
-    className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
+    className={cx(presaleSlots.watchlist)}
     disabled={watch.waiting}
     onClick={watch.toggle}
     size="lg"
@@ -281,23 +245,21 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
 }
 
 /**
- * The identity's actions: Watchlist, links and Follow, all quiet beside the one primary (Commit); a creator gets the cover and details editing instead of Follow.
- * A compact phone head keeps Follow and the menu beside the coin name.
+ * The identity's actions, all quiet icons beside the one primary (Commit): the star follows the coin, then the links menu;
+ * a creator also gets the cover and details editing.
  */
-function SaleActions({ detail, watch, details, onEdit, compact = false }: Readonly<{ detail: SocialPresaleDetail; watch?: SaleWatch; details: ReturnType<typeof useSaleDetails>; onEdit: () => void; compact?: boolean }>) {
-  const sale = detail.presale;
+function SaleActions({ sale, watch, details, onEdit }: Readonly<{ sale: SocialPresaleDetail["presale"]; watch?: SaleWatch; details: ReturnType<typeof useSaleDetails>; onEdit: () => void }>) {
   const { metadata, editable } = details;
   return (
-    <span className={cx("sale-actions", compact && "sale-actions-compact")}>
-      <SaleWatchButton folds={compact} watch={watch} />
-      <SaleLinksMenu compact={compact} metadata={metadata} sale={sale} watch={watch} />
+    <span className={cx("sale-actions")}>
+      <SaleWatchButton watch={watch} />
+      <SaleLinksMenu metadata={metadata} sale={sale} />
       {editable ? (
         <>
           <CoverButton details={details} sale={sale} />
           <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={onEdit} size="lg" title="Edit details" tone="raised"><PencilIcon /></IconButton>
         </>
       ) : null}
-      {sale.phase === "pending" || editable ? null : <FollowSale detail={detail} />}
     </span>
   );
 }
@@ -331,7 +293,7 @@ function SaleHead({ detail, watch, now }: Readonly<{ detail: SocialPresaleDetail
           </div>
           <SaleIdentityMeta detail={detail} />
         </div>
-        <SaleActions details={details} detail={detail} onEdit={() => setEditing(true)} watch={watch} />
+        <SaleActions details={details} sale={sale} onEdit={() => setEditing(true)} watch={watch} />
       </div>
       {editable ? <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} /> : null}
     </>

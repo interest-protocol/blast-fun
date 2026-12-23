@@ -292,12 +292,10 @@
 :global([data-blast-ui]) .sale-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
 :global([data-blast-ui]) .sale-id .sale-meta { margin-inline-start: -0.75rem; }
 :global([data-blast-ui]) .sale-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* One width for Follow and Unfollow, so the row never moves on a tap. */
-:global([data-blast-ui]) .sale-actions :global([data-feel-follow]) { min-inline-size: 5.5rem; }
 /* The loading head and raise keep the sizes of the real ones, so nothing moves when the sale arrives. */
 :global([data-blast-ui]) .sale-cover > .skeleton-mark:global([data-artwork-size]) { background: linear-gradient(var(--chip), var(--chip)), var(--bg); }
 :global([data-blast-ui]) .skeleton-meta > span { display: flex; align-items: center; min-width: 14.5rem; height: 1.75rem; padding-inline: 0.75rem; }
-:global([data-blast-ui]) .skeleton-actions { width: 11.25rem; height: 2.75rem; border-radius: var(--rd-m); }
+:global([data-blast-ui]) .skeleton-actions { width: 6rem; height: 2.75rem; border-radius: var(--rd-m); }
 :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 2.75rem; }
 /* The actions end the name's row, and the byline runs under both. */
 @media (min-width: 761px) {
@@ -494,13 +492,7 @@
   :global([data-blast-ui]) .tbl .backer-expanded dl { margin: 0; padding: .25rem .5rem; }
   :global([data-blast-ui]) .sale-actions .sale-links-menu { flex: none; }
 }
-@media (max-width: 430px) {
-  :global([data-blast-ui]) .sale-actions-compact { flex-wrap: nowrap; gap: .25rem; }
-}
 /* Last, and one type selector stronger, so they win over the components they hide, including global controls. */
-@media (max-width: 760px) {
-  :global(html [data-blast-ui]) .not-phone { display: none; }
-}
 @media (min-width: 761px) {
   :global(html [data-blast-ui]) .phone-only { display: none; }
 }

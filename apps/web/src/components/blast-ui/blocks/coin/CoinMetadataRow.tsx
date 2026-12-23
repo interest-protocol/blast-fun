@@ -27,15 +27,13 @@ function projectLinkIcon(label: string) {
   }
 }
 
-/** Keep the same target when the account or presale follow state changes. */
-export function CoinFollow({ following, callsign, onToggle, size }: Readonly<{
+/** Keep the same target when the follow state changes. */
+export function CoinFollow({ following, callsign, onToggle }: Readonly<{
   following: boolean; callsign?: string; onToggle: () => void;
-  /** `lg` beside a page head's 44px actions. */
-  size?: "md" | "lg";
 }>) {
   const action = following ? "Unfollow" : "Follow";
   return <KitButton className={toolbar.filter} data-feel-follow="" aria-label={callsign ? `${action} @${callsign}` : action} aria-pressed={following}
-    title={action} onClick={onToggle} size={size}>
+    title={action} onClick={onToggle}>
     {action}
   </KitButton>;
 }
