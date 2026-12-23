@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import {
   BridgeView,
   focusBridgeField,
+  type BridgeMainAction,
   type BridgePanelView,
   type BridgeRecentRow,
   type BridgeViewActions,
@@ -16,6 +17,7 @@ import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx"
 
 import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
+import { shortNote } from "../../bridge/bridge-button.ts";
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeHistory, useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
 import { bridgeOutReadyLine, PendingBridgeOut, useBridgeOut, useBridgeOutHistory, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
@@ -23,8 +25,6 @@ import type { BridgeTransfer, BridgeTransferTerms } from "../../bridge/BridgeTra
 import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
 import { estimatesBridgeInReceipt, quoteFacts } from "../../bridge/bridge-guard.ts";
 import {
-  actionDisabled,
-  actionLabel,
   amountText,
   bridgeAmountField,
   bridgeBalanceText,
@@ -336,7 +336,6 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
     onFlip: () => {
       if (card.reverse) flip(card, panel);
     },
-    onPress: form.press,
     onDetails: () => panel.setDetails((open) => !open),
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
@@ -344,7 +343,7 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
       send.clearTransfer();
       panel.go(FORM);
       if (done) onDone?.();
-      else focusBridgeField("amount");
+      else focusAmount();
     },
   };
 
@@ -367,6 +366,8 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
   );
 }
 
+const focusAmount = () => focusBridgeField("amount");
+
 type InboundExtras = Readonly<{
   tokens: readonly import("../../bridge/bridge-model.ts").SourceToken[] | undefined;
   shownRow: BridgeRow | undefined;
@@ -381,8 +382,6 @@ type InboundExtras = Readonly<{
 function inboundView(form: BridgeFormView, panel: Panel, extras: InboundExtras): BridgePanelView {
   const { selection } = form;
   const { chain, info, token, to } = selection;
-  const busy = form.send.busy;
-  const announce = busy && form.send.transfer ? `Confirm in ${extras.wallet?.name ?? "your wallet"}.` : "";
   if (extras.shownRow) return statusView(extras.shownRow, panel, extras.now);
   if (panel.screen.kind === "pick") {
     const held = form.balance === undefined ? "" : `${bridgeBalanceText(form.balance, token.decimals)} ${token.symbol}`;
@@ -421,10 +420,10 @@ function inboundView(form: BridgeFormView, panel: Panel, extras: InboundExtras):
               held: "",
             },
       ),
-      announce,
+      announce: "",
     };
   }
-  return { ...formStep(inboundForm(form, panel, extras)), announce };
+  return { ...formStep(inboundForm(form, panel, extras)), announce: "" };
 }
 
 function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: number | null }> {
@@ -435,13 +434,12 @@ function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: n
   return { pay, get: out > 0 ? out / 1e6 : null };
 }
 
-function inboundLine(form: BridgeFormView): FormInputs["line"] {
+function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs["line"] {
   const { facts } = form.reads;
   const { to } = form.selection;
   if (form.amountError) return { text: plainLine(form.amountError), err: true };
-  /* Outbound says this; inbound only changed the button label, which left the two directions wording
-     the same refusal differently and the worst case on screen for an amount the trader cannot send. */
-  if (form.action.kind === "short") return { text: `Not enough ${form.selection.token.symbol}.`, err: true };
+  const short = shortNote(form.insufficient, button, form.selection.token.symbol);
+  if (short) return { text: short, err: true };
   if (form.send.rateChanged && facts)
     return {
       text: form.reads.shown && estimatesBridgeInReceipt(form.reads.shown)
@@ -450,34 +448,15 @@ function inboundLine(form: BridgeFormView): FormInputs["line"] {
       err: false,
     };
   const line = form.message.line;
-  if (form.action.kind === "enter" && line?.text === "Enter an amount.") return { text: "", err: false };
-  if (line && line.tone !== "busy") {
+  if (line) {
     const signature = lineSignature(line, form.signature);
     return {
       text: plainLine(line.text),
-      err: line.tone === "error" || line.tone === "short",
+      err: line.tone === "error",
       href: signature ? solanaTransactionUrl(signature) : undefined,
     };
   }
   return { text: "", err: false };
-}
-
-function inboundLabel(form: BridgeFormView, extras: InboundExtras): string {
-  const { info, token } = form.selection;
-  switch (form.action.kind) {
-    case "busy":
-      return form.send.transfer ? `Confirm in ${extras.wallet?.name ?? "your wallet"}` : "Sending";
-    case "enter":
-      return "Enter an amount";
-    case "short":
-      return `Not enough ${token.symbol}`;
-    case "quoting":
-      return "Getting rate";
-    case "bridge":
-      return "Bridge";
-    default:
-      return actionLabel(form.action, info, token);
-  }
 }
 
 function inboundDetails(form: BridgeFormView): FormInputs["details"] {
@@ -502,7 +481,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   const { selection, reads, balance } = form;
   const { chain, token, to } = selection;
   const usd = inboundUsd(form);
-  const pending = form.pending !== null || form.switchingNetwork;
+  const action = form.mainAction(focusAmount);
   return {
     into: true,
     chain,
@@ -527,13 +506,8 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
             eta: reads.shown?.etaSeconds ?? null,
           }
         : null,
-    line: inboundLine(form),
-    action: {
-      label: inboundLabel(form, extras),
-      /* The same rule as outbound: no worst case on screen, nothing to press. */
-      off: form.switchingNetwork || actionDisabled(form.action) || (form.action.kind === "bridge" && !form.reads.facts),
-      busy: pending,
-    },
+    line: inboundLine(form, action),
+    action,
     locked: form.inputsDisabled,
     flipOff: form.locked || !extras.reverse,
     details: inboundDetails(form),
@@ -580,14 +554,13 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
     onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
     onPickGet: () => panel.go({ kind: "pick", side: "get" }),
     onFlip: () => flip(card, panel),
-    onPress: form.onPress,
     onDetails: () => panel.setDetails((open) => !open),
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
       const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
       panel.go(FORM);
       if (done) onDone?.();
-      else focusBridgeField("amount");
+      else focusAmount();
     },
   };
 
@@ -597,7 +570,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
     <>
       <PrivyCoinSignerBridge onChange={form.onPrivy} />
       {form.pending && (view.step === "form" || shownRow?.hash === form.pending.digest) ? (
-        <PendingBridgeOut form={form} pending={form.pending} />
+        <PendingBridgeOut form={form} onCheck={view.step === "form" ? undefined : form.checkLastSend} pending={form.pending} />
       ) : null}
       <BridgeView flippedRef={flippedRef} on={on} view={view} />
       {panel.watchers(form.rows)}
@@ -628,7 +601,6 @@ function holdsOf(coins: BridgeLiveProps["coins"]): OutboundExtras["holds"] {
 
 function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, extras: OutboundExtras): BridgePanelView {
   const { chain, info, from } = form;
-  const announce = form.step ?? "";
   if (panel.screen.kind === "pick") {
     const get = panel.screen.side === "get";
     const [native, usdc] = info.tokens;
@@ -674,10 +646,10 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, e
               held: form.balance.status === "ready" ? `${bridgeBalanceText(form.balance.atoms, form.input.decimals)} ${from}` : "",
             },
       ),
-      announce,
+      announce: "",
     };
   }
-  return { ...formStep(outboundForm(form, card, panel, extras.blast)), announce };
+  return { ...formStep(outboundForm(form, card, panel, extras.blast)), announce: "" };
 }
 
 function outboundDetails(form: BridgeOutView): FormInputs["details"] {
@@ -696,6 +668,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
   const { chain, info, from, output } = form;
   const wallet = form.source.current;
   const atoms = form.balance.status === "ready" ? form.balance.atoms : null;
+  const action = form.mainAction(focusAmount);
   const outLogo = form.to === "native" ? info.tokens[0].logo : info.tokens[1].logo;
   return {
     into: false,
@@ -719,12 +692,8 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     wallet,
     blast,
     route: !form.quoteIssue && (form.estimated || form.quote.isFetching) ? { type: form.estimated ? "FAST_MCTP" : null, eta: null } : null,
-    line: outboundLine(form, card.form.signedIn),
-    action: {
-      label: form.step ?? form.actionLabel,
-      off: form.locked || form.disableSend || (!form.retryQuote && Boolean(form.ask) && !form.estimated),
-      busy: form.busy,
-    },
+    line: outboundLine(form, action, card.form.signedIn),
+    action,
     locked: form.locked,
     flipOff: form.locked,
     details: outboundDetails(form),
@@ -733,12 +702,13 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
   };
 }
 
-function outboundLine(form: BridgeOutView, signedIn: boolean): FormInputs["line"] {
+function outboundLine(form: BridgeOutView, button: BridgeMainAction, signedIn: boolean): FormInputs["line"] {
   if (form.pending) return { text: "", err: false };
   if (form.quoteIssue) return { text: plainLine(form.quoteIssue.text), err: true };
   if (form.notice) return { text: plainLine(form.notice), err: true };
   if (form.amountError) return { text: plainLine(form.amountError), err: true };
-  if (form.short) return { text: `Not enough ${form.from}.`, err: true };
+  const short = shortNote(form.short, button, form.from);
+  if (short) return { text: short, err: true };
   if (!signedIn || !form.wallet) return { text: "", err: false };
   const ready = bridgeOutReadyLine(form);
   if (ready && form.ask) return { text: plainLine(ready), err: false };

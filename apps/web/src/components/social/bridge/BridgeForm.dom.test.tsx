@@ -6,7 +6,7 @@ import test, { beforeEach, type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 
-import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pressDuring, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { CHAINS } from "./bridge-model.ts";
 import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
@@ -124,7 +124,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
       : shareSends ? <BridgeSubmissions>{form}</BridgeSubmissions> : form)));
   };
   await render(wallet);
-  const button = () => container.querySelector<HTMLButtonElement>("button.k-btn.pri")!;
+  const button = () => container.querySelector<HTMLButtonElement>('button[id$="-go"]')!;
   const text = () => container.textContent ?? "";
   const summary = () => container.querySelector<HTMLElement>("[aria-label='Quote terms']") ?? undefined;
   /** Muted diagnostics rendered beside the public error messages. */
@@ -137,8 +137,8 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
     summary,
     quoteText: () => summary()?.textContent?.replaceAll("\u00a0", " ") ?? "",
     codes,
-    /** The button stays focusable when it cannot act, so it says so with `aria-disabled`; the shared Button then swallows presses. */
-    blocked: () => button().getAttribute("aria-disabled") === "true",
+    /** The button waits or says a reason, so a press takes no step. Only a step is pink. */
+    blocked: () => button().getAttribute("aria-disabled") === "true" || !button().classList.contains("pri"),
     rerender: render,
     /** The sheet around the card opens or starts closing. It keeps drawing the card until its closing motion ends. */
     sheet: (open: boolean) => render(wallet, "first", open),
@@ -194,7 +194,7 @@ test("switching the source network keeps the one button, and keyboard focus on i
     await form.rerender(evm());
     assert.equal(form.button(), button, "a wallet event may arrive before the switch returns");
     await act(async () => switched.resolve());
-    await waitFor(() => button.textContent === "Bridge" && !button.hasAttribute("aria-busy"), "the switch has finished");
+    await waitFor(() => button.textContent === "Enter an amount" && !button.hasAttribute("aria-busy"), "the switch has finished");
     assert.equal(form.button(), button, "the next step is the same button");
     assert.equal(dom.document.activeElement, button);
   } finally {
@@ -203,7 +203,7 @@ test("switching the source network keeps the one button, and keyboard focus on i
   }
 });
 
-test("a wallet that reports another chain mid-send keeps the busy Bridge button", async () => {
+test("a wallet that reports another chain mid-send keeps the button on the send", async () => {
   const calls = newCalls();
   const signed = Promise.withResolvers<string>();
   const form = await mount(fakeSdk(calls, [QUOTE], { send: () => { calls.sends += 1; return signed.promise; } }), calls);
@@ -213,8 +213,7 @@ test("a wallet that reports another chain mid-send keeps the busy Bridge button"
     await act(async () => form.button().click());
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     await form.rerender({ ...evm(), chainId: 1 });
-    // While busy, the text also holds the spinner's spoken label.
-    assert.match(form.button().textContent!, /^Bridge(?! at)/);
+    assert.match(form.button().textContent!, /^Confirm in .+…$/);
     assert.equal(form.button().getAttribute("aria-busy"), "true");
     await act(async () => signed.resolve("0xhash"));
     await waitFor(() => form.button().textContent === "Switch to Base", "the switch is offered once the send ends");
@@ -321,8 +320,7 @@ async function lostSolanaSend(shareSends: boolean) {
     expiryProven = true;
     await check(/Solana send failed/);
     assert.equal(recent(), null, "failed Solana sends disappear from Recent");
-    assert.equal(form.button().textContent, "Bridge");
-    assert.equal(form.blocked(), true, "a new send requires re-entering the amount");
+    assert.equal(form.button().textContent, "Enter an amount", "a new send requires re-entering the amount");
     await receiveUsdc();
     await form.type("0.1");
     await waitFor(() => !form.blocked(), "the new transfer can be sent");
@@ -635,13 +633,12 @@ test("a failed balance can be retried and blocks signing until it loads", async 
     await form.pickUsdc();
     await form.type("20");
     await waitFor(() => /bridge_balance_failed/.test(form.codes()), "the balance error");
-    assert.doesNotMatch(form.text(), /Balance/, "a failed read shows no balance line, so no dash stands in for one");
-    assert.equal(form.blocked(), true);
+    assert.doesNotMatch(form.text(), /Balance [\d—]/, "a failed read shows no balance line, so no dash stands in for one");
+    assert.equal(form.button().textContent, "Balance didn’t load. Try again");
     assert.match(dom.document.getElementById(form.button().getAttribute("aria-describedby")!)?.querySelector(".err-code")?.textContent ?? "", /bridge_balance_failed/);
-    assert.equal(calls.sends + calls.approves, 0);
-    const retry = form.container.querySelector<HTMLButtonElement>("button[aria-label='Try again, balance']")!;
     failed = false;
-    await act(async () => retry.click());
+    await act(async () => form.button().click());
+    assert.equal(calls.sends + calls.approves, 0, "the press only reads the balance again");
     await waitFor(() => !form.blocked(), "the balance read enables Bridge");
     assert.doesNotMatch(form.codes(), /bridge_balance_failed/);
   } finally {
@@ -770,9 +767,10 @@ test("an amount over the balance is announced politely, since it comes and goes 
     await form.pickUsdc();
     const input = form.container.querySelector<HTMLInputElement>("[inputmode=decimal]")!;
     await act(async () => { setInputValue(input, "2000"); input.dispatchEvent(testEvent("input")); });
-    const line = await waitFor(() => [...form.container.querySelectorAll("[role=status]")].find((element) => element.textContent === "Not enough USDC."), "the balance line");
+    const line = await waitFor(() => [...form.container.querySelectorAll("[role=status]")].find((element) => element.textContent === "Not enough USDC"), "the shortfall is read out");
     assert.ok(line);
-    assert.equal(input.getAttribute("aria-describedby"), line.id);
+    assert.equal(form.button().textContent, "Not enough USDC");
+    assert.equal(input.getAttribute("aria-describedby"), form.button().id, "said once, on the button");
     assert.equal(form.container.querySelector("[role=alert]"), null);
     assert.equal(form.blocked(), true);
   } finally {
@@ -1083,12 +1081,11 @@ test("copying the destination keeps Bridge keyboard focus reachable through appr
     holdQuote = true;
     await act(async () => form.button().click());
     await waitFor(() => form.button().hasAttribute("aria-busy"), "the fresh quote is pending");
-    assert.equal(form.container.querySelector("p[aria-hidden=true]")?.textContent, "Preparing bridge.");
+    assert.match(form.button().textContent ?? "", /^Preparing bridge…/);
     assert.equal(calls.sends, 0);
     freshQuote.resolve(QUOTE);
     await waitFor(() => calls.sends === 1, "the wallet is asked");
     assert.equal(form.button().getAttribute("aria-busy"), "true");
-    // The line above the button says what the wait is for; the spinner already names it to a screen reader.
     const progress = await waitFor(() => form.container.querySelector("[aria-label='Bridge progress']"), "the wallet prompt renders");
     assert.equal(progress.querySelector("[aria-current=step]")?.textContent, "Confirm in your wallet.");
     assert.match(progress.textContent ?? "", /29\.396894949\u00a0SUI/);
@@ -1116,6 +1113,26 @@ test("copying the destination keeps Bridge keyboard focus reachable through appr
   } finally {
     trackedStatus.resolve({ state: "failed", toAmount: null });
     walletApproval.resolve("0xwallet-approved");
+    await form.unmount();
+  }
+});
+
+test("a press does nothing when the amount changed before it lifted", async () => {
+  const calls = newCalls();
+  const form = await mount(fakeSdk(calls, [QUOTE]), calls);
+  const ready = () => waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+  try {
+    await form.pickUsdc();
+    await form.type("30");
+    await ready();
+    await pressDuring(form.button(), async () => {
+      await form.type("20");
+      await ready();
+    });
+    assert.equal(calls.sends, 0);
+    await form.press();
+    assert.equal(calls.sends, 1, "the next press sends what is on screen");
+  } finally {
     await form.unmount();
   }
 });
@@ -1188,7 +1205,7 @@ test("an EVM send with no clear answer holds the next one, also after reopening,
     assert.equal(input().disabled, true);
 
     await act(async () => form.button().click());
-    await waitFor(() => form.button().textContent === "Bridge", "the hold is released");
+    await waitFor(() => form.button().textContent === "Enter an amount", "the hold is released");
     assert.equal(input().value, "", "another send has to be typed again");
     assert.equal(window.localStorage.getItem(EVM_RECORD), null);
     assert.equal(calls.sends, 1, "saying you checked sends nothing");
@@ -1375,7 +1392,6 @@ test("a failed price offers Try again, which asks Mayan once more", async () => 
     await waitFor(() => /Code: bridge_quote_failed\./.test(form.codes()), "the failed line");
     assert.equal(form.button().textContent, "Try again");
     assert.match(form.text(), /\u2014SUIUSDC/, "a failed price shows a dash, not a zero");
-    assert.equal(form.blocked(), false);
     await form.press();
     await waitFor(() => form.summary(), "the new price");
     assert.equal(form.button().textContent, "Bridge");

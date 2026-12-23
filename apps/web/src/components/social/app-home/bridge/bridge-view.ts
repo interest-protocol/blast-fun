@@ -246,7 +246,7 @@ export type FormInputs = Readonly<{
   blast?: string | null;
   route: Readonly<{ type: string | null; eta: number | null }> | null;
   line: Readonly<{ text: string; err: boolean; href?: string }>;
-  action: Readonly<{ label: string; off: boolean; busy: boolean }>;
+  action: BridgeFormStep["action"];
   locked: boolean;
   flipOff: boolean;
   details: Readonly<{ rate: string; minimum: string; /** True where a redemption fee can still move the figure, so it is not a floor. */ mayChange: boolean; fee: string; slippage: string; refund: string | null }> | null;

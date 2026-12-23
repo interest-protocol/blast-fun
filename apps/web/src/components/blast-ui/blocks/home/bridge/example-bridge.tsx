@@ -8,8 +8,10 @@ import { WalletDialog } from "../wallet/WalletDialog.tsx";
 import { BRIDGE_LOGO, chainTile, coinTile, walletTile } from "./bridge-brands.ts";
 import {
   BridgeView,
+  focusBridgeField,
   type BridgeCoin,
   type BridgeFormStep,
+  type BridgeMainAction,
   type BridgePanelView,
   type BridgePickStep,
   type BridgeRecentRow,
@@ -127,15 +129,15 @@ function demoExtCoins(into: boolean, native: string, family: Family): readonly s
 const demoFee = (chain: string, into: boolean, usdIn: number) => (into ? (chain === "ethereum" ? 1.2 : 0.03) : 0.4) + usdIn * 0.0003;
 const demoEta = (chain: string) => (chain === "ethereum" ? 70 : chain === "solana" ? 25 : 35);
 
-/** The board's Bridge view for a demo state: the same numbers, lines and labels. */
-function bridgeDemoView(s: BridgeDemo): BridgePanelView {
+/** The board's Bridge view for a demo state: the same numbers, lines and labels. `press` runs the main button's step. */
+function bridgeDemoView(s: BridgeDemo, press: () => void): BridgePanelView {
   const f = demoFacts(s);
   const job = s.job;
-  const announce = s.stage === "sign" ? "Confirm in " + (f.wallet?.name ?? "") + "." : job?.done ? "Arrived: " + job.got + "." : "";
+  const announce = job?.done ? "Arrived: " + job.got + "." : "";
   if (s.show && job) return { ...statusView(job), announce };
   if (s.pick) return { ...pickView(s, f), announce };
   if (s.wallets) return { ...walletsView(s, f), announce };
-  return { ...formView(s, f), announce };
+  return { ...formView(s, f, press), announce };
 }
 
 function statusView(job: BridgeDemoJob): Omit<BridgeStatusStep, "announce"> {
@@ -206,24 +208,26 @@ function formLine(s: BridgeDemo, f: DemoFacts, minT: string, err: string): strin
   return "";
 }
 
-function formLabel(s: BridgeDemo, f: DemoFacts): string {
-  const steps: [boolean, string][] = [
-    [s.stage === "sign", "Confirm in " + (f.wallet?.name ?? "")],
-    [s.stage === "send", "Sending"],
-    [!f.wallet, "Connect " + f.chainName + " wallet"],
-    [f.wrong, "Switch to " + f.chainName],
-    [!f.amount, "Enter an amount"],
-    [f.over, "Not enough " + f.payT],
-    [f.small, "Too small"],
-    [f.quoting, "Getting rate"],
-    [s.repriced, "Bridge at new rate"],
-  ];
-  return steps.find(([when]) => when)?.[1] ?? "Bridge";
+const focusAmount = () => focusBridgeField("amount");
+
+/** The main button of each demo state. */
+function formAction(s: BridgeDemo, f: DemoFacts, press: () => void): BridgeMainAction {
+  const action = { verb: "Bridge", onPress: press };
+  if (s.stage === "sign") return { ...action, working: `Confirm in ${f.wallet?.name ?? "your wallet"}…` };
+  if (s.stage === "send") return { ...action, working: "Sending…" };
+  if (!f.wallet) return { ...action, verb: `Connect ${f.chainName} wallet` };
+  if (f.wrong) return { ...action, verb: `Switch to ${f.chainName}` };
+  if (!f.amount) return { ...action, block: { reason: "Enter an amount", goTo: focusAmount } };
+  if (f.over) return { ...action, block: { reason: `Not enough ${f.payT}`, tone: "wrong", goTo: focusAmount } };
+  if (f.small) return { ...action, block: { reason: "Change the amount or the coin", tone: "wrong", goTo: focusAmount } };
+  if (f.quoting) return { ...action, waiting: "Getting a price" };
+  return s.repriced ? { ...action, verb: "Bridge at new rate" } : action;
 }
 
 function formError(f: DemoFacts): string {
   if (f.small) return "Minimum is " + kfmt(f.minUsd / PX[f.payT]) + " " + f.payT + ".";
-  return f.over ? "Not enough " + f.payT + ". You have " + kfmt(f.payMax) + "." : "";
+  // The button says it, unless the wallet has to switch network first.
+  return f.over && f.wrong ? "Not enough " + f.payT + "." : "";
 }
 
 function recentRows(job: BridgeDemoJob | null): BridgeRecentRow[] {
@@ -262,7 +266,7 @@ function detailsRows(s: BridgeDemo, f: DemoFacts, minT: string): BridgeFormStep[
   };
 }
 
-function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce"> {
+function formView(s: BridgeDemo, f: DemoFacts, press: () => void): Omit<BridgeFormStep, "announce"> {
   const busy = s.stage !== "";
   const sui = coin(s.sui, "sui", "Sui");
   const ext = coin(f.et, f.ck, f.chainName);
@@ -270,7 +274,6 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
   const minT = kfmt(f.outN * 0.99) + " " + f.getT;
   const err = formError(f);
   const live = !!f.wallet && !f.wrong;
-  const ready = live && f.quoted && !f.over;
   // Named, so `bare` is read off the very rows it collapses, as `formStep` reads it off its own.
   const route = f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null;
   const quoting = live && f.quoting;
@@ -287,7 +290,7 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
     // The fixture bridges in both directions; only the inbound one states a fee.
     fees: f.into,
     line: { text: lineText, err: !!(err || s.msg) },
-    action: { label: formLabel(s, f), busy: busy || (live && f.quoting), off: busy || (live && !ready) },
+    action: formAction(s, f, press),
     cancel: s.stage === "sign",
     details,
     recent: recentRows(s.job),
@@ -304,16 +307,19 @@ function bridgeDemoJob(s: BridgeDemo, left: number, done: boolean): BridgeDemoJo
   };
 }
 
+/** The main button's step: connect, switch, then ask the wallet. */
+function pressBridgeDemo(s: BridgeDemo, set: (next: BridgeDemo) => void): void {
+  const f = demoFacts(s);
+  if (!f.wallet) set({ ...s, wallets: true });
+  else if (f.wrong) set({ ...s, wallet: { ...f.wallet, net: f.ck } });
+  else if (f.quoted && !f.over) set({ ...s, stage: "sign" });
+}
+
 /** The demo's controls, as the board's handlers change its state (no timers: a step stays put for the catalog). */
 function bridgeDemoActions(s: BridgeDemo, set: (next: BridgeDemo) => void): BridgeViewActions {
   const f = demoFacts(s);
   const edit = (patch: Partial<BridgeDemo>) => { if (!s.stage) set({ ...s, ...patch }); };
   const picked = (key: string): Partial<BridgeDemo> => ({ ...(s.pick === "ext" ? { ext: key } : { sui: key === "USDC" ? "USDC" : "SUI" }), pick: null, query: "" });
-  const press = () => {
-    if (!f.wallet) set({ ...s, wallets: true });
-    else if (f.wrong) set({ ...s, wallet: { ...f.wallet, net: f.ck } });
-    else if (f.quoted && !f.over) set({ ...s, stage: "sign" });
-  };
   return {
     onBack: () => set({ ...s, pick: null, query: "", wallets: false, approving: null }),
     onChain: (key) => set({ ...s, chain: key, query: "" }),
@@ -325,7 +331,6 @@ function bridgeDemoActions(s: BridgeDemo, set: (next: BridgeDemo) => void): Brid
     onPickPay: () => edit({ pick: f.into ? "ext" : "sui", query: "" }),
     onPickGet: () => edit({ pick: f.into ? "sui" : "ext", query: "" }),
     onFlip: () => edit({ dir: f.into ? "out" : "in", amount: "", repriced: false, msg: "" }),
-    onPress: () => { if (!s.stage) press(); },
     onCancel: () => set({ ...s, stage: "", msg: "You cancelled in " + (f.wallet?.name ?? "") + ". Nothing was sent." }),
     onDetails: () => set({ ...s, details: !s.details }),
     onRecent: (key) => { if (key === "job" && s.job) set({ ...s, show: true }); },
@@ -346,7 +351,7 @@ export function BridgeDemoExample({ frame, start, job }: Readonly<{
     const first = { ...BRIDGE_DEMO, ...start };
     return job ? { ...first, amount: "", job: bridgeDemoJob(first, job.left, job.done) } : first;
   });
-  const body = <BridgeView on={bridgeDemoActions(state, setState)} view={bridgeDemoView(state)} />;
+  const body = <BridgeView on={bridgeDemoActions(state, setState)} view={bridgeDemoView(state, () => pressBridgeDemo(state, setState))} />;
   if (frame === "bare") return body;
   return frame === "desktop"
     ? <WalletDialog onOpenChange={noop} onTab={noop} open tab="bridge">{body}</WalletDialog>

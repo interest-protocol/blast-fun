@@ -5,14 +5,16 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { track } from "@vercel/analytics";
 import clsx from "clsx";
-import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEventHandler, type ReactNode, type Ref } from "react";
 
 import type { Quote } from "@mayanfinance/swap-sdk";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
+import type { BridgeMainAction } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
@@ -31,10 +33,7 @@ import coinStyles from "../coins/coins.module.css";
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
 import { bridgeInReceipt, bridgeInReceiptText, estimatesBridgeInReceipt, guardQuote, quoteFacts, type BridgeRequest } from "./bridge-guard.ts";
 import {
-  actionDisabled,
-  actionLabel,
-  actionPending,
-  actionReason,
+  ACCOUNT_LOADING_TEXT,
   parseBridgeAmount,
   BALANCE_FAILED_TEXT,
   bridgeAction,
@@ -65,6 +64,7 @@ import {
   usdBand,
 } from "./bridge-model.ts";
 import { mergeRows, type BridgeRow, type BridgeSdk, type EvmWallet, type SolanaWallet, type SourceWallet } from "./bridge-sdk.ts";
+import { bridgeInButton, shortNote } from "./bridge-button.ts";
 import { BridgeDirection } from "./BridgeDirection.tsx";
 import { ChainChoice } from "./ChainChoice.tsx";
 import styles from "./bridge.module.css";
@@ -641,7 +641,7 @@ type ActionInputs = Readonly<{
   blastAddress: string | null;
 }>;
 
-/** The button's step, what it waits on, and the one line above it. */
+/** The button's step and the one line above it. */
 function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature, unconfirmed, switchingNetwork, networkError }: ActionInputs) {
   const { info, token } = selection;
   const quoteSettled = reads.quote.isError && !reads.quote.isFetching && atoms !== null && !reads.typing && !paused;
@@ -675,15 +675,23 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
   const error = noteText(paused, send.failed ?? networkError, unconfirmed ? null : readError);
   const line = cardLine({
     error,
-    busy: send.busy ? send.busyText : null,
-    // The record exists while its own wallet prompt is open too, where the busy line leads.
+    // The record exists while its own wallet prompt is open too, and then the button leads.
+    busy: send.busy,
     held: heldLine(unconfirmed),
-    note: solanaLine(send.solanaNotice, solanaSignature) ?? cancelledLine(send.cancelled) ?? (action.kind === "short" ? null : actionReason(action, token)),
+    note: solanaLine(send.solanaNotice, solanaSignature) ?? cancelledLine(send.cancelled) ?? (action.kind === "wait" ? ACCOUNT_LINE : null),
   });
-  const pending = send.busy ? send.busyText : actionPending(action, balanceFailed);
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
-  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, action.kind === "wait"), pending };
+  return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection, action.kind === "wait") };
+}
+
+const ACCOUNT_LINE: CardLine = { tone: "note", text: ACCOUNT_LOADING_TEXT };
+
+/** What the button shows while a step runs. */
+function workingWords(send: ReturnType<typeof useBridgeSend>, { switchingTo, wallet }: Readonly<{ switchingTo: string | null; wallet: string | undefined }>): string | null {
+  if (switchingTo !== null) return `Switching to ${switchingTo}…`;
+  if (!send.busy) return null;
+  return send.busyText === BUSY_TEXT ? `Confirm in ${wallet ?? "your wallet"}…` : send.busyText.replace(/\.$/, "…");
 }
 
 /** The warning that leads while an EVM send has no clear answer, naming its chain when the record does. */
@@ -705,8 +713,7 @@ function solanaLine(notice: Readonly<{ text: string; signature: string | null }>
 
 function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
   const quote = !line || (waitingForWallet && line.tone === "note") ? inboundQuoteDetails(reads, selection) : null;
-  const hasDescription = quote !== null || (line !== null && line.tone !== "busy");
-  return { hasDescription, line, quote };
+  return { hasDescription: quote !== null || line !== null, line, quote };
 }
 
 /** The same summary in both directions, with refunds described by each quote. */
@@ -755,7 +762,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
   const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, solanaSignature: signature, evmWallet: wallet?.kind === "evm" ? wallet : null });
   const switchingNetwork = chainChoice?.switching === true;
-  const { action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending } = formAction({
+  const { action, balance, balanceFailed, balanceLoading, error, insufficient, message } = formAction({
     reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed,
     switchingNetwork, networkError: chainChoice?.networkError ?? null,
   });
@@ -788,12 +795,19 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
     send.dismissFailed();
   };
   const source = wallets.sources[info.kind];
+  const retryBalance = () => { void reads.balance.refetch(); };
+  const working = workingWords(send, { switchingTo: switchingNetwork ? info.label : null, wallet: source.current?.name });
+  /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
+  const mainAction = (focusAmount: () => void): BridgeMainAction => ({
+    ...bridgeInButton(action, { chain: info, token, atoms, invalid: amountError !== undefined, balanceFailed, working }, { press, focusAmount, retryBalance }),
+    terms: [chain, token.mayan, toIndex, atoms, wallet?.address, blastAddress].join(" "),
+  });
   const rows = mergeRows(send.sent, reads.history.data ?? []);
   const tracking = rows.some((row) => row.hash === send.transfer?.hash);
   return {
     id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, paused, wallet, solanaAddress, signature,
     solanaPending, unconfirmed, amountError, atoms, reads, send, switchingNetwork, action, balance, balanceFailed, balanceLoading, error,
-    insufficient, message, pending, press, locked, inputsDisabled, changed, source, rows, tracking,
+    insufficient, message, mainAction, retryBalance, locked, inputsDisabled, changed, source, rows, tracking,
   };
 }
 
@@ -803,11 +817,12 @@ export function BridgeForm(props: BridgeFormProps) {
   const { sdk, wallets, blastAddress, onArrived, flipRef, onFlip, now = Date.now } = props;
   const {
     id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, signature, amountError, reads, send,
-    switchingNetwork, action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending, press, locked, inputsDisabled,
-    changed, source, rows, tracking,
+    switchingNetwork, balance, balanceFailed, balanceLoading, error, insufficient, message, mainAction, retryBalance, locked,
+    inputsDisabled, changed, source, rows, tracking,
   } = useBridgeForm(props);
   const { chain, info, token } = selection;
   const noteId = `${id}-bridge-note`;
+  const go = mainAction(() => document.getElementById(`${id}-amount`)?.focus());
   const footer = <BridgeFooter key="bridge-history" focusFallback={button} now={now} onArrived={onArrived} onRetry={reads.retryHistory} rows={rows} sdk={sdk} transfer={send.transfer} />;
 
   return (
@@ -818,7 +833,7 @@ export function BridgeForm(props: BridgeFormProps) {
           <SendPanel
             amount={amount}
             amountError={amountError}
-            amountWarning={insufficient ? actionReason({ kind: "short" }, token)?.text : undefined}
+            amountWarning={shortNote(insufficient, go, token.symbol)}
             balance={balance}
             balanceFailed={balanceFailed}
             balanceLoading={balanceLoading}
@@ -826,7 +841,8 @@ export function BridgeForm(props: BridgeFormProps) {
             chain={chain}
             id={id}
             onAmount={changed(setAmount)}
-            onRetryBalance={() => { void reads.balance.refetch(); }}
+            onRetryBalance={retryBalance}
+            short={insufficient}
             onToken={changed(chooseToken)}
             sdk={sdk}
             token={token}
@@ -864,45 +880,14 @@ export function BridgeForm(props: BridgeFormProps) {
         ) : <MessageLine line={message.line} noteId={noteId} quote={message.quote} refreshing={reads.refreshing} signature={signature} waiting={reads.waiting && !error} />}
         {!tracking ? footer : null}
       </div>
-      <ActionButton
-        busyText={send.busyText}
-        describedBy={message.hasDescription ? noteId : undefined}
-        disabled={switchingNetwork || actionDisabled(action)}
-        label={actionLabel(action, info, token)}
-        onPress={press}
-        pending={switchingNetwork ? `Switching to ${info.label}` : pending}
+      <MainAction
+        {...go}
+        aria-describedby={message.hasDescription ? noteId : undefined}
+        id={`${id}-go`}
         ref={button}
       />
       <FeeStep send={send} />
     </div>
-  );
-}
-
-/** The card's one button: always there, it names the next step and shows what it waits on. */
-function ActionButton({ label, pending, disabled, describedBy, onPress, busyText, ref }: Readonly<{
-  label: string;
-  pending: string | null;
-  disabled: boolean;
-  describedBy: string | undefined;
-  onPress: () => void;
-  busyText: string;
-  ref: RefObject<HTMLButtonElement | null>;
-}>) {
-  return (
-    <KitButton
-      aria-describedby={describedBy}
-      aria-disabled={disabled}
-      block
-      loading={pending !== null}
-      loadingLabel={pending ?? busyText}
-      onClick={onPress}
-      ref={ref}
-      size="xl"
-      variant="primary"
-      wrap
-    >
-      {label}
-    </KitButton>
   );
 }
 
@@ -926,17 +911,8 @@ function MessageLine({ line, noteId, quote, signature, refreshing, waiting }: Re
 }
 
 function MessageText({ line, signature }: Readonly<{ line: CardLine; signature: string | null }>) {
-  let role: "alert" | "status" | undefined;
-  if (line.tone === "error") role = "alert";
-  else if (line.tone === "note" || line.tone === "short") role = "status";
   return (
-    <p
-      // The button's own spinner names this wait to a screen reader.
-      aria-hidden={line.tone === "busy" || undefined}
-      className={styles.message}
-      data-tone={line.tone}
-      role={role}
-    >
+    <p className={styles.message} data-tone={line.tone} role={line.tone === "error" ? "alert" : "status"}>
       <DiagnosticText message={line.text} />
       {signature ? <> <a href={solanaTransactionUrl(signature)} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
     </p>
@@ -1002,11 +978,13 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
   />;
 }
 
-function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, token, onToken, children }: Readonly<{
+function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, balanceFailed, balanceLoading, onRetryBalance, busy, chain, sdk, short, token, onToken, children }: Readonly<{
   id: string;
   amount: string;
   amountError?: string;
-  amountWarning?: string;
+  amountWarning: string | null;
+  /** More than the wallet holds. */
+  short: boolean;
   onAmount: (amount: string) => void;
   balance: bigint | undefined;
   balanceFailed: boolean;
@@ -1031,8 +1009,9 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
         <AmountFit value={amount}>
           <TextField
             line
-            aria-describedby={amountNote ? `${id}-amount-note` : undefined}
-            aria-invalid={Boolean(amountError) || undefined}
+            // Without a note the button names what is wrong.
+            aria-describedby={amountNote ? `${id}-amount-note` : (short && `${id}-go`) || undefined}
+            aria-invalid={Boolean(amountError) || short || undefined}
             autoComplete="off"
             className={styles.amountInput}
             data-coin-focus=""

@@ -16,7 +16,7 @@ import { FetchRequest } from "ethers";
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
 import { mockBridgeOutQuote } from "../../../../../test/fixtures/social/bridge/mock-bridge-out.ts";
-import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pressDuring, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
 import { MAYAN_EXPLORER, type Eip1193 } from "../../bridge/bridge-sdk.ts";
 
@@ -341,7 +341,7 @@ for (const [reason, badQuote] of [
     let retry = false;
     const { panel, signatures, quotes } = await outbound(t, { quote: (route) => retry ? rates(route) : badQuote(route) });
     await panel.type("ws-br-amt", "1");
-    await waitFor(() => panel.primary()?.textContent === "Retry quote", "quote retry");
+    await waitFor(() => panel.primary()?.textContent === "Try again", "quote retry");
     assert.match(panel.text(), /Incomplete rate|Couldn’t load the rate/);
     assert.equal(panel.q("output")?.textContent, "—");
     assert.equal(panel.q(".ws-dt"), null);
@@ -360,7 +360,7 @@ test("outbound: a minimum is distinct from a missing route or provider failure",
   });
   await panel.type("ws-br-amt", "1");
   await waitFor(() => panel.text().includes("2.5 USDC. Increase the amount."), "USDC bridge minimum");
-  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
+  assert.equal(panel.primary()?.textContent, "Change the amount or the coin");
   assert.deepEqual(signatures, []);
 });
 
@@ -369,8 +369,8 @@ test("outbound: no route explains how to recover and blocks signing", async (t) 
   await panel.type("ws-br-amt", "1");
   await waitFor(() => panel.text().includes("Try a different amount."), "no route guidance");
   assert.doesNotMatch(panel.text(), /Code:/);
-  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
   await panel.click(panel.primary());
+  await waitFor(() => dom.document.activeElement === panel.q("#ws-br-amt"), "a press leads to the amount");
   assert.deepEqual(signatures, []);
 });
 
@@ -386,13 +386,27 @@ for (const expectedAmountOut of [undefined, -1, 0.1]) {
     assert.equal(panel.q(".ws-rtn")?.textContent, "Mayan · Fast MCTP");
     assert.match(panel.q(".ws-q")?.textContent ?? "", /At least 1611\.342662 USDC on Base after fees/);
     await panel.click(panel.primary());
-    await waitFor(() => panel.primary()?.textContent === "Retry quote", "incomplete repricing");
+    await waitFor(() => panel.primary()?.textContent === "Try again", "incomplete repricing");
     assert.equal(panel.q(".ws-dt"), null);
     await panel.click(panel.primary());
     await waitFor(() => panel.q(".ws-dt"), "refreshed rate");
     assert.deepEqual(signatures, ["personal_sign"]);
   });
 }
+
+test("outbound: a press does nothing when the amount changed before it lifted", async (t) => {
+  const { panel, signatures } = await outbound(t, {});
+  const ready = () => waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  await panel.type("ws-br-amt", "0.5");
+  await ready();
+  await pressDuring(panel.primary()!, async () => {
+    await panel.type("ws-br-amt", "0.6");
+    await ready();
+  });
+  assert.deepEqual(signatures, []);
+  await panel.click(panel.primary());
+  await waitFor(() => signatures.length === 1, "the next press asks for what is on screen");
+});
 
 test("outbound: direct USDC has no auction refund", async (t) => {
   const { panel } = await outbound(t, { quote: (route) => rates({
@@ -422,13 +436,13 @@ test("outbound: a saved receipt blocks sending until a matching check and explic
   await panel.type("ws-br-amt", "1");
   await waitFor(() => checks === 1 && panel.q(".ws-dt"), "pending send with a complete quote");
   assert.equal(panel.q(`a[href*="${digest}"]`)?.textContent, "Mayan · AAAAAA…AAAA");
-  assert.equal(panel.primary()?.getAttribute("aria-disabled"), "true");
+  assert.equal(panel.primary()?.textContent, "Check your last send");
   assert.equal(acknowledge(), undefined);
-  await panel.click(button("Check send")!);
+  await panel.click(panel.primary());
   await waitFor(acknowledge, "matching receipt");
   assert.equal(window.localStorage.getItem(key), saved);
   await panel.click(acknowledge()!);
-  await waitFor(() => !button("Check send"), "the pending record cleared");
+  await waitFor(() => panel.primary()?.textContent !== "Check your last send", "the pending record cleared");
   assert.equal(window.localStorage.getItem(key), null);
   assert.deepEqual(signatures, []);
 });
@@ -479,7 +493,7 @@ test("the amount prompt appears once and leaving the field shortens only the dis
   const panel = await mount({ signedIn: true, evm: [evmWallet("Nightly", SOURCE)] });
   t.after(panel.unmount);
   await waitFor(() => panel.primary()?.textContent === "Enter an amount", "amount prompt");
-  assert.equal(panel.text().match(/Enter an amount/g)?.length, 1);
+  assert.equal(panel.q(".ws-line"), null, "only the button says it");
   await panel.click(panel.coin("From"));
   await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "ETH on Base"), "ETH"));
   const field = await waitFor(() => panel.q<HTMLInputElement>("#ws-br-amt"), "amount");
