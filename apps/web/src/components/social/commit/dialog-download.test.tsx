@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { BLAST_DEPLOYMENTS } from "@interest-protocol/blast-sdk/deployments";
-import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
@@ -25,11 +25,11 @@ const to = { coin_type: `0x${"a".repeat(64)}::moon::MOON`, symbol: "MOON", name:
 
 const blocked = new Set(["./CommitDialog", "./SwapCurve.tsx", "./SwapAggregator.tsx"]);
 
-for (const kind of ["presale", "curve", "swap"]) {
+for (const kind of ["swap form", "presale", "curve", "swap"]) {
   test(kind + ": a failed dialog download leaves the page open without submitting", async (t) => {
     const hooks = registerHooks({
       resolve(specifier, context, next) {
-        if (blocked.has(specifier)) throw new Error("offline");
+        if (blocked.has(specifier) || (kind === "swap form" && specifier === "./SwapSession.tsx")) throw new Error("offline");
         return next(specifier, context);
       },
     });
@@ -54,8 +54,8 @@ for (const kind of ["presale", "curve", "swap"]) {
       )}
     </>)));
     if (kind === "presale") await act(async () => container.querySelector("button")!.click());
+    await waitFor(() => container.textContent.includes("Reload page"), "the way on after a failed download");
     await act(async () => motion.finishAll());
-    assert.match(container.textContent, /Reload page/);
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
     await act(async () => motion.finishAll());
     assert.ok(kind !== "presale" ? closed : !container.querySelector('[role="dialog"]'));

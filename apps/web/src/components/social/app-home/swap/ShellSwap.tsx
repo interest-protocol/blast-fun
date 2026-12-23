@@ -5,7 +5,7 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { shownRows } from "../desktop/desktop-home-model";
 import { SwapHost, useSwap } from "./SwapHost.tsx";
-import { cashTradeCoin } from "./swap-dialog-model.ts";
+import { cashTradeCoin } from "./swap-cash.ts";
 
 /** Outside Home the rail, phone tab and cash rows share one dialog. Coin-specific trades keep their own opener. */
 export function ShellSwap() {

@@ -44,7 +44,7 @@ import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
-import { cashTradeCoin } from "../swap/swap-dialog-model.ts";
+import { cashTradeCoin } from "../swap/swap-cash.ts";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";

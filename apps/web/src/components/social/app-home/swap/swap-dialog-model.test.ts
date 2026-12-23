@@ -4,8 +4,9 @@ import test from "node:test";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
+import { SUI_COIN, USDC_COIN } from "./swap-cash.ts";
 import {
-  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
+  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, swapKind, swapTitle, usdFigure, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 

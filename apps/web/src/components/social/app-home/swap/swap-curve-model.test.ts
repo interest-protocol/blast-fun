@@ -9,7 +9,8 @@ import {
   curveAmount, curveCandidate, curveControls, curvePays, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
-import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
+import { SUI_COIN, USDC_COIN } from "./swap-cash.ts";
+import { actionView } from "./swap-dialog-model.ts";
 import { exactMaxAmount, sellPresetAmount, typedAmount } from "../../trade/trade-ticket.ts";
 
 const MOON_TYPE = `0x${"a".repeat(64)}::moon::MOON`;

@@ -15,7 +15,7 @@ const { SocialAccountContext } = await import("../../use-social-account");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
 const { SwapHost } = await import("./SwapHost.tsx");
 const { ShellSwap } = await import("./ShellSwap.tsx");
-const { USDC_COIN } = await import("./swap-dialog-model.ts");
+const { USDC_COIN } = await import("./swap-cash.ts");
 
 async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
   const match = window.matchMedia;
@@ -66,6 +66,7 @@ async function mount(t: TestContext, signedIn: boolean, phone = false, surface =
   ))));
   const open = async (key?: string) => {
     await act(async () => { assert.equal(run("openHomeSwap", key), true); });
+    if (signedIn || phone) await swapForm();
     await act(async () => motion.finishAll());
   };
   const close = async () => {
@@ -78,6 +79,9 @@ async function mount(t: TestContext, signedIn: boolean, phone = false, surface =
   };
   return { open, close, reads, coins, retry, signIn, trade, explicit: () => run("openTrade", "sell") };
 }
+
+/** The form's code comes on the first opening. */
+const swapForm = () => waitFor(() => Boolean(document.querySelector('[role="dialog"] input[inputmode="decimal"]')), "the swap form");
 
 function findButton(label: string) {
   return [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent.includes(label));
@@ -95,6 +99,7 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
 
 test("the Swap shortcut selects the default Sell amount for replacement", async t => {
   await mount(t, true, false, <SwapHost request={{ id: 1, fromShortcut: true }} onClose={() => {}} />);
+  await swapForm();
   const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]');
   assert.ok(field && field === document.activeElement);
   assert.ok(field.value.length > 0);
