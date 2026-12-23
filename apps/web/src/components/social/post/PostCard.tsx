@@ -29,7 +29,6 @@ import { ago, fullDate } from "./post-format";
 import { canAddWhy, postMenuItems, postView, type PostBody, type PostChip, type PostCta, type PostView } from "./post-model";
 import styles from "./PostCard.module.css";
 import { PostFollow } from "./PostFollow";
-import { PresaleMark as ProfileMark } from "#web/components/blast-ui/blocks/profile/PresaleRows.tsx";
 import { ProfileActivity } from "./own-profile-activity";
 import { PresaleMark, WalletAvatar } from "./PostMedia";
 import { usePostActions } from "./use-post-actions";
@@ -174,7 +173,7 @@ function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
   };
   const href = presaleHref(coin.presale_id);
   return {
-    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><ProfileMark presale={coin} /></Link>,
+    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} size={34} src={coin.icon_url} /></Link>,
     author: <Link href={href}>{coin.name} · {"$"}{coin.symbol}</Link>,
     verified: coin.verified_team === true,
     well: profileStats(post),

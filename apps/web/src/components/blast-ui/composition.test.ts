@@ -53,7 +53,6 @@ test("use space first across web stylesheets", () => {
     // The last boundary introduces the wallet requirement and action.
     "social/launch/launch-card.module.css divider .finish",
     "social/create/create.module.css divider :global([data-blast-ui]) .cr-fold + .cr-fold",
-    "social/referrals/MonthlyReferrals.module.css divider .panel",
     "social/rewards/Rewards.module.css divider .coin + .coin",
     "social/rewards/Rewards.module.css divider .fig + .fig",
     // A graduated presale's Terms and vesting tabs open each later subject (Rules, Buyer vesting) under one

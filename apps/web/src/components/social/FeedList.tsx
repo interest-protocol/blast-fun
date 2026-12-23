@@ -5,7 +5,6 @@ import clsx from "clsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { ProfileActivity } from "./post/own-profile-activity.ts";
-import { HistoryHeader } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -76,16 +75,7 @@ const ROWS: Components<FeedItem, RowContext, HTMLUListElement> = {
   ),
 };
 
-function FeedRow({ item, previous, now }: Readonly<{ item: FeedItem; previous?: FeedItem; now: number }>) {
-  const profile = useContext(ProfileActivity);
-  return <>
-    {profile && <HistoryHeader tab="theses" at={item.occurred_at_ms} previous={previous?.occurred_at_ms} now={now} />}
-    <PostCard item={item} nowMs={now} />
-  </>;
-}
-
-const row: ItemContent<FeedItem, RowContext> = (index, item, context) =>
-  <FeedRow item={item} previous={context.items[index - 1]} now={context.now} />;
+const row: ItemContent<FeedItem, RowContext> = (_index, item, context) => <PostCard item={item} nowMs={context.now} />;
 
 const rowKey = (_index: number, item: FeedItem) => item.entry_id;
 
@@ -256,9 +246,9 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
         <VirtualRows firstPageRows={firstPageRows} items={items} now={now} />
       ) : (
         <ol className={clsx(styles.list, thesis.list, fadeCard.surface)}>
-          {items.map((item, index) => (
+          {items.map((item) => (
             <li data-post={item.entry_id} key={item.entry_id}>
-              <FeedRow item={item} previous={items[index - 1]} now={now} />
+              <PostCard item={item} nowMs={now} />
             </li>
           ))}
         </ol>

@@ -55,32 +55,29 @@ for (const empty of [true, false]) {
     await waitFor(() => host.textContent?.includes("No coins visited yet"), "coins", 4000);
     await act(async () => tabs[1]!.click());
     await waitFor(() => host.textContent?.includes("@trader"), "profile visit", 4000);
-    const wallet = host.querySelector('a[href="/wallet/' + address + '"]')!;
-    assert.equal(wallet.getAttribute("title"), address);
-    assert.equal(wallet.querySelector("time")?.textContent, "1h");
-    assert.equal(wallet.querySelector("strong")?.textContent, "Wallet");
-    assert.equal(host.querySelector('a[href="/@trader"] strong')?.textContent, "Profile");
-    assert.equal(host.querySelectorAll("h2").length, 1);
-    assert.ok(host.querySelector('input[type="search"]'));
+    // Every tab draws the same row: a name that opens it, a line under it, and a figure.
+    const rowOf = (href: string) => host.querySelector(`a[href="${href}"]`)!.closest('[data-slot="data-row"]')!;
+    const wallet = rowOf("/wallet/" + address);
+    assert.equal(wallet.querySelector("a")!.getAttribute("title"), address);
+    assert.match(wallet.textContent!, /Wallet1h ago$/);
+    assert.equal(wallet.querySelector('button[aria-label^="Copy the full address"]') === null, false);
+    assert.match(rowOf("/@trader").textContent!, /@traderProfile1h ago$/);
+    assert.equal(host.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Search wallets");
     assert.doesNotMatch(host.textContent!, /Export CSV/);
     await act(async () => tabs[2]!.click());
     await waitFor(() => host.textContent?.includes(empty ? "No likes yet" : "Breakout"), "liked entries", 4000);
     if (!empty) {
-      const post = host.querySelector('a[href="/p/m-abc"]')!;
-      assert.equal(post.querySelector("b")?.textContent, "Breakout");
-      assert.equal(post.querySelector("time")?.textContent, "1h");
-      assert.match(post.textContent!, /@kai/);
-      assert.equal(post.querySelector("strong")?.textContent, "");
-      assert.equal(post.querySelector('[role="img"]')?.getAttribute("aria-label"), "$QSUI");
+      const post = rowOf("/p/m-abc");
+      assert.match(post.textContent!, /@kaiBreakoutQSUI1h ago$/);
       assert.equal(post.querySelector("[data-coin-mark] img")?.getAttribute("src"), "https://i.blast.test/qsui.png");
-      assert.equal(host.querySelector('a[href="/p/a-xyz"] strong')?.textContent, "—");
+      assert.match(rowOf("/p/a-xyz").textContent!, /Post—1h ago$/);
       assert.equal(host.querySelector('button[aria-label^="Remove"]'), null);
     }
     await act(async () => tabs[3]!.click());
     await waitFor(() => host.textContent?.includes("No activity yet"), "transactions", 4000);
     assert.match(host.textContent!, /Export CSV/);
     assert.doesNotMatch(host.textContent!, /Clear browsing history/);
-    assert.equal(host.querySelector('input[type="search"]'), null);
+    assert.equal(host.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Search transactions");
   });
 }
 
@@ -95,7 +92,6 @@ test("legacy History bookmarks follow the current viewer without rendering a sec
 test("guest History keeps device visits accessible on the Coins tab", () => {
   const guest = { status: "signed_out", account: null, refresh() {} } as const;
   const html = renderToStaticMarkup(<SocialAccountContext value={guest}><HistoryPage /></SocialAccountContext>);
-  assert.match(html, /aria-label="Search history"/);
-  assert.match(html, /id="history-coins-panel"[^>]*>[^<]*</);
+  assert.match(html, /aria-label="Search coins"/);
   assert.doesNotMatch(html, /id="history-coins-panel"[^>]*hidden|Export CSV/);
 });
