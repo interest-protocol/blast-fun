@@ -101,7 +101,7 @@ export function curveRate(input: string, payment: Asset | null, asset: Asset | n
   const given = parseTradeAmount(input, buying ? payment.quote.decimals : asset.decimals);
   if (!given.ok) return null;
   const refunded = refund ? parseFormattedAtomic(refund.slice(0, refund.lastIndexOf(" ")), asset.quote.decimals) : 0n;
-  if (refunded === null || refunded >= given.atomic || (refunded > 0n && payment !== asset)) return null;
+  if (refunded === null || refunded >= given.atomic || (refunded > 0n && !sameCoinType(payment.quote.coinType, asset.quote.coinType))) return null;
   const rate = ratioText(received * 10n ** BigInt(buying ? payment.quote.decimals : asset.decimals), (given.atomic - refunded) * 10n ** BigInt(buying ? asset.decimals : asset.quote.decimals));
   return `1 ${buying ? payment.quote.symbol : asset.symbol} = ${rate} ${buying ? asset.symbol : asset.quote.symbol}`;
 }

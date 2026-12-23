@@ -58,13 +58,13 @@ export type TransactionFormProps = Readonly<{
   dock?: (end: ReactNode) => ReactNode;
 }> & DataProps;
 
-/** A field that is typed in moves out from under a docked button, by the scroll margin of `.fields input`. */
+/** A field that is typed in moves out from under a docked button, by the scroll margin of `.form input`. */
 function clearDock(field: Element | null): void {
   if (field instanceof HTMLInputElement) field.scrollIntoView?.({ block: "nearest" });
 }
 
 /** A phone's keyboard shrinks the view only after the field has focus, and the dock moves up with it. */
-function useClearDock(fields: RefObject<HTMLElement | null>): void {
+function useClearDock(form: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -72,14 +72,14 @@ function useClearDock(fields: RefObject<HTMLElement | null>): void {
     // The sheet around the form takes its new height in the same event, so the field waits for the next frame.
     const onResize = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { if (fields.current?.contains(document.activeElement)) clearDock(document.activeElement); });
+      frame = requestAnimationFrame(() => { if (form.current?.contains(document.activeElement)) clearDock(document.activeElement); });
     };
     viewport.addEventListener("resize", onResize);
     return () => {
       cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", onResize);
     };
-  }, [fields]);
+  }, [form]);
 }
 
 /**
@@ -89,8 +89,8 @@ function useClearDock(fields: RefObject<HTMLElement | null>): void {
  */
 export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
-  const fields = useRef<HTMLFieldSetElement>(null);
-  useClearDock(fields);
+  const form = useRef<HTMLElement>(null);
+  useClearDock(form);
   const message = `${id}-message`;
   const costs = `${id}-facts`;
   const link = "link" in action ? action.link : null;
@@ -102,8 +102,8 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
       {second}
     </SmoothHeight>
   </div>;
-  return <section {...props} className={styles.form} data-transaction-form="">
-    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)} onFocus={(event) => clearDock(event.target)} ref={fields}>
+  return <section {...props} className={styles.form} data-transaction-form="" onFocus={(event) => clearDock(event.target)} ref={form}>
+    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)}>
       {inputs ? <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}

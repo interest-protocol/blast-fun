@@ -14,7 +14,7 @@
 .fields { --ticket-inset: var(--amount-inset); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-4); margin: 0; border: 0; padding: 0; }
 .inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-3); }
 /* On a phone the button is docked over the form: a field that is typed in stops above it. */
-@media (max-width: 760px) { .fields input { scroll-margin-block-end: 6rem; } }
+@media (max-width: 760px) { .form input { scroll-margin-block-end: 6rem; } }
 
 /* One setting a line: its name, then its field or its choices. */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-2); padding-inline: var(--amount-inset); }
