@@ -252,8 +252,8 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       }, null), budgetMs, null);
       // The hold as it is now: a read that landed while this page waited may have filled it, or holds a newer row
       // than the read this page joined.
-      const landed = heldOf(types);
-      return fresh ? new Map([...fresh].map(([coinType, row]) => [coinType, landed.get(coinType)?.row ?? row])) : rowsOf(landed);
+      const landed = rowsOf(heldOf(types));
+      return fresh && landed ? new Map([...fresh, ...landed]) : fresh ?? landed;
     },
     supply(coinType, supply) {
       if (supply === null) return supplies.get(coinType) ?? null;
