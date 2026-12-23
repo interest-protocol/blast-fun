@@ -55,7 +55,8 @@ import { CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coi
 import { CoinPositionSlot, useHasOrdersPlace } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import { coinMarketFacts, windowPressure, withoutHeaderFacts } from "#web/components/social/bonding/coin-market-facts.ts";
-import { PressureBar, ChartCard, CoinCapFigure, CoinPriceFigure, MarketOverview, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { PressureBar, ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
+import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-facts.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -631,7 +632,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
         coinType={sale.sale_token}
         symbol={sale.symbol}
         decimals={market.decimals}
-        quote={market.quote}
+        quote={{ coinType: market.quote.type, symbol: market.quote.symbol, decimals: market.quote.decimals }}
         initialControls={opening}
         live
         price={read?.price != null ? read : null}

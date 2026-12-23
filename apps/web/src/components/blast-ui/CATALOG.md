@@ -1299,7 +1299,7 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-signed-out` | Signed out | both |
 | `coin-name-paying` | Waiting for the wallet | both |
 | `coin-name-empty` | No name yet | both |
-| `coin-name-short` | Not enough USDC | both |
+| `coin-name-short` | Not enough SUI | both |
 | `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
@@ -1669,6 +1669,16 @@ The coin's open limit and DCA orders, under the position.
 | `orders-cancel` | Confirming a cancel | both |
 | `orders-error` | Orders could not load | both |
 
+### PlotSkeleton
+
+[blocks/coin/PlotSkeleton.tsx](blocks/coin/PlotSkeleton.tsx) · examples [blocks/coin/PlotSkeleton.example.tsx](blocks/coin/PlotSkeleton.example.tsx) · `/dev/ui#blocks/coin/PlotSkeleton`
+
+The price grid and axes, with no line that could read as a trade.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `plot-skeleton` | Price history on its way | both |
+
 ### PoolFeeSkeleton
 
 [blocks/coin/PoolFeeSkeleton.tsx](blocks/coin/PoolFeeSkeleton.tsx) · examples [blocks/coin/PoolFeeSkeleton.example.tsx](blocks/coin/PoolFeeSkeleton.example.tsx) · `/dev/ui#blocks/coin/PoolFeeSkeleton`
@@ -1696,7 +1706,7 @@ The frozen position a thesis was posted from, on the thesis's right edge: the si
 | Example | Title | Frame |
 | --- | --- | --- |
 | `position-stamp` | Theses stamped with their position: long name, no price, dust, no live line, no position, private | both |
-| `position-figures-inline` | The same figures in a sentence: both, no price | both |
+| `position-figures-inline` | The writer's own position in the thesis box: dust in full ink, hidden amounts, private | both |
 
 ### PositionWell
 

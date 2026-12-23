@@ -241,7 +241,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
     const { live: { marketCap, change, standout }, view } = market(coin);
     const { trades } = coin;
     return {
-      key: coin.row.coin_type, symbol: view.symbol, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
+      key: coin.row.coin_type, symbol: view.symbol, name: view.name, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
       ...(standout ? { standout } : {}),
       label: [view.symbol, `${tradesWords(trades)} in ${HOME_DEFAULT_WINDOW}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
     };

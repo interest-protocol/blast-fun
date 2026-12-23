@@ -1,11 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../NavigationLink.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Toaster, type ToastClassnames } from "sonner";
 
 import { toastCopy } from "../toast-copy.ts";
+import { kitSlots } from "./board-slots.ts";
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
 import { holdKitDock, KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
@@ -66,7 +67,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = 
       {glyph}
       <span className={clsx("k-toast-text", (wrapText || tone === "err") && styles.wrapped, num && "num")}>{toastCopy(text)}</span>
       {action === undefined ? null : "href" in action ? (
-        <Link aria-label={action.ariaLabel} className="k-toast-act" href={action.href} onClick={onAction} rel={action.target && "noopener noreferrer"} target={action.target}>
+        <Link aria-label={action.ariaLabel} className={kitSlots.toastAction} href={action.href} onClick={onAction} rel={action.target && "noopener noreferrer"} target={action.target}>
           {action.label}
         </Link>
       ) : (
