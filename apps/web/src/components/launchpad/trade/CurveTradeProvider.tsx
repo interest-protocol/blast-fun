@@ -194,7 +194,8 @@ export function CurveTradeProvider({
         if (coin) claimOwnTrade(tradeToastId(digest), coin.coinType, direction);
         if (status === "pending" && !followed) {
           followed = true;
-          followPendingTrade(chain.client, controller, digest, show.same);
+          // A wallet that drops out for a moment does not end it: only the viewer leaving does.
+          followPendingTrade(chain.client, controller, digest, show.sameViewer);
         }
         if (status === "confirmed") confirmationToasts.set(digest, show);
       };

@@ -27,7 +27,7 @@ const RATE = 1_000;
 const DECODER_DELAY_S = 0.025;
 
 function recorder() {
-  const log = { built: 0, resumed: 0, loads: [] as string[], clips: [] as string[], state: "running", fail: false };
+  const log = { built: 0, resumed: 0, loads: [] as string[], clips: [] as string[], stopped: 0, state: "running", fail: false };
   const names = (["trades", "taps"] as const).flatMap((file) =>
     Object.entries(SOUND_FILES[file].clips).map(([clip, [start, length]]) => ({ file, clip, start, length })));
   const node = () => ({ connect: () => undefined, disconnect: () => undefined });
@@ -41,7 +41,7 @@ function recorder() {
       createGain: () => ({ ...node(), gain: param() }),
       createDynamicsCompressor: () => ({ ...node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }),
       createBufferSource: () => ({
-        ...node(), buffer: null as unknown, stop: () => undefined,
+        ...node(), buffer: null as unknown, stop: () => { log.stopped += 1; },
         start(_at: number, offset: number, length: number) {
           const { file } = this.buffer as unknown as { file: string };
           const hit = names.find((entry) => entry.file === file && entry.length === length && Math.abs(entry.start + DECODER_DELAY_S - offset) < 0.0015);
@@ -130,8 +130,8 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
   const { log, player } = recorder();
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
-  const clock = { now: 10_000 };
-  const audio = startFeelAudio({ target: events.target, scope, player, music: () => null, now: () => clock.now, visible: () => true });
+  const clock = { now: 10_000, visible: true };
+  const audio = startFeelAudio({ target: events.target, scope, player, music: () => null, now: () => clock.now, visible: () => clock.visible });
   /** Another tab wrote `blast.sound`. */
   const otherTab = (value: boolean) => {
     values.set(FEEL_SOUND_KEY, JSON.stringify(value));
@@ -216,6 +216,30 @@ test("a saved opt-in waits for the first press, then plays trades and alerts but
   rig.audio.play({ kind: "notification" });
   assert.deepEqual(rig.log.clips, ["bought", "alert"], "clips start after the decoder's own delay");
   rig.close();
+});
+
+test("the reader's own toast takes over from the market's sound still to come, unless it cannot sound here", async (t) => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { visibilityState: "visible", addEventListener: () => undefined, removeEventListener: () => undefined } });
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
+  let sold: Parameters<Parameters<typeof rig.audio.follow>[0]["screen"]>[0] = () => assert.fail("not followed");
+  const stop = rig.audio.follow({ screen: (hear) => { sold = hear; return () => undefined; }, hidden: () => () => undefined });
+  t.after(() => {
+    stop();
+    rig.close();
+    if (before) Object.defineProperty(globalThis, "document", before);
+    else delete (globalThis as { document?: unknown }).document;
+  });
+  rig.events.emit("pointerdown", PRESS);
+  for (let turn = 0; turn < 5; turn += 1) await settle();
+  sold({ coin: "0x1::fluff::FLUFF", digest: "0xa", event: "1:1:1", pool: "curve", side: "sell", usd: 250, price: 1 });
+  assert.deepEqual(rig.log.clips, ["bigsell"]);
+  rig.clock.visible = false;
+  rig.audio.play({ kind: "sell" }, { id: "0xa" });
+  assert.deepEqual([rig.log.clips.length, rig.log.stopped], [1, 0], "in another tab the market's sound stays");
+  rig.clock.visible = true;
+  rig.audio.play({ kind: "sell" }, { id: "0xa" });
+  assert.deepEqual([rig.log.clips.length, rig.log.stopped], [2, 1]);
 });
 
 test("taps play only with their own switch, which leaves trades off", async () => {

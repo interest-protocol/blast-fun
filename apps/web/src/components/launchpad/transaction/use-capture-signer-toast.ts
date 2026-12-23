@@ -34,6 +34,6 @@ export function useCaptureSignerToast(signers: SignerSource) {
         return false;
       }
     };
-    return Object.assign(show, { same });
+    return Object.assign(show, { same, sameViewer });
   }, [captureViewer, signers, toast]);
 }
