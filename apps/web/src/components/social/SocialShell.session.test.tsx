@@ -25,7 +25,7 @@ test("the real social shell server-renders a verified account while its client s
         </SocialAccountContext>
       </PathnameContext></AppRouterContext>,
     ));
-    // Desktop paints the seeded session. Mobile reserves Home’s ticker and portfolio slots until verification.
+    // Desktop paints the seeded session. Mobile holds the portfolio slot until verification.
     const bars = [...html.matchAll(/<header[\s\S]*?<\/header>/g)].map((each) => each[0]);
     assert.equal(bars.length, 2, "the desktop header and the phone bar");
     const [desktop, phone] = bars;
@@ -41,7 +41,6 @@ test("the real social shell server-renders a verified account while its client s
     assert.doesNotMatch(desktop, /data-header-preset|<button[^>]*data-header-(?:balance|wallet)/);
 
     assert.match(phone, /data-shell-topbar/);
-    assert.match(phone, /data-tape/);
     assert.doesNotMatch(phone, /data-header-wallet/);
     assert.match(phone, /Loading portfolio/);
     assert.doesNotMatch(phone, /Account menu|Notifications|Portfolio value/);
@@ -70,7 +69,9 @@ for (const path of ["/", "/launch", "/@kai", "/settings", "/coin/test"]) {
       assert.equal(doc.querySelectorAll("[data-shell-topbar]").length, 1);
       const phone = doc.querySelector("[data-shell-topbar]")!;
       assert.ok(phone.querySelector('[aria-label="Blast home"]'));
-      assert.ok(phone.matches('[data-tape]'));
+      // The 24h strip holds its own row under the bar from the first paint; a coin page has none.
+      assert.equal(phone.querySelector("[data-home-live-trade]"), null);
+      assert.equal(!!phone.nextElementSibling?.matches("[data-shell-strip]:has([data-home-live-trade])"), !path.startsWith("/coin/"));
       assert.equal(phone.querySelectorAll('[data-header-account="loading"] > *').length, 1);
       assert.equal(phone.querySelector("[data-header-wallet]"), null);
       assert.equal(phone.querySelector('[aria-label="Account menu"], [aria-label^="Notifications"], [data-header-sign-in]'), null);

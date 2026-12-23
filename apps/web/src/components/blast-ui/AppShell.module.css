@@ -675,13 +675,13 @@
     --shell-phone-nav-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
   .shell > .phoneChrome { display: contents; }
-  .phoneChrome > :global([data-shell-topbar]) {
+  .phoneChrome > :global(:is([data-shell-topbar], [data-shell-strip])) {
     margin-inline: calc(-1 * var(--page-gutter));
   }
-  /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line.
-     Presales scrolls inside the shell, and an opaque header has no soft edge: both keep the kit's. */
+  /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line. */
   @supports (animation-timeline: scroll()) {
     .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before {
+      content: "";
       opacity: 0;
       animation: soften-edge linear both;
       animation-timeline: scroll(root block);
