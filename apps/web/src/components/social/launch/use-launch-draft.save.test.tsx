@@ -323,19 +323,25 @@ test("a price that changed is reviewed on the card at its new figure before the 
     else Reflect.deleteProperty(navigator, "locks");
   });
   await act(async () => root.render(<Probe />));
-  const press = async (nextSave: () => Promise<void>) => {
+  const press = async (nextSave: () => Promise<void>, selectPostQuantum = false) => {
     save = nextSave;
-    launchStore.reset(funded({ publishing: false, dirty: false, context }));
+    launchStore.reset(funded({ publishing: false, dirty: false, context, selectPostQuantum }));
     await act(async () => launch());
-    await waitFor(() => launchStore.get().publishError, "price refusal");
-    assert.match(launchStore.get().publishError!, /The launch price changed/);
-    assert.equal(launchStore.get().reviewAgain, true);
+    await waitFor(() => launchStore.get().publishError, "refusal");
+    const { publishError, reviewAgain } = launchStore.get();
+    assert.equal(/The launch price changed/.test(publishError!), reviewAgain);
     return launchStore.get();
   };
 
   // The save that comes first answers the new launch price.
   const launched = await press(async () => launchStore.set({ rules: priced }));
+  assert.equal(launched.reviewAgain, true);
   assert.equal(launchCosts(launched)?.fee, 2_000_000_000n);
+  assert.equal(launchCosts(initialLaunchState(launched.context))?.fee, 2_000_000_000n, "the next blank coin starts at the new price too");
+  // Another failure, and only the draft read back after it carries the new price.
+  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
+  // A post-quantum coin does not pay the launch price, so a new one never stops it.
+  assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), true)).reviewAgain, false);
   // The post-quantum price is not on the draft, so the refusal's own terms replace the page's.
   const quantum = await press(() => Promise.reject(new LaunchPriceChanged({ worker, fee_mist: "1000000000" })));
   assert.equal(launchCosts({ ...quantum, selectPostQuantum: true })?.fee, 1_000_000_000n);
