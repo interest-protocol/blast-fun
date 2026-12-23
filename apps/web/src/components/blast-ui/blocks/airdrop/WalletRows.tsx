@@ -320,7 +320,7 @@ function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onK
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   onPaste: (event: ClipboardEvent<HTMLInputElement>) => void;
 }>) {
-  const decimal = decimalFieldProps(onAmount);
+  const decimal = decimalFieldProps(onAmount, { locked: disabled });
   return (
     <TextField
       aria-describedby={describedBy}
@@ -337,7 +337,7 @@ function RowAmount({ value, label, describedBy, invalid, disabled, onAmount, onK
       // A list pasted here fills rows like one pasted into an address; a lone amount is the field's.
       onPaste={(event) => {
         onPaste(event);
-        if (!disabled && !event.defaultPrevented) decimal.onPaste(event);
+        if (!event.defaultPrevented) decimal.onPaste(event);
       }}
     />
   );

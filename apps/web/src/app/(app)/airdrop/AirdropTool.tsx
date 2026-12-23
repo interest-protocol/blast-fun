@@ -144,7 +144,7 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
         <div className={styles.label}>
           <label htmlFor="airdrop-amount">Amount each</label>
           <FieldGroup size="lg" className={styles.amount}>
-            <TextField autoComplete="off" id="airdrop-amount" inputMode="decimal" placeholder="0.00" readOnly={locked} value={list.amount} {...decimalFieldProps(rows.setAmount)} />
+            <TextField autoComplete="off" id="airdrop-amount" inputMode="decimal" placeholder="0.00" readOnly={locked} value={list.amount} {...decimalFieldProps(rows.setAmount, { locked })} />
             {unit ? <span>{unit}</span> : null}
           </FieldGroup>
         </div>

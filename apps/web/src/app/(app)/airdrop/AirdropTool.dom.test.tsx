@@ -122,6 +122,8 @@ test("a file that loads after Send never stands in for the wallets being paid: i
   assert.deepEqual(page.shown(), [wallet(1)], "Resume pays this wallet");
   assert.match(page.container.textContent, /5\u00a0atoms/, "the total");
   assert.match(page.container.textContent, /Amount · atoms/, "each wallet");
+  const amount = page.container.querySelector<HTMLInputElement>("#airdrop-amount")!;
+  await act(async () => amount.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => "9,5" } })));
   air.signs = true;
   await page.press("Resume");
   await waitFor(() => page.button("Send another"), "the airdrop paid");
@@ -131,6 +133,7 @@ test("a file that loads after Send never stands in for the wallets being paid: i
   assert.match(page.container.textContent, /Your next list is ready/);
   await page.press("Send another");
   assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
+  assert.equal(page.container.querySelector<HTMLInputElement>("#airdrop-amount")!.value, "7", "a paste into the locked amount changed the next list");
   assert.ok(page.button("Send airdrop"));
 });
 
