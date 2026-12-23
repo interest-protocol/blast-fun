@@ -114,11 +114,16 @@ export function useBoostPayment(coinKey: string | null) {
     /** The payment that never got an answer. */
     lost: lost ? sent : null,
     paidUntil: settle.data?.state === "paid" ? settle.data.ends_at_ms : null,
+    digest: settle.data?.digest ?? null,
     checking: settle.isFetching,
     /** What the server says now; null when it gives no answer. */
     check: async () => ask && queries.fetchQuery({ queryKey, queryFn: ask, staleTime: 0, retry: false }).catch(() => null),
-    /** The buyer has seen what they paid for. */
-    seen: () => { if (address && coinKey && sent) dropSentBoost(address, coinKey, sent.id); },
+    /** The buyer has seen what they paid for. False when another card or tab already said so. */
+    seen: () => {
+      if (!address || !coinKey || !sent || readSentBoost(address, coinKey)?.id !== sent.id) return false;
+      dropSentBoost(address, coinKey, sent.id);
+      return true;
+    },
   };
 }
 
@@ -140,6 +145,13 @@ type Purchase = Readonly<{
   onDone: () => void;
 }>;
 
+/** The paid boost, kept while the form is open: another card or tab may confirm the same payment and forget it. */
+function useReceipt({ paidUntil, digest }: BoostPayment): Readonly<{ until: number; digest: string | null }> | null {
+  const [receipt, setReceipt] = useState<ReturnType<typeof useReceipt>>(null);
+  if (paidUntil !== null && paidUntil !== receipt?.until) setReceipt({ until: paidUntil, digest });
+  return receipt;
+}
+
 /** The boost form's props through signing in, paying and the paid state. The money path is `buyPromotion`. */
 export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Purchase): Readonly<{
   bridge: ReturnType<typeof useServerPayer>["bridge"];
@@ -149,8 +161,9 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
   const { bridge, pay, step, error } = usePayBoost({ coin, offer, sale, payment });
-  const { open, paidUntil } = payment;
-  const closed = step || open || paidUntil ? "" : closedText(sale);
+  const { open } = payment;
+  const receipt = useReceipt(payment);
+  const closed = step || open || receipt ? "" : closedText(sale);
   const until = open ? open.until : sale.until;
   return {
     bridge,
@@ -161,7 +174,8 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       places: PROMOTION_PLACES,
       // The end once this is paid; while nothing can be bought, the end the coin has.
       until: until === null ? null : promotionTime(closed ? until : until + offer.hours * HOUR_MS, sale.now),
-      bought: paidUntil === null ? null : promotionTime(paidUntil, sale.now),
+      bought: receipt && promotionTime(receipt.until, sale.now),
+      digest: receipt && receipt.digest,
       signedIn: account,
       step: step || (open && payment.checking ? "Confirming" : ""),
       unconfirmed: open !== null,

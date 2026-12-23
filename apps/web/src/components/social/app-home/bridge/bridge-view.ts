@@ -245,7 +245,7 @@ export type FormInputs = Readonly<{
   /** The Blast wallet's address, beside its name; null until it is read. */
   blast?: string | null;
   route: Readonly<{ type: string | null; eta: number | null }> | null;
-  line: Readonly<{ text: string; err: boolean }>;
+  line: Readonly<{ text: string; err: boolean; href?: string }>;
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   locked: boolean;
   flipOff: boolean;

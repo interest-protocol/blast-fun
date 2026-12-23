@@ -65,6 +65,7 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
     amount: done.usdText ? `${done.amountText} · ${done.usdText}` : done.amountText,
     to: done.toText,
     fee,
+    digest: done.digest,
     onDone,
     announce: `Sent ${done.amountText}.`,
   };

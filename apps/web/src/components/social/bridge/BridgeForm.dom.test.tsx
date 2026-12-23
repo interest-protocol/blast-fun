@@ -227,6 +227,37 @@ test("a wallet that reports another chain mid-send keeps the busy Bridge button"
 test("a lost Solana send response stays blocked after reopening until expiry is verified", () => lostSolanaSend(false));
 test("returning from outbound keeps the Solana send only until a failed status is verified", () => lostSolanaSend(true));
 
+test("a Solana send that confirms on a check still links its transaction", async () => {
+  const calls = newCalls();
+  const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+  rememberSolanaSubmission(address, "sol-done", { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
+  const sdk = fakeSdk(calls, [QUOTES.solToSuiUsdc], {
+    checkSolanaSubmission: (source) => withSolanaSubmissionLock(source, () => settleSolanaSubmission({
+      async getSignatureStatuses() {
+        return { context: { slot: 360 }, value: [{ slot: 300, confirmations: null, err: null, confirmationStatus: "finalized" }] };
+      },
+    } as never, source, async () => assert.fail("a confirmed send needs no expiry check"))),
+  });
+  const form = await mount(sdk, calls, { kind: "solana", address, signTransaction: async (bytes) => bytes });
+  try {
+    await act(async () => form.container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!.click());
+    const item = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((option) => option.textContent === "Solana"), "Solana in the source chain menu");
+    await act(async () => item.click());
+    assert.equal(form.button().textContent, "Check Solana transfer");
+    await act(async () => form.button().click());
+    await waitFor(() => /Confirmed on Solana/.test(form.text()), "the confirmed status");
+    assert.ok(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-done']"));
+    await act(async () => rememberSolanaSubmission(address, "sol-newer", { slot: 400, blockhash: "blockhash", lastValidBlockHeight: 540 }));
+    assert.match(form.text(), /Last Solana send is pending/, "a send from another tab takes the line");
+    assert.ok(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-newer']"));
+    assert.equal(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-done']"), null);
+    await act(async () => sdk.checkSolanaSubmission(address, new AbortController().signal));
+    assert.doesNotMatch(form.text(), /Solana send|Confirmed on Solana/, "and the older confirmation does not come back");
+  } finally {
+    await form.unmount();
+  }
+});
+
 async function lostSolanaSend(shareSends: boolean) {
   const calls = newCalls();
   const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";

@@ -39,17 +39,19 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
     assert.equal(view.step, "form");
     return view;
   };
-  return { form, render, send, step: () => view.step };
+  return { form, render, send, view: () => view };
 }
 
 test("Withdraw starts immediately by default and ignores a second press before React renders", async (t) => {
-  const { form, send, step } = await ready(t);
+  const { form, send, view } = await ready(t);
   await act(async () => {
     form().onPress();
     form().onPress();
     assert.equal(send.mock.callCount(), 1);
   });
-  assert.equal(step(), "done");
+  const done = view();
+  assert.ok(done.step === "done");
+  assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
 });
 
 test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {

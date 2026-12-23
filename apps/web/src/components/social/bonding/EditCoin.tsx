@@ -13,6 +13,7 @@ import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/c
 import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { withCoinSigner } from "#web/components/launchpad/trade/with-coin-signer.tsx";
 import { useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
@@ -130,7 +131,7 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
       router.refresh();
       if (mounted.current) {
         close();
-        toast("Coin updated");
+        toast("Coin updated", { href: currentTransactionUrl(result.digest) });
       }
     } else {
       setError(confirmation.message);

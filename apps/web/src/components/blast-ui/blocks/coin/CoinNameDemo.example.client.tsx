@@ -49,5 +49,5 @@ function DemoForm({ onBought }: Readonly<{ onBought: (name: string) => void }>) 
   };
   return <CoinNameForm coin={NOGAS} name={name} onName={setName} problem={issue ? coinNameIssueText(issue, tickerStem(NOGAS.symbol)) : ""}
     availability={availability} price="50 USDC" days={365} signedIn busy={step !== ""} step={step} error="" onPay={pay}
-    bought={bought ? { until: "18 Dec 2027", onCopy: () => onBought(name) } : null} />;
+    bought={bought ? { until: "18 Dec 2027", digest: "9xQ1111111111111111111111111111111111111111", onCopy: () => onBought(name) } : null} />;
 }

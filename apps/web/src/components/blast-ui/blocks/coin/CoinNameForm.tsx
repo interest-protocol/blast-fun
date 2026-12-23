@@ -4,6 +4,7 @@ import { useId } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { FieldGroup, TextField } from "../../kit/FormFields.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
+import { TransactionButton } from "../../TransactionLink.tsx";
 import { Disclosure } from "../../Disclosure.tsx";
 import { PurchaseStatus, type PurchaseStatusLine } from "./PurchaseStatus.tsx";
 import styles from "./purchase-form.module.css";
@@ -37,14 +38,14 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   step: string;
   error: string;
   onPay: () => void;
-  /** Set once the chain confirms: until when the name is the buyer's, and the copy action. */
-  bought?: Readonly<{ until: string; onCopy: () => void }> | null;
+  /** Set once the chain confirms: until when the name is the buyer's, the payment's transaction, and the copy action. */
+  bought?: Readonly<{ until: string; digest: string | null; onCopy: () => void }> | null;
 }>) {
   const id = useId();
   const input = `${id}-name`;
   const length = days === 365 ? "one year" : `${days} days`;
   const status = statusOf({ problem, availability, error, bought });
-  const ready = bought !== null || (signedIn ? !problem && (availability === "available" || availability === "unchecked") && !busy : !busy);
+  const ready = bought !== null || (!busy && (!signedIn || (!problem && isBuyable(availability))));
   const locked = busy || bought !== null;
   return <form className={styles.form} aria-label={`Name for $${coin.symbol}`} onSubmit={(event) => {
     event.preventDefault();
@@ -65,15 +66,23 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
     <p className={styles.money}>{bought
       ? "Free for anyone to buy after it ends."
       : `For ${length}. Blast pays the network fee.`}</p>
-    <KitButton type="submit" variant="primary" size="xl" block disabled={!ready} aria-busy={busy || undefined} aria-describedby={ready ? undefined : `${id}-status`}>
-      {actionLabel({ bought, busy, step, checking: signedIn && !problem && availability === "checking", signedIn, price })}
-    </KitButton>
+    <div className={styles.actions}>
+      <TransactionButton digest={bought?.digest ?? null} />
+      <KitButton type="submit" variant="primary" size="xl" block disabled={!ready && !busy} aria-disabled={busy || undefined} aria-busy={busy || undefined} aria-describedby={ready ? undefined : `${id}-status`}>
+        {actionLabel({ bought, busy, step, checking: signedIn && !problem && availability === "checking", signedIn, price })}
+      </KitButton>
+    </div>
     <div className={styles.rules}>
       <Disclosure title="Rules" size="md">
         <p>Blast can remove any name at any time, for any reason, with no refund. No slurs, profanity or other projects’ names. <a href={COIN_NAME_RULES_URL} target="_blank" rel="noreferrer">Full rules</a>.</p>
       </Disclosure>
     </div>
   </form>;
+}
+
+/** Free, or not checked: paying checks the name again on the server. */
+function isBuyable(availability: CoinNameAvailability): boolean {
+  return availability === "available" || availability === "unchecked";
 }
 
 /** The button says what is happening now; failures and fixes stay on the line above, with their code. */

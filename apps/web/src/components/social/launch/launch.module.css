@@ -69,6 +69,7 @@
    gap is 1rem). */
 :global([data-blast-ui]) .lc-way-out { display: grid; gap: .5rem; justify-items: start; padding: .875rem 1rem; margin-bottom: 1rem; background: var(--raised); border-radius: var(--r-sm); }
 :global([data-blast-ui]) .lc-way-out p { margin: 0; }
+:global([data-blast-ui]) .lc-way-out-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 :global([data-blast-ui]) .lc-help-row { display: flex; justify-content: space-between; gap: .75rem; }
 /* Unsold tokens are a flat track fill, not hatched. */
 :global([data-blast-ui]) .lc-page .lc-token-bar :global(.cr-color[title^="Unsold, "]) { background: var(--track); }

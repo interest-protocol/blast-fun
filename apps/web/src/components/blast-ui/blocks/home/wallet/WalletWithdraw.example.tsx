@@ -22,6 +22,7 @@ const examples: KitExample[] = [
   { id: "wallet-phone-withdraw-checking", title: "Wallet, Withdraw: checking the account preference", frame: "phone", height: 844, render: () => <PhoneWalletFlowExample tab="withdraw" withdraw="checking" /> },
   { id: "wallet-phone-withdraw-retry", title: "Wallet, Withdraw: retry the account preference", frame: "phone", height: 844, render: () => <PhoneWalletFlowExample tab="withdraw" withdraw="retry" /> },
   { id: "wallet-phone-withdraw-counting", title: "Phone wallet, Withdraw flow sheet: Undo enabled", frame: "phone", height: 844, render: () => <PhoneWalletFlowExample tab="withdraw" withdraw="counting" /> },
+  { id: "wallet-phone-withdraw-done", title: "Phone wallet, Withdraw flow sheet: Sent", frame: "phone", height: 844, render: () => <PhoneWalletFlowExample tab="withdraw" withdraw="done" /> },
 ];
 
 export default examples;

@@ -30,7 +30,9 @@ import {
   bridgeBalanceText,
   DESTINATIONS,
   displayAmount,
+  lineSignature,
   presetField,
+  solanaTransactionUrl,
   type TransferState,
 } from "../../bridge/bridge-model.ts";
 import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "../../bridge/bridge-sdk.ts";
@@ -449,11 +451,14 @@ function inboundLine(form: BridgeFormView): FormInputs["line"] {
     };
   const line = form.message.line;
   if (form.action.kind === "enter" && line?.text === "Enter an amount.") return { text: "", err: false };
-  if (line && line.tone !== "busy")
+  if (line && line.tone !== "busy") {
+    const signature = lineSignature(line, form.signature);
     return {
       text: plainLine(line.text),
       err: line.tone === "error" || line.tone === "short",
+      href: signature ? solanaTransactionUrl(signature) : undefined,
     };
+  }
   return { text: "", err: false };
 }
 
