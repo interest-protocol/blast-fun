@@ -9,7 +9,7 @@ import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialTradeQuote } from "@blast/core/web/contracts/trades.ts";
 
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { isOff, pressLater, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
+import { isOff, secondTap, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { mountSwap, swapDom } from "../../../../test/fixtures/social/coins/coins.test-support.tsx";
 import { CoinSheet, type CoinSheetTrading } from "./CoinSheet";
@@ -240,6 +240,8 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   await screen.act(async () => pending.resolve({ status: "fee_required", feeMist: "2565136" }));
   assert.equal(screen.trade().textContent, "Swap", "the fee goes in the money sentence; the button keeps its verb");
   assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /Network fee ≈ 0\.00257\u00a0SUI\./);
+  await screen.act(async () => secondTap(screen.trade()));
+  assert.equal(calls, 1, "a double tap on Swap never accepts the fee");
   await screen.press();
   assert.equal(calls, 2);
   assert.equal(screen.trade().textContent, "Can’t trade right now");
@@ -456,7 +458,7 @@ async function freshQuoteSwap(t: import("node:test").TestContext, estimate?: Par
   await answer(1, estimate);
   assert.equal(isOff(screen.trade()), false, "the first quote is offered");
   /** A real press: focus lands on the button, then the click (jsdom does not focus on click). */
-  const click = async () => { await screen.act(async () => { screen.trade().focus(); pressLater(screen.trade()); }); };
+  const click = async () => { await screen.act(async () => { screen.trade().focus(); screen.trade().click(); }); };
   return { ...screen, asked, sent, tick, answer, click, holdTrade, finishTrade: () => release!({ status: "traded" }) };
 }
 
@@ -490,6 +492,8 @@ test("a lower signed minimum waits for a fresh press even if the estimate is abo
   assert.match(screen.container.textContent!, /at least 339\.29\sUSDC/);
   assert.equal(screen.trade().textContent, "Confirm swap");
   assert.equal(swapDom.document.activeElement, screen.trade());
+  await screen.act(async () => secondTap(screen.trade()));
+  assert.deepEqual(screen.sent, [], "a double tap on Swap never accepts the new minimum");
   await screen.click();
   assert.deepEqual(screen.sent, ["q1.fresh-2"]);
   assert.equal(screen.asked.length, 2, "accepting the new price uses the same sealed quote");

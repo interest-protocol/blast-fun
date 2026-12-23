@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { TradeRoute } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { SOCIAL_PRICES_PATH } from "@blast/core/modules/social/contracts/prices.ts";
 
-import { installTestDom, isOff, pressLater, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import type { TradeRouteFinder } from "../trade/trade-estimate.ts";
@@ -289,7 +289,7 @@ test("once a sealed quote asks for a payout review, a price that later goes miss
   assert.equal(sent, 0);
   assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
   assert.match(screen.container.textContent!, /Review the payout before confirming\./);
-  await act(async () => pressLater(screen.swap()));
+  await act(async () => screen.swap().click());
   await screen.settle();
   assert.equal(sent, 1);
 });

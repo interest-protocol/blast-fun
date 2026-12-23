@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useLayoutEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
@@ -55,6 +55,12 @@ type Press = Readonly<{
   down: boolean;
 }>;
 
+/** When a press last did something, and the last one that found the button off, with the words it showed. */
+type Recent = Readonly<{ actedAt: number; offAt: number; offWords: string }>;
+
+/** What a button that goes leaves to the one that takes its place in the same update: a retry often draws a new form. */
+let handedOver: Recent | null = null;
+
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
 /**
@@ -64,20 +70,31 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  */
 function usePress(act: Act | null) {
   const presses = useRef<readonly Press[]>([]);
-  const acted = useRef<Readonly<{ kind: Act["kind"]; words: string; at: number }> | null>(null);
+  const recent = useRef<Recent>({ actedAt: -Infinity, offAt: -Infinity, offWords: "" });
   const kind = act?.kind ?? null;
 
   const isDown = (id: Press["id"]) => presses.current.some((press) => press.id === id && press.down);
-  /** The second tap of a double tap: too soon after a fix or a reason, or after a press on other words. */
+  /** The second tap of a double tap: the first did something, or found the button off and saying something else. */
   const isSecondTap = (began: number, words: string) => {
-    const last = acted.current;
-    return last !== null && began - last.at < DOUBLE_TAP_MS && (last.kind !== "trade" || last.words !== words);
+    const { actedAt, offAt, offWords } = recent.current;
+    return began - actedAt < DOUBLE_TAP_MS || (began - offAt < DOUBLE_TAP_MS && offWords !== words);
   };
+  const seeOff = ({ currentTarget, nativeEvent }: SyntheticEvent<HTMLButtonElement>) => {
+    recent.current = { ...recent.current, offAt: nativeEvent.timeStamp, offWords: wordsOf(currentTarget) };
+  };
+  useLayoutEffect(() => {
+    if (handedOver) recent.current = handedOver;
+    return () => {
+      handedOver = recent.current;
+      queueMicrotask(() => { handedOver = null; });
+    };
+  }, []);
   const keep = (isKept: (press: Press) => boolean) => { presses.current = presses.current.filter(isKept); };
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // Those that ended have had their click by now.
     keep((press) => press.id !== id && press.down);
+    if (kind === null) seeOff(event);
     presses.current = [...presses.current, { id, kind: beganHere ? kind : null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
@@ -101,6 +118,8 @@ function usePress(act: Act | null) {
   }
 
   return {
+    // Without it a key on an off button would not reach the handlers below.
+    onUnavailablePress: seeOff,
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (event.isPrimary) begin(event.pointerId, event);
     },
@@ -130,7 +149,7 @@ function usePress(act: Act | null) {
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
       if (act === null || isSecondTap(began, words)) return;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
-      acted.current = { kind: act.kind, words, at: timeStamp };
+      recent.current = { ...recent.current, actedAt: timeStamp };
       act.run();
     },
   };
@@ -151,7 +170,6 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
       aria-busy={busy}
       aria-disabled={act === null}
       block
-      onUnavailablePress={seePress}
       className={clsx((look === "blocked" || look === "wrong") && styles.blocked, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
@@ -166,9 +184,6 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
     <span className="vh" role="status">{spoken}</span>
   </>;
 }
-
-/** Lets a key on an off button reach `usePress`, so its release does not trade once the button is ready. */
-const seePress = () => {};
 
 type State = Readonly<{
   words: ReactNode;

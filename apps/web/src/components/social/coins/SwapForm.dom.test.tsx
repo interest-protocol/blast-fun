@@ -2,7 +2,7 @@ import { sellPresetAmount, typedAmount, type TradeAmount } from "#web/components
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, isOff, pressLater, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS, DEFAULT_SWAP_MODE } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 
@@ -576,7 +576,7 @@ test("a press on a reason goes where it is solved, comes back to that control, a
     </SocialViewerProvider>,
   )));
   const action = () => dom.document.querySelector<HTMLButtonElement>("[data-trade]")!;
-  const press = () => act(async () => { action().focus(); pressLater(action()); });
+  const press = () => act(async () => { action().focus(); action().click(); });
   const input = () => dom.document.querySelector<HTMLInputElement>("[data-coin-focus]")!;
 
   assert.equal(action().textContent, "Enter an amount");

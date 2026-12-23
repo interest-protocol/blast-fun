@@ -250,6 +250,7 @@ export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   };
   trackListeners(window);
   trackListeners(window.document);
+  spreadEvents(window);
   const globals: Record<string, unknown> = {
     window, document: window.document, self: window, navigator: window.navigator,
     location: window.location, history: window.history, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
@@ -276,11 +277,23 @@ export function isOff(button: Element | null): boolean {
   return button.getAttribute("aria-disabled") === "true" || !button.classList.contains("pri");
 }
 
-let pauses = 0;
-/** A click a second after the last one: two in the same moment are a double tap, whose second tap the main button ignores. */
-export function pressLater(button: HTMLElement): void {
+let lastEventAt = 0;
+/** Every event happens a second after the last, so two presses in a test are never taken for a double tap, however fast the machine. */
+function spreadEvents(window: DOMWindow): void {
+  const times = new WeakMap<Event, number>();
+  Object.defineProperty(window.Event.prototype, "timeStamp", {
+    configurable: true,
+    get(this: Event) {
+      if (!times.has(this)) times.set(this, lastEventAt += 1_000);
+      return times.get(this);
+    },
+  });
+}
+
+/** The second tap of a double tap: a click right after the last event. */
+export function secondTap(button: HTMLElement): void {
   const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
-  Object.defineProperty(click, "timeStamp", { value: click.timeStamp + ++pauses * 1_000 });
+  Object.defineProperty(click, "timeStamp", { value: lastEventAt + 200 });
   button.dispatchEvent(click);
 }
 
