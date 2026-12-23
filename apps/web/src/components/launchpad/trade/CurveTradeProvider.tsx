@@ -181,6 +181,11 @@ export function CurveTradeProvider({
           return;
         }
         if (status === "pending" && !showPendingReceipt) return;
+        if (status === "pending" && !followed) {
+          followed = true;
+          // A wallet that drops out for a moment does not end it: only the viewer leaving does.
+          followPendingTrade(chain.client, controller, digest, show.sameViewer);
+        }
         const coin = tradedCoins.get(launchId);
         const words = coin ? tradeWords(direction, status, { ...coin, iconUrl: coinIconUrl }) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };
         const delivered = show(words.title, {
@@ -192,11 +197,6 @@ export function CurveTradeProvider({
         if (!delivered) return;
         // The toast is the trader's proof of this trade, so the live tape leaves it out.
         if (coin) claimOwnTrade(tradeToastId(digest), coin.coinType, direction);
-        if (status === "pending" && !followed) {
-          followed = true;
-          // A wallet that drops out for a moment does not end it: only the viewer leaving does.
-          followPendingTrade(chain.client, controller, digest, show.sameViewer);
-        }
         if (status === "confirmed") confirmationToasts.set(digest, show);
       };
     },
