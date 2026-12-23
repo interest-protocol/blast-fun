@@ -183,7 +183,6 @@ test("a migrated coin with no price or vesting keeps Trade available without inv
 test("aggregate vesting dates do not imply a shared recipient schedule", () => {
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), null);
-  client.setQueryData(["blast", "vesting", "search", sale.presale.sale_token], { pages: [{ schedules: [], next: null }], pageParams: [""] });
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={{ ...sale, team_vesting: null }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(html, /Vesting window/);
   assert.match(html, /Recipients may have different vesting schedules/);

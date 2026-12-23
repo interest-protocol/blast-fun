@@ -3,7 +3,7 @@
   color: var(--ink); text-decoration: none; border-radius: var(--rd-m);
 }
 .schedule:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .25rem; }
-.schedule + .schedule { margin-top: 1.5rem; }
+.schedule + .schedule, .pending + .pending { margin-top: 1.5rem; }
 .figures {
   display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem;
   color: var(--ink-2); font-size: .875rem; line-height: 1.5rem; font-variant-numeric: tabular-nums;
@@ -13,15 +13,19 @@
 /* Green, as the next release is marked on the graph. */
 .next { display: inline-flex; align-items: center; gap: .25rem; margin-inline-start: auto; }
 .next b, .next svg { color: var(--up); }
+.recipient { margin-inline-end: .75rem; }
 .open { display: grid; color: var(--muted); }
 @media (max-width: 760px) {
   .open { margin-inline-start: auto; }
   .next { order: 1; flex-basis: 100%; }
+  .recipient { order: 1; margin-inline: auto 0; }
 }
 /* The graph never takes a press or a scroll from the link around it. */
 .plot { height: 12rem; pointer-events: none; }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; }
-.pending { min-height: 16rem; }
+/* As tall as the graph it stands in for, which has one more line on a phone. */
+.pending { min-height: 16.625rem; }
+@media (max-width: 760px) { .pending { min-height: 18.375rem; } }
 @media (hover: hover) {
   .schedule:hover .open { color: var(--ink); }
 }

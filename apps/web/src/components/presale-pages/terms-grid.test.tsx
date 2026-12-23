@@ -133,7 +133,7 @@ test("minute schedules keep the team row and name the cliff and end in minutes",
   // Once trading, the team's card says it in words when it has no schedule to draw.
   const kstl = fixtureDetail("kstl");
   const client = createTestQueryClient();
-  client.setQueryData(["blast", "vesting", "search", kstl.presale.sale_token], { pages: [{ schedules: [], next: null }], pageParams: [""] });
+  for (const { address } of kstl.terms!.supply.recipients) client.setQueryData(["blast", "vesting", "search", address, "first"], { schedules: [], next: null });
   const html = text(render({ ...kstl, team_vesting: vesting }, client));
   assert.match(html, /Team vesting Nothing unlocks for 1 min\. Then 20% unlocks at once/);
 });

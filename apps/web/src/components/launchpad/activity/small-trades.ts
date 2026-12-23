@@ -1,5 +1,5 @@
 import { SMALL_TRADE_USD, TINY_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
-import { isParQuote, quotePriceType } from "@blast/core/web/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, isParQuote, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { HomeEvent, HomeThreadPage } from "@blast/core/web/contracts/home.ts";
 import { compareExact, exactAtoms, exactDecimal, multiplyExact, type Exact } from "@blast/core/web/exact-amount.ts";
 
@@ -31,26 +31,27 @@ export function isTradeUnderDollar({ usd, quote, decimals, quoteUsd }: Readonly<
 }
 
 /**
- * USD for one whole quote coin, as the trades lists price dust: a stable at par,
- * else the page's rate for that quote, else `fallback`.
+ * USD for one whole quote coin, as the trades lists price dust: USDC at par, else the page's rate
+ * for that quote, else `fallback`, else par for another stable.
  */
 export function dustQuoteUsd(
   quoteType: string | null | undefined,
   currency: Readonly<{ quoteType: string | null; rate: string | null }> | null,
   fallback?: string | null,
 ): string | null {
-  if (isParQuote(quoteType)) return "1";
   const type = quoteType ? quotePriceType(quoteType) : null;
+  if (type === CREATE_QUOTE_TYPE) return "1";
   const rate = currency?.quoteType && type === quotePriceType(currency.quoteType) ? currency.rate : null;
-  return rate ?? fallback ?? null;
+  return rate ?? fallback ?? (isParQuote(quoteType) ? "1" : null);
 }
 
 export function isHomeTradeUnderDollar(quote: HomeEvent["quote"], floor: Exact = SMALL_TRADE): boolean {
   if (!quote) {
     return false;
   }
-  // A stable is shown at par. Its atoms also resolve history rounded to $1.00.
-  if (isParQuote(quote.quote_type) && quote.quote_decimals !== null) {
+  // USDC is shown at par, and its atoms also resolve history rounded to $1.00. Another stable is at par only with no recorded dollars.
+  const atPar = quotePriceType(quote.quote_type) === CREATE_QUOTE_TYPE || (!quote.usd_complete && isParQuote(quote.quote_type));
+  if (atPar && quote.quote_decimals !== null) {
     return isTradeUnderDollar({ quote: quote.atoms, decimals: quote.quote_decimals, quoteUsd: "1" }, floor);
   }
   return quote.usd_complete && isTradeUnderDollar({ usd: quote.usd }, floor);
