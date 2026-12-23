@@ -72,7 +72,7 @@ test("PnL remains unavailable before launch, including accounts without linked w
   await assert.rejects(readPnlLedger(inactive, []), { code: "service_unavailable" });
   await assert.rejects(readPnlLedger(inactive, ["wallet-a"]), { code: "service_unavailable" });
   const active = { async read() { return { rows: [{ first_checkpoint: "100" }] }; } } as unknown as ReadableDatabase;
-  assert.deepEqual(await readPnlLedger(active, []), { rows: [], truncated: false });
+  assert.deepEqual(await readPnlLedger(active, []), { rows: [], truncated: false, heldAssets: [] });
 });
 
 test("PnL since launch keeps closed assets and averages partial sells, profits and losses", () => {
@@ -350,6 +350,16 @@ test("bought coins that leave and come back keep their acquisition cost", () => 
     row("pnl_transfer_out", "50", null), row("pnl_transfer_in", "75", null), row("trade_sell", "125", "600")];
   const mixed = lifetimePnl({ rows: pooled, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
   assert.deepEqual([mixed.last_closed_trade?.invested_usd, mixed.last_closed_trade?.realized_usd], ["450.00", "250.00"]);
+});
+
+test("a coin the account was only sent is no row of its record", () => {
+  const read = (rows: readonly CostBasisRow[], balance: string) =>
+    lifetimePnl({ rows, truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);
+  const gift = row("pnl_transfer_in", "100", null);
+  const sent = read([gift], "100");
+  assert.deepEqual([sent.assets, sent.totals.total_usd, sent.history_complete], [[], "0.00", true]);
+  assert.equal(read([gift], "120").assets[0]?.total_usd, null, "a balance the record does not explain keeps its unknown row");
+  assert.equal(read([row("trade_buy", "50", "50"), row("trade_sell", "50", "60"), gift], "100").assets[0]?.total_usd, "10.00", "a closed trade stays closed");
 });
 
 test("coins somebody sent during the week are no profit of it", async () => {

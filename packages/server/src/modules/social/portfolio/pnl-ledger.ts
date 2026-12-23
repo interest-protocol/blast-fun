@@ -222,7 +222,7 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
   return { heldAssets: heldAssets.map(a => a.asset_id).sort(), assets: [...assets.values()], activity };
 }
 
-const empty: CostBasisLedger = { rows: [], truncated: false };
+const empty: CostBasisLedger = { rows: [], truncated: false, heldAssets: [] };
 const unknown: CostBasisLedger = { rows: [], truncated: true };
 const unread: CostBasisLedger = { ...unknown, unread: true };
 const overBound: CostBasisLedger = { rows: [], truncated: true, overLimit: true };

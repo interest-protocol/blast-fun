@@ -35,6 +35,7 @@ import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { readPeople, readTopHolders, serviceOf, trackedPoolPrice, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
 import { HOME_EXACT_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
+import { settledFills, type HolderFill } from "./holder-fills.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import {
@@ -51,7 +52,7 @@ import {
   type CostBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { ADDED_UP_UNRESOLVED, EXCLUDE_BUY_FEE, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { ADDED_UP_UNRESOLVED, EXCLUDE_BUY_FEE, ROUTE_FEE, SIGNED_TRADE, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
 
 /**
@@ -240,7 +241,7 @@ assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
 /** The holder rewards of `coin` paid to the wallet `w`, as rows of the ledgers below ($4 rows per wallet): coins at no cost. */
 const rewardRowsSql = (asset: string, coin: string, checkpoint: string) => `
     SELECT 'reward_paid', ${asset}, NULL::text, p.beneficiary, '0', p.meme_amount::text, NULL::text, '0',
-      p.timestamp_ms, p.checkpoint, p.tx_slot, p.event_slot, 0
+      p.timestamp_ms, p.checkpoint, p.tx_slot, p.event_slot, 0, false, false
     FROM chain_read_v1.vault_reward_payouts p JOIN chain_read_v1.vaults v USING (vault_id)
     WHERE p.beneficiary = w.address AND v.meme_type = ${coin} AND p.meme_amount > 0 AND p.checkpoint <= ${checkpoint}
     ORDER BY p.timestamp_ms, p.checkpoint, p.tx_slot, p.event_slot
@@ -259,12 +260,14 @@ const rewardRowsSql = (asset: string, coin: string, checkpoint: string) => `
  */
 export const HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
+    r.checkpoint::text AS checkpoint, r.tx_slot::text AS tx_slot, r.route_fee, r.signed_trade,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (SELECT * FROM ((
     SELECT a.kind, $2::text AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
-      a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
+      a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part,
+      ${ROUTE_FEE} AS route_fee, (${SIGNED_TRADE}) IS TRUE AS signed_trade
     FROM chain_read_v1.activity a
     ${TRADE_PAYMENT_JOINS}
     WHERE a.actor = w.address AND a.kind = ANY($3::text[])
@@ -286,12 +289,14 @@ assertChainReadThroughViews(HOLDER_LEDGER_SQL);
  */
 export const CURVE_HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
+    r.checkpoint::text AS checkpoint, r.tx_slot::text AS tx_slot, r.route_fee, r.signed_trade,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (SELECT * FROM ((
     SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
-      a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
+      a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part,
+      ${ROUTE_FEE} AS route_fee, (${SIGNED_TRADE}) IS TRUE AS signed_trade
     FROM chain_read_v1.activity a
     ${TRADE_PAYMENT_JOINS}
     WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint
@@ -450,7 +455,6 @@ export function walletsOfHolders(
 }
 
 /** `unknown`: the holders a wallet of which went past the cap or traded or claimed past the bounds, or with a trade that cannot establish a basis. */
-type HolderFill = CostBasisRow & Readonly<{ timestamp_ms: string }>;
 type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>; unknown: ReadonlySet<string> }>;
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
@@ -587,8 +591,8 @@ function holderLedgersOf(
   const rows = new Map<string, HolderFill[]>();
   const perWallet = new Map<string, number>();
   const unknown = new Set<string>();
-  for (const row of ledger) {
-    perWallet.set(row.actor, (perWallet.get(row.actor) ?? 0) + 1);
+  for (const row of ledger) perWallet.set(row.actor, (perWallet.get(row.actor) ?? 0) + 1);
+  for (const row of settledFills(ledger)) {
     const who = holderOfWallet.get(row.actor)!;
     if (!isAccounted(row)) unknown.add(who);
     const own = rows.get(who);
