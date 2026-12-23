@@ -2,6 +2,7 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
 import type { Move } from "../../../kit/Delta.tsx";
+import type { OpeningCoin } from "../../../opening-coin.ts";
 import type { QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import type { Standouts } from "../desktop/coin.ts";
 
@@ -99,7 +100,7 @@ export type PostHandlers = Readonly<{
 }>;
 
 /** The rail's "Most traded" row: a coin on Launches and how many trades it had in the window. */
-export type RailCoin = Readonly<{ key: string; symbol: string; name: string; logo: string | null; toneKey: string; href: string; trades: number; window: string; marketCap: string | null; change: Move | null; standout?: Standouts | undefined; label: string }>;
+export type RailCoin = Readonly<{ key: string; symbol: string; name: string; logo: string | null; toneKey: string; href: string; kind?: OpeningCoin["kind"]; trades: number; window: string; marketCap: string | null; change: Move | null; standout?: Standouts | undefined; label: string }>;
 
 /** "Rocket, 41". */
 export function rocketWords(count: number): string {

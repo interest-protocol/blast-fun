@@ -9,7 +9,7 @@ import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { cx } from "./cx";
 import { saleOf } from "./server-reads";
 import { SaleAside } from "./SaleAside";
-import { WatchedSalePage } from "./watched";
+import { SalePage } from "./SalePage";
 
 /**
  * `/presale/<id>`: the sale read on the replica exactly as `GET
@@ -19,7 +19,7 @@ import { WatchedSalePage } from "./watched";
 export async function SaleDetailPage({ presaleId }: Readonly<{ presaleId: string }>) {
   const read = await saleOf(presaleId);
   recordMetric("social.presales_page", { page: "sale", outcome: read.status });
-  if (read.status === "ok") return <WatchedSalePage detail={read.detail} nowMs={read.nowMs} />;
+  if (read.status === "ok") return <SalePage detail={read.detail} nowMs={read.nowMs} />;
   if (read.status === "missing") notFound();
   return (
     <div className={cx("card err err-page")} role="alert">

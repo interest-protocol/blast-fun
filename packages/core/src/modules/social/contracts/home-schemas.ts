@@ -303,6 +303,8 @@ export const homeCoinSchema = z.strictObject({
     usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
     reserves_as_of_ms: feedItemDefinitions.millis,
   }).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable."),
+  curve_liquidity: z.strictObject({ usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/) }).optional()
+    .describe("Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price."),
   holder_observation: z.strictObject({
     holders: homeIntegerSchema.nonnegative().nullable(),
     market_checkpoint: homeIntegerSchema.nonnegative(),

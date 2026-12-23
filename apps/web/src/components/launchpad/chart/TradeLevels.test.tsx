@@ -10,7 +10,7 @@ installTestDom();
 const { act, useContext } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, pointedLabels } = await import("../../charts/kline/level-study.ts");
+const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, pointedLabels } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { describeTag } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
@@ -120,6 +120,19 @@ test("a key level's name chip is blocked space at the plot's right edge, so an a
   // A level on screen near the top keeps its chip clear of the two pinned rows (they end at 36).
   const crowded = keyNameBoxes([{ value: 200, label: "Graduation", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }, { value: 130, label: "Your entry", text: "$20K" }], pixel, 300, 400, text => text.length * 6);
   assert.deepEqual(crowded[2], { top: 38, bottom: 54, left: 398 - 60 - 10, right: 398 });
+});
+
+test("no level's name covers the current price: it steps to its own side, or to the other when that is full", () => {
+  // Bought just above the price now: a 16px chip on an 18px tag would hide the price.
+  assert.deepEqual(keyChipRows([148], 300, 150), [131]);
+  assert.deepEqual(keyChipRows([152], 300, 150), [169]);
+  assert.deepEqual(keyChipRows([100, 148], 300, 150), [100, 131], "a far level keeps its row");
+  // The price at the plot's edge, and a level beyond it: the name goes to the side with room.
+  assert.deepEqual(keyChipRows([-20], 300, 15), [34]);
+  assert.deepEqual(keyChipRows([310], 300, 294), [275]);
+  assert.deepEqual(keyChipRows([-40, -20], 300, 40), [10, 59], "one fits above, the nearer one goes below");
+  assert.deepEqual(keyChipRows([12, 14], 40, 20), [12, 30], "a plot too short to clear the price keeps both names");
+  assert.deepEqual(keyChipRows([148], 300), [148], "a chart with no price tag moves nothing");
 });
 
 test("averages lead the display: on until the viewer turns them off", async () => {
@@ -399,6 +412,25 @@ test("phone signals keep both sides of one group and the full tap area at either
     assert.ok(Math.abs(pins[0].y - pins[1].y) >= 44);
     assert.equal(pins.find(pin => pin.side === "buy")?.anchorX, x);
   }
+});
+
+test("a trader's own pin slides past the name of their entry, on either side, and only when it would cover it", () => {
+  const trade = { side: "buy" as const, label: "buy", group: "Smart Money" as const, count: 1, value: 42, marks: [{ value: 42, timestampMs: 120001 }] };
+  const entry = { top: 92, bottom: 108, left: 250, right: 318 };
+  const pin = (side: "buy" | "sell", x: number) => {
+    const raw = traderMarks([{ ...trade, side }], "1m", new Map([[120000, x]]), () => 100, 220, 320);
+    return positionSignals(raw, [{ x, high: 98, low: 102 }], 32, 220, 320, false, [entry]).map(mark => [mark.x, mark.y, mark.stem]);
+  };
+  // A pin is 28px: at 120 it would start at 106, two pixels over the name.
+  assert.deepEqual(pin("buy", 290), [[290, 124, 102]]);
+  assert.deepEqual(pin("sell", 290), [[290, 76, 98]]);
+  assert.deepEqual(pin("buy", 100), [[100, 120, undefined]], "left of the name nothing moves");
+  // Two groups on neighbouring candles: the second pin's free lane (y 166) is the name's own row, so it goes above.
+  const crowd = traderMarks([trade, { ...trade, group: "Whale" as const, marks: [{ value: 42, timestampMs: 180001 }] }], "1m", new Map([[120000, 280], [180000, 290]]), () => 100, 260, 320);
+  const wicks = [{ x: 280, high: 98, low: 100 }, { x: 290, high: 98, low: 100 }];
+  const lanes = (names: Parameters<typeof positionSignals>[6]) => positionSignals(crowd, wicks, 0, 260, 320, true, names).map(mark => mark.y);
+  assert.ok(lanes([]).includes(166), "the lane under test");
+  assert.ok(!lanes([{ top: 158, bottom: 174, left: 250, right: 318 }]).includes(166));
 });
 
 test("repeated buys cannot exhaust the pin budget before an older sell", () => {

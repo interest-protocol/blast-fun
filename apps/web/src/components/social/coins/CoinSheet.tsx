@@ -56,7 +56,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
-import { KnowCheckIcon, StarIcon, SwapIcon } from "./CoinPickerIcons";
+import { KnowCheckIcon, PinIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "#web/lib/qr.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
@@ -168,7 +168,7 @@ export type CoinSheetProps = Readonly<{
  * The coin screen is rebuilt around its header and one big balance (§14.2).
  *
  * R3-10 adds the All-coins screen: every coin in the Blast wallet with its
- * star, the favourites across the top, and `PIN_MAX = 5`. Favourites lead
+ * pin, the pinned coins across the top, and `PIN_MAX = 5`. Pinned coins lead
  * every coin list in the sheet.
  */
 export function CoinSheet(props: CoinSheetProps) {
@@ -422,7 +422,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
     return (
       <>
         {head("Your coins", balanceKnown ? `${coinCount(props.wallet.status === "ready" ? props.wallet.total ?? coins.length : coins.length)}${hidden ? ` · ${HIDDEN_AMOUNT}` : total === null ? "" : ` · ${dollarsText(total)}`}` : "Sign in to see your coins")}
-        {/* The list keeps the read's own order, as the reference does: a coin does not jump away when you star it. */}
+        {/* The list keeps the read's own order, as the reference does: a coin does not jump away when you pin it. */}
         <AllCoins coins={balanceKnown ? coins : []} hidden={hidden} load={props.listHoldings} browser={browser("all")} onOpen={(key, coin) => { if (coin) setPicked(current => [...current.filter(each => each.key !== key), coin]); go({ kind: "coin", key }); }} pins={pins} />
       </>
     );
@@ -629,10 +629,10 @@ function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: str
 /**
  * The All-coins screen's body (R3-10, the design's `allCoinsList`): the
  * favourites as a row across the top — coin and value, nothing more, in pin
- * order — then every coin with its star, in the wallet read's own order.
- * The list is deliberately *not* reordered by the stars: starring re-renders
- * it in place, so the row stays where it was and focus stays on the star that
- * was pressed. Five favourites is the limit, so a sixth star is disabled and
+ * order — then every coin with its pin, in the wallet read's own order.
+ * The list is deliberately *not* reordered by the pins: pinning re-renders
+ * it in place, so the row stays where it was and focus stays on the pin that
+ * was pressed. Five pinned coins is the limit, so a sixth pin is disabled and
  * says why.
  */
 export function AllCoins({
@@ -652,7 +652,7 @@ export function AllCoins({
   return (
     <div>
       {favourites.length > 0 ? (
-        <div aria-label="Favourites" className={styles.coinFavs} role="group">
+        <div aria-label="Pinned coins" className={styles.coinFavs} role="group">
           {favourites.map((coin) => (
             <ButtonBase
               aria-label={`${coin.name}, ${value(coin)}`}
@@ -686,20 +686,20 @@ export function AllCoins({
                 <span className={styles.v}>
                   <b className="num">{value(coin)}</b>
                 </span>
-                {/* OA-24: no chevron here; the star is the row's trailing control, and a chevron before it read as a second action. */}
+                {/* OA-24: no chevron here; the pin is the row's trailing control, and a chevron before it read as a second action. */}
               </ButtonBase>
               <IconButton
                 aria-label={label}
                 aria-pressed={pinned}
                 className={styles.coinPin}
-                data-blast-star=""
+                data-coin-pin=""
                 disabled={!pinned && full}
                 onClick={() => toggleCoinPin(coin.key)}
                 size="sm"
                 title={label}
                 tone="muted"
               >
-                <StarIcon />
+                <PinIcon />
               </IconButton>
             </div>
           );

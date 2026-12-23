@@ -37,6 +37,7 @@ const hotPick = (coin: HotCoinCard, href: string): SearchPanelRow => ({
   key: coin.key,
   href,
   face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.toneKey },
+  kind: coin.kind,
   name: coin.name,
   sub: coin.symbol,
   label: coin.label,

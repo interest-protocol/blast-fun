@@ -87,7 +87,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
             unit={unit}
             disabled={disabled}
             autoFocus={focus === row.id}
-            placeholder={rows.length === 1 ? "Paste one wallet or a whole list" : "0x…"}
+            placeholder={rows.length === 1 ? "Paste wallet or list" : "0x…"}
             onChange={handlers.onChange}
             onRemove={handlers.onRemove}
             // Locked rows stay copyable but read-only: a paste or Enter there changes nothing.

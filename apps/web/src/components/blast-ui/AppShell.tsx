@@ -18,6 +18,7 @@ import type { HeaderAccountState } from "#web/components/blast-ui/header-account
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
+import { PhoneTicker } from "./blocks/home/phone/PhoneTicker.tsx";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
 import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
 import { DesktopHealth } from "./service-notices.ts";
@@ -177,13 +178,15 @@ function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
 }
 
 /** Same first paint while a page hydrates or Home streams its board. */
-export function PendingPhoneFrame({ current, onSearch, onSwap }: Readonly<{
+export function PendingPhoneFrame({ current, strip = true, onSearch, onSwap }: Readonly<{
   current: "home" | "launch" | null;
+  /** Holds the 24h strip's row while it loads. A page without one passes false. */
+  strip?: boolean;
   onSearch: () => void;
   onSwap: () => void;
 }>) {
   return <>
-    <PhoneHeader accountState="loading" homeHref={HOME_PATH} tickerBelow={current === "home"} wallet={null} />
+    <PhoneHeader accountState="loading" homeHref={HOME_PATH} ticker={strip && <PhoneTicker buy={null} pending />} wallet={null} />
     <div className={styles.homeFallbackTabs}>
       <PhoneTabBar current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
     </div>
@@ -663,7 +666,7 @@ function ShellFrame({
           {cover}
         </main>
 
-        <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={prefs.asideCollapsed} mini={asideMini} pathname={pathname}>
+        <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={home && prefs.asideCollapsed} mini={asideMini} pathname={pathname}>
           {aside}
         </PageAside>
 
@@ -870,6 +873,7 @@ function ShellAside({
         aside.style.marginTop = "";
       }
       aside.style.top = `${collapsed ? headerHeight : Math.min(headerHeight, window.innerHeight - aside.offsetHeight)}px`;
+      aside.dataset.placed = "";
     };
     place();
     const observer = new ResizeObserver(place);

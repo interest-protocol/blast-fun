@@ -2,7 +2,7 @@
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { HIDDEN_AMOUNT, NO_VALUE, signPct } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CloseIcon, NextIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -39,7 +39,8 @@ type ChipProps = Readonly<{
 
 function chipChange(move: RecentMove | undefined, hidden: boolean) {
   if (hidden) return { text: HIDDEN_AMOUNT, label: "Change hidden" };
-  if (!move || move.change === null) return { text: NO_VALUE, label: "24h change unavailable" };
+  // A raising presale has no market yet: its place stays empty, never a dash.
+  if (!move || move.change === null) return { text: "", label: "24h change unavailable" };
   if (move.change === undefined) return { text: null, label: "Loading change" };
   const text = changeText(move.change);
   const period = move.since === undefined ? "24h change " : "Since first price ";
@@ -52,7 +53,7 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
   const title = [symbol, pinned && "Pinned first", label].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
     <RouteLink href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}
-      destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, address: coinType, logo: coin.iconUrl }}>
+      destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, kind: move.kind, address: coinType, logo: coin.iconUrl }}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
       {pinned && !current && <Pin filled />}
       <b dir="auto">{symbol}</b>

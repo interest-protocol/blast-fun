@@ -10,13 +10,13 @@ import pending from "./CoinLoading.module.css";
 
 /**
  * Reserve the market and execution columns without a quote, account or action. `identity` and `price` are the header a
- * pressed row already knows; without them it holds their places.
+ * pressed row already knows; without them it holds their places. `cover` is for drawing it over another page.
  */
-export function CoinLoading({ identity, price }: Readonly<{ identity?: ReactNode; price?: ReactNode }>) {
+export function CoinLoading({ identity, price, cover = false }: Readonly<{ identity?: ReactNode; price?: ReactNode; cover?: boolean }>) {
   // `data-coin-page` gives the shell the coin terminal's full-width columns from the first paint, so the page does not
   // jump sideways when the screen replaces this skeleton. Drawn over another page it leaves that page's columns alone.
   return (
-    <div className={styles.page} data-coin-page={identity ? "opening" : ""}>
+    <div className={styles.page} data-coin-page={cover ? "opening" : ""}>
       <SkeletonRegion label="Opening coin">
         <div className={styles.layout}>
           <div className={styles.market}>
