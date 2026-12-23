@@ -43,7 +43,7 @@ import { useQuickBuyState, type HomeController } from "../use-home-controller";
 import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import type { HomeBuyPress } from "../use-quick-buy";
-import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type BoardCoin, type HomePost, type LiveCoin } from "./posts-model";
+import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type BoardCoin, type FeedTail, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -125,7 +125,6 @@ function useNewPosts(since: number | null) {
 /** What the end of a feed reads from its query: whether there is a next page, and how to ask for it. */
 type FeedPaging = Readonly<{
   hasNextPage: boolean;
-  isFetchNextPageError: boolean;
   isFetching: boolean;
   fetchNextPage: (options?: Readonly<{ cancelRefetch?: boolean }>) => unknown;
 }>;
@@ -138,7 +137,7 @@ type FeedPaging = Readonly<{
  */
 function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled: boolean) {
   const more = feed.hasNextPage;
-  const manual = stalled || feed.isFetchNextPageError || typeof IntersectionObserver === "undefined";
+  const manual = stalled || typeof IntersectionObserver === "undefined";
   const { fetchNextPage } = feed;
   const read = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
   const idle = more && !feed.isFetching;
@@ -149,6 +148,30 @@ function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
   if (loaded) return count ? null : "No theses yet";
   return failed ? "Theses did not load" : null;
+}
+
+/** Where the loaded pages end. They follow the feed's rank, which lifts a big post or one with a why above its time (`for-you.ts`). */
+function feedEnd({ pages }: FeedPages): Pick<FeedTail, "untilMs" | "lastPage"> {
+  const earlier = new Set(pages.slice(0, -1).flatMap(({ page }) => page.items.map((item) => item.entry_id)));
+  const plain = pages.flatMap(({ page }) => page.items).filter((item) => !item.pinned && !item.big && item.why === null).at(-1);
+  return {
+    untilMs: plain?.occurred_at_ms ?? Infinity,
+    lastPage: new Set(pages.at(-1)?.page.items.map((item) => item.entry_id).filter((id) => !earlier.has(id))),
+  };
+}
+
+/**
+ * The end a run can still go past; undefined once there is no older page. `failed`: the next page did not load. It
+ * stays so until the list moves on: a later read of the pages before it clears the query's own error, but nothing
+ * asks for that page again except the reader.
+ */
+function useFeedTail(data: ReturnType<typeof feedSelection> | undefined, more: boolean, nextFailed: boolean, generation: number) {
+  const position = `${generation}:${data?.pages ?? 0}`;
+  const [failedAt, setFailedAt] = useState<string | null>(null);
+  if (nextFailed && failedAt !== position) setFailedAt(position);
+  const failed = nextFailed || failedAt === position;
+  const tail: FeedTail | undefined = data && more ? { ...data.end, loading: !failed && !data.repeated } : undefined;
+  return { tail, failed };
 }
 
 function feedSelection(data: FeedPages) {
@@ -164,7 +187,7 @@ function feedSelection(data: FeedPages) {
       for (const item of page.items) recent.delete(item.entry_id);
     }
   }
-  return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated };
+  return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated, end: feedEnd(data) };
 }
 
 export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell, tradeHistory }: HomePostsInput) {
@@ -264,9 +287,10 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, quickSell,
   });
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
-  const shown = groupTrades(posts, expanded);
+  const { tail, failed: failedEnd } = useFeedTail(feed.data, feed.hasNextPage, feed.isFetchNextPageError, generation);
+  const shown = groupTrades(posts, expanded, tail);
   const recent = feed.data?.recent;
-  const stalled = feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
+  const stalled = failedEnd || feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
   const { more, setMoreRow, onLoadOlder } = useFeedEnd(feed, feed.data?.pages ?? 0, generation, stalled);
 
   const waiting = useNewPosts(loaded ? newestAt(items) : null);
