@@ -133,3 +133,18 @@ test("a refresh nobody waits for leaves one of the builds' database turns free",
   failing.reject(new Error("fixture replica failure"));
   await assert.rejects(read);
 });
+
+test("a lanes publisher stopped while it claims the lease starts no read", async () => {
+  const claim = Promise.withResolvers<string>();
+  let reads = 0;
+  const publisher = createHomeLanesPublisher({
+    redis: { execute: () => claim.promise }, namespace: "test", visible: () => true,
+    read: () => { reads += 1; return Promise.reject(new Error("fixture read failure")); },
+  });
+  const pass = publisher.tick();
+  const stopped = publisher.stop();
+  claim.resolve("0");
+  await assert.rejects(pass, { name: "AbortError" });
+  await stopped;
+  assert.equal(reads, 0);
+});

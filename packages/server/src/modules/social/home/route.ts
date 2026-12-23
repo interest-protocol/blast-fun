@@ -80,14 +80,14 @@ import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/ho
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import { parseTop25, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 
-/** How long a filtered app Home waits for the build ahead of it, and how many may wait at once. */
-const FILTERED_BUILD_WAIT_MS = 10_000;
+/** How long a filtered app Home waits for the build ahead of it (with its own build, about the fleet read's 10 s lease), and how many may wait at once. */
+const FILTERED_BUILD_WAIT_MS = 8_000;
 const FILTERED_BUILD_QUEUE = 8;
 /**
  * Ours: how many of the builds' turns (`buildReads`) the filtered builds may hold at once in one process. The curves every
  * filter shares take at most one of them, so a slow refresh of those never holds the rows. Inside the
  * builds' turns, not beside them, so app Home as a whole still leaves the replica pool a connection for other reads.
- * The bases a filter shares with the ordinary builds (the whole list, its sales) are read as theirs.
+ * An ordinary board waits with them only when it joins a base a filter started (the whole list, its sales).
  */
 const FILTERED_READS = 2;
 /** How long one app Home read waits for its turn, as long as it would for a connection (`DATABASE_CONNECT_TIMEOUT_MS`). */
@@ -276,17 +276,18 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // pool and slow each other and every other read. A Discover page waits with them only when it joins a base
       // they started.
       const turns = buildReadSlots ? limitedReads(database(), buildReadSlots, BUILD_READ_WAIT_MS) : database();
-      const db = background && backgroundReadSlots ? limitedReads(turns, backgroundReadSlots, OWN_READ_WAIT_MS) : turns;
-      const filtered = limitedReads(db, filteredReadSlots, OWN_READ_WAIT_MS);
+      // A filter is always somebody's, so it never runs in the background.
+      const share = options.filters ? filteredReadSlots : background && backgroundReadSlots;
+      const db = share ? limitedReads(turns, share, OWN_READ_WAIT_MS) : turns;
       const [fresh, graduating, all, sales] = await Promise.all([
-        options.filters ? discoverBase(limitedReads(filtered, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, "new", ctxRead, readAt),
+        options.filters ? discoverBase(limitedReads(db, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, "new", ctxRead, readAt),
         options.filters ? undefined : discoverBase(db, window, APP_GRADUATING_BASE, ctxRead, readAt),
         discoverBase(db, window, "all", ctxRead, readAt),
         // Trending's own base with its presales (`presales=1`, shared with it): the lanes take the sales raising now (`liveSaleRows`).
         // Optional: a failed read leaves the curves' lanes as they were.
         optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true }, readAt), undefined),
       ]);
-      return readAppHome({ replica: options.filters ? filtered : db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating: graduating ?? fresh, all, ...(sales && { sales }) }, options);
+      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating: graduating ?? fresh, all, ...(sales && { sales }) }, options);
     };
     // Keep old keys for ordinary readers and the publisher. Equal filters share one normalized key.
     const key = JSON.stringify([window, hiddenKinds, ...(options.liveMetrics ? ["live_metrics"] : []),

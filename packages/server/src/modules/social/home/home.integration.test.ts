@@ -3786,6 +3786,33 @@ test("filtered boards stay inside the builds' turns and hold two at most, so an 
     assert.equal((await rows.answer).status, 200);
   }, { cached: true }));
 
+test("a filter that finds nothing cached leaves an ordinary board a turn too", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    const gate = Promise.withResolvers<void>();
+    let held = 0;
+    let hanging = true;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        if (hanging) {
+          held += 1;
+          await gate.promise;
+        }
+        return replica.read(...args);
+      },
+    }), 3);
+    const filter = read("?window=24h&live_metrics=1&new_verified=1");
+    while (held < 2) await sleep(10);
+    await sleep(300);
+    hanging = false;
+    try {
+      assert.equal(held, 2, "its bases, curves and rows hold two turns between them");
+      assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
+    } finally {
+      gate.resolve();
+    }
+    assert.equal((await filter).status, 200);
+  }, { cached: true }));
+
 test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {
   let elapsed = 0;
   return withFixture(async ({ replica, appHomeInstance }) => {

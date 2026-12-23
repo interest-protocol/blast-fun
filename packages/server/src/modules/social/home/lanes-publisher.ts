@@ -72,6 +72,7 @@ export function createHomeLanesPublisher(options: Readonly<{
     const revision = Number(previous) + 1;
     if (!Number.isSafeInteger(revision)) throw new RangeError("Lanes revision exhausted.");
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
+    signal.throwIfAborted(); // stopped while claiming: no read may start, nobody would handle its failure
     // A hung read gives up at the budget (or at stop), so `tick` and `stop` never wait on it. The read is
     // the route's cached one, shared in flight with visitors, so it takes no signal (aborting it would fail
     // their requests); each of its queries ends at the replica pool's statement timeout
