@@ -7,7 +7,7 @@ import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 
 import type { ReactNode } from "react";
 
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import type { SignerSource } from "#web/components/launchpad/transaction/controller.ts";
@@ -90,6 +90,8 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
   marketAt(1_600_000);
   if (!signers && !coinPage) accountWallet(t, () => ME);
   const container = document.createElement("div");
+  // Sheets open inside the site's own root.
+  container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
   const root = createRoot(container);
   const client = createTestQueryClient();
@@ -448,14 +450,18 @@ test("an order whose failure nobody is there to read is told in a toast", async 
 
 const sui = FIXTURE_COINS[1]!;
 
-/** A wallet with SUI and none of the coin the order is in, so a buy starts on SUI and swaps it first; `OTHER` has only that coin. `down`: its balance cannot be read. */
-function suiWallet(t: test.TestContext, owner: () => string, balance: Readonly<{ down: boolean; reads?: number }>) {
+/** What a wallet holds, in atoms: of the coin the order is in, and of SUI. */
+type Funds = Readonly<{ address: string; usd: string; sui: string }>;
+/** None of the coin the order is in, so a buy starts on SUI and swaps it first. */
+const inSui = (address: string): Funds => ({ address, usd: "0", sui: "400000000000" });
+
+/** The wallet in use, as `wallet` says it is at each read. `down`: its balance cannot be read. */
+function suiWallet(t: test.TestContext, wallet: () => Funds, balance: Readonly<{ down: boolean; reads?: number }>) {
   const answer = globalThis.fetch;
   const held = (coin: typeof usd, atoms: string) => ({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, atoms, usd_price: String(coin.price), value_usd: null, icon_url: null, presale: null });
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
-    const address = owner();
-    const atoms = address === OTHER ? { usd: "100000000", sui: "0" } : { usd: "0", sui: "400000000000" };
+    const { address, ...atoms } = wallet();
     const asked = new URL(path, "https://blast.test").searchParams.get("balance_coin");
     if (asked !== null && balance.down) return new Response("{}", { status: 500 });
     if (asked !== null) return Response.json({ address, coin_type: normalizeStructTag(asked), atoms: normalizeStructTag(asked) === normalizeStructTag(sui.coinType) ? atoms.sui : atoms.usd, as_of_ms: Date.now() });
@@ -484,7 +490,7 @@ test("a wallet whose later read failed is asked for again from the button", asyn
 test("a balance that could not be read is read again from the button, then the order can go", async (t) => {
   const { asked, address, signers } = orderDesk(t, refused);
   const balance = { down: true };
-  suiWallet(t, () => address, balance);
+  suiWallet(t, () => inSui(address), balance);
   const { type, press, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, host: "rail", quote: 0n });
   await settle();
   for (const amount of ["0.1", "10"]) {
@@ -519,8 +525,8 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string,
   const orderKind = await dcaKind(ME);
   const { asked, signed, address, connect, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
-  let owner = address;
-  suiWallet(t, () => owner, { down: false });
+  let wallet = inSui(address);
+  suiWallet(t, () => wallet, { down: false });
   const answer = globalThis.fetch;
   let listReads = 0;
   let readsWhenSent = 0;
@@ -550,10 +556,10 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string,
   assert.match(view.ticket.textContent!, new RegExp(`Step 1: swap.*SUI.*${usd.symbol}.*Step 2: order`), "both steps are named before the press");
   await press(view);
   await view.settle();
-  const switchTo = async (next: string) => {
-    owner = next;
-    choose(next);
-    connect(next);
+  const switchTo = async (next: Funds) => {
+    wallet = next;
+    choose(next.address);
+    connect(next.address);
     await view.rereadAccount();
   };
   return { asked, signed, toasts, switchTo, view, alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
@@ -586,21 +592,38 @@ test("a refused swap is held against that amount only until the trader changes i
   assert.equal(view.text("[data-trade]"), "Place limit buy", "a new press asks for a new price");
 });
 
-// Astra, 2026-12-23: 25% was picked while the button was held, and the refusal of 10 SUI asked 99.98 SUI for more.
-test("a refused swap is never held against an amount picked while the button was down", async (t) => {
-  const { view } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+// Astra, 2026-12-23: 25% was picked while the button was held, so 10 SUI was asked for with 99.98 SUI on the ticket.
+test("the ticket goes back to the amount its press ordered, whatever was picked while the button was down", async (t) => {
+  const { view, alert } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
     await ticket.send(DOWN());
     await act(async () => [...ticket.ticket.querySelectorAll("button")].find((button) => button.textContent === "25%")!.click());
+    assert.equal(ticket.field("amount").value, "99.98");
     await ticket.send(...UP());
   });
-  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["99.98", "Place limit buy", null]);
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
+  assert.match(alert, /too little for this order. Nothing was sent/);
 });
 
 // Astra, 2026-12-23: the next wallet had the order's own coin, and was held to the last one's swap.
 test("a refused swap is never held against another wallet", async (t) => {
   const { view, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
-  await switchTo(OTHER);
+  await switchTo({ address: OTHER, usd: "100000000", sui: "0" });
   assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null], `it pays 10 ${usd.symbol} of its own`);
+});
+
+test("a refused swap is never held against another wallet that pays the same amount of the same coin", async (t) => {
+  const { view, alert, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+    // A coin that was picked is kept from one wallet to the next.
+    await ticket.press('[aria-label^="Pay with"]');
+    const option = await waitFor(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.querySelector("b")?.textContent === sui.symbol), "the picker lists SUI");
+    await act(async () => option.click());
+    await ticket.type("amount", "10");
+    await ticket.press("[data-trade]");
+  });
+  assert.match(alert, /too little for this order/);
+  await switchTo(inSui(OTHER));
+  assert.match(view.ticket.textContent!, /Step 1: swap/, "it still pays in SUI");
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null]);
 });
 
 test("a swap that landed before its order's answer was lost claims nothing is left over", async (t) => {

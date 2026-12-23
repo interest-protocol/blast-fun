@@ -98,8 +98,8 @@ const options = (list: readonly (readonly [string, string])[]) => list.map(([val
 type Phase = Readonly<{ kind: "idle" } | { kind: "signing"; step: "swap" | "order" } | { kind: "failed"; message: string; short?: SwapShort }>;
 const IDLE: Phase = { kind: "idle" };
 
-/** A swap refused for bringing too little for a limit order: who was to pay how much of what, and whether an amount would do at the price it was quoted. */
-type SwapShort = Readonly<{ payment: string; places: (amount: bigint) => boolean }>;
+/** A swap refused for bringing too little for a limit order: whose wallet was to pay, and whether an amount would do at the price it was quoted. */
+type SwapShort = Readonly<{ owner?: string; places: (amount: bigint) => boolean }>;
 
 /** `price`: dollars per coin from the wallet read, for the swap's estimate only. */
 type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null; price?: number | null }>;
@@ -165,7 +165,12 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
   const unread = block === null && swapping && balance === null;
-  return { amount, setAmount, payment: `${dca.owner} ${amountAtoms} ${pay.type}`, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
+  const asPressed = () => {
+    setAmount(amount);
+    setLimit(limit);
+    setDca(dca);
+  };
+  return { amount, setAmount, asPressed, limit, setLimit, dca, setDca, reserve, limitDraft, dcaDraft, funds, block, unread, rereadBalance: payBalance.retry };
 }
 
 function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, amount: bigint): LimitDraft {
@@ -236,8 +241,9 @@ async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): P
 /**
  * One press: the wallet signs (and, the first time, signs Aftermath's terms), then the order shows under Your
  * orders. The button runs `submit` as it was when the press began: the figures and the wallet then on screen.
+ * `showPressed`: puts those back on the ticket, over anything picked while the button was down.
  */
-function useSubmitOrder({ phase, ...order }: Readonly<{ phase: Phase }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount">) {
+function useSubmitOrder({ phase, showPressed, ...order }: Readonly<{ phase: Phase; showPressed: () => void }> & Pick<SubmitOrder, "mode" | "side" | "market" | "form" | "pay" | "onSwapped" | "placing" | "setPhase" | "clearAmount">) {
   const { form } = order;
   const freshBalance = useFreshPayBalance();
   const signers = useLaunchpadSigners();
@@ -257,6 +263,7 @@ function useSubmitOrder({ phase, ...order }: Readonly<{ phase: Phase }> & Pick<S
       if (owner) void refreshOrders(owner);
       void invalidateAfter(queries, { kind: "balances" });
     };
+    showPressed();
     await submitOrder({ ...order, signers, freshBalance, toast, reread, checkWallet });
   };
 }
@@ -351,7 +358,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     setTimeout(reread, 6_000);
     toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), href: currentTransactionUrl(placed.digest) });
   } catch (error) {
-    const short = mode === "limit" && error instanceof PaySwapShortError ? { payment: form.payment, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
+    const short = mode === "limit" && error instanceof PaySwapShortError ? { owner: form.dca.owner, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
     fail(orderFailure(error, swapped !== null), error instanceof OrderUncertainError || error instanceof PaySwapUnsureError, short);
   } finally {
     placing.hold(null);
@@ -399,10 +406,14 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
   const payChoice = usePayChoice(market, side, balances, typed.trim() !== "");
   const pay = payChoice.coin;
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, setAmount]);
-  // Another wallet, coin or amount was never refused, though it was picked while this one was being asked for.
-  const phase = last.kind === "failed" && last.short && last.short.payment !== form.payment ? IDLE : last;
+  // Another wallet was never refused.
+  const phase = last.kind === "failed" && last.short && last.short.owner !== form.dca.owner ? IDLE : last;
+  const showPressed = () => {
+    payChoice.asPressed();
+    form.asPressed();
+  };
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it.
-  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped("") });
+  const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed });
   const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
   const signing = phase.kind === "signing";
   return {
@@ -650,7 +661,7 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const balance = usePayBalance(coin, side === "buy");
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
-  return { coin, balance, picker, reset: () => setPicked(payView(own)) };
+  return { coin, balance, picker, reset: () => setPicked(payView(own)), asPressed: () => setPicked(picked) };
 }
 
 /** Reads a coin's balance as the wallet holds it now, never a kept answer, for the check right before a swap. */
