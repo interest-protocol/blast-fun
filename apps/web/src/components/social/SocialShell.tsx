@@ -212,8 +212,8 @@ function SocialShellContent({
   const trade = useTradeHost({ balances });
   const { settings, panel, closePanel } = useBoardPanel(home);
   const overlays = useMemo(
-    () => ({ ...commit.overlays, claimPath: claim.claimPath, tradeKit: trade.tradeKit }),
-    [claim.claimPath, commit.overlays, trade.tradeKit],
+    () => ({ ...commit.overlays, claimPath: claim.claimPath, tradeKit: trade.tradeKit, trading }),
+    [claim.claimPath, commit.overlays, trade.tradeKit, trading],
   );
   return (
     <BalancesProvider value={balances}>

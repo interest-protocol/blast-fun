@@ -33,6 +33,7 @@ import { pricesSchemaMetadata, pricesSchemaReferences, socialPublishedPricesResp
 import { rewardsSchemaMetadata, socialRewardsPageSchema } from "../src/modules/social/contracts/rewards.ts";
 import { searchSchemaMetadata, searchSchemaReferences, socialSearchResponseSchema } from "../src/modules/social/contracts/search.ts";
 import { socialPublishedTransactionsPageSchema, transactionsSchemaMetadata } from "../src/modules/social/contracts/transactions.ts";
+import { socialSignalsSchema } from "../src/modules/social/contracts/signals.ts";
 import { socialSettingsRequestSchema, socialSettingsResponseSchema } from "../src/modules/social/contracts/settings.ts";
 import {
   socialWalletSessionRequestSchema,
@@ -426,6 +427,7 @@ const socialContracts = {
   "me-response": socialMeResponseSchema,
   "notification-page": socialNotificationPageSchema,
   "pnl-response": socialPnlSchema,
+  "signals-response": socialSignalsSchema,
   "profile-calls-response": socialProfileCallsSchema,
   "profile-edit-request": socialProfileEditRequestSchema,
   "profile-edit-response": socialProfileEditSchema,

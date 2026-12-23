@@ -398,11 +398,11 @@ function NotificationsIconLink({
   return (
     <IconButtonLink
       aria-current={current ? "page" : undefined}
-      aria-label={count > 0 ? `Notifications, ${count} unread` : "Notifications"}
+      aria-label={count > 0 ? `Signals, ${count} unread` : "Signals"}
       aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
       href={href}
       size="sm"
-      title="Notifications"
+      title="Signals"
     >
       <BellIcon />
       <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />

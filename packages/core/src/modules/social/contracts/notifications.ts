@@ -19,6 +19,11 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   fetched ID in `{ through }`. Older clients with an empty body mark all read.
  *   Both answer `notification-unread-response`; repeating either is harmless.
  *
+ * Passing curves=1 on page, unread and mark-read requests includes Blast
+ * launches. Passing signals=1 on unread and mark-read requests counts signals
+ * (the rows of the Signals page, `signals.ts`) instead of notifications, and
+ * includes Blast launches as curves=1 does.
+ *
  * Kinds and the switch (`social_notification_preferences`, 0059) that turns
  * each source off:
  *

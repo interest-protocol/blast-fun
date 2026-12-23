@@ -11,6 +11,7 @@ const share = <KitButton size="sm" variant="line">Share PnL card</KitButton>;
 const examples: KitExample[] = [
   { id: "position-sheet-gain", title: "Position in profit, with its PnL card", frame: "both", height: 620, render: () => <ExamplePositionSheet coin={meme} realized={{ text: "+$0.15", tone: "up" }} sell={sell} share={share} /> },
   { id: "position-sheet-loss", title: "Position at a loss", frame: "both", height: 620, render: () => <ExamplePositionSheet coin={long} sell={sell} share={share} /> },
+  { id: "position-sheet-received", title: "Position somebody added to", frame: "both", height: 660, render: () => <ExamplePositionSheet coin={{ ...meme, amount: "20.4K\u00a0MEME", value: "$0.04", received: "5.1K\u00a0MEME" }} realized={{ text: "+$0.15", tone: "up" }} sell={sell} share={share} /> },
   { id: "position-sheet-no-cost", title: "Position with no known cost", frame: "both", height: 560, render: () => <ExamplePositionSheet coin={one} sell={sell} /> },
 ];
 

@@ -66,7 +66,7 @@ test("the foreground reader silently baselines, deduplicates, consumes returns a
   await refresh();
   assert.equal(count, 3);
   assert.equal(pulses, 3, "one alert read and another arrived: the count stays, the alert still pops");
-  assert.ok(urls.length > 0 && urls.every((url) => url.endsWith("/api/social/me/notifications/unread?newest=1&curves=1")), "the poll never reads the list");
+  assert.ok(urls.length > 0 && urls.every((url) => url.endsWith("/api/social/me/notifications/unread?newest=1&curves=1&signals=1")), "the poll never reads the list");
   await act(async () => root.unmount());
   mounted = false;
 });

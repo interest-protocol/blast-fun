@@ -4,6 +4,7 @@ import {
   portfolioAtomsSchema,
   portfolioBasisCompleteSchema,
   portfolioBasisUsdExactSchema,
+  portfolioReceivedAtomsSchema,
   portfolioBasisUsdSchema,
   portfolioPnlMultipleSchema,
   portfolioPnlUsdSchema,
@@ -20,10 +21,11 @@ import { socialAddressSchema } from "./primitives.ts";
  *   `"0"` when none holds it. `wallets` splits it by wallet (positive balances only), so a client
  *   can tell the index has caught up with the balance a wallet reports now.
  * - The basis figures are the profile's for the same coin. `basis_unavailable_reason` says why an
- *   incomplete basis is incomplete when the reason is known: `transfer_in` when tokens arrived by
- *   transfer with no priced acquisition, `missing_trade_classification` for a trade the indexer has
- *   not classified.
+ *   incomplete basis is incomplete when the reason is known: `transfer_in` when only tokens somebody
+ *   sent have no cost, `missing_trade_classification` for a trade the indexer has not classified.
  * - `basis_exact=1` adds `basis_usd_exact`, the cost before rounding to cents.
+ * - `received=1` leaves the tokens somebody sent out of the basis instead, and says how many there
+ *   are (`received_atoms`).
  *
  * A malformed coin type is `400 invalid_parameter`.
  */
@@ -48,6 +50,7 @@ export const socialPortfolioPositionSchema = z.strictObject({
   wallets: z.array(z.strictObject({ address: socialAddressSchema, balance: portfolioAtomsSchema })).max(100).readonly(),
   basis_usd: portfolioBasisUsdSchema,
   basis_usd_exact: portfolioBasisUsdExactSchema.optional(),
+  received_atoms: portfolioReceivedAtomsSchema.optional(),
   basis_complete: portfolioBasisCompleteSchema,
   basis_unavailable_reason: z.enum(PORTFOLIO_POSITION_BASIS_REASONS).optional(),
   pnl_usd: portfolioPnlUsdSchema,

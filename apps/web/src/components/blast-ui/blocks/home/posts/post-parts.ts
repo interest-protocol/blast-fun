@@ -17,7 +17,7 @@ export function postMeta(post: Pick<PostView, "author" | "ago" | "open">): strin
 /** The well's spoken name, in the order it is seen: the ticker, the name, the figures, the curve. */
 export function wellWords(coin: PostCoin): string {
   const words = coinWords(coin, "phone", true);
-  return coin.curve === null ? words : `${words}, curve ${Math.floor(coin.curve)}% filled`;
+  return coin.curve === null ? words : `${words}, presale ${Math.floor(coin.curve)}% filled`;
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DataList, DataRow, ListSwitch, MissingRows, NoMatches, RowGain, RowTime, type DataRowProps } from "./DataList.tsx";
+import { DataList, DataRow, ListDay, ListSwitch, MissingRows, NoMatches, RowGain, RowTime, type DataRowProps } from "./DataList.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
 import { Tile } from "./kit/Tile.tsx";
@@ -13,6 +13,16 @@ type View = (typeof VIEWS)[number]["value"];
 export type ExampleRow = Readonly<{ id: string }> & Pick<DataRowProps, "name" | "verified" | "tag" | "value" | "note" | "noteTone"> & Readonly<{ minutesAgo: number; gain?: Readonly<{ usd: string; pct: string }> }>;
 
 const NOW = Date.UTC(2026, 11, 23, 12);
+
+/** The same rows under the day each happened on. */
+export function ExampleDays({ rows }: Readonly<{ rows: readonly ExampleRow[] }>) {
+  const first = new Map([[rows[0]?.id, "Today"], [rows.find(row => row.minutesAgo >= 1_440)?.id, "This week"]]);
+  return <DataList label="Trades by day" columns={["Coin", "Amount"]} items={rows} itemKey={row => row.id} empty={null}
+    row={({ id, minutesAgo, name, value }) => <>
+      {first.has(id) ? <ListDay>{first.get(id)}</ListDay> : null}
+      <DataRow name={name} value={value} sub={<RowTime at={NOW - minutesAgo * 60_000} now={NOW} />} mark={<Tile decorative symbol={name} toneKey={id} />} onOpen={() => {}} />
+    </>} />;
+}
 
 /** Search, one switch and rows, as every list of coins, trades and wallets draws them. */
 export function ExampleList({ rows, pending = false, missing = false }: Readonly<{ rows: readonly ExampleRow[]; pending?: boolean; missing?: boolean }>) {

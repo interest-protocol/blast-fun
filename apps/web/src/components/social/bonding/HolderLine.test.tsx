@@ -368,16 +368,16 @@ test("even a matching balance cannot substitute another wallet's figures", async
   assert.equal(container.textContent, "");
 });
 
-test("the line is the account's position: every wallet's tokens, and a transfer's unknown cost said as such", async (t) => {
+test("the line is the account's position: every wallet's tokens, and tokens nobody bought said as such", async (t) => {
   const before = world.pnl;
   t.after(() => { world.pnl = before; });
   // The active wallet holds 10 of the account's 30; the other 20 sit in a second wallet.
   world.pnl = held("3", { balance: "30", indexed: "10", others: [{ address: `0x${"0".repeat(63)}c`, balance: "20" }] });
   const { container } = await mount(true, 10n);
   await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the account's average entry", 5_000);
-  world.pnl = held(null, { basis_unavailable_reason: "transfer_in" });
-  const transferred = await mount(true, 10n);
-  await waitFor(() => transferred.container.textContent === "You hold $10 · Cost unknown · transferred in", "the transfer's copy", 5_000);
+  world.pnl = held("0.00", { received_atoms: "10" });
+  const sent = await mount(true, 10n);
+  await waitFor(() => sent.container.textContent === "You hold $10 · Received, not bought", "the copy of tokens somebody sent", 5_000);
   // An incomplete basis is never priced as an entry, even with its known part.
   world.pnl = held("1", { basis_complete: false });
   const partial = await mount(true, 10n);

@@ -79,17 +79,17 @@ test("the site's shell has no Blast Mode control", () => {
 test("the desktop header's one bell opens the notifications page and says what is unread", () => {
   const header = <DesktopHeader account={null} accountState="loading" buy={null} money={null} />;
   const bell = (props: Partial<Parameters<typeof AppShell>[0]>, pathname?: string) => {
-    const bells = new JSDOM(shell({ desktopHeader: header, ...props }, pathname)).window.document.querySelectorAll('[title="Notifications"]');
+    const bells = new JSDOM(shell({ desktopHeader: header, ...props }, pathname)).window.document.querySelectorAll('[title="Signals"]');
     assert.equal(bells.length, 1);
     return bells[0]!;
   };
   const unread = bell({ unreadCount: 3 });
   assert.equal(unread.getAttribute("href"), "/notifications");
-  assert.equal(unread.getAttribute("aria-label"), "Notifications, 3 unread");
+  assert.equal(unread.getAttribute("aria-label"), "Signals, 3 unread");
   assert.equal(unread.querySelector('em[aria-hidden="true"]')?.textContent, "3");
   assert.equal(bell({ unreadCount: 100 }).querySelector("em")?.textContent, "99+");
   const none = bell({ unreadCount: 0 });
-  assert.equal(none.getAttribute("aria-label"), "Notifications");
+  assert.equal(none.getAttribute("aria-label"), "Signals");
   assert.equal(none.querySelector("em"), null);
   assert.equal(bell({}, "/notifications").getAttribute("aria-current"), "page");
 });
@@ -110,7 +110,7 @@ test("Home's phone header shows the wallet or Sign in, and leaves notifications 
     const header = new JSDOM(at("/", <PhoneHeader accountState={accountState} homeHref="/" wallet={wallet} />)).window.document.querySelector("header");
     assert.ok(header);
     // The bell moved into the tab bar's profile menu (Jose, 2026-12-11).
-    assert.equal(header.querySelector('[aria-label^="Notifications"]'), null);
+    assert.equal(header.querySelector('[aria-label^="Signals"]'), null);
     assert.equal(Boolean(header.querySelector("[data-header-sign-in]")), accountState === "guest" || accountState === "guest-pending");
   }
 });

@@ -243,7 +243,6 @@ import blocksVestingReviewDisclosure from "#web/components/blast-ui/blocks/vesti
 import blocksVestingReviewIdentifier from "#web/components/blast-ui/blocks/vesting/ReviewIdentifier.example.tsx";
 import blocksVestingScheduleBadge from "#web/components/blast-ui/blocks/vesting/ScheduleBadge.example.tsx";
 import blocksVestingScheduleField from "#web/components/blast-ui/blocks/vesting/ScheduleField.example.tsx";
-import blocksVestingUnlockLinks from "#web/components/blast-ui/blocks/vesting/UnlockLinks.example.tsx";
 import blocksVestingVestingCard from "#web/components/blast-ui/blocks/vesting/VestingCard.example.tsx";
 import blocksVestingVestingCarousel from "#web/components/blast-ui/blocks/vesting/VestingCarousel.example.tsx";
 import blocksVestingVestingChart from "#web/components/blast-ui/blocks/vesting/VestingChart.example.tsx";
@@ -495,7 +494,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksVestingReviewIdentifier, { component: "ReviewIdentifier", path: "src/components/blast-ui/blocks/vesting/ReviewIdentifier.tsx", layer: 3 }),
   ...withSource(blocksVestingScheduleBadge, { component: "ScheduleBadge", path: "src/components/blast-ui/blocks/vesting/ScheduleBadge.tsx", layer: 3 }),
   ...withSource(blocksVestingScheduleField, { component: "ScheduleField", path: "src/components/blast-ui/blocks/vesting/ScheduleField.tsx", layer: 3 }),
-  ...withSource(blocksVestingUnlockLinks, { component: "UnlockLinks", path: "src/components/blast-ui/blocks/vesting/UnlockLinks.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingCard, { component: "VestingCard", path: "src/components/blast-ui/blocks/vesting/VestingCard.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingCarousel, { component: "VestingCarousel", path: "src/components/blast-ui/blocks/vesting/VestingCarousel.tsx", layer: 3 }),
   ...withSource(blocksVestingVestingChart, { component: "VestingChart", path: "src/components/blast-ui/blocks/vesting/VestingChart.tsx", layer: 3 }),

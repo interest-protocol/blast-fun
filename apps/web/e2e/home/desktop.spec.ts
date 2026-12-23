@@ -615,7 +615,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
     "Home", "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
-  assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
+  assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Signals" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.

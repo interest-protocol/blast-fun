@@ -37,15 +37,15 @@ function rows(menu: Element): string[] {
   return items(menu).map((row) => row.querySelector(".t")?.textContent ?? "");
 }
 
-test("the menu carries Notifications, the row the phone header's bell left to it", async () => {
+test("the menu carries Signals, the row the phone header's bell left to it", async () => {
   const { menu, root } = await open({ unread: true });
-  assert.deepEqual(rows(menu), ["Profile", "Notifications", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Profile", "Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
   assert.equal(menu.querySelector('a[href="/history"]'), null);
   assert.equal(items(menu)[6]?.getAttribute("href"), "/@kai#settings");
   const alerts = items(menu)[1]!;
   assert.equal(alerts.localName, "a", "it links to the notifications page");
   assert.equal(alerts.getAttribute("href"), "/notifications");
-  assert.equal(alerts.getAttribute("aria-label"), "Notifications, unread");
+  assert.equal(alerts.getAttribute("aria-label"), "Signals, unread");
   assert.ok(alerts.querySelector(".tdot"), "unread shows the board's dot on the row");
   // With the menu shut the ball keeps the unread dot and says so.
   const ball = window.document.querySelector("[data-header-profile]")!;
@@ -70,7 +70,7 @@ test("every row's glyph is drawn at the row size, so none can fill the menu", as
 test("nothing unread leaves the row and the ball plain; no page means no row", async () => {
   const read = await open({});
   const alerts = items(read.menu)[1]!;
-  assert.equal(alerts.getAttribute("aria-label"), "Notifications");
+  assert.equal(alerts.getAttribute("aria-label"), "Signals");
   assert.equal(alerts.querySelector(".tdot"), null);
   const ball = window.document.querySelector("[data-header-profile]")!;
   assert.equal(ball.getAttribute("aria-label"), "Your profile");
@@ -91,7 +91,7 @@ test("guests can reach Sound without signing in or seeing private links", async 
 
 test("Settings stays reachable before a profile URL exists", async () => {
   const { menu, root } = await open({ profileHref: undefined });
-  assert.deepEqual(rows(menu), ["Notifications", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
   assert.equal(items(menu)[5]?.getAttribute("href"), "/settings");
   await act(async () => root.unmount());
 });
@@ -135,7 +135,7 @@ test("the identity row is the way to the profile, so no Profile row repeats it",
   const identity = menu.querySelector('[role="menuitem"][aria-label^="Your profile"]')!;
   assert.equal(identity.getAttribute("href"), "/@kai");
   assert.equal(identity.getAttribute("aria-label"), "Your profile, Kai Moreno, @kai");
-  assert.deepEqual(rows(menu).slice(1, 6), ["Notifications", "Quick buy", "Leaderboard", "Vesting", "Airdrop"]);
+  assert.deepEqual(rows(menu).slice(1, 6), ["Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop"]);
   await act(async () => root.unmount());
 });
 

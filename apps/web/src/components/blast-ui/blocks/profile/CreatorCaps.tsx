@@ -3,18 +3,8 @@ import { CopyAddress } from "../../CopyAddress.tsx";
 import type { ReactNode } from "react";
 import { CoinMark } from "../../CoinMark.tsx";
 import { IntentLink } from "../../NavigationLink.tsx";
-import { KitButtonLink } from "../../kit/KitButton.tsx";
-import { creatorCapsHref, creatorCapsNotice, type CapCoin as Coin } from "./creator-caps.ts";
+import type { CapCoin as Coin } from "./creator-caps.ts";
 import styles from "./CreatorCaps.module.css";
-
-export function CreatorCapsNotice({ callsign, coins, setup }: Readonly<{ callsign: string; coins: readonly Coin[]; setup?: boolean }>) {
-  const first = coins[0];
-  if (!first) return null;
-  return <KitButtonLink size="lg" variant="text" start wrap href={creatorCapsHref(callsign)}>
-    <CoinMark showInitial coin={{ key: first.launchId, symbol: first.symbol ?? undefined, iconUrl: first.iconUrl }} size={22} />
-    {creatorCapsNotice(coins, setup)} · View claims
-  </KitButtonLink>;
-}
 
 export function CreatorCapRow({ row, wallet, action }: Readonly<{ row: Coin; wallet: string | null; action: ReactNode }>) {
   const symbol = row.symbol || row.coin.split("::").at(-1) || "Coin";

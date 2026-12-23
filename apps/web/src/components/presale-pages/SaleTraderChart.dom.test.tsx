@@ -3,6 +3,7 @@ import test from "node:test";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts";
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
+import type { KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import type { AxisRange, YAxis } from "klinecharts";
@@ -18,6 +19,7 @@ const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("#web/components/charts/kline/KLineCoinChart.tsx");
 const { SaleTradeFeed } = await import("./SaleTrades.tsx");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
+const { KeyLevels } = await import("#web/components/charts/kline/key-levels.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 
@@ -137,6 +139,43 @@ test("no candle moves when trader markers appear, leave or are switched off", as
   chart.resize();
   await act(async () => {});
   assert.equal(high(), plain, "the candle returns to its place once the axis scales itself again");
+});
+
+test("a buy on the newest candle leaves the name of the entry level readable", async (t) => {
+  const { document, window } = dom;
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
+    t.mock.getter(window.HTMLElement.prototype, side, () => size);
+  }
+  const start = FIXTURE_NOW - 3_600_000;
+  const sources: DrawnSeries[] = [{ source: "venue", page: {
+    poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
+    candles: Array.from({ length: 12 }, (_, bar) => ({
+      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
+    })),
+  } }];
+  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = (levels: readonly KeyLevel[], latest: boolean) => act(async () => root.render(withQueryClient(client,
+    <KeyLevels value={levels}><ChartPeopleTrades value={trades}>
+      <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable={latest} label="Price" traders />
+    </ChartPeopleTrades></KeyLevels>,
+  )));
+  const top = () => Number.parseFloat(container.querySelector<HTMLElement>("[data-side=buy][aria-label]")?.style.top ?? "");
+  await show([], false);
+  await waitFor(() => top() > 0, "the buy's marker", 2_000);
+  // The level is the candle's low, so its 16px name starts right where the buy's marker sits.
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const nameBottom = [chart.convertToPixel({ value: 1 }, { paneId: "candle_pane" })].flat()[0]!.y! + 8;
+  assert.ok(top() < nameBottom, "with no level, the marker sits beside its candle");
+  const entry: readonly KeyLevel[] = [{ id: "entry", price: "1" }];
+  await show(entry, false);
+  await waitFor(() => top() >= nameBottom, "the marker past the name", 2_000);
+  // The current price's tag takes that row and moves the name under it, where the marker stood.
+  await show(entry, true);
+  await waitFor(() => top() + 20 <= nameBottom || top() >= nameBottom + 19, "the marker off the name's new row", 2_000);
 });
 
 test("with other traders off, the viewer's own $1 buy is marked by name and stays after it leaves the feed", async (t) => {

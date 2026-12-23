@@ -20,7 +20,7 @@ for (const [path, label, href] of [
   ["/presale/current", "Home", "/"],
   ["/presale/other", "Presale", "/presale/other"],
   ["/settings", "Settings", "/settings"],
-  ["/notifications", "Notifications", "/notifications"],
+  ["/notifications", "Signals", "/notifications"],
   ["/notifications/x", "Home", "/"],
   ["/crew/kai", "Home", "/"],
   ["/invites", "Invites", "/invites"],
