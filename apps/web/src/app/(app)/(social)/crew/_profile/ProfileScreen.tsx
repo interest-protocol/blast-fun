@@ -135,10 +135,8 @@ function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
     links={linksOf(profile, own, onEdit)}
     mark={profile.verified && !squatting ? <AccountCheck /> : null}
     name={loading ? name || "…" : name}
-    stats={<>
-      <ProfileConnectionCounts inline profile={profile} />
-      {loading || own || preview ? null : <Mutuals callsign={callsign} />}
-    </>}
+    mutuals={loading || own || preview ? null : <Mutuals callsign={callsign} />}
+    stats={<ProfileConnectionCounts inline profile={profile} />}
     tag={loading ? null : <>
       {squatting ? <Tag>Unverified</Tag> : null}
       <ProfileCrewCard callsign={callsign} own={own} />
