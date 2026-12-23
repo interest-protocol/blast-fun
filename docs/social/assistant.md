@@ -31,9 +31,11 @@ An account without an invite gets `notAdmitted` (403) on every route.
 | `GET /v1/memory` | | `memorySchema` | Memory opens |
 | `PATCH /v1/memory/{id}` | `memoryChangeSchema` | `memoryItemSchema` | an item is edited |
 | `DELETE /v1/memory/{id}`, `DELETE /v1/memory` | | 204 | one or all are deleted |
+| `POST /v1/voice/hear?turn` | the clip | `heardSchema` | a recording ends |
+| `POST /v1/voice/say` | `{ turn }` | `audio/mpeg`, or 404 | an answer is to be spoken |
 
 Any other answer is `refusalSchema`. The Telegram link keeps the website's own route,
-`/api/social/telegram`. Voice is agreed with its own chat and added here afterwards.
+`/api/social/telegram`.
 
 ## Rules the agent's side must keep
 
@@ -48,6 +50,20 @@ Any other answer is `refusalSchema`. The Telegram link keeps the website's own r
 - **A key goes in and never comes out.** Not in an answer, a log or an error. The website's server
   does not log the body either, and the field is emptied as soon as it is sent.
 - **Words about the page are data.** The coin on screen says what "this" means. It grants nothing.
+
+## Voice
+
+Agreed with the voice chat on 23 December 2026. Not built on either side.
+
+- One clip per press: webm, ogg or mp4, at most 60 seconds and 1 MB, recorded at 32 kbit/s. The
+  microphone is open only while the person records.
+- The words go into the message box and are sent as a normal turn. A turn with spoken words never
+  runs an order by itself, even with Auto on: it shows the card and waits for the press.
+- An answer is spoken by its turn, never by text, for the account that owns it and for 10 minutes.
+  It is paid once, so the browser keeps the sound for a replay.
+- The agent picks the spoken words. Addresses, links and commands are only shown.
+- The daily limit is not decided. The voice chat proposes 0.30 US dollars a day per account,
+  shared with Telegram, which is about 35 normal voice turns.
 
 ## Scale
 

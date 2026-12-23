@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chatBlockSchema, chatEventSchema, chatRequestSchema, keyStateSchema, settingsChangeSchema } from "./contract.ts";
+import { chatBlockSchema, chatEventSchema, chatRequestSchema, keyStateSchema, settingsChangeSchema, settingsSchema } from "./contract.ts";
 
 const turn = "0b5e7f0e-3c1a-4c55-9c55-0a4b1f0f7d11";
 const coin = { network: "sui:mainnet", id: "0x2::sui::SUI" };
@@ -44,4 +44,11 @@ test("a saved key never comes back", () => {
 test("a settings change holds only settings", () => {
   assert.deepEqual(settingsChangeSchema.parse({ tone: "beginner" }), { tone: "beginner" });
   assert.equal(settingsChangeSchema.safeParse({ credits: "100" }).success, false);
+  assert.equal(settingsChangeSchema.safeParse({ spoken: "always" }).success, false);
+});
+
+test("an old tab reads a newer choice of spoken replies as off", () => {
+  const settings = { name: null, tone: "concise", buttons: true, slippageBps: null, model: null };
+  assert.equal(settingsSchema.parse({ ...settings, spoken: "always" }).spoken, "off");
+  assert.equal(settingsSchema.parse({ ...settings, spoken: "whenISpeak" }).spoken, "whenISpeak");
 });

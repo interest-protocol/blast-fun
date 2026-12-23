@@ -16,6 +16,10 @@ export const ASSISTANT_LIMITS = {
   rows: 50,
   /** What a person can teach it, in characters. */
   memory: 280,
+  /** One voice clip. A browser's recording does not say how long it is, so its size is the real limit. */
+  clipSeconds: 60,
+  clipBytes: 1024 * 1024,
+  clipBitsPerSecond: 32_000,
 } as const;
 
 const network = z.union([z.enum(["sui:mainnet", "solana:mainnet"]), z.templateLiteral(["eip155:", z.number().int().positive()])]);
@@ -42,6 +46,7 @@ export const chatRequestSchema = z.strictObject({
   conversation: z.uuid().nullable(),
   text: z.string().trim().min(1).max(ASSISTANT_LIMITS.message),
   context: pageContextSchema,
+  /** "voice" when any of the words were spoken, also after the person edited them. */
   via: z.enum(["text", "voice"]),
 });
 
@@ -129,6 +134,8 @@ const providerSchema = z.enum(["openrouter", "anthropic", "openai"]);
 export const modelChoiceSchema = z.object({ provider: providerSchema, model: z.string().min(1).max(192) });
 export const modelsSchema = z.object({ models: z.array(modelChoiceSchema), next: z.string().nullable() });
 
+const spokenSchema = z.enum(["off", "whenISpeak"]);
+
 export const settingsSchema = z.object({
   /** Its own name, null for "Blast". */
   name: z.string().max(28).nullable(),
@@ -137,11 +144,12 @@ export const settingsSchema = z.object({
   slippageBps: z.number().int().min(1).max(5_000).nullable(),
   /** Null is the model Blast pays for. */
   model: modelChoiceSchema.nullable(),
-  spoken: z.enum(["off", "whenISpeak", "always"]),
+  /** Spoken replies, one choice with Telegram. A value added later reads as off, so an old tab never plays sound unasked. */
+  spoken: spokenSchema.catch("off"),
 });
 
 /** Only what changes. */
-export const settingsChangeSchema = settingsSchema.partial().strict();
+export const settingsChangeSchema = settingsSchema.extend({ spoken: spokenSchema }).partial().strict();
 
 /**
  * A key travels once, from the field to the agent. No answer ever holds it or part of it, so the
@@ -203,6 +211,13 @@ export const memoryItemSchema = z.object({
 });
 export const memorySchema = z.object({ items: z.array(memoryItemSchema) });
 export const memoryChangeSchema = z.strictObject({ text: z.string().trim().min(1).max(ASSISTANT_LIMITS.memory) });
+
+/** What a clip said. The words go into the message box; `needsAI` is an account without Blast AI. */
+export const heardSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("heard"), text: z.string() }),
+  z.object({ kind: z.literal("limit"), resetsAt: time }),
+  z.object({ kind: z.enum(["quiet", "tooLong", "needsAI", "unavailable"]) }),
+]);
 
 /** Every refusal outside a chat turn. `notAdmitted` is an account without an invite. */
 export const refusalSchema = z.object({
