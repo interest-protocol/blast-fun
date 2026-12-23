@@ -231,30 +231,36 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     return minimumRaiseIssue(draft, rate);
   }
 
-  /** The approval this coin was published with, and the fee agreed then; null when it has none. */
-  async function approvedPublication(context: Context, row: DraftRow, input: StepInput, coin: PublicationCoin): Promise<Readonly<{ presaleFeeMist: bigint | null }> | null> {
-    const { creator, identity } = input;
+  /** The coin's publication on Sui and the approval saved for it. */
+  async function publicationApproval(context: Context, row: DraftRow, { creator, identity }: StepInput, coin: PublicationCoin) {
     const publication = await dependencies.coinPublication(coin, creator, identity, context.request.signal);
     if (!publication) return null;
-    const accountId = context.account!.account_id;
+    const approval = await read(context, "social.create_publish_approval", (db) => readPublishApproval(db, row, creator, publication.digest, context.account!.account_id));
+    return { publication, approval };
+  }
+
+  async function approvedPublication(context: Context, row: DraftRow, input: StepInput, coin: PublicationCoin): Promise<boolean> {
+    const found = await publicationApproval(context, row, input, coin);
+    if (!found) return false;
+    const { publication, approval } = found;
+    if (approval.matches) return true;
+    const { creator } = input;
     const { digest } = publication;
-    const approval = await read(context, "social.create_publish_approval", (db) => readPublishApproval(db, row, creator, digest, accountId));
-    if (approval.matches) return approval;
+    const accountId = context.account!.account_id;
 
     // Older clients have the on-chain coin but no admission record. Match the
     // old publish template and only recover terms saved before the rollout.
     const rollout = approval.legacyUntilMs;
-    if (rollout === null || row.updatedAtMs > rollout) return null;
+    if (rollout === null || row.updatedAtMs > rollout) return false;
     let sponsoredAt = null;
     if (context.caller) {
       const key = sponsorAccountKey(context.caller);
       sponsoredAt = await read(context, "social.create_legacy_sponsorship", (db) => legacySponsorshipTime(db, digest, key, creator));
     }
     const startedAt = sponsoredAt ?? publication.timestampMs;
-    if (startedAt === null || startedAt < row.updatedAtMs || startedAt > rollout) return null;
-    if (publication.kindProof !== await coinKindProof(await coinPublishTransaction(input))) return null;
-    const saved = await context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest, null), { label: "social.create_legacy_publish_approval" });
-    return saved ? { presaleFeeMist: null } : null;
+    if (startedAt === null || startedAt < row.updatedAtMs || startedAt > rollout) return false;
+    if (publication.kindProof !== await coinKindProof(await coinPublishTransaction(input))) return false;
+    return context.transaction((db) => recordPublishApproval(db, row, accountId, creator, digest, null), { label: "social.create_legacy_publish_approval" });
   }
 
   /**
@@ -594,13 +600,13 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
           const stepInput = { identity, args, creator, template: dependencies.template!, presaleFee };
           return {
             ...await stepPlan(body, stepInput, async (coin) => {
+              // What moved after the coin was published does not stop its presale: the fee first, then the raise floor.
+              if (presaleFee && presaleFee.amountMist !== presaleFee.currentMist) {
+                const published = await publicationApproval(context, row, stepInput, coin);
+                if (published?.approval.presaleFeeMist !== presaleFee.amountMist) refuseOldPrice(presaleFee.currentMist);
+              }
               const issue = await raiseIssue(draft);
-              const repriced = presaleFee !== null && presaleFee.amountMist !== presaleFee.currentMist;
-              if (!issue && !repriced) return;
-              // What moved after the coin was published does not stop its presale.
-              const approval = await approvedPublication(context, row, stepInput, coin);
-              if (issue && !approval) refuseRaise(issue);
-              if (repriced && approval?.presaleFeeMist !== presaleFee.amountMist) refuseOldPrice(presaleFee.currentMist);
+              if (issue && !(await approvedPublication(context, row, stepInput, coin))) refuseRaise(issue);
             }),
             presale_package: {
               package_id: identity.presale.packageId,

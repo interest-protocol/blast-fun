@@ -1035,7 +1035,7 @@ test("a presale pays the price it began with; anything else the page did not sho
       getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: "90000000000", coinBalance: "90000000000", addressBalance: "0" } }),
       listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: "90000000000", type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
     } } as unknown as ClientWithCoreApi;
-    let amountMist = 10_000_000_000n;
+    let amountMist = 17_000_000_000n;
     let published = "";
     const routes = routesWith({
       deployment: () => ({ status: "ready", identity: MAINNET }),
@@ -1056,16 +1056,16 @@ test("a presale pays the price it began with; anything else the page did not sho
       assert.deepEqual(fromBase64(inputs[(split.amounts[0] as { Input: number }).Input]!.Pure!.bytes), bcs.U64.serialize(mist).toBytes());
     };
 
-    const plan = await ok<CreatePublishPlan>(await publish({ step: "publish_coin", presale_fee: "10000000000" }), 200, "create-publish-plan");
+    const plan = await ok<CreatePublishPlan>(await publish({ step: "publish_coin", presale_fee: "17000000000" }), 200, "create-publish-plan");
     published = await Transaction.from(plan.steps[0]!.transaction!).getDigest();
     amountMist = 25_000_000_000n;
-    await pays(await publish({ ...createSale, presale_fee: "10000000000" }), 10_000_000_000n);
+    await pays(await publish({ ...createSale, presale_fee: "17000000000" }), 17_000_000_000n);
     await pays(await publish({ ...createSale, presale_fee: "25000000000" }), 25_000_000_000n);
-    for (const step of [{ step: "publish_coin", presale_fee: "10000000000" }, { ...createSale, presale_fee: "1" }]) {
+    for (const step of [{ step: "publish_coin", presale_fee: "17000000000" }, { ...createSale, presale_fee: "10000000000" }]) {
       assert.equal((await refusal(await publish(step), 409, "price_changed")).presale_fee, "25000000000");
     }
     published = PUBLISHED_OBJECT_DIGEST;
-    assert.equal((await refusal(await publish({ ...createSale, presale_fee: "10000000000" }), 409, "price_changed")).presale_fee, "25000000000", "a coin nobody approved at that price");
+    assert.equal((await refusal(await publish({ ...createSale, presale_fee: "17000000000" }), 409, "price_changed")).presale_fee, "25000000000", "a coin nobody approved at that price");
   }));
 
 test("a draft whose presale was never recorded answers with it instead of publishing another", { skip }, () =>
