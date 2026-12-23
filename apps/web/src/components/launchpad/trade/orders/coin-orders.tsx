@@ -213,7 +213,8 @@ export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] |
       const before = previous.dca.get(order.objectId);
       const { allocatedCoin, totalTrades, tradesRemaining } = order.overview;
       if (before === undefined || tradesRemaining >= before) return;
-      toast(`DCA ${sideOf(allocatedCoin.coin, coinType)} ${totalTrades - tradesRemaining} of ${totalTrades} done`, { sub: `$${units.symbol}`, transaction: { digest: lastTrade(order), status: "confirmed" } });
+      const side = sideOf(allocatedCoin.coin, coinType);
+      toast(`DCA ${side} ${totalTrades - tradesRemaining} of ${totalTrades} done`, { sub: `$${units.symbol}`, transaction: { digest: lastTrade(order), status: "confirmed", side } });
     };
     orders.dca.forEach(sayParts);
     // The last part takes the order off the open list.
@@ -227,7 +228,8 @@ export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] |
       for (const order of past) {
         const side = sideOf(order.allocatedCoin.coin, coinType);
         const word = { Filled: "filled", Expired: "expired", StopLossTriggered: "stopped out", Failed: "failed", Canceled: "cancelled", Active: null }[order.status];
-        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, transaction: { digest: order.finished?.txnDigest ?? null, status: "confirmed" }, ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
+        const traded = order.status === "Filled" || order.status === "StopLossTriggered";
+        if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, transaction: { digest: order.finished?.txnDigest ?? null, status: "confirmed", ...(traded ? { side } : {}) }, ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
       }
     });
   }, [orders, address, coinType, units.symbol, toast]);

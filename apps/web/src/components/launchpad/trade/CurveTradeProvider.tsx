@@ -14,7 +14,7 @@ import type { ActionController } from "../transaction/controller";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
+import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
@@ -26,13 +26,13 @@ import { CurveTradeFill } from "./CurveTradeFill";
 import { curveTradeTitle, type CompletedTrade } from "./completed-trade";
 import { explorerTransactionUrl } from "../transaction/explorer";
 import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { claimOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
+import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -168,17 +168,31 @@ export function CurveTradeProvider({
     launchId,
     commitOutcome,
     onFreshCurve: preflightOnly ? (value) => setCurveRead({ curve: { status: "ok", curve: value }, generation: 0, launch: value.launch }) : undefined,
-    captureReceipt(direction, signer) {
+    captureReceipt(direction, signer, controller) {
       const show = captureToast(signer);
+      let followed = false;
       return ({ digest, explorerUrl, status }) => {
+        if (status === "failed") {
+          const id = tradeToastId(digest);
+          dropOwnTrade(id);
+          // The form says what failed. A toast that still says "sent" says it too.
+          if (hasActiveToast(id)) show("Trade failed on Sui", { id, tone: "error", sub: "No coins were traded.", href: explorerUrl ?? undefined, transaction: { digest, status: "confirmed", side: direction } });
+          else if (show.same()) playFeel({ kind: "error" }, { id: digest });
+          return;
+        }
         if (status === "pending" && !showPendingReceipt) return;
+        if (status === "pending" && !followed) {
+          followed = true;
+          // A wallet that drops out for a moment does not end it: only the viewer leaving does.
+          followPendingTrade(chain.client, controller, digest, show.sameViewer);
+        }
         const coin = tradedCoins.get(launchId);
         const words = coin ? tradeWords(direction, status, { ...coin, iconUrl: coinIconUrl }) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };
         const delivered = show(words.title, {
           ...words,
           id: tradeToastId(digest),
           href: explorerUrl ?? undefined,
-          transaction: { digest, status },
+          transaction: { digest, status, side: direction },
         });
         if (!delivered) return;
         // The toast is the trader's proof of this trade, so the live tape leaves it out.
@@ -333,7 +347,6 @@ export function CurveTradeProvider({
 
   // Diagnostics from each controller's state changes; completion, and a completed Buy's verified
   // outcome, only from the completed event.
-  const { play } = useFeelSound();
   const reportRef = useRef(report);
   const outcomeRef = useRef(reportOutcome);
   useEffect(() => {
@@ -355,7 +368,6 @@ export function CurveTradeProvider({
       reportOutcome: (outcome) => outcomeRef.current(outcome),
       onRead: (digest, read) => {
         setCompleted((entries) => ({ ...entries, [digest]: read }));
-        if (read !== "unavailable") play({ kind: read.kind === "Bought" ? "buy" : "sell" });
         const show = confirmationToasts.get(digest);
         confirmationToasts.delete(digest);
         const id = tradeToastId(digest);
@@ -376,7 +388,7 @@ export function CurveTradeProvider({
       refresh,
       onCompleted: readCompletion,
     });
-  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, play, refresh, signers, trades]);
+  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, refresh, signers, trades]);
 
   return (
     <Session

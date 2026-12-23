@@ -27,7 +27,7 @@ import { sentToast, tradedToast } from "./trade-result";
  * fee — then `runTrade` builds, signs, executes and settles **the quote on
  * screen**: its `quote_id`, its `amount_in` (for a sell, the token amount, not
  * the dollars typed) and its `min_out`, so the fill is held to what the
- * person saw. A fill plays the buy or sell cue and toasts what filled. A
+ * person saw. A fill toasts what filled, and the toast sounds. A
  * refusal other than a cancelled signature plays `error`. Either way the
  * balances are read again.
  */
@@ -52,7 +52,7 @@ export type TradeSendDependencies = Readonly<{
   flow: () => Promise<Readonly<{ runTrade: typeof RunTrade }>>;
   /** A fresh UUID v4 per trade the person asked for. */
   key: () => string;
-  play: (cue: Readonly<{ kind: "buy" | "sell" | "error" }>) => void;
+  play: (cue: Readonly<{ kind: "error" }>) => void;
   toast: (title: string, options?: ToastOptions) => void;
   /** The trade is on screen, so the live tape leaves it out (`own-trades.ts`). */
   own?: (receiptId: string, coinType: string, side: "buy" | "sell") => void;
@@ -110,24 +110,26 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
   const check = followSent(deps, client, input, result, moved);
+  // Sent, and Sui has not said how it ended: it sounds when it settles, not now.
+  if (result.status === "failed" && check && !callerTells(input)) return { status: "refused", code: result.code, message: result.message };
   if (result.status === "failed") return refuse(result.code, result.message);
-  try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
   const title = tradeTitle(deps, input, result);
   return settlementResult(result, title, input.trackPending ? check : undefined);
 }
+
+/** A surface that shows its own receipt and rechecks the trade also says how it ended. */
+const callerTells = (input: TradeSendInput) => input.trackPending === true && input.receiptToast === "caller";
 
 /** Hands the shell a check of a trade that was sent and may still settle, one a surface reports as refused included. */
 function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, input: TradeSendInput, result: Exclude<TradeResult, { status: "fee_required" }>, moved: () => void) {
   const digest = result.trade?.digest ?? null;
   const open = result.status === "pending" || (result.status === "failed" && result.undecided === true);
   if (!open || digest === null) return undefined;
-  // A surface that shows its own receipt and rechecks the trade also says how it ended.
-  const callerTells = input.trackPending === true && input.receiptToast === "caller";
   const check = tradeCheck(client, digest, (now) => {
     moved();
-    if (!callerTells) settledToast(deps, input, digest, now, result.status === "pending");
+    if (!callerTells(input)) settledToast(deps, input, digest, now, result.status === "pending");
   });
-  if (!callerTells) deps.follow?.(check);
+  if (!callerTells(input)) deps.follow?.(check);
   return check;
 }
 
@@ -151,7 +153,7 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
       id,
       titleContent: words.titleContent,
       ...(sub === null ? {} : { sub }),
-      transaction: { digest, status: fill ? "confirmed" : "pending" },
+      transaction: { digest, status: fill ? "confirmed" : "pending", side },
     });
   } catch { /* The submitted transaction remains successful or pending. */ }
   return title;
@@ -160,7 +162,7 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
 /** A trade that was only sent has settled: the same toast now says how it ended. One already reported as failed speaks up only if it landed. */
 function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed", announced: boolean) {
   const { side } = input.quote;
-  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed" } } as const;
+  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed", side } } as const;
   try {
     if (now === "confirmed") {
       const coin = tradedCoin(input);
@@ -171,6 +173,7 @@ function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest
     }
     dropOwnTrade(shown.id);
     if (announced) deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
+    else deps.play({ kind: "error" });
   } catch { /* Feedback is best effort. */ }
 }
 

@@ -84,7 +84,7 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
   if (embedded) return plot;
   return (
     <div className={coinStyles.market} data-sale-market="" data-timing-state={loading || failed ? "pending" : "settled"}>
-      <ChartCard head={<MarketPriceRow price={NO_VALUE} activity={liveActivity && <ChartLastTrade placement="headline" playSound />} />}>
+      <ChartCard head={<MarketPriceRow price={NO_VALUE} activity={liveActivity && <ChartLastTrade placement="headline" />} />}>
         {plot}
       </ChartCard>
     </div>
