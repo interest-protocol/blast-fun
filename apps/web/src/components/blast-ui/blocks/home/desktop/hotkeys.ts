@@ -7,7 +7,7 @@ import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./deskt
 
 /** What a Home hotkey does, in the Shortcuts dialog's order. */
 export const HOME_NAVIGATION = ["search", "leaderboard", "more", "account", "notifications", "launch"] as const;
-export const HOME_CONTROLS = ["portfolio", "swap", "preset", "pay", "view", "display", "sound", "service", "help"] as const;
+export const HOME_CONTROLS = ["portfolio", "swap", "buyMode", "preset", "pay", "view", "display", "sound", "service", "help"] as const;
 export const HOME_ACTIONS = [...HOME_NAVIGATION, ...HOME_CONTROLS] as const;
 export type HomeAction = (typeof HOME_ACTIONS)[number];
 
@@ -18,6 +18,7 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   account: "Account menu",
   launch: "Launch",
   more: "More menu",
+  buyMode: "Buy mode",
   preset: "Buy preset",
   swap: "Swap",
   portfolio: "Portfolio",
@@ -37,7 +38,7 @@ export type HomeHotkeys = Readonly<{
 /** The board's keys; Reset goes back to them. */
 export const DEFAULT_HOTKEYS: HomeHotkeys = {
   // Three tabs, three keys: Q W E. The Following chip is a press, not a key.
-  actions: { search: "/", account: "A", notifications: "N", leaderboard: "R", launch: "L", more: "O", preset: "B", swap: "S", portfolio: "P", sound: "M", service: "H", pay: "U", view: "G", display: "D", help: "?" },
+  actions: { search: "/", account: "A", notifications: "N", leaderboard: "R", launch: "L", more: "O", buyMode: "T", preset: "B", swap: "S", portfolio: "P", sound: "M", service: "H", pay: "U", view: "G", display: "D", help: "?" },
   tabs: DESKTOP_TAB_KEYS,
 };
 

@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+
+import type { RowBuy } from "../phone-home-model.ts";
+import { buyModeCoin } from "./buy-mode-coin.ts";
+
+const QUICK = { amount: "0.25", pay: "sui", slippageBps: 100 } as const;
+const RICH = { sui: "5000000000", usdc: "0" };
+const HELD = { held: true, onSell: () => {} };
+
+function row(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
+  return {
+    presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", symbol: "CAT", name: "Cat", decimals: 9, icon_url: null,
+    lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, sale: null,
+    quote: { symbol: "SUI", type: "0x2::sui::SUI" }, price_usd: "0.00002", activity: { events: 7 }, ...over,
+  } as unknown as AppHomeCoin;
+}
+
+type Input = Parameters<typeof buyModeCoin>[0];
+const coin = (over: Partial<Input> = {}) => buyModeCoin({
+  key: "cat", symbol: "CAT", row: row(), quick: QUICK, nowMs: 1_800_000_000_000, trading: true, balances: RICH, buying: false, sell: HELD, tap: () => {}, ...over,
+});
+
+test("each step sends exactly the amount the coin shows, on the row's own buy and Sell", () => {
+  const bought: RowBuy[] = [];
+  const sold: number[] = [];
+  const { buy, sell } = coin({ tap: (picked) => bought.push(picked), sell: { held: true, onSell: (pct) => sold.push(pct) } });
+  assert.deepEqual(buy.steps, ["Buy 0.25 SUI", "Buy 0.5 SUI", "Buy 0.75 SUI", "Buy 1 SUI"]);
+  assert.deepEqual(sell.steps, ["Sell 25%", "Sell 50%", "Sell 75%", "Sell 100%"]);
+  for (const step of [0, 1, 2, 3]) {
+    buy.send(step);
+    sell.send(step);
+  }
+  assert.deepEqual(bought.map(({ action }) => action.amount), ["0.25", "0.5", "0.75", "1"]);
+  assert.deepEqual(sold, [25, 50, 75, 100]);
+  assert.equal(buy.blocked ?? sell.blocked, undefined);
+});
+
+test("the wallet decides how far a buy climbs, and a short one never turns to another coin", () => {
+  assert.equal(coin().buy.covered, 4);
+  assert.equal(coin({ balances: { sui: "600000000", usdc: "9000000" } }).buy.covered, 2);
+  assert.equal(coin({ balances: null }).buy.covered, null);
+  assert.equal(coin({ balances: { sui: "1", usdc: "9000000" } }).buy.blocked, "Not enough SUI");
+  assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Set a Buy preset first");
+});
+
+test("a coin with a trade on its way, one not held and one that cannot trade here say so", () => {
+  for (const over of [{ buying: true }, { sell: { ...HELD, busy: true } }]) {
+    const { buy, sell } = coin(over);
+    assert.deepEqual([buy.blocked, sell.blocked], ["Trade on its way", "Trade on its way"]);
+  }
+  assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You don’t hold this coin");
+  assert.equal(coin({ sell: { ...HELD, disabled: true, disabledReason: "Choose a different payout currency" } }).sell.blocked, "Choose a different payout currency");
+  const shown = coin({ row: null });
+  assert.equal(shown.buy.blocked, shown.sell.blocked);
+  assert.ok(shown.buy.blocked);
+});
+
+test("a presale joins through its own sheet, with nothing to climb or sell", () => {
+  const sale = { start_ms: 1_799_999_999_999, end_ms: 1_800_000_060_000 };
+  const { buy, sell } = coin({ row: row({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }) });
+  assert.deepEqual(buy.steps, ["Join presale"]);
+  assert.equal(sell.blocked, "Nothing to sell yet");
+});

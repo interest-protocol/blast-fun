@@ -27,6 +27,8 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { BuyModeFace } from "./BuyMode.tsx";
+import type { BuyModeCoin } from "./buy-mode.ts";
 import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
@@ -82,6 +84,8 @@ export type DesktopTrendingRow = Readonly<{
   /** The bolt's amount; null leaves it out (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   quickSell?: QuickSellControl;
+  /** Buy mode is on: the whole row trades. */
+  buyMode?: BuyModeCoin;
   busy?: boolean;
   detailsPending?: boolean;
 }>;
@@ -261,6 +265,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       {liquidity ? <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} /> : null}
       <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
       {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
+      <BuyModeFace coin={row.buyMode} />
     </div>
   );
 }

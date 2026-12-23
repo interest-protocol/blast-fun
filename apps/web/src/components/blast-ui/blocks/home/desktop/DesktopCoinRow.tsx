@@ -31,6 +31,8 @@ import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, typ
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
+import { BuyModeFace } from "./BuyMode.tsx";
+import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
@@ -46,6 +48,8 @@ export type DesktopCoinRowProps = Readonly<{
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   quickSell?: QuickSellControl;
+  /** Buy mode is on: the whole row trades. */
+  buyMode?: BuyModeCoin;
   /** This row's buy is on its way. */
   busy?: boolean;
   onQuickBuy: QuickBuyPress;
@@ -58,7 +62,7 @@ export type DesktopCoinRowProps = Readonly<{
 /**
  * A desktop Home lane row (`CoinRow`). The quick buy floats in on hover or keyboard focus (kit.css).
  */
-export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
   const holderId = useId();
   const [preview, setPreview] = useState(false);
   const before = useBefore(coin, coin.tick ?? 0);
@@ -79,6 +83,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
         <CoinRow holderId={preview && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
         <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
+        <BuyModeFace coin={buyMode} />
       </div>
     </HoverTip>
   );

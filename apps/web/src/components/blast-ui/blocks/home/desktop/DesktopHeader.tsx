@@ -214,8 +214,11 @@ function DesktopAccountFace() {
 
 function HomeSettings() {
   const appearance = useContext(HomeAppearanceMenu);
-  const { onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
+  const { buyMode, onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
   return <>
+    {buyMode && <KitMenuItem icon={<BoltIcon />} aria-keyshortcuts={railKeys && keyShortcuts(railKeys.buyMode)} onClick={buyMode.toggle}>
+      {buyMode.on ? "Exit Buy mode" : "Buy mode"}
+    </KitMenuItem>}
     {onDisplay && <KitMenuItem icon={<EyeIcon />} aria-keyshortcuts={displayKey && keyShortcuts(displayKey)} onClick={onDisplay}>
       Display
     </KitMenuItem>}

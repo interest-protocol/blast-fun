@@ -183,8 +183,11 @@ test("a sale right after another is cut from what is left until the balance read
 });
 
 test("a preset sells its share in atoms, and Max is the whole balance exactly", () => {
-  assert.equal(sellAtoms("1000000001", 100), 1000000001n);
-  assert.equal(sellAtoms("1000000001", 25), 250000000n);
+  const coin = "0xa::cat::CAT";
+  assert.equal(sellAtoms("1000000001", 100, coin), 1000000001n);
+  assert.equal(sellAtoms("1000000001", 25, coin), 250000000n);
+  assert.equal(sellAtoms("1000000001", 100, "0x2::sui::SUI"), 980000001n, "SUI keeps the network fee");
+  assert.equal(sellAtoms("1", 100, "0x2::sui::SUI"), 0n);
   assert.equal(atomsDecimal(250000000n, 6), "250");
   assert.equal(atomsDecimal(1000000001n, 6), "1000.000001");
   assert.equal(atomsDecimal(5n, 0), "5");

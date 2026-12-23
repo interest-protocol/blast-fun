@@ -1,0 +1,80 @@
+/* Over every control the coin draws (the ⚡ sits at 2); the lane titles stay above it. */
+.face {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  container-type: size;
+  border-radius: var(--rd-s);
+  user-select: none;
+}
+.face:hover, .face:has(> .shown) { box-shadow: inset 0 0 0 2px var(--pink-accent); }
+
+.shown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  overflow: hidden;
+  border-radius: var(--rd-s);
+  background: var(--glass-solid);
+  box-shadow: inset 0 0 0 2px var(--tone, var(--pink-accent));
+  text-align: center;
+}
+:global(.gc) > .face, :global(.gc) .shown { border-radius: var(--rd-l); }
+.shown[data-side="buy"] { --tone: var(--pink-accent); color: var(--pink-text); }
+.shown[data-side="sell"] { --tone: var(--down); color: var(--down); }
+
+/* As big as the coin allows: a 56px table row, a 72px lane row and a tall card share one rule. */
+.amount {
+  max-inline-size: 100%;
+  font-size: clamp(1.125rem, min(42cqb, 12cqi), 2.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+.shown[data-sent] .amount::after { content: " ✓"; }
+.note { padding-inline: .75rem; color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.25rem; text-wrap: balance; }
+
+.steps { display: flex; align-items: center; gap: .25rem; max-inline-size: 100%; padding-inline: .75rem; line-height: 1; }
+.steps b { overflow: hidden; margin-inline-end: .25rem; color: var(--ink); font-size: .8125rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.steps i { flex: none; inline-size: 1.25rem; block-size: .25rem; border-radius: var(--rd-xs); background: var(--ink-tint-16); }
+.steps i[data-on] { background: currentcolor; }
+
+.frame {
+  position: fixed;
+  z-index: 26;
+  inset: 0;
+  box-shadow: inset 0 0 0 3px var(--pink-accent), inset 0 0 2.5rem var(--pink-soft-2);
+  pointer-events: none;
+}
+/* The dock is 3.25rem tall, .75rem off the bottom edge. */
+.bar {
+  position: fixed;
+  z-index: 27;
+  inset-block-end: 4.75rem;
+  inset-inline: var(--rail-track, 0px) 0;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - var(--rail-track, 0px) - 1.5rem);
+  margin-inline: auto;
+  padding: .5rem .5rem .5rem 1rem;
+  border-radius: var(--rd-toolbar);
+  background: var(--glass-solid);
+  box-shadow: inset 0 0 0 2px var(--pink-accent);
+  color: var(--ink-2);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.bar b { color: var(--ink); font-weight: 650; }
+.name { display: inline-flex; align-items: center; gap: .5rem; color: var(--pink-text); font-size: 1rem; font-weight: 700; }
+@media (width < 970px) { .more { display: none; } }
+@media (width <= 760px) { .frame, .bar { display: none; } }
+
+/* The whole coin buys, so a Sell that a left click would turn into a buy goes, keeping its room. One on its way stays. */
+:has(> .face) :global([data-compact]):not([aria-busy="true"]) { visibility: hidden; }

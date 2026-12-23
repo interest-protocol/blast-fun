@@ -2160,6 +2160,17 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 | `bridge-phone-moving` | Phone wallet, Bridge: on the way | phone |
 | `bridge-phone-done` | Phone wallet, Bridge: arrived | phone |
 
+### BuyMode
+
+[blocks/home/desktop/BuyMode.tsx](blocks/home/desktop/BuyMode.tsx) · examples [blocks/home/desktop/BuyMode.example.tsx](blocks/home/desktop/BuyMode.example.tsx) · `/dev/ui#blocks/home/desktop/BuyMode`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `buy-mode-rows` | Buy mode on a lane | desktop |
+| `buy-mode-cards` | Buy mode on cards | desktop |
+| `buy-mode-table` | Buy mode on the Trending table | desktop |
+| `buy-mode-notes` | Buy mode, what a coin answers when nothing is sent | desktop |
+
 ### DesktopCoinCard
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`

@@ -268,7 +268,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       refresh();
       return;
     }
-    const atoms = sellAtoms(left, pct);
+    const atoms = sellAtoms(left, pct, coin.coin_type);
     if (!atoms) {
       clearBusy(scopedKey);
       showToast("Amount too small to sell.", { tone: "neutral", id: `sell:${key}` });
