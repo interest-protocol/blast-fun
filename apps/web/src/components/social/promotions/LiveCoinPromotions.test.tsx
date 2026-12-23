@@ -74,9 +74,14 @@ const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, p
 async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response | Promise<Response>; suiAtoms?: () => string | Promise<string> }>, cards = 1) {
   const calls: string[] = [];
   const toasts: unknown[] = [];
+  let balance: Response | null = null;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: await answers.suiAtoms!(), as_of_ms: 1 });
+    if (url.includes("balance_coin=")) {
+      balance = null;
+      balance = Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: await answers.suiAtoms!(), as_of_ms: 1 });
+      return balance;
+    }
     if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
     if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
     calls.push(url.endsWith("/settle") ? "settle" : init?.method === "POST" ? "buy" : "mine");
@@ -104,12 +109,17 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
     await act(() => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await waitFor(() => form() === null || null, "the form to close");
   };
+  /** The form has read the balance `suiAtoms` just answered, and had two looks' time to act on it. */
+  const balanceHeard = () => {
+    let looks = 0;
+    return waitFor(() => (balance?.bodyUsed && ++looks > 2) || null, "the balance to be read");
+  };
   /** Another tab of this browser sends a payment for the same coin. */
   const sendElsewhere = async (order: string, terms?: SentBoost["terms"]) => {
     localStorage.setItem("blast.boosts", JSON.stringify({ [`${wallet}:${key}`]: { id: order, until: null, terms, at: Date.now() } }));
     await act(() => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "blast.boosts" })));
   };
-  return { host, show, calls, toasts, form, button, press, close, readAgain, sendElsewhere };
+  return { host, show, calls, toasts, form, button, press, close, readAgain, sendElsewhere, balanceHeard };
 }
 
 const digest = "9".repeat(44);
@@ -283,7 +293,7 @@ test("a refusal that comes after the form was closed does not stand in the way o
   let reads = 0;
   let asked = 0;
   const read = { ends_at_ms: null, get offer() { reads += 1; return offer; } };
-  const { calls, form, button, press, close, sendElsewhere } = await sentCard(t, 11, {
+  const { calls, form, button, press, close, sendElsewhere, balanceHeard } = await sentCard(t, 11, {
     read, settle: expired, suiAtoms: () => balances[asked++]!.promise,
     buy: () => calls.filter((call) => call === "buy").length === 1 ? answer.promise : Response.json({ status: "refused", reason: "cannot_pay" }),
   });
@@ -301,10 +311,8 @@ test("a refusal that comes after the form was closed does not stand in the way o
   await waitFor(() => asked === 1 || null, "the balance");
   await close();
   await press("Boost 25 SUI");
-  await act(async () => {
-    balances[0]!.resolve("0");
-    await new Promise((done) => setTimeout(done, 50));
-  });
+  await act(() => balances[0]!.resolve("0"));
+  await balanceHeard();
   await button("Pay 25 SUI");
   await press("Pay 25 SUI");
   await press("Not enough SUI");
@@ -313,10 +321,8 @@ test("a refusal that comes after the form was closed does not stand in the way o
   assert.match(form()!.textContent!, /28 SUI for 24 hours/, "another tab's payment shows while this one checks");
   localStorage.setItem("blast.boosts", "{}");
   await act(() => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "blast.boosts" })));
-  await act(async () => {
-    balances[1]!.resolve("0");
-    await new Promise((done) => setTimeout(done, 50));
-  });
+  await act(() => balances[1]!.resolve("0"));
+  await balanceHeard();
   await button("Pay 25 SUI");
 });
 
