@@ -143,6 +143,7 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
   assert.match(solstice.textContent!, /^Rank 4/);
   assert.match(solstice.textContent!, /Solstice Capital@solstice/);
   assert.match(solstice.textContent!, /\$PIP\+3 and 3 more holdings/);
+  assert.match(host.querySelector('[data-stat="c:quiet"]')!.textContent!, /Sold out/, "no coin left is said, never an empty place");
   assert.equal(solstice.querySelector("strong")?.getAttribute("title"), "+$123,456.78");
   assert.doesNotMatch(solstice.textContent!, /as of/);
   const stale = new Date(board.traders[4]!.pnl_as_of_ms!)

@@ -237,6 +237,10 @@
   font-size: 0.875rem;
   font-weight: 550;
 }
+.soldOut {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
 .pile {
   display: inline-flex;
   flex: none;

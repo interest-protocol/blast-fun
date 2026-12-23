@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { afterEach, beforeEach, mock } from "node:test";
 
+import { QueryRefusal } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 
@@ -126,6 +127,29 @@ test("typing eight characters and pressing two presets on a cold quote makes at 
   await h.answer("quote");
   assert.ok(asked(h) <= 3);
   assert.equal(h.maxInflight, 1);
+});
+
+test("an overloaded server is asked once more before the box shows an error; a refusal is not", async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const read = async (...answers: (Error | string)[]) => {
+    let asks = 0;
+    const source = createCommitQuotes<string>({ client: createTestQueryClient(), read: async () => {
+      const answer = answers[asks++]!;
+      if (answer instanceof Error) throw answer;
+      return answer;
+    } });
+    source.want("mg", { now: true });
+    await flush();
+    const waiting = source.peek("mg");
+    mock.timers.tick(1_000);
+    await flush();
+    const { facts, failed } = source.peek("mg");
+    return { asks, waiting: waiting.loading && !waiting.failed, facts, failed };
+  };
+  const busy = () => new QueryRefusal("service_unavailable", { httpStatus: 503 });
+  assert.deepEqual(await read(busy(), "terms"), { asks: 2, waiting: true, facts: "terms", failed: false });
+  assert.deepEqual(await read(busy(), busy()), { asks: 2, waiting: true, facts: null, failed: true });
+  assert.deepEqual(await read(new QueryRefusal("not_found", { httpStatus: 404 })), { asks: 1, waiting: false, facts: null, failed: true });
 });
 
 test("a stale quote is read again, debounced; a failed read keeps the last answer", async () => {

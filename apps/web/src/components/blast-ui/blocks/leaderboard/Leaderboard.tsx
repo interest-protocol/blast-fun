@@ -145,10 +145,13 @@ function HoldingMark({ h, size }: { h: HomeTraderHolding; size: 18 | 28 }) {
   );
 }
 
-/** Up to three coin marks, the largest holding's ticker and how many more. */
+/** Up to three coin marks, the largest holding's ticker and how many more; "Sold out" once nothing is left. */
 function TopHoldings({ t }: { t: HomeTrader }) {
   const held = shownHoldings(t);
-  if (!held.length) return null;
+  if (!held.length)
+    return t.holdings_total === 0 ? (
+      <span className={styles.soldOut}>Sold out</span>
+    ) : null;
   const more = Math.max(t.holdings_total ?? held.length, held.length) - 1;
   return (
     <span className={styles.holdings}>
