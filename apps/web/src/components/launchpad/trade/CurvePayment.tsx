@@ -46,6 +46,8 @@ export type CurvePayment = Readonly<{
   notice: string | null;
   /** Why this payment cannot go through, on the button. */
   block: PaymentBlock | null;
+  /** Reads the coin that pays by route, and its price, again. */
+  reread: (() => void) | null;
   ready: boolean;
   payment: CurveTradeInput["payment"];
   funding: string | null | undefined;
@@ -119,6 +121,7 @@ export function useCurvePayment(
       buy ? prefilled.notice : null,
       route && paymentBlock({ status, quote, selected: route.selected, balance: payBalance, needed: neededAtoms(body) }, paths),
     ),
+    reread: route && paths.reread,
     // Until Home's pay coin is found in the wallet, its amount is not in the coin shown.
     ready: !buy || (ready && !prefilled.pending),
     payment,
@@ -395,10 +398,9 @@ function quoteRequest(
   };
 }
 
-/** Home's pay coin first: a wallet that did not load stands on the button, a coin gone from it on the line above. */
+/** Home's pay coin first: a coin gone from the wallet, or a wallet that did not load, whose retry is the button. */
 function prefillSaid(notice: PrefillNoticeContent | null, block: PaymentBlock | null): Pick<CurvePayment, "notice" | "block"> {
-  if (notice?.retry) return { notice: null, block: { reason: "Your coins didn’t load. Try again", fix: notice.retry } };
-  return { notice: notice?.text ?? null, block };
+  return { notice: notice?.text ?? null, block: notice?.retry ? { reason: "Your coins didn’t load. Try again", fix: notice.retry } : block };
 }
 
 /** Why paying with another coin cannot go through, in the button's words; null while its price is read or once it is ready. */

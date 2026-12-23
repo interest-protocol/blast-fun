@@ -287,9 +287,9 @@ export function TradeRail<Input extends TradeInput>({
               <CurveTradeFeedback state={state} direction={direction} line={problem ?? payment.notice} />
               <CurveTradeButton state={state} controller={controller}
                 conditions={{ side: direction, unresolved, reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable }}
-                paths={{ toAmount: () => amountRef.current?.focus(), openSide: session.setDirection, refresh: session.refresh, rereadBalances: session.rereadBalances }}
+                paths={{ toAmount: () => amountRef.current?.focus(), openSide: session.setDirection, refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } }}
                 label={curveLabel(direction, state.input.amount, asset, received, traded?.symbol)}
-                ready={tradable} minimumOut={preview?.minimumAtomic} />
+                ready={tradable} waitsFor={waitsFor(reading, payment)} minimumOut={preview?.minimumAtomic} />
             </div>
           </TradeFooter>
         </CurveCosts>
@@ -526,8 +526,13 @@ function workingWords<Input>(state: ActionState<Input>, direction: TradeDirectio
 
 const RUNNING = { buy: "Buying…", sell: "Selling…" } as const;
 
+function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
+  if (reading) return "Reading the coin";
+  return payBalance?.status === "loading" ? WAITING.balance : WAITING.price;
+}
+
 /** The one button of a curve trade: it stays in place through every step. */
-function CurveTradeButton<Input extends TradeInput>({ state, controller, conditions, paths, label, ready, minimumOut }: Readonly<{
+function CurveTradeButton<Input extends TradeInput>({ state, controller, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
   state: ActionState<Input>;
   controller: ActionController<Input>;
   conditions: Omit<Parameters<typeof curveBlock>[0], "wallet">;
@@ -535,23 +540,27 @@ function CurveTradeButton<Input extends TradeInput>({ state, controller, conditi
   label: string;
   /** The amount has a price and nothing is still being read. */
   ready: boolean;
+  /** What it waits for until then, read out. */
+  waitsFor: string;
   minimumOut?: bigint;
 }>) {
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
-  if (state.phase === "choosing-signer") return <SignerChoice controller={controller} />;
+  const choosing = state.phase === "choosing-signer";
+  // A sent trade with no known result on the other side stops both, so its reason takes the place of the wallets.
+  if (choosing && conditions.unresolved === null) return <SignerChoice controller={controller} />;
   const trade = () => {
     if (state.phase === "review") return controller.approve(state.review.id);
     controller.edit({ ...state.input, minimumOut });
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const waiting = wallet?.pending ? WAITING.session : !ready && !visitor && (conditions.reading ? "Reading the coin" : WAITING.price);
+  const waiting = wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor;
   const block = stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths);
   return <>
     <MainAction data-trade="" verb={visitor ? "Sign in" : label} onPress={visitor ? openSignIn : trade}
       block={block} waiting={waiting} working={workingWords(state, conditions.side)} />
-    {state.phase === "review" ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null}
+    {choosing || state.phase === "review" ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null}
   </>;
 }
 
