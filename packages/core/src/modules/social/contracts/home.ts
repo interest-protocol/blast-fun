@@ -37,7 +37,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   `cursor=` still names a keyset page for older readers). JSON Schema
  *   `schemas/home-coins-page.schema.json`. Opt-in row figures: `dex_swaps=1`,
  *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
- *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`), `past_line=1`
+ *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`) and `launcher=1`
+ *   (`HOME_LAUNCHER_PARAM`: `trader_stats.launcher`), `past_line=1`
  *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades), and on 5m and 6h
  *   `window_open=1` (`HOME_WINDOW_OPEN_PARAM`: `live_inputs.open_window_usd`).
  * - `GET /api/social/home/coins?presale=…&window=`: the same items for up to
@@ -45,7 +46,7 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   ids the web does not show listed under `missing`. A `presale` value may
  *   also be a bonding-curve coin's type (a saved curve coin). `holder_limit` defaults to 10;
  *   a single sale can request up to 100. `pool_volumes` excludes commits and claims.
- *   It takes Discover's opt-in row figures, `trader_stats=1` and `top25=1` included.
+ *   It takes Discover's opt-in row figures, `trader_stats=1`, `top25=1` and `launcher=1` included.
  * - `GET /api/social/home/activity?presale=|coin=&window=&cursor=`: the thread under
  *   one presale (`presale`) or curve coin (`coin`, its type): participants grouped by identity, each with its
  *   totals per direction and its newest underlying events. `min_trade_usd=1` leaves trades
@@ -126,6 +127,11 @@ export const HOME_TRADER_STATS_PARAM = "trader_stats";
  * client that sends this receives it. Any value but `1` is `invalid_parameter`.
  */
 export const HOME_TOP25_PARAM = "top25";
+/**
+ * With `HOME_TRADER_STATS_PARAM`, also carry `HomeCoin.trader_stats.launcher`: the figures of the wallet that
+ * launched the coin, when that is no longer its Dev. Opt-in and refused like `HOME_TOP25_PARAM`.
+ */
+export const HOME_LAUNCHER_PARAM = "launcher";
 /**
  * On a 5m or 6h read with `live_inputs=1`, opts into `live_inputs.open_window_usd`, the price that window opened at, so
  * the browser can say how far each live price has moved in it. Clients parse `live_inputs` strictly, so only one that

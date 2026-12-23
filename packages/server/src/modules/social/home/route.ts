@@ -30,6 +30,7 @@ import {
   HOME_TRADER_STATS_PARAM,
   HOME_PAST_LINE_PARAM,
   HOME_CURVE_LIQUIDITY_PARAM,
+  HOME_LAUNCHER_PARAM,
   HOME_TOP25_PARAM,
   HOME_WINDOW_OPEN_PARAM,
   HOME_MOBILE_MARKET_PARAM,
@@ -81,7 +82,7 @@ import { createFilterBatches } from "@blast/server/modules/social/home/filter-ba
 import { limitedReads } from "@blast/server/modules/social/home/limited-reads.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
-import { parseTop25, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+import { parseOptIn, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 
 /** How long a filtered app Home waits for the build ahead of it (with its own build, about the fleet read's 10 s lease), and how many may wait at once. */
 const FILTERED_BUILD_WAIT_MS = 8_000;
@@ -211,13 +212,14 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     // Every read carries the hour's and the day's open, so only the windows between and beyond ask for theirs.
     const includeShortOpen = (window === "5m" || window === "6h") && market.includeLiveInputs && params.get(HOME_WINDOW_OPEN_PARAM) === "1";
     const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
-    // Parsed on every read, so a bad value is refused; only trader stats carry it, so only they key on it.
-    const includeTop25 = parseTop25(params) && includeTraderStats;
+    // Parsed on every read, so a bad value is refused; only trader stats carry them, so only they key on them.
+    const includeTop25 = parseOptIn(params, HOME_TOP25_PARAM) && includeTraderStats;
+    const includeLauncher = parseOptIn(params, HOME_LAUNCHER_PARAM) && includeTraderStats;
     const includePastLine = params.get(HOME_PAST_LINE_PARAM) === "1";
     const includeCurveLiquidity = wantsPoolLiquidity(params) && params.get(HOME_CURVE_LIQUIDITY_PARAM) === "1";
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includePastLine, includeCurveLiquidity,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity,
         includeWindowOpen: includeMinuteChange || includeShortOpen,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
@@ -227,7 +229,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: ([
         [HOME_DEX_SWAPS_PARAM, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour],
-        [HOME_TRADER_STATS_PARAM, includeTraderStats], [HOME_TOP25_PARAM, includeTop25], ["minute_change", includeMinuteChange],
+        [HOME_TRADER_STATS_PARAM, includeTraderStats], [HOME_TOP25_PARAM, includeTop25], [HOME_LAUNCHER_PARAM, includeLauncher], ["minute_change", includeMinuteChange],
         [HOME_WINDOW_OPEN_PARAM, includeShortOpen], [HOME_PAST_LINE_PARAM, includePastLine], [HOME_CURVE_LIQUIDITY_PARAM, includeCurveLiquidity],
       ] as const).flatMap(([flag, on]) => (on ? [flag] : [])),
     };

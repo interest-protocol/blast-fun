@@ -2,7 +2,8 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
-import { HOME_TOP25_PARAM } from "@blast/core/modules/social/contracts/home.ts";
+import type { HOME_LAUNCHER_PARAM, HOME_TOP25_PARAM } from "@blast/core/modules/social/contracts/home.ts";
+import { LAUNCH_ROLES } from "@blast/server/modules/social/home/launch-roles.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { LRUCache } from "lru-cache";
@@ -41,10 +42,12 @@ export type HolderHealthRow = Readonly<{
   top10: string | null;
   /** The 25 largest wallets' balances summed, atoms, under the same rule as `top10`. */
   top25: string | null;
-  /** The coin's launcher (`chain_read_v1.coins.launcher`); null for a coin not launched on Blast. */
-  launcher: string | null;
+  /** The coin's dev now (`chain_read_v1.launch_roles.dev`); null when no wallet is known, or the coin was not launched on Blast. */
+  dev: string | null;
   dev_balance: string | null;
   dev_sold: boolean;
+  /** The launcher's balance, and all it ever bought and sold of the coin, atoms; null while it is the dev itself. */
+  launcher?: Readonly<{ balance: string; bought: string; sold: string }> | null;
   /** Read with blast-infra's listed service wallets left out of `top10` (the reader may read the list). */
   services_excluded?: boolean;
 }>;
@@ -57,21 +60,25 @@ export type HolderHealthRow = Readonly<{
  *   largest first, as the indexer's holders read ranks them; Top 10 sums the first ten, Top 25 all of
  *   them (`holderHealthOf`). `0x0`, the sale's own object, any pool address and any listed service
  *   wallet are left out (`holderBalanceSql`: they hold the supply, fees or burns, not a position).
- * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
- *   no launcher (a sale's, an ecosystem coin) has no dev.
- * - **Dev sold**: the launcher ever signed a sell of the coin, on the curve or a venue
- *   (`chain_read_v1.activity`, by its `(actor, timestamp_ms)` index, so only the launcher's rows are read).
+ * - **Dev**: the wallet that earns the coin's fees now, as the coin page's Holders names it: the launcher until
+ *   the fee cap is claimed, then the cap's owner. A coin with no launch role (a sale's, an ecosystem coin) has no dev.
+ * - **Dev sold**: that wallet ever signed a sell of the coin, on the curve or a venue
+ *   (`chain_read_v1.activity`, by its `(actor, timestamp_ms)` index, so only the dev's rows are read).
+ * - **Launcher**: the wallet that launched the coin, only once another wallet is the dev. What it bought and sold is
+ *   added up as the indexer does for `dev_bought_bps` and `dev_sold_meme_bps`. Read whether or not the page asks for
+ *   it, since the rows are held for every page: it costs a read only on a coin whose fee cap moved.
  *
  * $1 coin types, $2 the addresses left out, $3 the market checkpoint. Each step reads by index, bounded per coin.
  */
 const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
-  SELECT c.coin_type, k.coin_type IS NOT NULL AS tracked, top.balances AS top, k.launcher, dev.balance::text AS dev_balance,
-    k.launcher IS NOT NULL AND EXISTS (
+  SELECT c.coin_type, k.coin_type IS NOT NULL AS tracked, top.balances AS top, r.dev, dev.balance::text AS dev_balance,
+    r.dev IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
-      WHERE a.actor = k.launcher AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
-    ) AS dev_sold
+      WHERE a.actor = r.dev AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
+    ) AS dev_sold, launcher.figures AS launcher
   FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) c
   LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.coin_type
+  LEFT JOIN ${LAUNCH_ROLES} r ON r.coin_type = c.coin_type
   CROSS JOIN LATERAL (
     SELECT array_agg(t.balance::text ORDER BY t.balance DESC, t.owner) AS balances FROM (
       SELECT cb.balance, cb.owner FROM chain_read_v1.coin_balances cb
@@ -81,8 +88,19 @@ const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
   ) top
   LEFT JOIN LATERAL (
     SELECT sum(cb.balance) AS balance FROM chain_read_v1.coin_balances cb
-    WHERE cb.coin_type = c.coin_type AND cb.owner = k.launcher
-  ) dev ON k.launcher IS NOT NULL
+    WHERE cb.coin_type = c.coin_type AND cb.owner = r.dev
+  ) dev ON r.dev IS NOT NULL
+  LEFT JOIN LATERAL (
+    SELECT json_build_object(
+      'balance', (SELECT coalesce(sum(cb.balance), 0)::text FROM chain_read_v1.coin_balances cb
+        WHERE cb.coin_type = c.coin_type AND cb.owner = r.launcher),
+      'bought', coalesce(sum(a.coin_amount) FILTER (WHERE a.kind = 'trade_buy'), 0)::text,
+      'sold', coalesce(sum(a.coin_amount) FILTER (WHERE a.kind = 'trade_sell'), 0)::text) AS figures
+    FROM chain_read_v1.activity a
+    WHERE a.actor = r.launcher AND a.coin_type = c.coin_type
+      AND a.kind IN ('trade_buy', 'trade_sell') AND a.checkpoint <= $3::bigint
+    HAVING r.launcher IS DISTINCT FROM r.dev
+  ) launcher ON true
 ) AS health`;
 const HOLDER_HEALTH_SQL = holderHealthSql(false);
 const HOLDER_HEALTH_SERVICES_SQL = holderHealthSql(true);
@@ -115,9 +133,9 @@ export async function readHolderHealth(db: ReadableDatabase, coins: readonly Tra
   }));
 }
 
-/** `top25=1` (`HOME_TOP25_PARAM`): the read's trader stats also carry `top25_bps`. Any other value is `invalid_parameter`. */
-export function parseTop25(params: URLSearchParams): boolean {
-  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_TOP25_PARAM), HOME_TOP25_PARAM) !== null;
+/** `<param>=1` asks the read's trader stats for that figure too. Any other value is `invalid_parameter`. */
+export function parseOptIn(params: URLSearchParams, param: typeof HOME_TOP25_PARAM | typeof HOME_LAUNCHER_PARAM): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, param), param) !== null;
 }
 
 /**
@@ -327,8 +345,17 @@ export function sidesNetUsd(sides: readonly Pick<SideRow, "kind" | "usd" | "unpr
   return centsText(net);
 }
 
-/** What a read's trader stats carry beyond the original fields: `top25` adds `top25_bps` (`HOME_TOP25_PARAM`). */
-export type TraderStatsFields = Readonly<{ top25?: boolean }>;
+/** What a read's trader stats carry beyond the original fields: `top25` adds `top25_bps` (`HOME_TOP25_PARAM`), `launcher` adds `launcher` (`HOME_LAUNCHER_PARAM`). */
+export type TraderStatsFields = Readonly<{ top25?: boolean; launcher?: boolean }>;
+
+/** A trade total as basis points of live supply, floored like the indexer's. Rebuys can take it past the whole supply. */
+function tradedBps(atoms: string, supply: string | null): number | null {
+  return supply === null || !/^\d+$/.test(supply) || BigInt(supply) === 0n ? null : Number((BigInt(atoms) * 10_000n) / BigInt(supply));
+}
+
+function launcherOf({ balance, bought, sold }: NonNullable<HolderHealthRow["launcher"]>, supply: string | null): NonNullable<HomeTraderStats["launcher"]> {
+  return { bps: shareBps(balance, supply), sold: sold !== "0", bought_bps: tradedBps(bought, supply), sold_bps: tradedBps(sold, supply) };
+}
 
 /**
  * A page row's `trader_stats`, or none. The read answers every coin it is asked, so only a held fallback lacks a
@@ -349,7 +376,7 @@ export function knownTraderStatsOf(health: HolderHealthRow | undefined, supply: 
 
 /**
  * The row's `trader_stats`: the holder health over the coin's live supply, and the window's net with the time it
- * was counted to. `top25_bps` only when `fields.top25`: a tab from before the field refuses stats that carry it.
+ * was counted to. `top25_bps` and `launcher` only when `fields` asks: a tab from before the field refuses stats that carry it.
  */
 export function traderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number, fields: TraderStatsFields = {}): HomeTraderStats {
   const top10 = health?.top10 ?? null;
@@ -358,7 +385,8 @@ export function traderStatsOf(health: HolderHealthRow | undefined, supply: strin
   return {
     top10_bps: top10Bps,
     ...(fields.top25 === true && { top25_bps: top25 === null ? null : shareBps(top25, supply) }),
-    dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
+    dev: health?.dev ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
+    ...(fields.launcher === true && health?.launcher && { launcher: launcherOf(health.launcher, supply) }),
     net_usd: netUsd,
     net_as_of_ms: netUsd === null ? null : netAsOfMs,
     // Only once the list is read and there is a figure, so the label that states the rule never shows before the

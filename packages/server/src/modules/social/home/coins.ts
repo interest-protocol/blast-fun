@@ -1004,6 +1004,8 @@ export type HomeReadContext = Readonly<{
   includeTraderStats?: boolean;
   /** With `includeTraderStats`, also carry `trader_stats.top25_bps` (`HOME_TOP25_PARAM`). */
   includeTop25?: boolean;
+  /** With `includeTraderStats`, also carry `trader_stats.launcher` (`HOME_LAUNCHER_PARAM`). */
+  includeLauncher?: boolean;
   /** Carry `HomeCoin.past_line` on a coin nobody traded for a day (`HOME_PAST_LINE_PARAM`). */
   includePastLine?: boolean;
   /** Each coin's last good holder health, served when a page's read misses `HOLDER_HEALTH_BUDGET_MS`; without it a miss drops the page's trader stats. */
@@ -1219,7 +1221,7 @@ export async function assembleCoins(
     // A tracked pool coin's supply comes only from optional node reads: one that failed takes the coin's last good supply.
     const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
     const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets, { top25: context.includeTop25 === true });
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets, { top25: context.includeTop25 === true, launcher: context.includeLauncher === true });
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });

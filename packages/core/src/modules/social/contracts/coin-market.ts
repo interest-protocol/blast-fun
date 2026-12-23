@@ -118,7 +118,7 @@ export const TINY_TRADE_USD = "0.01";
 export const HOME_BIG_TRADE_USD = 1_000;
 /** The most trades one chart page carries, newest first. */
 export const HOME_CHART_TRADES_MAX = 200;
-/** creator=1 requests the creator’s public trades instead of large trades. */
+/** creator=1 requests the trades of the coin’s dev now (a sale’s creator) instead of large trades. */
 export const HOME_CREATOR_TRADES_PARAM = "creator";
 /** The longest span one chart page covers (the chart's longest window). */
 export const HOME_CHART_TRADES_SPAN_MS = 30 * 86_400_000;
