@@ -15,8 +15,9 @@
   display: grid; grid-template-columns: repeat(2, 2rem); justify-items: center;
   align-items: center; flex: none;
 }
-/* Over the two marks: past the kit's small switch (44px at any text size) and the row's gap. */
-.key { margin-inline-end: calc(44px + .5rem); font-size: .75rem; }
+/* Over the two marks: the blank after them is the kit's small switch, 44px at any text size, and the row's gap. */
+.key { grid-template-columns: repeat(2, 2rem) auto; font-size: .75rem; }
+.key::after { content: ""; inline-size: 44px; margin-inline-start: .5rem; }
 .sign {
   display: grid; place-items: center; inline-size: 2rem; block-size: 2.75rem;
   color: var(--coin-chart-up);
@@ -79,7 +80,8 @@
   .controls h3:not(:first-child) { margin-block-start: .75rem; }
   .controls strong { font-size: .8125rem; }
   .controls :is(.choice, .choice label, .sign) { min-block-size: 2rem; block-size: 2rem; }
-  .controls .signs, .controls .key { grid-template-columns: repeat(2, 1.75rem); }
+  .controls .signs { grid-template-columns: repeat(2, 1.75rem); }
+  .controls .key { grid-template-columns: repeat(2, 1.75rem) auto; }
   /* A press between two rows belongs to the row under it. */
   .controls.controls .choice :global(.k-sw)::after { inset-block: -.1875rem; }
 }
