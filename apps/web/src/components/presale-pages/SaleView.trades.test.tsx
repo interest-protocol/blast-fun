@@ -16,6 +16,8 @@ const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { SaleView } = await import("./SaleView");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 
 const ID = "0xeb9dce118d582bb2ed3e5cb7da316ed0afc6365a5eeb0e20184fb32d3f533944";
 const address = "0x" + "1".repeat(64);
@@ -328,7 +330,7 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
 });
 
 /** A sale page whose trade reads `answer` serves; its market socket is connected and caught up at checkpoint 100. */
-async function mountSale(t: TestContext, answer: (path: string) => Response | Promise<Response>) {
+async function mountSale(t: TestContext, answer: (path: string) => Response | Promise<Response>, ownWallet?: string) {
   t.mock.method(Date, "now", () => FIXTURE_NOW + 5_000);
   const live = installLiveSocket();
   const client = createTestQueryClient();
@@ -343,7 +345,10 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   });
   const fixture = fixtureDetail("kstl");
   const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
-  const view = (visit: number) => withQueryClient(client, <SaleView key={visit} detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />);
+  const page = (visit: number) => <SaleView key={visit} detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />;
+  const account = { callsign: "kai", avatar_url: null, wallets: [{ address: ownWallet }] } as never;
+  const view = (visit: number) => withQueryClient(client, ownWallet === undefined ? page(visit)
+    : <SocialViewerProvider signedIn sessionIdentity="did:kai" callsign="kai"><SocialAccountContext value={{ status: "ready", account, refresh() {} }}>{page(visit)}</SocialAccountContext></SocialViewerProvider>);
   await act(async () => root.render(view(0)));
   await selectTrades(container);
   await act(async () => settleQueries(client));
@@ -361,10 +366,10 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
     panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
     filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
     button: (name: string) => [...container.querySelectorAll("button")].find((button) => button.textContent === name),
-    async emit(checkpoint: number, usd: string) {
+    async emit(checkpoint: number, usd: string, actor = address) {
       await act(async () => socket.emit("presale", {
         type: "presale_trade", presale_id: ID, cursor: `${checkpoint}:0:4294967295:0`, kind: "trade_buy",
-        timestamp_ms: FIXTURE_NOW + 4_000, actor: address, digest, coin_atoms: "1000", quote_atoms: "1000",
+        timestamp_ms: FIXTURE_NOW + 4_000, actor, digest, coin_atoms: "1000", quote_atoms: "1000",
         quote_type: CREATE_SUI_QUOTE_TYPE, usd,
       }));
       // The query tells its observers on a later macrotask: let the list hear of the trade before asserting.
@@ -410,6 +415,17 @@ test("a streamed trade under a cent never marks a quiet sale as traded; a small 
   await sale.emit(102, "0.50");
   assert.match(sale.panel(), /These trades are all under \$1/, "a small trade is one tap away");
   assert.ok(sale.filter());
+});
+
+test("a small trade the list hides is kept for the chart when it is the viewer's own, and only then", async (t) => {
+  const sale = await mountSale(t, () => Response.json(quietPage(0)), address);
+  // The test client drops data no chart is reading.
+  sale.client.setQueryDefaults(["blast", "me", "kept-chart-trades"], { gcTime: Infinity });
+  const kept = () => sale.client.getQueriesData<readonly { id: string; usd: number }[]>({ queryKey: ["blast", "me", "kept-chart-trades"] }).flatMap(([, trades]) => trades ?? []);
+  await sale.emit(101, "0.50", `0x${"2".repeat(64)}`);
+  assert.deepEqual(kept(), []);
+  await sale.emit(102, "0.50");
+  assert.deepEqual(kept().map(({ id, usd }) => [id, usd]), [["102:0:4294967295:0", 0.5]]);
 });
 
 test("a first read that fails shows under the switch, as a failure after the switch does", async (t) => {

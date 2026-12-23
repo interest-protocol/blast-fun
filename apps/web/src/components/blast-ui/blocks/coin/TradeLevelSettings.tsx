@@ -76,14 +76,24 @@ function describeLevels(status: LevelStatus) {
   return details.join(" · ");
 }
 
+/** Why a group that is on draws nothing; null when it draws, or its trades are still loading. */
+function emptyNote({ levels, loading, ready, sample }: LevelStatus) {
+  if (loading || levels.length) return null;
+  if (!ready) return "Unavailable";
+  return sample ? `None in last ${sample}` : "None yet";
+}
+
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
   const id = useId();
   if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
   const detail = [hint];
   if (setting.on && status) detail.push(describeLevels(status));
   const description = detail.join(" · ");
+  const note = setting.on && status ? emptyNote(status) : null;
   return <div data-ui-row="" className={styles.choice}>
-    <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip><KeyPair title={title} /></label>
+    <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip>
+      {note ? <span className={styles.none}>{note}</span> : <KeyPair title={title} />}
+    </label>
     <HoverTip inPanel say={keyNames[title].join(" · ")} hint={description}>
       <Switch size="sm" id={id} aria-label={title} aria-description={description} checked={setting.on} onCheckedChange={setting.toggle} />
     </HoverTip>
@@ -230,7 +240,7 @@ function TraderChoices({ info, phone, visibility, dev, levels, wallets, allVenue
   return <div className={styles.controls} inert={!info && visibility?.on === false}>
     {size ? <TradeSize info={info} phone={phone} size={size} /> : null}
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
-    {own && <Choice info={info} title="Your trades" hint="Your connected wallet's buys and sells" setting={own} />}
+    {own && <Choice info={info} title="Your trades" hint="Your linked wallets' buys and sells" setting={own} />}
     {dev && <Choice info={info} title="Dev" hint="Dev buys and sells, vesting and transfers" setting={dev} />}
     {levels && <TradeLevelSettings {...levels} info={info} />}
     {!!lines?.length && <>

@@ -1546,16 +1546,16 @@ function TrailStatus({ view, layers, service }: Readonly<{ view: ActiveTrail; la
   if (!view.failed && (view.loading || view.checking))
     return <PendingStatus label={view.loading ? "Checking payments" : "Checking balances"} />;
   const summary = trailSummary(view, layers, service);
-  if (!summary && !view.retry) return null;
+  if (!summary) return null;
   return <div className={styles.trailStatus}>
     <span role="status">{summary}</span>
-    {view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Retry</KitButton>}
+    {/* A balance that did not answer reads itself again; only payments leave the reader something to press. */}
+    {view.failed && view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Retry</KitButton>}
   </div>;
 }
 
 function trailSummary(view: ActiveTrail, layers: Layers, service: ServiceFunded) {
   if (view.failed) return "Some payments unavailable";
-  if (view.missing) return countWords(view.missing, "balance unavailable", "balances unavailable");
   if (service) return service === "listed" ? "Service funding · See transfers" : "Service funding";
   const funded = view.rows.some(row => row.kind === "funded" || row.firstFunding !== undefined);
   if (layers.funding !== "0" && !funded) return "First funder unverified";

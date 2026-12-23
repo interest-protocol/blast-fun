@@ -29,6 +29,12 @@ test("dev sells, the viewer's own trades and trades of unknown size always show"
   assert.equal(clearsMinimum({ usd: null, side: "buy" }, 0), true);
 });
 
+test("the viewer's own small trade shows when the feed names them by callsign instead of wallet", () => {
+  const named = (callsign: string): PersonTrade => ({ id: callsign, address: null, profile: { callsign, avatarUrl: null }, timestampMs: 1, side: "buy", usd: 1, labels: [] });
+  const { shown } = filterPersonTrades([named("kai"), named("maralin")], 10, new Set([ME]), "kai");
+  assert.deepEqual(shown.map(row => row.id), ["kai"]);
+});
+
 test("the filter reports how many trades it hid, counting each once", () => {
   const mine = trade(1, "buy", { address: ME.toUpperCase().replace("0X", "0x") });
   const dev = trade(2, "sell", { labels: ["deployer"] });

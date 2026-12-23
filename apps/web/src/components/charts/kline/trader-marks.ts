@@ -6,7 +6,10 @@ type Mark = { hit?: number; x: number; y: number; side: TradeLevel["side"]; smar
 
 export type SignalMark = Mark & { fills: Fill[]; bucket: number; stem?: number; anchorX?: number; focused?: boolean };
 
-/** Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. */
+/**
+ * Only attach a fill to its own candle. A compressed gap must never shift a marker to the next trade. A fill at the very
+ * top still counts: `positionSignals` moves its pin clear of the readout.
+ */
 export function traderMarks(levels: readonly TradeLevel[], interval: CandleInterval, positions: Map<number, number>,
   pixel: (value: number) => number, bottom: number, width: number) {
   const marks = new Map<string, SignalMark>();
@@ -15,7 +18,7 @@ export function traderMarks(levels: readonly TradeLevel[], interval: CandleInter
       const bucket = candleBucketStart(interval, fill.timestampMs);
       const x = positions.get(bucket);
       const y = pixel(fill.value);
-      if (x === undefined || x < 0 || x > width || y < 36 || y > bottom - 6) continue;
+      if (x === undefined || x < 0 || x > width || y < 0 || y > bottom - 6) continue;
       const key = [bucket, level.side].join(":");
       const mark: SignalMark = marks.get(key) ?? { x, y, bucket, fills: [], side: level.side, smart: false, whale: false };
       addSignal(mark, level, fill);

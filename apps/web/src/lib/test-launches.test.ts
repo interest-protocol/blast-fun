@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialHappeningResponse } from "@blast/core/modules/social/contracts/happening.ts";
@@ -10,7 +10,7 @@ import { isTestQuoteType, readVisiblePage, withoutTestSearchPresales, withoutTes
 const id = (n: number) => `0x${String(n).padStart(64, "0")}`;
 
 test("Test SUI is recognised in any address spelling, and real quotes are not", () => {
-  assert.equal(isTestQuoteType(CREATE_TEST_SUI_QUOTE_TYPE), true);
+  for (const type of TEST_SUI_COIN_TYPES) assert.equal(isTestQuoteType(type), true);
   const [address, ...rest] = CREATE_TEST_SUI_QUOTE_TYPE.split("::");
   assert.equal(isTestQuoteType(["0x" + address!.slice(2).toUpperCase(), ...rest].join("::")), true);
   assert.equal(isTestQuoteType(CREATE_SUI_QUOTE_TYPE), false);

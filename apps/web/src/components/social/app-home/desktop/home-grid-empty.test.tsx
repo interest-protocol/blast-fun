@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { HomeEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { APP_HOME_DEFAULT_PREFS, type AppHomePrefs } from "../app-home-model.ts";
-import { hasCurrentHomeLane } from "../use-home-board.ts";
+import { hasCurrentHomeLane, useHomeTradeHistory } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
 
@@ -26,7 +26,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: emptyBoard, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
   return <LaunchesPanel
-    personal={{ held: false, followed: false, reason: null, clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
+    personal={{ held: false, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
     board={pending ? null : emptyBoard}
     figuresOf={() => { throw new Error("The fixture has no coins"); }}
@@ -53,6 +53,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     staleLaneBoard={false}
     stats={new Map()}
     tap={noop}
+    tradeHistory={useHomeTradeHistory()}
     trading={false}
     view="grid"
   />;

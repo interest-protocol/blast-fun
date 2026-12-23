@@ -4,6 +4,8 @@ import test from "node:test";
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
+// jsdom has no AnimationEvent constructor; React otherwise uses a vendor event.
+Object.defineProperty(window, "AnimationEvent", { value: window.Event });
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
@@ -876,6 +878,12 @@ test("a held phone row keeps its age and one shared figure slot as Sell appears"
   assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
 });
 
+/** jsdom runs no CSS animation, so say it ended. */
+async function slotClosed(face: Element) {
+  assert.ok(face.hasAttribute("inert") && face.hasAttribute("data-leaving"), "only an inert face is left to leave");
+  await act(async () => { face.dispatchEvent(new window.Event("animationend", { bubbles: true })); });
+}
+
 test("a pinned phone row keeps Sell space through a holdings refresh without keeping a live action", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -897,15 +905,17 @@ test("a pinned phone row keeps Sell space through a holdings refresh without kee
   assert.ok(sell()?.closest("[inert]"));
   assert.ok(container.querySelector("[data-sell]"));
   await render(true);
-  assert.equal(sell()?.closest("[inert]"), null);
+  assert.equal(Boolean(sell()?.closest("[inert]")), false);
   await render(false);
   await render(false, false);
-  assert.equal(sell(), null);
+  // Off the pointer the empty slot closes, then goes.
+  await slotClosed(sell()!);
+  assert.equal(Boolean(sell()), false);
   assert.equal(container.querySelector("[data-sell]"), null);
   // Pin during the refresh, before any Sell slot exists.
   await render(false);
   await render(true);
-  assert.equal(sell(), null);
+  assert.equal(Boolean(sell()), false);
   assert.equal(container.querySelector("[data-sell]"), null);
   await render(true, false);
   assert.ok(sell());
@@ -951,6 +961,7 @@ test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) 
     assert.equal(document.querySelector('[role="menu"]'), null);
   }
   await render(false, false);
+  for (const button of sells()) await slotClosed(button);
   assert.equal(sells().length, 0);
   await render(false);
   await render(true);

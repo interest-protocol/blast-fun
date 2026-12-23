@@ -77,7 +77,7 @@ test("market boundaries retain indexed venues and reject incomplete nested reads
   body = { ...(body as object), trades: [{}] };
   await assert.rejects(
     fetchMyChartTrades(async () => null, coinType, 0, 1, signal),
-    /Your trades could not load/,
+    /Code: invalid_response/,
   );
 });
 
