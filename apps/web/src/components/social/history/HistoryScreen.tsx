@@ -150,9 +150,10 @@ function VisitedCoin({ visit, at, now, quote, hidden, action }: Readonly<{
   const { cap, change } = hidden ? HIDDEN_QUOTE : quoteFigures(quote, visit.price);
   return <CoinRow
     action={action}
-    coin={{ type: visit.key, symbol: visit.symbol, icon }}
+    coin={{ type: visit.key, symbol: visit.symbol, icon, verified: quote?.verified }}
     href={recentPath({ coinType: visit.key, presaleId: visit.presaleId, symbol: visit.symbol, iconUrl: icon })}
-    note={<span title={change.title}>{change.text}</span>}
+    // Without a price there is one dash, as on a launch without one.
+    note={cap === NO_VALUE && change.text === NO_VALUE ? null : <span title={change.title}>{change.text}</span>}
     noteTone={change.tone}
     sub={<><RowTime at={at} now={now} />{quote?.quiet && !hidden ? " · price " + quote.quiet + " old" : null}</>}
     value={cap}

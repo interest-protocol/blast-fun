@@ -58,14 +58,14 @@ export type DataListProps<T> = Readonly<{
   itemKey: (item: T) => string;
   /** One {@link DataRow}. */
   row: (item: T) => ReactNode;
-  /** The two column names, over the names and over the figures. */
+  /** The two column names, over the names and over the figures. An empty second name: these rows have no figure. */
   columns: readonly [string, string];
   /** Search, always first in the toolbar: `placeholder` names what it searches, for assistive tech. Without `onChange` it holds its place while the list loads. */
   search?: Readonly<{ placeholder: string; value?: string; onChange?: (text: string) => void }>;
   /** The list's one switch (Open or Closed), at the end of the toolbar: a `Seg` with at most three choices. */
   filter?: ReactNode;
-  /** Every row keeps a place for one action at its end, so the figures line up with and without it. */
-  action?: boolean;
+  /** Every row keeps a place for one action at its end, so the figures line up with and without it: an icon, or a `wide` button with a word on it. */
+  action?: boolean | "wide";
   /** The first read is still out: rows in their final shape. */
   pending?: boolean;
   /** The message in the frame when there is no row: an `EmptyState`. */
@@ -115,7 +115,7 @@ export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "
   return <Seg className={toolbar.control} fit tight touch {...props} />;
 }
 
-function PendingRows({ label, count }: Readonly<{ label: string; count: number }>) {
+function PendingRows({ label, count, figures, button }: Readonly<{ label: string; count: number; figures: boolean; button: boolean }>) {
   return <SkeletonRegion label={"Loading " + label.toLowerCase()}>
     <div aria-hidden="true" className="k-sk-visual">
       {Array.from({ length: count }, (_, index) => <div className={styles.row} key={index}>
@@ -124,10 +124,11 @@ function PendingRows({ label, count }: Readonly<{ label: string; count: number }
           <span className={styles.name}><SkeletonText>Ticker</SkeletonText></span>
           <span className={styles.sub}><SkeletonText>Second line</SkeletonText></span>
         </span>
-        <span className={styles.figure}>
+        {figures ? <span className={styles.figure}>
           <span className={styles.value}><SkeletonText>$0,000.00</SkeletonText></span>
           <span className={styles.note}><SkeletonText>+00.0%</SkeletonText></span>
-        </span>
+        </span> : null}
+        {button ? <span className={styles.action}><SkeletonBox className={styles.button} /></span> : null}
       </div>)}
     </div>
   </SkeletonRegion>;
@@ -151,7 +152,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
     </div> : null}
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-slot="data-list">
       {inset ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
-      {pending ? <PendingRows count={inset ? 1 : 5} label={label} />
+      {pending ? <PendingRows button={action === "wide"} count={inset ? 1 : 5} figures={columns[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
       {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
@@ -163,14 +164,15 @@ export type DataRowProps = Readonly<{
   /** A 40px coin mark or avatar. */
   mark?: ReactNode;
   name: string;
-  /** Blast checked who is behind the coin. */
-  verified?: boolean;
+  /** Blast checked who is behind the coin, or the `account` has a linked X. */
+  verified?: boolean | "account";
   /** Beside the name: copies the coin's or wallet's whole address and shows it on hover. */
   copy?: Readonly<{ value: string; label: string }>;
   /** What happened, in its colour, before the second line: Bought, Sold, Claimed. */
   tag?: Readonly<{ text: string; tone: Tone }>;
   sub?: ReactNode;
-  value: ReactNode;
+  /** The row's figure. Left out in a list without a second column. */
+  value?: ReactNode;
   tone?: Tone;
   note?: ReactNode;
   noteTone?: Tone;
@@ -200,7 +202,7 @@ export function DataRow({ mark, name, verified = false, copy, tag, sub, value, t
     <span className={styles.main}>
       <span className={styles.name}>
         <RowName name={name} title={title} href={href} onOpen={onOpen} onSelect={onSelect} selected={selected} />
-        {verified ? <CoinVerifiedMark /> : null}
+        {verified ? <CoinVerifiedMark account={verified === "account"} /> : null}
         {copy ? <CopyControl aria-label={copy.label} className={styles.copy} size="row" value={copy.value} /> : null}
       </span>
       {tag || sub ? <span className={styles.sub}>
@@ -209,10 +211,10 @@ export function DataRow({ mark, name, verified = false, copy, tag, sub, value, t
         {sub}
       </span> : null}
     </span>
-    <span className={styles.figure}>
+    {value === undefined ? null : <span className={styles.figure}>
       <span className={styles.value} data-tone={tone ?? undefined}>{value}</span>
       {note ? <span className={styles.note} data-tone={noteTone ?? undefined}>{note}</span> : null}
-    </span>
+    </span>}
     {action ? <span className={styles.action}>{action}</span> : null}
   </div>;
 }

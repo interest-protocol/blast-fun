@@ -1,47 +1,28 @@
 "use client";
-import clsx from "clsx";
 
 import { useParams, usePathname } from "next/navigation";
 import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
-import { ConnectionTabs } from "./ConnectionTabs";
-import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { DataList, type DataListProps } from "#web/components/blast-ui/DataList.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import type { ConnectionTab } from "@blast/core/web/contracts/connections.ts";
-import styles from "./Connections.module.css";
+import { CONNECTIONS, ConnectionTabs } from "./ConnectionTabs";
 
-export function ConnectionRowsLoading({ tab = "connections", count }: Readonly<{ tab?: string; count?: number }>) {
-  const rows = Math.min(count ?? 4, 20);
-  return <div role="status" aria-busy="true" aria-label={`Loading ${tab}`}>
-    <span className="sr">Loading {tab}…</span>
-    <ul className={styles.list} aria-hidden="true">{Array.from({ length: rows }, (_, row) => <li className={styles.row} key={row}>
-      <span className={styles.person}><span className={styles.avatarSkeleton} /><span className={styles.identity}><b><SkeletonText>Connection name</SkeletonText></b><span><SkeletonText>@callsign</SkeletonText></span><small className={styles.relationship} /></span></span>
-      {tab === "invites" ? <span className={styles.xHandle}><SkeletonText>@handle</SkeletonText></span> : <span className={styles.buttonSkeleton}><SkeletonText>Following</SkeletonText></span>}
-    </li>)}</ul>
-  </div>;
+/** What both lists of people share, loading or not: who, then the follow button. */
+export function connectionList(tab: ConnectionTab) {
+  return { action: "wide", columns: ["Person", ""], label: CONNECTIONS[tab] } as const satisfies Partial<DataListProps<never>>;
 }
 
-export function ConnectionSearch({ tab, value = "", onChange }: Readonly<{
-  tab: ConnectionTab; value?: string; onChange?: (text: string) => void;
-}>) {
-  const label = `Search ${tab}`;
-  return <FieldBox size="md" className={clsx(styles.search, toolbar.control)}>
-    <SearchIcon />
-    <FieldBoxInput aria-label={label} type="search" placeholder={label} maxLength={80}
-      disabled={!onChange} value={value} onChange={event => onChange?.(event.currentTarget.value)} />
-  </FieldBox>;
-}
+export const connectionSearchName = (tab: ConnectionTab) => `Search ${tab}`;
 
 export function ConnectionsLoading() {
   const pathname = usePathname();
   const params = useParams<{ callsign: string }>();
   const callsign = params?.callsign ?? "";
   const tab = pathname?.endsWith("/following") ? "following" : "followers";
-  return <><BackBar href={`/@${callsign}`} label={`@${callsign}`} /><PageHeader title={tab === "following" ? "Following" : "Followers"} sub={`@${callsign}`} /><section className={clsx("card", styles.panel)} aria-label={`${callsign} connections`}>
+  return <>
+    <BackBar href={`/@${callsign}`} label={`@${callsign}`} />
+    <PageHeader title={CONNECTIONS[tab]} sub={`@${callsign}`} />
     <ConnectionTabs callsign={callsign} countsLoading tab={tab} />
-    <ConnectionSearch tab={tab} />
-    <ConnectionRowsLoading tab={tab} />
-  </section></>;
+    <DataList {...connectionList(tab)} itemKey={() => ""} items={[]} pending row={() => null} search={{ placeholder: connectionSearchName(tab) }} />
+  </>;
 }

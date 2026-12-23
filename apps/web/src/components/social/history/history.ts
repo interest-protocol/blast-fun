@@ -34,7 +34,7 @@ export function historyQuote(coin: HomeCoin, price: Parameters<typeof coinAtPric
   const cap = row.mobile_market?.market_cap_usd ?? fdvOf(row.price_usd, row.live_inputs?.circulating_supply ?? null, row.decimals);
   // Quiet pools keep their last trade. Show its age even when the page itself just refreshed.
   const quiet = now - row.price_as_of_ms > PORTFOLIO_PRICE_MAX_AGE_MS ? ago(row.price_as_of_ms, now) : null;
-  return { price: row.price_usd, cap, icon: row.icon_url, quiet };
+  return { price: row.price_usd, cap, icon: row.icon_url, quiet, verified: row.verified_team === true };
 }
 
 const compactChange = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2, signDisplay: "always" });

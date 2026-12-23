@@ -37,6 +37,8 @@ test("only current tradable USD quotes qualify and market cap uses circulating s
   const row = { coin_type: key, lifecycle: "migrated", price_usd: "2", price_as_of_ms: 900000, decimals: 2, icon_url: null,
     live_inputs: { circulating_supply: "10000" } } as unknown as HomeCoin;
   assert.equal(historyQuote(row, undefined, 900000, 900000)?.cap, "200.00");
+  assert.equal(historyQuote(row, undefined, 900000, 900000)?.verified, false);
+  assert.equal(historyQuote({ ...row, verified_team: true }, undefined, 900000, 900000)?.verified, true, "a visited coin carries the mark its position has");
   assert.ok(historyQuote({ ...row, price_as_of_ms: 100000 }, undefined, 900000, 900000)?.quiet);
   assert.equal(historyQuote(row, undefined, 100000, 900000), null);
   assert.equal(historyQuote(row, null, 900000, 900000), null);

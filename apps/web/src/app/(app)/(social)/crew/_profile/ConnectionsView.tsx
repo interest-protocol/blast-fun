@@ -1,126 +1,162 @@
 "use client";
 
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
-import clsx from "clsx";
-import { personName } from "@blast/core/web/format.ts";
-import { scheduleDelay } from "#web/lib/schedule-delay.ts";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useEffect, useState } from "react";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { PeopleIcon, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { PublicError, diagnosticMessage } from "#web/lib/errors.ts";
 import type { ConnectionAccount, ConnectionTab } from "@blast/core/web/contracts/connections.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
+import { personName } from "@blast/core/web/format.ts";
+import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { DataList, DataRow, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
+import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
+import { connectionList, connectionSearchName } from "#web/components/social/profile/ConnectionsLoading.tsx";
+import { CONNECTIONS, ConnectionTabs } from "#web/components/social/profile/ConnectionTabs.tsx";
+import { Avatar } from "#web/components/social/profile/parts.tsx";
+import { useConnectionCounts, useConnections, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
+import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerFollowsYou, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
-import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
+import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
+import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { ProfileFollow } from "./ProfileFollow.tsx";
-import { Avatar } from "#web/components/social/profile/parts.tsx";
-import { useIsOwnProfile } from "#web/components/social/profile/use-profile-data.ts";
-import { useConnectionCounts, useConnections, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
-import { ConnectionRowsLoading, ConnectionSearch } from "#web/components/social/profile/ConnectionsLoading.tsx";
-import { ConnectionTabs } from "#web/components/social/profile/ConnectionTabs.tsx";
-import styles from "#web/components/social/profile/Connections.module.css";
 
+const SEARCH_MAX = 80;
+const isGone = (error: unknown) => error instanceof PublicError && error.code === "not_found";
+
+/** Who follows someone, and whom they follow: the Profile's list, one page for both. */
 export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProfile; tab: ConnectionTab }>) {
-  const own = useIsOwnProfile(profile.callsign);
+  const { callsign } = profile;
+  const own = useIsOwnProfile(callsign);
   const viewer = useSocialViewer();
   const [selection, setSelection] = useState({ route: tab, selected: tab });
   if (selection.route !== tab) setSelection({ route: tab, selected: tab });
   const activeTab = selection.route === tab ? selection.selected : tab;
-  const prefetch = usePrefetchConnections(profile.callsign);
-  const [listVisit, setListVisit] = useState(0);
+  const prefetch = usePrefetchConnections(callsign);
+  const [visit, setVisit] = useState(0);
   const [search, setSearch] = useState("");
   const [q, setQuery] = useState("");
-  useListContent("connections:" + profile.callsign + ":" + tab, search, saved => {
-    setSearch(saved);
-    setQuery(saved.trim());
-  }, { restoreOnMount: true });
+  const look = (text: string) => {
+    setSearch(text);
+    setQuery(text.trim());
+  };
+  useListContent("connections:" + callsign + ":" + tab, search, look, { restoreOnMount: true });
   useEffect(() => scheduleDelay(() => setQuery(search.trim()), 200), [search]);
-  const query = useConnections(profile.callsign, activeTab, q);
-  const counts = useConnectionCounts(profile.callsign);
-  const hidden = [query.error, counts.error].some((error) => error instanceof PublicError && error.code === "not_found");
-  const label = activeTab === "followers" ? "Followers" : "Following";
+  const query = useConnections(callsign, activeTab, q);
+  const counts = useConnectionCounts(callsign);
+  const gone = isGone(query.error) || isGone(counts.error);
+  const list = connectionList(activeTab);
   return <>
-    <BackBar href={`/@${profile.callsign}`} label={`@${profile.callsign}`} />
-    <PageHeader title={label} sub={personName(profile, "@")} />
-    <section className={clsx("card", styles.panel)} aria-label={`${profile.callsign} connections`}>
-      <ConnectionTabs callsign={profile.callsign} tab={activeTab} counts={hidden ? undefined : counts.data} countsLoading={!hidden && counts.isLoading} prefetch={prefetch} select={(selected) => {
-        setSelection({ route: tab, selected }); setListVisit((visit) => visit + 1); setSearch(""); setQuery("");
-      }} />
-      {!hidden && counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null}
-      {hidden ? <EmptyState icon={<PeopleIcon />} title="This account is gone">Its connections are no longer on Blast.</EmptyState> : <>
-        <ConnectionSearch tab={activeTab} value={search} onChange={setSearch} />
-        <ConnectionList key={`${profile.callsign}:${viewer.signedIn ? viewer.callsign : "visitor"}:${activeTab}:${listVisit}`} clear={() => { setSearch(""); setQuery(""); }} query={query} tab={activeTab} q={q} searching={search.trim() !== q} count={q ? undefined : counts.data?.[activeTab]} ownProfile={own} />
-      </>}
-    </section>
+    <BackBar href={profilePath(callsign)} label={`@${callsign}`} />
+    <PageHeader title={CONNECTIONS[activeTab]} sub={personName(profile, "@")}
+      actions={!gone && counts.isError ? <KitButton onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null} />
+    <ConnectionTabs callsign={callsign} tab={activeTab} counts={gone ? undefined : counts.data} countsLoading={!gone && counts.isLoading} prefetch={prefetch} select={selected => {
+      setSelection({ route: tab, selected });
+      setVisit(count => count + 1);
+      look("");
+    }} />
+    {gone ? <DataList {...list} itemKey={() => ""} items={[]} row={() => null}
+      empty={<EmptyState icon={<PeopleIcon />} title="This account is gone">Its connections are no longer on Blast.</EmptyState>} />
+      : <ConnectionList own={own} q={q} query={query} search={search} setSearch={setSearch} clear={() => look("")} tab={activeTab}
+        visit={[callsign, viewer.signedIn ? viewer.callsign : "visitor", activeTab, visit].join(":")} />}
   </>;
 }
 
-type RetainedConnection = { account: ConnectionAccount; index: number; removed: boolean };
+type Held = Readonly<{ account: ConnectionAccount; index: number; removed: boolean }>;
+const NONE_HELD: ReadonlyMap<string, Held> = new Map();
 
-function retainedConnectionRows(accounts: Map<string, ConnectionAccount>, retained: Map<string, RetainedConnection>, q: string) {
-  const visible = [...accounts.values()].filter((account) => !retained.has(account.callsign));
+/** Someone just unfollowed keeps their place until the reader leaves the list, so Undo stays under the finger. */
+function withHeld(accounts: ReadonlyMap<string, ConnectionAccount>, held: ReadonlyMap<string, Held>, q: string) {
+  const rows = [...accounts.values()].filter(account => !held.has(account.callsign));
   const term = q.replace(/^@/, "").toLowerCase();
-  for (const held of [...retained.values()].sort((a, b) => a.index - b.index)) {
-    if (term && !held.account.callsign.toLowerCase().includes(term) && !held.account.display_name?.toLowerCase().includes(term)) continue;
-    visible.splice(Math.min(held.index, visible.length), 0, accounts.get(held.account.callsign) ?? held.account);
+  for (const { account, index } of [...held.values()].sort((a, b) => a.index - b.index)) {
+    if (term && !account.callsign.toLowerCase().includes(term) && !account.display_name?.toLowerCase().includes(term)) continue;
+    rows.splice(Math.min(index, rows.length), 0, accounts.get(account.callsign) ?? account);
   }
-  return visible;
+  return rows;
 }
 
-function ConnectionList({ query, tab, q, searching, count, ownProfile, clear }: Readonly<{ clear: () => void; query: ReturnType<typeof useConnections>; tab: ConnectionTab; q: string; searching: boolean; count?: number; ownProfile: boolean }>) {
-  const viewer = useSocialViewer();
+/** The rows held on this visit. Another tab, person or viewer starts with none. */
+function useHeldRows(visit: string, watched: boolean, accounts: ReadonlyMap<string, ConnectionAccount>, q: string) {
   const store = useViewerStateStore();
-  const [retained, setRetained] = useState<Map<string, RetainedConnection>>(() => new Map());
-  const accounts = new Map(query.data?.pages.flatMap((page) => page.accounts).map((account) => [account.callsign, account]) ?? []);
-  const visible = retainedConnectionRows(accounts, retained, q);
+  const [state, setState] = useState({ visit, held: NONE_HELD });
+  const held = state.visit === visit ? state.held : NONE_HELD;
+  const rows = withHeld(accounts, held, q);
   useEffect(() => {
-    if (!ownProfile || tab !== "following" || !store) return;
+    if (!watched || !store) return;
     return store.subscribeFollowWrites((target, following) => {
       if (target.kind !== "account") return;
-      const index = visible.findIndex((account) => account.callsign === target.callsign);
-      const previous = retained.get(target.callsign);
-      if (index === -1 && !previous) return;
-      setRetained((held) => new Map(held).set(target.callsign, { account: previous?.account ?? visible[index]!, index: previous?.index ?? index, removed: !following }));
+      const index = rows.findIndex(account => account.callsign === target.callsign);
+      const before = held.get(target.callsign) ?? (rows[index] ? { account: rows[index], index } : null);
+      if (!before) return;
+      const row = { ...before, removed: !following };
+      setState(now => ({ visit, held: new Map(now.visit === visit ? now.held : NONE_HELD).set(target.callsign, row) }));
     });
-  }, [store, ownProfile, tab, visible, retained]);
-  if (query.isPending || searching) return <ConnectionRowsLoading tab={tab} count={searching || q ? undefined : count} />;
-  if (query.isError && !query.data) return <ConnectionError error={query.error} retry={() => void query.refetch()} />;
-  if (visible.length === 0) return <ConnectionEmpty clear={clear} tab={tab} searching={Boolean(q)} />;
-  return <>
-    <ul className={styles.list} aria-label={tab === "followers" ? "Followers" : "Following"} aria-busy={query.isFetching || searching || undefined}>
-      {visible.map((account) => <ConnectionRow hideFollowsYou={ownProfile && tab === "followers"} key={account.callsign} account={account} own={viewer.signedIn && viewer.callsign === account.callsign} removed={retained.get(account.callsign)?.removed ?? false} followingHint={ownProfile && tab === "following" ? !(retained.get(account.callsign)?.removed ?? false) : undefined} />)}
-    </ul>
-    {query.isError ? <ConnectionError error={query.error} retry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} /> : null}
-    {query.hasNextPage ? <div className={styles.more}><KitButton disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? <LoadingIndicator label="Loading more connections">Load more</LoadingIndicator> : "Load more"}</KitButton></div> : null}
-  </>;
+  }, [store, watched, rows, held, visit]);
+  return { rows, isRemoved: (callsign: string) => held.get(callsign)?.removed ?? false };
 }
 
-function ConnectionEmpty({ tab, searching, clear }: Readonly<{ tab: ConnectionTab; searching: boolean; clear: () => void }>) {
-  if (searching) return <EmptyState compact action={<KitButton onClick={clear}>Clear search</KitButton>} icon={<SearchIcon />} role="status" title="No matching people" />;
-  return <EmptyState compact icon={<PeopleIcon />} role="status" title={tab === "followers" ? "No followers yet" : "Not following anyone yet"} />;
+function ConnectionList({ query, tab, q, search, setSearch, clear, own, visit }: Readonly<{
+  query: ReturnType<typeof useConnections>; tab: ConnectionTab; q: string; search: string; setSearch: (text: string) => void; clear: () => void; own: boolean;
+  /** Names this look at the list: whose it is, who reads it, which tab, and how often it was opened. */
+  visit: string;
+}>) {
+  const viewer = useSocialViewer();
+  const ownFollowing = own && tab === "following";
+  const accounts = new Map(query.data?.pages.flatMap(page => page.accounts).map(account => [account.callsign, account]));
+  const { rows, isRemoved } = useHeldRows(visit, ownFollowing, accounts, q);
+  // A page that failed at the end has its own retry there.
+  const stale = query.isError && !query.isFetchNextPageError && rows.length > 0;
+  const reread = () => readAgain(query);
+  let empty = <EmptyState icon={<PeopleIcon />} title={tab === "followers" ? "No followers yet" : "Not following anyone yet"} />;
+  if (query.isError) empty = <ActivityError title="This list couldn’t load" retry={reread}>
+    {diagnosticMessage("Check your connection and try again.", query.error instanceof PublicError ? query.error : { code: "network_unavailable" })}
+  </ActivityError>;
+  else if (q) empty = <NoMatches what="people" onClear={clear} />;
+  return <DataList
+    {...connectionList(tab)}
+    empty={empty}
+    end={stale || query.hasNextPage ? <>
+      {stale ? <MissingRows text="New people could not load." retry={reread} /> : null}
+      {query.hasNextPage ? <MoreRows key={visit + q} query={query} /> : null}
+    </> : undefined}
+    itemKey={account => account.callsign}
+    items={rows}
+    pending={query.isPending || search.trim() !== q}
+    row={account => <ConnectionRow
+      account={account}
+      followingHint={ownFollowing ? !isRemoved(account.callsign) : undefined}
+      removed={isRemoved(account.callsign)}
+      // Everyone in your own followers follows you.
+      relation={!(own && tab === "followers")}
+      you={viewer.signedIn && viewer.callsign === account.callsign}
+    />}
+    search={{ placeholder: connectionSearchName(tab), value: search, onChange: text => setSearch(text.slice(0, SEARCH_MAX)) }}
+    virtual
+  />;
 }
 
-function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }: Readonly<{ hideFollowsYou: boolean; account: ConnectionAccount; own: boolean; removed: boolean; followingHint?: boolean }>) {
-  const followsYou = useViewerFollowsYou(account.callsign);
-  return <li className={styles.row}>
-    <IntentLink className={styles.person} href={`/@${account.callsign}`}>
-      <Avatar seed={account.callsign} url={account.avatar_url} size={40} />
-      <span className={styles.identity}><b><span>{personName(account)}</span>{account.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</b><span>@{account.callsign}</span>
-        <small className={styles.relationship}>{followsYou && !hideFollowsYou ? "Follows you" : ""}</small>
-      </span>
-    </IntentLink>
-    {own ? <span className={styles.you}>You</span> : <div className={styles.rowAction}><ProfileFollow callsign={account.callsign} undo={removed} followingHint={followingHint} />{removed ? <span className={styles.removed}>No longer following</span> : null}</div>}
-  </li>;
-}
-
-function ConnectionError({ error, retry }: Readonly<{ error: unknown; retry: () => void }>) {
-  return <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title="This list couldn’t load">
-    {diagnosticMessage("Check your connection and try again.", error instanceof PublicError ? error : { code: "network_unavailable" })}
-  </EmptyState>;
+function ConnectionRow({ account, you, removed, relation, followingHint }: Readonly<{ account: ConnectionAccount; you: boolean; removed: boolean; relation: boolean; followingHint?: boolean }>) {
+  const { callsign } = account;
+  const followsYou = useViewerFollowsYou(callsign) && relation;
+  const handle = "@" + callsign;
+  const name = personName(account, "@");
+  let note = followsYou ? "Follows you" : null;
+  if (you) note = "You";
+  // Without a name the handle is the title, so the line under it does not say it again.
+  const facts = [name === handle ? null : handle, note].filter(Boolean).join(" · ");
+  return <DataRow
+    action={you ? null : <ProfileFollow callsign={callsign} undo={removed} followingHint={followingHint} />}
+    href={profilePath(callsign)}
+    mark={<Avatar seed={callsign} url={account.avatar_url} size={40} />}
+    name={name}
+    // One line on a phone: what just changed speaks alone.
+    sub={removed ? "No longer following" : facts}
+    verified={account.verified ? "account" : false}
+  />;
 }
