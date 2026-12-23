@@ -8,7 +8,7 @@ import { launchRulesSchema } from '@blast/core/modules/social/contracts/launch.t
 import { cx } from '#web/components/social/create/cx.ts';
 import { lcx } from '#web/components/social/launch/lcx.ts';
 import { CoinMedia } from '#web/components/blast-ui/CoinMedia.tsx';
-import { LaunchFixture } from '#web/components/social/launch/launch-fixture.testing.tsx';
+import { LaunchFixture } from './launch-form.dev.tsx';
 import { initialLaunchState, launchStore, useLaunchState, type LaunchState } from '#web/components/social/launch/launch-store.ts';
 
 // The e2e stub's rules (e2e/stub/launch.ts): every quote coin, including Test SUI.

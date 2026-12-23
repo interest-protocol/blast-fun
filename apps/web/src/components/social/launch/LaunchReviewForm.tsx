@@ -13,7 +13,7 @@ import { quoteLabel } from "./launch-format";
 import { launchFinePrint, launchTerms } from "./launch-facts.tsx";
 import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
 import { LaunchMarketCaps } from "./LaunchMarketCaps.tsx";
-import { currentLaunchPayment, paysWith, type LaunchPayment } from "./launch-payment";
+import { currentLaunchPayment, reviewedRouteOf, type LaunchPayment } from "./launch-payment";
 import { launchReviewGroups } from "./launch-review-rows.tsx";
 import { issuesOf, launchStore, type LaunchState } from "./launch-store";
 import styles from "./launch-card.module.css";
@@ -47,8 +47,10 @@ export function LaunchReviewForm({ state, rules, payment, onConfirm, onLeave, ti
 
   function confirm() {
     // A balance read since can pay another way than the one on screen: that is drawn first, and pressed after.
-    const paysAsShown = () => paysWith(launchStore.get(), currentLaunchPayment(launchStore.get(), queries)) === paysWith(state, payment);
-    if ((payment.eligible || payment.finish) && stillShown(state) && paysAsShown()) onConfirm();
+    const now = launchStore.get();
+    const next = currentLaunchPayment(now, queries);
+    const paysAsShown = reviewedRouteOf(now, next.routed, next.costs) === reviewedRouteOf(state, payment.routed, payment.costs);
+    if ((payment.eligible || payment.finish) && stillShown(state) && paysAsShown) onConfirm();
   }
 
   return <div className={styles.review}>

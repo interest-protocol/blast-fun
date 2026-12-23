@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { launchRules } from "../e2e/stub/launch.ts";
-import { LaunchFixture } from "#web/components/social/launch/launch-fixture.testing.tsx";
+import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { initialLaunchState, type LaunchState } from "#web/components/social/launch/launch-store.ts";
 
 function card(state: LaunchState) {

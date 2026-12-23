@@ -1,9 +1,9 @@
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
-import { LaunchCard, type LaunchImageActions } from "./LaunchCard";
-import { LaunchSheet } from "./LaunchReview";
-import { useLaunchPayment } from "./launch-payment";
-import { issuesOf, type LaunchState } from "./launch-store";
+import { LaunchCard, type LaunchImageActions } from "#web/components/social/launch/LaunchCard.tsx";
+import { LaunchSheet } from "#web/components/social/launch/LaunchReview.tsx";
+import { useLaunchPayment } from "#web/components/social/launch/launch-payment.ts";
+import { issuesOf, type LaunchState } from "#web/components/social/launch/launch-store.ts";
 
 function ignore(): void {}
 

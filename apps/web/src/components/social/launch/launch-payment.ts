@@ -14,7 +14,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
-import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, selectedPostQuantum, type LaunchState, type PressedFor } from "./launch-store";
+import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, matchesStoredDraft, selectedPostQuantum, type ConfirmedLaunch, type LaunchAgreement, type LaunchState, type PressedFor, type PressedRoute } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -71,9 +71,15 @@ export function launchRoutes(state: LaunchState): boolean {
 }
 
 /** What a press with these costs is made for; null until the draft, wallet, rules and costs are known. */
-export function pressedFor(state: LaunchState, costs: Costs): PressedFor | null {
+function pressFor(state: LaunchState, costs: Costs): PressedFor | null {
   if (!state.draftId || !state.selfAddress || !state.rules || !costs) return null;
   return { draftId: state.draftId, selfAddress: state.selfAddress, quoteType: state.draft.quote_type, creationFee: state.rules.creation_fee, buy: String(costs.buy) };
+}
+
+/** The plan a press swaps with, kept from the press on: a resume is held to its figures, never to a newer quote. */
+export function pressedFor(state: LaunchState, plan: LaunchPayPlan | null, costs: Costs): PressedRoute | undefined {
+  const made = plan && pressFor(state, costs);
+  return made ? { plan, for: made } : undefined;
 }
 
 /**
@@ -84,7 +90,7 @@ export function pressedFor(state: LaunchState, costs: Costs): PressedFor | null 
 function heldPress(state: LaunchState, costs: Costs): LaunchPayPlan | null {
   const pin = state.pressedRoute;
   if (!pin || !launchRoutes(state)) return null;
-  const now = pressedFor(state, costs);
+  const now = pressFor(state, costs);
   if (!now) return null;
   const same = (Object.keys(now) as (keyof PressedFor)[]).every((field) => now[field] === pin.for[field]);
   return same ? pin.plan : null;
@@ -99,19 +105,29 @@ export function reviewedRouteOf(state: LaunchState, routed: LaunchPayPlan | null
   return heldPress(state, costs) ?? (routed?.routes.length ? routed : null);
 }
 
-/** How a press pays: from the coins it swaps, or straight from the wallet. A press that would pay another way was not reviewed. */
-export function paysWith(state: LaunchState, payment: Pick<LaunchPayment, "routed" | "costs">): string {
-  const route = reviewedRouteOf(state, payment.routed, payment.costs);
-  return route ? route.routes.map(({ leg, pay }) => `${leg}:${pay.coinType}`).join() : "direct";
+/** What a press on this launch agrees to. */
+export function confirmedLaunch(state: LaunchState, payment: Pick<LaunchPayment, "routed" | "costs">): ConfirmedLaunch {
+  const { selfAddress, draft, logoUrl, cover, rules, stored, context, selectPostQuantum, publishing } = state;
+  return { selfAddress, draft, logoUrl, cover, rules, stored, context, selectPostQuantum, publishing, route: reviewedRouteOf(state, payment.routed, payment.costs) };
 }
 
-/** Whether a paused launch would now send something the creator has not read: other figures, from another wallet, or paid another way. */
+/** Whether the launch would now send other settings, pictures or prices, or from another wallet, than the one agreed to. */
+export function changedSince(agreed: LaunchAgreement, now: LaunchAgreement): boolean {
+  const before = selectedPostQuantum(agreed);
+  const after = selectedPostQuantum(now);
+  return agreed.selfAddress !== now.selfAddress || agreed.logoUrl !== now.logoUrl || agreed.cover?.url !== now.cover?.url
+    || before?.worker !== after?.worker || before?.fee_mist !== after?.fee_mist || creationFeeOf(agreed) !== creationFeeOf(now)
+    || !matchesStoredDraft(agreed.draft, now.draft);
+}
+
+/** Whether a paused launch would now send something the creator has not read. Saving a launch that is already on chain signs nothing. */
 export function needsReview(state: LaunchState, payment: Pick<LaunchPayment, "routed" | "costs" | "finish"> | undefined): boolean {
   if (payment?.finish) return false;
   const { confirmed } = state;
   if (state.reviewAgain || !confirmed) return Boolean(state.reviewAgain);
-  if (state.selfAddress && confirmed.by !== state.selfAddress) return true;
-  return payment !== undefined && confirmed.paysWith !== paysWith(state, payment);
+  // Without its wallet a paused launch has no button to press.
+  if (!state.selfAddress) return false;
+  return changedSince(confirmed, state) || (payment !== undefined && confirmed.route !== reviewedRouteOf(state, payment.routed, payment.costs));
 }
 
 /**

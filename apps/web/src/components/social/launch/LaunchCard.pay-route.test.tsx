@@ -6,7 +6,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 
 const { document } = installTestDom();
-const { LaunchFixture } = await import("./launch-fixture.testing");
+const { LaunchFixture } = await import("#web/app/dev/ui/screens/launch-form.dev.tsx");
 const { initialLaunchState, launchStore } = await import("./launch-store");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 

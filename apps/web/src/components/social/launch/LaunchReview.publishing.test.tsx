@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
-import { LaunchFixture } from "./launch-fixture.testing";
+import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { initialLaunchState, launchFieldsLocked, type LaunchState } from "./launch-store";
 
 const RULES: LaunchRules = {

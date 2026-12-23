@@ -10,7 +10,7 @@ import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, ty
 import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { launchCreatorFeeRecipient, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftList, LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
@@ -18,7 +18,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { currentLaunchPayment, launchCosts, needsReview, paysWith, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
+import { changedSince, confirmedLaunch, currentLaunchPayment, launchCosts, needsReview, pressedFor, quotePayCoin, reviewedRouteOf, routedStepGas } from "./launch-payment";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { planLaunchPay, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan } from "./launch-pay-plan";
 import { LaunchMayExist, LaunchPriceChanged, LaunchReviewAgain } from "./launch-pay-refusal";
@@ -31,7 +31,7 @@ import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, creationFeeOf, launchFeeOf, launchRecoveredLaunch, launchRefundNotice, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, creationFeeOf, launchFeeOf, launchRecoveredLaunch, launchRefundNotice, launchStore, matchesStoredDraft, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 import { abandonUnlessSavedSince, reloadAfterAbandonConflict } from "./launch-abandon-conflict";
 
 const SAVE_DELAY_MS = 800;
@@ -442,14 +442,6 @@ function draftSaveConflict(diagnostic?: ErrorDiagnostic): PublicError {
 function holdDraftSave(diagnostic?: ErrorDiagnostic): never {
   launchStore.set({ saveConflict: true, dirty: true });
   throw draftSaveConflict(diagnostic);
-}
-
-function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draft"]): boolean {
-  try {
-    return sameLaunchDraft(parseLaunchDraft(left), parseLaunchDraft(right));
-  } catch {
-    return false;
-  }
 }
 
 function matchesLocalDraft(body: LaunchDraftResponse, local: Pick<LaunchState, "draft" | "pendingImages">): boolean {
@@ -1055,13 +1047,13 @@ async function runLaunch(
   requireSameDraft();
   const payment = currentLaunchPayment({ ...launchStore.get(), sheetOpen: false }, queries);
   if (!payment.eligible || !payment.costs) throw new PaymentChanged();
-  // The fresh balance can pay another way than the one confirmed.
-  if (launchStore.get().confirmed?.paysWith !== paysWith(current, payment)) throw new PaymentChanged();
   const { own, worker } = payment.costs;
   const draftId = current.draftId;
   const postQuantum = selectedPostQuantum(current);
   // The figures the person reviewed (or the last press used): a routed launch is quoted again against them.
   const reviewedRoute = reviewedRouteOf(current, payment.routed, payment.costs);
+  // The fresh balance can pay another way than the one confirmed.
+  if (reviewedRoute !== current.confirmed?.route) throw new PaymentChanged();
   const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"),
     import("../create/create-publish-wallet.ts"),
@@ -1076,9 +1068,6 @@ async function runLaunch(
   const routing = reviewedRoute && current.rules
     ? launchPaymentRouting({ reviewed: reviewedRoute, creator: signer.address, costs: payment.costs, fee: BigInt(current.rules.creation_fee), queries, options, reader })
     : undefined;
-  // A resume, after a cancel or a lost answer, is held to this press's figures, not to newer card quotes.
-  const pinFor = pressedFor(current, payment.costs);
-  if (routing && reviewedRoute && pinFor && sameDraft()) launchStore.set({ pressedRoute: { plan: reviewedRoute, for: pinFor } });
   return publishWithDraftLock("launch", draftId, signer.address, async () => {
     requireSameDraft();
     return publishLaunch({
@@ -1162,13 +1151,8 @@ function changeReadBack(attempted: LaunchState, error: unknown): unknown {
   const before = launchCosts(attempted);
   const now = launchCosts(latest);
   if (before && now && (now.fee > before.fee || now.buy > before.buy || now.quote.quote_type !== before.quote.quote_type)) return new LaunchPriceChanged();
-  if (latest.publishedLaunchId || sameCoin(latest, attempted)) return error;
+  if (latest.publishedLaunchId || !changedSince(attempted, latest)) return error;
   return new LaunchReviewAgain(DRAFT_CHANGED, { code: "draft_stale" });
-}
-
-/** The same settings and the same two pictures. */
-function sameCoin(left: LaunchState, right: LaunchState): boolean {
-  return matchesStoredDraft(left.draft, right.draft) && left.logoUrl === right.logoUrl && left.cover?.url === right.cover?.url;
 }
 
 async function checkLaunchProgress(creator: string, draftId: string, version: number, progress: LaunchDraftResponse["launch_progress"]) {
@@ -1238,8 +1222,9 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
       return;
     }
     const sameViewer = captureScope();
+    const confirmed = confirmedLaunch(current, payment);
     launching.current = true;
-    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, confirmed: { by: current.selfAddress, paysWith: paysWith(current, payment) }, sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
+    launchStore.set({ publishError: null, publishCancelled: false, reviewAgain: false, deposit: null, reviewing: false, confirmed, pressedRoute: pressedFor(current, confirmed.route, payment.costs), sheetOpen: true, publishStep: payment.finish ? "create_launch" : "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
     const sameEditor = () => {
       const current = launchStore.get();

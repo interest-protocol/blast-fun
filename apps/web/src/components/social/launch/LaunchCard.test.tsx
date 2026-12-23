@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
-import { LaunchFixture } from "./launch-fixture.testing";
+import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
@@ -152,7 +152,7 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap 327 SUI", "Graduates at 4.8K SUI", "Pool opens at 3.8K SUI", "Pool price Same as graduation", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap 327 SUI", "Graduates at 4.8K SUI", "Pool opens at 3.8K SUI", "Pool price Same · 21% burned", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).

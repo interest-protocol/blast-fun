@@ -5,7 +5,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import type { LaunchPayPlan } from "./launch-pay-plan.ts";
-import { cardRefusal, launchRoutes, needsReview, paysWith, pressedDrift, pressedFor, reviewedRouteOf } from "./launch-payment.ts";
+import { cardRefusal, confirmedLaunch, launchRoutes, needsReview, pressedDrift, pressedFor, reviewedRouteOf } from "./launch-payment.ts";
 import { DRAFT_UNLOCKED, initialLaunchState, launchStore, type LaunchState } from "./launch-store.ts";
 
 const rules = {
@@ -37,7 +37,7 @@ const DRAFT_ID = "00000000-0000-4000-8000-000000000201";
 const costs = (buy: bigint) => ({ buy }) as unknown as Parameters<typeof reviewedRouteOf>[2];
 const ready: LaunchState = { ...base, draftId: DRAFT_ID, selfAddress: SELF };
 const pinned = (plan: LaunchPayPlan, state: LaunchState = ready, buy = 50_000_000n): LaunchState =>
-  ({ ...state, pressedRoute: { plan, for: pressedFor(state, costs(buy))! } });
+  ({ ...state, pressedRoute: pressedFor(state, plan, costs(buy)) });
 
 test("a resume is held to the plan its press used, not to newer card quotes, while it fits", () => {
   const pressed = plan(19_000_000_000n);
@@ -59,11 +59,17 @@ test("a paused launch goes back to the review before another wallet signs it, or
   const swap = { routed: plan(19_000_000_000n), costs: costs(50_000_000n), finish: false };
   const direct = { ...swap, routed: null };
   const paused = { ...ready, publishError: "Launching was cancelled in your wallet." };
-  const straight = { ...paused, confirmed: { by: SELF, paysWith: paysWith(paused, direct) } };
+  const straight = { ...paused, confirmed: confirmedLaunch(paused, direct) };
   assert.equal(needsReview(straight, direct), false);
   assert.equal(needsReview(straight, swap), true, "the coin confirmed was spent elsewhere: a swap was never reviewed");
-  const swapped = { ...pinned(swap.routed), confirmed: { by: SELF, paysWith: paysWith(paused, swap) } };
+  const swapped = { ...pinned(swap.routed), confirmed: confirmedLaunch(paused, swap) };
   assert.equal(needsReview(swapped, direct), false, "the press's own plan still pays, whatever the card reads now");
+  assert.equal(needsReview({ ...swapped, pressedRoute: undefined }, { ...swap, routed: plan(24_000_000_000n) }), true, "a dearer swap in the same coin was never read");
+  // The wallet went and came back, which clears "Review again": the terms themselves are still compared.
+  assert.equal(needsReview({ ...straight, draft: { ...straight.draft, recipients: [{ label: "", address: SELF, bps: 100 }] } }, direct), true, "another tab changed a wallet");
+  const quantum = { worker: SELF, fee_mist: "2000000000" };
+  const stored = { draft_id: DRAFT_ID, version: 1, draft: straight.draft, post_quantum: quantum } as unknown as NonNullable<LaunchState["stored"]>;
+  assert.equal(needsReview({ ...straight, publishing: true, stored }, direct), true, "another tab started a post-quantum launch at the same price");
   for (const publishing of [false, true]) {
     const other = { ...straight, publishing, selfAddress: `0x${"d".repeat(64)}` };
     assert.equal(needsReview(other, direct), true, "another wallet would sign");

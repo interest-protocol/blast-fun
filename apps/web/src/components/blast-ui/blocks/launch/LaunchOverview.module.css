@@ -34,6 +34,10 @@
 .path { display: grid; grid-template-columns: minmax(0, 1fr); padding-block-end: 1rem; }
 .summary[data-path] { padding-block-end: .5rem; }
 .summary[data-path] dd { font-size: 1.5rem; line-height: 2rem; font-weight: 650; }
+.move [data-lower] { color: var(--warn); }
+button.move { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
+button.move::after { content: ""; position: absolute; inset: -.75rem -.5rem; }
+button.move:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 .summary dd > span[title] {
   display: inline-flex;
   align-items: center;

@@ -130,8 +130,8 @@ export type LaunchState = Readonly<{
   amountsTyped: boolean;
   /** The review is open: everything the launch sends, before Confirm. Nothing is under way yet, unlike `sheetOpen`. */
   reviewing: boolean;
-  /** What the last Confirm was for: a paused launch that another wallet would sign, or that would be paid another way, is reviewed again. */
-  confirmed?: Readonly<{ by: string | null; paysWith: string }>;
+  /** What the last Confirm agreed to: a paused launch that would now send anything else is reviewed again. */
+  confirmed?: ConfirmedLaunch;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
@@ -176,7 +176,15 @@ export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
 }
 
-export function selectedPostQuantum(state: LaunchState) {
+export function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draft"]): boolean {
+  try {
+    return sameLaunchDraft(parseLaunchDraft(left), parseLaunchDraft(right));
+  } catch {
+    return false;
+  }
+}
+
+export function selectedPostQuantum(state: Pick<LaunchState, "stored" | "selectPostQuantum" | "publishing" | "context">) {
   return state.stored?.post_quantum ?? (state.selectPostQuantum && !state.publishing ? state.context.post_quantum : undefined);
 }
 
@@ -186,7 +194,7 @@ export function launchFeeOf(state: Pick<LaunchState, "stored" | "context">): str
 }
 
 /** What creating the launch costs beside any post-quantum price, which replaces Blast's launch price. */
-export function creationFeeOf(state: LaunchState): bigint {
+export function creationFeeOf(state: Parameters<typeof selectedPostQuantum>[0] & Pick<LaunchState, "rules">): bigint {
   const creationFee = BigInt(state.rules?.creation_fee ?? 0);
   return selectedPostQuantum(state) ? creationFee - BigInt(launchFeeOf(state) ?? 0) : creationFee;
 }
@@ -283,6 +291,9 @@ export function admittedLaunchDraft(draft: LaunchDraft, rules: LaunchRules): Lau
 
 /** What a press's swap plan was made for: the draft, the wallet, and the amounts it pays. */
 export type PressedFor = Readonly<{ draftId: string; selfAddress: string; quoteType: string; creationFee: string; buy: string }>;
+/** The terms a launch is confirmed on, and the plan it swaps with; null when the wallet pays directly. */
+export type LaunchAgreement = Pick<LaunchState, "selfAddress" | "draft" | "logoUrl" | "cover" | "rules" | "stored" | "context" | "selectPostQuantum" | "publishing">;
+export type ConfirmedLaunch = LaunchAgreement & Readonly<{ route: LaunchPayPlan | null }>;
 export type PressedRoute = Readonly<{ plan: LaunchPayPlan; for: PressedFor }>;
 
 /**

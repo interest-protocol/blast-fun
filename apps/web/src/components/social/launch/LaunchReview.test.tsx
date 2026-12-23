@@ -97,7 +97,7 @@ test("the gas sheet copies the full launching address and resumes the same draft
 
 test("a paused launch another wallet would sign is read again, not resumed", () => {
   const state = review({ sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Launching was cancelled in your wallet." });
-  const sheet = (by: string | null) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, confirmed: { by, paysWith: "direct" } }} />);
+  const sheet = (by: string | null) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, confirmed: { ...state, selfAddress: by, route: null } }} />);
   assert.match(sheet(state.selfAddress), />Resume launching</);
   assert.match(sheet(`0x${"c".repeat(64)}`), />Review again</);
 });

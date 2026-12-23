@@ -2,7 +2,8 @@ import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, type LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import type { PoolPrice } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
+import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, pct, type LaunchDraft, type LaunchFigures } from "@blast/core/modules/social/launch/model.ts";
 import { fieldNumber, NO_VALUE } from "@blast/core/web/format.ts";
 
 export function creatorRecipientLabel(draft: LaunchDraft): string | null {
@@ -56,9 +57,21 @@ export function poolOpensAtGraduation(pool: number, terminal: number): boolean {
   return Math.abs(Math.round((pool / terminal - 1) * 10_000)) < 50;
 }
 
-/** Difference between the selected pool ratio and the projected terminal curve price, in whole percent. */
-export function poolPriceDifference(pool: number, terminal: number): string {
-  const gap = Math.round((pool / terminal - 1) * 10_000);
-  if (poolOpensAtGraduation(pool, terminal)) return "Same as graduation";
-  return `${share(Math.abs(gap))} ${gap > 0 ? "above" : "below"} graduation`;
+/**
+ * How the price moves from the curve's last trade into the pool, and why the market cap can fall more than that:
+ * unsold tokens leave the supply at graduation, burned or locked. Null when it cannot be worked out.
+ */
+export function poolPrice(figures: Pick<LaunchFigures, "poolAtCurveSupply" | "terminal"> | null, unsoldBps: number, burnable: boolean): PoolPrice | null {
+  if (!figures) return null;
+  const { poolAtCurveSupply: pool, terminal } = figures;
+  const gap = share(Math.abs(Math.round((pool / terminal - 1) * 10_000)));
+  const same = poolOpensAtGraduation(pool, terminal);
+  const lower = !same && pool < terminal;
+  const price = same ? "Same" : `${gap} ${lower ? "lower" : "higher"}`;
+  if (unsoldBps === 0) return { price, lower };
+  const gone = burnable ? "burned" : "locked";
+  const why = same
+    ? `Unsold tokens are ${gone} at graduation, so the market cap drops while the price stays the same.`
+    : `The pool opens ${gap} ${lower ? "below" : "above"} the last curve price, and unsold tokens are ${gone}, which lowers the market cap.`;
+  return { price, lower, supply: `${unsoldBps < 50 ? pct(unsoldBps) : share(unsoldBps)} ${gone}`, why };
 }

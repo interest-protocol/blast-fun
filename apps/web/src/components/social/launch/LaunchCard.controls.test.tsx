@@ -5,7 +5,7 @@ import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
 import { installTestDom, isOff, setInputValue, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
-const { LaunchFixture } = await import("./launch-fixture.testing");
+const { LaunchFixture } = await import("#web/app/dev/ui/screens/launch-form.dev.tsx");
 const { initialLaunchState, issuesOf, launchStore } = await import("./launch-store");
 
 test("link editing keeps a single field frame and pair search reaches the 50th coin", async (t) => {

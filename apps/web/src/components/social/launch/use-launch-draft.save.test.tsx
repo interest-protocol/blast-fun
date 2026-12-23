@@ -368,7 +368,7 @@ test("a price that changed is reviewed on the card at its new figure before the 
   assert.equal(launchCosts({ ...quantum, selectPostQuantum: true })?.fee, 1_000_000_000n);
 });
 
-test("a balance read at the press that pays another way goes back to the review before anything is signed", async (t) => {
+test("Confirm keeps the swap it was pressed on, even when the wallet check fails before anything is signed", async (t) => {
   const locks = Object.getOwnPropertyDescriptor(navigator, "locks");
   Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
   const api = () => ({ getAccessToken: () => Promise.resolve("token"), fetch: () => Promise.reject(new Error("offline")) });
@@ -386,7 +386,6 @@ test("a balance read at the press that pays another way goes back to the review 
   await act(async () => root.render(<Probe />));
   const state = { ...funded({ publishing: false, dirty: false }), walletSigner: "privy" as const, reviewing: true };
   const address = state.selfAddress!;
-  // The review swaps, for a wallet read a while ago with too little SUI. The SUI has arrived since.
   getQueryClient().setQueryData(walletCoinBalanceQuery(address, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey, { atoms: 5n, asOfMs: 1, revision: 0 }, { updatedAt: 1 });
   t.mock.method(globalThis, "fetch", async () => Response.json({ address, coin_type: SUI_COIN_TYPE, atoms: "200000000000", as_of_ms: 2 }));
   const costs = launchCosts(state);
@@ -397,10 +396,9 @@ test("a balance read at the press that pays another way goes back to the review 
   }] };
   launchStore.reset({ ...state, payRoute: { base: payRouteBase(state, costs, 5n, null)!, key: "k", status: "ready", plan } });
   await act(async () => launch());
-  assert.equal(launchStore.get().confirmed?.paysWith, `first_buy:${USDC_COIN_TYPE}`);
-  await waitFor(() => !launchStore.get().sheetOpen, "the launch let go");
-  assert.equal(launchStore.get().reviewing, true);
-  assert.equal(launchStore.get().publishError, null);
+  assert.equal(launchStore.get().confirmed?.route, plan);
+  await waitFor(() => launchStore.get().publishError, "the launch stops");
+  assert.equal(launchStore.get().pressedRoute?.plan, plan, "a resume is held to this swap, not to a newer quote");
 });
 
 test("an older draft response cannot reopen publishing, but a newer server row can", () => {
