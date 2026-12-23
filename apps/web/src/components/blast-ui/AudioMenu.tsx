@@ -2,7 +2,8 @@
 
 import { useContext, useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 import { useStore } from "zustand";
-import { SoundChoice, useFeel } from "#web/components/blast-feel/FeelProvider.tsx";
+import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { useFeel } from "#web/components/blast-feel/FeelProvider.tsx";
 import { saveLevels, useSoundLevels } from "#web/components/blast-feel/sound-levels.ts";
 import { soundStatus } from "#web/components/blast-feel/sound-status.ts";
 import { SkeletonRegion, SkeletonText } from "./Skeleton.tsx";

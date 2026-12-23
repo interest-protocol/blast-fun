@@ -60,9 +60,6 @@ const INERT: FeelContextValue = Object.freeze({
 
 const FeelContext = createContext<FeelContextValue>(INERT);
 
-/** Turns trades and alerts on or off. The signed-in shell replaces it with one that keeps the choice on the account. */
-export const SoundChoice = createContext<(enabled: boolean) => void>(setSoundEnabled);
-
 const loadAudio = () => import("./feel-mount.ts");
 
 /** Runs `load` once the page has settled, so sound never competes with what the trader came to see. */

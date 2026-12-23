@@ -22,7 +22,7 @@ import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-
 import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
-import { SoundChoice } from "#web/components/blast-feel/FeelProvider.tsx";
+import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";

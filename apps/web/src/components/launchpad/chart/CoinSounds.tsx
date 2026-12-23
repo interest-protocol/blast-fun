@@ -15,26 +15,26 @@ import { heardSwap, heardTrade, type SoundPage } from "./coin-sound-trades.ts";
  * The open coin's trades as sound (docs/social/audio.md). It reads the stream the screen already has, and does
  * nothing at all until the reader has turned sound on and the browser lets it play.
  */
-export function CoinSounds({ coinType, poolKey, quoteDecimals }: Pick<SoundPage, "coinType" | "poolKey" | "quoteDecimals">) {
+export function CoinSounds({ coinType, poolKey, quoteDecimals }: Pick<SoundPage, "poolKey" | "quoteDecimals"> & Readonly<{ coinType: string | null }>) {
   const { soundEnabled, follow } = useFeel();
   const ready = useStore(soundStatus, ({ state, loaded }) => state === "ready" && loaded.includes("trades"));
   const { wallet } = useActiveWallet(soundEnabled);
   const linked = useOwnWallets();
   const rate = useCoinPriceCurrency()?.rate ?? null;
-  const page = useEffectEvent((): SoundPage => ({
+  const page = useEffectEvent((coinType: string): SoundPage => ({
     coinType, poolKey, quoteDecimals, rate, own: wallet ? new Set([...linked, wallet.address]) : linked,
   }));
   useEffect(() => {
     const hub = soundEnabled && ready ? tabMarketStream() : null;
-    if (!hub) return;
-    const read = (frame: MarketTrade) => heardTrade(frame, page(), Date.now());
+    if (!hub || !coinType) return;
+    const read = (frame: MarketTrade) => heardTrade(frame, page(coinType), Date.now());
     return follow({
       screen: (hear) => {
         const stop = hub.observe(coinType, { live: () => undefined, trade: (frame) => hear(read(frame)) });
         // A coin that trades in many pools: the chart streams one or two, the coin's own tape has them all.
         const elsewhere = indexedPoolCoin(coinType) ? hub.subscribe({
           pools: [], swapCoin: coinType, expected: null,
-          listener: { state: () => undefined, coinTape: (_swaps, swap) => { if (swap) hear(heardSwap(swap, page(), Date.now())); } },
+          listener: { state: () => undefined, coinTape: (_swaps, swap) => { if (swap) hear(heardSwap(swap, page(coinType), Date.now())); } },
         }) : null;
         return () => {
           stop();
