@@ -2738,6 +2738,17 @@ Launch market caps and required funds.
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
 
+### PaymentLines
+
+[blocks/launch/PaymentLines.tsx](blocks/launch/PaymentLines.tsx) · examples [blocks/launch/PaymentLines.example.tsx](blocks/launch/PaymentLines.example.tsx) · `/dev/ui#blocks/launch/PaymentLines`
+
+What creating a coin or a presale costs, one line each, above its button.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `payment-lines` | Coin launch | both |
+| `payment-lines-presale` | Presale, balance not read yet | both |
+
 ### Face
 
 [blocks/leaderboard/Face.tsx](blocks/leaderboard/Face.tsx) · examples [blocks/leaderboard/Face.example.tsx](blocks/leaderboard/Face.example.tsx) · `/dev/ui#blocks/leaderboard/Face`

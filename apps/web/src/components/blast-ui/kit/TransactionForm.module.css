@@ -28,11 +28,6 @@
 
 .more { padding-block-start: var(--blast-space-2); }
 
-/* A group of settings: its line looks like a setting's, and starts and ends where theirs do. */
-[data-blast-ui] .section.section.section { --control-pad-start: 0; --control-pad-end: 0; inline-size: 100%; max-inline-size: none; block-size: auto; min-block-size: 2.75rem; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-.section [data-ui-label] > :last-child { flex: 1; min-inline-size: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
-.section [data-ui-label] > [data-warning] { color: var(--warn); }
-.section [data-warning] > svg { inline-size: 1rem; block-size: 1rem; margin-inline-end: var(--blast-space-1); vertical-align: middle; }
 /* What a panel moves as it opens never holds the page's scroll. */
 .settings, .rows { overflow-anchor: none; }
 
@@ -47,7 +42,6 @@
 /* The one exception: an address is never shortened, so it goes under its name. */
 .facts > [data-wide] { flex-direction: column; align-items: stretch; padding-block: var(--blast-space-1); }
 .facts > [data-wide] dd { text-align: start; white-space: normal; overflow-wrap: anywhere; }
-.facts > [data-total] > * { color: var(--ink); font-weight: 650; }
 .facts dd[data-tone="warn"] { color: var(--warn); }
 .facts dd[data-tone="down"] { color: var(--down); }
 .unknown { color: var(--muted); }

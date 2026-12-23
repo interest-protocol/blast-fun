@@ -33,10 +33,11 @@
   .panel :global(.cr-fold-body) { padding-inline: 0; }
 }
 
-/* The button is a child of the card, not of the form, so a phone can pin it while the terms scroll. */
-.panel > [data-transaction-form] { --ticket-inset: 0rem; --amount-inset: 0rem; display: contents; }
-.panel > [data-transaction-form] > :first-child { margin-block-start: var(--blast-space-8); }
-.action { min-width: 0; margin-block-start: var(--blast-space-2); }
+/* The button is a child of the card, not of this section, so a phone can pin it while the terms scroll. */
+.publishing { display: contents; }
+.finish { composes: finish from "../launch/launch-card.module.css"; gap: 0; margin-block-start: var(--blast-space-6); }
+.gas { composes: gas from "../launch/launch-card.module.css"; }
+.action { display: grid; gap: var(--blast-space-2); min-width: 0; margin-block-start: var(--blast-space-2); }
 @container (max-width: 32rem) {
   .panel :global(.cr-fold-label) { gap: var(--blast-space-2); }
 }

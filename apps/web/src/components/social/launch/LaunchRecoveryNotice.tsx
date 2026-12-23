@@ -13,7 +13,7 @@ import { lcx } from "./lcx";
 
 const tickers = (symbol: string) => (symbol ? [`$${symbol}`] : []);
 
-/** The server unwound a refunded publication: the draft is editable again. */
+/** Replaces "Start a new draft" once the server unwinds a refunded publication: the draft is editable again. */
 export function LaunchRefundNotice({ state }: Readonly<{ state: LaunchState }>) {
   const refund = launchRefundNotice(state);
   const tx = useExplorerUrl("tx", refund?.refund_digest);

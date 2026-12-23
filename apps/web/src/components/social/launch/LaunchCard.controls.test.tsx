@@ -29,7 +29,7 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
     root.render(<LaunchCard form={{ state: live, issues: issuesOf(live), rules }} onLogo={() => undefined} />);
   });
   await render();
-  await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent!.startsWith("Description & links"))!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".description")!.click());
   await render();
   assert.ok(launchStore.get().descriptionOpen);
   for (const label of ["X handle", "Telegram", "Website", "Docs URL", "Audit URL"]) {
@@ -155,7 +155,6 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
     if (!hold) await act(async () => settleQueries(client));
   }
   const button = () => container.querySelector<HTMLButtonElement>("[data-launch]")!;
-  const fact = (label: string) => [...container.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent ?? null;
   const press = async (label: string) => act(async () => {
     [...container.querySelectorAll("button")].find((item) => item.textContent === label)!.click();
   });
@@ -188,14 +187,16 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   atoms = "1436236979";
   await show();
   assert.equal(button().textContent, "Add 0.57 SUI");
-  assert.match(fact("Then")!, /^Add name, ticker and logo$/);
+  assert.match(container.textContent!, /Add name, ticker and logo/);
+  assert.equal(container.querySelector(".note button [data-ui-chevron]"), null);
+  assert.ok(container.querySelector('.note button > svg[aria-hidden="true"]'));
   assert.doesNotMatch(container.textContent!, /Recheck balance|Check draft/);
   await press("Add 0.57 SUI");
   assert.equal(launches, 0);
   assert.equal(deposits, 1);
   assert.deepEqual(launchStore.get().draft, base.draft);
   await show({ ...complete, publishing: true, receiptError: "Couldn’t check launch progress. Code: request_failed. Reference: launch-12." });
-  assert.equal(container.querySelector('[role="alert"] .err-code')?.textContent?.trim(), "Code: request_failed. Reference: launch-12.");
+  assert.equal(container.querySelector('[role="status"] .err-code')?.textContent?.trim(), "Code: request_failed. Reference: launch-12.");
   assert.equal(button().textContent, "Retry progress");
   await press("Retry progress");
   assert.equal(launches, 0);
@@ -211,10 +212,10 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(isOff(button()), false, "confirmed publication no longer needs the initial reserve");
   await show(quantum);
   assert.equal(button().textContent, "Add 1.57 SUI");
-  const summary = container.querySelector('[aria-label="Costs and terms"]')!;
+  const summary = container.querySelector('[aria-label="Launch payment"]')!;
   assert.match(summary.textContent!, /Required balance3 SUI \+ gas/);
   assert.doesNotMatch(summary.textContent!, /3\.000002|0\.000002|Blast pays/);
-  assert.equal(fact("Then"), "Add name, ticker and logo", "what else is missing is a row, never small text by the button");
+  assert.ok(button().compareDocumentPosition(container.querySelector(".note button")!) & 4, "requirements follow the primary action");
   assert.equal(reads, 1);
   await fund("3000002000");
   assert.equal(button().textContent, "Add name, ticker and logo");
@@ -267,6 +268,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.match(container.textContent!, /Checking SUI balance/);
   await show();
   assert.equal(button().textContent, "Add name, ticker and logo", "what is missing does not wait for the balance");
+  assert.equal(container.querySelector(".note")?.textContent, "Checking SUI balance", "and the read is still told to a screen reader");
   hold = undefined;
   address = "0x" + "3".repeat(64);
   atoms = "1000000000";

@@ -85,21 +85,22 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     await rerender();
   }
   const button = () => container.querySelector<HTMLButtonElement>("[data-launch]")!;
-  const fact = (label: string) => [...container.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent?.replace(/\u00a0/g, " ") ?? null;
 
   // A wallet session (or an unknown signer) keeps today's way: add the coin.
   for (const walletSigner of ["wallet", null] as const) {
     await show({ walletSigner });
     assert.equal(button().textContent, "Add 50 USDC");
-    assert.equal(fact("First buy swap"), null);
+    assert.equal(container.querySelector("[data-routed]"), null);
   }
   assert.equal(quotes.length, 0, "only a Blast wallet is quoted");
 
   await show({ walletSigner: "privy" });
   await planned();
-  assert.match(fact("First buy swap") ?? "", /^20\.\d+ SUI → 50 USDC$/, "the form shows the swap");
+  const routed = container.querySelector('[aria-label="Paid with other coins"]');
+  assert.ok(routed, "the review shows the swap");
+  assert.match(routed.textContent!.replace(/\u00a0/g, " "), /^First buy20\.\d+ SUI → 50 USDC$/);
   assert.doesNotMatch(container.textContent!, /Add 50 USDC/);
-  assert.deepEqual([fact("Unused gas"), fact("Swap change")], ["Stays in your wallet", "Stays in your wallet"]);
+  assert.match(container.textContent!, /Unused gas and swap change stay in your wallet/);
   assert.equal(quotes.length, 1);
   assert.equal(quotes[0]!.in_coin, SUI_COIN_TYPE);
   assert.equal(quotes[0]!.out_coin, USDC_COIN_TYPE);
@@ -145,7 +146,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     wallet = "read";
     await act(async () => button().click());
     await planned();
-    assert.ok(fact("First buy swap"), "the plan comes once the wallet is read");
+    assert.ok(container.querySelector('[aria-label="Paid with other coins"]'), "the plan comes once the wallet is read");
   }
 
   // Gas is the one thing no swap pays: the button asks for that alone, as the line above it does, not for the fee too.
