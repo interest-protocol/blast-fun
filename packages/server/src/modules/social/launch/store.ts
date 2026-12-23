@@ -54,6 +54,8 @@ export type LaunchPublication = Readonly<{
   fee: "wallet" | "sponsored";
   steps: Partial<Record<LaunchPublishStepKind, LaunchStepPlan>>;
   postQuantum?: PostQuantumPublication;
+  /** Blast's price for the launch, agreed when its coin was first published (`LAUNCH_FEE_CAPABILITY`). Absent when none was. */
+  launchFeeMist?: string;
 }>;
 
 export type LaunchDraftRow = Readonly<{
@@ -542,12 +544,13 @@ function assertPrepaymentStep(worker: PostQuantumPublication | undefined, step: 
 }
 
 /** Only the winner is returned to a signer. Every retry returns the same executable bytes. */
-export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: LaunchReplacement | null, creatorX: LaunchCreatorX | null, postQuantum?: PostQuantumPublication): Promise<LaunchStepPlan> {
+export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: LaunchReplacement | null, creatorX: LaunchCreatorX | null, price: Pick<LaunchPublication, "postQuantum" | "launchFeeMist"> = {}): Promise<LaunchStepPlan> {
+  const { postQuantum } = price;
   const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const row = rows[0];
   if (!row) throw new SocialRouteError("not_found");
   if (row.version !== version || row.published_launch_id !== null) throw new SocialRouteError("draft_conflict");
-  const publication: LaunchPublication = row.publication ?? { creator, fee, steps: {}, postQuantum };
+  const publication: LaunchPublication = row.publication ?? { creator, fee, steps: {}, ...price };
   if (publication.creator !== creator || publication.fee !== fee) throw new SocialRouteError("draft_published");
   if (step === "publish_coin" && (publication.postQuantum?.worker !== postQuantum?.worker ||
     Boolean(publication.postQuantum?.prepayment) !== Boolean(postQuantum?.prepayment) || publication.postQuantum?.fee_mist !== postQuantum?.fee_mist)) throw new SocialRouteError("draft_published");

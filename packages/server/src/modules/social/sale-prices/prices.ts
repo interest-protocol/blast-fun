@@ -3,19 +3,22 @@ import { MIST_PER_SUI } from "@mysten/sui/utils";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PRESALE_FEE_DEFAULT_SUI } from "@blast/core/modules/social/contracts/create.ts";
+import type { LaunchPostQuantumTerms } from "@blast/core/modules/social/contracts/launch.ts";
 import type { CoinNameSettings, PromotionSettings } from "@blast/server/config/runtime-config.ts";
 
 /**
  * The prices the admin website sets (`mission_control_sale_price`, 0229): a coin
- * name in whole USDC, a boost and a presale in whole SUI. Without a row a product
+ * name in whole USDC, everything else in whole SUI. Without a row a product
  * costs what the service's settings say (`BLAST_COIN_NAME_PRICE_USDC`,
- * `BLAST_PROMOTION_PRICE_SUI`), and a presale `PRESALE_FEE_DEFAULT_SUI`. Whether
- * anything is on sale, and to whom, stays with those settings: a price here never
- * opens a sale.
+ * `BLAST_PROMOTION_PRICE_SUI`, `LAUNCH_POST_QUANTUM_FEE_MIST`), a presale
+ * `PRESALE_FEE_DEFAULT_SUI`, and launching a coin nothing. Whether anything is on
+ * sale, and to whom, stays with those settings: a price here never opens a sale.
  */
-export const SALE_PRODUCTS = ["coin_name", "boost", "presale"] as const;
+export const SALE_PRODUCTS = ["coin_name", "boost", "presale", "coin_launch", "post_quantum"] as const;
 export type SaleProduct = (typeof SALE_PRODUCTS)[number];
 export const SALE_PRICE_MAX = 100_000;
+/** Launching a coin is the one thing that may be free. */
+export const salePriceMin = (product: SaleProduct): number => (product === "coin_launch" ? 0 : 1);
 
 /** `version` goes on every order bought at this price (`price_version`). */
 export type SalePrice = Readonly<{ amount: number; version: string }>;
@@ -65,4 +68,14 @@ export function promotionsAt(settings: PromotionSettings, price: SalePrice | nul
 /** What creating a presale costs. */
 export function presaleFeeMistAt(price: SalePrice | null): bigint {
   return BigInt(price?.amount ?? PRESALE_FEE_DEFAULT_SUI) * MIST_PER_SUI;
+}
+
+/** What launching a coin costs. A post-quantum coin pays its own price instead (`postQuantumTermsAt`). */
+export function launchFeeMistAt(price: SalePrice | null): bigint {
+  return BigInt(price?.amount ?? 0) * MIST_PER_SUI;
+}
+
+/** What publishing a post-quantum coin costs: the admin website's price, or the settings' own while it has set none. */
+export function postQuantumTermsAt(terms: LaunchPostQuantumTerms, price: SalePrice | null): LaunchPostQuantumTerms {
+  return price === null ? terms : { ...terms, fee_mist: String(BigInt(price.amount) * MIST_PER_SUI) };
 }

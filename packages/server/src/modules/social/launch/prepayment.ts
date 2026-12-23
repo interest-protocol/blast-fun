@@ -7,7 +7,7 @@ import { launchPostQuantumDeliverySchema, type LaunchPostQuantumTerms } from "@b
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import type { SocialRequestContext } from "../route-kit/route.ts";
-import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, workerHandoffTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
+import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, treasuryShare, workerHandoffTransaction, type EffectsTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
 import {
   postQuantumQuotaDay,
   recordSupersededPlan,
@@ -175,17 +175,21 @@ export async function settlePrepayment(context: Write, draft: PrepaidDraft, publ
 export async function deliverPostQuantum(context: Write, signal: AbortSignal, draft: PrepaidDraft, input: Readonly<{
   publisher: PostQuantumPublisher;
   publication: ReturnType<typeof readPinnedPublication>;
+  published: EffectsTransaction;
   creator: string;
   digest: string;
 }>) {
-  const { publisher, publication, creator, digest } = input;
-  if (draft.publication.postQuantum?.delivery) return launchPostQuantumDeliverySchema.parse(draft.publication.postQuantum.delivery);
-  const prior = draft.publication.postQuantum?.handoff;
+  const { publisher, publication, published, creator, digest } = input;
+  const terms = draft.publication.postQuantum;
+  if (terms?.delivery) return launchPostQuantumDeliverySchema.parse(terms.delivery);
+  const prior = terms?.handoff;
   const result = prior ? await publisher.read(prior.digest, signal) : null;
   const expired = prior && result === null && await publisher.expiredWithoutExecution(prior, signal);
   const handoff = prior && result?.$kind !== "FailedTransaction" && !expired ? prior :
     await (async () => {
-      const proposed = await publisher.prepare(workerHandoffTransaction(publication.coin, creator), signal, HANDOFF_GAS_BUDGET);
+      const payment = publisher.treasury && terms?.prepayment
+        ? { treasury: publisher.treasury, amountMist: treasuryShare(terms.fee_mist, published) } : null;
+      const proposed = await publisher.prepare(workerHandoffTransaction(publication.coin, creator, payment), signal, HANDOFF_GAS_BUDGET);
       return context.transaction((social) => saveWorkerHandoff(social, {
         accountId: draft.accountId, draftId: draft.draftId, publicationDigest: digest, proposed, replaces: prior?.digest ?? null,
       }), { label: "social.launch_post_quantum_handoff" });
@@ -231,7 +235,7 @@ export async function recoverPrepayments(context: Write, publisher: PostQuantumP
       if ("unpaid" in result || "refunded" in result) continue;
       const publication = readPinnedPublication(result.published, terms,
         plan.plan.launchpad_original_package_id, plan.plan.core_original_package_id);
-      await deliverPostQuantum(context, signal, draft, { publisher, publication, creator: draft.publication.creator, digest: plan.digest });
+      await deliverPostQuantum(context, signal, draft, { publisher, publication, published: result.published, creator: draft.publication.creator, digest: plan.digest });
     } catch {
       observeMetric("social.launch", { operation: "prepayment_recovery", outcome: "retry" });
     }

@@ -122,9 +122,40 @@ With `launch_recovery=1`:
 
 Without it every answer is unchanged.
 
+### What a launch costs
+
+The contract's own creation fee (`LaunchConfig.creation_fee`) is 0 on mainnet.
+Beside it Blast charges one of two prices, both set on the
+[admin website](../admin/prices.md) in whole SUI:
+
+- **A coin** costs nothing until a price is set. `create_launch` pays it to
+  `BLAST_LAUNCH_FEE_TREASURY` in its own transaction, so a launch that is not
+  created costs nothing. The contract does not ask for it: only our page does.
+  - A request with `launch_fee=1` gets `launch_fee`, in MIST, and
+    `rules.creation_fee` then includes it, so every sum a page makes from the
+    rules is what the creator pays. The page names it as `launch_fee` in the
+    publish body.
+  - The price is agreed at `publish_coin` and saved with the publication
+    (`launchFeeMist`). The later steps keep it whatever a launch costs by then.
+    Resetting the draft agrees the current price again.
+  - A page that names another price gets `409 price_changed` with the current
+    `launch_fee`, and nothing is built. A page that names none, from before the
+    fee, starts a launch without it.
+- **A post-quantum coin** costs its own price instead, never both. The creator
+  pays the worker before it publishes the coin, so that a publication that fails
+  can be refunded. When the worker hands the coin over, the same transaction
+  sends the treasury what is left: the fee, less the gas the publication used
+  (about 1.1 SUI) and less 0.1 SUI for the handover. A price below that leaves
+  nothing to send, and the worker pays the rest of the gas from its own SUI. An
+  agreed price that is no longer current answers `409 price_changed` with
+  `post_quantum`, the current terms.
+
+The 2 SUI the page asks a wallet to hold is not a price. It is kept back for
+the network fees, and what they do not use stays in the wallet.
+
 ### Paying with any coin
 
-A Blast wallet may pay the creation fee (SUI) and the first buy (the quote
+A Blast wallet may pay the creation fee (SUI, Blast's launch price included) and the first buy (the quote
 coin) from another coin it holds. The publish body (`POST
 /api/social/me/drafts/{id}/publish`, at most 12 KiB) takes two optional sealed
 trade quote ids from `POST /api/social/trades/quote`:

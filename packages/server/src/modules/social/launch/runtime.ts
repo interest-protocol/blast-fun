@@ -9,11 +9,13 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { nameSuiError, withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
-import { launchPostQuantumDeliverySchema, type LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_FEE_CAPABILITY, launchPostQuantumDeliverySchema, type LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
 import type { LaunchRules, LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { reserveLaunchMediaCleanup } from "./media.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { createCreatorCapsChain } from "@blast/server/modules/social/creator-claims/chain.ts";
@@ -31,6 +33,7 @@ import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-tem
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
 import { launchDeployment, launchRulesForClient, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
 import type { LaunchStepPlan } from "@blast/server/modules/social/launch/store.ts";
+import { launchFeeMistAt, postQuantumTermsAt, readSalePrice, type SaleProduct } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { createPostQuantumPublisher, readWorkerHandoff, readWorkerPublication } from "./post-quantum.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
@@ -77,8 +80,17 @@ async function canPublish(deployment: NonNullable<ReturnType<typeof launchDeploy
 const postQuantumPublisher = () => processSingleton("social.launch.post-quantum", () => {
   const config = runtimeConfig().launchPostQuantum;
   const client = config && createNode();
-  return { worker: client && config ? createPostQuantumPublisher(client, config.signer, config.terms) : null };
+  return { worker: client && config ? createPostQuantumPublisher(client, config.signer, config.terms, runtimeConfig().social.launchFeeTreasury) : null };
 }).worker;
+
+/** The admin website's price, read when it is agreed: a page naming an older one is told the current price once, not twice. */
+const launchPrice = (product: SaleProduct) =>
+  readSalePrice(autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.launch_price" }), product);
+
+const launchFee = () => {
+  const treasury = runtimeConfig().social.launchFeeTreasury;
+  return treasury ? { treasury, currentMist: async () => launchFeeMistAt(await launchPrice("coin_launch")) } : null;
+};
 
 /** What `/launch` renders with before a draft loads: the rules, or why launching is off. */
 export async function launchPageContext(params: URLSearchParams): Promise<LaunchPageContext> {
@@ -87,9 +99,14 @@ export async function launchPageContext(params: URLSearchParams): Promise<Launch
     const rules = launchRulesForClient(await launchRules(), params);
     if (rules.quotes.length === 0) return { rules, publish: { available: false, reasons: ["quote_not_admitted"] } };
     const config = runtimeConfig();
-    const terms = postQuantumPublisher()?.terms;
+    const publisher = postQuantumPublisher();
+    const [fee, terms] = await settledAll([
+      params.get(LAUNCH_FEE_CAPABILITY) === "1" ? launchFee()?.currentMist() ?? 0n : null,
+      publisher && launchPrice("post_quantum").then((price) => postQuantumTermsAt(publisher.terms, price)),
+    ]);
     return {
-      rules,
+      rules: fee ? { ...rules, creation_fee: String(BigInt(rules.creation_fee) + fee) } : rules,
+      ...(fee === null ? {} : { launch_fee: fee.toString() }),
       creator_x_available: Boolean(config.launchCreatorXSocialDataKey && config.creatorClaimSigner),
       ...(terms ? { post_quantum: terms } : {}),
       publish: { available: true, reasons: [] },
@@ -129,6 +146,8 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       kit: sharedSocialRouteKit(),
       rules: launchRules,
       postQuantumPublisher: postQuantumPublisher(),
+      postQuantumTerms: async (terms) => postQuantumTermsAt(terms, await launchPrice("post_quantum")),
+      launchFee: launchFee(),
       requirePrepayment: config.launchPostQuantum?.requirePrepayment,
       deployment: launchDeployment,
       canPublish,

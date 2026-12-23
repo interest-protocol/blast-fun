@@ -581,6 +581,12 @@ block new pay-at-launch plans. While it is false, old clients can still
 start a worker publication without paying first. Existing legacy plans
 retain their original terms. Ordinary wallet launches are unchanged.
 
+With `BLAST_LAUNCH_FEE_TREASURY` set, the handoff of a prepaid coin also sends
+the treasury what its fee leaves after gas
+([what a launch costs](../../docs/launchpad/launch-creation.md#what-a-launch-costs)).
+The worker's balance then no longer grows, and a price below about 1.2 SUI
+shrinks it: watch it on the admin website's gas wallets and top it up there.
+
 Keep the worker signer and a gas reserve available while payments, delivery
 or refunds are pending. A recovery pass leases up to five drafts each minute.
 It retries the same digest after ambiguous results. A confirmed failed or

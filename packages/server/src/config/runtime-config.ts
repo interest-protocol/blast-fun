@@ -140,6 +140,8 @@ export type RuntimeConfig = Readonly<{
     createFeePolicy: CreateFeePolicy;
     /** `BLAST_PRESALE_FEE_TREASURY`: the Sui address the presale fee is sent to. Null while unset, and then a presale that asks to pay it cannot be published. */
     presaleFeeTreasury: string | null;
+    /** `BLAST_LAUNCH_FEE_TREASURY`: the Sui address launch fees are sent to. Null while unset: launching a coin is free, and a post-quantum fee stays with its worker. */
+    launchFeeTreasury: string | null;
     /** Undefined keeps the route kit's default share. */
     routeMetricSampleRate: number | undefined;
   }>;
@@ -296,7 +298,8 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     social: {
       createDraftLimit: boundedInteger(environment, "SOCIAL_CREATE_DRAFT_LIMIT", 25, 1, 100),
       createFeePolicy: configuredFeePolicy(environment.SOCIAL_CREATE_FEE_POLICY),
-      presaleFeeTreasury: presaleFeeTreasury(environment),
+      presaleFeeTreasury: feeTreasury(environment, "BLAST_PRESALE_FEE_TREASURY"),
+      launchFeeTreasury: feeTreasury(environment, "BLAST_LAUNCH_FEE_TREASURY"),
       routeMetricSampleRate: routeMetricSampleRate(environment),
     },
     presaleSettingsDefaults: presaleSettingsDefaults(environment),
@@ -374,10 +377,10 @@ export type PromotionSettings = Readonly<{
 
 const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
 
-function presaleFeeTreasury(environment: Environment): string | null {
-  const treasury = environment.BLAST_PRESALE_FEE_TREASURY?.trim();
+function feeTreasury(environment: Environment, name: "BLAST_PRESALE_FEE_TREASURY" | "BLAST_LAUNCH_FEE_TREASURY"): string | null {
+  const treasury = environment[name]?.trim();
   if (!treasury) return null;
-  checkTreasury(treasury, "BLAST_PRESALE_FEE_TREASURY");
+  checkTreasury(treasury, name);
   return normalizeSuiAddress(treasury);
 }
 

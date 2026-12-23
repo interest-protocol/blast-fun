@@ -45,6 +45,8 @@ export function memeDependencies(deployment: BlastDeployment): string[] {
   ];
 }
 
+export type LaunchFee = Readonly<{ treasury: string; amountMist: bigint }>;
+
 export type LaunchStepInput = Readonly<{
   step: LaunchPublishStepKind;
   deployment: BlastDeployment;
@@ -58,6 +60,8 @@ export type LaunchStepInput = Readonly<{
   /** A Blast wallet's step is sponsored: its SUI comes from the account's own coins, never the gas coin. */
   sponsored: boolean;
   postQuantum?: LaunchPostQuantumTerms;
+  /** `create_launch` only: Blast's own price for the launch, beside the contract's creation fee. */
+  launchFee?: LaunchFee | null;
   /** `create_launch` only: the quotes whose swaps fund the creation fee and/or the first buy. */
   routing?: LaunchRouting | null;
 }>;
@@ -121,9 +125,11 @@ export function createLaunchWithCoins(builder: LaunchpadTransactions, options: C
  * the SDK would split them from the wallet, the SDK's sequence, and whatever
  * the swaps returned above those amounts sent back to the creator. A leg
  * without a quote is paid from the wallet exactly as the SDK pays it. With a
- * SUI quote coin, the first buy's one quote pays the fee too.
+ * SUI quote coin, the first buy's one quote pays the fee too. What pays the
+ * creation fee also pays Blast's launch fee.
  */
-async function routedCreateLaunch(builder: LaunchpadTransactions, options: CreateLaunchOptions, routing: LaunchRouting, creator: string, sponsored: boolean): Promise<Transaction> {
+async function routedCreateLaunch(builder: LaunchpadTransactions, options: CreateLaunchOptions, routing: LaunchRouting, input: Pick<LaunchStepInput, "creator" | "sponsored" | "launchFee">): Promise<Transaction> {
+  const { creator, sponsored, launchFee } = input;
   const tx = new Transaction();
   tx.setSenderIfNotSet(creator);
   const useGasCoin = !sponsored;
@@ -135,12 +141,14 @@ async function routedCreateLaunch(builder: LaunchpadTransactions, options: Creat
   const direct = (type: string, amount: bigint): LaunchCoinSource => (inner) => inner.coin({ type, balance: amount, useGasCoin });
   const quoteType = normalizeStructTag(options.quoteType);
   const sui = normalizeStructTag(SUI_COIN_TYPE);
-  const feePaidBy = feeOutput ?? (quoteType === sui && options.creationFee > 0n ? buyOutput : null);
+  const feePaidBy = feeOutput ?? (quoteType === sui && options.creationFee + (launchFee?.amountMist ?? 0n) > 0n ? buyOutput : null);
+  const paySui = (amount: bigint): LaunchCoinSource => feePaidBy ? split(feePaidBy, amount) : direct(sui, amount);
   const firstBuy = options.preShareBuy?.quoteAmount ?? 0n;
   createLaunchWithCoins(builder, options, {
-    creationFee: feePaidBy ? split(feePaidBy, options.creationFee) : direct(sui, options.creationFee),
+    creationFee: paySui(options.creationFee),
     quoteCoin: firstBuy > 0n ? (buyOutput ? split(buyOutput, firstBuy) : direct(quoteType, firstBuy)) : null,
   }, tx);
+  if (launchFee) tx.transferObjects([paySui(launchFee.amountMist)(tx)], launchFee.treasury);
   const change = [feeOutput, buyOutput].filter((output): output is TransactionObjectArgument => output !== null);
   tx.transferObjects(change, creator);
   return tx;
@@ -212,7 +220,11 @@ export async function launchStepTransaction(input: LaunchStepInput): Promise<Tra
   const options = createLaunchOptions({ ...input, coin });
   const routing = input.routing ?? null;
   if (routing && input.postQuantum) throw new LaunchStepError("launch_step_routing_unsupported");
-  const tx = routing ? await routedCreateLaunch(builder, options, routing, input.creator, input.sponsored) : builder.createLaunch(options);
+  const tx = routing ? await routedCreateLaunch(builder, options, routing, input) : builder.createLaunch(options);
+  if (!routing && input.launchFee) {
+    const { treasury, amountMist } = input.launchFee;
+    tx.transferObjects([tx.coin({ balance: amountMist, useGasCoin: !input.sponsored })], treasury);
+  }
   if (input.postQuantum) {
     tx.moveCall({
       target: "0x2::coin::send_funds",

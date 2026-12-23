@@ -6,14 +6,15 @@ import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PRESALE_FEE_DEFAULT_SUI } from "@blast/core/modules/social/contracts/create.ts";
+import type { LaunchPostQuantumTerms } from "@blast/core/modules/social/contracts/launch.ts";
 import { runtimeConfig, type RuntimeConfig } from "@blast/server/config/runtime-config.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
 import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
-import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, setSalePrice, type SaleProduct } from "./prices.ts";
+import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, salePriceMin, setSalePrice, type SaleProduct } from "./prices.ts";
 
 /**
  * The admin website's prices (Jose 2026-12-22): what a coin name costs in USDC,
- * and a boost and a presale in SUI.
+ * and a boost, a presale, launching a coin and a post-quantum coin in SUI.
  *
  *   GET                              today's price of each, how long it lasts, whether it is on sale, and its last changes
  *   POST {product, amount, reason}   sets one price for the next buyers
@@ -26,21 +27,24 @@ const HISTORY_LIMIT = 10;
 
 const changeSchema = z.strictObject({
   product: z.enum(SALE_PRODUCTS),
-  /** Whole USDC for a coin name, whole SUI for a boost or a presale. */
-  amount: z.number().int().min(1).max(SALE_PRICE_MAX),
+  /** Whole USDC for a coin name, whole SUI for the rest. */
+  amount: z.number().int().max(SALE_PRICE_MAX),
   reason: z.string().trim().min(1).max(500).refine((value) => !/[\u0000-\u001f\u007f]/.test(value)),
-});
+}).refine(({ product, amount }) => amount >= salePriceMin(product));
 
 function failure(status: number, code: string, message: string): Response {
   return publicJson({ error: { code, message } }, { status, headers: HEADERS });
 }
 
 type SaleSettings = Pick<RuntimeConfig, "coinNames" | "coinNamesRead" | "promotions" | "promotedSpotsRead">
-  & Readonly<{ social: Pick<RuntimeConfig["social"], "presaleFeeTreasury"> }>;
+  & Readonly<{
+    social: Pick<RuntimeConfig["social"], "presaleFeeTreasury" | "launchFeeTreasury">;
+    launchPostQuantum: Readonly<{ terms: LaunchPostQuantumTerms }> | null;
+  }>;
 
 type ProductSettings = Readonly<{ amount: number | null; hours: number | null; onSale: boolean }>;
 
-/** What the service's settings say about one product; `amount` and `hours` are null while they sell none of it. A presale has no end. */
+/** What the service's settings say about one product; `amount` and `hours` are null while they sell none of it. A presale and a launch have no end. */
 function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings {
   if (product === "coin_name") {
     const { coinNames } = config;
@@ -51,6 +55,11 @@ function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings
     };
   }
   if (product === "presale") return { amount: PRESALE_FEE_DEFAULT_SUI, hours: null, onSale: config.social.presaleFeeTreasury !== null };
+  if (product === "coin_launch") return { amount: 0, hours: null, onSale: config.social.launchFeeTreasury !== null };
+  if (product === "post_quantum") {
+    const terms = config.launchPostQuantum?.terms;
+    return { amount: terms ? Number(terms.fee_mist) / 1e9 : null, hours: null, onSale: terms !== undefined };
+  }
   const { promotions } = config;
   return {
     amount: promotions && Number(promotions.priceMist / 1_000_000_000n),
@@ -68,7 +77,7 @@ async function list(pool: Pool, config: SaleSettings): Promise<Response> {
     const [price, { rows }] = await Promise.all([
       readSalePrice(prices, product),
       log.read<HistoryRow>(
-        `SELECT target, (before ->> 'amount')::int AS before_amount, (after ->> 'amount')::int AS after_amount, reason, acted_at
+        `SELECT target, (before ->> 'amount')::float8 AS before_amount, (after ->> 'amount')::int AS after_amount, reason, acted_at
            FROM social_operator_log
           WHERE action = 'price.set' AND target = $1
           ORDER BY acted_at DESC
@@ -96,7 +105,7 @@ async function change(request: Request, pool: () => Pool, config: () => SaleSett
   }
   const parsed = changeSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return failure(400, "ADMIN_REQUEST_INVALID", `Enter a whole number from 1 to ${SALE_PRICE_MAX} and a reason (1 to 500 characters).`);
+    return failure(400, "ADMIN_REQUEST_INVALID", `Enter a whole number from 1 to ${SALE_PRICE_MAX} (0 makes launching a coin free) and a reason (1 to 500 characters).`);
   }
   const { product, amount, reason } = parsed.data;
   const changed = await withTransaction(pool(), async (transaction) => {
