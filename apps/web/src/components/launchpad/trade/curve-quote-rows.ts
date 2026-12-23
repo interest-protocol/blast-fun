@@ -30,7 +30,7 @@ export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, 
 }>): QuoteRows {
   const minimum = estimate && estimate.minimum !== "Unavailable" ? estimate.minimum : null;
   const unit = direction === "buy" ? asset?.symbol : asset?.quote.symbol;
-  const short = minimum && asset ? compactTradeText(minimum, asset) : minimum;
+  const short = minimum && asset ? compactTradeText(minimum, asset, "floor") : minimum;
   return {
     feeLabel: "Curve fee",
     priceChanged,
@@ -60,6 +60,7 @@ function curveExtras(preview: IndicativeEstimate | null | undefined, bonded: str
   if (bonded) rows.push({ label: "Bonded after buy", value: bonded });
   if (preview?.refund) rows.push({ label: "Refund", value: displayUnits(preview.refund, asset) });
   if (preview?.burn) rows.push({ label: "Burned", value: displayUnits(preview.burn, asset) });
+  if (preview?.burnRate) rows.push({ label: "Burn rate", value: preview.burnRate });
   return rows;
 }
 

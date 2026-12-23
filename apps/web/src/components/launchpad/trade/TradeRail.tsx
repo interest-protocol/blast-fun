@@ -408,6 +408,7 @@ function reviewedEstimate<Input>(state: ActionState<Input>): IndicativeEstimate 
     detail: facts.fees,
     refund: facts.refund,
     burn: facts.burn,
+    burnRate: facts["burn-rate"],
   };
 }
 

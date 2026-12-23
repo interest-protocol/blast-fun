@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  curveAmount, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
+  curveAmount, curveCandidate, curveControls, curvePays, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -102,6 +102,8 @@ test("Max trades every atom, past the places its field shows; anything else trad
   assert.equal(curveAmount(sellPresetAmount("max", pay), pay), "4,583.904703412", "picked while the route was still read");
   assert.equal(curveAmount(sellPresetAmount("50", pay), pay), "2,291.952351706");
   assert.equal(curveAmount(typedAmount("4583.9", 9), pay), "4,583.9");
+  assert.deepEqual(curvePays(max, "4,583.904703412", "sell", "MOON"), { label: "You sell", exact: "4,583.904703412 MOON" }, "the digits its field leaves out have their own row");
+  assert.equal(curvePays(typedAmount("4583.9", 9), "4,583.9", "sell", "MOON"), null);
 });
 
 test("dollars: the quote amount at its rate, the dash without one", () => {

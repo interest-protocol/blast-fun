@@ -106,3 +106,15 @@ test("a new height is reached in one move, from where the box is; a new width la
   resize({ width: 250 });
   assert.ok(!("moving" in (host.firstElementChild as HTMLElement).dataset), "a new width ends a move on its way");
 });
+
+test("a form stays open to edits while its button prepares, unless its owner locks it", async (t) => {
+  const { host, render } = mount(t);
+  const working = { verb: "Buy JOEY", working: "Buying…", onPress() {} };
+  const off = () => host.querySelector("fieldset")!.disabled;
+  await render(form({ action: working }));
+  assert.equal(off(), true);
+  await render(form({ action: working, locked: false }));
+  assert.equal(off(), false, "an edit still cancels a press that waits for its quote");
+  await render(form({ locked: true }));
+  assert.equal(off(), true);
+});

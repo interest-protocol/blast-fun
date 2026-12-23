@@ -113,7 +113,7 @@ function sellFacts(fresh: CurveFresh, input: CurveTradeInput, amount: bigint): M
     { key: "meme-in", label: "You sell", value: coin(preview.memeInGross) },
     { key: "quote-out", label: fresh.payout ? "Curve proceeds before conversion" : "You receive about", value: formatQuote(preview.quoteOutNet) },
     { key: "minimum-out", label: "Fewest you accept", value: minimumPayout },
-    ...(preview.pendingBurnDelta > 0n ? [{ key: "burn", label: "Burned", value: `${coin(preview.pendingBurnDelta)} (${bpsPercent(preview.burnBps)} of the sale after the fee)` }] : []),
+    ...(preview.pendingBurnDelta > 0n ? [{ key: "burn", label: "Burned", value: coin(preview.pendingBurnDelta) }, { key: "burn-rate", label: "Burn rate", value: `${bpsPercent(preview.burnBps)} of the sale, after fee` }] : []),
     ...(fees ? [{ key: "fees", label: "Fee", value: fees }] : []),
   ];
 }

@@ -213,8 +213,8 @@ test("R3-33-AC-1: the panels and the detail are the quote's figures, formatted; 
 
 test("a wallet that cannot pay the network fee reads what it needs and what it has", () => {
   const short = (reason: "input" | "gas") => quoteOf({ offer_refused: "insufficient_balance", balance_failure: { reason, coin_type: SUI.coinType, required_atoms: "1000000000000", available_atoms: "412380000000" } });
-  assert.equal(factsOf(short("input")).networkShort, undefined, "the button says which coin is short");
-  assert.deepEqual([factsOf(short("gas")).network, factsOf(short("gas")).networkShort], ["Needs 1,000\u00a0SUI, you have 412.38\u00a0SUI", true]);
+  assert.equal(factsOf(short("input")).networkHeld, undefined, "the button says which coin is short");
+  assert.deepEqual([factsOf(short("gas")).network, factsOf(short("gas")).networkHeld], ["Needs 1,000\u00a0SUI", "412.38\u00a0SUI"]);
 });
 
 test("owner (2026-10-06): the exchange rate is the gate's `1 <sell> = <rate> <get>`, the quote's exact rate rounded as the gate rounds", () => {

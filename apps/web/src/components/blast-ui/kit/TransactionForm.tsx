@@ -42,8 +42,10 @@ export type TransactionFormProps = Readonly<{
   onDetailsOpen?: (open: boolean) => void;
   /** The rows are being read. */
   waiting?: boolean;
-  /** What the wallet signs cannot change under it: nothing can be set, whatever the button is by then. */
+  /** What the wallet signs cannot change under it: nothing can be set. Left out, a working button locks the form. */
   locked?: boolean;
+  /** Read out when it appears or changes: the terms that turned against the trader, which the rows show in color. */
+  said?: string;
   /** Why the last press failed. Why the form cannot be sent yet belongs in `action.block`. */
   error?: string | null;
   /** What came of a press that did not fail: cancelled in the wallet, or a link to the transaction on its way. */
@@ -61,7 +63,7 @@ export type TransactionFormProps = Readonly<{
  * settings, the facts, what went wrong, the button. A trader who knows one form knows them all (Jose, 2026-12-23).
  * A place that changes height moves there, and what changes in it fades: nothing in a form jumps.
  */
-export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked = false, error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
+export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
   const message = `${id}-message`;
   const costs = `${id}-facts`;
@@ -75,7 +77,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
     </SmoothHeight>
   </div>;
   return <section {...props} className={styles.form} data-transaction-form="">
-    {inputs || settings ? <fieldset className={styles.fields} disabled={locked || Boolean(button?.working)}>
+    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)}>
       {inputs ? <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}
@@ -84,6 +86,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
       {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}
     </div>
     {dock ? dock(end) : end}
+    <span className="vh" role="status">{said}</span>
   </section>;
 }
 

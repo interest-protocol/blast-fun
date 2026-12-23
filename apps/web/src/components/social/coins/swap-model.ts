@@ -261,11 +261,11 @@ function feePayer(walletFee: SwapWalletFee): string | null {
   return walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI";
 }
 
-/** The network fee, or what it needs when the wallet does not hold enough SUI for it. */
-function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): Readonly<{ network: string | null; networkShort?: true }> {
+/** The network fee, or what it needs and what the wallet holds when that is not enough SUI for it. */
+function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): Readonly<{ network: string | null; networkHeld?: string }> {
   const sui = (mist: string) => amountWith(suiText(mist), "SUI");
   const short = quote?.offer_refused === "insufficient_balance" && quote.balance_failure?.reason === "gas" ? quote.balance_failure : null;
-  if (short) return { network: `Needs ${sui(short.required_atoms)}, you have ${amountWith(balanceFigure(BigInt(short.available_atoms), 9), "SUI")}`, networkShort: true };
+  if (short) return { network: `Needs ${sui(short.required_atoms)}`, networkHeld: amountWith(balanceFigure(BigInt(short.available_atoms), 9), "SUI") };
   const fee = quote?.network_fee;
   if (fee?.payer === "wallet" && fee.estimate_mist != null) return { network: `≈ ${sui(fee.estimate_mist)}` };
   return { network: fee?.label ?? feePayer(walletFee) };

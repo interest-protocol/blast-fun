@@ -22,8 +22,8 @@ export type QuoteFacts = Readonly<{
   minimum: { text: string; exact: string } | null;
   blastFee: string | null;
   network: string | null;
-  /** The wallet cannot pay the network fee: `network` says what it needs and holds. */
-  networkShort?: boolean;
+  /** The SUI a wallet holds that cannot pay the network fee: `network` says what it needs. */
+  networkHeld?: string;
   rate: string | null;
   /** Left out where the trade has none, as on a curve. */
   impact?: Readonly<{ value: string; tone: "warn" | "down" | null }> | null;
@@ -69,6 +69,8 @@ export type QuoteRows = Readonly<{
   facts: QuoteFacts;
   /** "Blast fee" for a routed trade; a curve names its own fee ("Curve fee"). */
   feeLabel?: string;
+  /** Every digit of a Max, when the field above shows fewer than are traded. */
+  pays?: Readonly<{ label: string; exact: string }> | null;
   /** The minimum is not the one the trader pressed on. */
   priceChanged?: boolean;
   /** What only this trade costs the trader ("Low payout"): never behind Details. */
@@ -77,24 +79,35 @@ export type QuoteRows = Readonly<{
   extra?: readonly FormFact[];
 }>;
 
+/** An amount on one line; a press copies every digit. */
+const figure = (text: string, exact: string, label: string) => <CopyValue value={exact} label={label}><span className={styles.minimum}>{text}</span></CopyValue>;
+
+/** The terms that turned against the trader, in words: a new minimum, then each such row. */
+function saidTerms(newMinimum: string | undefined, against: readonly FormFact[]): string {
+  const terms = against.flatMap(({ label, value }) => typeof value === "string" ? [`${label}: ${value}`] : []);
+  return [...(newMinimum ? [`Price changed. You get at least ${newMinimum}`] : []), ...terms].join(". ");
+}
+
 /**
  * A quote as the rows of a `TransactionForm`, the same ones in the same order on every trade: the least you get and
  * the two fees, then under Details the rate, the slippage and the route. A price impact that costs the trader moves up.
  * `slippage` is the choice that sets it, null where the form has it among its settings, left out where it is fixed.
  */
 export function quoteRows(
-  { facts, feeLabel = "Blast fee", priceChanged = false, warnings = [], extra = [] }: QuoteRows, slippage?: ReactNode,
-): Readonly<{ facts: readonly FormFact[]; details: readonly FormFact[] }> {
-  const { minimum, blastFee, network, networkShort, rate, impact, route } = facts;
+  { facts, feeLabel = "Blast fee", priceChanged = false, pays = null, warnings = [], extra = [] }: QuoteRows, slippage?: ReactNode,
+): Readonly<{ facts: readonly FormFact[]; details: readonly FormFact[]; said: string }> {
+  const { minimum, blastFee, network, networkHeld, rate, impact, route } = facts;
   const impactRow: FormFact = { label: "Price impact", value: impact?.value ?? null, tone: impact?.tone ?? undefined };
   const costly = impactRow.tone !== undefined;
+  const networkRow: FormFact = { label: "Network fee", value: network, tone: networkHeld ? "down" : undefined };
   return {
+    said: saidTerms(priceChanged ? minimum?.text : undefined, [...(networkHeld ? [networkRow] : []), ...(costly ? [impactRow] : []), ...warnings]),
     facts: [
-      { label: "You get at least", tone: priceChanged ? "warn" : undefined, value: minimum && <CopyValue value={minimum.exact} label="the least you get">
-        <span className={styles.minimum}>{minimum.text}</span>
-      </CopyValue> },
+      ...(pays ? [{ label: pays.label, value: figure(pays.exact, pays.exact, "the exact amount") }] : []),
+      { label: "You get at least", tone: priceChanged ? "warn" : undefined, value: minimum && figure(minimum.text, minimum.exact, "the least you get") },
       { label: feeLabel, value: blastFee },
-      { label: "Network fee", value: network, tone: networkShort ? "down" : undefined },
+      networkRow,
+      ...(networkHeld ? [{ label: "SUI you have", value: networkHeld, tone: "down" as const }] : []),
       ...(costly ? [impactRow] : []),
       ...warnings,
     ],

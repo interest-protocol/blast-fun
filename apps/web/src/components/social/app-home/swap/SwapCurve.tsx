@@ -32,7 +32,7 @@ import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast.tsx";
-import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curvePays, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -146,10 +146,10 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
     estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved: moved || updated,
-    rows: curveQuoteRows({
+    rows: { ...curveQuoteRows({
       estimate: estimate === null || curve === null || bps === null ? null : indicativeEstimate(curve, { ...state.input, amount, slippageBps: bps }, direction),
       asset: curve, direction, rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null), slippageBps: bps, signers, priceChanged: false,
-    }),
+    }), pays: estimate === null ? null : curvePays(field, amount, direction, pair.pay.symbol) },
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
