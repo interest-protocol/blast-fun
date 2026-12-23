@@ -167,12 +167,12 @@ function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: Recen
   return <CoinRail coin={coin} history={history} store={store} compact={tabs && phone} />;
 }
 
-export function RecentCoins({ tabs = false, ...props }: CoinVisit & { tabs?: boolean }) {
+export function RecentCoins({ tabs = false, raising = false, ...props }: CoinVisit & { tabs?: boolean; raising?: boolean }) {
   const account = useContext(SocialAccountContext);
   const viewer = useSocialViewer();
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
-  useRecordVisit(coin);
+  useRecordVisit(coin, !raising);
   return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins={tabs ? "tabs" : ""}>
     {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
       : tabs && coin && <PendingTabs />}

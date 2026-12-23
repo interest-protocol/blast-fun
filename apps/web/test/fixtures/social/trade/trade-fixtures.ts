@@ -101,10 +101,13 @@ export type FixtureQuoteOptions = Readonly<{
   wallet?: SocialWallet | null;
 }>;
 
+/** The server answers with the slippage it was asked for. */
+const slippageOf = (request: SocialTradeQuoteRequest) => request.slippage_bps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
+
 /**
  * A sample answer of `POST /api/social/trades/quote` for `request`: the coin
- * at its sample price less the ladder's impact, `min_out` at the default 0.5%
- * slippage, one Cetus leg. Offered (with a `quote_id` good for 20 s) only for a
+ * at its sample price less the ladder's impact, `min_out` at the slippage
+ * asked for, one Cetus leg. Offered (with a `quote_id` good for 20 s) only for a
  * signed-in wallet that holds the input; otherwise shown, with no impact (no
  * dry run, as the route answers it).
  */
@@ -120,7 +123,7 @@ export function fixtureTradeQuote(request: SocialTradeQuoteRequest, options: Fix
   const impact = fixtureImpactBps(microUsd);
   const keep = BigInt(10_000 - impact);
   const amountOut = buy ? (amountIn * 1_000n * priceD * keep) / (priceN * 10_000n) : (microUsd * keep) / 10_000n;
-  const minOut = (amountOut * BigInt(10_000 - SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - slippageOf(request))) / 10_000n;
   const usd = (micro: bigint) => `${micro / 1_000_000n}.${(micro % 1_000_000n).toString().padStart(6, "0").slice(0, 2)}`;
   const offer: Pick<SocialTradeQuote, "quote_id" | "expires_at_ms" | "price_impact_bps" | "price_impact_unavailable" | "dry_run" | "offer_refused"> = offeredHere
     ? { quote_id: `q1.fixture_quote_${request.side}_${amountIn}`, expires_at_ms: options.nowMs + 20_000, price_impact_bps: impact, price_impact_unavailable: null, dry_run: "passed", offer_refused: null }
@@ -134,7 +137,7 @@ export function fixtureTradeQuote(request: SocialTradeQuoteRequest, options: Fix
     amount_in: amountIn.toString(),
     amount_out: amountOut.toString(),
     min_out: minOut.toString(),
-    slippage_bps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS,
+    slippage_bps: slippageOf(request),
     // OA-29: the impact is a second dry run's, so a quote that was not dry-run has none, and says why.
     fee_bps: 100,
     fee_amount: ((amountIn * 100n) / 10_000n).toString(),
@@ -162,7 +165,7 @@ export function fixtureRoutedQuote(request: SocialTradeQuoteRequest, rate: Reado
   const amountIn = asked === null ? BigInt(request.amount_in ?? "0") : (asked * rate.den + rate.num - 1n) / rate.num;
   const exact = (amountIn * rate.num) / rate.den;
   const amountOut = asked === null ? exact : (exact * BigInt(10_000 - (options.shortBps ?? 0))) / 10_000n;
-  const minOut = (amountOut * BigInt(10_000 - SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)) / 10_000n;
+  const minOut = (amountOut * BigInt(10_000 - slippageOf(request))) / 10_000n;
   return {
     ...fixtureTradeQuote({ ...request, amount_in: amountIn.toString(), amount_out: undefined }, { signedIn: false, nowMs: options.nowMs }),
     quote_id: `q1.fixture_route_${amountIn}`,

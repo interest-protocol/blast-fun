@@ -132,6 +132,8 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
     balanceRevisions.set(client, walletBalanceRevision(client) + 1);
     balanceListeners.get(client)?.forEach((listener) => listener());
   }
+  // A coin list whose page was left can still be on its way (`recentCoinsQuery`): its answer must not count as new.
+  if (change.kind === "home-live") void client.cancelQueries({ queryKey: queryKeys.home.coinLists, type: "inactive", fetchStatus: "fetching" });
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }, { cancelRefetch: false })));
 }
 

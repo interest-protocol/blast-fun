@@ -3,6 +3,8 @@ import test from "node:test";
 
 import type { HomeLaneCoin, HomeLaneStat, HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
+import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
+
 import { EMPTY_HINTS, HINT_RULES, offerHints, takeHint, tickerHintWatch, type TickerHint } from "./ticker-hints.ts";
 
 const NOW = 1_800_000_000_000;
@@ -33,6 +35,20 @@ test("a coin's marks fire once, on live fresh deltas only, never from the baseli
   assert.deepEqual(watch("graduating", crossed, stale, NOW - 1_000, NOW), [], "an old observation is a catch-up, not news");
   const hidden = view(coin({ p: 10_000, l: "migration_ready" }));
   assert.deepEqual(watch("graduating", crossed, hidden, null, NOW), [], "a frame while hidden only moves the baseline");
+});
+
+test("an event opens a graduated sale's coin at once, and never a raise", () => {
+  const event = (lifecycle: string) => {
+    const watch = tickerHintWatch();
+    const sale = { sale: `0x${"3".repeat(64)}`, x: lifecycle, venue: "bluefin", cl: null, pool: null };
+    const before = view(coin({ l: null, p: null, m: "12000.00" }, sale));
+    watch("graduated", undefined, before, NOW - 1_000, NOW);
+    const [hint] = watch("graduated", before, view(coin({ k: 2, l: null, p: null, m: "120000.00" }, sale)), NOW - 1_000, NOW);
+    assert.match(hint!.coin.href, /^\/presale\//);
+    return opensMarket(hint!.coin.href, hint!.coin);
+  };
+  assert.equal(event("migrated"), true);
+  assert.equal(event("raising"), false);
 });
 
 test("bonding fires once, and a cooled five-minute window can fire again", () => {
