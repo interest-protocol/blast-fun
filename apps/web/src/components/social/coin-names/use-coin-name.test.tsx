@@ -136,7 +136,7 @@ test("a name's payment without an answer stays in reach, and is only ever checke
 
 test("a name form whose sale closed stays off until a read says otherwise", async (t) => {
   let answer: () => CoinNameRead | null = () => ({ offer, name: null });
-  const { calls, reads, press, pressBlocked, blocked, type, close, open } = await nameForm(t, {
+  const { calls, reads, press, pressBlocked, blocked, type, close, open, sold, readAgain } = await nameForm(t, {
     buy: () => refused("closed"),
     read: (asked) => asked === key ? answer() : { offer, name: null },
   });
@@ -145,9 +145,6 @@ test("a name form whose sale closed stays off until a read says otherwise", asyn
   await blocked("Names aren’t on sale");
   onlineManager.setOnline(false);
   await pressBlocked("Names aren’t on sale");
-  await blocked("Names aren’t on sale");
-  await close();
-  await open();
   await blocked("Names aren’t on sale");
   answer = () => null;
   await act(() => onlineManager.setOnline(true));
@@ -160,7 +157,14 @@ test("a name form whose sale closed stays off until a read says otherwise", asyn
   }
   await type("x69army");
   await blocked("Names aren’t on sale");
+  await close();
+  assert.equal(sold(), undefined);
   assert.deepEqual(calls, ["buy"]);
+  // A later read finds names on sale again.
+  answer = () => ({ offer, name: null });
+  await readAgain(key);
+  await open();
+  await press("Pay 50 USDC");
 });
 
 const landed = Response.json.bind(null, { ...order, digest: "9".repeat(44), state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 1e9 });

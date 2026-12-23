@@ -87,21 +87,20 @@ function useAvailability(name: string, issue: CoinNameIssue | null): CoinNameAva
 
 /**
  * The name being bought and what became of it. The card keeps it, not the form: closing the form loses neither a
- * payment on its way, nor one without an answer, nor the news that the sale closed.
+ * payment on its way nor one without an answer.
  */
 export function useCoinNameDraft(symbol: string) {
   const first = tickerStem(symbol).slice(0, 20);
   const [name, setName] = useState(first);
   const [phase, setPhase] = useState(READY);
-  const saleClosed = blockedBy(phase.failure) === "sale";
   const waiting = phase.step !== "" || phase.failure?.unanswered !== undefined;
   return {
     name, setName, phase, setPhase,
     /** Something about a payment is still to be seen, so the form stays within reach though the sale closed. */
-    unseen: waiting || (phase.failure !== null && !saleClosed),
+    unseen: waiting || phase.failure !== null,
     /** The buyer closed the form. */
     leave: () => {
-      if (waiting || saleClosed) return;
+      if (waiting) return;
       setName(first);
       setPhase(READY);
     },
@@ -174,23 +173,27 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
       const { name: earlier, digest } = outcome.earlier;
       toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", href: currentTransactionUrl(digest) });
     }
+    if ("error" in outcome && blockedBy(outcome) === "sale") {
+      // The server knows better than the last read, and the next read may know better than this answer.
+      queries.setQueryData<CoinNameRead>(["coin-name", coinKey], (shown) => shown && { ...shown, offer: null });
+      return setPhase(READY);
+    }
     if ("error" in outcome) return setPhase({ ...READY, failure: outcome });
     const { bought } = outcome;
     setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
   }
 
-  const waitsFor = blockedBy(phase.failure);
-  // What only another read can clear: no other name changes the buyer's balance or the sale.
-  const needsRead = waitsFor === "balance" || waitsFor === "sale";
+  // Only another read clears it: no other name changes the buyer's balance.
+  const isShort = blockedBy(phase.failure) === "balance";
 
   /** A press while Pay is off: reads again what stood in the way, and pays nothing. */
   async function recheck() {
     if (phase.step) return;
     setPhase({ ...phase, step: "Checking" });
-    const clear = onSale && waitsFor === "balance"
+    const clear = onSale && isShort
       ? await holds(USDC_COIN_TYPE, BigInt(offer.price_units))
       : await readAgain(queries, ["coin-name", coinKey]);
-    setPhase(clear && needsRead ? READY : { ...phase, step: "" });
+    setPhase(clear && isShort ? READY : { ...phase, step: "" });
   }
 
   const sentOrder = phase.failure?.unanswered;
@@ -202,7 +205,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     bridge,
     form: {
       coin, name: shown, availability, price: coinNamePrice(offer), days: offer.days, signedIn,
-      onName: (next) => { setName(next); if (!phase.step && !needsRead) setPhase(READY); },
+      onName: (next) => { setName(next); if (!phase.step && !isShort) setPhase(READY); },
       problem: issue && !record ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
       step: phase.step, error: failureText(phase.failure, closed),
       press: button.press,
