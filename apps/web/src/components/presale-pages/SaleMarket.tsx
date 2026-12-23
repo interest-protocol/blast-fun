@@ -13,6 +13,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
@@ -223,7 +224,7 @@ export function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
 function volumeFigure(coin: HomeCoin | null, live: LiveCoinStats | null, volume: readonly HomeAmount[] | null, loading: boolean): ReactNode {
   const shared = dayVolume(coin, live);
   if (shared !== null) return <VolumeText volume={shared} />;
-  if (!coin) return loading ? <SkeletonText>0000</SkeletonText> : null;
+  if (!coin) return loading ? <WaitingFigure sample="0000" /> : null;
   if (!volume) return null;
   const sides = { bought: volume, sold: [], committed: [] };
   const dollars = volumeText(sides);
@@ -306,17 +307,20 @@ function saleHolders(coin: HomeCoin | null, latest: LiveCoinStats | null): numbe
   return newestHolders(latest?.holderRead, coin && holderReadOf(coin)) ?? coin?.holders;
 }
 
-function poolMarketFacts({ coin, market, live, holders, volume, phone }: Readonly<{
+function poolMarketFacts({ coin, market, live, holders, volume, phone, loading, marketLoading }: Readonly<{
   coin: HomeCoin | null; market: HomeCoinMarket | null; live: LiveCoinStats | null; holders: number | null | undefined; volume: ReactNode; phone: boolean;
+  /** The first read of the coin, and of its pool, is still out. */
+  loading: boolean; marketLoading: boolean;
 }>): readonly MarketFact[] {
   const depth = market?.liquidity_usd ?? coin?.pool_liquidity?.usd;
   const fdv = live?.fdvUsd ?? market?.fdv_usd;
+  const wait = (reading: boolean) => reading ? <WaitingFigure sample="00.0K" /> : undefined;
   return coinMarketFacts({
-    liquidity: depth == null ? undefined : readableUsd(depth),
+    waiting: wait(loading), liquidity: depth == null ? wait(loading || marketLoading) : readableUsd(depth),
     volume, buyers: coin?.activity?.buyers, holders,
     top: live?.health?.top10Bps ?? coin?.trader_stats?.top10_bps,
     topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
-    fdv: fdv == null ? undefined : readableUsd(fdv), holdersFirst: phone,
+    fdv: fdv == null ? wait(marketLoading) : readableUsd(fdv), holdersFirst: phone,
   });
 }
 
@@ -343,7 +347,7 @@ type TerminalContent = CoinHeader & Readonly<{
 }>;
 
 function fdvFigure(fdv: string | null | undefined, loading: boolean) {
-  if (fdv == null) return loading ? <SkeletonText>0000</SkeletonText> : null;
+  if (fdv == null) return loading ? <WaitingFigure sample="0000" /> : null;
   return <CopyValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</CopyValue>;
 }
 
@@ -358,7 +362,7 @@ function SaleOverview({ coin, holders, market, marketLoading, live, loading, vol
     timing={timing}
     fdvFigure={fdvFigure(fdv, marketLoading)}
     holders={holders}
-    holdersFigure={loading ? <SkeletonText>0000</SkeletonText> : null}
+    holdersFigure={loading ? <WaitingFigure sample="0000" /> : null}
     volumeFigure={volumeFigure(coin, live, volume, loading)}
     venue={venue ?? market?.pool?.venue}
     tradeId={tradeId}
@@ -420,7 +424,7 @@ export function SaleMarketView({
   const timing = overviewTiming(coin && asOf, market?.as_of, nowMs, listening, [loading, failed, marketLoading, marketFailed].some(Boolean));
   const phone = usePhoneLayout();
   const holderCount = saleHolders(coin, latest);
-  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), phone });
+  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), phone, loading, marketLoading });
   const narrow = useNarrowCoin();
   const inHeader = headerFactsShown(header, chart, narrow);
   const overview = header ? <PoolOverview claim={header.claim} coin={coin} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
@@ -533,6 +537,9 @@ export function useSaleMarketReads(sale: Pick<SocialPresaleDetail["presale"], "p
   return { query, marketQuery, market, live, coin, statsRetry, stats: statsAfterRead(live.stats, query.data?.as_of.checkpoint ?? null) };
 }
 
+/** The first answer is still out. A retry after a failure is not: its figures stay a dash. */
+const firstRead = (read: Readonly<{ isPending: boolean; isFetched: boolean }>) => read.isPending && !read.isFetched;
+
 export function SaleMarket({
   sale,
   terms,
@@ -565,8 +572,8 @@ export function SaleMarket({
       header={header}
       coin={coin}
       market={market}
-      marketLoading={marketQuery.isPending}
-      marketFailed={marketQuery.isError}
+      marketLoading={firstRead(marketQuery)}
+      marketFailed={marketQuery.isError || (marketQuery.isPending && marketQuery.isFetched)}
       venue={sale.venue}
       liquidity={
         terms
@@ -578,8 +585,8 @@ export function SaleMarket({
             }
           : null
       }
-      loading={query.isPending}
-      failed={query.isError}
+      loading={firstRead(query)}
+      failed={query.isError || (query.isPending && query.isFetched)}
       asOf={query.data?.as_of ?? null}
       volume={
         coin ? (query.data?.pool_volumes?.[coin.coin_type] ?? null) : null
@@ -593,11 +600,11 @@ export function SaleMarket({
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}
           pool={market.pool} opening={opening} extras={extras} activity={lastTrade} content={content} />;
-        const pending = marketQuery.isPending && isMigratorVenue(sale.venue);
-        const price = <MarketPriceRow coinHeader={!!content} price={NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
-          facts={content && <SaleHeaderFacts content={content} market={null} price={null} />} />;
+        const pending = firstRead(marketQuery) && isMigratorVenue(sale.venue);
+        const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
+          facts={content && <SaleHeaderFacts content={content} market={null} price={null} charted={false} />} />;
         const chart = pending ? <CompactChartLoading controls={opening} />
-          : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!marketQuery.isPending} windows={windows} note={extras.note} />;
+          : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!firstRead(marketQuery)} windows={windows} note={extras.note} />;
         if (content) return <CoinTerminal {...content} price={price} foot={null} chart={chart} returns={{}} />;
         return pending ? <div className={coinStyles.market} data-sale-market=""><ChartCard head={price}>{chart}</ChartCard></div> : chart;
       }}
@@ -702,7 +709,7 @@ function SaleChartCard({ market, launchedMs, symbol, move, activity, showCurrenc
   const live = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, headline.currency?.rate, headline.live);
   const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.dayMove?.bps, hour: market.windows["1h"].change_bps, stats: null, live, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
-    facts={content && <SaleHeaderFacts content={content} market={market} price={headline.live?.price ?? null} />} />;
+    facts={content && <SaleHeaderFacts content={content} market={market} price={headline.live?.price ?? null} charted={!showCurrency} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
   if (content) return <CoinTerminal {...content} price={price} foot={foot} returns={returns} chart={children} />;
   return <div className={coinStyles.market} data-sale-market="">
@@ -713,12 +720,17 @@ function SaleChartCard({ market, launchedMs, symbol, move, activity, showCurrenc
 }
 
 /** The coin page's header facts on a graduated presale's desktop header: Liquidity, the day's volume, Holders and ATH. */
-function SaleHeaderFacts({ content, market, price }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null }>) {
+function SaleHeaderFacts({ content, market, price, charted }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null; charted: boolean }>) {
   if (!content.facts) return null;
   // A pool without a chart has no lifetime read to wait for.
-  const charted = market && chartedPoolKey(market.pool) !== null ? market.coin_type : null;
-  return <CoinHeaderFactRow facts={content.facts} coinType={charted} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
+  return <CoinHeaderFactRow facts={content.facts} coinType={charted && market ? market.coin_type : null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
 }
+
+/** Still on its way (undefined, a skeleton), or none: the read found no price, or no chart can price the pool. */
+const missingFigure = (pending: boolean, empty: boolean, uncharted: boolean) => pending && !empty && !uncharted ? undefined : NO_VALUE;
+
+/** A price shown in the quote coin does not end the cap's own wait for its dollar rate. */
+const missingCap = (missing: string | undefined, priced: boolean, rateReading = false) => priced && rateReading ? undefined : missing;
 
 function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader, facts }: Readonly<{
   coinHeader: boolean; facts?: ReactNode;
@@ -734,13 +746,15 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
     asOf: shown?.provenance.timestampMs,
     maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs,
   };
-  // While the rate is read on a page with a supply, the market cap leads as a dash.
+  // While the rate is read on a page with a supply, the market cap leads as a skeleton.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
-  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId);
+  // A read that found no price, or a pool without a chart (`showCurrency`), has nothing on its way.
+  const missing = missingFigure(timing.pending, priceEmpty, showCurrency);
+  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, missingCap(missing, shown !== null, currency?.reading));
   return <MarketPriceRow coinHeader={coinHeader} delayed={delayed} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity} facts={facts}
     timing={timing}
-    price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : NO_VALUE}
+    price={shown ? <CoinPriceFigure price={prices.price(shown.price)} quoteSymbol={quoteSymbol} tradeId={tradeId} /> : missing}
     reserve={held ? <CoinPriceFigure price={prices.price(last)} quoteSymbol={quoteSymbol} tradeId={null} /> : null}
     cap={cap} change={change}
     holder={<SaleHolder market={market} symbol={symbol} capUsd={caps && shown ? caps.price(shown.price) : null} price={shown?.price} />} />;
@@ -759,10 +773,10 @@ function SaleHolder({ market, symbol, capUsd, price }: Readonly<{ market: HomeCo
 }
 
 function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: boolean,
-  shown: ReturnType<typeof usePresaleHeadline>["live"], heldPrice: string | null, tradeId: string | null): CapFigure | null {
-  if (!caps) return leads ? { figure: NO_VALUE, reserve: null } : null;
+  shown: ReturnType<typeof usePresaleHeadline>["live"], heldPrice: string | null, tradeId: string | null, missing: string | undefined): CapFigure | null {
+  if (!caps) return leads ? { figure: missing, reserve: null } : null;
   return {
-    figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={tradeId} /> : NO_VALUE,
+    figure: shown ? <CoinCapFigure cap={caps.price(shown.price)} tradeId={tradeId} /> : missing,
     reserve: heldPrice !== null ? <CoinCapFigure cap={caps.price(heldPrice)} tradeId={null} /> : null,
   };
 }

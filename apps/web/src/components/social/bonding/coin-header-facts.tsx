@@ -1,6 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -40,7 +41,7 @@ export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId }: Rea
   useRaiseAllTimeHigh(coinType, price);
   // The figure is the chart's, so the two always agree.
   const charted = useChartHigh(coinType);
-  let highest: ReactNode;
+  let highest: ReactNode = <WaitingFigure sample="00.0K" />;
   if (charted) highest = <CoinCapFigure cap={charted} tradeId={null} />;
   else if (charted === null) highest = high ? <RecordedHighFigure high={high} /> : null;
   const shown = facts.filter((fact) => HEADER_FACT_LABELS.has(fact.label))

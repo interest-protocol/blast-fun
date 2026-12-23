@@ -531,11 +531,6 @@
 
 
 /* A pending figure's skeleton keeps its place but shows only after --t4, so a fast read never flashes it (design system rule 20). */
-.loadingWait { animation: loadingWait var(--t4) step-end; }
-@keyframes loadingWait { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .loadingWait { animation: loadingWait var(--t4) step-end !important; }
-}
 
 /* The same card as Risk and Position beside it, with its figures on a raised tile. */
 .creatorFees {
