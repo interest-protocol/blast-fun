@@ -349,7 +349,7 @@ test("a short coin type opens an ordinary coin and an unknown type returns 404",
   const element = await CoinPage(params("0x2::sui::SUI"));
   const dom = JSDOM.fragment(renderToStaticMarkup(element));
   assert.equal(dom.querySelector("h1")?.textContent, "$SUI");
-  assert.equal(dom.querySelector('h1 [aria-label="Known deployer"]'), null);
+  assert.equal(dom.querySelector('h1 [aria-label="Team verified by Blast"]'), null);
   assert.match(dom.textContent ?? "", /\$SUI/);
   assert.equal(dom.querySelector("[data-coin-type-tag] code")?.textContent, "0x0000…0002::SUI");
   assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
@@ -524,7 +524,7 @@ function marketDexName(dom: DocumentFragment) {
   return Array.from(labels).find(label => label.textContent === "DEX")?.nextElementSibling?.textContent;
 }
 
-test("all four legacy coin pages show the known deployer helmet, shared chart and their DEX", async () => {
+test("all four legacy coin pages show the verified check, shared chart and their DEX", async () => {
   const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
@@ -536,7 +536,7 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
     assert.match(dom.querySelector("[data-coin-type-tag] code")?.textContent ?? "", /^0x[\da-f]{4}…[\da-f]{4}::\w+(?:::\w+)?$/);
     assert.ok(dom.querySelector('[data-coin-type-tag] button[aria-label$="Copy full coin address"]'));
     const heading = dom.querySelector("h1")!;
-    const badge = heading.querySelector('[role="img"][aria-label="Known deployer"]');
+    const badge = heading.querySelector('[role="img"][aria-label="Team verified by Blast"]');
     assert.ok(badge, name);
     const displayName = name.toLowerCase() === symbol.toLowerCase() ? "" : name;
     // Static markup includes both responsive labels; the accessible identity is shared.
@@ -555,7 +555,7 @@ test("FAITH shows the community mark and a Cetus chart without a deployer badge"
   const heading = dom.querySelector("h1");
   assert.equal(heading?.querySelector(".ticker")?.textContent, "$FAITH");
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
-  assert.equal(dom.querySelector('[aria-label="Known deployer"]'), null);
+  assert.equal(dom.querySelector('[aria-label="Team verified by Blast"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
   assert.equal(marketDexName(dom), "Cetus");
 });
@@ -574,7 +574,7 @@ test("POP and QCAT show community checks and QCAT links to its publication", asy
     const heading = dom.querySelector("h1");
     assert.equal(heading?.querySelector(".ticker")?.textContent, `$${symbol}`);
     assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
-    assert.equal(dom.querySelector('[aria-label="Known deployer"]'), null);
+    assert.equal(dom.querySelector('[aria-label="Team verified by Blast"]'), null);
     const publication = heading?.querySelector(".coinPostQuantumLink");
     if (symbol === "POP") assert.equal(publication, null);
     else assert.match(publication?.getAttribute("href") ?? "", /ByN9BCxtGcUCd1Gn9a6rVYTN6nzCheUrksNyydQu1gKq$/);
@@ -589,7 +589,7 @@ test("JustOneSui has a Cetus chart and is marked as a verified community", async
   assert.match(heading?.textContent ?? "", /Just One Sui\$ONE/);
   assert.ok(dom.querySelector('button[aria-label="Coin ONE · 0xaaff…2cb5. Copy full coin address"]'));
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
-  assert.equal(heading?.querySelector('[aria-label="Known deployer"]'), null);
+  assert.equal(heading?.querySelector('[aria-label="Team verified by Blast"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
   assert.equal(marketDexName(dom), "Cetus");
 });

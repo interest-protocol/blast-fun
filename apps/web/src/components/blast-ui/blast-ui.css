@@ -41,7 +41,7 @@
   --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
   --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
   --notification-dot: var(--pink-ink);
-  /* The Known deployer helmet uses the deeper pink on light and the bright one on dark. */
+  /* A verified coin's check uses the deeper pink on light and the bright one on dark. */
   --coin-verified: var(--pink-ink);
   /* The brand accent on a plain surface (the current place in navigation): deeper pink on light, bright on dark. */
   --pink-accent: var(--pink-ink);
@@ -485,9 +485,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .card { background: var(--card); border-radius: var(--rd-l); box-shadow: var(--sh-1); }
 [data-blast-ui] .verified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; }
 /* A person's badge is neutral: an ink circle with the check knocked out of it. Classes, not inline styles, so the CSP allows them.
-   The pink Known deployer helmet sits after the ticker or name so it stays distinct from the person's seal and the coin artwork. */
+   A verified coin's pink check sits after the ticker or name so it stays distinct from the person's seal and the coin artwork. */
 [data-blast-ui] .verifiedSeal { fill: var(--ink); }
-/* The helmet is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
+/* That check is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
 [data-blast-ui] .coinVerified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; fill: var(--coin-verified); }
 [data-blast-ui] .coinPostQuantum { fill: var(--coin-post-quantum); }
 [data-blast-ui] .coinVerified.sm { width: 0.75rem; height: 0.75rem; vertical-align: -0.0625rem; }

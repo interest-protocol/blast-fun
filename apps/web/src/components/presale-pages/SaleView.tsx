@@ -14,7 +14,8 @@ import { useCommitmentCues } from "./use-commitment-cues.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, COIN_VERIFIED_LABEL, DotsIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, DotsIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
+import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
@@ -155,7 +156,7 @@ function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresa
 }
 
 /**
- * The trust pills read the operator's flags. The pink Known deployer badge
+ * The trust pills read the operator's flags. The pink "Team verified by Blast" badge
  * sits beside the sale name.
  */
 export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail["presale"], "verified_team" | "audited"> }>) {
@@ -167,14 +168,14 @@ export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail[
   );
 }
 
-/** The coin's name, ticker and Known deployer badge. */
+/** The coin's name, ticker and "Team verified by Blast" badge. */
 function SaleName({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const ticker = `$${sale.symbol.replace(/^\$/, "")}`;
   const distinct = sale.name.trim().replace(/^\$/, "").toLowerCase() !== ticker.slice(1).toLowerCase();
   return (
     <>
       <h1 className={cx("sale-name")}>{distinct ? sale.name : ticker} <span className={cx("sale-ticker")}>{distinct ? ticker : null}</span></h1>
-      {sale.verified_team ? <span className="coinVerifiedPill"><CoinVerifiedMark decorative size="lg" />{COIN_VERIFIED_LABEL}</span> : null}
+      {sale.verified_team ? <span className="coinVerifiedPill"><CoinVerifiedMark decorative size="lg" />{VERIFIED_MARK_LABEL}</span> : null}
     </>
   );
 }

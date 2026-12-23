@@ -69,11 +69,11 @@ test("an unlabelled verified mark stays silent even when asked for a tip", () =>
 
 /*
  * One check means verified everywhere: the kit mark's mask (generated from the Home V2 boards), the
- * older screens' Known deployer mark and an account's own badge all draw the same path, and none of
+ * older screens' mark and an account's own badge all draw the same path, and none of
  * them draws the helmet. All three drawers are pinned, because the account badge spent weeks as a
  * hand-typed rosette that drifted to 18.8 x 20.4 in a 24 box while the other two were circles.
  */
-test("the verified mask, the Known deployer mark and an account's badge draw the same check", () => {
+test("the verified mask, the coin page's verified mark and an account's badge draw the same check", () => {
   const css = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
   const masks = css.match(/\.k-vb\{background:#FF4C98;[^}]*\}/g) ?? [];
   assert.ok(masks.length > 0);
@@ -85,7 +85,7 @@ test("the verified mask, the Known deployer mark and an account's badge draw the
     assert.doesNotMatch(mask, /width:|height:/, "the mask rule never sizes the mark");
   }
   const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
-  assert.match(deployer, /aria-label="Known deployer"/);
+  assert.match(deployer, /aria-label="Team verified by Blast"/);
   assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
   // An account's badge draws the same circle, in the padded box that keeps the old rosette's
   // footprint and centre, so the seven rules that size this mark need no change.
@@ -94,8 +94,8 @@ test("the verified mask, the Known deployer mark and an account's badge draw the
   assert.match(account, /viewBox="-3 -3 30 30"/);
 });
 
-/* Known deployer says its words in the same styled tip as Home's marks, never the browser's title. */
-test("the Known deployer mark carries the styled tip and no browser title", () => {
+/* The coin page's mark says its words in the same styled tip as Home's marks, never the browser's title. */
+test("the coin page's verified mark carries the styled tip and no browser title", () => {
   const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
   assert.match(deployer, /data-base-ui-tooltip-trigger/);
   assert.doesNotMatch(deployer, /<title>|tabindex/);
