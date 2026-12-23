@@ -20,3 +20,13 @@ test("a field comes to the middle of the screen, clear of the header and the bot
   assert.equal(document.activeElement?.id, "remove");
   assert.deepEqual(shown, [["group", "center"], ["line", "center"], ["remove", "center"]]);
 });
+
+test("a field that opens a list opens it, and no other button is pressed", () => {
+  const { document } = installTestDom();
+  document.body.innerHTML = '<button id="coin" aria-haspopup="dialog">Select coin</button><button id="remove">Remove</button>';
+  const pressed: string[] = [];
+  for (const button of document.querySelectorAll("button")) button.addEventListener("click", () => pressed.push(button.id));
+  landOnField(document.getElementById("coin"));
+  landOnField(document.getElementById("remove"));
+  assert.deepEqual(pressed, ["coin"]);
+});

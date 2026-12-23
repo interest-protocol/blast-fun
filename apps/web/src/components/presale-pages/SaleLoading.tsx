@@ -8,6 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
+import { useSaleCommit } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { useOpenedCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { OpenedCoinLoading } from "#web/components/social/bonding/coin-opening.tsx";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
@@ -24,13 +25,14 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   const client = useAppQueryClient();
   const [nowMs] = useState(() => Date.now());
   const pressed = useOpenedCoin() ?? undefined;
+  const commit = useSaleCommit();
   const cached = presaleId ? client.getQueryData<SocialPresaleDetail>(queryKeys.presales.detail(presaleId)) : undefined;
   if (pressed?.kind === "graduated") return <OpenedCoinLoading coin={pressed} />;
   if (cached?.presale?.presale_id === presaleId && cached?.presale?.phase === "trading") return <SaleSkeleton listed />;
   if (cached && cached.presale?.presale_id === presaleId && cached.raise && cached.backers) {
     return (
       <div role="status" aria-label="Refreshing presale" aria-busy="true">
-        <div inert><SaleView detail={cached} nowMs={nowMs} timingPending viewerEntry={null} /></div>
+        <div inert><SaleView commit={commit} detail={cached} nowMs={nowMs} timingPending viewerEntry={null} /></div>
       </div>
     );
   }
@@ -105,7 +107,7 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
           </div>
           <div className={cx("m-commitbar onSale")}>
             <span className={cx("t")}><b><Text>Presale action</Text></b><span><Text>Presale status</Text></span></span>
-            <KitButton aria-label="Loading presale action" disabled><Text>Buy allocation</Text></KitButton>
+            <KitButton aria-label="Loading presale action" disabled size="xl"><Text>Commit USDC</Text></KitButton>
           </div>
         </div> : null}
       </div>

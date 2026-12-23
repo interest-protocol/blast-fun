@@ -268,7 +268,7 @@ test("an unconfirmed transaction keeps wallet recovery instructions until a retr
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "Your wallet could not sign it. Nothing was sent.");
 });
 
-test("OA-43: a visitor gets the full commit form and public quote; no kit keeps the commitment button", async (t) => {
+test("OA-43: a visitor gets the full commit form and public quote; without a kit the box waits as that form", async (t) => {
   const { kit, reads } = recordingKit(async () => ({ status: "sent", digest: "d" }));
   const visitor = await mount(t, kit, { signedIn: false });
   assert.ok(visitor.querySelector<HTMLElement>('[data-kind="commit"]'));
@@ -276,5 +276,17 @@ test("OA-43: a visitor gets the full commit form and public quote; no kit keeps 
   assert.equal(reads.length, 1, "the public sale is quoted");
   const none = await mount(t, null);
   assert.equal(none.querySelector<HTMLElement>('[data-kind="commit"]'), null);
-  assert.ok(button(none, /^Commit USDC$/), "the page's own button, as before the host is mounted");
+  const pressable = [...none.querySelectorAll("button, input, a, summary")].filter((control) => !control.closest("[inert]") && control.getAttribute("aria-disabled") !== "true");
+  assert.deepEqual(pressable.map((control) => control.textContent), [], "nothing in it can be pressed");
+  assert.match(none.textContent ?? "", /You pay.*Loading presale terms/);
+});
+
+test("the box is laid out the same while the sale is read as once it is ready", async (t) => {
+  const { kit } = recordingKit(async () => ({ status: "sent", digest: "d" }));
+  const rows = (root: TestElement) => [...root.querySelectorAll(".side-box :is(dt, summary, .amt, .amtRow, .amtFoot, .commitTerms, .k-btn)")]
+    .map((element) => element.tagName === "DT" || element.tagName === "SUMMARY" ? element.textContent : element.tagName);
+  const ready = await mount(t, kit);
+  const waiting = await mount(t, null);
+  assert.ok(rows(ready).includes("Allocation"), "the terms are read");
+  assert.deepEqual(rows(waiting), rows(ready));
 });
