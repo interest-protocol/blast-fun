@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import actionStyles from "../../../kit/BoardAction.module.css";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import type { MouseEvent, ReactNode } from "react";
 
@@ -152,5 +152,5 @@ function Card({ coin, index, onOpen, onChoose, option, children }: Readonly<{
     : {};
   return href === undefined
     ? <BoardAction surface="hotCoin" aria-current={coin.current} aria-label={coin.label} onClick={() => onChoose?.(coin)} {...asOption}>{children}</BoardAction>
-    : <Link aria-label={coin.label} className={actionStyles.card} href={href} onClick={(event) => onOpen?.(coin, event)} {...asOption}>{children}</Link>;
+    : <Link destinationCoin={{ ...coin, logo: coin.logo ?? null, address: coin.toneKey, marketCap: coin.value }} aria-label={coin.label} className={actionStyles.card} href={href} onClick={(event) => onOpen?.(coin, event)} {...asOption}>{children}</Link>;
 }

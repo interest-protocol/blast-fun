@@ -4,17 +4,18 @@
   z-index: 30;
   /* It ends where the desktop bar starts, so that bar stays as it is. */
   inset: var(--shell-header-height, 4rem) 0 calc(var(--shell-dock-clearance, .75rem) - .75rem) var(--rail-track, 0);
-  /* The ticket sticks to this box, which starts under the header. */
-  --stick-top: .75rem;
+  /* The coin page's own width, named in `blast-ui.css`. */
+  display: grid;
+  grid-template-columns: minmax(0, var(--page-max));
+  align-content: start;
+  justify-content: center;
   overflow: hidden;
   overscroll-behavior: contain;
   touch-action: none;
   background: var(--bg);
 }
-/* The page column's own measure (`AppShell.module.css`, the coin terminal). */
+/* The gutters of the page column (`AppShell.module.css`, the coin terminal). */
 .column {
-  max-inline-size: var(--home-measure);
-  margin-inline: auto;
   padding-inline: var(--home-gutter-left) var(--home-gutter-right);
 }
 @media (max-width: 760px) {
