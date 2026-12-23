@@ -606,8 +606,10 @@ for (const frame of ["phone", "desktop"] as const) {
     await page.emulateMedia({ contrast: "no-preference", forcedColors: "none" });
     const hold = Promise.withResolvers<void>();
     const balance = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
     await page.route(url => url.searchParams.has("balance_coin"), async route => {
+      reading.resolve();
       await balance.promise;
       await route.fallback();
     });
@@ -628,8 +630,10 @@ for (const frame of ["phone", "desktop"] as const) {
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
       hold.resolve();
-      // What is missing does not wait for the balance, which is still held back here.
+      await reading.promise;
+      // What is missing does not wait for the balance.
       await action.filter({ hasText: "Add name, ticker and logo" }).waitFor();
+      assert.equal(await card.getByTitle("Wallet balance").count(), 0, "the balance is still being read");
       assert.equal(await button(page, /^Check draft/).count(), 0);
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });

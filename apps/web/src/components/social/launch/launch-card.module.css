@@ -181,7 +181,7 @@
   overflow-wrap: anywhere;
   line-height: 1.25rem;
 }
-.note:empty, .note:has(> :global(.sr-only):only-child) { position: absolute; min-height: 0; }
+.note:not(:has(> :not(:global(.sr-only)))) { position: absolute; min-height: 0; }
 .message { color: var(--muted); font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
 .note button > svg { color: var(--warn); }
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }

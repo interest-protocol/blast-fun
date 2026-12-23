@@ -460,6 +460,7 @@ function PaymentAction({ form, payment, onLaunch }: ActionProps) {
   const { amountsHidden } = useShellPrefs();
   const { block, next } = launchBlocks(state, payment, issues, { deposit: () => run("openDeposit"), amountsHidden });
   const ready = payment.eligible && !state.sheetOpen;
+  const wait = launchWait(state, payment, issues);
   const detail = paymentDetail(payment, amountsHidden);
   return (
     <div className={styles.finish}>
@@ -467,12 +468,13 @@ function PaymentAction({ form, payment, onLaunch }: ActionProps) {
       <PaymentSummary state={state} payment={payment} />
       {detail && <p className={styles.message} id={`${id}-payment`} role="status"><DiagnosticText message={detail} /></p>}
       <MainAction aria-describedby={detail ? `${id}-payment ${id}` : id} data-launch="" verb={launchVerb(state)} onPress={onLaunch}
-        block={block} waiting={!ready && launchWait(state, payment, issues)} working={payment.busy ? "Launching…" : null} />
+        block={block} waiting={!ready && wait} working={payment.busy ? "Launching…" : null} />
       <div className={styles.note} id={id} role="status">
         {state.receipt?.unconfirmed && !state.sheetOpen && (
           <KitButton size="lg" variant="text" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</KitButton>
         )}
         {next && <NextBlock block={next} />}
+        {block && (state.checkingWallet || payment.loading) && <span className="sr-only">{wait}</span>}
         {issues.length === 0 && <span className="sr-only">Launching locks the curve and pool.</span>}
       </div>
     </div>
