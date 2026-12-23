@@ -247,7 +247,9 @@ function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBala
       if (stored?.key === key && stored.status === "loading") launchStore.set({ payRoute: undefined });
     };
   }, [key, base, wantsPlan]);
-  if (base === null || coins !== null || !wallet.isError || wallet.isFetching) return null;
+  // A wallet the server could not read also answers, without its coins.
+  const settled = wallet.isError || wallet.data !== undefined;
+  if (base === null || coins !== null || !settled || wallet.isFetching) return null;
   return { why: publicErrorMessage(wallet.error, "Couldn’t read your wallet.", "service_unavailable"), retry: () => { void wallet.refetch(); } };
 }
 

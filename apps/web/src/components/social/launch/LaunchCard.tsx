@@ -6,7 +6,7 @@ import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOve
 import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -177,12 +177,17 @@ export function LaunchCard({
     return () => viewport?.removeEventListener("resize", keepFocusedFieldVisible);
   }, []);
 
+  /** Enter in a field launches nothing: only the button does. */
+  function stay(event: SyntheticEvent): void {
+    event.preventDefault();
+  }
+
   function launch() {
     if (!state.sheetOpen && (payment.eligible || payment.finish)) launchPublishAction.get()?.();
   }
 
   return (
-    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={(event) => event.preventDefault()}>
+    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
       <LaunchOverview
         opening={figures ? valuation(figures.opening, unit, usd) : "—"}
         graduation={figures ? valuation(figures.terminal, unit, usd) : "—"}

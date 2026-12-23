@@ -30,7 +30,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   const address = "0x" + "1".repeat(64);
   let sui = 30_000_000_000n;
   let impactBps = 10;
-  let walletFails = false;
+  let wallet: "read" | "failed" | "no coins" = "read";
   const quotes: SocialTradeQuoteRequest[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://blast.fun");
@@ -44,11 +44,11 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     if (coin === SUI_COIN_TYPE) return Response.json({ address, coin_type: coin, atoms: String(sui), as_of_ms: 1 });
     if (coin === USDC_COIN_TYPE) return Response.json({ address, coin_type: coin, atoms: "0", as_of_ms: 1 });
     if (url.pathname.endsWith("/me/wallet") && coin === null) {
-      if (walletFails) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
-      const wallet = fixtureWallet("sponsored", { usdc: 0n, kstl: 0n, lumn: 0n });
+      if (wallet === "failed") return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+      const held = fixtureWallet("sponsored", { usdc: 0n, kstl: 0n, lumn: 0n });
       return Response.json({
-        ...wallet, address,
-        coins: (wallet.coins ?? []).map((held) => held.symbol === "SUI" ? { ...held, atoms: String(sui), usd_price: "2.5", value_usd: ((Number(sui) / 1e9) * 2.5).toFixed(2) } : held),
+        ...held, address,
+        coins: wallet === "no coins" ? null : (held.coins ?? []).map((coin) => coin.symbol === "SUI" ? { ...coin, atoms: String(sui), usd_price: "2.5", value_usd: ((Number(sui) / 1e9) * 2.5).toFixed(2) } : coin),
       });
     }
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
@@ -137,15 +137,17 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   impactBps = 10;
 
   // Without the wallet's coins there is nothing to swap from: the button says so and reads them again.
-  walletFails = true;
-  client.clear();
-  await show({ walletSigner: "privy" });
-  await waitFor(() => button().textContent === "Try the swap quote again", "the failed wallet read");
-  assert.match(container.textContent!, /Code: service_unavailable\./);
-  walletFails = false;
-  await act(async () => button().click());
-  await planned();
-  assert.ok(container.querySelector('[aria-label="Paid with other coins"]'), "the plan comes once the wallet is read");
+  for (const failure of ["failed", "no coins"] as const) {
+    wallet = failure;
+    client.clear();
+    await show({ walletSigner: "privy" });
+    await waitFor(() => button().textContent === "Try the swap quote again", `the wallet read: ${failure}`);
+    assert.match(container.textContent!, /Code: service_unavailable\./);
+    wallet = "read";
+    await act(async () => button().click());
+    await planned();
+    assert.ok(container.querySelector('[aria-label="Paid with other coins"]'), "the plan comes once the wallet is read");
+  }
 
   // Gas is the one thing no swap pays: the button asks for that alone, as the line above it does, not for the fee too.
   sui = 0n;
