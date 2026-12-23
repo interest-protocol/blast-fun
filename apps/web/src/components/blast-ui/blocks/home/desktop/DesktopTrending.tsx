@@ -292,7 +292,7 @@ function LiquidityCell({ row, notable, pending }: Readonly<{ row: DesktopTrendin
   const label = stat?.say;
   const placeholder = pending ? <FigurePlaceholder /> : null;
   return (
-    <span aria-label={label} className={clsx("tr-n tr-liq", notable && standout.emphasis)} role="cell" title={label}>
+    <span aria-label={label} className={clsx("tr-n tr-liq", styles.stat, notable && standout.emphasis)} data-old={stat?.old || undefined} role="cell" title={label}>
       {row.liquidity ? <LiveRollText text={row.liquidity} /> : placeholder}
     </span>
   );
@@ -337,9 +337,10 @@ function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; bo
         {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} notable={coin.standout?.holders} />}
       </span>
       {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted.
-          `data-side`: only Net or Dev is held, so the word leaves with their columns. */}
+          `data-side`: only Net or Dev is held, so the word leaves with their columns, as it does with Liquidity's. */}
       {LIST_STATS.some((key) => coin.stats?.[key]?.old)
-        ? <span aria-hidden="true" className={styles.old} data-side={!coin.stats?.top10?.old || undefined}>old</span> : null}
+        ? <span aria-hidden="true" className={styles.old} data-side={!coin.stats?.top10?.old || undefined}>old</span>
+        : coin.stats?.liq?.old ? <span aria-hidden="true" className={clsx(styles.old, "tr-liq")}>old</span> : null}
     </span>
   );
 }

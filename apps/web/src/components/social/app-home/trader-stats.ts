@@ -169,6 +169,16 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
 }
 
 /**
+ * The money in the curve as the feed has it. It leaves with graduation, which the feed says before the row's next
+ * read: null then, so the read's older figure never stands in. Absent while the feed does not know it.
+ */
+function curveMoney(stat: LiveStat): Pick<TraderHealth, "liquidityUsd"> {
+  if (stat.lifecycle === "migrated") return { liquidityUsd: null };
+  const liquidityUsd = usd(stat.liquidityUsd);
+  return liquidityUsd === null ? {} : { liquidityUsd };
+}
+
+/**
  * The one place trader stats enter Home: the lane feed's shares, liquidity, fees and each window's
  * net flow, already in dollars, over the read's last-known values (`trader_stats`), so a quiet coin
  * shows them before its next frame. A frame's figure always wins over the read's. Each field is
@@ -192,7 +202,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
     feesUsd: usd(stat.feesUsd),
-    liquidityUsd: usd(stat.liquidityUsd),
+    ...curveMoney(stat),
     ...(old && { old: true }),
   });
 }
@@ -295,7 +305,7 @@ export function top25Stat({ top10Bps, top25Bps, top10ExcludesServices }: TraderH
  */
 function liquidityStat({ liquidity, curveUsd, health = {} }: Pick<StatFigures, "liquidity" | "curveUsd" | "health">): CoinStat | undefined {
   if (liquidity && liquidity.usd > 0) return { text: liquidity.text, value: liquidity.usd, say: liquidity.label };
-  const usd = health.liquidityUsd ?? curveUsd;
+  const usd = health.liquidityUsd === undefined ? curveUsd : health.liquidityUsd;
   const text = dollars(usd);
   if (text === null || usd == null || usd <= 0) return undefined;
   return held({ text, value: usd, say: `Real money in the bonding curve: ${text}` }, health.old && health.liquidityUsd != null);

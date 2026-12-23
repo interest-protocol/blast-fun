@@ -2236,10 +2236,10 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-following-signed-out` | Trending, signed out: the chip signs in | desktop |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
-| `desktop-trending-no-liquidity` | Without Liquidity: most outside pools have no figure (as the app ships) | desktop |
+| `desktop-trending-no-liquidity` | Without Liquidity | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
-| `desktop-trending-worst` | Worst case with Liquidity: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
-| `desktop-trending-worst-no-liquidity` | Worst case without Liquidity (as the app ships) | desktop |
+| `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
+| `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
 ### LanePill
 

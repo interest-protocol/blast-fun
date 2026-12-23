@@ -1405,7 +1405,7 @@
           ]
         },
         "curve_liquidity": {
-          "description": "Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1 and live_metrics=1; absent off a curve or without a quote price.",
+          "description": "Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price.",
           "type": "object",
           "properties": {
             "usd": {
