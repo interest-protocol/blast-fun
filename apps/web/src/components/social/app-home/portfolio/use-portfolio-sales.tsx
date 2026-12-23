@@ -50,7 +50,6 @@ function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) =
   if (!unsentSell(job, outcome, replan)) showToast("Quick Sell unavailable. Use Swap.", { tone: "neutral", id: `sell:${job.key}` });
 }
 
-
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
   const { coin } = job;
   return {
