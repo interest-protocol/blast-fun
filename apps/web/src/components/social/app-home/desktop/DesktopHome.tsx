@@ -29,6 +29,8 @@ import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/deskt
 import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
+import { BuyModeBar } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { BuyModeFaces } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -52,7 +54,9 @@ import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
+import { useHomeWalletIdentity } from "../use-trading-portfolio";
 import { closeWallet, WalletHost } from "../wallet";
+import { useBuyMode } from "../buy-mode/use-buy-mode.ts";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -142,8 +146,11 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
   const display = useContext(HomeDisplay);
   const openDisplay = () => display?.setOpen(true);
   const openHotkeys = () => setHotkeysOpen(true);
+  // Posts holds no coin lists, so the mode has no place there.
+  const { address } = useHomeWalletIdentity();
+  const buyMode = useBuyMode({ place: trading && tab !== "posts", ready: walletReady && streaming, wallet: address, guest, onSignIn: signIn });
   const announce = useHomeKeys({
-    keys, home, walletReady, onPortfolio, onPreset, onSwap: () => swap.open({ fromShortcut: true }),
+    keys, home, walletReady, onPortfolio, onPreset, onBuyMode: buyMode.toggle, onSwap: () => swap.open({ fromShortcut: true }),
     onDisplay: openDisplay,
     onHelp: () => setHotkeysOpen((open) => !open),
   });
@@ -171,13 +178,14 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     portfolioKey: keys.actions.portfolio,
     onDisplay: openDisplay,
     displayKey: keys.actions.display,
+    buyMode: buyMode.entry,
     onHotkeys: openHotkeys,
     money,
     soundKey: keys.actions.sound,
   });
 
   const ctx: DesktopListContext = {
-    home, nowMs, trading, balances, quickSell: portfolio.quickSell,
+    home, nowMs, trading, balances, quickSell: portfolio.quickSell, buyMode: buyMode.wallet,
     // Shift opens the buy dialog for a coin that trades; a presale has none, so Shift joins as a press does.
     tap: (buy, coin, dialog) => dialog && buy.route !== "join" ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
@@ -216,6 +224,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
       <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
+      <BuyModeBar on={buyMode.on} news={buyMode.news} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
@@ -231,7 +240,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               order={tabOrderControls({ keys, tabs })}
             />
           </div>
-          {launches && <TopCoins>
+          {launches && <TopCoins still={buyMode.on}>
             <HomeStrip topSeed={topSeed} live={streaming} nowMs={nowMs} trading={trading} />
           </TopCoins>}
           <div className={styles.body}>
@@ -245,11 +254,13 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
                   * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
                   * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                   */}
-                <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
-                  : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
-                    onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
-                </div>
+                <BuyModeFaces value={buyMode.register}>
+                  <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
+                  {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} tradeHistory={tradeHistory} view={home.view} />
+                    : <TrendingPanel {...ctx} {...listing("trending")} board={board} {...chips} live={streaming}
+                      onWindow={pickTimeframe} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
+                  </div>
+                </BuyModeFaces>
               </div>}
           </div>
         </section>
@@ -271,6 +282,7 @@ type HomeKeysInput = Readonly<{
   onPortfolio?: () => void;
   onPreset: () => void;
   onSwap: () => void;
+  onBuyMode: () => string | null;
   onDisplay: () => void;
   onHelp: () => void;
 }>;
@@ -290,7 +302,7 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
  * takes its own). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the page to read out.
  */
-function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, onDisplay, onHelp }: HomeKeysInput): string {
+function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, onBuyMode, onDisplay, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const run = useShellActions();
   const [said, setSaid] = useState("");
@@ -308,6 +320,7 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
       case "leaderboard": pushRoute(LEADERBOARD_PATH); return "Leaderboard";
       case "launch": pushRoute(LAUNCH_PATH); return "Launch";
       case "swap": onSwap(); return "Swap";
+      case "buyMode": return onBuyMode();
       case "portfolio":
         if (!onPortfolio) return null;
         onPortfolio();

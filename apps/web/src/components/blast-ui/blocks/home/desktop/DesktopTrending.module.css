@@ -5,6 +5,7 @@
 }
 
 .paired { composes: pair from "../../../kit/QuickTrade.module.css"; }
+.away { visibility: hidden; }
 
 :global([data-blast-ui]) .coinTitle .buyDock {
   --quick-trade-height: 1.625rem;
