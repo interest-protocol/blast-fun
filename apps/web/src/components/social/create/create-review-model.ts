@@ -5,7 +5,7 @@ import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { walletLabel } from "./create-field-model";
 
 /** "10 SUI": what creating a presale costs. */
-export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 2)} SUI`;
+export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 9)} SUI`;
 
 /**
  * R3-25: the review's `Links` rows (the design's `crLinkList`): each valid

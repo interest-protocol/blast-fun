@@ -1,11 +1,10 @@
 import type { CreateFeePolicy, CreateDraft } from "@blast/core/web/contracts/create.ts";
-import { draftQuote, draftTerms } from "@blast/core/modules/social/create/model.ts";
+import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
 
 import { MarketCapPath, type PoolPrice } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
-import { share } from "../launch/launch-format";
 import { useQuoteUsdState } from "../prices/use-quote-usd";
 import { quoteDisplaySymbol } from "./quote-coins";
 
@@ -13,7 +12,7 @@ import { quoteDisplaySymbol } from "./quote-coins";
 function entryPrice(premium: number): PoolPrice {
   const bps = Math.round(premium * 100);
   if (bps === 0) return { price: "Same as entry" };
-  return { price: `${share(Math.abs(bps))} ${bps < 0 ? "below" : "above"} entry`, lower: bps < 0 };
+  return { price: `${pctText(Math.abs(bps))} ${bps < 0 ? "below" : "above"} entry`, lower: bps < 0 };
 }
 
 /** What the coin is worth at the backers' price, and as its pool opens. A figure the draft can't make yet is a dash. */

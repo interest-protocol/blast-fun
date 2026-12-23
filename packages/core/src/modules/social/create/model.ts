@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { exactDecimal, numShortExact } from "@blast/core/lib/exact-amount.ts";
+import { exactDecimal, groupedExact, numShortExact } from "@blast/core/lib/exact-amount.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import { MAX_VESTING_DURATION_MS } from "@interest-protocol/blast-sdk";
@@ -173,13 +173,17 @@ export function draftQuote(draft: Pick<CreateDraft, "quote_type">): CreateQuote 
 
 /**
  * A draft amount compact in its coin (the gate's `qs`): `$400K` for a USDC
- * draft, `100K SUI` for a SUI one — exact from the amount's two decimals.
+ * draft, `100K SUI` for a SUI one — exact from the amount's two decimals. A small amount of a dear coin keeps its
+ * decimals (`2.47 hashiBTC`, `0.2742 hashiBTC`): rounded whole it would read 2 or 0.
  */
 export function draftShort(draft: Pick<CreateDraft, "quote_type">, amount: number): string {
   const quote = draftQuote(draft);
   if (quote.symbol === "USDC") return short(amount);
-  const value = exactDecimal(Math.max(0, amount).toFixed(2));
-  return `${value === null ? "0" : numShortExact(value)} ${quote.symbol}`;
+  const digits = amount < 1 ? 4 : 2;
+  const value = exactDecimal(Math.max(0, amount).toFixed(digits));
+  if (value === null) return `0 ${quote.symbol}`;
+  if (value.n === 0n && amount > 0) return `<0.0001 ${quote.symbol}`;
+  return `${amount < 100 ? groupedExact(value, digits) : numShortExact(value)} ${quote.symbol}`;
 }
 
 /** An exact non-negative rational `n / d`. */
@@ -193,7 +197,7 @@ function ratioOf(text: string): Ratio | null {
 }
 
 /** Whether `wallets` at `each` reach `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. */
-function reaches(each: number, wallets: number, target: number): boolean {
+export function reaches(each: number, wallets: number, target: number): boolean {
   const [cap, goal] = [ratioOf(String(each)), ratioOf(String(target))];
   return cap !== null && goal !== null && cap.n * BigInt(Math.trunc(wallets)) * goal.d >= goal.n * cap.d;
 }

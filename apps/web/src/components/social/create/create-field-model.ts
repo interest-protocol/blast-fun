@@ -1,6 +1,6 @@
 import { fieldNumber } from "@blast/core/web/format.ts";
 import { VESTING_UNITS, type VestingUnit } from "@blast/core/web/contracts/vesting.ts";
-import type { CreateSaleDays } from "@blast/core/web/contracts/create.ts";
+import type { CreateDraft, CreateSaleDays } from "@blast/core/web/contracts/create.ts";
 
 /** A recipient's wallet label: "Treasury" reads "Treasury wallet"; a name already ending in "wallet" (any case) is kept as it is. */
 export function walletLabel(name: string): string {
@@ -85,4 +85,9 @@ const OFFERED_SALE_DAYS: readonly CreateSaleDays[] = [1, 3, 7];
 /** The sale lengths "Runs for" offers: 1, 3 or 7 days, plus a saved draft's own longer length (14 days) so it still loads as saved. */
 export function saleDayOptions(current: CreateSaleDays): readonly CreateSaleDays[] {
   return OFFERED_SALE_DAYS.includes(current) ? OFFERED_SALE_DAYS : [...OFFERED_SALE_DAYS, current];
+}
+
+/** The phase that lifts the wallet cap is as long as the sale, so the cap never holds: a one-day sale lifting it in the last day. */
+export function liftsFromStart({ days, lift, lift_hours }: Pick<CreateDraft, "days" | "lift" | "lift_hours">): boolean {
+  return lift && lift_hours >= days * 24;
 }

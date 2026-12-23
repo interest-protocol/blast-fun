@@ -1,4 +1,5 @@
-import type { CreateBuyerVesting, CreateIssue } from "@blast/core/web/contracts/create.ts";
+import type { CreateBuyerVesting, CreateDraft, CreateIssue } from "@blast/core/web/contracts/create.ts";
+import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
 import { fieldNumber, ppmPct, utc } from "@blast/core/web/format.ts";
@@ -8,8 +9,8 @@ import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx"
 
 import { SignLabelText } from "./fields";
 import { draftMoney, draftTarget } from "./create-money";
-import { walletLabel } from "./create-field-model";
-import { PRESALE_WALLET_STEPS, presaleSignLabel, reviewLinks } from "./create-review-model";
+import { liftsFromStart, walletLabel } from "./create-field-model";
+import { PRESALE_WALLET_STEPS, presaleFeeText, presaleSignLabel, reviewLinks } from "./create-review-model";
 import type { CreateState } from "./create-store";
 import { quoteDisplaySymbol } from "./quote-coins";
 import { linkRows, type ReviewGroup, type ReviewWallet } from "./ReviewParts.tsx";
@@ -22,16 +23,34 @@ type ReviewInput = Pick<CreateState, "draft" | "fees" | "nowMs" | "selfAddress">
 /** The sections of the form a group stands for, so a wrong value in one is said on its line. */
 type Group = ReviewGroup & Readonly<{ sections: readonly CreateIssue["section"][] }>;
 
+/** What creating a presale costs, on the Raise step and above Publish. */
+export const presaleFeeRow = (fee: bigint | null): FormFact => ({ label: "Presale fee", value: fee === null ? null : presaleFeeText(fee), total: true });
+
 const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
-const vests = (row: CreateBuyerVesting) => `${row.duration} ${VESTING_UNIT_LABEL[row.duration_unit]}${row.cliff ? `, ${row.cliff}-${VESTING_UNIT_LABEL[row.cliff_unit]} cliff` : ""}`;
+const wallets = (count: number) => (count > 0 ? count.toLocaleString("en-US") : "—");
+
+/** An amount the creator typed; a field still empty is a dash, never `$0`. */
+const money = (draft: CreateDraft, amount: number) => (amount > 0 ? draftMoney(draft, amount) : "—");
+
+/** An amount worked out from the split: one that was rounded to be shown says so. */
+function about(draft: CreateDraft, amount: number): string {
+  const shown = Number(amount.toFixed(presaleTargetDecimals(draft.quote_type)));
+  return `${Math.abs(shown - amount) > 1e-7 ? "About " : ""}${draftMoney(draft, amount)}`;
+}
+
+/** How long a share vests, and its cliff on a line of its own: a schedule saved in milliseconds is long. */
+const vesting = (row: CreateBuyerVesting, vests: string, cliff: string): readonly FormFact[] => [
+  { label: vests, value: `${row.duration} ${VESTING_UNIT_LABEL[row.duration_unit]}` },
+  ...(row.cliff ? [{ label: cliff, value: `${row.cliff} ${VESTING_UNIT_LABEL[row.cliff_unit]}` }] : []),
+];
 
 /** Every wallet a share is paid to: "1. 5% · Team wallet", its address in full. */
-const wallets = (rows: readonly Recipient[]): readonly ReviewWallet[] =>
+const recipients = (rows: readonly Recipient[]): readonly ReviewWallet[] =>
   rows.map(({ address, bps, label }, index) => ({ label: `${index + 1}. ${pctText(bps)} · ${walletLabel(label.trim() || "Recipient")}`, address }));
 
 /** When each of those wallets can take its share, by the same number. */
 const walletVesting = (rows: readonly Recipient[]): readonly FormFact[] =>
-  rows.flatMap((row, index) => (row.vest ? [{ label: `Wallet ${index + 1} vests`, value: vests(row) }] : []));
+  rows.flatMap((row, index) => (row.vest ? vesting(row, `Wallet ${index + 1} vests`, `Wallet ${index + 1} cliff`) : []));
 
 function coinGroup({ draft }: ReviewInput): Group {
   const after = draft.burnable ? "Burn only" : "Fixed supply";
@@ -45,11 +64,62 @@ function coinGroup({ draft }: ReviewInput): Group {
   };
 }
 
+/** The least and the number of wallets as the sale opens; a list sets its own limits. */
+const openingLimits = (draft: CreateDraft): readonly FormFact[] => (draft.eligibility === "open" ? [
+  { label: "Least per wallet", value: money(draft, draft.min_commitment) },
+  { label: "Most wallets", value: wallets(draft.max_wallets) },
+] : []);
+
+/** The limits that still hold once the wallet cap lifts for anyone. On an open sale whoever could join before still can, at the least set for them. */
+function liftedLimits(draft: CreateDraft, least: string, most: string): readonly FormFact[] {
+  const keeps = draft.eligibility === "open" && draft.min_commitment > 0 && draft.lift_min > 0;
+  return [
+    { label: least, value: money(draft, keeps ? Math.min(draft.min_commitment, draft.lift_min) : draft.lift_min) },
+    { label: most, value: wallets(draft.lift_max_wallets) },
+  ];
+}
+
+const stopsAtTarget = (draft: CreateDraft, label: string): readonly FormFact[] => (draft.launch_when_filled || draft.lift_hard_cap ? [{ label, value: "At the target" }] : []);
+
+/** The phase that lifts the cap is as long as the sale: only the limits that hold are said. */
+function uncappedRows(draft: CreateDraft, joins: string): readonly FormFact[] {
+  const everyone = draft.lift_access === "anyone";
+  return [
+    { label: "Who can join", value: everyone ? "Anyone" : joins },
+    { label: "Most per wallet", value: "No cap" },
+    ...(everyone ? liftedLimits(draft, "Least per wallet", "Most wallets") : openingLimits(draft)),
+    ...stopsAtTarget(draft, "Stops"),
+  ];
+}
+
+/** What changes once the wallet cap lifts. */
+function liftRows(draft: CreateDraft): readonly FormFact[] {
+  if (!draft.lift) return [{ label: "Wallet cap ends", value: "Never" }];
+  const everyone = draft.lift_access === "anyone";
+  return [
+    { label: "Wallet cap ends", value: LIFT_LABELS[draft.lift_hours] },
+    { label: "Then open to", value: everyone ? "Anyone" : "The same wallets" },
+    ...(everyone ? liftedLimits(draft, draft.eligibility === "open" ? "Then least" : "Others’ least", "Then most wallets") : []),
+    ...stopsAtTarget(draft, "Then stops"),
+  ];
+}
+
+/** Who can join, how much, and until when the limits hold. */
+function joinRows(draft: CreateDraft, allowlistWallets: number | null): readonly FormFact[] {
+  const open = draft.eligibility === "open";
+  const joins = open ? "Anyone" : `${(allowlistWallets ?? 0).toLocaleString("en-US")} listed wallets`;
+  if (liftsFromStart(draft)) return uncappedRows(draft, joins);
+  return [
+    { label: "Who can join", value: joins },
+    { label: "Most per wallet", value: open ? money(draft, draft.wallet_cap) : "Set in your list" },
+    ...openingLimits(draft),
+    ...liftRows(draft),
+  ];
+}
+
 function raiseGroup({ draft, nowMs, allowlistWallets }: ReviewInput): Group {
   // The window runs from the scheduled start, else from the publish.
   const closes = utc((draft.start_ms ?? nowMs) + draft.days * DAY);
-  const open = draft.eligibility === "open";
-  const stops = draft.launch_when_filled || draft.lift_hard_cap;
   return {
     title: "Raise", value: `${draftTarget(draft)} · ${days(draft.days)}`, sections: ["raise", "join"], wallets: [],
     rows: [
@@ -57,31 +127,20 @@ function raiseGroup({ draft, nowMs, allowlistWallets }: ReviewInput): Group {
       { label: "Opens", value: draft.start_ms === null ? "When you publish" : utc(draft.start_ms) },
       { label: "Runs for", value: days(draft.days) },
       ...(draft.launch_when_filled ? [{ label: "Closes", value: "At the target" }, { label: "Latest close", value: closes }] : [{ label: "Closes", value: closes }]),
-      ...(open ? [
-        { label: "Who can join", value: "Anyone" },
-        { label: "Least per wallet", value: draftMoney(draft, draft.min_commitment) },
-        { label: "Most per wallet", value: draftMoney(draft, draft.wallet_cap) },
-        { label: "Most wallets", value: draft.max_wallets.toLocaleString("en-US") },
-      ] : [{ label: "Who can join", value: `${(allowlistWallets ?? 0).toLocaleString("en-US")} listed wallets` }]),
-      { label: "No limits", value: draft.lift ? LIFT_LABELS[draft.lift_hours] : "Never" },
-      ...(draft.lift ? [
-        { label: "No limits for", value: draft.lift_access === "anyone" ? "Anyone" : "The same wallets" },
-        ...(stops ? [{ label: "Then stops", value: "At the target" }] : []),
-      ] : []),
+      ...joinRows(draft, allowlistWallets),
     ],
   };
 }
 
 function tokenGroup({ draft, fees }: ReviewInput): Group {
-  const { buyer_vesting: vesting } = draft;
+  const { buyer_vesting: buyers } = draft;
   return {
-    title: "Token split", value: `Buyers ${pctText(draft.buyers_bps)} · pool ${pctText(draft.pool_bps)}`, sections: ["split"], wallets: wallets(draft.token_recipients),
+    title: "Token split", value: `Buyers ${pctText(draft.buyers_bps)} · pool ${pctText(draft.pool_bps)}`, sections: ["split"], wallets: recipients(draft.token_recipients),
     rows: [
       { label: "Buyers", value: pctText(draft.buyers_bps) },
       { label: "Pool", value: pctText(draft.pool_bps) },
       { label: "Blast", value: pctText(fees.token_bps) },
-      { label: "Buyers vest", value: vesting.vest ? vests(vesting) : "No" },
-      ...(vesting.vest ? [{ label: "Vesting starts", value: "At each buyer’s claim" }] : []),
+      ...(buyers.vest ? [...vesting(buyers, "Buyers vest", "Buyers’ cliff"), { label: "Vesting starts", value: "At each buyer’s claim" }] : [{ label: "Buyers vest", value: "No" }]),
       ...walletVesting(draft.token_recipients),
     ],
   };
@@ -90,7 +149,7 @@ function tokenGroup({ draft, fees }: ReviewInput): Group {
 function raiseSplitGroup({ draft, fees }: ReviewInput): Group {
   const pool = pctText(Math.max(0, draftTerms(draft, fees).lpBps));
   return {
-    title: "Raise split", value: `Pool ${pool}`, sections: ["rsplit"], wallets: wallets(draft.raise_recipients),
+    title: "Raise split", value: `Pool ${pool}`, sections: ["rsplit"], wallets: recipients(draft.raise_recipients),
     rows: [
       { label: "Pool", value: pool },
       { label: "Blast", value: pctText(fees.raise_bps) },
@@ -109,8 +168,8 @@ function launchGroup({ draft, fees }: ReviewInput): Group {
       { label: "Pool fee", value: ppmPct(draft.pool_fee) },
       { label: "Launches", value: draft.launch_when_filled ? "At the target" : "At the scheduled end" },
       { label: "Launch window", value: `${days(draft.lp_days)} after close` },
-      { label: "Pool tokens", value: fieldNumber(Math.floor(terms.poolTokens)) },
-      { label: "Raise in pool", value: draftMoney(draft, terms.poolQuote) },
+      { label: "Pool tokens", value: fieldNumber(terms.poolTokens) },
+      { label: "Raise in pool", value: about(draft, terms.poolQuote) },
     ],
   };
 }
@@ -125,7 +184,7 @@ function feesGroup({ draft, fees, selfAddress }: ReviewInput): Group {
         ? [{ label: "Blast", value: `${pctText(fees.lp_fee_quote_bps)} of all fees` }]
         : [{ label: "Blast, tokens", value: `${pctText(fees.lp_fee_meme_bps)} of fees` }, { label: `Blast, ${symbol}`, value: `${pctText(fees.lp_fee_quote_bps)} of fees` }]),
       { label: "Holders", value: `${pctText(draft.holders_bps)} of the rest` },
-      { label: "Holder rewards", value: "Daily" },
+      ...(draft.holders_bps > 0 ? [{ label: "Holder rewards", value: "Daily" }] : []),
     ],
     wallets: draft.fee_recipients.map((row, index) => ({
       label: `${index + 1}. ${pctText(row.bps)} of the rest · ${row.self ? "You" : row.label.trim() || "Recipient"}`,
@@ -150,9 +209,12 @@ function signaturesGroup({ draft }: ReviewInput): Group {
 /** The name, ticker and logo stand above the groups, so their issues mark none. */
 const HEAD_PATHS: ReadonlySet<string> = new Set(["name", "symbol", "logo"]);
 
+/** The pool and its fee are set on the Raise card, but Review shows them in the Pool group. */
+const POOL_PATHS: ReadonlySet<string> = new Set(["venue", "pool_fee"]);
+
 /** Every term the presale locks and every wallet a share is paid to, in the order of the form. The step bar is the one way back to edit. */
 export function presaleReviewGroups(input: ReviewInput, issues: readonly CreateIssue[]): readonly ReviewGroup[] {
   const groups = [aboutGroup, coinGroup, raiseGroup, tokenGroup, raiseSplitGroup, launchGroup, feesGroup, signaturesGroup].map((group) => group(input));
-  const wrong = new Set(issues.filter(({ path }) => !HEAD_PATHS.has(path)).map(({ section }) => section));
+  const wrong = new Set(issues.filter(({ path }) => !HEAD_PATHS.has(path)).map(({ path, section }) => (POOL_PATHS.has(path) ? "launch" : section)));
   return groups.map(({ sections, ...group }) => (sections.some((section) => wrong.has(section)) ? { ...group, warning: `Check ${group.title.toLowerCase()}` } : group));
 }

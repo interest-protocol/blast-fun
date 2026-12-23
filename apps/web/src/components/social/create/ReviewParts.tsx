@@ -56,7 +56,7 @@ export function ReviewGroups({ groups }: Readonly<{ groups: readonly ReviewGroup
   return groups.map(({ title, value, rows, wallets, said = [], warning }, index) => (
     <FormSection id={`${id}-${index}`} key={title} label={title} onToggle={() => setOpen(open === title ? null : title)} open={open === title} value={value} warning={warning}>
       <Said words={said} />
-      <FactRows rows={[...rows, ...wallets.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} /> : null, wide: true as const }))]} />
+      <FactRows rows={[...rows, ...wallets.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} owner={label} /> : null, wide: true as const }))]} />
     </FormSection>
   ));
 }
@@ -76,6 +76,6 @@ function Said({ words }: Readonly<{ words: readonly string[] }>): ReactNode {
 }
 
 /** The last look before it is fixed, so nothing of the address is left out. */
-function FullAddress({ address }: Readonly<{ address: string }>) {
-  return <span className={styles.address}>{address}<CopyButton label="Copy this address" onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} /></span>;
+function FullAddress({ address, owner }: Readonly<{ address: string; owner: string }>) {
+  return <span className={styles.address}>{address}<CopyButton label={`Copy address of ${owner}: ${address}`} title="Copy this address" onCopy={async () => { await navigator.clipboard.writeText(address); return true; }} /></span>;
 }

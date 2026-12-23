@@ -1,6 +1,7 @@
 "use client";
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { FactRows } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { LOGO_GUIDE } from "#web/components/social/create/create-field-model.ts";
 
 import { splitShades } from "./create-colors.ts";
@@ -28,17 +29,18 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { fieldNumber, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
 import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
-import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, reaches, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
-import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, type CreateState } from "./create-store";
+import { presaleFeeRow } from "./create-review-rows.tsx";
+import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { draftMoney, draftShort, draftTarget, quoteAffix } from "./create-money";
+import { draftMoney, draftTarget, quoteAffix } from "./create-money";
 import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, SplitSummary, useFold, type Fold } from "./fields";
-import { parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
+import { liftsFromStart, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
 import { QuoteMark } from "./QuoteMark";
 import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvailable } from "./quote-coins";
 import { goToStep, review } from "./create-navigation";
@@ -364,7 +366,7 @@ function RaiseCard({ form }: Readonly<{ form: Form }>) {
       <div className={cx("cr-grid cr-grid-target")}>
         <CrField
           error={<CrErr message={form.shown("target")} path="target" />}
-          help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget={`${targetInDollars(form.state)}The sale closes when it reaches this.`} atEnd={`${targetInDollars(form.state)}It can go over: everyone gets the same share, the rest back.`} />}
+          help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget={`${targetInDollars(form.state)}The sale closes when it reaches this.`} atEnd={`${targetInDollars(form.state)}${liftsFromStart(draft) && draft.lift_hard_cap ? "It takes no more than this." : "It can go over: everyone gets the same share, the rest back."}`} />}
           htmlFor={`${ids}-target`}
           label="Target"
         >
@@ -429,10 +431,9 @@ function ReachLine({ ok, children }: Readonly<{ ok: boolean; children: ReactNode
   );
 }
 
-function liftCapacityNote(draft: CreateDraft, capacity: number | null): string {
-  if (capacity === null) return "";
-  if (capacity < draft.target) return ` Below the ${presaleTargetDecimals(draft.quote_type) > 2 ? draftTarget(draft) : draftShort(draft, draft.target)} target at the minimum.`;
-  return capacity > draft.target && (draft.launch_when_filled || draft.lift_hard_cap) ? " Above the target; the sale still stops at the target." : " Enough for the target.";
+function liftCapacityNote(draft: CreateDraft, slots: number): string {
+  if (!reaches(draft.lift_min, slots, draft.target)) return ` Below the ${draftTarget(draft)} target at the minimum.`;
+  return !reaches(draft.target, 1, draft.lift_min * slots) && (draft.launch_when_filled || draft.lift_hard_cap) ? " Above the target; the sale still stops at the target." : " Enough for the target.";
 }
 
 function LiftLimits({ form }: Readonly<{ form: Form }>) {
@@ -442,11 +443,11 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
   const anyone = draft.lift_access === "anyone";
   const { slots } = liftSlots(draft, allowlistForChecks(form.state));
   const liftReach = draft.lift && anyone && draft.lift_min > 0 && slots > 0 ? draft.lift_min * slots : null;
-  const reachNote = liftCapacityNote(draft, liftReach);
+  const reachNote = liftCapacityNote(draft, slots);
   return (
     <div className={cx("cr-sub cr-lift")}>
       <div className={cx("cr-grid")}>
-        <CrField label="Starts">
+        <CrField help={liftsFromStart(draft) ? "Starts with the sale, so no wallet cap ever applies." : undefined} label="Starts">
           <CrSeg label="When limits lift" onChange={(lift_hours) => edit({ lift_hours })} options={CREATE_LIFT_HOURS.map((hours) => [hours, LIFT_LABELS[hours]!] as const)} value={draft.lift_hours} />
         </CrField>
         <CrField help={anyone ? "Any wallet, no per-wallet maximum." : "Wallets that could already join, no per-wallet maximum."} label="Open to">
@@ -464,8 +465,8 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
             </CrField>
           </div>
           {liftReach !== null ? (
-            <ReachLine ok={liftReach >= draft.target}>
-              <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach, Number.isInteger(liftReach) ? 0 : 2)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
+            <ReachLine ok={reaches(draft.lift_min, slots, draft.target)}>
+              <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
             </ReachLine>
           ) : null}
         </>
@@ -495,6 +496,7 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
   const open = draft.eligibility === "open";
   const allowlist = allowlistForChecks(form.state);
   const reach = open && draft.min_commitment > 0 && draft.max_wallets > 0 ? draft.min_commitment * draft.max_wallets : null;
+  const enough = reaches(draft.min_commitment, draft.max_wallets, draft.target);
   const pick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
@@ -526,9 +528,9 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
             </CrField>
           </div>
           {reach !== null ? (
-            <ReachLine ok={reach >= draft.target}>
+            <ReachLine ok={enough}>
               At the minimum, {draft.max_wallets.toLocaleString("en-US")} wallets raise {draftMoney(draft, reach)}
-              {reach >= draft.target ? ", enough for the target" : `, short of the ${draftTarget(draft)} target`}
+              {enough ? ", enough for the target" : `, short of the ${draftTarget(draft)} target`}
             </ReachLine>
           ) : null}
         </>
@@ -933,7 +935,7 @@ export function CreateForm({
     >
       {state.step === "token" ? <TokenStep form={form} onLogo={onLogo} /> : null}
       <AllocationStep active={showRaise} key={`${state.ownerId}:${state.draftId}`}>
-        {showRaise ? <><PresaleMarketCaps draft={state.draft} fees={state.fees} /><RaiseCard form={form} /></> : null}
+        {showRaise ? <><div><PresaleMarketCaps draft={state.draft} fees={state.fees} /><FactRows rows={[presaleFeeRow(shownPresaleFee(state))]} /></div><RaiseCard form={form} /></> : null}
         <FoldList>
           {showRaise ? <>
             <RaiseAdvancedCard form={form} />

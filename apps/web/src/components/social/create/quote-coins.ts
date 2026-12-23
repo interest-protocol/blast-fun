@@ -17,6 +17,7 @@ import type { CreateState } from "./create-store";
 export const QUOTE_PICKER_COPY = Object.freeze({
   title: "Raise in",
   unchanged: "Amounts kept unchanged. Review them before publishing.",
+  rounded: "Target rounded for this coin. Review the amounts before publishing.",
   converted: "Amounts converted at today’s SUI price",
 });
 
@@ -149,11 +150,11 @@ export function quoteUnavailableReason(state: Pick<CreateState, "quotes" | "draf
     : "No DEX supports this coin. Raise in another one.";
 }
 
-/** Only SUI/USDC switches have an indexed conversion rate. */
-export function quoteSwitchMessage(from: CreateQuote, to: CreateQuote): string {
-  return [from.symbol, to.symbol].some((symbol) => symbol !== "SUI" && symbol !== "USDC")
-    ? QUOTE_PICKER_COPY.unchanged
-    : QUOTE_PICKER_COPY.converted;
+/** Only SUI/USDC switches have an indexed conversion rate; any other keeps the amounts, but for the decimals of a target the new coin does not take. */
+export function quoteSwitchMessage(from: CreateQuote, to: CreateQuote, rounded = false): string {
+  const converts = [from.symbol, to.symbol].every((symbol) => symbol === "SUI" || symbol === "USDC");
+  if (converts) return QUOTE_PICKER_COPY.converted;
+  return rounded ? QUOTE_PICKER_COPY.rounded : QUOTE_PICKER_COPY.unchanged;
 }
 
 /** Offer policy-approved coins supported by at least one verified DEX. */

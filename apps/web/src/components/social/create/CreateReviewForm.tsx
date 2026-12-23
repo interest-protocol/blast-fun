@@ -15,7 +15,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useActiveWallet } from "../use-active-wallet";
 import { review } from "./create-navigation";
 import { fixLabel, presaleFeeText } from "./create-review-model";
-import { presaleReviewGroups } from "./create-review-rows.tsx";
+import { presaleFeeRow, presaleReviewGroups } from "./create-review-rows.tsx";
 import { allowlistForChecks, createStore, shownPresaleFee, type CreateState } from "./create-store";
 import { cx } from "./cx";
 import { PresaleMarketCaps } from "./PresaleMarketCaps.tsx";
@@ -83,7 +83,7 @@ function usePublishAction({ state, issues, onPublish }: Props, funds: ReturnType
 /** What publishing costs and fixes, right above the button that does it. */
 function presaleTerms(fee: bigint | null): readonly FormFact[] {
   return [
-    { label: "Presale fee", value: fee === null ? null : paymentAmounts(null).number(fee), total: true },
+    presaleFeeRow(fee),
     { label: "Fee refund", value: "None" },
     { label: "After publishing", value: "Terms locked" },
   ];

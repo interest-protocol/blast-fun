@@ -20,12 +20,14 @@ export function quoteAffix(draft: Quoted): Readonly<{ pre: string } | { suf: str
   return symbol === "USDC" ? { pre: "$" } : { suf: quoteDisplaySymbol(symbol) };
 }
 
-/** A draft amount in full (the gate's `qm(d, n, digits)`): `$400,000`, `117,000 SUI`. */
-export function draftMoney(draft: Quoted, amount: number, digits = 0): string {
+/** A draft amount in full, as the presale takes it: `$400,000`, `$10.50`, `117,000 SUI`, `0.9259 hBTC`. */
+export function draftMoney(draft: Quoted, amount: number): string {
   const quote = draftQuote(draft);
-  if (quote.symbol === "USDC") return usd(amount, digits);
-  const value = exactDecimal(Math.max(0, amount).toFixed(2));
-  return `${value === null ? "0" : groupedExact(value, digits || 2)} ${quoteDisplaySymbol(quote.symbol)}`;
+  // Whole dollars read without cents; an amount that has cents always shows them.
+  if (quote.symbol === "USDC") return usd(amount, Math.round(amount * 100) % 100 === 0 ? 0 : 2);
+  const digits = presaleTargetDecimals(draft.quote_type);
+  const value = exactDecimal(Math.max(0, amount).toFixed(digits));
+  return `${value === null ? "0" : groupedExact(value, digits)} ${quoteDisplaySymbol(quote.symbol)}`;
 }
 
 export function draftTarget(draft: Pick<CreateDraft, "quote_type" | "target">): string {
