@@ -314,7 +314,10 @@ on whatever shows through. A sticky footer or fade inside glass paints
 selected row inside glass takes an ink tint (`--track`). Faint text on glass
 reads `--glass-faint`. `Sheet` is the same
 glass over the same dimmed page. Inside it `--card` is the glass's own ground, so what
-sticks to an edge there covers the content without a seam.
+sticks to an edge there covers the content without a seam. A sheet with a button bar on
+its bottom edge (`SheetCta`, `SheetDock`) is that solid ground all over, and the bar draws
+the sheet's edge on, so it reads as one surface. A sheet that holds its height puts its main
+button on the bottom edge, with the free room above it.
 
 ## Shell and pages
 
