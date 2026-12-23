@@ -126,6 +126,25 @@ test("key quanta share two workers while internal and paid response permits rema
   });
 });
 
+test("an authorized request waits up to two seconds for its response slot, then is refused", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const scheduler = new PartnerScheduler(
+    partnerCapacity(JSON.stringify(syntheticCapacity)),
+  );
+  const signal = new AbortController().signal;
+  const [firstDone] = await Promise.all(
+    Array.from({ length: 4 }, () => scheduler.lane("quiet", "paid", signal)),
+  );
+  const served = scheduler.lane("quiet", "paid", signal);
+  t.mock.timers.tick(1_999);
+  firstDone();
+  await served;
+  const refused = scheduler.lane("quiet", "paid", signal);
+  t.mock.timers.tick(2_000);
+  await assert.rejects(refused, { reason: "response_queue_timeout" });
+  assert.equal(scheduler.snapshot().lanes, 4, "The wait never adds a slot.");
+});
+
 test("a full response queue refuses excess work and removes cancelled and expired waiters", async () => {
   const scheduler = new PartnerScheduler(
     partnerCapacity(JSON.stringify(syntheticCapacity)),

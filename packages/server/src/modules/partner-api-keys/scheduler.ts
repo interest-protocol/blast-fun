@@ -15,6 +15,15 @@ const INTERNAL_LANE = Symbol("internal partner responses");
 type ResponseLane = string | typeof INTERNAL_LANE;
 type ResponseWaiter = { tenantId: string; keyId: string; grant: () => void };
 
+/**
+ * How long an authorized request may wait for its tenant's response slot. A
+ * waiter holds no database connection and no visitor's place, and the wait
+ * leaves half of the 4 s request deadline for the answer. A constant, because
+ * the capacity document's fingerprint must match on every live server:
+ * changing the document would refuse partners during a rolling release.
+ */
+const RESPONSE_WAIT_MS = 2_000;
+
 export class PartnerResponseUnavailable extends RecognitionUnavailable {
   override name = "PartnerResponseUnavailable";
   readonly reason: "response_queue_full" | "response_queue_timeout" | "response_cancelled";
@@ -107,7 +116,7 @@ export class PartnerScheduler {
       const timer = setTimeout(() => {
         remove();
         reject(new PartnerResponseUnavailable("response_queue_timeout"));
-      }, this.capacity.queueWaitMs);
+      }, RESPONSE_WAIT_MS);
       signal.addEventListener("abort", abort, { once: true });
       queue.add(waiter);
       this.#responseQueues.set(lane, queue);
