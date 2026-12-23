@@ -8,9 +8,10 @@ pages**, and one volume for all three.
 
 | When | Sound |
 | --- | --- |
-| A buy or a sell of the coin you have open | A short rising or falling hit; its note follows the price |
-| The same, from $100 and from $1,000 | A big hit, then the huge one |
-| Your own buy or sell confirms, or fails | Its own sound, once per transaction |
+| A buy or a sell of the coin you have open | A ka-ching, or its reverse: short and soft |
+| The same, from $100 and from $1,000 | The full one, then the full one with more coins |
+| Your own buy or sell confirms | The full ka-ching or its reverse, once per transaction |
+| Your own buy or sell fails | Its own sound, once per transaction |
 | An alert arrives; the open coin graduates | Its own sound |
 | Presses, pages, panels, switches | Soft taps, only with Taps and pages on |
 
@@ -30,7 +31,7 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
 - Off until the reader turns it on. `blast.sound` is Trades and alerts, which the account keeps; `blast.soundLevels`
   holds the volume and Taps and pages on this device.
 - A page that plays nothing downloads nothing. The player is its own chunk, loaded once the page is idle and only
-  while a switch is on. The sound files come after that, on the first press: `blast-trades.mp3` (206 KB), and
+  while a switch is on. The sound files come after that, on the first press: `blast-kaching.mp3` (120 KB), and
   `blast-taps.mp3` (26 KB) only with its own switch on.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says
   "Sound starts with your next click".
@@ -45,8 +46,9 @@ Play cues through `useFeelSound().play`. A trade needs no call of its own: its t
 ## The files
 
 Every clip was made for Blast in code (synthesis, no samples). The masters, the scripts and the listening board are in
-the workspace at `outputs/audio/2026-12-23-blast-sound-sets/`; `src/web_files.py` writes both MP3 files and the table
-in `sound-clips.ts`.
+the workspace at `outputs/audio/2026-12-23-blast-sound-sets/`; `src/kaching.py` makes the
+trade sounds, and `src/web_files.py` writes both MP3 files and the table in `sound-clips.ts`. The ka-ching and its
+reverse are the two Jose picked on 2026-12-23: the script stops when it would make anything else.
 
 *Cozy Vinyl Groove* starts off in an independent tab. Opening Sound does not fetch it. Turning music on loads the
 track, loops it across in-app navigation and keeps playing while the tab is hidden. Reloading the tab restores the

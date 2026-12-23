@@ -21,7 +21,7 @@ export type FeelSignal =
 export type FeelSignalKind = FeelSignal["kind"];
 
 const CLIPS = {
-  buy: "bought", land: "bought", claim: "bought", sell: "sold", error: "error", notification: "alert", graduation: "graduate",
+  buy: "buy", land: "buy", claim: "buy", sell: "sell", error: "error", notification: "alert", graduation: "graduate",
   tap: "tap0", navigate: "nav", fire: "nav", open: "open", expand: "open", close: "close", collapse: "close",
 } as const satisfies Record<Exclude<FeelSignalKind, "tick" | "toggle" | "follow">, SoundClip>;
 

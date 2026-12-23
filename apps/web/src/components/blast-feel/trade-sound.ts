@@ -2,8 +2,8 @@ import type { TradeClip } from "./sound-clips.ts";
 import type { Playing, PlayOptions } from "./sound-player.ts";
 
 /**
- * Turns the open coin's trades into sound: a buy or a sell, a note that follows the price, a weight that
- * follows the size, and one sound a second however many trades arrive.
+ * Turns the open coin's trades into sound: a ka-ching for a buy, its reverse for a sell, as short or as rich
+ * in coins as the trade is big, and one sound a second however many trades arrive.
  */
 
 export type HeardTrade = Readonly<{
@@ -11,12 +11,9 @@ export type HeardTrade = Readonly<{
   digest: string;
   /** The event on chain, however the stream names it: two sources of one trade share it. */
   event: string;
-  /** Prices compare within one pool: another pool can quote another coin. */
-  pool: string;
   side: "buy" | "sell";
   /** Null when the trade's size in dollars is not known: it sounds small. */
   usd: number | null;
-  price: number | null;
 }>;
 
 type Size = 0 | 1 | 2 | 3;
@@ -28,23 +25,13 @@ export function tradeSize(usd: number | null): Size {
   return usd < 1_000 ? 2 : 3;
 }
 
-const NOTES = 8;
-const MIDDLE_NOTE = 3;
-/** The prices a note is placed among. */
-const PRICE_WINDOW = 70;
-
-/** Where `price` stands between the lowest and highest recent price, as one of the set's eight notes. */
-export function priceNote(recent: readonly number[], price: number): number {
-  const low = Math.min(price, ...recent);
-  const high = Math.max(price, ...recent);
-  return high > low ? Math.round(((price - low) / (high - low)) * (NOTES - 1)) : MIDDLE_NOTE;
-}
-
+/** The semitones a coin's call is made of: D major pentatonic, the key of every sound here. */
+const NOTES = [0, 2, 4, 7, 9, 12, 14, 16] as const;
 const CALL_RHYTHMS = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [0, 0.5, 2], [0, 1.5, 2]] as const;
 const CALL_STEP_S = 0.11;
 
-/** The three notes that are always this coin's, drawn from its address. Neighbours are two notes apart or more. */
-export function coinCall(coin: string): Readonly<{ notes: readonly number[]; at: readonly number[] }> {
+/** The three notes that are always this coin's, drawn from its address, as playing speeds of the `coin` clip. Neighbours are two notes apart or more. */
+export function coinCall(coin: string): Readonly<{ rates: readonly number[]; at: readonly number[] }> {
   let hash = 2_166_136_261;
   for (const char of coin) hash = Math.imul(hash ^ char.charCodeAt(0), 16_777_619) >>> 0;
   const pick = (count: number) => {
@@ -52,13 +39,13 @@ export function coinCall(coin: string): Readonly<{ notes: readonly number[]; at:
     return (hash >>> 8) % count;
   };
   const leap = (from: number) => {
-    const far = Array.from({ length: NOTES }, (_, note) => note).filter((note) => Math.abs(note - from) >= 2);
+    const far = [...NOTES.keys()].filter((note) => Math.abs(note - from) >= 2);
     return far[pick(far.length)]!;
   };
-  const first = pick(NOTES);
+  const first = pick(NOTES.length);
   const second = leap(first);
   const third = leap(second);
-  return { notes: [first, second, third], at: CALL_RHYTHMS[pick(CALL_RHYTHMS.length)]! };
+  return { rates: [first, second, third].map((note) => 2 ** (NOTES[note]! / 12)), at: CALL_RHYTHMS[pick(CALL_RHYTHMS.length)]! };
 }
 
 /** Half a beat of Cozy Vinyl Groove. */
@@ -79,7 +66,7 @@ export function onBeat(at: number, now: number, music: number): number {
 const LEAD_S = 0.08;
 /** From one hit until the next may sound. */
 const QUIET_S = 1;
-/** More than can sound at once: the longest clip is 2.5 s. */
+/** More than can sound at once: the longest clip is 2.4 s. */
 const RECENT_KEPT = 16;
 /** Transactions remembered as heard: far more than play before a filled order's toast. */
 const PLAYED_KEPT = 200;
@@ -89,11 +76,10 @@ export type TradeVoice = Readonly<{
   play: (clip: TradeClip, options?: PlayOptions) => Playing | null;
 }>;
 
-function clipFor(side: HeardTrade["side"], size: Size, note: number): TradeClip {
-  if (size === 3) return side === "buy" ? "whale" : "bigsell";
-  if (size === 2) return side === "sell" ? "bigsell" : (`big${Math.min(2, Math.floor(note / 3))}` as TradeClip);
-  return `${side}${note}` as TradeClip;
-}
+const CLIPS = {
+  buy: { 1: "buySmall", 2: "buy", 3: "buyHuge" },
+  sell: { 1: "sellSmall", 2: "sell", 3: "sellHuge" },
+} as const satisfies Record<HeardTrade["side"], Record<Exclude<Size, 0>, TradeClip>>;
 
 const smallGain = (usd: number | null) => Math.min(1.15, 0.55 + ((usd ?? 25) / 75) * 0.6);
 
@@ -104,7 +90,6 @@ export class TradeSounds {
   /** How far into the track the background music is, or null while it does not play. */
   readonly #music: () => number | null;
   #coin = "";
-  readonly #prices = new Map<string, readonly number[]>();
   #heard: Heard | null = null;
   /** The last sounds handed to the player: a huge buy rings on after the next one starts. */
   #recent: readonly Playing[] = [];
@@ -120,11 +105,9 @@ export class TradeSounds {
     if (trade.coin !== this.#coin) {
       this.silence();
       this.#coin = trade.coin;
-      this.#prices.clear();
     }
-    const note = this.#note(trade);
     const size = tradeSize(trade.usd);
-    if (size < (away ? 2 : 1)) return;
+    if (size === 0 || (away && size === 1)) return;
     const { now } = this.#voice;
     const usd = trade.usd ?? 0;
     const heard = this.#heard && now < this.#heard.startsAt + QUIET_S ? this.#heard : null;
@@ -132,7 +115,7 @@ export class TradeSounds {
     const pending = heard !== null && now < heard.startsAt;
     if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
     const { startsAt, call } = pending ? heard : this.#start(trade.coin, away && !heard?.away);
-    const hit = this.#voice.play(clipFor(trade.side, size, note), { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
+    const hit = this.#voice.play(CLIPS[trade.side][size], { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
     if (!hit) return;
     if (pending) this.#played.delete(heard.digest);
     this.#remember(trade.digest);
@@ -175,18 +158,11 @@ export class TradeSounds {
     const { now } = this.#voice;
     const soon = now + LEAD_S;
     if (called) {
-      const { notes, at } = coinCall(coin);
-      const call = notes.map((note, index) => this.#voice.play(`buy${note}` as TradeClip, { at: soon + at[index]! * CALL_STEP_S }));
+      const { rates, at } = coinCall(coin);
+      const call = rates.map((rate, index) => this.#voice.play("coin", { at: soon + at[index]! * CALL_STEP_S, rate }));
       return { startsAt: soon + at[2]! * CALL_STEP_S + 0.24, call: call.filter((sound) => sound !== null) };
     }
     const music = this.#music();
     return { startsAt: music === null ? soon : onBeat(soon, now, music), call: [] };
-  }
-
-  #note({ pool, price }: HeardTrade): number {
-    if (price === null) return MIDDLE_NOTE;
-    const recent = this.#prices.get(pool) ?? [];
-    this.#prices.set(pool, [...recent.slice(1 - PRICE_WINDOW), price]);
-    return priceNote(recent, price);
   }
 }

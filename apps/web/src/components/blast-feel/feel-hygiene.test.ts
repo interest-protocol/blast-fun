@@ -36,6 +36,6 @@ test("a page that plays nothing loads none of the player", async () => {
 
 test("the shipped sound files stay small", async () => {
   const size = async (name: string) => (await stat(new URL(`../../../public/audio/${name}`, HERE))).size;
-  assert.ok(await size("blast-trades.mp3") < 220_000);
+  assert.ok(await size("blast-kaching.mp3") < 130_000);
   assert.ok(await size("blast-taps.mp3") < 30_000);
 });
