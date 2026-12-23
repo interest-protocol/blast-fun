@@ -80,7 +80,7 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   assert.deepEqual(shown(statsOf(graduated)), { tx: "2,200", net: "+$41K", top10: "15%", liq: "$310K", pros: "23" }, "no dev figure, no dev item");
 
   // Trending's read names no pool of its own; a quiet curve shows the read's paid-in money until a frame brings its own.
-  const listed = view({ row: coin("lofi", { pool_key: undefined, pool_liquidity: { pool_key: "cetus:0xpool", usd: "24000" } }) });
+  const listed = view({ row: coin("lofi", { pool_key: null, pool_liquidity: { pool_key: "cetus:0xpool", usd: "24000" } }) });
   assert.equal(statsOf(listed).liq?.text, "$24K");
   const curve = coin("kai", { curve_liquidity: { usd: "2100.00" } });
   assert.equal(statsOf(view({ row: curve })).liq?.text, "$2.1K");
