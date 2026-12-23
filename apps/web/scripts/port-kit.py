@@ -47,6 +47,8 @@ def split_sel(s):
 ROOT = '[data-blast-ui]'
 LIGHT = '[data-theme="light"]'
 DROP = re.compile(r'^(body\b|sc-for|\*$|::selection|html\b)')
+# The app has one toast (blast-ui/Toasts.tsx); the boards' own drawing of it is not ported.
+RETIRED = re.compile(r'\.k-toast')
 ELEMENT = re.compile(r'^(a|button|input|:focus-visible)(?![\w-])')
 FONTS = [("'Bricolage Grotesque'", "var(--font-bricolage,'Bricolage Grotesque')"), ("'Geist Mono'", "var(--font-geist-mono,'Geist Mono')"), ("'Geist'", "var(--font-geist,'Geist')")]
 # The boards keep a standalone palette for previews. In the app, both widths and
@@ -157,7 +159,7 @@ def emit_rule(rule):
         return []
     any_, light_ = [], []
     for s in split_sel(head):
-        if DROP.match(s): continue
+        if DROP.match(s) or RETIRED.search(s): continue
         scoped, light = scope(s)
         (light_ if light else any_).append(scoped)
     out = []
@@ -170,6 +172,7 @@ def emit_rule(rule):
     return out
 
 def emit(item):
+    if item.startswith('@keyframes k-toast'): return []
     if item.startswith('@keyframes') or item.startswith('@font-face') or item.startswith('@property'): return [item]
     if item.startswith('@'):
         head, body = item.split('{', 1); body = body.rsplit('}', 1)[0]

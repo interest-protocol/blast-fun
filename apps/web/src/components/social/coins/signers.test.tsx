@@ -74,7 +74,9 @@ test("an embedded withdrawal drops its signature when the account deactivates du
     ));
     assert.equal(bridge!.signer(null), null);
     assert.equal(bridge!.signer("0x" + "1".repeat(64)), null);
-    const signing = bridge!.signer(publicKey.toSuiAddress())!.signTransaction(new Uint8Array([1, 2, 3]));
+    const signer = bridge!.signer(publicKey.toSuiAddress())!;
+    await assert.rejects(signer.signTransaction(new Uint8Array([1, 2, 3]), AbortSignal.abort()), { name: "AbortError" }, "a press that ended is never signed");
+    const signing = signer.signTransaction(new Uint8Array([1, 2, 3]));
     await started.promise;
     await act(async () => root.render(null));
     const rejected = assert.rejects(signing, { message: "The active account changed." });
