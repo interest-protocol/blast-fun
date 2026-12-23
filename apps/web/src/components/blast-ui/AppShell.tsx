@@ -155,7 +155,7 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
   if (home) return aside === null;
   if (!pathname || pathname.startsWith("/dev/")) return aside == null;
-  return pathname !== "/create" && pathname !== "/invites" && !pathname.startsWith("/presale/");
+  return pathname !== "/invites" && !pathname.startsWith("/presale/");
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {

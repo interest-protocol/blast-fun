@@ -101,7 +101,7 @@ test("phone Home rows place the verification mark on the coin tile and name it o
       const tile = row?.querySelector(".lr-r40, .lr-ring");
       assert.ok(tile?.parentElement?.querySelector(".k-vb"), "the mark shares its anchor with the coin artwork");
       const labels = row?.querySelector("a")?.getAttribute("aria-labelledby")?.split(" ") ?? [];
-      assert.ok(labels.some((id) => document.getElementById(id)?.textContent === "Team verified by Blast"));
+      assert.ok(labels.some((id) => document.getElementById(id)?.textContent === "Verified"));
     } finally {
       await done();
     }

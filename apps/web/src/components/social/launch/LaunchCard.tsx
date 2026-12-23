@@ -3,9 +3,10 @@ import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
+import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -47,6 +48,7 @@ import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
+import { HIDDEN_SHORTFALL } from "./launch-funding";
 import { launchFieldsLocked, launchFirstBuyLocked, visibleIssues, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason } from "./launch-review-model";
 import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
@@ -360,10 +362,6 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   );
 }
 
-function PaymentRow({ label, children, total }: Readonly<{ label: string; children: ReactNode; total?: boolean }>) {
-  return <div className={styles.charge} data-total={total || undefined}><dt>{label}</dt><dd>{children}</dd></div>;
-}
-
 function AvailableBalance({ payment }: Readonly<{ payment: LaunchPayment }>) {
   const { amountsHidden } = useShellPrefs();
   const { costs, available, other } = payment;
@@ -380,19 +378,19 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
   const paid = state.stored?.payment_state === "paid";
   return (
     <div>
-      <dl className={styles.charges} aria-label="Launch payment">
-        <PaymentRow label={quantum && !paid ? "Launch fee" : "Creation fee"}>{number(costs?.fee)}</PaymentRow>
-        <PaymentRow label={atSigning ? "Network gas" : "Gas reserve"}>
+      <PaymentLines aria-label="Launch payment">
+        <PaymentLine label={quantum && !paid ? "Launch fee" : "Creation fee"}>{number(costs?.fee)}</PaymentLine>
+        <PaymentLine label={atSigning ? "Network gas" : "Gas reserve"}>
           {atSigning ? "At signing" : number(payment.restoring ? null : costs?.gas)}
-        </PaymentRow>
-        {costs && hasBuy && <PaymentRow label="First buy">{buyAmount(costs.buy)}</PaymentRow>}
-        <PaymentRow label="Required balance" total>
+        </PaymentLine>
+        {costs && hasBuy && <PaymentLine label="First buy">{buyAmount(costs.buy)}</PaymentLine>}
+        <PaymentLine label="Required balance" total>
           {requiredBalance(payment)}
-        </PaymentRow>
-        <PaymentRow label="Available balance">
+        </PaymentLine>
+        <PaymentLine label="Available balance">
           <AvailableBalance payment={payment} />
-        </PaymentRow>
-      </dl>
+        </PaymentLine>
+      </PaymentLines>
       <RoutedPayments payment={payment} />
       <UpfrontFeeNote state={state} />
       {!atSigning && <p className={styles.gas}>{payment.routed?.routes.length ? "Unused gas and swap change stay in your wallet." : "Unused gas stays in your wallet."}</p>}
@@ -404,9 +402,9 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
 function RoutedPayments({ payment }: Readonly<{ payment: LaunchPayment }>) {
   if (!payment.routed?.routes.length) return null;
   return (
-    <dl className={styles.charges} aria-label="Paid with other coins" data-routed="">
-      {payment.routed.routes.map((route) => <PaymentRow key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentRow>)}
-    </dl>
+    <PaymentLines aria-label="Paid with other coins" data-routed="">
+      {payment.routed.routes.map((route) => <PaymentLine key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentLine>)}
+    </PaymentLines>
   );
 }
 
@@ -517,8 +515,10 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
   const { state, issues } = form;
   const id = useId();
   const run = useShellActions();
-  const message = state.publishedLaunchId ? null : paymentMessage(state, payment);
+  const { amountsHidden } = useShellPrefs();
   const { locked, fund, retry, loading, label, disabled } = paymentAction(state, payment);
+  const need = fund && amountsHidden ? HIDDEN_SHORTFALL : paymentMessage(state, payment);
+  const message = state.publishedLaunchId ? null : need;
   return (
     <div className={styles.finish}>
       <LaunchRefundNotice state={state} />

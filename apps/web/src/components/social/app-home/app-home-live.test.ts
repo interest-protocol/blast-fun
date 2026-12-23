@@ -380,7 +380,7 @@ test("a presale's furthest raise wins between a filtered read and the live lanes
 
   const funded = at("100", { lifecycle: "funded" });
   const filtered = { new: [], graduating: [at("65")], graduated: [] };
-  const later = (columns: Parameters<typeof withLiveRaises>[0]) => liveBoard(columns, [], new Map(), sale.end_ms + 1, { graduating: true }).graduating.map((row) => row.sale?.raised);
+  const later = (columns: Parameters<typeof withLiveRaises>[0]) => liveBoard(columns, [], new Map(), sale.end_ms + 1, { graduating: { verified: 1 } }).graduating.map((row) => row.sale?.raised);
   assert.deepEqual([later(filtered), later(withLiveRaises(filtered, { new: [], graduating: [funded], graduated: [] }))], [[], ["100"]], "a filtered answer from before the sale filled keeps its row");
   const trading = at("100", { lifecycle: "migrated" });
   assert.deepEqual(withLiveRaises({ ...filtered, graduating: [funded] }, { new: [], graduating: [], graduated: [trading] }).graduating, [], "a sale that trades by now leaves a filtered Bonding");
@@ -673,9 +673,21 @@ test("live New uses the current fill before truncation even for the oldest row",
 test("a sell from Bonding cannot displace a matching coin from a full filtered New page", () => {
   const rows = Array.from({ length: 20 }, (_, i) => coin(i + 1, { launched_ms: i }));
   const read = { new: rows, graduating: [coin(21, { launched_ms: 21, progress_bps: 5_000 })], graduated: [] };
-  const board = liveBoard(read, [], stats([[21, live({ progressBps: 4_999 })]]), NOW, { new: true });
+  const board = liveBoard(read, [], stats([[21, live({ progressBps: 4_999 })]]), NOW, { new: { verified: 1 } });
   assert.deepEqual(board.new, rows.toReversed());
   assert.deepEqual(board.graduating, []);
+});
+
+test("a verified coin that a sell moves from Bonding stays in a New filtered to verified coins", () => {
+  const verified = coin(1, { verified_team: true, known_deployer: true, progress_bps: 5_100 });
+  const read = { new: [], graduating: [verified, coin(2, { progress_bps: 5_100 })], graduated: [] };
+  const sold = stats([[1, live({ progressBps: 4_900 })], [2, live({ progressBps: 4_900 })]]);
+  assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1 } }).new, [verified]);
+  assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1, progress_bps: 4_950 } }).new, []);
+
+  // An API that still splits the lanes at 40% answers a New market cap floor with this coin in Bonding.
+  const [over, under] = ["18000.00", "900.00"].map((cap, i) => coin(i + 3, { progress_bps: 4_474, market_cap_usd: cap }));
+  assert.deepEqual(liveBoard({ new: [], graduating: [over!, under!], graduated: [] }, [], new Map(), NOW, { new: { min_cap: 5_000 } }).new, [over]);
 });
 
 test("a newer lane sell beats a stale filtered Bonding row without redating its price", () => {

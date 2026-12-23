@@ -786,7 +786,7 @@ for (const frame of FRAMES) {
 
   test(`${frame}: a team-verified coin shows the pink mark, an unverified one none`, async (t) => {
     const home = await openHome(t, { frame });
-    const mark = { name: "Team verified by Blast" } as const;
+    const mark = { name: "Verified" } as const;
     await home.row("EMBER").getByRole("img", mark).first().waitFor();
     assert.equal(await home.row("MOON").getByRole("img", mark).count(), 0);
   });

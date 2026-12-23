@@ -9,11 +9,13 @@ import { cx } from '#web/components/social/create/cx.ts';
 
 const quotes = CREATE_QUOTES.filter((coin) => coin.quote_type !== CREATE_TEST_SUI_QUOTE_TYPE);
 
+const SAMPLE_FEE = 10_000_000_000n;
+
 function Raise({ offered }: Readonly<{ offered: typeof quotes }>) {
   const state = useCreateState();
   useLayoutEffect(() => {
     createStore.reset({
-      phase: 'ready', step: 'raise', quotes: offered.map((coin) => coin.quote_type),
+      phase: 'ready', step: 'raise', presaleFeeMist: SAMPLE_FEE, quotes: offered.map((coin) => coin.quote_type),
       bluefinOptions: { status: 'ready', min_tick: -443636, max_tick: 443636 },
       cetusTiers: {}, suiPrice: { usd_price: '3.42', as_of_ms: 1 },
     });

@@ -93,7 +93,7 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
   // Inline, the atom is one of the row's glyph controls, not a bordered button.
   assert.ok(publicationLink?.matches(".coinPostQuantumLink:not(.k-btn, .raised)"));
   assert.ok(publicationLink?.querySelector("svg.coinPostQuantum"));
-  assert.ok(doc.querySelector('svg[aria-label="Team verified by Blast"]'));
+  assert.ok(doc.querySelector('svg[aria-label="Verified"]'));
   assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
   assert.equal(render(page, true).querySelector(selector), null);
 });
@@ -577,13 +577,13 @@ test("verified coins get an accessible badge beside the ticker without extra tex
   const page = coinScreenFixture();
   const verified = render(page, true).querySelector("header")!;
   const unverified = render(page).querySelector("header")!;
-  const mark = verified.querySelector('h1 [role="img"][aria-label="Team verified by Blast"]');
+  const mark = verified.querySelector('h1 [role="img"][aria-label="Verified"]');
   assert.ok(mark);
   // Its words show in the styled hover tip, not the browser's title.
   assert.ok(mark.hasAttribute("data-base-ui-tooltip-trigger"));
   assert.equal(mark.querySelector("title"), null);
   assert.equal(verified.querySelector("h1")?.textContent?.match(/\$FROGGY/g)?.length, 1);
-  assert.equal(unverified.querySelector('[aria-label="Team verified by Blast"]'), null);
+  assert.equal(unverified.querySelector('[aria-label="Verified"]'), null);
   mark.remove();
   assert.equal(verified.textContent, unverified.textContent);
 });

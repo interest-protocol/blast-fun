@@ -39,9 +39,9 @@ test("SHELL-1: the document's scrollbar is the gate's thin one, in each theme's 
 test("FOCUS-1: main, focused from script when Blast mode closes, draws no ring, and the rule follows the shared ring so it wins", () => {
   const selectors = base.map(([selector]) => selector);
   const ring = selectors.findIndex((selector) => selector.startsWith("[data-blast-ui] :is(button, a, [tabindex])"));
-  const main = selectors.indexOf('[data-blast-ui] main[tabindex="-1"]:focus-visible');
+  const main = selectors.indexOf('[data-blast-ui][data-blast-ui] main[tabindex="-1"]:focus-visible');
   assert.ok(ring >= 0 && main > ring, "the main rule comes after the shared focus ring");
-  assert.match(body(base, '[data-blast-ui] main[tabindex="-1"]:focus-visible'), /box-shadow: none;/);
+  assert.match(body(base, '[data-blast-ui][data-blast-ui] main[tabindex="-1"]:focus-visible'), /box-shadow: none;/);
 });
 
 

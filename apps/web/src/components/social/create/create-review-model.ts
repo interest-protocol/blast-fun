@@ -3,11 +3,15 @@ import type { CreateBuyerVesting, CreateDraft, CreateIssue, CreatePublishBlocker
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
+import { groupedExact } from "@blast/core/web/exact-amount.ts";
 import { fieldNumber, ppmPct, utc } from "@blast/core/web/format.ts";
 
 import { draftMoney, draftShort, draftTarget, premiumText } from "./create-money";
 import { walletLabel } from "./create-field-model";
 import type { CreateState } from "./create-store";
+
+/** "10 SUI": what creating a presale costs. */
+export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 2)} SUI`;
 
 /**
  * R3-25: the review's `Links` rows (the design's `crLinkList`): each valid
@@ -88,18 +92,6 @@ export function createBlockedReason(state: CreateState, issues: readonly CreateI
 }
 
 /**
- * The money sentence above Publish: publishing moves no coins, so the worst
- * case is the network fees, and who pays them; it also carries the one-way
- * door (the sale's terms lock), so that fact sits beside the button, not in a
- * card of its own. Null before the account says which wallet pays.
- */
-export function publishCostSentence(networkFees: CreateState["networkFees"]): string | null {
-  if (networkFees === "blast") return "Publishing moves no coins and locks the sale’s terms. Blast pays the network fees.";
-  if (networkFees === "wallet") return "Publishing moves no coins and locks the sale’s terms. Your wallet pays the network fees.";
-  return null;
-}
-
-/**
  * Why publishing is off, in the page's words (OA-13): one line for the
  * creator, whatever the reasons. `saved` adds that the draft is kept; the
  * paused sheet passes false, because its note under the steps says it once.
@@ -111,7 +103,7 @@ export function publishOffLine(reasons: readonly CreatePublishBlocker[], saved =
   const kept = saved ? " Your draft is saved." : "";
   if (reasons.includes("quote_unavailable")) return `No allowed raise coin is available right now.${kept}`;
   if (reasons.includes("creation_policy")) return `Presale permissions couldn’t be read from Sui. Try again shortly.${kept}`;
-  return `Publishing isn’t available for this draft yet.${kept}`;
+  return `Publishing isn’t available right now.${kept}`;
 }
 
 /**

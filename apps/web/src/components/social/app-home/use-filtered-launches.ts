@@ -51,7 +51,8 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
   // A retry of the same filter keeps the live fallback until a filtered answer succeeds.
   const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
   const isFiltered = (column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;
-  const resolved = data && liveBoard(withLiveRaises(data.columns, board), [], stats, nowMs, { new: isFiltered("new"), graduating: isFiltered("graduating") });
+  const activeFilters = Object.fromEntries(Object.entries(filters).filter(([, filter]) => Object.keys(filter).length > 0));
+  const resolved = data && liveBoard(withLiveRaises(data.columns, board), [], stats, nowMs, activeFilters);
   const currentBoardRows = (column: AppHomeColumn) => hasCurrentHomeLane(boardRead, live, column) ? board?.[column] : undefined;
   const lanes = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     // Use current order for inactive lanes. A filtered Graduated lane needs the server's own predicates.

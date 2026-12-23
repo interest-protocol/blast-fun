@@ -157,7 +157,7 @@ function FollowSale({ detail, coinPage = false }: Readonly<{ detail: SocialPresa
 }
 
 /**
- * The trust pills read the operator's flags. The pink "Team verified by Blast" badge
+ * The trust pills read the operator's flags. The pink "Verified" badge
  * sits beside the sale name.
  */
 export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail["presale"], "verified_team" | "audited"> }>) {
@@ -169,7 +169,7 @@ export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail[
   );
 }
 
-/** The coin's name, ticker and "Team verified by Blast" badge. */
+/** The coin's name, ticker and "Verified" badge. */
 function SaleName({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
   const ticker = `$${sale.symbol.replace(/^\$/, "")}`;
   const distinct = sale.name.trim().replace(/^\$/, "").toLowerCase() !== ticker.slice(1).toLowerCase();

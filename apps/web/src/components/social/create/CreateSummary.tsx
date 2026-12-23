@@ -39,12 +39,10 @@ function Hero({ state }: Readonly<{ state: CreateState }>) {
 }
 
 /**
- * Review (the CreateReview board's left column): the coin over its cover,
- * then every term the presale locks in six groups and the wallet's three
- * signatures, each folded into one row with its short value; a group with a
- * missing or wrong value names it in its row. The stepper is the one way
- * back to edit. Publishing is in the right column, its money sentence never
- * folded.
+ * Review: the coin over its cover, then every term the presale locks in six
+ * groups and the wallet's three signatures, each folded into one row with its
+ * short value; a group with a missing or wrong value names it in its row. The
+ * step bar is the one way back to edit. `CreatePublish` follows it.
  */
 export function CreateSummary({ state, issues = issuesOf(state) }: Readonly<{ state: CreateState; issues?: readonly CreateIssue[] }>) {
   const groups = reviewGroups({ ...state, allowlistWallets: allowlistForChecks(state)?.leaf_count ?? null });

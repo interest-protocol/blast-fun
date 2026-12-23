@@ -10,8 +10,8 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { CreateApiOptions } from "./create-client.ts";
 import { review } from "./create-navigation.ts";
-import { createStore, presaleRaiseIssue, type CreateState } from "./create-store.ts";
-import { isEmptyPublishCheckpoint, publishStorageKey } from "./create-publish-storage.ts";
+import { createStore, presaleRaiseIssue, shownPresaleFee, type CreateState } from "./create-store.ts";
+import { isEmptyPublishCheckpoint, publishStorageKey, savedPresaleFee } from "./create-publish-storage.ts";
 
 type PublishOptions = Readonly<{
   state: CreateState;
@@ -30,9 +30,13 @@ export function useCreatePublish(options: PublishOptions): () => void {
   const { draftId, selfAddress } = options.state;
 
   useEffect(() => {
-    if (hasPublishProgress(draftId, selfAddress)) {
-      createStore.set({ publishLocked: true, reviewOpen: true });
-    }
+    const progress = readProgress(draftId, selfAddress);
+    if (progress === null) return;
+    createStore.set((current) => {
+      // The account may have changed since this render.
+      if (current.draftId !== draftId || current.selfAddress !== selfAddress) return {};
+      return { publishLocked: true, reviewOpen: true, agreedFeeMist: savedPresaleFee(progress) };
+    });
   }, [draftId, selfAddress]);
 
   return useCallback(() => {
@@ -46,10 +50,11 @@ export function useCreatePublish(options: PublishOptions): () => void {
       review([issue]);
       return;
     }
+    const presaleFee = shownPresaleFee(createStore.get());
     publishing.current = true;
     createStore.set({ publishProgress: "Save draft", publishError: null, publishedPresaleId: null, publishLocked: true, reviewOpen: true });
 
-    void runPublishing(options, controller, toast, captureConfirmation(), (presaleId) => {
+    void runPublishing(options, presaleFee, controller, toast, captureConfirmation(), (presaleId) => {
       createStore.set({ publishedPresaleId: presaleId });
       void invalidateAfter(client, { kind: "publish" });
     }).finally(() => {
@@ -60,6 +65,7 @@ export function useCreatePublish(options: PublishOptions): () => void {
 
 async function runPublishing(
   options: PublishOptions,
+  presaleFee: bigint | null,
   controller: AbortController,
   toast: ReturnType<typeof useToast>,
   onConfirmed: PublishConfirmation,
@@ -69,6 +75,7 @@ async function runPublishing(
     if (!navigator.locks) {
       throw new PublicError("This browser can’t safely coordinate publishing. Use a current browser.");
     }
+    if (presaleFee === null) throw new PublicError("The presale fee couldn’t load. Reload the page, then publish.");
     await options.save();
     const draft = requireSavedDraft(options.saving.current);
     if (!hasPublishProgress(draft.draftId, draft.selfAddress)) {
@@ -100,6 +107,10 @@ async function runPublishing(
           draftId: draft.draftId,
           version: draft.version,
           creator: signer.address,
+          presaleFee,
+          onPriceChanged: (presaleFeeMist) => {
+            if (!controller.signal.aborted) createStore.set({ presaleFeeMist });
+          },
           fee: signer.fee,
           sign: signer.sign,
           progress: (publishProgress) => {
@@ -130,9 +141,11 @@ function pausePublishing(error: unknown, toast: ReturnType<typeof useToast>) {
 
 function settlePublishing() {
   const current = createStore.get();
+  const progress = readProgress(current.draftId, current.selfAddress);
   createStore.set({
     publishProgress: current.publishError ? current.publishProgress : null,
-    publishLocked: current.publishedPresaleId !== null || hasPublishProgress(current.draftId, current.selfAddress),
+    publishLocked: current.publishedPresaleId !== null || progress !== null,
+    agreedFeeMist: progress === null ? null : savedPresaleFee(progress),
   });
 }
 
@@ -153,13 +166,17 @@ function requireSavedDraft(saving: AbortController | null) {
 }
 
 function hasPublishProgress(draftId: string | null, creator: string | null): boolean {
+  return readProgress(draftId, creator) !== null;
+}
+
+function readProgress(draftId: string | null, creator: string | null): string | null {
   if (!draftId || !creator) {
-    return false;
+    return null;
   }
   try {
     const raw = window.localStorage.getItem(publishStorageKey(draftId, creator));
-    return !!raw && !isEmptyPublishCheckpoint(raw);
+    return raw && !isEmptyPublishCheckpoint(raw) ? raw : null;
   } catch {
-    return false;
+    return null;
   }
 }
