@@ -787,7 +787,9 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
 
   // Nothing to change while a wallet is asked or Mayan has paused this SDK. The wallet menu stays open to a paused card: leaving a wallet needs no Mayan.
   const locked = send.busy || switchingNetwork || paused;
-  const inputsDisabled = locked || solanaPending || unconfirmed !== null;
+  /** An earlier send from this wallet has no known result yet. */
+  const held = solanaPending || unconfirmed !== null;
+  const inputsDisabled = locked || held;
   /** A new choice leaves the last send's error behind. */
   const changed = <T,>(change: (next: T) => void) => (next: T) => {
     change(next);
@@ -800,6 +802,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
   const mainAction = (focusAmount: () => void): BridgeMainAction => ({
     ...bridgeInButton(action, { chain: info, token, atoms, invalid: amountError !== undefined, balanceFailed, working }, { press, focusAmount, retryBalance }),
+    asPressed: true,
     terms: [chain, token.mayan, toIndex, atoms, wallet?.address, blastAddress].join(" "),
   });
   const rows = mergeRows(send.sent, reads.history.data ?? []);
@@ -807,7 +810,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   return {
     id, button, selection, toIndex, setToIndex, amount, setAmount, chooseChain, chooseToken, paused, wallet, solanaAddress, signature,
     solanaPending, unconfirmed, amountError, atoms, reads, send, switchingNetwork, action, balance, balanceFailed, balanceLoading, error,
-    insufficient, message, mainAction, retryBalance, locked, inputsDisabled, changed, source, rows, tracking,
+    insufficient, message, mainAction, retryBalance, locked, held, inputsDisabled, changed, source, rows, tracking,
   };
 }
 

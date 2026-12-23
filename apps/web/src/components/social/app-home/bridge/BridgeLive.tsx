@@ -46,7 +46,6 @@ import {
   bridgeTimeline,
   formStep,
   pickStep,
-  plainLine,
   recentRow,
   shortWallet,
   statusStep,
@@ -437,9 +436,11 @@ function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: n
 function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs["line"] {
   const { facts } = form.reads;
   const { to } = form.selection;
-  if (form.amountError) return { text: plainLine(form.amountError), err: true };
-  const short = shortNote(form.insufficient, button, form.selection.token.symbol);
-  if (short) return { text: short, err: true };
+  // An earlier send that is not settled leads: nothing about the amount matters before it.
+  if (!form.held) {
+    const wrong = form.amountError ?? shortNote(form.insufficient, button, form.selection.token.symbol);
+    if (wrong) return { text: wrong, err: true };
+  }
   if (form.send.rateChanged && facts)
     return {
       text: form.reads.shown && estimatesBridgeInReceipt(form.reads.shown)
@@ -451,7 +452,7 @@ function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs
   if (line) {
     const signature = lineSignature(line, form.signature);
     return {
-      text: plainLine(line.text),
+      text: line.text,
       err: line.tone === "error",
       href: signature ? solanaTransactionUrl(signature) : undefined,
     };
@@ -460,13 +461,15 @@ function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs
 }
 
 function inboundDetails(form: BridgeFormView): FormInputs["details"] {
-  const { facts, shown } = form.reads;
+  const { current, facts, shown, waiting } = form.reads;
   const { token, to, info } = form.selection;
-  if (!facts || !shown) return null;
+  if (!facts || !shown || !(current || waiting)) return null;
+  // Its own send keeps its terms on screen while the wallet asks.
+  if (form.held && !form.send.transfer) return null;
   const quoted = quoteFacts(shown, token);
   const per = quoted.amountIn && quoted.expectedAmountOut ? quoted.amountIn / quoted.expectedAmountOut : null;
   return {
-    rate: per === null ? "" : `1 ${to.symbol} = ${amountText(per, token.decimals)} ${token.symbol}`,
+    rate: per === null || !current ? "" : `1 ${to.symbol} = ${amountText(per, token.decimals)} ${token.symbol}`,
     minimum: `${facts.minimum} ${to.symbol}`,
     mayChange: estimatesBridgeInReceipt(shown),
     fee: facts.fee,
@@ -482,6 +485,8 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   const { chain, token, to } = selection;
   const usd = inboundUsd(form);
   const action = form.mainAction(focusAmount);
+  // Until the rate for this amount arrives, the figures on hand are the previous amount's.
+  const facts = reads.current ? reads.facts : null;
   return {
     into: true,
     chain,
@@ -491,10 +496,10 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     balance: balance === undefined ? null : bridgeBalanceText(balance, token.decimals),
     max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled,
     invalid: Boolean(form.amountError) || form.insufficient,
-    payUsd: form.amount ? usd.pay : null,
-    out: reads.facts?.amount ?? null,
-    outUsd: reads.facts ? usd.get : null,
-    quoting: reads.waiting && !reads.facts && !form.error,
+    payUsd: form.amount && facts ? usd.pay : null,
+    out: facts?.amount ?? null,
+    outUsd: facts ? usd.get : null,
+    quoting: reads.waiting && !facts && !form.error,
     // Inbound quotes a Mayan fee as its own figure, so the row is there from the first rate.
     fees: true,
     wallet: extras.wallet,
@@ -704,13 +709,13 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
 
 function outboundLine(form: BridgeOutView, button: BridgeMainAction, signedIn: boolean): FormInputs["line"] {
   if (form.pending) return { text: "", err: false };
-  if (form.quoteIssue) return { text: plainLine(form.quoteIssue.text), err: true };
-  if (form.notice) return { text: plainLine(form.notice), err: true };
-  if (form.amountError) return { text: plainLine(form.amountError), err: true };
+  if (form.quoteIssue) return { text: form.quoteIssue.text, err: true };
+  if (form.notice) return { text: form.notice, err: true };
+  if (form.amountError) return { text: form.amountError, err: true };
   const short = shortNote(form.short, button, form.from);
   if (short) return { text: short, err: true };
   if (!signedIn || !form.wallet) return { text: "", err: false };
   const ready = bridgeOutReadyLine(form);
-  if (ready && form.ask) return { text: plainLine(ready), err: false };
+  if (ready && form.ask) return { text: ready, err: false };
   return { text: "", err: false };
 }

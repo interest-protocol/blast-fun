@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { shortBridgeAmount } from "#web/components/blast-ui/blocks/home/bridge/bridge-amount.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
-import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
+import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
 test("chain tiles show every supported chain with its logo and current selection", () => {
   const tiles = chainTiles("hyperevm");
@@ -101,7 +101,6 @@ test("small words: eta, route kind and plain error lines", () => {
   assert.equal(routeName("MCTP"), "Mayan · MCTP");
   assert.equal(routeName("BLINK"), "Mayan · Blink");
   assert.equal(routeName(null), "Mayan");
-  assert.equal(plainLine("Mayan is busy. Code: 503."), "Mayan is busy.");
 });
 
 test("history merges both directions by time and keeps a local send until indexed", () => {

@@ -9,6 +9,7 @@ import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
@@ -101,7 +102,7 @@ export type BridgeRecentRow = Readonly<{
   label: string;
 }>;
 
-export type BridgeMainAction = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "terms">;
+export type BridgeMainAction = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "asPressed" | "terms">;
 
 export type BridgeFormStep = Readonly<{
   step: "form";
@@ -555,11 +556,10 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   /*
    * The rows are the terms of a trade the trader can make, so they stay through a moved rate or a
    * wallet that said no, where a press still commits to them, and while the wallet asks. They go
-   * when the button says what is wrong with the amount, because a worst case for an amount the
-   * trader cannot send would only mislead.
+   * when the button says a reason: a worst case for a trade that cannot be made would only mislead,
+   * and the line, with its code, needs the room.
    */
-  const blocked = Boolean(action.block && !action.block.fix);
-  const terms = (details !== null || view.quoting) && !blocked;
+  const terms = (details !== null || view.quoting) && !action.block;
   return (
     <>
       <div aria-live="polite" className={clsx("ws-rt", styles.route, view.bare && styles.gone)}>
@@ -572,7 +572,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
       </div>
       <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
         {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
-        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
+        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}><DiagnosticText message={line.text} />{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
       </div>
     </>
   );

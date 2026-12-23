@@ -527,7 +527,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     void settlement.refetch({ cancelRefetch: false }).finally(() => setChecking(false));
   };
   /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
-  const mainAction = (focusAmount: () => void): BridgeMainAction => ({ terms: key, ...bridgeOutButton({
+  const mainAction = (focusAmount: () => void): BridgeMainAction => ({ asPressed: true, terms: key, ...bridgeOutButton({
     signedIn, connected: wallet !== null, signs, wrongChain, chain: info.label, unsettled: pending !== null, accountReady: sender !== null,
     symbol: from, atoms, invalid: atoms !== null ? ask === null : amountError !== undefined, short, quoteIssue, ready: sendInput !== null, reviewing, repriced: Boolean(repriced),
     balance: balance.status === "unavailable" && balance.retrying ? "loading" : balance.status,

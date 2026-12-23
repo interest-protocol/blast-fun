@@ -1137,6 +1137,28 @@ test("a press does nothing when the amount changed before it lifted", async () =
   }
 });
 
+test("a press while the minimum falls asks again at the new rate, and sends nothing", async () => {
+  const calls = newCalls();
+  const lower = lowerBlinkQuote();
+  const form = await mount(fakeSdk(calls, [QUOTE, lower]), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+    const before = form.quoteText();
+    await pressDuring(form.button(), async () => {
+      await act(async () => { await form.client.invalidateQueries({ queryKey: ["bridge", "quote"] }); });
+      await waitFor(() => form.quoteText() !== before && !form.blocked(), "the lower minimum");
+    });
+    await waitFor(() => form.button().textContent === "Bridge at new rate", "a new press at the new rate");
+    assert.equal(calls.sends, 0);
+    await form.press();
+    assert.equal(calls.sends, 1);
+  } finally {
+    await form.unmount();
+  }
+});
+
 test("the allowance is checked again on the fresh quote", async () => {
   const calls = newCalls();
   let checks = 0;
@@ -1251,6 +1273,25 @@ test("acknowledging an older send leaves the newer wallet record held", async ()
     await act(async () => form.button().click());
     // Wait on what the card draws, not the mutation count: the count reaches 0 before React commits.
     await waitFor(() => form.client.isMutating() === 0 && /Arbitrum/.test(form.text()), "the card draws the newer send");
+    assert.equal(window.localStorage.getItem(EVM_RECORD), newer);
+    assert.equal(form.button().textContent, "I checked, start over");
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a press on the older send never clears a newer one that arrived under it", async () => {
+  const calls = newCalls();
+  window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`);
+  const form = await mount(fakeSdk(calls, [QUOTE]), calls);
+  try {
+    const newer = `arbitrum:${BEFORE_EXPIRY + 1}`;
+    await pressDuring(form.button(), async () => {
+      window.localStorage.setItem(EVM_RECORD, newer);
+      await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: EVM_RECORD, newValue: newer })));
+      await waitFor(() => /Arbitrum/.test(form.text()), "the card draws the newer send");
+    });
+    await waitFor(() => form.client.isMutating() === 0, "the press settles");
     assert.equal(window.localStorage.getItem(EVM_RECORD), newer);
     assert.equal(form.button().textContent, "I checked, start over");
   } finally {

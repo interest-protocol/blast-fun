@@ -7,7 +7,6 @@ import type {
   BridgeRecentRow,
   BridgeStatusStep,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
-import { splitDiagnostic } from "#web/lib/errors.ts";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "../../bridge/bridge-config.ts";
 import type { BridgeRow } from "../../bridge/bridge-sdk.ts";
@@ -32,11 +31,6 @@ export function shortWallet(address: string): string {
 
 export function walletLine(wallet: Readonly<{ name: string; address: string }> | null): string {
   return wallet ? `${wallet.name} · ${shortWallet(wallet.address)}` : "";
-}
-
-/** A V1 message without its "Code: …" suffix: the panel shows one plain line. */
-export function plainLine(text: string): string {
-  return splitDiagnostic(text).text.trim();
 }
 
 /** "2:05". */

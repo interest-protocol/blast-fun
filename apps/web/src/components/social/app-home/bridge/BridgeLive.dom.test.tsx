@@ -11,7 +11,7 @@ import test, { type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
-import { FetchRequest } from "ethers";
+import { FetchRequest, toUtf8Bytes, toUtf8String } from "ethers";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
@@ -91,9 +91,9 @@ function evmWallet(name: string, address: string, signatures?: string[]) {
   return {
     address, chainId: "eip155:8453", walletClientType: name.toLowerCase(), connectedAt: 1, meta: { name },
     disconnect: () => undefined, switchChain: async () => undefined,
-    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method }) => {
+    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method, params }) => {
       if (method === "personal_sign" && signatures) {
-        signatures.push(method);
+        signatures.push(toUtf8String(params![0] as string));
         return `0x${"ff".repeat(65)}`;
       }
       return method === "eth_chainId" ? "0x2105" : null;
@@ -120,7 +120,8 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
   const store = new PrivySourceWalletsStore();
   const session: PrivySession = privySessionValue(null, false, () => new Promise<PrivyRuntime>(() => undefined), () => () => undefined);
   const connects: Connects = [];
-  await act(async () => root.render(withQueryClient(createTestQueryClient(),
+  const client = createTestQueryClient();
+  await act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
         <SocialViewerProvider signedIn={signedIn} sessionIdentity="wallet" getAccessToken={async () => "test-token"}>
@@ -144,6 +145,7 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
     input.dispatchEvent(testEvent("input"));
   });
   return {
+    client,
     connects,
     store,
     q,
@@ -304,18 +306,69 @@ for (const outbound of [false, true]) {
   });
 }
 
-test("Mayan's refusal reads as one plain line, without the diagnostic code", async (t) => {
+test("Mayan's refusal reads as one plain line, with its code on a quieter line below", async (t) => {
   const asked = await mayan(t, () => ({ status: 400, body: { code: "AMOUNT_TOO_SMALL", message: "Amount too small" } }));
   const panel = await mount({ signedIn: false });
   try {
     await panel.type("ws-br-amt", "0.0001");
     const line = await waitFor(() => (panel.q("#ws-br-line[data-err=true]")?.textContent ? panel.q("#ws-br-line") : null), "the error line");
-    assert.doesNotMatch(line.textContent ?? "", /Code:/);
+    assert.match(line.querySelector(".err-code")?.textContent ?? "", /Code: \w+\./);
     assert.equal(panel.q("output")?.textContent, "0");
     assert.ok(asked.quotes.length >= 1);
   } finally {
     await panel.unmount();
   }
+});
+
+/** The captured answer is Base ETH to SUI. */
+async function payWithEth(panel: Awaited<ReturnType<typeof mount>>) {
+  await panel.click(await waitFor(() => panel.coin("From"), "the coin to send"));
+  await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "ETH on Base"), "Base's ETH row"));
+}
+
+/** Base answers every wallet with this much ETH. */
+function baseBalance(wei: bigint) {
+  FetchRequest.registerGetUrl(async (request) => {
+    const asked = JSON.parse(toUtf8String(request.body!)) as { id: number; method: string } | { id: number; method: string }[];
+    const answer = ({ id, method }: { id: number; method: string }) => ({ jsonrpc: "2.0", id, result: method === "eth_getBalance" ? `0x${wei.toString(16)}` : "0x2105" });
+    const body = toUtf8Bytes(JSON.stringify(Array.isArray(asked) ? asked.map(answer) : answer(asked)));
+    return { statusCode: 200, statusMessage: "OK", headers: { "content-type": "application/json" }, body };
+  });
+}
+
+test("inbound: a changed amount never keeps the minimum, fee or rate of the one before", async (t) => {
+  let asked = 0;
+  await mayan(t, () => quoted(++asked === 1 ? ETH_TO_SUI : { ...ETH_TO_SUI, effectiveAmountIn64: "20000000000000000" }));
+  const panel = await mount({ signedIn: false });
+  t.after(panel.unmount);
+  await payWithEth(panel);
+  const quotedRows = () => /24\.42/.test(panel.q(".ws-rows")?.textContent ?? "") && /ETH/.test(panel.q(".ws-dt")?.textContent ?? "");
+  await panel.type("ws-br-amt", "0.01");
+  await waitFor(quotedRows, "the first quote");
+  await panel.type("ws-br-amt", "0.02");
+  assert.equal(panel.q("output")?.textContent, "…");
+  assert.equal(panel.q(".ws-rows")?.getAttribute("aria-label"), "Getting the rate");
+  assert.doesNotMatch(panel.text(), /24\.\d/, "no figure of the first amount");
+  assert.ok(panel.q(".ws-dt"), "an open Details stays where it is");
+  await waitFor(quotedRows, "the quote for the new amount");
+});
+
+test("inbound: an earlier send that is not settled is told before a short balance", async (t) => {
+  await mayan(t);
+  baseBalance(1n);
+  const panel = await mount({ signedIn: true, evm: [evmWallet("MetaMask", SOURCE)] });
+  t.after(panel.unmount);
+  await payWithEth(panel);
+  await panel.type("ws-br-amt", "0.01");
+  await waitFor(() => panel.primary()?.textContent === "Not enough ETH", "a short balance");
+  await act(async () => {
+    window.localStorage.setItem(`blast:evm-bridge-submission:${SOURCE}`, `base:${Date.now()}`);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: `blast:evm-bridge-submission:${SOURCE}` }));
+  });
+  t.after(() => window.localStorage.clear());
+  await waitFor(() => panel.primary()?.textContent === "I checked, start over", "the held send");
+  assert.match(panel.q("#ws-br-line")?.textContent ?? "", /Base/);
+  assert.equal(panel.q(".ws-rows"), null, "no terms for a trade that cannot be made yet");
 });
 
 async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOutQuote>[3]) {
@@ -368,7 +421,7 @@ test("outbound: no route explains how to recover and blocks signing", async (t) 
   const { panel, signatures } = await outbound(t, { quote: () => rates() });
   await panel.type("ws-br-amt", "1");
   await waitFor(() => panel.text().includes("Try a different amount."), "no route guidance");
-  assert.doesNotMatch(panel.text(), /Code:/);
+  assert.match(panel.q("#ws-br-line .err-code")?.textContent ?? "", /bridge_no_route/);
   await panel.click(panel.primary());
   await waitFor(() => dom.document.activeElement === panel.q("#ws-br-amt"), "a press leads to the amount");
   assert.deepEqual(signatures, []);
@@ -390,7 +443,7 @@ for (const expectedAmountOut of [undefined, -1, 0.1]) {
     assert.equal(panel.q(".ws-dt"), null);
     await panel.click(panel.primary());
     await waitFor(() => panel.q(".ws-dt"), "refreshed rate");
-    assert.deepEqual(signatures, ["personal_sign"]);
+    assert.equal(signatures.length, 1);
   });
 }
 
@@ -406,6 +459,21 @@ test("outbound: a press does nothing when the amount changed before it lifted", 
   assert.deepEqual(signatures, []);
   await panel.click(panel.primary());
   await waitFor(() => signatures.length === 1, "the next press asks for what is on screen");
+});
+
+test("outbound: a press while the minimum falls asks the wallet for the minimum that was on screen", async (t) => {
+  let fallen = false;
+  const { panel, signatures } = await outbound(t, { quote: (route) => rates(fallen ? { ...route, minAmountOut: 0.9, minReceivedBaseUnits: "900000000000000000" } : route) });
+  await panel.type("ws-br-amt", "0.5");
+  await waitFor(() => panel.text().includes("0.97025053 ETH") && !isOff(panel.primary()), "the first minimum");
+  await pressDuring(panel.primary()!, async () => {
+    fallen = true;
+    await act(async () => { await panel.client.invalidateQueries({ queryKey: ["bridge", "out", "quote"] }); });
+    await waitFor(() => panel.text().includes("0.9 ETH") && !isOff(panel.primary()), "the lower minimum");
+  });
+  await waitFor(() => signatures.length === 1, "the wallet is asked");
+  assert.match(signatures[0]!, /0\.97025053/);
+  assert.doesNotMatch(signatures[0]!, /0\.9 /);
 });
 
 test("outbound: direct USDC has no auction refund", async (t) => {
