@@ -4,7 +4,7 @@ import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 
-import { parseTradeAmount } from "./amount.ts";
+import { parseFormattedAtomic, parseTradeAmount } from "./amount.ts";
 import type { TradeDirection } from "./curve-adapter.ts";
 import type { IndicativeEstimate } from "./curve-trade-rail-model.ts";
 import type { QuoteAsset } from "./quote-asset.ts";
@@ -91,12 +91,17 @@ function quoteUnitPosition(text: string, asset: Asset | null): number {
   return -1;
 }
 
-/** "1 SUI = 61,822 JOEY", from what the typed amount brings. */
-export function curveRate(input: string, payment: Asset | null, asset: Asset | null, direction: TradeDirection, received: bigint | null): string | null {
+/**
+ * "1 SUI = 61,822 JOEY", from what the typed amount brings. The buy that fills the curve gets the rest of its payment
+ * back (`refund`, "1.5 SUI"), so only what it spent counts. A refund on a payment in another coin gives no rate.
+ */
+export function curveRate(input: string, payment: Asset | null, asset: Asset | null, direction: TradeDirection, received: bigint | null, refund?: string): string | null {
   if (!payment || !asset || received === null) return null;
   const buying = direction === "buy";
   const given = parseTradeAmount(input, buying ? payment.quote.decimals : asset.decimals);
   if (!given.ok) return null;
-  const rate = ratioText(received * 10n ** BigInt(buying ? payment.quote.decimals : asset.decimals), given.atomic * 10n ** BigInt(buying ? asset.decimals : asset.quote.decimals));
+  const refunded = refund ? parseFormattedAtomic(refund.slice(0, refund.lastIndexOf(" ")), asset.quote.decimals) : 0n;
+  if (refunded === null || refunded >= given.atomic || (refunded > 0n && payment !== asset)) return null;
+  const rate = ratioText(received * 10n ** BigInt(buying ? payment.quote.decimals : asset.decimals), (given.atomic - refunded) * 10n ** BigInt(buying ? asset.decimals : asset.quote.decimals));
   return `1 ${buying ? payment.quote.symbol : asset.symbol} = ${rate} ${buying ? asset.symbol : asset.quote.symbol}`;
 }

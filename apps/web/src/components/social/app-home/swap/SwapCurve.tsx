@@ -286,10 +286,11 @@ function estimatedRows({ curve, input, slippageBps, estimate, signers, pays }: R
 }>): QuoteRows {
   const { amount, direction } = input;
   const priced = estimate !== null && curve !== null && slippageBps !== null;
+  const indicative = priced ? indicativeEstimate(curve, { ...input, slippageBps }, direction) : null;
   return {
     ...curveQuoteRows({
-      estimate: priced ? indicativeEstimate(curve, { ...input, slippageBps }, direction) : null,
-      asset: curve, direction, rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null), slippageBps, signers, priceChanged: false,
+      estimate: indicative, asset: curve, direction,
+      rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null, indicative?.refund), slippageBps, signers, priceChanged: false,
     }),
     pays: priced ? pays : null,
   };

@@ -241,7 +241,7 @@ export function TradeRail<Input extends TradeInput>({
   const received = receiveAmount(shownEstimate, asset, direction);
   const traded = tradedCoin(asset, coin);
   const units = railUnits(direction, amountAsset, asset, traded);
-  const rate = curveRate(state.input.amount, amountAsset, asset, direction, received);
+  const rate = curveRate(state.input.amount, amountAsset, asset, direction, received, shownEstimate?.refund);
   const payable = ready && payment.ready && amount.refusal === null && unresolved === null;
   const tradable = payable && preview?.minimumAtomic !== undefined;
   usePublishBondPreview(shownEstimate?.bond, tradable, state.phase);

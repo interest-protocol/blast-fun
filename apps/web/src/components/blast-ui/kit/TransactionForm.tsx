@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -59,8 +59,27 @@ export type TransactionFormProps = Readonly<{
 }> & DataProps;
 
 /** A field that is typed in moves out from under a docked button, by the scroll margin of `.fields input`. */
-function clearDock({ target }: FocusEvent<HTMLElement>): void {
-  if (target instanceof HTMLInputElement) target.scrollIntoView?.({ block: "nearest" });
+function clearDock(field: Element | null): void {
+  if (field instanceof HTMLInputElement) field.scrollIntoView?.({ block: "nearest" });
+}
+
+/** A phone's keyboard shrinks the view only after the field has focus, and the dock moves up with it. */
+function useClearDock(fields: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let frame = 0;
+    // The sheet around the form takes its new height in the same event, so the field waits for the next frame.
+    const onResize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (fields.current?.contains(document.activeElement)) clearDock(document.activeElement); });
+    };
+    viewport.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", onResize);
+    };
+  }, [fields]);
 }
 
 /**
@@ -70,6 +89,8 @@ function clearDock({ target }: FocusEvent<HTMLElement>): void {
  */
 export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
+  const fields = useRef<HTMLFieldSetElement>(null);
+  useClearDock(fields);
   const message = `${id}-message`;
   const costs = `${id}-facts`;
   const link = "link" in action ? action.link : null;
@@ -82,7 +103,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
     </SmoothHeight>
   </div>;
   return <section {...props} className={styles.form} data-transaction-form="">
-    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)} onFocus={clearDock}>
+    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)} onFocus={(event) => clearDock(event.target)} ref={fields}>
       {inputs ? <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}
