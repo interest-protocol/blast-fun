@@ -34,7 +34,7 @@ and alerts on. A browser without Web Locks plays only in view. A locked phone st
 
 - Off until the reader turns it on. `blast.sound` is Trades and alerts, which the account keeps; `blast.soundLevels`
   holds the volume and Taps and pages on this device.
-- A page that plays nothing downloads nothing. The player is its own chunk, loaded once the page is idle and only
+- A page that plays nothing downloads no sound file. The player is its own chunk, loaded once the page is idle and only
   while a switch is on, or when the Sound menu opens. The sound files come after that, on the first press: `blast-kaching.mp3` (69 KB), and
   `blast-drawer.mp3` (12 KB) only with its own switch on.
 - A browser plays nothing before the first press on a page. Until then the Sound button shows a dot and says

@@ -117,6 +117,18 @@ test("another coin, another tab or losing the turn drops a sound that is still t
   assert.ok(tail.hits.every(({ cutAt }) => cutAt !== null), "the huge one still ringing stops too");
 });
 
+test("a sound dropped before anyone heard it, up to the instant it starts, leaves its transaction free to sound", () => {
+  for (const [late, sounds] of [[-0.04, 2], [0, 2], [0.01, 1]] as const) {
+    const { clock, hear, hits, silence } = rig();
+    hear(200, { digest: "one" });
+    clock.now = hits[0]!.at + late;
+    silence();
+    clock.now += 1.2;
+    hear(1_200, { digest: "one" });
+    assert.equal(hits.length, sounds, `dropped ${late} s after its start`);
+  }
+});
+
 test("size: silent under $1, short, the full ka-ching from $100, more coins from $1,000; an unknown size is short", () => {
   const clipOf = (usd: number | null, side: "buy" | "sell" = "buy") => {
     const { hear, heard } = rig();
