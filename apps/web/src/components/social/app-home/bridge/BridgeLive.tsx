@@ -606,7 +606,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
     },
   };
 
-  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel, { blast, holds: holdsOf(coins) });
+  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel, { blast, holds: holdsOf(coins), recent: form.recent });
   const { feeReview } = form;
   return (
     <>
@@ -631,7 +631,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
   );
 }
 
-type OutboundExtras = Readonly<{ blast: string | null; holds: Readonly<Record<string, string>> }>;
+type OutboundExtras = Readonly<{ blast: string | null; holds: Readonly<Record<string, string>>; recent: readonly BridgeRow[] }>;
 
 /** What the wallet's own SUI and USDC hold, by the picker's keys. Matched on the coin's identity: any coin can call itself USDC. */
 function holdsOf(coins: BridgeLiveProps["coins"]): OutboundExtras["holds"] {
@@ -691,7 +691,7 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, e
       announce: "",
     };
   }
-  return { ...formStep(outboundForm(form, card, panel, extras.blast)), announce: "" };
+  return { ...formStep(outboundForm(form, card, panel, extras)), announce: "" };
 }
 
 function outboundDetails(form: BridgeOutView): FormInputs["details"] {
@@ -706,7 +706,7 @@ function outboundDetails(form: BridgeOutView): FormInputs["details"] {
   };
 }
 
-function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, blast: string | null): FormInputs {
+function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, { blast, recent }: OutboundExtras): FormInputs {
   const { chain, info, from, output } = form;
   const wallet = form.source.current;
   const atoms = form.balance.status === "ready" ? form.balance.atoms : null;
@@ -742,7 +742,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     coinsLocked: form.locked,
     details: outboundDetails(form),
     detailsOpen: panel.details,
-    recent: recentRows(form.recent, panel),
+    recent: recentRows(recent, panel),
   };
 }
 
