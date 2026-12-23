@@ -299,9 +299,12 @@
 :global([data-blast-ui]) .skeleton-meta > span { display: flex; align-items: center; min-width: 14.5rem; height: 1.75rem; padding-inline: 0.75rem; }
 :global([data-blast-ui]) .skeleton-actions { width: 11.25rem; height: 2.75rem; border-radius: var(--rd-m); }
 :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 2.75rem; }
-/* Below the wide header, actions keep their own row through font loading. */
-@media (max-width: 1219px) {
-  :global([data-blast-ui]) .sale-id > .sale-actions { flex-basis: 100%; justify-content: flex-end; }
+/* The actions end the name's row, and the byline runs under both. */
+@media (min-width: 761px) {
+  :global([data-blast-ui]) .sale-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; row-gap: 0.5rem; }
+  :global([data-blast-ui]) .sale-id-text { display: contents; }
+  :global([data-blast-ui]) .sale-id > .sale-actions { grid-area: 1 / 2; }
+  :global([data-blast-ui]) .sale-id-text > .sale-meta { grid-column: 1 / -1; }
 }
 
 /* The board cards: the card surface, 22px corners, 20px 22px inside. */
@@ -446,7 +449,7 @@
   :global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { left: 1rem; bottom: -1.75rem; width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; box-shadow: 0 0 0 0.25rem var(--bg); }
   /* The actions sit beside the mark's lower half, so the name starts right under them. */
   :global([data-blast-ui]) .sale-id { padding-left: 0; align-items: flex-start; gap: 0.5rem; }
-  :global([data-blast-ui]) .sale-id > .sale-actions { order: -1; }
+  :global([data-blast-ui]) .sale-id > .sale-actions { order: -1; flex-basis: 100%; justify-content: flex-end; }
   :global([data-blast-ui]) .sale-name { font-size: 2rem; line-height: 1.1; }
   :global([data-blast-ui]) .sale-raised > b { font-size: 2.25rem; }
   :global([data-blast-ui]) .sale-grid { grid-template-columns: minmax(0, 1fr); }

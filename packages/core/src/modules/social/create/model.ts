@@ -411,7 +411,7 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
       const { bound, slots } = liftSlots(draft, allowlist);
       const least = Math.max(1, bound);
       if (!(draft.lift_max_wallets >= least && draft.lift_max_wallets <= CREATE_MAX_WALLETS)) {
-        add("join", "lift_max_wallets", `Allow at least ${count(least)} wallets, as many as before`);
+        add("join", "lift_max_wallets", draft.lift_max_wallets > CREATE_MAX_WALLETS ? `Allow at most ${count(CREATE_MAX_WALLETS)} wallets` : `Allow at least ${count(least)} wallets, as many as before`);
       } else if (!(draft.lift_min > 0)) add("join", "lift_min", "Set a minimum");
       else if (draft.target > 0 && !reaches(draft.lift_min, slots, draft.target)) {
         add("join", "lift_reach", `At the minimum, the open slots raise only ${draftShort(draft, draft.lift_min * slots)}`);

@@ -126,6 +126,10 @@ test("each check of the design, with its message", () => {
     ["join:lift_max_wallets:Allow at least 30,000 wallets, as many as before"],
   );
   assert.deepEqual(
+    messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 70_000 }),
+    ["join:lift_max_wallets:Allow at most 65,536 wallets"],
+  );
+  assert.deepEqual(
     messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 30_000, lift_min: 5 }),
     ["join:lift_reach:At the minimum, the open slots raise only $150K"],
   );
