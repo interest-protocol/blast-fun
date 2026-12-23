@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
@@ -59,13 +59,21 @@ type Press = Readonly<{
   down: boolean;
 }>;
 
-/** When a press last did something, and the last one that found the button off, with the words it showed. */
-type Recent = Readonly<{ actedAt: number; offAt: number; offWords: string }>;
-
-/** What a button that goes leaves to the one that takes its place in the same update: a retry often draws a new form. */
-let handedOver: Recent | null = null;
-
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
+
+type Click = Readonly<{ at: number; words: string; off: boolean }>;
+const NO_CLICK: Click = { at: -Infinity, words: "", off: true };
+/**
+ * The click being handled and the one before it, on any main button of the page: what the first tap of a double
+ * tap opens, closes or draws again can leave another main button under the finger.
+ */
+let clicks = { earlier: NO_CLICK, now: NO_CLICK };
+
+/** Too soon after another click, unless that one was an impatient tap on the same words while they waited. */
+const isSecondTap = (began: number, words: string) => {
+  const { at, off, words: before } = clicks.earlier;
+  return began - at < DOUBLE_TAP_MS && !(off && before === words);
+};
 
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
@@ -74,30 +82,13 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  */
 function usePress(act: Act | null, asPressed: boolean) {
   const presses = useRef<readonly Press[]>([]);
-  const recent = useRef<Recent>({ actedAt: -Infinity, offAt: -Infinity, offWords: "" });
   const kind = act?.kind ?? null;
 
   const isDown = (id: Press["id"]) => presses.current.some((press) => press.id === id && press.down);
-  /** The second tap of a double tap: the first did something, or found the button off and saying something else. */
-  const isSecondTap = (began: number, words: string) => {
-    const { actedAt, offAt, offWords } = recent.current;
-    return began - actedAt < DOUBLE_TAP_MS || (began - offAt < DOUBLE_TAP_MS && offWords !== words);
-  };
-  const seeOff = ({ currentTarget, nativeEvent }: SyntheticEvent<HTMLButtonElement>) => {
-    recent.current = { ...recent.current, offAt: nativeEvent.timeStamp, offWords: wordsOf(currentTarget) };
-  };
-  useLayoutEffect(() => {
-    if (handedOver) recent.current = handedOver;
-    return () => {
-      handedOver = recent.current;
-      queueMicrotask(() => { handedOver = null; });
-    };
-  }, []);
   const keep = (isKept: (press: Press) => boolean) => { presses.current = presses.current.filter(isKept); };
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     keep((press) => press.id !== id);
-    if (kind === null) seeOff(event);
     presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
@@ -122,8 +113,11 @@ function usePress(act: Act | null, asPressed: boolean) {
   }
 
   return {
-    // Without it a key on an off button would not reach the handlers below.
-    onUnavailablePress: seeOff,
+    onAnyClick({ currentTarget, nativeEvent }: MouseEvent<HTMLButtonElement>) {
+      clicks = { earlier: clicks.now, now: { at: nativeEvent.timeStamp, words: wordsOf(currentTarget), off: act === null } };
+    },
+    /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
+    onUnavailablePress() {},
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (event.isPrimary) begin(event.pointerId, event);
     },
@@ -155,7 +149,6 @@ function usePress(act: Act | null, asPressed: boolean) {
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
       // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.
       if (asPressed && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
-      recent.current = { ...recent.current, actedAt: timeStamp };
       const run = asPressed ? behind[0]?.run : null;
       (run ?? act.run)();
     },

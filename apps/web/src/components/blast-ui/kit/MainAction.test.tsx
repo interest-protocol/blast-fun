@@ -18,6 +18,9 @@ const SHIFT: Sent[] = [["keydown", { key: "Shift" }], ["keyup", { key: "Shift" }
 const SPACE_DOWN: Sent = ["keydown", { key: " " }];
 const SPACE_UP: Sent[] = [["keyup", { key: " " }], ["click"]];
 
+/** Goes on from test to test, as on a real page. */
+let clock = 0;
+
 async function mount(t: TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { document } = installTestDom();
@@ -27,7 +30,10 @@ async function mount(t: TestContext) {
   const root = createRoot(host);
   t.after(() => act(async () => root.unmount()));
   const ran: string[] = [];
-  let clock = 0;
+  let key = 0;
+  const draw = (props: Partial<MainActionProps>) => act(async () => root.render(<MainAction key={key} onPress={() => ran.push("trade")} verb="Buy PIP" {...props} />));
+  const pause = () => { clock += 10_000; };
+  pause();
   const send = async (...events: Sent[]) => {
     const sent = events.map(([type, { at = 0, ...init } = {}]) => {
       const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
@@ -41,14 +47,14 @@ async function mount(t: TestContext) {
   return {
     ran,
     send,
-    draw: (props: Partial<MainActionProps>) => act(async () => root.render(<MainAction onPress={() => ran.push("trade")} verb="Buy PIP" {...props} />)),
+    draw,
     press: (at = 0) => send(down(1, at), ...up(1, at)),
     button: () => host.querySelector("button")!,
-    /** The events' own timers run. */
     /** Nobody touches the button for a while. */
-    pause: () => { clock += 10_000; },
+    pause,
     /** Another button takes its place. */
-    replace: (props: Partial<MainActionProps>) => act(async () => root.render(<MainAction key={++clock} onPress={() => ran.push("trade")} verb="Buy PIP" {...props} />)),
+    replace: (props: Partial<MainActionProps>) => { key += 1; return draw(props); },
+    /** The events' own timers run. */
     settle: (ms = 1) => act(async () => t.mock.timers.tick(ms)),
     said: () => host.querySelector('[role="status"]')!.textContent,
   };
@@ -79,23 +85,25 @@ test("the second tap of a double tap never trades, whatever the first one did", 
     "another action": [{ verb: "Retry progress", onPress: run }, ["first"]],
     "the same action, whose terms may have changed since": [{ onPress: run }, ["first"]],
     "a trade under way": [{ working: "Buying…" }, []],
+    "a finished trade": [{ done: "Bought" }, []],
   };
   const taps: Record<string, (at: number) => Sent[]> = {
     "finger or mouse": (at) => [down(1, at), ...up(1, at)],
     Enter: (at) => [["keydown", { key: "Enter", at }], ["click", { at }], ["keyup", { key: "Enter", at }]],
     Space: (at) => [["keydown", { key: " ", at }], ["keyup", { key: " ", at }], ["click", { at }]],
+    "a screen reader's click": (at) => [["click", { at }]],
   };
   for (const [first, [button, does]] of Object.entries(firsts)) {
     for (const [tap, events] of Object.entries(taps)) {
       for (const next of [view.draw, view.replace]) {
-        await view.replace(button);
+        await view.draw(button);
         await view.send(...events(1_000));
         await next({});
         await view.send(...events(1_200));
         assert.deepEqual(view.ran, does, `${tap} after ${first}`);
-        await view.send(down(1, 1_400), ...up(1, 1_600));
+        await view.send(down(1, 1_600), ...up(1, 1_800));
         assert.deepEqual(view.ran, does, "it began too soon, however late it ends");
-        await view.send(...events(1_700));
+        await view.send(...events(2_300));
         assert.deepEqual(view.ran.splice(0), [...does, "trade"], "a press of its own counts");
         view.pause();
       }
@@ -103,15 +111,20 @@ test("the second tap of a double tap never trades, whatever the first one did", 
   }
 });
 
-test("a screen reader's second click on a reason that clears never trades", async (t) => {
+test("nor does the second tap when the reason clears while the first one is still down", async (t) => {
   const view = await mount(t);
-  await view.draw({ block: { reason: "Not enough SUI for the network fee", tone: "wrong" } });
-  await view.send(["click", { at: 1_000 }]);
-  await view.draw({});
-  await view.send(["click", { at: 1_200 }]);
-  assert.deepEqual(view.ran, []);
-  await view.send(["click", { at: 1_600 }]);
-  assert.deepEqual(view.ran, ["trade"]);
+  const taps: Record<string, [begins: Sent, ends: Sent[]]> = { "finger or mouse": [down(), up(1, 100)], Space: [SPACE_DOWN, SPACE_UP] };
+  for (const [tap, [begins, ends]] of Object.entries(taps)) {
+    await view.draw({ block: { reason: "Not enough SUI", tone: "wrong", goTo: () => view.ran.push("field") } });
+    await view.send(begins);
+    await view.draw({});
+    await view.send(...ends);
+    await view.press(200);
+    assert.deepEqual(view.ran, [], tap);
+    await view.press(800);
+    assert.deepEqual(view.ran.splice(0), ["trade"], tap);
+    view.pause();
+  }
 });
 
 test("a press that starts while the button is off or says something else never trades, even when it ends on a ready button", async (t) => {
@@ -158,6 +171,7 @@ test("presses that overlap never trade when they began on a waiting button", asy
     await view.settle();
     await view.send(...ready);
     assert.deepEqual(view.ran, [], name);
+    view.pause();
     await view.press();
     assert.deepEqual(view.ran.splice(0), ["trade"], `${name}: the next press counts`);
     view.pause();
@@ -225,6 +239,7 @@ test("no ordinary press is lost", async (t) => {
     "a screen reader's click after Space on a waiting button": [{ waiting: true }, [SPACE_DOWN, ...SPACE_UP], [["click"]]],
     "a figure that moves under the finger": [{ verb: "Buy 47,604 PIP" }, [down()], up()],
     "a finger after one that scrolled away, in a browser whose click names no pointer": [{ waiting: true }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3), ...anonymous(up(3))]],
+    "a tap after a touch on a reason that scrolled away": [{ block: { reason: "Not enough SUI", tone: "wrong" } }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3, 400), ...up(3, 450)]],
     "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
     "an impatient second tap": [{ waiting: true }, [down(2), ...up(2)], [down(3), ...up(3)]],
     "Space": [{}, [SPACE_DOWN], SPACE_UP],

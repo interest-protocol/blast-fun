@@ -248,9 +248,10 @@ export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   window.HTMLElement.prototype.focus = function(options?: FocusOptions) {
     if (this.closest("[inert]") === null) focus.call(this, options);
   };
+  spreadEvents(window);
+  window.addEventListener("click", ({ timeStamp }) => { lastClickAt = timeStamp; }, true);
   trackListeners(window);
   trackListeners(window.document);
-  spreadEvents(window);
   const globals: Record<string, unknown> = {
     window, document: window.document, self: window, navigator: window.navigator,
     location: window.location, history: window.history, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
@@ -290,10 +291,11 @@ function spreadEvents(window: DOMWindow): void {
   });
 }
 
-/** The second tap of a double tap: a click right after the last event. */
+let lastClickAt = 0;
+/** The second tap of a double tap: a click 200 ms after the last one. */
 export function secondTap(button: HTMLElement): void {
   const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
-  Object.defineProperty(click, "timeStamp", { value: lastEventAt + 200 });
+  Object.defineProperty(click, "timeStamp", { value: lastClickAt + 200 });
   button.dispatchEvent(click);
 }
 
