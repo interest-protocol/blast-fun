@@ -190,7 +190,10 @@ function postWho(post: PostView): string {
   return header.kind === "account" ? header.name : header.kind === "presale" ? header.presale.name : header.short;
 }
 
-export function postRow(post: PostView, nowMs: number): SearchPanelRow {
+/** A post someone wrote a thesis on. */
+export type ThesisView = PostView & Readonly<{ why: string }>;
+
+export function postRow(post: ThesisView, nowMs: number): SearchPanelRow {
   const who = postWho(post);
   const title = postTitle(post);
   const when = ago(post.occurredAtMs, nowMs);
@@ -200,13 +203,14 @@ export function postRow(post: PostView, nowMs: number): SearchPanelRow {
     : lead.kind === "presale"
       ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
       : { kind: "person", name: lead.short, toneKey: lead.short };
-  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, ago: when, label: `Thesis by ${who}: ${title}, ${when}` };
+  return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, text: post.why, ago: when, label: `Thesis by ${who}: ${post.why}, ${title}, ${when}` };
 }
 
-/** Posts whose author, line, coin or why holds the term. */
-export function postMatches(posts: readonly PostView[], term: string): PostView[] {
-  if (!term) return [...posts];
-  return posts.filter((post) => {
+/** Written theses whose author, line, coin or words hold the term. A trade with no words is not a thesis. */
+export function postMatches(posts: readonly PostView[], term: string): ThesisView[] {
+  return posts.filter((post): post is ThesisView => {
+    if (!post.why?.trim()) return false;
+    if (!term) return true;
     const presale = post.body.kind === "action" ? post.body.presale : null;
     return has(postWho(post), term) || has(postTitle(post), term) || has(presale?.name, term) || has(presale?.symbol, term) || has(post.why, term);
   });

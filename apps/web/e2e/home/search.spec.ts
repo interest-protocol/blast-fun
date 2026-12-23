@@ -27,8 +27,8 @@ const PEOPLE = [
 const AS_OF = { checkpoint: 40_000, timestamp_ms: FIXTURE_NOW, lag_ms: 1_000 };
 const actor = (callsign: string, name: string) => ({ type: "account", callsign, display_name: name, avatar_url: null, x_handle: null, verified: false, path: `/@${callsign}` });
 const POSTS = [
-  feedItem({ entry_id: "a:5000:1:0:0", actor: actor("stonecutter", "Stonecutter") as never, presale: fixturePresale({ icon_url: "", name: "Stone Fund", symbol: "SFND" }), why: null }),
-  feedItem({ entry_id: "a:4999:1:0:0", actor: actor("kai", "Kai") as never, presale: fixturePresale({ icon_url: "", name: "Meridian", symbol: "MRDN" }), why: null, big: false }),
+  feedItem({ entry_id: "a:5000:1:0:0", actor: actor("stonecutter", "Stonecutter") as never, presale: fixturePresale({ icon_url: "", name: "Stone Fund", symbol: "SFND" }), why: { why_id: "00000000-0000-4000-8000-0000000e2e03", text: "The maker never sold." } }),
+  feedItem({ entry_id: "a:4999:1:0:0", actor: actor("kai", "Kai") as never, presale: fixturePresale({ icon_url: "", name: "Meridian", symbol: "MRDN" }), why: { why_id: "00000000-0000-4000-8000-0000000e2e04", text: "Holding for the next leg." }, big: false }),
 ];
 
 /** Answers the reads the panel makes; returns the search terms asked for, in order. */
@@ -128,7 +128,7 @@ test("desktop: typing gives Coins, People and Posts for the term", async (t) => 
   assert.deepEqual(await desk.panel.locator(".sr-gh").allInnerTexts(), ["Coins", "People", "Theses"]);
   assert.match(await options(group(desk.panel, "Coins")).first().innerText(), /Stone Cut/);
   assert.match(await options(group(desk.panel, "People")).first().innerText(), /Stonecutter/);
-  assert.match(await options(group(desk.panel, "Theses")).first().innerText(), /Stonecutter/);
+  assert.match(await options(group(desk.panel, "Theses")).first().innerText(), /Stonecutter[\s\S]*The maker never sold/);
   assert.equal(await desk.page.getByRole("listbox", { name: "Results" }).count(), 1);
   // The debounce: one read for the settled term, none for "s" or "st".
   assert.deepEqual(desk.asked.filter((q) => q !== ""), ["sto"]);
@@ -149,7 +149,7 @@ test("desktop: Alt+1..4 switch the panel's topics, not Home's tabs", async (t) =
   await desk.page.keyboard.press("Alt+Digit3");
   assert.match(await topic(), /People/);
   await desk.page.keyboard.press("Alt+Digit4");
-  assert.match(await topic(), /Posts/);
+  assert.match(await topic(), /Theses/);
   await desk.page.keyboard.press("Alt+Digit1");
   assert.match(await topic(), /All/);
   assert.equal(await homeTab(), before, "Home's tab did not change");

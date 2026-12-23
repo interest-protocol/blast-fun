@@ -137,15 +137,21 @@ test("a person row names them and links their profile", () => {
   assert.equal(personRow({ callsign: "juno", display_name: null, avatar_url: null }).name, "juno");
 });
 
-test("a post row says who, what and when, and links the post", () => {
-  const row = postRow(post("e1", "Stonecutter", "buy", "STONE", 1_000), 1_000 + 120_000);
+const thesis = (why: string, ...args: Parameters<typeof post>) => ({ ...post(...args), why });
+
+test("a thesis row says who, what, why and when, and links the post", () => {
+  const row = postRow(thesis("The maker never sold", "e1", "Stonecutter", "buy", "STONE", 1_000), 1_000 + 120_000);
   assert.equal(row.name, "Stonecutter");
   assert.equal(row.sub, "Bought 12M $STONE");
+  assert.equal(row.text, "The maker never sold");
+  assert.match(row.label, /The maker never sold/);
   assert.equal(row.ago, "2m");
   assert.match(row.href, /^\/p\//);
-  const posts = [post("e1", "Stonecutter", "buy", "STONE", 0), post("e2", "Kai", "call", "AUG", 0)];
+  const posts = [thesis("The maker never sold", "e1", "Stonecutter", "buy", "STONE", 0), thesis("Next leg", "e2", "Kai", "call", "AUG", 0), post("e3", "Stonecutter", "buy", "AUG", 0), thesis(" ", "e4", "Kai", "buy", "AUG", 0)];
   assert.deepEqual(postMatches(posts, "aug").map((p) => p.entryId), ["e2"]);
   assert.deepEqual(postMatches(posts, "stonecut").map((p) => p.entryId), ["e1"]);
+  assert.deepEqual(postMatches(posts, "never sold").map((p) => p.entryId), ["e1"]);
+  assert.deepEqual(postMatches(posts, "").map((p) => p.entryId), ["e1", "e2"], "a trade with no words is not a thesis");
 });
 
 const rows = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ ...homeCoinRow(SNOW), key: `${prefix}:${i}` }));
@@ -192,7 +198,7 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(picks.map((p) => p.name), ["C", "F", "E", "D", "B"]);
   assert.equal(picks[0]!.figures, undefined);
   assert.deepEqual(readPicks(storage).map((p) => p.name), ["C", "F", "E", "D", "B"]);
-  assert.deepEqual(rememberPick(storage, [], postRow(post("e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
+  assert.deepEqual(rememberPick(storage, [], postRow(thesis("Next leg", "e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: '[{"key":"c:x","href":"javascript:alert(1)"},5,"x"]' })), []);
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
 });
