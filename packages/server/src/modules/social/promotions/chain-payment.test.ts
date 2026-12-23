@@ -29,7 +29,9 @@ test("a payment is only called unpaid when it failed on Sui, or when a node past
   assert.deepEqual(await ask("failure"), ["unpaid", "failure"]);
   assert.deepEqual(await ask({ missingAtMs: over + 1 }), ["unpaid", "abandoned"], "it was never sent, so the coin can be bought again");
   assert.deepEqual(await ask({ missingAtMs: over }), ["unknown"], "it may still land, or this node is behind");
-  assert.deepEqual(await ask({ missingAtMs: over + 14 * 86_400_000 }), ["unknown"], "the node may have dropped a payment that did land");
+  const week = expiresAt.getTime() + 7 * 86_400_000;
+  assert.deepEqual(await ask({ missingAtMs: week }), ["unpaid", "abandoned"]);
+  assert.deepEqual(await ask({ missingAtMs: week + 1 }), ["unknown"], "the node may have dropped a payment that did land");
   assert.deepEqual(await ask({ missingAtMs: null }), ["unknown"]);
   assert.deepEqual(await ask(new Error("no effects")), ["unknown"], "a node that cannot say never sells a second time");
 });

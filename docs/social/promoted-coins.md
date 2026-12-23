@@ -160,16 +160,18 @@ payments that were sent and whose time ran out, and whose order still waits
 (`settle-unanswered.ts`, shared with coin names). It asks Sui about one that has
 no answer: one that landed starts its day, and one that a node ten minutes past
 its time does not have is closed as never sent. One that is known to have landed
-starts its day too, for a day after it landed.
+is tried again for a day after its time. The same pass closes the orders whose
+time ran out unpaid.
 
 Sui nodes drop a transaction after about 14 days, so a transaction that is
 missing a week past its time no longer proves that nobody paid. If no node
 answered for that long, the payment stays open: its buyer cannot buy that boost,
 or any name, and `social.sale_payment` counts it as `outcome: "unknown"` every
-minute. Look its digest up in an explorer and set the reservation to `executed`
-with `effects_status = 'success'` and `completed_at = now()`, or to `expired`; the
-job does the rest. The same count for a few minutes only means that the node is
-not answering.
+minute. Look its digest up in an explorer, and only while the reservation is
+still `submitted` or `unconfirmed`, set it to `executed` with
+`effects_status = 'success'`, its `gas_used` and `completed_at`, or to `expired`
+if nobody paid. The buyer's next try then gives them what they paid for, or sells
+it. The same count for a few minutes only means that the node is not answering.
 
 What is left after that is the one case where a payment arrives and no day can
 be given: the hold lapsed, the buyer came back later, and by then all four
@@ -250,7 +252,7 @@ coin for ten seconds. At 10,000 visible coin pages that is about 170 requests a
 second at the edge and one pair of small queries every ten seconds.
 
 Settling unanswered payments is one small query a minute on each API server, and
-one node call for each payment still waiting, ten at most.
+one node call for each payment still waiting, ten at most, and two small updates.
 
 ## Operating it
 
@@ -275,8 +277,8 @@ The `GET` list also carries, for every recent order, what the gas pool recorded
 for its payment. An order the gas pool recorded as a success that never became
 a day is money we hold with nothing to show for it, and the list flags it. That
 is the one thing on this page to act on without being asked: settle it if a
-spot is free, or refund it. Refund only a payment that landed more than a day
-ago: until then the job above still gives it the first spot that opens.
+spot is free, or refund it. Refund only an order more than a day old: until
+then the job above still gives it the first spot that opens.
 
 One hole in that flag, named here because the list is what we would act on: it
 reads the gas pool's own record, so a payment the pool never finished recording

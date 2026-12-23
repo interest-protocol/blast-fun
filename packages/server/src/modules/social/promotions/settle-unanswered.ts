@@ -19,8 +19,8 @@ type Unsettled = Readonly<{ id: string; intent: "promote" | "coin_name"; digest:
 
 /**
  * Orders for a boost or a coin name whose payment was sent and whose time ran out, still waiting for what they paid
- * for: nobody has Sui's answer (the tab closed, the node was slow), or it landed within the last day and the order
- * was never written. After that day a landed one is the operator's, who may refund it.
+ * for: nobody has Sui's answer (the tab closed, the node was slow), or it landed and the order was never written.
+ * A landed one is tried again for a day after its time; from then on it is the operator's, who may refund it.
  *
  * Read from the two order tables, which are small, by the reservation's primary key. In random order, so payments no
  * node can answer for never keep the rest waiting, and the servers rarely ask about the same one.
@@ -36,7 +36,7 @@ async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[
        JOIN presale_sponsor_reservations r ON r.id = o.id
       WHERE r.intent IN ('promote', 'coin_name') AND r.expires_at <= $1::timestamptz
         AND (r.state IN ('submitted', 'unconfirmed')
-          OR (r.state = 'executed' AND r.effects_status = 'success' AND r.completed_at > $1::timestamptz - interval '1 day'))
+          OR (r.state = 'executed' AND r.effects_status = 'success' AND r.expires_at > $1::timestamptz - interval '1 day'))
       ORDER BY random()
       LIMIT ${PAYMENTS_PER_PASS}`,
     [now],
@@ -48,6 +48,7 @@ async function readUnsettled(pool: Pool, now: Date): Promise<readonly Unsettled[
 /**
  * One pass, every minute on each API server: asks Sui about each unanswered payment and writes what it says, so the
  * buyer gets the boost or the name they paid for without coming back, and is never charged for it a second time.
+ * Then it closes the orders whose time ran out unpaid, so none keeps reading as one still being paid for.
  * Every write is guarded by the row's state, so two servers settling one payment change it once.
  */
 export async function settleUnansweredPayments(
@@ -59,30 +60,24 @@ export async function settleUnansweredPayments(
   for (const payment of await readUnsettled(pool, clock())) {
     const answer = payment.landed ? "paid" : await ask({ signal: AbortSignal.timeout(5_000), store, reservation: payment });
     // The node calls take time, so each write reads the clock again: a day starts when it is given.
-    const outcome = answer === "unknown" ? answer : await write(pool, payment, { answer, now: clock(), spots });
+    const outcome = answer === "paid" ? await giveWhatWasPaidFor(pool, payment, { now: clock(), spots }) : answer;
     observeMetric("social.sale_payment", { operation: "unanswered_sweep", intent: payment.intent, outcome });
   }
+  await withTransaction(pool, async (transaction) => {
+    await sweepPromotions(transaction.forModule("launchpad-promoted"), clock());
+    await lapseCoinNameHolds(transaction.forModule("launchpad-coin-names"), clock());
+  }, { label: "social.sale_holds_lapse" });
 }
 
 /** A server that no longer sells boosts still owes the days it sold. */
 const configuredSpots = () => runtimeConfig().promotions?.spots ?? PROMOTION_SPOTS.length;
 
-/** Gives what a payment bought, or frees what an unpaid order still held. */
-function write(
-  pool: Pool,
-  { id, intent, digest }: Unsettled,
-  { answer, now, spots }: Readonly<{ answer: "paid" | "unpaid"; now: Date; spots: () => number }>,
-): Promise<string> {
+/** What the order became: `paid`, or why the payment cannot become what it was for. */
+function giveWhatWasPaidFor(pool: Pool, { id, intent, digest }: Unsettled, { now, spots }: Readonly<{ now: Date; spots: () => number }>): Promise<string> {
   return withTransaction(pool, async (transaction) => {
-    if (intent === "coin_name") {
-      const names = transaction.forModule("launchpad-coin-names");
-      if (answer === "paid") return (await settleCoinName(names, { id, digest, now })).status;
-      await lapseCoinNameHolds(names, now);
-      return answer;
-    }
-    const boosts = transaction.forModule("launchpad-promoted");
-    if (answer === "paid") return (await settlePromotion(boosts, { id, digest, spots: spots(), now })).status;
-    await sweepPromotions(boosts, now);
-    return answer;
+    const settled = intent === "coin_name"
+      ? await settleCoinName(transaction.forModule("launchpad-coin-names"), { id, digest, now })
+      : await settlePromotion(transaction.forModule("launchpad-promoted"), { id, digest, spots: spots(), now });
+    return settled.status;
   }, { label: "social.sale_payment_settle" });
 }

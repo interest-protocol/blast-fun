@@ -101,7 +101,7 @@ export async function sweepCoinNames(orders: CoinNameOrders, now: Date, buyer: s
   );
 }
 
-/** The sweep on its own, for a payment that turned out never to have reached Sui. */
+/** The sweep on its own, under its lock, so an unpaid hold lapses on time when nobody buys anything. */
 export async function lapseCoinNameHolds(orders: CoinNameOrders, now: Date): Promise<void> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   await sweepCoinNames(orders, now);

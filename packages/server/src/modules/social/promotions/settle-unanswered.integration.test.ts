@@ -66,6 +66,12 @@ test("a sent payment is settled within minutes without its buyer, so a node that
     assert.equal(asked.length, 0, "the buyer may still be signing");
 
     const soon = new Date(bought.getTime() + Math.max(PROMOTION_HOLD_MS, COIN_NAME_HOLD_MS) + 120_000);
+    await pass(soon, { has: [], atMs: soon.getTime() });
+    assert.equal(await boostState(unsent.order.promotion_id), "expired", "a hold lapses on time with nobody buying");
+    assert.equal(await nameState(named.order.order_id), "expired");
+    assert.equal(await reservation(unsent.order.promotion_id), "unconfirmed", "but its payment may still land");
+
+    asked.length = 0;
     // The boost's payment is known to be on Sui, but the server stopped before it wrote the day.
     await new PostgresSponsorExecutions(pool).settle(paid.order.promotion_id, { status: "success", gasUsed: 1n }, soon);
     await pass(soon, { has: [digests.named], atMs: soon.getTime() });
@@ -73,12 +79,10 @@ test("a sent payment is settled within minutes without its buyer, so a node that
     assert.equal(await boostState(paid.order.promotion_id), "paid", "the boost runs and the buyer never came back");
     assert.equal(await nameState(named.order.order_id), "paid");
     assert.equal(await reservation(named.order.order_id), "executed");
-    assert.equal(await reservation(unsent.order.promotion_id), "unconfirmed", "it may still land");
 
     const over = new Date(bought.getTime() + 60_000 + PAYMENT_SETTLES_WITHIN_MS + 60_000);
     await pass(over, { has: [], atMs: over.getTime() });
     assert.equal(await reservation(unsent.order.promotion_id), "expired", "it never reached Sui");
-    assert.equal(await boostState(unsent.order.promotion_id), "expired", "and no longer reads as confirming");
     const again = await boost(UNSENT, over);
     assert.ok(again.status === "held" && again.created, "so the buyer can buy it again");
 
