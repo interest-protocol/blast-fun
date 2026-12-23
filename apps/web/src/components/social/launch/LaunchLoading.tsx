@@ -64,7 +64,6 @@ export function LaunchLoadingFields() {
           <p className={styles.gas}><SkeletonText>Unused gas stays in your wallet.</SkeletonText></p>
         </div>
         <SkeletonBox className={styles.waitAction} />
-        <p className={styles.note}><SkeletonText>Add name, ticker and logo</SkeletonText></p>
       </div>
     </SkeletonRegion>
   );

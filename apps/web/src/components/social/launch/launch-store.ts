@@ -104,6 +104,8 @@ export type LaunchState = Readonly<{
    * may pay the launch from another coin; `wallet` (a wallet session) and null keep paying directly.
    */
   walletSigner?: "privy" | "wallet" | null;
+  /** The wallet that will sign is still being looked up. */
+  checkingWallet: boolean;
   /**
    * The plan a press swapped with, and what it was pressed for: a resumed launch is held to it
    * until "Review again", an unlock, or another draft or wallet clears it (`reviewedRouteOf`).
@@ -223,6 +225,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     checkingDraftEdit: false,
     accountId: null,
     selfAddress: null,
+    checkingWallet: true,
     networkFees: null,
     step: "coin",
     touched: new Set(),
@@ -675,6 +678,11 @@ export function goToLaunchStep(step: LaunchStep): void {
     launchStore.set({ step });
   }
   if (location.hash !== `#${step}`) history.pushState(history.state, "", `#${step}`);
+  showLaunchNotices();
+}
+
+/** The page's notices stand above the card: the paused draft, and the wallet that could not be verified. */
+export function showLaunchNotices(): void {
   focusNextFrame(() => document.querySelector<HTMLElement>("[data-launch-step]"), { preventScroll: true });
   window.scrollTo({ top: 0 });
 }

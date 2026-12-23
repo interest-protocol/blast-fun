@@ -257,8 +257,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await settled(settings);
     assert.doesNotMatch(await button(page, /^Advanced/).innerText(), /110% total/);
     // Only press on a verified invalid draft. This must only reopen Creator fees.
-    await settings.getByText("Fix the fees to launch.").waitFor();
-    await settings.locator("[data-launch]").click();
+    await settings.locator("[data-launch]").getByText("Fix the fees to launch").click();
     await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
     assert.equal(await button(page, /^Advanced/).getAttribute("aria-expanded"), "false");
     assert.ok((await savedPool).ok());
@@ -568,8 +567,7 @@ test("failed logo upload leaves the draft editable and the requirement visible",
   const action = page.locator("[data-launch]");
   await field(page, "name").fill("Northern Lights");
   await field(page, "symbol").fill("GLOW");
-  await page.getByText("Add logo").waitFor();
-  await page.getByText("Add logo").click();
+  await action.getByText("Add logo").click();
   await field(page, "logo").and(page.locator(":focus")).waitFor();
   assert.equal(await field(page, "logo").getAttribute("aria-describedby"), "cr-error-logo");
   assert.equal(await field(page, "logo").getAttribute("aria-invalid"), "true");
@@ -586,9 +584,8 @@ test("failed logo upload leaves the draft editable and the requirement visible",
     hold.resolve();
   }
   await button(page, /^Upload logo/).waitFor();
-  await page.getByRole("button", { name: "Upload the logo again." }).waitFor();
+  await action.getByText("Upload the logo again").waitFor();
   await checkLogoError(page, 2);
-  assert.ok(await action.isDisabled());
   assert.equal(await field(page, "symbol").inputValue(), "GLOW");
   assert.deepEqual(wallet.requests(), []);
 });
@@ -609,8 +606,10 @@ for (const frame of ["phone", "desktop"] as const) {
     await page.emulateMedia({ contrast: "no-preference", forcedColors: "none" });
     const hold = Promise.withResolvers<void>();
     const balance = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
     await page.route(url => url.searchParams.has("balance_coin"), async route => {
+      reading.resolve();
       await balance.promise;
       await route.fallback();
     });
@@ -631,8 +630,10 @@ for (const frame of ["phone", "desktop"] as const) {
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
       hold.resolve();
-      await action.getByRole("status", { name: "Checking SUI balance…" }).waitFor();
-      assert.ok(await action.isDisabled());
+      await reading.promise;
+      // What is missing does not wait for the balance.
+      await action.filter({ hasText: "Add name, ticker and logo" }).waitFor();
+      assert.equal(await card.getByTitle("Wallet balance").count(), 0, "the balance is still being read");
       assert.equal(await button(page, /^Check draft/).count(), 0);
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
@@ -643,7 +644,7 @@ for (const frame of ["phone", "desktop"] as const) {
       hold.resolve();
       balance.resolve();
     }
-    await card.getByText("Add name, ticker and logo").waitFor();
+    await card.getByTitle("Wallet balance").waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
