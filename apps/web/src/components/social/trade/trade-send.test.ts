@@ -374,7 +374,8 @@ test("a swap reported as expired after it was sent is refused, and still followe
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }), settled: { ...trade, status: "failed", failure_code: "expired", transaction_bytes: null } });
   let followed = 0;
   const result = await sendTrade({ ...h.deps, follow: () => { followed += 1; } }, { quote, coins: COINS_SELL });
-  assert.equal(result.status, "refused");
+  assert.ok(result.status === "refused");
+  assert.match(result.message, /not confirmed this trade yet/, "a second try could buy twice");
   assert.equal(followed, 1);
 });
 
