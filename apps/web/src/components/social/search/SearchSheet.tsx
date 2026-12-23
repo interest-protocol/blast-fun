@@ -16,7 +16,8 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
@@ -261,7 +262,7 @@ const RailSearch = lazy(() => import("../app-home/search/RailSearch.tsx"));
 
 export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   const [rail, setRail] = useState<{ opener: HTMLElement | null } | null>(null);
-  const home = isHomePath(usePathname());
+  const home = isHomePath(usePublicPathname());
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);

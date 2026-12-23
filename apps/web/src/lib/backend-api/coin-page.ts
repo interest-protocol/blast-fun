@@ -1,13 +1,12 @@
 import "server-only";
 
-import { backendSharedPageServerRead } from "@blast/server/private/relay.ts";
-import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { COIN_PAGE_RESOLVE_PRESALE } from "@blast/core/modules/backend-api/private/coin-page-contracts.ts";
 import { COIN_WIRE_MAX_BYTES } from "@blast/core/modules/launchpad-coin/wire.ts";
 import { parseCoinObjectPageTransfer, parseCoinTypePageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import {
   boundedPageText,
   readPrivateBackendPage,
+  sharedPageRead,
   type BackendPageReadDependencies,
 } from "./private-page-read.ts";
 
@@ -28,14 +27,6 @@ export function coinObjectBackendPageRead(dependencies?: BackendPageReadDependen
 export const readCoinObjectPageFromBackend = coinObjectBackendPageRead();
 export const readCoinTypePageFromBackend = coinTypeBackendPageRead();
 
-/**
- * The same reads for a shared copy many viewers get (a coin link's unfurl image): no visitor's headers, and one
- * backend rate bucket for every such render (`SHARED_RENDER_ADDRESS`).
- */
-const sharedPageRead: BackendPageReadDependencies = {
-  origin: SITE_ORIGIN,
-  headers: async () => new Headers(),
-  relay: backendSharedPageServerRead,
-};
+/** The same reads for a shared copy many viewers get. */
 export const readSharedCoinObjectPage = coinObjectBackendPageRead(sharedPageRead);
 export const readSharedCoinTypePage = coinTypeBackendPageRead(sharedPageRead);

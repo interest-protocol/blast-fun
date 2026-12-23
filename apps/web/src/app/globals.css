@@ -156,4 +156,9 @@
       scroll-behavior: auto;
     }
   }
+
+  /* A shared copy over a minute old holds the space of every number until a live read lands (shared-copy.ts). */
+  :root[data-seed-stale] :is(.num, progress, [role="progressbar"]) {
+    visibility: hidden;
+  }
 }

@@ -296,7 +296,7 @@ export function watchlistKeysQuery(getAccessToken: Token) {
   });
 }
 
-/** The right column's watchlist card: the first `limit` saved presales. */
+/** The right column's Following card: the first `limit` followed presales. */
 export function watchlistCardQuery(getAccessToken: Token, limit: number) {
   return queryOptions({
     queryKey: queryKeys.me.watchlist.page(`card:${limit}`),

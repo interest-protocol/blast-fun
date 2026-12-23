@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import type { FeelSignal } from "./feel-cues.ts";
@@ -132,7 +132,7 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, [prepare]);
 
   // R3-13: a ball still flying when the route changes goes with the page it was on.
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const shownPath = useRef(pathname);
   useEffect(() => {
     if (shownPath.current === pathname) return;

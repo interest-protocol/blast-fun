@@ -4,13 +4,12 @@ import { useEffect, useState } from "react";
 
 import { useCoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
+import { FIRST_JOIN_MS } from "#web/components/blast-ui/service-status.ts";
 import type { ChartPriceRead } from "../chart/chart-live-price.ts";
 import { tabMarketStream, type MarketStreamState } from "../market-stream-hub.ts";
 
 /** An ordinary reconnect is over by then, so a short drop says nothing. */
 export const PRICE_DELAY_MS = 3_000;
-/** A page's first join also fetches its ticket and the chart's history. */
-export const FIRST_JOIN_MS = 5_000;
 
 type StreamView = Readonly<{ pools?: ReadonlyMap<string, MarketStreamState>; late?: boolean }>;
 
