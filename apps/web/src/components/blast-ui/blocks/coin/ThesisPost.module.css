@@ -218,6 +218,8 @@
 /* A feed's figures are short ("$49.5K", "+24.1%"): narrower columns keep them beside the coin on a phone. */
 .compact > .row {
   --t-stat: 4rem;
+  /* A figure's label and its line: Home's come after the thesis, and a post must not grow then. */
+  min-block-size: 2.25rem;
   gap: .5rem;
 }
 
