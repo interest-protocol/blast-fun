@@ -87,6 +87,7 @@ const FILTERED_BUILD_QUEUE = 8;
  * Ours: how many of the builds' turns (`buildReads`) the filtered builds may hold at once in one process: one for their
  * rows and one for the curves every filter shares, apart so a slow refresh of those never holds the rows. Inside the
  * builds' turns, not beside them, so app Home as a whole still leaves the replica pool a connection for other reads.
+ * The bases a filter shares with the ordinary builds (the whole list, its sales) are read as theirs.
  */
 const FILTERED_READS = 1;
 /** How long one app Home read waits for its turn, as long as it would for a connection (`DATABASE_CONNECT_TIMEOUT_MS`). */
