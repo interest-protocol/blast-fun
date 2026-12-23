@@ -61,7 +61,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 }
 
 function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
-  const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
+  const tickerOnly = symbol && (!name || name.trim().replace(/^\$/, "").toLowerCase() === symbol.trim().toLowerCase());
   return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
     {tickerOnly ? <span className="ticker">${symbol}</span> : <CopyValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Copy the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</CopyValue>}
     <small className="coinNamed">

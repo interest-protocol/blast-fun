@@ -1881,8 +1881,9 @@
   /* Two rows of 44px targets, as the coin page's phone card has: the addresses, then the icons. */
   .presaleHead .headerMetadata { flex-wrap: wrap; gap: 0; min-block-size: 5.5rem; font-size: .875rem; color: var(--ink); }
   .presaleHead .headerMetadata .addresses { flex-wrap: nowrap; font-size: .875rem; font-weight: 500; }
-  .presaleHead .headerMetadata .coinActions { gap: 0; }
-  .presaleHead .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; color: var(--ink); }
+  /* One line at any count: a creator with every link has eight icons, which narrow a little on the smallest phones. */
+  .presaleHead .headerMetadata .coinActions { flex-wrap: nowrap; gap: 0; }
+  .presaleHead .headerMetadata .projectLink { flex: 0 1 2.75rem; min-inline-size: 0; min-block-size: 2.75rem; color: var(--ink); }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }

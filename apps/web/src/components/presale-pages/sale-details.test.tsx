@@ -21,7 +21,7 @@ import {
   saveSaleDetails,
   uploadSaleCover,
 } from "./sale-details";
-import { CoverButton, EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
+import { EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
 import { SaleView } from "./SaleView";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
@@ -60,9 +60,9 @@ test("R3-28-AC-1: the About card shows the whole cover, on the server, with its 
   assert.ok(render({ ...EMPTY_SALE_METADATA, tagline: "<b>bold</b> claims" }).includes("&lt;b&gt;bold&lt;/b&gt; claims"));
 });
 
-test("a raising presale wears the coin header: one matching name, its stage, Promote, Dev, Share and one follow icon", () => {
+test("a raising presale wears the coin header: one matching name, its stage, Dev, Share and one follow icon", () => {
   const detail = sale({ ...EMPTY_SALE_METADATA, tagline: "sat" });
-  const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, name: "sat", symbol: "SAT" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
+  const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, name: "$sat", symbol: "SAT" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   const document = new JSDOM(html).window.document;
   const header = document.querySelector(".sale-head")!;
   assert.equal(document.querySelectorAll("h1").length, 1);
@@ -157,6 +157,8 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
     ["https://audits.example/meridian.pdf", "nofollow noopener"],
   ]);
   assert.deepEqual(links.map((link) => link.textContent), ["Website", "X", "Telegram", "Docs", "Audit report"]);
+  const icons = [...document.querySelectorAll('.sale-head a[target="_blank"]')];
+  assert.deepEqual(icons.map((link) => [link.getAttribute("href"), link.getAttribute("rel")]), anchors.map(([href]) => [href, "nofollow noopener noreferrer"]), "the head's icons are the same links, and pass no search credit either");
   assert.ok(document.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
   // An audit link is never an Audited pill: only R3-23's operator-set flag is (OA-25 Q8).
   const unaudited = sale(FULL);
@@ -192,14 +194,6 @@ const details = (metadata: SocialSaleMetadata | null): SaleDetailsState => ({
   editable: true,
   api: { getAccessToken: async () => null },
   adopt: () => undefined,
-});
-
-test("R3-28-AC-4: the cover control is a button named Change cover, reachable by keyboard", () => {
-  const html = renderToStaticMarkup(<CoverButton details={details(FULL)} sale={sale(FULL).presale} />);
-  assert.match(html, /<button aria-label="Change cover" [^>]*type="button"[^>]*><svg aria-hidden="true"/);
-  assert.match(html, /<button aria-label="Change cover" [^>]*class="k-ib/);
-  assert.ok(!/tabindex="-1"[^>]*aria-label="Change cover"/.test(html));
-  assert.match(html, /<input accept="image\/png,image\/jpeg,image\/webp"[^>]*tabindex="-1" type="file"\/>/);
 });
 
 test("R3-28: the sheet retains its name, cover row, six fields and Save; no term anywhere", () => {

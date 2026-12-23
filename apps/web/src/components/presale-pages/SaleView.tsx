@@ -113,7 +113,7 @@ import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/c
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { PresaleCover } from "./PresaleCover";
-import { CoverButton, EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
+import { EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
 import { shareSale } from "./share-sale.ts";
 
 /** The live page's cards share Home's surface; inside a graduated coin's tabs the same cards draw flat. */
@@ -142,14 +142,14 @@ export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail[
   );
 }
 
-/** `coinHeader`: a sale that trades names its creator as every coin page does. */
-function SaleCreator({ creator, coinHeader = false }: Readonly<{ creator: SocialPresaleDetail["creator"]; coinHeader?: boolean }>) {
+/** The sale's creator, named "Dev" as on every coin page. */
+function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creator"] }>) {
   if (!creator) return null;
   const { wallet, account } = creator;
   const name = account ? personName(account, "@") : undefined;
   return (
-    <span className={coinHeader ? coinStyles.creator : cx("sale-creator")}>
-      <CopyAddress inline={coinHeader} fullValueTip={coinHeader} value={wallet} label={coinHeader ? "Dev" : "Created by"} copyLabel={`Copy ${coinHeader ? "dev" : "creator"} wallet address`} name={name} />
+    <span className={coinStyles.creator}>
+      <CopyAddress inline fullValueTip value={wallet} label="Dev" copyLabel="Copy dev wallet address" name={name} />
       {account ? <CreatorProfileLink person={account} /> : null}
     </span>
   );
@@ -172,18 +172,16 @@ function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
     }
   }
   return (
-    <span>
-      <BlastMenu
-        className={cx(presaleSlots.discoveryMenu)}
-        label="Share"
-        placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
-        trigger={<BlastMenuTrigger aria-label="Share" render={<IconButton aria-label="Share" className={coinStyles.projectLink} size="xs"><ShareIcon /></IconButton>} />}
-      >
-        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
-        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
-        <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
-      </BlastMenu>
-    </span>
+    <BlastMenu
+      className={cx(presaleSlots.discoveryMenu)}
+      label="Share"
+      placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
+      trigger={<BlastMenuTrigger aria-label="Share" render={<IconButton aria-label="Share" className={coinStyles.projectLink} size="xs"><ShareIcon /></IconButton>} />}
+    >
+      <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
+      <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
+      <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
+    </BlastMenu>
   );
 }
 
@@ -205,15 +203,14 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
     <span className={coinStyles.addresses}>
       {sale.sale_token ? <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span> : null}
       <CoinPromoteLink coin={promotedSale(sale)} />
-      <SaleCreator coinHeader creator={detail.creator} />
+      <SaleCreator creator={detail.creator} />
     </span>
     <CoinProjectLinks links={saleLinkRows(metadata)} follow={<>
       <SaleShareMenu metadata={metadata} sale={sale} />
       <FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />
     </>}>
       {editable && <>
-        <CoverButton details={details} sale={sale} />
-        <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></IconButton>
+        <IconButton aria-haspopup="dialog" aria-label="Edit details" className={coinStyles.projectLink} onClick={() => setEditing(true)} size="xs" title="Edit details"><PencilIcon /></IconButton>
         <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
       </>}
     </CoinProjectLinks>
@@ -1027,29 +1024,18 @@ function saleMcap(detail: SocialPresaleDetail, priceQuote: string | null): strin
   return supply === null || !(price > 0) ? null : `${shortQty(price * supply)}\u00a0${detail.presale.quote_symbol}`;
 }
 
-/** The whole 3:1 cover; the sale page's head shows only a band of it. */
-function aboutArtwork(sale: SocialPresaleDetail["presale"], cover: SocialSaleMetadata["cover"] | undefined) {
-  if (!cover) return null;
-  if (sale.phase === "trading") return /^(https:|data:image\/)/.test(cover.url) ? <CoinCover cover={cover} /> : null;
-  return <PresaleCover className={cx("sale-about-cover")} cover={cover} presaleId={sale.presale_id} />;
-}
-
-/** About: the creator's tagline, artwork and links; on a trading coin's phone page, also the creator. */
+/** About: the creator's tagline, the whole 3:1 cover and links. */
 function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const sale = detail.presale;
   const { metadata } = useSaleDetails(sale);
-  const artwork = aboutArtwork(sale, metadata?.cover);
   const tagline = metadata?.tagline?.trim();
   const hasLinks = Boolean(metadata?.site || metadata?.x_handle || metadata?.telegram || metadata?.docs_url || metadata?.audit_url);
-  const creatorByline = sale.phase === "trading" && detail.creator != null;
-  const content = Boolean(tagline || hasLinks || artwork);
-  if (!content && !creatorByline) return null;
+  if (!tagline && !hasLinks && !metadata?.cover) return null;
   return (
-    <section aria-labelledby={`about-${sale.presale_id.slice(-6)}`} className={clsx(SALE_CARD, cx("sale-about", !content && "phone-only"))}>
+    <section aria-labelledby={`about-${sale.presale_id.slice(-6)}`} className={clsx(SALE_CARD, cx("sale-about"))}>
       <h2 id={`about-${sale.presale_id.slice(-6)}`}>About</h2>
-      {creatorByline ? <span className={cx("sale-meta phone-only")}><SaleCreator creator={detail.creator} /></span> : null}
       {tagline && <p className={cx("sale-tag")}>{tagline}</p>}
-      {artwork}
+      {metadata?.cover && <PresaleCover className={cx("sale-about-cover")} cover={metadata.cover} presaleId={sale.presale_id} />}
       {hasLinks && <span className={cx("links")}><SaleLinks about metadata={metadata} sale={sale} /></span>}
     </section>
   );
@@ -1323,6 +1309,7 @@ function SaleAbout({ name, tagline }: Readonly<{ name: string; tagline: string |
 function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | null }) {
   const { detail, metadata, position } = props;
   const { presale: sale, terms } = detail;
+  const cover = metadata?.cover;
   const [selected, select] = useState<string | null>(null);
   const historyLink = useSearchParams()?.get("tab") === "activity";
   // About sits at the foot of Supply, as on a curve coin; without a Supply tab it stays under the tabs.
@@ -1333,7 +1320,7 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   const preferred = selected ?? (historyLink ? "history" : fallback);
   const active = tabs.some(tab => tab.value === preferred) ? preferred : fallback;
   return <section className={coinStyles.card} data-coin-surface="" aria-label="Coin details">
-    {aboutArtwork(sale, metadata?.cover)}
+    {cover && /^(https:|data:image\/)/.test(cover.url) ? <CoinCover cover={cover} /> : null}
     {position}
     <CoinDetailTabs scrollable value={active} onChange={select} tabs={tabs.map(({ coin, lazy, ...tab }) => {
       const panel = lazy && tab.value !== active ? null : tab.panel;

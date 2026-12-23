@@ -100,34 +100,6 @@ function useCoverChange(onFile: (file: File) => void) {
   };
 }
 
-/** The creator's "Change cover" in the header footer, reachable by keyboard. */
-export function CoverButton({ sale, details }: Readonly<{ sale: SocialPresaleSummary; details: SaleDetailsState }>) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const onChange = useCoverChange(async (file) => {
-    setBusy(true);
-    // The button frees itself even when the upload throws.
-    const upload = async () => {
-      const result = await uploadSaleCover(details.api, sale.presale_id, file);
-      if (result.status === "ok") {
-        details.adopt(result.body.metadata);
-      } else {
-        toast(saleDetailsRefusal(result));
-      }
-    };
-    await upload().finally(() => setBusy(false));
-  });
-  return (
-    <>
-      <IconButton aria-label={busy ? "Uploading cover" : "Change cover"} busy={busy} onClick={() => input.current?.click()} size="sm" title="Change cover" hit>
-        <ImageIcon className="k-ico" />
-      </IconButton>
-      <input accept={COVER_TYPES} aria-label="Cover image" className={styles.file} onChange={onChange} ref={input} tabIndex={-1} type="file" />
-    </>
-  );
-}
-
 /** An outbound link the creator stored: never followed by search engines, never given the opener. */
 function Outbound({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
   return (
