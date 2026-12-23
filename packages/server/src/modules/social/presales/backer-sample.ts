@@ -51,7 +51,7 @@ export const BACKER_SAMPLE_SQL = `SELECT b.presale_id, b.last_ms::text AS last_m
     ORDER BY r.presale_id, n.account_id, r.last_ms DESC
   ) b
   JOIN LATERAL (
-    SELECT ii.callsign, ii.display_name, ii.avatar_url, ii.x_handle FROM social_account_identities ii WHERE ii.account_id = b.account_id
+    SELECT ii.callsign, ii.display_name, ii.avatar_url, ii.verified FROM social_account_identities ii WHERE ii.account_id = b.account_id
     OFFSET 0
   ) i ON TRUE`;
 

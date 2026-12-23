@@ -47,8 +47,7 @@ export type NotificationRow = Readonly<{
   callsign: string | null;
   display_name: string | null;
   avatar_url: string | null;
-  x_handle: string | null;
-  verified?: boolean;
+  verified?: boolean | null;
   /** The account's active why on the entry (`follow` only). */
   why: string | null;
   /** The sale coin's latest USD price and when it was observed (`call_up` only). */
@@ -229,11 +228,6 @@ function coinActionTitle(row: NotificationRow, who: string, name: string): strin
   }
 }
 
-/** Whether a `follow` is about a coin; a sale's row that names neither side nor action is a commit to it (`COIN_ROW` in `store.ts`). */
-function isCoinAction(row: NotificationRow): boolean {
-  return Boolean(row.launch_id || row.data.side || row.data.action);
-}
-
 /**
  * Something a person the reader follows, or a coin the reader follows, did
  * (`follow`). On a coin: their why carries the second line when they wrote
@@ -243,7 +237,8 @@ function isCoinAction(row: NotificationRow): boolean {
 function followLines(row: NotificationRow, name: string, nowMs: number): NotificationLines {
   const usd = typeof row.data.usd === "string" && row.data.usd !== "" ? Number(row.data.usd) : null;
   const who = first(row.display_name, row.callsign);
-  if (isCoinAction(row)) {
+  // A sale's row that names neither side nor action is a commit to it (`COIN_ROW` in `store.ts`); any other is about a coin.
+  if (row.launch_id || row.data.side || row.data.action) {
     const title = coinActionTitle(row, coinActor(row), name);
     if (row.why) return { title, sub: `“${row.why}”` };
     const role = row.data.action === "launch" ? null : coinRole(row);
@@ -346,7 +341,7 @@ export function renderNotification(row: NotificationRow, nowMs: number): SocialN
       : { presale_id: row.presale_id, coin_type: row.sale_token, name: row.sale_name, symbol: row.sale_symbol ?? "", icon_url: row.sale_icon_url ?? "" };
   const actor: NotificationActor | null =
     row.kind === "follow" && row.callsign
-      ? { callsign: row.callsign, display_name: row.display_name, avatar_url: row.avatar_url, verified: isCoinAction(row) ? row.verified === true : row.x_handle !== null }
+      ? { callsign: row.callsign, display_name: row.display_name, avatar_url: row.avatar_url, verified: row.verified === true }
       : null;
   const { title, sub } = lines(row, nowMs);
   return {

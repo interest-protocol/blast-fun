@@ -83,7 +83,7 @@ const SHOWN_ROWS = `
     p.sale_name, p.sale_symbol, p.sale_icon_url, p.sale_token, p.quote_decimals::int AS quote_decimals, p.quote_symbol, p.lifecycle,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target,
     p.total_commitments::text AS total_commitments, p.venue,
-    i.callsign, i.display_name, i.avatar_url, i.x_handle, i.verified,
+    i.callsign, i.display_name, i.avatar_url, i.verified,
     (SELECT w.text FROM social_whys w
      WHERE n.kind = 'follow' AND w.entry_id = n.entry_id AND w.state = 'active' AND w.author_account_id = n.actor_account_id) AS why,
     price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms

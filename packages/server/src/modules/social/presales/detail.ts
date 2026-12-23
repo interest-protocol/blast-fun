@@ -144,7 +144,7 @@ export const TOP_BACKERS_SQL = `SELECT b.wallet, b.commitment, b.last_commit_ms,
        t.commitment AS rank_commitment
      FROM t
      LEFT JOIN LATERAL (
-       SELECT ii.callsign, ii.display_name, ii.avatar_url, ii.x_handle FROM social_account_identities ii WHERE ii.account_id = t.account_id
+       SELECT ii.callsign, ii.display_name, ii.avatar_url, ii.verified FROM social_account_identities ii WHERE ii.account_id = t.account_id
        OFFSET 0
      ) i ON TRUE
    ) b

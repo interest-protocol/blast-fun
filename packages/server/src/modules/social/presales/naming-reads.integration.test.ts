@@ -160,9 +160,9 @@ async function seed(admin: Pool): Promise<void> {
   // New accounts: every ninth private, every eleventh never sharing; sharing starts between T0 and T0 + 750 s, on an exact
   // millisecond some commits share, or half a millisecond after it.
   await admin.query(
-    `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_handle, x_avatar_url, privacy, sharing_since)
+    `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, x_avatar_url, privacy, sharing_since)
      SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid, 'did:privy:eq-' || n, 'eq_' || n, 'Eq ' || n,
-       CASE WHEN n % 2 = 0 THEN 'x_eq_' || n END, 'https://pbs.twimg.com/eq' || n || '.png',
+       CASE WHEN n % 2 = 0 THEN 'x-eq-' || n END, CASE WHEN n % 2 = 0 THEN 'x_eq_' || n END, 'https://pbs.twimg.com/eq' || n || '.png',
        CASE WHEN n % 9 = 4 THEN 'private' ELSE 'public' END,
        CASE WHEN n % 9 = 4 OR n % 11 = 6 THEN NULL
          ELSE ${at(`$1::numeric + (n % 6) * 150000 + CASE WHEN n % 8 = 3 THEN 0.5 ELSE 0 END`)} END

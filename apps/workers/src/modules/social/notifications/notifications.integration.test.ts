@@ -379,7 +379,7 @@ test("UI-13: the routes page, count and mark read the caller's own notifications
     const follow = byKind("follow")[0]!;
     assert.equal(follow.title, "Mira blasted $2,000 into Meridian");
     assert.equal(follow.sub, "“Been using their app for months”");
-    assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: true });
+    assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: false });
     assert.equal(follow.href, `/presale/${P1}`);
     const milestone = byKind("fill").find((item) => item.title.includes("backers"))!;
     assert.equal(milestone.title, "Meridian passed 10 backers");

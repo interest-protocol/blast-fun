@@ -21,13 +21,14 @@ export type CreatorRow = Readonly<{
 
 /**
  * The verified X id of each account, as `social_account_identities` picks the
- * handle: the Mission Control profile's when the account extends one. Read on
+ * handle: the Mission Control profile's when the account extends one, and none
+ * when the account hides its X (its follower count would name it). Read on
  * the primary: the replica role cannot read `mission_control_profiles`.
  */
-const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
+export const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
     CASE WHEN a.profile_id IS NULL THEN a.x_subject ELSE p.x_subject END AS x_subject
   FROM social_accounts a LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
-  WHERE a.account_id = ANY($1::uuid[]) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL`;
+  WHERE a.account_id = ANY($1::uuid[]) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL AND NOT a.hide_x`;
 
 // The curve a coin launched on: `coins.pool_key` moves to the DEX pool after graduation.
 const ORIGINAL_CURVE_SQL = `JOIN LATERAL (
