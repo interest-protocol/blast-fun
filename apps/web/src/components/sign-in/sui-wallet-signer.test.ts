@@ -178,7 +178,7 @@ for (const [flow, signerOf] of [["a trade", walletCommitSigner], ["a withdrawal"
   for (const authorized of [true, false]) {
     test(`${flow} whose press ends while the wallet reconnects ${authorized ? "is never signed" : "opens no connection"}`, async (t) => {
       const f = walletFixture();
-      t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+      t.after(async () => { if (authorized) await f.kit.disconnectWallet(); f.cleanup(); });
       const press = new AbortController();
       f.remember(authorized ? [f.primary] : []);
       const connect = f.wallet.features["standard:connect"].connect;
