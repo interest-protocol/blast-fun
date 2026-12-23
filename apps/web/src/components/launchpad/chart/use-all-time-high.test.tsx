@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartSnapshot } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
-import { lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
+import { atFirstTrade, lifetimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedAllTimeHigh("0x1::a::A");
@@ -45,6 +45,37 @@ test("the first price is the chart's first open at that day's dollars, and a cur
   const first = (source: string) => lifetimeHigh({ pools: [pool(source, days)] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { opening: { timestampMs: DAY, price: "1" } })?.firstUsd;
   assert.equal(first("venue"), 3 * .002);
   assert.equal(first("curve"), 1 * .002);
+});
+
+test("the first price counts at the first trade's own quarter hour, not at its day's average", async () => {
+  type Pools = ChartSnapshot["pools"];
+  const asked: unknown[] = [];
+  const quarter = (at: number, volumeUsd: string | null, trades = 1) => ({ ...candle(1 + at / 96, "3", volumeUsd), trades });
+  const first = async (pools: ReturnType<typeof pool>[], quarters: ReturnType<typeof candle>[] | Error, source: Parameters<typeof lifetimeHigh>[2] = {}) => {
+    const read = { pools: pools as unknown as Pools };
+    return (await atFirstTrade(lifetimeHigh(read, 4 * DAY, source), read.pools, async (poolKey, request) => {
+      asked.push([poolKey, request]);
+      if (quarters instanceof Error) throw quarters;
+      return { source: "venue", interval: "15m", candles: quarters } as unknown as Awaited<ReturnType<Parameters<typeof atFirstTrade>[2]>>;
+    }))?.firstUsd?.toPrecision(6);
+  };
+  const usd = (value: number) => value.toPrecision(6);
+  const day = [{ ...candle(1, "4", "4"), open: "3" }, candle(2, "9", "5")];
+  assert.equal(await first([pool("venue", day)], [quarter(80, "2"), quarter(81, "6")]), usd(3 * .002));
+  assert.deepEqual(asked, [["venue:0x1", { interval: "15m", from: DAY, to: 2 * DAY, limit: 96 }]]);
+  assert.equal(await first([pool("curve", day)], [quarter(80, "2")], { opening: { timestampMs: DAY, price: "1" } }), usd(.002), "a curve's launch price");
+  assert.equal(await first([pool("venue", day)], [quarter(80, "2", 2), quarter(81, "4")]), usd(3 * .004), "a quarter that missed some dollars");
+  assert.equal(await first([pool("venue", day)], [quarter(80, "2", 2)]), usd(3 * .004), "the same, with no quarter after it");
+  const flat = { pools: [pool("venue", [candle(1, "3", "4")])] as unknown as Pools };
+  const opened = await atFirstTrade(lifetimeHigh(flat, 4 * DAY), flat.pools, async () => ({ source: "venue", interval: "15m", candles: [quarter(80, "5")] }) as never);
+  assert.equal(opened?.usd, opened?.firstUsd, "the high is never under the first price");
+  assert.equal(opened?.firstUsd?.toPrecision(6), usd(3 * .005));
+  assert.equal(await first([pool("venue", day)], new Error("down")), usd(3 * .004), "the day's average stands in");
+  assert.equal(await first([pool("venue", day)], []), usd(3 * .004));
+  asked.length = 0;
+  assert.equal(await first([pool("venue", [candle(1, "3", null)])], []), undefined);
+  assert.equal(await first([pool("curve", day), ["venue:0x2", { section: { state: "unavailable" }, page: null }] as unknown as ReturnType<typeof pool>], []), undefined);
+  assert.deepEqual(asked, [], "nothing is read for a history without dollars, or one cut short");
 });
 
 test("a coin paired with a dollar coin has its dollars when its trades came without them", () => {
