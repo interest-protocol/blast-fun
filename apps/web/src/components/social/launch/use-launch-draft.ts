@@ -1106,8 +1106,10 @@ export function answeredByReadBack(attempted: LaunchState, error: unknown): bool
 
 /** The draft read back can also cost more than the one attempted, whatever stopped the launch: Resume must not pay that unseen. */
 function costReadBack(attempted: LaunchState, error: unknown): unknown {
-  const [before, now] = [launchCosts(attempted), launchCosts(launchStore.get())];
-  if (error instanceof LaunchReviewAgain || !before || !now) return error;
+  if (error instanceof LaunchReviewAgain) return error;
+  const before = launchCosts(attempted);
+  const now = launchCosts(launchStore.get());
+  if (!before || !now) return error;
   const costsMore = now.fee > before.fee || now.buy > before.buy || now.quote.quote_type !== before.quote.quote_type;
   return costsMore ? new LaunchPriceChanged() : error;
 }

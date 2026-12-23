@@ -325,9 +325,9 @@ test("a price that changed is reviewed on the card at its new figure before the 
     else Reflect.deleteProperty(navigator, "locks");
   });
   await act(async () => root.render(<Probe />));
-  const press = async (nextSave: () => Promise<void>, selectPostQuantum = false) => {
+  const press = async (nextSave: () => Promise<void>, reviewed: Partial<LaunchState> = {}) => {
     save = nextSave;
-    launchStore.reset(funded({ publishing: false, dirty: false, context, selectPostQuantum }));
+    launchStore.reset(funded({ publishing: false, dirty: false, context, ...reviewed }));
     await act(async () => launch());
     await waitFor(() => launchStore.get().publishError, "refusal");
     const { publishError, reviewAgain } = launchStore.get();
@@ -345,14 +345,14 @@ test("a price that changed is reviewed on the card at its new figure before the 
   // Nor may Resume pay for the post-quantum coin another tab has begun in this draft meanwhile.
   answer = { publishing: true, rules: RULES, launch_fee: "0", payment_state: "waiting", post_quantum: context.post_quantum };
   assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
-  // Nor its larger first buy, while the same amounts are simply tried again.
+  // Nor its larger first buy, even at a lower launch price, while the same amounts are simply tried again.
   answer = { rules: RULES, launch_fee: "0", draft: { ...draft, first_buy: draft.first_buy + 99 } };
-  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
+  assert.equal((await press(() => Promise.reject(new Error("offline")), { rules: priced })).reviewAgain, true);
   answer = { rules: RULES, launch_fee: "0" };
   assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, false);
   answer = {};
   // A post-quantum coin does not pay the launch price, so a new one never stops it.
-  assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), true)).reviewAgain, false);
+  assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), { selectPostQuantum: true })).reviewAgain, false);
   // The post-quantum price is not on the draft, so the refusal's own terms replace the page's.
   const quantum = await press(() => Promise.reject(new LaunchPriceChanged({ worker, fee_mist: "1000000000" })));
   assert.equal(launchCosts({ ...quantum, selectPostQuantum: true })?.fee, 1_000_000_000n);

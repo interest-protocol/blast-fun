@@ -180,7 +180,8 @@ export function launchFeeOf(state: Pick<LaunchState, "stored" | "context">): str
 
 /** What creating the launch costs beside any post-quantum price, which replaces Blast's launch price. */
 export function creationFeeOf(state: LaunchState): bigint {
-  return BigInt(state.rules?.creation_fee ?? 0) - BigInt(selectedPostQuantum(state) ? launchFeeOf(state) ?? 0 : 0);
+  const creationFee = BigInt(state.rules?.creation_fee ?? 0);
+  return selectedPostQuantum(state) ? creationFee - BigInt(launchFeeOf(state) ?? 0) : creationFee;
 }
 
 export function initialLaunchState(context: LaunchPageContext): LaunchState {
