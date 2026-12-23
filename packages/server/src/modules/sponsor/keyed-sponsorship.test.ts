@@ -30,8 +30,9 @@ import type { ModuleTransaction } from "@blast/core/modules/database/transaction
 /**
  * Sponsorship under a durable reservation id: a server workflow that recovers
  * its first answer instead of paying twice. The Mayan bridge out
- * (`bridge_out`) stands for all of them; promotions and coin names share the
- * same path. Only the in-process service accepts these intents.
+ * (`bridge_out`), the one with shared budgets, is covered here; promotions and
+ * coin names, and the real tables, in `keyed-sponsorship.integration.test.ts`.
+ * Only the in-process service accepts these intents.
  */
 
 const wallet = Ed25519Keypair.generate();
