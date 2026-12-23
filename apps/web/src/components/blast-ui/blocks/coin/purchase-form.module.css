@@ -25,7 +25,7 @@
 .status > svg { flex: none; inline-size: 1rem; block-size: 1rem; margin-block-start: 0.125rem; }
 .status[data-tone="warn"] { color: var(--warn); cursor: pointer; }
 .status[data-tone="down"] { color: var(--down); }
-.status[data-tone="up"] { color: var(--up); }
+.status[data-tone="up"] { font-weight: 600; color: var(--up); }
 
 /* The row's words start on the form's left edge; its hover surface overhangs by its own padding. */
 .rules { inline-size: calc(100% + 1rem); max-inline-size: none; margin: -0.5rem -0.5rem 0; }

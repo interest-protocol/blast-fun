@@ -125,7 +125,7 @@ test("a group says which payments joined it, each kind once", () => {
   assert.equal(groupReason([]), "The payments behind this group are not listed.");
 });
 
-test("history: counted while it reads, partial wallets named, quiet when fresh and whole, dated when old; no verdict over a presale with no history", () => {
+test("history: counted while it reads, a gap said in words, quiet when fresh and whole, dated when old; no verdict over a presale with no history", () => {
   const reading = evidenceFixture({ groups: [], pending: 40 });
   assert.equal(historyLine(reading), "40 of 80 wallets read");
   assert.equal(linkedHeadline({ ...reading, mediumGroups: [] }), "No links found so far among the top 80 holders");
@@ -133,10 +133,10 @@ test("history: counted while it reads, partial wallets named, quiet when fresh a
   assert.equal(linkedDetail(reading), "40 of 80 wallets read");
   assert.equal(linkedFigure(reading), "\u2014", "unread wallets cannot answer No");
   const old = evidenceFixture();
-  assert.equal(historyLine(old), "6 wallets partly read");
+  assert.equal(historyLine(old), "Some links may be missing");
   assert.equal(historyLine({ ...old, history: { ...old.history!, complete: 0, partial: 0, pending: 1 } }), "0 of 1 wallet read");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0 } }), null, "a whole, five-hour-old crawl says nothing");
-  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "1 wallet partly read · 2d ago");
+  assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 1, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Some links may be missing · 2d ago");
   assert.equal(historyLine({ ...old, history: { ...old.history!, partial: 0, asOfMs: old.timestampMs - 50 * 3_600_000 } }), "Wallets read 2d ago");
   const none = presaleNoHistoryFixture();
   assert.equal(linkedHeadline(none), "No holder history for this presale");
@@ -171,7 +171,7 @@ test("a wallet read only in part finds a Bundle but never rules one out, and a w
   const read = { updatedAt: null, pending: false, failed: false, retry: () => undefined };
   const partly = evidenceFixture({ groups: [], medium: false });
   assert.deepEqual([linkedFigure(partly), linkedDetail(partly), linkedHeadline(partly)],
-    ["None so far", "6 of 80 partly checked", "No links found so far among the top 80 holders"]);
+    ["None so far", "Some links may be missing", "No links found so far among the top 80 holders"]);
   assert.deepEqual([linkedCheckState({ ...read, links: partly }), bundleFact({ ...read, links: partly })], ["none", null]);
   const whole = { ...partly, history: { ...partly.history!, partial: 0 } };
   assert.deepEqual([linkedFigure(whole), linkedHeadline(whole), bundleFact({ ...read, links: whole })?.state], ["None found", "No links found among the top 80 holders", "ok"]);
@@ -361,7 +361,7 @@ test("an omitted receipt elsewhere cannot promote a visible weak connection", ()
   assert.equal(bundleFact(read), null);
   const known = { ...partial, links: [{ ...full.links[0]!, count: 2 }] };
   assert.equal(bundleFact({ ...read, links: known })?.state, "watch");
-  assert.equal(linkedDetail(known), "limited receipts");
+  assert.equal(linkedDetail(known), "Some links may be missing");
 });
 
 test("a handful of holders can prove a bundle and never rule one out", () => {

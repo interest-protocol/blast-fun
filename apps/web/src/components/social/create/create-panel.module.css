@@ -37,10 +37,7 @@
 .publishing { display: contents; }
 .finish { composes: finish from "../launch/launch-card.module.css"; gap: 0; margin-block-start: var(--blast-space-6); }
 .gas { composes: gas from "../launch/launch-card.module.css"; }
-.message { composes: message from "../launch/launch-card.module.css"; min-height: 1.375rem; margin: 0; }
 .action { display: grid; gap: var(--blast-space-2); min-width: 0; margin-block-start: var(--blast-space-2); }
-/* A pinned button grows upward, so its line needs no place of its own. */
-@media (max-width: 760px) { .message { min-height: 0; } .message:empty { display: none; } }
 @container (max-width: 32rem) {
   .panel :global(.cr-fold-label) { gap: var(--blast-space-2); }
 }

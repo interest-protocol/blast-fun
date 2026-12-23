@@ -1,6 +1,5 @@
 import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import { cetusPaused, CETUS_MOVED_NOTE, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
-import { blockedLine, listed } from "../create/create-review-model";
 import { isCreatorRecipientIssue, type LaunchState } from "./launch-store";
 
 /**
@@ -16,6 +15,9 @@ const fixPlace = (issue: LaunchIssue): string => {
   if (isCreatorRecipientIssue(issue)) return "the fee recipient";
   return issue.path === "description" ? "the description" : FIX_PLACE[issue.section];
 };
+
+/** "a, b and c". */
+export const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] ?? "";
 
 /**
  * Why Launch is disabled, in one line that names only what is missing:
@@ -41,7 +43,8 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   // Nothing about a price is here. #638 reworded this block to "Waiting for a price. Try another pair.";
   // Jose ruled later the same day that no price condition may stop a launch, so the block goes rather
   // than gets better words. A coin the page has no price for launches on the amounts the creator set.
-  return blockedLine([], places, "launch") ?? (uploading ? "Wait for the images to finish uploading." : null);
+  if (places.length) return `Fix ${listed(places)} to launch.`;
+  return uploading ? "Wait for the images to finish uploading." : null;
 }
 
 /**

@@ -263,6 +263,7 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
       verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
       verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
       postQuantum={postQuantum}
+      dev={"dev" in poolCoin ? poolCoin.dev : null}
     />
   );
 }

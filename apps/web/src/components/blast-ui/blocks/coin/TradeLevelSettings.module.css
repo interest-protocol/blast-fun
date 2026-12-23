@@ -62,7 +62,21 @@
 .controls .definition { gap: .25rem; line-height: 1.25rem; }
 .controls .summary { gap: .5rem; font-size: .8125rem; }
 .controls { max-block-size: min(60dvh, 30rem); }
+/* The desktop panel already stops at the window's edge: every row shows, and only a window shorter than the list scrolls. */
+.panel .controls { max-block-size: none; }
 .info { min-inline-size: 2.75rem; }
+/* A list that has to scroll fades at its end, so a row half in view reads as more below. */
+@supports (animation-timeline: scroll()) {
+  .controls {
+    --fade-end: 0rem;
+    mask-image: linear-gradient(to top, transparent, var(--mask-opaque) var(--fade-end));
+    animation: more-below linear both;
+    animation-timeline: scroll(self);
+  }
+  /* A focus ring at the edge stays whole. */
+  .controls:has(:focus-visible) { mask-image: none; }
+}
+@keyframes more-below { from, 95% { --fade-end: 2rem; } to { --fade-end: 0rem; } }
 @media (hover: hover) and (pointer: fine) {
   .info.info[data-touch-guide] { display: none; }
 }
@@ -76,8 +90,6 @@
   /* Wide enough for "Average entry & exit" on one line beside a scrollbar that takes its own room. */
   .panel.panel { inline-size: min(18.5rem, calc(100vw - 1.5rem)); }
   .panel.panel :global(.k-pop-title) { font-size: .9375rem; line-height: 1.25rem; }
-  /* Every row shows at once on a usual screen; a short one scrolls. */
-  .controls { max-block-size: min(60dvh, 31rem); }
   .controls h3 { font-size: .75rem; line-height: 1rem; }
   .controls h3:not(:first-child) { margin-block-start: .75rem; }
   .controls strong { font-size: .8125rem; }

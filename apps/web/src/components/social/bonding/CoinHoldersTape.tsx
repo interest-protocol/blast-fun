@@ -53,10 +53,10 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
   const top = ranks.at(-1) === "top";
   const pages = useQueries({ queries: ranks.map(rank => ({
     enabled: !top || rank === "top",
-    queryKey: [...queryKeys.home.all, "coin-holders", coinType, BATCH, "avg_buy", "holder_wallet", rank, visit],
+    queryKey: [...queryKeys.home.all, "coin-holders", coinType, BATCH, "avg_buy", "holder_wallet", "buys", rank, visit],
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const range = rank === "top" ? { limit: HOME_HOLDERS_MAX } : { limit: BATCH, afterRank: rank };
-      const page = await fetchCoinHolders(coinType, signal, { ...range, averageBuy: true, holderWallet: true });
+      const page = await fetchCoinHolders(coinType, signal, { ...range, averageBuy: true, holderWallet: true, buys: true });
       if (page.coin_type !== coinType) throw new Error("Holders unavailable");
       return page;
     },

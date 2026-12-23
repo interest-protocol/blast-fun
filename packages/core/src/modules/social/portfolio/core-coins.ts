@@ -2,12 +2,14 @@ import { EXTERNAL_COINS } from "./external-coins.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
-/** Blast V1 coins by mainnet type. Jose confirmed the deployer for each marked entry. */
+/** Blast V1 coins by mainnet type. Jose confirmed the deployer for each marked entry.
+ * `dev` is the `dev` of the coin's own launch event (`memez_events::New`), read on mainnet 2026-12-23:
+ * the wallet that published and launched it. The indexer holds no V1 launch. */
 export const BLAST_V1_COINS = [
-  { raiseIn: 3, symbol: "MANIFEST", name: "MANIFEST", decimals: 9, category: "Legacy", coinType: "0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST", logoUrl: "/blast-ui/coins/v1-manifest.jpg", poolKey: "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", additionalTapePool: "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6", verifiedTeam: true },
-  { symbol: "Wheels", name: "Blast Wheels", decimals: 9, category: "Legacy", coinType: "0x6a9c2ded791f1eea4c23ac9bc3dbebf3e5b9f828a9837c9dd62d5e5698aac3ee::wheels::WHEELS", logoUrl: "/blast-ui/coins/v1-wheels.jpg", poolKey: "bluefin:0x80fb27ef521bf319a4218953538b251e65934eab55d160149aae77a58ca4e1b6", verifiedTeam: true },
-  { symbol: "BLAST", name: "OurBlastBot", decimals: 9, category: "Legacy", coinType: "0x577a8addf60a34d4c705914ad066a3b28c3fc40d365ed0d9dfc408f29b4725d3::blast::BLAST", logoUrl: "/blast-ui/coins/v1-ourblastbot.jpg", poolKey: "bluefin:0x4e5fa326153868e9a023ce07b8dde5370e92e01824834abbab892540b42ec29c", verifiedTeam: true },
-  { symbol: "HELMET", name: "Trench Helmet", decimals: 9, category: "Legacy", coinType: "0x1c1d9ff4d3ab6f819cab3601cc3089b149a9b18dd8c9fd24e5bfcf63f1d4236f::helmet::HELMET", logoUrl: "/blast-ui/coins/v1-helmet.jpg", poolKey: "cetus:0x16ce327a5406aecff8a1f3a0d4ef2d6304ff43a009fe0521c89bb2864fe1a9d2", verifiedTeam: true },
+  { raiseIn: 3, symbol: "MANIFEST", name: "MANIFEST", decimals: 9, category: "Legacy", coinType: "0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST", dev: "0x40cdfd49d252c798833ddb6e48900b4cd44eeff5f2ee8e5fad76b69b739c3e62", logoUrl: "/blast-ui/coins/v1-manifest.jpg", poolKey: "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", additionalTapePool: "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6", verifiedTeam: true },
+  { symbol: "Wheels", name: "Blast Wheels", decimals: 9, category: "Legacy", coinType: "0x6a9c2ded791f1eea4c23ac9bc3dbebf3e5b9f828a9837c9dd62d5e5698aac3ee::wheels::WHEELS", dev: "0x390b161f2f74936ad3efc565f81d19ed0266d5b7c1550cfc38a5bbeaeaba10e7", logoUrl: "/blast-ui/coins/v1-wheels.jpg", poolKey: "bluefin:0x80fb27ef521bf319a4218953538b251e65934eab55d160149aae77a58ca4e1b6", verifiedTeam: true },
+  { symbol: "BLAST", name: "OurBlastBot", decimals: 9, category: "Legacy", coinType: "0x577a8addf60a34d4c705914ad066a3b28c3fc40d365ed0d9dfc408f29b4725d3::blast::BLAST", dev: "0xc44575034b62effd9446bd7d38f4ebb18f94d80008ee62fbf400cdad627ee981", logoUrl: "/blast-ui/coins/v1-ourblastbot.jpg", poolKey: "bluefin:0x4e5fa326153868e9a023ce07b8dde5370e92e01824834abbab892540b42ec29c", verifiedTeam: true },
+  { symbol: "HELMET", name: "Trench Helmet", decimals: 9, category: "Legacy", coinType: "0x1c1d9ff4d3ab6f819cab3601cc3089b149a9b18dd8c9fd24e5bfcf63f1d4236f::helmet::HELMET", dev: "0x969feb976a7c73f6dd09ce1e1728a64d143a0e9a5f912193b1ef6f0572ad7a17", logoUrl: "/blast-ui/coins/v1-helmet.jpg", poolKey: "cetus:0x16ce327a5406aecff8a1f3a0d4ef2d6304ff43a009fe0521c89bb2864fe1a9d2", verifiedTeam: true },
 ] as const;
 
 /** User-curated ecosystem identities; source verification is recorded in docs/research/canonical-sui-coins.md.

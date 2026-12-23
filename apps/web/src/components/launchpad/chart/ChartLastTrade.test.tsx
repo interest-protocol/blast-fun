@@ -160,7 +160,7 @@ test("the pill speaks the page's unit: dollars while the page shows USD, the quo
       <ChartLastTrade />
     </ChartTradeContext>
   </CoinPriceCurrencyProvider>));
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · $12.4");
+  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · $12.40");
   await act(async () => host.querySelector<HTMLButtonElement>("[data-pick]")!.click());
   assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 12.4 USDC");
 });

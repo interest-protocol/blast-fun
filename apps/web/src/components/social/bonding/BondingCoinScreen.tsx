@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
@@ -211,7 +212,7 @@ function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: 
   const author = useLaunchAuthor(wallet, view.curve?.launch.createdAtMs);
   if (!wallet) return null;
   const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
-  return <span className={styles.creator}>
+  return <span className={clsx(styles.creator, styles.lateProfile, !author && styles.pictureRoom)}>
     <CopyAddress inline fullValueTip value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
     {author && <CreatorProfileLink person={{ callsign: author.callsign, avatar_url: author.avatarUrl }} />}
   </span>;
@@ -1020,11 +1021,20 @@ function CoinHeaderMetadata({ page, view, details, expected, share, sharePending
   </>;
 }
 
-function PoolMetadata({ coinType, follow, createdAt, pending }: Readonly<{
-  coinType: string; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
+/**
+ * The dev of a first-launchpad coin, from the catalog: the indexer holds no launch for it. No profile is looked up,
+ * because the naming rule never names a wallet at a time before its owner linked it, and these launches are older.
+ */
+function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
+  if (!dev) return null;
+  return <span className={styles.creator}><CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={shortId(dev)} /></span>;
+}
+
+function PoolMetadata({ coinType, dev, follow, createdAt, pending }: Readonly<{
+  coinType: string; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   return <>
-    <span className={styles.addresses}><CoinAddress coinType={coinType} /></span>
+    <span className={styles.addresses}><CatalogDev dev={dev} /><CoinAddress coinType={coinType} /></span>
     <span className={styles.headerExtra}>
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
       {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
@@ -1534,8 +1544,8 @@ function LegacyOverview({ homeMarket, major, venue, untracked }: Readonly<{ untr
 
 /**
  * The Checks card's source on an older graduated coin: Home's row for it (its trader stats and top
- * holders, the same read the overview already makes) and the pool's frame. No launcher is known on
- * this page, so Largest holder leaves no dev out, and the Dev row shows only where the row names one.
+ * holders, the same read the overview already makes) and the pool's frame. The row counts no
+ * dev share for a first-launchpad coin, so Largest holder leaves no dev out, and the Dev row shows only where the row names one.
  */
 function useLegacyCheckSource(coinType: string, { stats: streamed, devHealth }: LiveCoin): { source: CheckSource | null; loading: boolean } {
   const { coin, stats, isLoading, statsRetry } = useHomeCoin(coinType, streamed);
@@ -1582,9 +1592,9 @@ function listedPromotions(major: boolean, coin: PromotedCoin) {
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
-export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum }: Readonly<{
+export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = SUI_POOL_QUOTE, trade, legacy = true, major = false, verified = false, verifiedCommunity = false, postQuantum, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
-  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string;
+  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; verified?: boolean; verifiedCommunity?: boolean; postQuantum?: string; dev?: string | null;
 }>) {
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
@@ -1602,7 +1612,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   // Home has no row for SUI, so My coins cannot show it.
   const metadata = <>
-    <PoolMetadata coinType={coinType} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
+    <PoolMetadata coinType={coinType} dev={dev} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
     {promotions.link}
   </>;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
@@ -1623,7 +1633,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} returns={homeMarket.returns}
-                foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}
+                foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}
