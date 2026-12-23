@@ -129,14 +129,14 @@ test("a stablecoin's unknown rate counts as a dollar, never as whatever it is to
   assert.deepEqual([scale(1, 0), scale(1, 86_400_000)].map((cap) => Math.round(cap!)), [950, 1_000]);
 });
 
-test("trades that would sit on one spot of the chart are one mark, in the middle of them", () => {
-  const at = (...xs: number[]) => tradeMarks(xs.map((x) => ({ x, y: x / 2 })));
-  assert.deepEqual(at(10, 30, 50).map(({ first, last, x }) => [first, last, x]), [[0, 0, 10], [1, 1, 30], [2, 2, 50]]);
-  assert.deepEqual(at(40, 44, 80), [{ first: 0, last: 1, x: 42, y: 21 }, { first: 2, last: 2, x: 80, y: 40 }]);
+test("trades that would sit on one spot of the chart are one mark, where the first of them was", () => {
+  const phone = { width: 280, height: 160 };
+  const at = (...xs: number[]) => tradeMarks(xs.map((x) => ({ x, y: 50 })), phone);
+  assert.deepEqual(at(40, 44, 80), [{ first: 0, last: 1, x: 40, y: 50 }, { first: 2, last: 2, x: 80, y: 50 }]);
+  assert.equal(at(40, 45.1, 80).length, 3, "side by side, each is seen");
   // Astra, 2026-12-23: buys at $35K and $45K a minute apart were one mark at $40K, where nobody bought.
-  assert.deepEqual(tradeMarks([{ x: 40, y: 80 }, { x: 41, y: 20 }]).map(({ first, last, y }) => [first, last, y]), [[0, 0, 80], [1, 1, 20]]);
-  // $35K and $41K on a chart from $20K to $70K: 19px apart where it is 200px tall.
-  assert.equal(tradeMarks([{ x: 40, y: 66 }, { x: 41, y: 56.4 }, { x: 42, y: 34 }]).length, 3);
+  const dearer = (y: number, height: number) => tradeMarks([{ x: 40, y: 66 }, { x: 40.5, y }], { ...phone, height }).length;
+  assert.deepEqual([dearer(58.4, 160), dearer(58.4, 240)], [1, 2], "the same two prices are further apart on a taller chart");
   const many = at(...Array.from({ length: 255 }, (_, i) => 5 + 91 * i / 254));
   assert.ok(many.length > 10 && many.length <= 19, "a long run stays a row of marks, never one");
   assert.equal(many.at(-1)!.last, 254);

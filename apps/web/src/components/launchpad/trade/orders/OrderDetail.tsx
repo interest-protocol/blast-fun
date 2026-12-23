@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PRICE_MAX_POINTS, PRICE_WINDOW_MS, type PriceWindow } from "@blast/core/web/contracts/prices.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
@@ -159,11 +159,17 @@ function FocusMark({ x, y, label }: Readonly<{ x: number; y: number; label: stri
 
 function Plot(props: PlotProps) {
   const { order, prices: { target, fills }, selected, select, figure } = props;
+  const [size, setSize] = useState({ width: 280, height: 160 });
+  const measure = useCallback((svg: SVGSVGElement) => {
+    const observer = new ResizeObserver(([entry]) => setSize(entry!.contentRect));
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
   const geometry = chartGeometry(props);
   if (!geometry) return null;
   const { targetY, marketY, lastPrice, start, last, marks, x, y, line, guide } = geometry;
   const places = marks.map((mark) => ({ x: x(mark.at), y: y(mark.value) }));
-  const placed = tradeMarks(places);
+  const placed = tradeMarks(places, size);
   const focus = placed.find(({ first, last }) => first <= selected && selected <= last);
   function selectAt(svg: SVGSVGElement, clientX: number) {
     if (!fills.length) return;
@@ -176,7 +182,7 @@ function Plot(props: PlotProps) {
       {fills.length > 1 && <RangeSlider className={styles.scrub} min={1} max={fills.length}
         aria-label={order.buy ? "Select buy" : "Select sale"} value={selected + 1}
         onChange={event => select(Number(event.currentTarget.value) - 1)} />}
-      <svg role="img"
+      <svg role="img" ref={measure}
         aria-label={plotWords(props, marks.length, lastPrice)}
         onPointerDown={event => selectAt(event.currentTarget, event.clientX)}
         onPointerMove={event => { if (event.buttons === 1) selectAt(event.currentTarget, event.clientX); }}>

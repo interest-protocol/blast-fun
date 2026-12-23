@@ -157,26 +157,22 @@ export function chartSpan(from: number, to: number, now: number, trades: readonl
 /** Where on the chart, in percent of it. */
 type Place = Readonly<{ x: number; y: number }>;
 
-/** Trades from `first` to `last` (as listed) drawn as one mark. */
+/** Trades from `first` to `last` (as listed) drawn as one mark, where the first of them was. */
 export type TradeMark = Place & Readonly<{ first: number; last: number }>;
 
-/** How far apart two marks must be for each to be seen, in percent of the chart. A mark is 12px, on a chart of at least 260 by 160. */
-const APART = { x: 5, y: 8 };
-const overlap = (a: Place, b: Place) => Math.abs(a.x - b.x) < APART.x && Math.abs(a.y - b.y) < APART.y;
+/** A mark's width with the ring around it, in pixels: any nearer and one hides the other. */
+const MARK_PX = 14;
 
-/** Trades a minute apart at about one price land on one spot of a chart of hours: they are one mark there, in the middle of them. */
-export function tradeMarks(places: readonly Place[]): TradeMark[] {
-  const groups: { first: number; last: number }[] = [];
-  places.forEach((place, i) => {
-    const group = groups.at(-1);
-    if (group && overlap(places[group.first]!, place)) group.last = i;
-    else groups.push({ first: i, last: i });
+/** Trades a minute apart at about one price land on one spot of a chart of hours: they are one mark there. `size`: the chart's, in pixels. */
+export function tradeMarks(places: readonly Place[], size: Readonly<{ width: number; height: number }>): TradeMark[] {
+  const marks: (Place & { first: number; last: number })[] = [];
+  places.forEach(({ x, y }, i) => {
+    const mark = marks.at(-1);
+    const apart = mark ? Math.hypot((x - mark.x) * size.width, (y - mark.y) * size.height) / 100 : Infinity;
+    if (mark && apart < MARK_PX) mark.last = i;
+    else marks.push({ first: i, last: i, x, y });
   });
-  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
-  return groups.map(({ first, last }) => {
-    const members = places.slice(first, last + 1);
-    return { first, last, x: middle(members.map(({ x }) => x)), y: middle(members.map(({ y }) => y)) };
-  });
+  return marks;
 }
 
 /** Fewer points than this do not draw a price's move. */
