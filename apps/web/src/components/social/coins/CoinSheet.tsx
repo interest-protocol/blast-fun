@@ -66,6 +66,7 @@ import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
 import type { ContributionReceipt } from "../commit/commit-receipt";
 import { InlineCommit } from "../commit/InlineCommit";
+import { CommitLoadingFooter } from "../commit/CommitFooter.tsx";
 import type { CommitDraft } from "../commit/CommitPanel";
 import commitStyles from "../commit/commit.module.css";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -608,7 +609,6 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
 function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: string; quoteSymbol?: string }>) {
   return <div className={clsx(commitStyles.panel, commitStyles.purchase)}>
     <div className={commitStyles.purchaseBody}>
-      <span className="sr-only" role="status">Loading presale terms…</span>
       <div aria-hidden="true" className={commitStyles.amt}>
         <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
         <div className={commitStyles.amtRow}><b className={commitStyles.amtInput}><SkeletonText>0</SkeletonText></b><CoinIdentity coin={{ key: quoteSymbol, symbol: quoteSymbol, name: quoteSymbol === "TSUI" ? "Test SUI" : quoteSymbol, iconUrl: null, round: true }} showName={false} /></div>
@@ -622,7 +622,7 @@ function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: str
       <span className={commitStyles.detailsLink} aria-hidden="true"><SkeletonText>Presale details →</SkeletonText></span>
       <details aria-hidden="true" className={clsx(commitStyles.disclosure, commitStyles.optional)}><DisclosureSummary tabIndex={-1}><SkeletonText>Message for your followers · Optional</SkeletonText></DisclosureSummary></details>
     </div>
-    <div className={commitStyles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><KitButton block disabled loading loadingLabel="Loading presale terms" size="xl" variant="primary">Buy allocation</KitButton></div>
+    <CommitLoadingFooter />
   </div>;
 }
 

@@ -10,6 +10,7 @@ import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
+import type { OpeningCoin } from "../../../opening-coin.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { preventMenuTypeahead } from "../../../menu-keys.ts";
@@ -68,6 +69,7 @@ export type DesktopBuy = Readonly<{
     logo?: string | null;
     toneKey?: string;
     tone?: TileTone;
+    kind?: OpeningCoin["kind"];
   }>;
   href: string;
   /** Over 100 SUI: the flash is gold instead of green. */
@@ -394,6 +396,7 @@ function HintPill({ hint, onBlur, onFocus }: Readonly<{ hint: TickerHintView; on
       className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count ? `${hint.gold ? "gold" : "up"}-${half}` : ""}
+      destinationCoin={{ ...hint.coin, address: hint.coin.toneKey }}
       href={hint.coin.href}
       onBlur={onBlur}
       onFocus={onFocus}
@@ -420,6 +423,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
       className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
+      destinationCoin={{ ...buy.coin, logo: buy.coin.logo ?? null, address: buy.coin.toneKey }}
       href={buy.href}
       onBlur={onBlur}
       onFocus={onFocus}

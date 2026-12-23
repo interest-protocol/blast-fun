@@ -58,6 +58,8 @@ export type DesktopPortfolioCoin = Readonly<{
   tone?: TileTone;
   /** The coin type, so two coins with one ticker get their own tint. */
   toneKey?: string;
+  /** The presale it was sold in. */
+  presaleId?: string | null;
   /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
   href?: string;
   /** What it is worth now ("$1,234.50"). */
@@ -484,7 +486,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       </span>
     </>
   );
-  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
+  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 

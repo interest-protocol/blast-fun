@@ -6,6 +6,7 @@ import { track } from "@vercel/analytics";
 import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/launchpad-telemetry/client.ts";
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
+import { followTrade, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
 
 import type { LaunchpadChain } from "../transaction/preflight";
@@ -61,11 +62,11 @@ export function createCurveTradeControllers({
   launchId: string;
   onFreshCurve?: (curve: Curve) => void;
   commitOutcome?: (outcome: OutcomeReport) => void;
-  captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner) => ReturnType<CaptureReceipt>;
+  captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner, controller: ActionController<CurveTradeInput>) => ReturnType<CaptureReceipt>;
 }>): Controllers {
   const create = (direction: TradeDirection) => {
     const adapter = curveTradeAdapter(direction);
-    return createActionController({
+    const controller: ActionController<CurveTradeInput> = createActionController({
       canSubmit,
       adapter: onFreshCurve ? {
         ...adapter,
@@ -79,11 +80,27 @@ export function createCurveTradeControllers({
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
       restart: freshTrade,
-      captureReceipt: (signer) => captureReceipt?.(direction, signer),
+      captureReceipt: (signer) => captureReceipt?.(direction, signer, controller),
       ...(direction === "buy" ? { onSigned: commitSignedBuy(commitOutcome) } : {}),
     });
+    return controller;
   };
   return { buy: create("buy"), sell: create("sell") };
+}
+
+/**
+ * Looks for a trade Sui did not show in time until it settles, also after its form closed; the controller then says how
+ * it ended. It stops when the controller knows, or when `wanted` says the trader is no longer here.
+ */
+export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, digest: string, wanted: () => boolean): void {
+  const waiting = () => {
+    const now = controller.getState();
+    return wanted() && (now.phase === "ambiguous" || now.phase === "reconciling") && now.digest === digest;
+  };
+  void followTrade(async () => {
+    if (await readTradeSettlement(client, digest) !== "pending") controller.recheck();
+    return "pending";
+  }, waiting);
 }
 
 /**

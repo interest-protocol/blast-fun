@@ -224,7 +224,7 @@ function PhoneSoundSettings() {
   const touch = useTouchAudioDevice();
   return <Group className={styles.touch} id="settings-feel" title="Feel">
     <div className={styles.row}>
-      <Text title="Sound" sub="Background music" />
+      <Text title="Sound" sub="Music, trades and taps" />
       {touch ? <AudioMenu /> : null}
     </div>
   </Group>;

@@ -1,20 +1,37 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import type { FeelSignal } from "./feel-cues.ts";
 import type { FeelPlayOptions } from "./feel-gate.ts";
+import type { FeelAudio } from "./feel-mount.ts";
+import { answerFeel } from "./feel-play.ts";
 import { FeelScope } from "./feel-scope.ts";
 import { setSoundEnabled, useSoundEnabled } from "./feel-sound-pref.ts";
+import type { SoundFile } from "./sound-clips.ts";
+import { useSoundLevels } from "./sound-levels.ts";
+import type { CoinSoundSource } from "./coin-sounds.ts";
 import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 
-/** Keep saved preferences for a future return of sound effects. */
+/**
+ * The page's sounds and touch feedback, mounted once for the app.
+ *
+ * Nobody pays for sound they did not ask for: the player is a separate chunk that loads once the page is idle
+ * and only while a sound switch is on, and the sound files download on the first press after that.
+ */
 export type FeelContextValue = Readonly<{
+  /** Trades and alerts sound on this device. */
   soundEnabled: boolean;
   setSoundEnabled: (enabled: boolean) => void;
-  /** Actions still report cues, but the app never loads the synthesizer. */
+  /** Plays one cue; nothing while its switch is off, before the reader's first press, or in a hidden tab. Never throws. */
   play: (signal: FeelSignal, options?: FeelPlayOptions) => void;
+  /** Plays the trades of the coin the page is about, until the returned function runs. */
+  follow: (source: CoinSoundSource) => () => void;
+  /** Gets the player ready before a press on a Sound control, so that press can start it. */
+  prepare: () => Promise<void>;
+  /** Lets the reader hear what a Sound control just changed. */
+  preview: (file: SoundFile) => void;
   /** False when the reader asked for reduced motion: the layer then animates nothing. */
   motion: boolean;
   /** Whether a provider is above: false means the layer is simply not mounted here. */
@@ -34,12 +51,28 @@ const INERT: FeelContextValue = Object.freeze({
   soundEnabled: false,
   setSoundEnabled: () => undefined,
   play: () => undefined,
+  follow: () => () => undefined,
+  prepare: () => Promise.resolve(),
+  preview: () => undefined,
   motion: true,
   provided: false,
   scopeRef: NO_SCOPE,
 });
 
 const FeelContext = createContext<FeelContextValue>(INERT);
+
+const loadAudio = () => import("./feel-mount.ts");
+
+/** Runs `load` once the page has settled, so sound never competes with what the trader came to see. */
+function whenIdle(load: () => void): () => void {
+  // Safari has no idle callback.
+  if (typeof window.requestIdleCallback !== "function") {
+    const timer = window.setTimeout(load, 2_000);
+    return () => window.clearTimeout(timer);
+  }
+  const idle = window.requestIdleCallback(load, { timeout: 5_000 });
+  return () => window.cancelIdleCallback(idle);
+}
 
 /**
  * The layer, with no feel at all. Anything below reads the context and simply
@@ -62,7 +95,9 @@ export function useFeelMotion(): boolean {
 
 export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
   const soundEnabled = useSoundEnabled();
+  const { taps } = useSoundLevels();
   const reducedMotion = useReducedMotion();
+  const audioRef = useRef<FeelAudio | null>(null);
   const scopeRef = useRef<FeelScope | null>(null);
 
   useEffect(() => {
@@ -70,9 +105,31 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
     scopeRef.current = own;
     return () => {
       own.stop();
+      audioRef.current?.dispose();
+      audioRef.current = null;
       scopeRef.current = null;
     };
   }, []);
+
+  const prepare = useCallback(async () => {
+    if (audioRef.current) return;
+    try {
+      const { mountPageAudio } = await loadAudio();
+      if (scopeRef.current && !audioRef.current) audioRef.current = mountPageAudio(scopeRef.current);
+    } catch {
+      // The page works without sound; opening the Sound controls tries again.
+    }
+  }, []);
+  const wanted = soundEnabled || taps;
+  useEffect(() => (wanted && !audioRef.current ? whenIdle(() => void prepare()) : undefined), [prepare, wanted]);
+
+  const play = useCallback<FeelContextValue["play"]>((signal, options) => audioRef.current?.play(signal, options), []);
+  useEffect(() => answerFeel(play), [play]);
+  const follow = useCallback<FeelContextValue["follow"]>((source) => audioRef.current?.follow(source) ?? (() => undefined), []);
+  const preview = useCallback<FeelContextValue["preview"]>((file) => {
+    if (audioRef.current) audioRef.current.preview(file);
+    else void prepare();
+  }, [prepare]);
 
   // R3-13: a ball still flying when the route changes goes with the page it was on.
   const pathname = usePathname();
@@ -81,11 +138,12 @@ export function FeelProvider({ children }: Readonly<{ children: ReactNode }>) {
     if (shownPath.current === pathname) return;
     shownPath.current = pathname;
     scopeRef.current?.releaseNodes();
+    audioRef.current?.play({ kind: "navigate" });
   }, [pathname]);
 
   const value = useMemo<FeelContextValue>(
-    () => ({ soundEnabled, setSoundEnabled, play: INERT.play, motion: !reducedMotion, provided: true, scopeRef }),
-    [soundEnabled, reducedMotion],
+    () => ({ soundEnabled, setSoundEnabled, play, follow, prepare, preview, motion: !reducedMotion, provided: true, scopeRef }),
+    [soundEnabled, play, follow, prepare, preview, reducedMotion],
   );
 
   return <FeelContext value={value}>{children}</FeelContext>;

@@ -301,7 +301,7 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
     home.setPay(next);
     return `Pay with ${PAY_COIN[next]}`;
   };
-  const openPanel = (panel: "openAccountMenu" | "toggleMusic" | "openMore" | "openServiceStatus", label: string) => run(panel) ? label : null;
+  const openPanel = (panel: "openAccountMenu" | "openSound" | "openMore" | "openServiceStatus", label: string) => run(panel) ? label : null;
   const act = (action: HomeAction): string | null => {
     if (!walletReady && (action === "preset" || action === "pay")) return null;
     switch (action) {
@@ -314,7 +314,7 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
         if (!onPortfolio) return null;
         onPortfolio();
         return "Portfolio";
-      case "sound": return openPanel("toggleMusic", "Sound");
+      case "sound": return openPanel("openSound", "Sound");
       case "service": return openPanel("openServiceStatus", "Service status");
       case "more": return openPanel("openMore", "More");
       case "preset":

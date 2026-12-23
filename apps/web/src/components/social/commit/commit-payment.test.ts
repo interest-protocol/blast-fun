@@ -82,13 +82,21 @@ test("a near miss retries the same coin once, exact-in, and the retry counts in 
   const funding = { ...input, typed: "50.3", why: "" };
   // The exact-out ask lands 20 bps short of what it asked: its min_out misses the $100.
   const requests: SocialTradeQuoteRequest[] = [];
-  const landed = await prepareLandingPayment(funding, sui100, 100_000_000n, routed({ nowMs: STORY_NOW, shortBps: 20 }, AT_TWO, requests), () => STORY_NOW, { maxImpactBps: QUICK_COMMIT_MAX_IMPACT_BPS, quotesLeft: 2 });
+  const read = routed({ nowMs: STORY_NOW, shortBps: 20 }, AT_TWO, requests);
+  const limits = { maxImpactBps: QUICK_COMMIT_MAX_IMPACT_BPS, quotesLeft: 2 };
+  const landed = await prepareLandingPayment(funding, sui100, 100_000_000n, read, () => STORY_NOW, limits);
   assert.ok("order" in landed, JSON.stringify(landed));
   assert.equal(landed.quotes, 2);
   const ask = exactOutAsk(100_000_000n, 50);
   assert.equal(requests[0]!.amount_out, ask.toString());
   assert.equal(requests[1]!.amount_in, exactInRetry(50_301_508_500n, ask, (100_603_017n * 9_980n) / 10_000n).toString(), "the input scaled to reach the ask");
   assert.ok(BigInt(landed.order.quoteAtoms!) >= 100_000_000n);
+  // An answer for more than the retry asked never pays, though the wallet holds it.
+  const other: typeof read = async (request, signal) => {
+    const result = await read(request, signal);
+    return request.amount_in === undefined || result.status !== "ok" ? result : { ...result, body: { ...result.body, amount_in: (BigInt(request.amount_in) + 1n).toString() } };
+  };
+  assert.equal("kind" in await prepareLandingPayment(funding, sui100, 100_000_000n, other, () => STORY_NOW, limits), true);
   // With one quote left there is no retry: the near miss refuses, and another coin may try.
   const once = await prepareLandingPayment(funding, sui100, 100_000_000n, routed({ nowMs: STORY_NOW, shortBps: 20 }), () => STORY_NOW, { maxImpactBps: QUICK_COMMIT_MAX_IMPACT_BPS, quotesLeft: 1 });
   assert.deepEqual(once, { refusal: "Paying with SUI wouldn’t land the full amount. Nothing was sent.", kind: "route", quotes: 1 });

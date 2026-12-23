@@ -796,7 +796,7 @@ test("phone: guests can check a price delay in Profile and see it recover in the
   await profile.and(page.locator(":focus")).waitFor();
 });
 
-test("phone: Sound offers music alone and restores focus on a small screen", async (t) => {
+test("phone: Sound fits a small screen and restores focus", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").first().waitFor();
   await page.setViewportSize({ width: 320, height: 568 });
@@ -813,9 +813,8 @@ test("phone: Sound offers music alone and restores focus on a small screen", asy
     await music.tap();
     await music.and(page.locator(`[aria-checked="${checked}"]`)).waitFor();
   }
-  assert.equal(await sheet.getByRole("switch").count(), 1);
-  assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 0);
-  assert.equal(await sheet.getByRole("group", { name: "Sound set" }).count(), 0);
+  assert.equal(await sheet.getByRole("switch").count(), 3);
+  await sheet.getByRole("slider", { name: "Volume" }).waitFor();
   assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });

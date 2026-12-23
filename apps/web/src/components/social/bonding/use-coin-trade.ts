@@ -1,8 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
-import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { launchProgressBps, parseLaunchSummary } from "@blast/core/modules/launchpad-contract/discovery.ts";
@@ -38,7 +36,6 @@ type CoinTrade = (NonNullable<ReturnType<typeof readTrade>> & { showCue: boolean
 
 /** The caller keys the card by curve and deployment. Observing the tab's stream opens no connection. */
 export function useCoinTrade(coin: string | null, poolKey: string | null, checkpoint: number | null) {
-  const { play } = useFeelSound();
   const [missing, setMissing] = useState<number | null>(null);
   const [latest, setLatest] = useState<CoinTrade>(null);
   const receive = useEffectEvent((frame: MarketTrade, activePool: string, live: boolean, prior: CoinTrade): CoinTrade => {
@@ -96,18 +93,6 @@ export function useCoinTrade(coin: string | null, poolKey: string | null, checkp
       stop();
     };
   }, [coin, poolKey]);
-  useEffect(() => {
-    if (touchAudioDevice() || !latest?.showCue || !latest.side || document.visibilityState === "hidden") return;
-    const kind = latest.side === "buy" ? "curve-buy" : "curve-sell";
-    // Let the same trade's row and chart finish committing before sounding it.
-    const frame = requestAnimationFrame(() => play({ kind }));
-    const cancel = () => cancelAnimationFrame(frame);
-    document.addEventListener("visibilitychange", cancel, { once: true });
-    return () => {
-      cancel();
-      document.removeEventListener("visibilitychange", cancel);
-    };
-  }, [latest, play]);
   // A complete read at the same checkpoint includes even the last trade in that checkpoint.
   const tick = poolKey && latest && (checkpoint === null || latest.checkpoint > checkpoint) ? latest : null;
   const liveTrade = latest?.showCue && latest.side && (checkpoint === null || latest.checkpoint >= checkpoint);

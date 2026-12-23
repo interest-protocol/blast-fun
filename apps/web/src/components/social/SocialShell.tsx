@@ -6,10 +6,12 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { warmCoinPage } from "./bonding/coin-frame-code.ts";
 import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
+import { readPressedCoin } from "./bonding/pressed-coin-read.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useFirstCoinTap } from "./app-home/use-first-coin-tap";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { opensMarket } from "#web/components/blast-ui/opening-coin.ts";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useWarmProfile } from "./use-warm-profile";
@@ -23,6 +25,7 @@ import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
+import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
@@ -48,6 +51,7 @@ import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { LinkWalletSheet } from "./settings/LinkWalletSheet";
 import { useWalletLink } from "./settings/use-wallet-link";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
+import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -96,9 +100,12 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
+  const client = useAppQueryClient();
   useFirstCoinTap();
   return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={(pathname, coin) => {
-    if (pathname.startsWith("/coin/") || opensMarket(pathname, coin)) warmCoinPage();
+    const market = opensMarket(pathname, coin);
+    if (market) readPressedCoin(client, pathname, coin);
+    if (market || pathname.startsWith("/coin/")) warmCoinPage();
     else warmProfile(pathname);
   }}>{children}</RouteFeedback>;
 }
@@ -195,6 +202,7 @@ function SocialShellContent({
   });
   const servedCallsign = usePendingCallsign(initialSession, viewer.sessionPending === true && !viewer.signingOut);
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
+  const setSound = useSoundSwitch();
   const refreshPortfolio = useRefreshPortfolio();
   const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
   const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
@@ -226,6 +234,7 @@ function SocialShellContent({
     <HeaderExtrasProvider settings={settings}>
     <ServiceNotices>
     <DesktopHealthProvider>
+    <SoundChoice value={setSound}>
     <AppShell
       phoneChrome={<ShellPhone trading={trading} />}
       desktopHeader={
@@ -278,6 +287,7 @@ function SocialShellContent({
         <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
       </ViewerCallsignPreview>
     </AppShell>
+    </SoundChoice>
     </DesktopHealthProvider>
     </ServiceNotices>
     </HeaderExtrasProvider>

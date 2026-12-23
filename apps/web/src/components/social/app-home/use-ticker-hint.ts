@@ -27,7 +27,7 @@ function emit() {
 function viewOf(hint: TickerHint, expiresAt: number): TickerHintView {
   return {
     id: hint.id, expiresAt, kind: hint.kind, tier: hint.tier, gold: goldHint(hint),
-    coin: { symbol: hint.coin.symbol, name: hint.coin.name, href: hint.coin.href, logo: hint.coin.logo, toneKey: hint.coin.coinType },
+    coin: { symbol: hint.coin.symbol, name: hint.coin.name, href: hint.coin.href, logo: hint.coin.logo, toneKey: hint.coin.coinType, kind: hint.coin.kind },
     ...hintWords(hint.kind, hint.tier),
   };
 }

@@ -22,12 +22,6 @@ export const KEPT = new Set([
   "src/components/blast-ui/spacing-scale.ts",
   // The saved-layout route still validates old Blast mode layouts; its codec's tests drive it through this store.
   "src/components/social/blast-mode/workspace/model.ts",
-  // Sound effects are off, not gone: `FeelProvider` keeps their saved settings for when they return.
-  "src/components/blast-feel/feel-cues.ts",
-  "src/components/blast-feel/feel-mount.ts",
-  "src/components/blast-feel/feel-synth.ts",
-  "src/components/blast-feel/sound-mix.ts",
-  "src/components/blast-feel/sound-packs.ts",
 ]);
 
 const isEntry = (file) => (NEXT_FILE.test(file) || OTHER_ENTRY.test(file)) && !TEST.test(file) && !CATALOG.test(file);

@@ -6,7 +6,6 @@ import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { MINUS } from "@blast/core/web/format.ts";
@@ -762,8 +761,7 @@ function CandlePrint({ interval, anchor, hovered, away }: Readonly<{
   const point = useSignal(anchor);
   const reading = useSignal(hovered);
   const offset = useSignal(away);
-  const touchAudio = useTouchAudioDevice();
-  return <ChartLastTrade placement="candle" showAge playSound={touchAudio} renderMarker={(at, content) => {
+  return <ChartLastTrade placement="candle" showAge renderMarker={(at, content) => {
     const attached = point && at != null && candleBucketStart(interval, at) === point.timestamp;
     const hidden = reading !== null || offset !== null || at == null;
     return <div className={styles.print} hidden={hidden} data-attached={attached || undefined}

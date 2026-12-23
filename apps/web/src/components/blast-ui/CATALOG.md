@@ -75,12 +75,13 @@ Give the amount the actual space left beside its coin and keep the native input 
 
 [AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
 
-Profile and Settings share the same music controls.
+The rail, Profile and Settings share the same sound controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `audio-menu` | Background music | both |
-| `audio-menu-dock` | Desktop music toggle on the rail | desktop |
+| `audio-menu` | Sound menu | both |
+| `sound-glyph` | Sound button: off, on, and waiting for the first click | both |
+| `audio-menu-dock` | Desktop Sound button on the rail | desktop |
 
 ### BlastMenu
 

@@ -107,7 +107,8 @@ test("share cards show raised and target amounts in the sale's currency with exa
   assert.ok(native.includes(">125.5 SUI / 250 SUI</text>"));
   assert.ok(native.includes(">50.20%</text>"));
   for (const [raised, target, percentage, width] of [
-    ["0", "1000", "0.00%", "0"],
+    ["0", "1000", "0%", "0"],
+    ["500", "1000", "50%", "325"],
     ["1001", "1000", "100.10%", "650"],
     ["1000001", "1000000", ">100%", "650"],
     ["0", "0", "—", "0"],

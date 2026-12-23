@@ -352,7 +352,7 @@ function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["
       {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
       <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
     </div>
-    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage.replace(/\.00%$/, "%")} funded</span>}
+    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage} funded</span>}
   </div>;
 }
 
@@ -1608,7 +1608,7 @@ export function SaleView({
       {/* The way back and the recent coins share the row above both columns; the buy box starts beside the name. */}
       <div className={cx("sale-top")}>
         <SaleBackBar listed={false} />
-        <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
+        <RecentCoins raising coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
       </div>
       <div className={cx("sale-main")}>
         <SaleHead detail={detail} now={now} />

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { KAI, STORY_NOW, TIDE } from "../../../../test/fixtures/social/commit/commit-fixtures.ts";
@@ -54,9 +54,9 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
   const type = async (value: string) => act(async () => { const input = container.querySelector<HTMLInputElement>("input")!; setInputValue(input, value); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   await type("25");
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
-  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
   assert.equal(buy().textContent, "Swap & contribute");
-  assert.equal(buy().disabled, false);
+  assert.equal(isOff(buy()), false);
   assert.match(container.textContent!, /You contribute 49.75 USDC/);
   assert.match(container.textContent!, /Paid by Blast/);
   assert.equal(asked[0]!.in_coin, WAL.coinType);
@@ -69,9 +69,9 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
   assert.equal(sent[0]!.paymentDecimals, WAL.decimals);
   available = false;
   await type("30");
-  assert.equal(buy().disabled, true, "changing the amount invalidates the old executable quote immediately");
+  assert.ok(isOff(buy()), "changing the amount invalidates the old executable quote immediately");
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
-  assert.equal(buy().disabled, true);
+  assert.ok(isOff(buy()));
   assert.match(container.textContent!, /No pool|no pool|liquidity|route/i);
   assert.equal(sent.length, 1);
 });
@@ -93,15 +93,15 @@ test("SUI can be paid directly at full precision or bought with WAL; switching c
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
-    <CommitPanel sale={sale} viewer={{ ...KAI, suiUsd: null, quoteCoin: "SUI", quoteBalance: 50, quoteUsd: null }} walletCoins={[SUI, WAL]} walletAddress={WALLET_ADDRESS} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("no deposit")} inline purchase compact />
+    <CommitPanel sale={sale} viewer={{ ...KAI, suiUsd: null, quoteCoin: "SUI", quoteBalance: 50, quoteUsd: null }} walletCoins={[SUI, WAL]} walletAddress={WALLET_ADDRESS} walletFee="sponsored" blockers={[]} nowMs={STORY_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("no deposit")} inline purchase />
   </SocialViewerProvider>)));
   const field = () => container.querySelector<HTMLInputElement>("input")!;
-  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
   const type = async (value: string) => act(async () => { setInputValue(field(), value); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.equal(field().value, "", "the payment amount starts empty");
   await type("25.000000001");
   assert.equal(field().value, "25.000000001");
-  assert.equal(buy().disabled, false);
+  assert.equal(isOff(buy()), false);
   await act(async () => buy().click());
   assert.deepEqual([sent[0]!.payWith, sent[0]!.quoteAtoms, sent[0]!.usd, sent[0]!.swapQuoteId], ["SUI", "25000000001", 0, undefined]);
   await pickPayment(container, WAL.symbol); await type("25");
@@ -114,7 +114,7 @@ test("SUI can be paid directly at full precision or bought with WAL; switching c
   assert.equal(sent[1]!.quoteAtoms, "49750000000");
   assert.equal(sent[1]!.paymentSymbol, "WAL");
   await pickPayment(container, SUI.symbol);
-  assert.equal(field().value, ""); assert.equal(buy().disabled, true);
+  assert.equal(field().value, ""); assert.ok(isOff(buy()));
   await type("25"); await act(async () => buy().click());
   assert.equal(sent[2]!.swapQuoteId, undefined);
   assert.equal(sent[2]!.quoteAtoms, "25000000000");
@@ -139,19 +139,19 @@ test("ALON keeps a valid USDC amount, refuses an unsupported route and offers di
     <CommitPanel sale={sale} viewer={{ ...KAI, suiUsd: null, quoteCoin: "SUI", quoteBalance: 50, quoteUsd: null }} walletCoins={[usdc, SUI]} walletAddress={WALLET_ADDRESS} draft={{ coinType: usdc.coinType, amount: "10", why: "" }} blockers={[]} nowMs={ALON_NOW} onBlast={async (input) => { sent.push(input); return { ok: true }; }} onDeposit={() => assert.fail("no deposit")} inline />
   </SocialViewerProvider>)));
   const field = () => container.querySelector<HTMLInputElement>("input")!;
-  const buy = () => container.querySelector<HTMLButtonElement>('.k-btn.pri')!;
+  const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
   assert.equal(field().value, "10");
-  assert.equal(buy().disabled, true);
+  assert.ok(isOff(buy()));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
   assert.match(container.textContent!, /No route from USDC to SUI/);
-  assert.equal(buy().disabled, true);
+  assert.ok(isOff(buy()));
   assert.equal(sent.length, 0);
   assert.equal(field().value, "10", "failure preserves the selected coin and amount");
   await pickPayment(container, "SUI");
   assert.equal(field().value, "", "changing units clears the old USDC amount");
   assert.ok(container.querySelector('button[aria-label="Pay with SUI"]'));
   await act(async () => { setInputValue(field(), "10"); field().dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
-  assert.equal(buy().disabled, false);
+  assert.equal(isOff(buy()), false);
   await act(async () => buy().click());
   assert.equal(sent[0]!.quoteAtoms, "10000000000");
   assert.equal(sent[0]!.swapQuoteId, undefined);
