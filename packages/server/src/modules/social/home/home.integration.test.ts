@@ -3638,7 +3638,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
       return coinType;
     };
     const trade = (coin_type: string, at: number, checkpoint: number) =>
-      activity("trade_buy", W.anon, null, at, { checkpoint, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" });
+      activity("trade_buy", W.anon, null, at, { checkpoint, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5", venue: "blast_curve" });
     // 105 low curves (10 %), each traded in the last hour, newest LOW0.
     const low = await Promise.all(Array.from({ length: 105 }, (_, i) => curve(`a${i.toString(16).padStart(3, "0")}`, `LOW${i}`, 10, (i + 1) * MINUTE)));
     // Curves at 60 to 99 % that never traded in the window, and one ready to migrate whatever its reserve reads.
@@ -3675,7 +3675,9 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
         ...low.map((coin, i) => trade(coin, now - 10 * MINUTE, 49_000 + i)),
         trade(traded, now - MINUTE, 49_200),
         // Too small to be its last trade or a trader, still a sell in its buy and sell counts.
-        activity("trade_sell", W.late, null, now - 2 * MINUTE, { checkpoint: 49_199, coin_type: traded, coin_amount: "1", quote_amount: "4000", usd_value: "0.004" }),
+        activity("trade_sell", W.late, null, now - 2 * MINUTE, { checkpoint: 49_199, coin_type: traded, coin_amount: "1", quote_amount: "4000", usd_value: "0.004", venue: "blast_curve" }),
+        // Sold somewhere other than its curve: the live tape does not count it, so its split does not either.
+        activity("trade_sell", W.late, null, now - 3 * MINUTE, { checkpoint: 49_198, coin_type: traded, coin_amount: "1", quote_amount: "4000", usd_value: "0.004", venue: "other" }),
         // D99's latest trade is 3 hours old: outside the 1h window, still its last trade.
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
       ],
