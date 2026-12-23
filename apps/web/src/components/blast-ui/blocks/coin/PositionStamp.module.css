@@ -49,13 +49,6 @@ button.stamp::after {
 [data-blast-ui] .figures:is([data-muted], .words) { color: var(--muted); }
 .words { display: block; font-weight: 600; }
 
-[data-blast-ui] .figures[data-inline] {
-  display: inline-flex;
-  column-gap: 0.125rem;
-  font-size: inherit;
-  font-weight: 600;
-}
-
 .live {
   color: var(--muted);
   font-size: 0.8125rem;

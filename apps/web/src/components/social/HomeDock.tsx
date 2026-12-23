@@ -10,7 +10,7 @@ import { keyShortcuts } from "#web/components/blast-ui/blocks/home/desktop/hotke
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import styles from "#web/components/blast-ui/HomeDock.module.css";
-import Link from "next/link";
+import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { headerToken } from "#web/components/blast-ui/header-figures.ts";

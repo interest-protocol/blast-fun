@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { idleCode } from "./idle-code.ts";
 import { ABANDONED_NAVIGATION_MS } from "./nav.ts";
+import type { OpeningCoin } from "./opening-coin.ts";
 
 const NavigationPending = createContext(false);
 
@@ -31,10 +32,16 @@ export function useIdlePreparation() {
 }
 
 const CoinIntentContext = createContext<(() => void) | undefined>(undefined);
-const RouteFeedbackContext = createContext<((href: string, symbol?: string) => void) | null>(null);
+const OpeningCoinContext = createContext<OpeningCoin | null>(null);
+const RouteFeedbackContext = createContext<((href: string, coin?: OpeningCoin) => void) | null>(null);
 
 export function useCoinIntent() {
   return useContext(CoinIntentContext);
+}
+
+/** The coin whose own page is on its way, from the press until that page replaces this one. A sale's page is not one. */
+export function useOpeningCoin() {
+  return useContext(OpeningCoinContext);
 }
 
 export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
@@ -46,7 +53,7 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   const notify = useRef(onBegin);
   useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
   const pathname = usePathname();
-  const [pending, setPending] = useState<{ from: string; symbol?: string } | null>(null);
+  const [pending, setPending] = useState<{ from: string; to: string; coin?: OpeningCoin } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const clear = useCallback(() => {
@@ -64,24 +71,28 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
 
   if (pending && pending.from !== pathname) setPending(null);
 
-  const begin = useCallback((href: string, symbol?: string) => {
+  const begin = useCallback((href: string, coin?: OpeningCoin) => {
     const destination = new URL(href, window.location.href);
     if (destination.origin !== window.location.origin) return;
     if (destination.pathname === window.location.pathname) return clear();
 
     window.clearTimeout(timer.current);
     const from = window.location.pathname;
-    setPending({ from, symbol });
+    setPending({ from, to: destination.pathname, coin });
     notify.current?.(destination.pathname);
     timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
   }, [clear]);
 
+  const opening = pending?.from === pathname ? pending : null;
+  const openingCoin = opening?.to.startsWith("/coin/") ? opening.coin : undefined;
   return (
     <RouteFeedbackContext value={begin}>
       <NavigationPending value={pending !== null}>
-        <CoinIntentContext value={onCoinIntent}>{children}</CoinIntentContext>
+        <CoinIntentContext value={onCoinIntent}>
+          <OpeningCoinContext value={openingCoin ?? null}>{children}</OpeningCoinContext>
+        </CoinIntentContext>
       </NavigationPending>
-      {pending && pending.from === pathname && <OpeningPage symbol={pending.symbol} />}
+      {opening && <OpeningPage symbol={opening.coin?.symbol} />}
     </RouteFeedbackContext>
   );
 }

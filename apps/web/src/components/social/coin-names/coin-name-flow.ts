@@ -1,4 +1,4 @@
-import type { CoinNameOffer, CoinNameRecord, CoinNameSettleResponse } from "@blast/core/modules/social/contracts/coin-names.ts";
+import type { CoinNameRecord, CoinNameSale, CoinNameSettleResponse } from "@blast/core/modules/social/contracts/coin-names.ts";
 
 import { purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
 import type { SocialApiOptions } from "../social-api.ts";
@@ -37,7 +37,7 @@ export async function checkCoinName(api: SocialApiOptions, order: string, name: 
 }
 
 /**
- * Buys a coin's name: the server writes the order and builds the USDC payment,
+ * Buys a coin's name: the server writes the order and builds the SUI payment,
  * the Blast wallet signs exactly those bytes, the sponsor executes them and the
  * server settles from the chain. The browser never reports that it paid.
  */
@@ -49,7 +49,7 @@ export async function buyCoinName(request: Readonly<{
   name: string;
   symbol: string;
   /** What the buyer was shown: the order must charge and last exactly this. */
-  offer: Pick<CoinNameOffer, "price_units" | "days">;
+  offer: Pick<CoinNameSale, "price_mist" | "days">;
   onStep: (step: string) => void;
 }>): Promise<CoinNameOutcome> {
   const { api, address, signer, coinKey, name, symbol, offer, onStep } = request;
@@ -61,7 +61,7 @@ export async function buyCoinName(request: Readonly<{
     return { ...purchaseFailure(`Your earlier payment went through and bought ${answer.name}. Press Pay to buy this one.`, { code: "coin_name_earlier_paid" }, "pay"), earlier: answer };
   }
   if (!("status" in answer) || answer.status === "refused") return coinNameOutcome(answer, name, symbol);
-  if (answer.price_units !== offer.price_units || answer.days !== offer.days) return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "coin_name_price_changed" }, "pay");
+  if (answer.price_mist !== offer.price_mist || answer.days !== offer.days) return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "coin_name_price_changed" }, "pay");
   const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
   return unpaid === null ? checkCoinName(api, answer.order_id, name, symbol) : { error: unpaid, next: "retry" };
 }

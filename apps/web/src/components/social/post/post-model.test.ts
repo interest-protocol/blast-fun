@@ -81,6 +81,13 @@ test("§3.8 commit (named): name, verified, @handle, BLAST $2,000 [MRDN], the wh
   assert.equal(view({ through: { people: 0, volume_usd: "0.00" } })?.through, null);
 });
 
+test("a real buy without a dollar price never reads as nothing, whatever coin paid", () => {
+  const bought = (quote_symbol: string, quote_decimals: number, quote: string) =>
+    (view({ kind: "trade_buy", amounts: { ...feedItem().amounts!, usd: null, quote, quote_symbol, quote_decimals } })?.body as { amount: string }).amount;
+  assert.deepEqual([bought("USDSUI", 6, "420000"), bought("SUI", 9, "1250000000"), bought("WAL", 9, "3000000"), bought("USDC", 6, "420000")],
+    ["0.42 USDSUI", "1.25 SUI", "<0.01 WAL", "$0.42"]);
+});
+
 test("§3.8 own commit: the You tag, no Follow and no call to action", () => {
   const own = view({}, "mirachen");
   assert.equal(own?.header.kind === "account" && own.header.own, true);

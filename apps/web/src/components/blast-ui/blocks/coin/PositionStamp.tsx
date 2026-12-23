@@ -16,16 +16,11 @@ export type StampFigures =
 export type StampLive = Readonly<{ text: string; tone?: "up" | "down" }>;
 
 /** A position's size: its share of supply, then its value, each in a column of one width so sizes compare down a list. */
-export function PositionFigures({ figures, inline = false }: Readonly<{
-  figures: StampFigures;
-  /** Inside a line of text: the two figures sit together instead of in columns. */
-  inline?: boolean;
-}>) {
-  if ("words" in figures) return <span className={clsx(styles.figures, styles.words)} data-inline={inline || undefined}>{figures.words}</span>;
+function PositionFigures({ figures }: Readonly<{ figures: StampFigures }>) {
+  if ("words" in figures) return <span className={clsx(styles.figures, styles.words)}>{figures.words}</span>;
   return (
-    <span className={clsx(styles.figures, "mono num")} data-inline={inline || undefined} data-muted={figures.muted || undefined}>
+    <span className={clsx(styles.figures, "mono num")} data-muted={figures.muted || undefined}>
       <span>{figures.share}</span>
-      {inline && figures.share && figures.value ? <span aria-hidden="true">·</span> : null}
       <span>{figures.value}</span>
     </span>
   );
