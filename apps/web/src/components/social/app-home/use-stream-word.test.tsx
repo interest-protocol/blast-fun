@@ -63,6 +63,23 @@ test("opening Home stays quiet for five seconds, and a later stop warns after on
   assert.equal(host.textContent, "Syncing");
 });
 
+// This fails if a change of health puts the first warning off again.
+test("a publisher that is behind ends the quiet start, and nothing after it starts the wait again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pass = (ms: number) => act(async () => t.mock.timers.tick(ms));
+  const swiped = mount(t);
+  await swiped.show("bonding", false, "stale");
+  await pass(1_000);
+  await swiped.show("graduated", false, "live");
+  await pass(500);
+  assert.equal(swiped.host.textContent, "Syncing", "a swipe to another lane keeps the time already waited");
+  const dropped = mount(t);
+  await dropped.show("new", false);
+  await pass(4_000);
+  assert.equal(await dropped.show("new", false, "stale"), "Syncing");
+  assert.equal(await dropped.show("new", false, "down"), "Reconnecting");
+});
+
 function mount(t: TestContext) {
   const host = document.createElement("div");
   const root = createRoot(host);
