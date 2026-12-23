@@ -28,6 +28,7 @@ import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { T3 } from "../../../motion-tokens.ts";
 import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
+import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
@@ -208,7 +209,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
 /** The balance that came with the page, in the finished pill's look and place, while the wallet's own read is on its way. */
 export function DesktopServedBalance({ header, tokens, onOpen }: Pick<DesktopBalanceProps, "header" | "tokens"> & Readonly<{ onOpen: () => void }>) {
   return (
-    <Chip aria-busy="true" aria-expanded={false} aria-haspopup="dialog" aria-label={`Portfolio ${header.value}. ${holdingsLabel(header, tokens)} Open portfolio.`}
+    <Chip aria-expanded={false} aria-haspopup="dialog" aria-label={`${walletLabel(header)} ${holdingsLabel(header, tokens)} Open portfolio.`}
       className={clsx(styles.pill, toolbar.action)} data-header-balance="loading" num onClick={onOpen}>
       <BalanceFace header={header} tokens={tokens} />
       <PanelRightIcon className={styles.drawerIcon} />

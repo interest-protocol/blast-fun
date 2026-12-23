@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { ProfileAnchor } from "#web/components/blast-ui/blocks/home/desktop/profile-anchor.ts";
 import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
@@ -19,7 +19,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useRightClickBuy } from "./use-right-click-buy.ts";
-import { useServedBalance } from "./use-served-balance";
+import { useServedBalance, useServedPress } from "./use-served-balance";
 import { useSocialAccount } from "./use-social-account";
 import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { presetHandlers } from "./preset-handlers.ts";
@@ -62,18 +62,14 @@ const payTokens = (balances: Readonly<Record<QuickPay, string>> | null): Readonl
 
 /** The balance that came with the page, until the wallet's own is in. A press on it opens the drawer once that can open. */
 function useServedPill(portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "setOpen" | "state">, loading: boolean, hidden: boolean) {
-  const served = useServedBalance(portfolio.state, portfolio.activeWallet?.address);
-  const asked = useRef(false);
   const { desktop, setOpen } = portfolio;
-  useEffect(() => {
-    if (loading || !asked.current) return;
-    asked.current = false;
-    if (desktop) setOpen(true);
-  }, [loading, desktop, setOpen]);
+  const address = portfolio.activeWallet?.address;
+  const served = useServedBalance(portfolio.state, address);
+  const press = useServedPress(!loading, address, useCallback(() => { if (desktop) setOpen(true); }, [desktop, setOpen]));
   if (!served) return undefined;
   const header = headerWallet(served.state, hidden);
   return header.value === null ? undefined
-    : <DesktopServedBalance header={header} onOpen={() => { asked.current = true; }} tokens={hidden ? null : payTokens(served.balances)} />;
+    : <DesktopServedBalance header={header} onOpen={() => press(served.address)} tokens={hidden ? null : payTokens(served.balances)} />;
 }
 
 /**

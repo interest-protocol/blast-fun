@@ -205,11 +205,14 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
   const { end, keepAccount, selection } = wallet;
   const { logout: privyLogout } = privy;
   const [signingOut, setSigningOut] = useState(false);
+  // Never cleared: a sign-out that resolves at once begins and ends in one render, and `signingOut` alone would not show it.
+  const [signedOutOnce, setSignedOutOnce] = useState(false);
   const signOutInFlight = useRef<Promise<void> | null>(null);
   const logout = useCallback(() => {
     if (signOutInFlight.current) return signOutInFlight.current;
     if (sessionChanged()) return Promise.reject(new Error("Session changed. Reload Blast."));
     setSigningOut(true);
+    setSignedOutOnce(true);
     const attempt = (async () => {
       // Pin the selected login during partial failure. Never fall through to the
       // other credential if only one provider completes sign-out.
@@ -252,7 +255,7 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount, se
         {delayDialog}
         {activityEnabled && <AccountActivity session={activitySession} />}
         <SwitchPreviewProvider account={account} privy={privy} signingOut={signingOut}>
-          <ServedWalletProvider read={servedWallet}>{children}</ServedWalletProvider>
+          <ServedWalletProvider read={servedWallet} signedOut={signedOutOnce}>{children}</ServedWalletProvider>
         </SwitchPreviewProvider>
       </SocialViewerProvider>
     </SocialAccountContext>

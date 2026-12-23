@@ -7,7 +7,6 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { PORTFOLIO_STALE_MS, portfolioQuery } from "./queries";
-import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 
 /** The balance the page's server read for the Privy sign-in it verified (`readHeaderWallet`), and whose it is. */
@@ -25,21 +24,22 @@ const noToken = async () => null;
  * that service names someone else, or nobody, or the reader signs out. Once it names the same person, the answer
  * becomes the first entry of their own summary query, so the browser does not ask for it a second time.
  */
-export function ServedWalletProvider({ read, children }: Readonly<{ read?: Promise<ServedWallet | null>; children: ReactNode }>) {
+export function ServedWalletProvider({ read, signedOut, children }: Readonly<{ read?: Promise<ServedWallet | null>; signedOut: boolean; children: ReactNode }>) {
   const { account, status, sessionIdentity } = useSocialAccount();
-  const { signingOut } = useSocialViewer();
   const hydrated = useHydrated();
   // A client-side layout remount, or a refresh in place, may still carry an earlier page's answer.
   const [first] = useState(() => hydrated ? undefined : read);
   const [served, setServed] = useState<ServedWallet | null>(null);
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (!first) return;
     let left = false;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     void first.then((wallet) => {
-      if (left || !wallet) return;
+      const fresh = wallet ? PORTFOLIO_STALE_MS - Math.max(0, Date.now() - wallet.readAtMs) : 0;
+      if (left || fresh <= 0) return;
       setServed(wallet);
-      expiry = setTimeout(() => setServed(null), PORTFOLIO_STALE_MS);
+      expiry = setTimeout(() => setServed(null), fresh);
     });
     return () => {
       left = true;
@@ -47,10 +47,11 @@ export function ServedWalletProvider({ read, children }: Readonly<{ read?: Promi
     };
   }, [first]);
 
-  const someoneElse = sessionIdentity ? sessionIdentity !== served?.did : status !== "loading";
-  const refused = served !== null && (signingOut === true || someoneElse);
-  if (refused) setServed(null);
-  const shown = refused ? null : served;
+  const someoneElse = sessionIdentity ? served !== null && sessionIdentity !== served.did : status !== "loading";
+  const over = ended || signedOut || someoneElse;
+  // For good: an answer still on its way when the reader signs out stays out as well.
+  if (over && !ended) setEnded(true);
+  const shown = over ? null : served;
   const confirmed = status === "ready" && sessionIdentity === shown?.did && account?.wallets.some(({ address }) => address === shown?.address);
   return (
     <ServedWalletContext value={shown}>
@@ -61,13 +62,18 @@ export function ServedWalletProvider({ read, children }: Readonly<{ read?: Promi
   );
 }
 
-/** After `useViewerQueryScope` has cleared the last viewer's reads in a layout effect, never before. */
+/**
+ * After `useViewerQueryScope` has cleared the last viewer's reads in a layout effect, never before. Only into a query
+ * that has not started: the browser's own answer, a refusal included, is the newer one.
+ */
 function FirstSummary({ wallet }: Readonly<{ wallet: ServedWallet | null }>) {
   const client = useAppQueryClient();
   useEffect(() => {
     if (!wallet) return;
     const { queryKey } = portfolioQuery(noToken, undefined, true, wallet.address);
-    client.setQueryData(queryKey, (current) => current ? undefined : wallet.portfolio, { updatedAt: Math.min(wallet.readAtMs, Date.now()) });
+    const own = client.getQueryState(queryKey);
+    if (own && (own.fetchStatus !== "idle" || own.status !== "pending")) return;
+    client.setQueryData(queryKey, wallet.portfolio, { updatedAt: Math.min(wallet.readAtMs, Date.now()) });
   }, [client, wallet]);
   return null;
 }
