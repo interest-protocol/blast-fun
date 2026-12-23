@@ -1,7 +1,6 @@
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { z } from "zod";
 
-import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
@@ -13,13 +12,14 @@ import {
   coinNameOrderRequest,
   COIN_NAMES_PATH,
   COIN_NAME_SETTLE_PATH,
+  type CoinNameOrderRequest,
   type CoinNameRecord,
   type CoinNameRefusal,
   type CoinNameSettleResponse,
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 
-import { runtimeConfig, type CoinNameSettings } from "@blast/server/config/runtime-config.ts";
-import { coinNamesAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { coinNamesAt, readSalePrice, type CoinNameTerms } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
 import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { buyerCannotPay, promotionPaymentKind } from "@blast/server/modules/social/promotions/payment.ts";
@@ -47,19 +47,23 @@ import {
 /**
  * Buying a coin's name (`contracts/coin-names.ts`). Three routes: buy one,
  * settle the payment, and read your own. The money path is a promoted coin's
- * (`promotions/route.ts`) with USDC instead of SUI: the server writes the
- * order, builds the payment from it, and only a payment the chain confirms
- * turns the hold into a name. The browser never reports that it paid.
+ * (`promotions/route.ts`): the server writes the order, builds the payment from
+ * it, and only a payment the chain confirms turns the hold into a name. The
+ * browser never reports that it paid.
  */
 
 function orders(context: SocialRequestContext): <Result>(run: (orders: CoinNameOrders) => Promise<Result>, label: string) => Promise<Result> {
   return (run, label) => context.transaction((_social, transaction) => run(transaction.forModule("launchpad-coin-names")), { label });
 }
 
-/** The price list we are selling at, or null while names are closed. Nothing is sold before the coin page can show a name. */
-async function sellingNow(): Promise<CoinNameSettings | null> {
+/**
+ * The price list we are selling at, or null while names are closed. Nothing is
+ * sold before the coin page can show a name, or to a page that names no
+ * `currency`: it still shows its buyer USDC, and nobody signs SUI under that.
+ */
+async function sellingNow(currency: CoinNameOrderRequest["currency"]): Promise<CoinNameTerms | null> {
   const { coinNames, coinNamesRead } = runtimeConfig();
-  if (!coinNamesRead || coinNames === null) return null;
+  if (currency === undefined || !coinNamesRead || coinNames === null) return null;
   const reader = autocommitReader(databaseFor("write"), "launchpad-sale-prices", { label: "social.coin_name_price" });
   return coinNamesAt(coinNames, await readSalePrice(reader, "coin_name"));
 }
@@ -69,15 +73,15 @@ const refused = (context: SocialRequestContext, reason: CoinNameRefusal) => cont
 /** How long past its payment's own window a hold waits to be settled (`promotions/route.ts`). */
 const SETTLE_GRACE_MS = 15_000;
 
-async function buy(context: SocialRequestContext): Promise<Response> {
+export async function buy(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
   await context.consumeAccount("social_transfer");
 
-  const settings = await sellingNow();
+  const { coin_key: requestedKey, name, currency } = await readSocialJsonWithSchema(context.request, coinNameOrderRequest);
+  const settings = await sellingNow(currency);
   if (settings === null) return refused(context, "closed");
 
-  const { coin_key: requestedKey, name } = await readSocialJsonWithSchema(context.request, coinNameOrderRequest);
   const wallet = await blastWalletOf(caller);
   if (wallet === null) throw new SocialRouteError("invalid_request");
   const buyer = normalizeSuiAddress(wallet);
@@ -94,7 +98,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
 
   const inTransaction = orders(context);
   const claim = await inTransaction((named) => claimCoinName(named, {
-    name, coinKey, buyer, amountUnits: settings.priceUnits, priceVersion: settings.priceVersion, days: settings.days, now,
+    name, coinKey, buyer, priceMist: settings.priceMist, priceVersion: settings.priceVersion, days: settings.days, now,
   }), "social.coin_name_claim");
   if (claim.status === "refused") return refused(context, claim.reason);
   if (claim.status === "paid") return context.json(record(claim.order));
@@ -112,7 +116,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       status: "ready",
       order_id: order.order_id,
       name: order.name,
-      price_units: order.price_units,
+      price_mist: order.price_units,
       price_version: order.price_version,
       days: order.days,
       sponsorship,
@@ -124,7 +128,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   }
 }
 
-/** The order's sponsored USDC payment: the bytes its first ask got, or new ones. */
+/** The order's sponsored payment: the bytes its first ask got, or new ones. The claim hands out only orders in SUI. */
 async function orderPayment(
   context: SocialRequestContext,
   { caller, buyer, order, treasury }: Readonly<{ caller: NonNullable<SocialRequestContext["caller"]>; buyer: string; order: CoinNameRecord; treasury: string }>,
@@ -138,7 +142,7 @@ async function orderPayment(
     presaleId: null,
     sender: buyer,
     kindBytes: await promotionPaymentKind(
-      { buyer, treasury, amountMist: BigInt(order.price_units), coinType: USDC_COIN_TYPE },
+      { buyer, treasury, amountMist: BigInt(order.price_units) },
       socialMainnetClient("social.coin-names-fullnode"),
     ),
     ip: context.client.rateKey,
@@ -241,6 +245,7 @@ const record = (order: CoinNameRecord): CoinNameRecord => ({
   name: order.name,
   state: order.state,
   price_units: order.price_units,
+  ...(order.currency && { currency: order.currency }),
   price_version: order.price_version,
   days: order.days,
   digest: order.digest,
@@ -249,21 +254,21 @@ const record = (order: CoinNameRecord): CoinNameRecord => ({
   revoked_reason: order.revoked_reason,
 });
 
-/** The caller's own names and what a name costs today; the offer is null while names are closed. */
+/** The caller's own names and what a name costs today; the sale is null while names are closed. */
 async function mine(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
-  const settings = await sellingNow();
-  const offer = settings === null ? null : {
-    price_units: settings.priceUnits.toString(),
+  const settings = await sellingNow("SUI");
+  const sale = settings === null ? null : {
+    price_mist: settings.priceMist.toString(),
     price_version: settings.priceVersion,
     days: settings.days,
   };
-  if (!runtimeConfig().coinNamesRead) return context.json({ names: [], offer });
+  if (!runtimeConfig().coinNamesRead) return context.json({ names: [], sale, offer: null });
   const wallet = await blastWalletOf(caller);
   const reader = autocommitReader(databaseFor("write"), "launchpad-coin-names", { label: "social.coin_name_mine" });
   const names = wallet === null ? [] : await readBuyerCoinNames(reader, normalizeSuiAddress(wallet));
-  return context.json({ names, offer });
+  return context.json({ names, sale, offer: null });
 }
 
 export function coinNameRoutes() {

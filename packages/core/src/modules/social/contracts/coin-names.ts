@@ -9,7 +9,7 @@ import { promotionCoinKeySchema, promotionSponsorship } from "./promotions.ts";
 
 /**
  * Coin names (Jose 2026-12-18): a coin's page at `blast.fun/coin/<name>`, bought
- * for a year with USDC. The money works exactly like a promoted coin's
+ * for a year with SUI. The money works exactly like a promoted coin's
  * (`contracts/promotions.ts`): the server writes the order, builds the payment
  * itself and only a payment the chain confirms turns the order into a name.
  *
@@ -18,14 +18,15 @@ import { promotionCoinKeySchema, promotionSponsorship } from "./promotions.ts";
  * - **First paid wins.** A name opens one coin; a coin can hold many names
  *   (2026-12-22), and anyone can buy them. A buyer holds the name for the two
  *   minutes they need to sign.
- * - **50 USDC for one year** (`COIN_NAME_DEFAULT_*`, overridable by
- *   configuration). When the year ends the name is free again.
+ * - **Paid in SUI for one year**, like everything Blast charges for (Jose
+ *   2026-12-23; USDC before that). The price is the one the admin website set.
+ *   When the year ends the name is free again.
  * - **It starts with the coin's own ticker.** `x69`, `x69army` for X69, never
  *   `pepe`. Letters and digits only, at most 20 characters.
  * - **Reserved and dirty names are refused**: major coins and brands, Blast's
  *   own words, slurs, profanity and sexual terms. Blast can revoke any name at
  *   any time when it breaks these rules.
- * - **Only through our frontend.** USDC sent any other way buys nothing.
+ * - **Only through our frontend.** SUI sent any other way buys nothing.
  */
 
 /** `POST` buys a name, `GET` lists the caller's own. */
@@ -35,13 +36,8 @@ export const COIN_NAME_SETTLE_PATH = "/api/social/me/coin-names/:order_id/settle
 /** Public: a name's coin, or a coin's name. `:key` is either one. */
 export const COIN_NAME_READ_PATH = "/api/launchpad/coin-names/:key" satisfies RoutePath;
 
-/** What a name costs, in USDC's base units (6 decimals), and how long it lasts, before configuration. */
-export const COIN_NAME_DEFAULT_PRICE_UNITS = 50_000_000n;
+/** How long a name lasts, before configuration. */
 export const COIN_NAME_DEFAULT_DAYS = 365;
-export const COIN_NAME_USDC_DECIMALS = 6;
-
-/** The price list an order was bought from; stored on the order so a later change never rewrites it. */
-export const COIN_NAME_PRICE_VERSION = "2026-12-18";
 
 /** How long a buyer has to sign the payment before the hold goes. */
 export const COIN_NAME_HOLD_MS = 120_000;
@@ -92,6 +88,11 @@ export function coinNameIssue(name: string, symbol: string): CoinNameIssue | nul
 export const coinNameOrderRequest = z.strictObject({
   coin_key: promotionCoinKeySchema,
   name: coinNameSchema,
+  /**
+   * What the page told the buyer they pay in. A page opened before names cost
+   * SUI sends nothing here and still reads USDC, so it is answered `closed`.
+   */
+  currency: z.literal("SUI").optional(),
 });
 export type CoinNameOrderRequest = z.infer<typeof coinNameOrderRequest>;
 
@@ -112,7 +113,7 @@ export const COIN_NAME_REFUSALS = [
   "unknown_coin",
   /** Names are switched off. */
   "closed",
-  /** The payment could not be built: nearly always too little USDC. Nothing was held. */
+  /** The payment could not be built: nearly always too little SUI. Nothing was held. */
   "cannot_pay",
 ] as const;
 export type CoinNameRefusal = (typeof COIN_NAME_REFUSALS)[number];
@@ -126,7 +127,7 @@ export const coinNameOrderReady = z.strictObject({
   status: z.literal("ready"),
   order_id: socialUuidSchema,
   name: coinNameSchema,
-  price_units: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  price_mist: z.string().regex(/^[1-9][0-9]{0,19}$/),
   price_version: z.string().min(1).max(32),
   days: z.number().int().positive(),
   sponsorship: promotionSponsorship,
@@ -141,8 +142,13 @@ export const coinNameRecord = z.strictObject({
   coin_key: promotionCoinKeySchema,
   name: coinNameSchema,
   state: z.enum(COIN_NAME_STATES),
-  /** "0" for a name an operator granted; it then has no digest either. */
+  /** In the base units of the coin it was paid in. "0" for a name an operator granted; it then has no digest either. */
   price_units: z.string().regex(/^(0|[1-9][0-9]{0,19})$/),
+  /**
+   * Absent on an order made in USDC, before 2026-12-23: the page that made it
+   * reads this answer exactly and would refuse a field it does not know.
+   */
+  currency: z.literal("SUI").optional(),
   price_version: z.string().min(1).max(32),
   days: z.number().int().positive(),
   digest: socialDigestSchema.nullable(),
@@ -160,17 +166,24 @@ export const coinNameSettleResponse = z.union([coinNameOrderRefused, coinNameRec
 export type CoinNameSettleResponse = z.infer<typeof coinNameSettleResponse>;
 export type CoinNameOrderResponse = z.infer<typeof coinNameOrderResponse>;
 
-/** What the sheet shows before anyone pays. Null while names are closed. */
-export const coinNameOffer = z.strictObject({
-  price_units: z.string().regex(/^[1-9][0-9]{0,19}$/),
+/** What the sheet shows before anyone pays. */
+export const coinNameSale = z.strictObject({
+  price_mist: z.string().regex(/^[1-9][0-9]{0,19}$/),
   price_version: z.string().min(1).max(32),
   days: z.number().int().positive(),
 });
-export type CoinNameOffer = z.infer<typeof coinNameOffer>;
+export type CoinNameSale = z.infer<typeof coinNameSale>;
+
+const onSale = {
+  /** Null while names are closed. Absent from a name's own link, which needs no price, and from a backend before names cost SUI. */
+  sale: coinNameSale.nullable().default(null),
+  /** Always null. A page opened before names cost SUI reads its USDC price here, so it sees names as closed. */
+  offer: z.null().catch(null),
+};
 
 export const coinNamesList = z.strictObject({
   names: z.array(coinNameRecord).max(50),
-  offer: coinNameOffer.nullable(),
+  ...onSale,
 });
 
 /**
@@ -179,7 +192,7 @@ export const coinNamesList = z.strictObject({
  * names answers with the one that stands for it (`readLiveCoinName`).
  */
 export const coinNameRead = z.strictObject({
-  offer: coinNameOffer.nullable(),
+  ...onSale,
   name: z
     .strictObject({
       name: coinNameSchema,
@@ -189,3 +202,5 @@ export const coinNameRead = z.strictObject({
     .nullable(),
 });
 export type CoinNameRead = z.infer<typeof coinNameRead>;
+/** The same answer as the backend writes it. */
+export type CoinNameAnswer = z.input<typeof coinNameRead>;

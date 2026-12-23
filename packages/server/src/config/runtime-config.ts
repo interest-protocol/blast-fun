@@ -17,12 +17,7 @@ import {
   PROMOTION_PRICE_VERSION,
   PROMOTION_SPOTS,
 } from "@blast/core/modules/social/contracts/promotions.ts";
-import {
-  COIN_NAME_DEFAULT_DAYS,
-  COIN_NAME_DEFAULT_PRICE_UNITS,
-  COIN_NAME_PRICE_VERSION,
-  COIN_NAME_USDC_DECIMALS,
-} from "@blast/core/modules/social/contracts/coin-names.ts";
+import { COIN_NAME_DEFAULT_DAYS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import {
@@ -409,36 +404,25 @@ function checkTreasury(treasury: string, key: string): void {
 }
 
 /**
- * What a coin name costs and where the money goes (`contracts/coin-names.ts`).
+ * Where a coin name's money goes and how long a name lasts
+ * (`contracts/coin-names.ts`). What it costs is only on the admin website
+ * (`sale-prices/prices.ts`).
  *
- * - `BLAST_COIN_NAME_TREASURY`: the Sui address every USDC payment is sent to.
- *   Unset keeps names closed.
+ * - `BLAST_COIN_NAME_TREASURY`: the Sui address every payment is sent to. Unset
+ *   keeps names closed.
  * - `BLAST_COIN_NAMES_PAUSED=1`: stops selling. Names already paid for keep
  *   running; an operator revokes one with a reason.
- * - `BLAST_COIN_NAME_PRICE_USDC`, `BLAST_COIN_NAME_DAYS`: the price in whole
- *   USDC and how long a name lasts.
+ * - `BLAST_COIN_NAME_DAYS`: how long a name lasts.
  */
-export type CoinNameSettings = Readonly<{
-  treasury: string;
-  priceUnits: bigint;
-  days: number;
-  priceVersion: string;
-}>;
+export type CoinNameSettings = Readonly<{ treasury: string; days: number }>;
 
 function coinNameSettings(environment: Environment): CoinNameSettings | null {
   const treasury = environment.BLAST_COIN_NAME_TREASURY?.trim();
   if (!treasury || environment.BLAST_COIN_NAMES_PAUSED === "1") return null;
   checkTreasury(treasury, "BLAST_COIN_NAME_TREASURY");
-  const usdc = environment.BLAST_COIN_NAME_PRICE_USDC?.trim();
-  const priceUnits = usdc === undefined || usdc === ""
-    ? COIN_NAME_DEFAULT_PRICE_UNITS
-    : parsed("BLAST_COIN_NAME_PRICE_USDC must be a whole number of USDC from 1 to 100000.", () =>
-      BigInt(z.coerce.number().int().min(1).max(100_000).parse(usdc)) * 10n ** BigInt(COIN_NAME_USDC_DECIMALS));
   return {
     treasury: normalizeSuiAddress(treasury),
-    priceUnits,
     days: boundedInteger(environment, "BLAST_COIN_NAME_DAYS", COIN_NAME_DEFAULT_DAYS, 1, 3660),
-    priceVersion: COIN_NAME_PRICE_VERSION,
   };
 }
 
