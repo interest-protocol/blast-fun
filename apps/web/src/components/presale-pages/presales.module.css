@@ -400,6 +400,8 @@
 :global([data-blast-ui]) .access-who > b { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
 :global([data-blast-ui]) .access-who > span { font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
 :global([data-blast-ui]) .access-figure { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+/* Every answer to the allowlist check takes the skeleton's height, so the button under it stays put. */
+:global([data-blast-ui]) :is(.access-figure, .access-answer) { min-height: 4.875rem; }
 :global([data-blast-ui]) .access-figure > span { font-size: 0.8125rem; color: var(--muted); }
 :global([data-blast-ui]) .access-figure > b { font-family: var(--display); font-size: 1.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -.04em; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .access-retry { align-self: flex-start; }

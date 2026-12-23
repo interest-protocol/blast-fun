@@ -84,7 +84,7 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
       return access.range === null ? null : <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
     case "not_listed":
       return (
-        <p className={cx("plain flush")}>
+        <p className={cx("plain flush", amount && "access-answer")}>
           {access.publicFrom === null ? (
             <>You can buy <Ticker symbol={sale.symbol} /> on <DexIdentity venue={sale.venue} /> once it trades.</>
           ) : (

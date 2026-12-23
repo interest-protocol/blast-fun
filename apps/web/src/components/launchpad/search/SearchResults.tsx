@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { shortAddress as shortId, venueName } from "@blast/core/lib/format.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import Link from "next/link";
@@ -102,7 +103,7 @@ function LaunchRow({ item, onChoose }: Readonly<{ item: LaunchMatch; onChoose: (
 /** The first group on its way, under its own heading and in a launch row's own grid. The status line above already names the search. */
 function SearchSkeleton({ query }: Readonly<{ query: string }>) {
   // An ID or address answers in its own group first; words answer in Coins.
-  const info = GROUP_INFO[query.trim().startsWith("0x") ? "onchain" : "coins"];
+  const info = GROUP_INFO[isSuiAddressInput(query.trim()) ? "onchain" : "coins"];
   return (
     <div aria-hidden="true" className={styles.results}>
       <div className={styles.group}>
