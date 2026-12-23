@@ -37,7 +37,7 @@ const accountOf = (id: string): SocialAccount => ({
   onboarding: { shown: true, completed: true }, privacy: "public", sharing_since_ms: null,
 });
 
-type Trade = Readonly<{ who: Readonly<{ id: string | null; wallet: string }>; coin?: typeof COIN; side?: "buy" | "sell"; usd: string | null; coins?: number; ago: number; dev?: true }>;
+type Trade = Readonly<{ who: Readonly<{ id: string | null; wallet: string }>; coin?: typeof COIN; side?: "buy" | "sell"; usd: string | null; coins?: number; ago: number; dev?: true; /** The chain has it and nobody was told. */ quiet?: true }>;
 type Fixture = Readonly<{
   /** A followed account's trade: the chain's row and Kai's notification of it. Returns the notification's ID. */
   trade: (trade: Trade) => Promise<string>;
@@ -103,7 +103,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, presale_id, actor_account_id, entry_id, occurred_at_ms, data)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING notification_id::text AS id`, [KAI, ...values])).rows[0]!.id;
     await run({
-      trade: async ({ who, coin = COIN, side = "buy", usd, coins = 1, ago, dev }) => {
+      trade: async ({ who, coin = COIN, side = "buy", usd, coins = 1, ago, dev, quiet }) => {
         slot += 1;
         const activity = `2000:${slot}:0:0`;
         await seedChainRead(admin, { activity: [{
@@ -112,6 +112,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
           quote_type: QUOTE, quote_amount: "1", coin_amount: String(coins * 1e9), quote_refund: null, usd_value: usd, usd_price_as_of_ms: null,
           venue: "blast_curve", participants_after: null, total_commitments_after: null,
         }] });
+        if (quiet) return "";
         return insert(["follow", `follow:${activity}`, coin.launch, null, who.id, `a:${activity}`, NOW - ago,
           { side, wallet: who.wallet, ...(usd === null ? {} : { usd }), ...(dev && { dev }) }]);
       },
@@ -200,6 +201,36 @@ test("the bell counts the page's new rows, rings once for a growing one, and for
     await trade({ who: MIRA, coin: OTHER, usd: "0.60", ago: 50_000 });
     const grown = (await read()).trades[0]!;
     assert.deepEqual([grown.new, grown.usd, (await bell()).unread_count], [true, "2.4", 1]);
+  }));
+
+test("a dev's sales add up with the quiet ones between, and each one told rings", { skip }, () =>
+  withFixture(async ({ trade, read, bell }) => {
+    const sale = { who: DEV, side: "sell" } as const;
+    await trade({ ...sale, usd: "50", ago: 6 * HOUR, quiet: true });
+    const first = await trade({ ...sale, usd: "10", coins: 2, ago: 5 * HOUR, dev: true });
+    await trade({ ...sale, usd: "15", coins: 2, ago: 4 * HOUR, quiet: true });
+    // Neither the dev's other coin and buys nor anybody else's sale is theirs.
+    await trade({ ...sale, coin: OTHER, usd: "99", ago: 4 * HOUR, quiet: true });
+    await trade({ who: DEV, usd: "99", ago: 4 * HOUR, quiet: true });
+    await trade({ who: BOB, side: "sell", usd: "30", ago: 4 * HOUR });
+    assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: first });
+    const dump = await trade({ ...sale, usd: "500", coins: 6, ago: 3 * HOUR, dev: true });
+    await trade({ ...sale, usd: "7", ago: 2 * HOUR, quiet: true });
+    assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: dump });
+    const { trades: [row, ...others] } = await read();
+    assert.deepEqual([others, row!.trades, row!.usd, row!.new, row!.last_ms], [[], 5, "562", true, NOW - 2 * HOUR]);
+    assert.deepEqual(row!.people.map((person) => [person.account?.callsign, person.dev, person.trades, person.usd, person.first_ms]),
+      [[undefined, true, 4, "532", NOW - 5 * HOUR], ["bob_b", false, 1, "30", NOW - 4 * HOUR]]);
+    assert.equal(Number(row!.people[0]!.price_usd).toFixed(6), (532 / 11).toFixed(6));
+  }));
+
+test("a row growing too old for the week takes nothing with it: the bell does not ring for the next one", { skip }, () =>
+  withFixture(async ({ trade, bell, sql }) => {
+    const first = await trade({ who: MIRA, usd: "5", ago: 7 * DAY - 30_000 });
+    await trade({ who: MIRA, usd: "5", ago: DAY });
+    assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: first });
+    await sql("UPDATE social_notifications SET occurred_at_ms = occurred_at_ms - 60000");
+    assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: first });
   }));
 
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>

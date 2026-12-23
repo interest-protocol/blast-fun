@@ -9,6 +9,7 @@ import {
   type SocialSignals,
 } from "@blast/core/modules/social/contracts/signals.ts";
 import { presalePhase, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { tinyTradeSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
 import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, type NotificationCursor } from "./store.ts";
@@ -28,8 +29,9 @@ import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ
 const WINDOW_MS = SIGNALS_WINDOW_DAYS * 86_400_000;
 /**
  * The most notifications one read groups. A busier week's page ends sooner and
- * continues on the next one; the bell stops there, however much is unread. So
- * only past this many in a week can the two count differently.
+ * continues on the next one. The bell looks at the last this many unread to
+ * arrive, whatever their age, so a poll never walks a backlog nobody reads:
+ * only past that can the two count differently.
  */
 const SCAN = 2_000;
 
@@ -42,6 +44,8 @@ const COLUMNS = "n.notification_id, n.kind, n.presale_id, n.launch_id, n.actor_a
  * sale to the sale, and the rest stands alone. `person` is the followed
  * account, or the wallet of a dev without a public one. The dev is known by
  * the coin, because the step that writes a curve trade first does not say.
+ * `dev_sale` is a dev's sale that says so: of those only the first in an hour
+ * and larger ones are notified (`coin-actions.ts` in the workers).
  */
 function signalRows(scanned: string): string {
   return `scanned AS MATERIALIZED (${scanned}
@@ -65,6 +69,7 @@ function signalRows(scanned: string): string {
   ), visible AS MATERIALIZED (
     SELECT s.*, t.side, coalesce(s.actor_account_id::text, s.data->>'wallet') AS person,
       coalesce(s.data->>'dev' = 'true', false) OR coalesce(s.data->>'wallet' IN (l.launcher, l.creator), false) AS dev,
+      coalesce(t.side = 'sell' AND s.data->>'dev' = 'true', false) AS dev_sale,
       CASE WHEN s.kind = 'follow' AND s.data->>'usd' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (s.data->>'usd')::numeric END AS usd,
       CASE
         WHEN t.side IS NOT NULL THEN t.side || ':' || s.launch_id
@@ -112,20 +117,35 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
       EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS}
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
     FROM (SELECT v.occurred_at_ms, v.notification_id FROM visible v ORDER BY v.occurred_at_ms, v.notification_id LIMIT 1) o
+  ), counted AS (
+    -- One index probe a trade: the coins it moved, for the average price.
+    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id, v.dev, v.fresh, v.notification_id, v.occurred_at_ms, v.usd, a.coin_amount
+    FROM visible v
+    LEFT JOIN LATERAL (SELECT t.coin_amount FROM chain_read_v1.activity t
+      WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
+    WHERE NOT v.dev_sale
+    UNION ALL
+    -- What a dev sold since the first sale notified, the quiet ones with it.
+    SELECT d.signal, d.launch_id, NULL, 'sell', d.person, d.actor_account_id, true, d.fresh, d.notification_id, t.timestamp_ms, ${tradeUsdSql("t")}, t.coin_amount
+    FROM (
+      SELECT v.signal, v.launch_id, v.person, v.actor_account_id, v.data->>'wallet' AS wallet,
+        bool_or(v.fresh) AS fresh, max(v.notification_id) AS notification_id, min(v.occurred_at_ms) AS from_ms
+      FROM visible v WHERE v.dev_sale GROUP BY 1, 2, 3, 4, 5
+    ) d
+    JOIN launches l ON l.launch_id = d.launch_id
+    JOIN chain_read_v1.activity t ON t.actor = d.wallet AND t.coin_type = l.coin_type AND t.kind = 'trade_sell'
+      AND t.timestamp_ms >= d.from_ms AND ($2::bigint IS NULL OR t.timestamp_ms <= $2::bigint) AND NOT ${tinyTradeSql("t")}
   ), signals AS (
     SELECT v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
       count(*)::int AS trades, CASE WHEN bool_and(v.usd IS NOT NULL) THEN sum(v.usd) END AS usd,
-      CASE WHEN bool_and(coalesce(v.usd IS NOT NULL AND a.coin_amount > 0, false))
-        THEN sum(v.usd) * power(10::numeric, max(c.decimals)) / sum(a.coin_amount) END AS price_usd,
+      CASE WHEN bool_and(coalesce(v.usd IS NOT NULL AND v.coin_amount > 0, false))
+        THEN sum(v.usd) * power(10::numeric, max(c.decimals)) / sum(v.coin_amount) END AS price_usd,
       min(v.occurred_at_ms) AS first_ms, max(v.occurred_at_ms) AS last_ms,
       bool_or(v.dev) AS dev,
       ${worth()} AS worth, ${worth(" FILTER (WHERE v.fresh)")} AS new,
       (array_agg(v.notification_id ORDER BY v.occurred_at_ms DESC, v.notification_id DESC))[1] AS newest_id
-    FROM visible v
+    FROM counted v
     LEFT JOIN launches c ON c.launch_id = v.launch_id
-    -- One index probe a trade: the coins it moved, for the average price.
-    LEFT JOIN LATERAL (SELECT t.coin_amount FROM chain_read_v1.activity t
-      WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
     GROUP BY GROUPING SETS ((v.signal, v.launch_id, v.presale_id, v.side), (v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id))
   )
   SELECT f.from_ms::text AS from_ms, f.from_id::text AS from_id, f.read_through::text AS read_through, f.older,
@@ -149,21 +169,21 @@ const unreadAbove = (coins: boolean) => `(
 /**
  * The bell: the unread signals of the last `SIGNALS_WINDOW_DAYS`, and an ID that
  * moves when a signal becomes worth showing but not when one that already is
- * grows, so a person's tenth buy of a coin does not ring again. With nothing
- * unread, which is most polls, both index scans end at once and no more runs.
+ * grows, so a person's tenth buy of a coin does not ring again. A dev's sale
+ * rings each time, since only the ones that matter are notified. The ID looks
+ * past the window: a signal's first row growing old is not an arrival. With
+ * nothing unread, which is most polls, both index scans end at once and no more
+ * runs.
  */
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
-    SELECT n.*, true AS fresh
-    FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n
-    WHERE n.occurred_at_ms > $3::bigint - ${WINDOW_MS}
-    ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
-    LIMIT ${SCAN}`)}
-  SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.first_id)::text AS newest
+    SELECT n.*, n.occurred_at_ms > $3::bigint - ${WINDOW_MS} AS fresh
+    FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n`)}
+  SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.rings_id)::text AS newest
   FROM (
-    SELECT min(r.notification_id) AS first_id
-    FROM (SELECT v.signal, v.notification_id, ${worth(" OVER sofar")} AS worth FROM visible v
-      WINDOW sofar AS (PARTITION BY v.signal ORDER BY v.notification_id)) r
-    WHERE r.worth GROUP BY r.signal) g
+    SELECT greatest(min(v.notification_id) FILTER (WHERE v.sofar), max(v.notification_id) FILTER (WHERE v.dev_sale)) AS rings_id
+    FROM (SELECT v.*, ${worth(" OVER sofar")} AS sofar FROM visible v
+      WINDOW sofar AS (PARTITION BY v.signal ORDER BY v.notification_id)) v
+    GROUP BY v.signal HAVING ${worth(" FILTER (WHERE v.fresh)")}) g
   ) bell`;
 
 const CURVES_SQL = `

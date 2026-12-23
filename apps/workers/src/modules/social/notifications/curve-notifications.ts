@@ -14,7 +14,7 @@ import {
 // Start at the market watermark and process bounded batches of actual curve
 // trades. The durable cursor and per-recipient source keys make retries safe.
 const SLOT_MAX = 4_294_967_295;
-type NotificationStepsConfig = Readonly<{ batchSize: number }>;
+type NotificationStepsConfig = Readonly<{ batchSize: number; /** Set when `coin-actions.ts` runs too. */ coinActions?: object | null }>;
 type ActivityCursor = Readonly<{ c: number; t: number; e: number; p: number; ts: number }>;
 
 const CURVE_TRADE = `chain_read_v1.activity a
@@ -72,11 +72,14 @@ const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
  * are materialized once; each wallet's owner and the time the naming rule
  * starts naming it are resolved once (`walletNamingSql`); a trade is named
  * when its time is at or after that. Then one index range of
- * `social_follows_target_idx` per named trade.
+ * `social_follows_target_idx` per named trade. With `$11`, a dev's sale of
+ * their own coin is left to `notify-coin-trades`, which keeps it to one alert.
  */
 const FOLLOW_INSERT = `${INSERT}
   WITH curve_batch AS MATERIALIZED (
-    SELECT b.activity_id, b.kind, b.launch_id, b.actor, b.usd_value, b.timestamp_ms AS occurred_at_ms FROM (${TRADES}) b WHERE b.visible
+    SELECT b.activity_id, b.kind, b.launch_id, b.actor, b.usd_value, b.timestamp_ms AS occurred_at_ms FROM (${TRADES}) b
+    WHERE b.visible AND NOT ($11::boolean AND b.kind = 'trade_sell' AND EXISTS (
+      SELECT 1 FROM chain_read_v1.coins c WHERE c.coin_type = b.coin_type AND b.actor IN (c.launcher, c.creator)))
   ), wallets AS MATERIALIZED (
     SELECT w.actor, n.account_id, n.named_from_ms
     FROM (SELECT DISTINCT actor FROM curve_batch) AS w
@@ -199,7 +202,7 @@ async function activityStep(
   const last = rows[0];
   const end: ActivityCursor = last ? { c: Number(last.c), t: last.t, e: last.e, p: last.p, ts: Number(last.ts) } : atBound;
   const range = [...from, end.c, end.t, end.e, end.p];
-  const follows = await tx.write("social_notifications", FOLLOW_INSERT, range);
+  const follows = await tx.write("social_notifications", FOLLOW_INSERT, [...range, Boolean(config.coinActions)]);
   await tx.write("social_worker_state", NEAR_INSERT, [...range, bounds.timestampMs]);
   await writeStepCursor(tx, name, end);
   return { notifications_written: written(follows) };
