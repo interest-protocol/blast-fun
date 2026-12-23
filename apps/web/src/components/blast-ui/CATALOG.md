@@ -778,6 +778,23 @@ Mounts and coverage gaps have no preceding figure to animate from; a missing fig
 | `roll-figure` | Market cap | both |
 | `roll-price` | Tiny price | both |
 
+### MainAction
+
+[kit/MainAction.tsx](kit/MainAction.tsx) · examples [kit/MainAction.example.tsx](kit/MainAction.example.tsx) · `/dev/ui#kit/MainAction`
+
+The one main button of a form or sheet: full width, 48px, pink when a press acts.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `mainaction-ready` | Ready | both |
+| `mainaction-fill` | Something is missing: a press goes to the field | both |
+| `mainaction-wrong` | What was entered cannot go through | both |
+| `mainaction-fix` | A press solves it | both |
+| `mainaction-long` | A long reason takes a second line | both |
+| `mainaction-waiting` | Waiting for a balance | both |
+| `mainaction-working` | Working | both |
+| `mainaction-done` | Done | both |
+
 ### MetricButton
 
 [kit/MetricButton.tsx](kit/MetricButton.tsx) · examples [kit/MetricButton.example.tsx](kit/MetricButton.example.tsx) · `/dev/ui#kit/MetricButton`

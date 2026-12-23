@@ -307,7 +307,7 @@ test("desktop: the signing request carries the right coins and amount; success a
   }, { times: 1 });
   try {
     await buy.click();
-    await dialog.getByRole("button", { name: "Buying", exact: true }).waitFor({ timeout: 2_000 });
+    await dialog.getByRole("button", { name: "Buying…", exact: true }).waitFor({ timeout: 2_000 });
     assert.equal(await dialog.getByRole("button", { name: /Undo|Confirm/ }).count(), 0);
     assert.equal(await dialog.getByRole("button", { name: "Receive AUG. Change coin" }).getAttribute("aria-disabled"), "true");
     assert.equal(home.wallet.requests().length, 0, "the wallet waits for the sealed quote");
@@ -370,13 +370,13 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
 
   await slippage.fill(defaultSlippage);
   await amount.fill("999999999");
-  await dialog.getByText("Not enough SUI for this amount.").waitFor();
+  await dialog.getByRole("button", { name: "Not enough SUI", exact: true }).waitFor();
   assert.equal(await action.getAttribute("aria-disabled"), "true");
   assert.deepEqual(await geometry(), ready, "insufficient balance leaves the action in place");
   await amount.fill("10");
   await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor();
   await action.click();
-  await dialog.getByRole("button", { name: "Buying", exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "Buying…", exact: true }).waitFor();
   assert.deepEqual(await geometry(), ready, "signing leaves the action in place");
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();

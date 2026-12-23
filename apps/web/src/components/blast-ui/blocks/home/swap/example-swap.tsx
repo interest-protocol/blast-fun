@@ -127,8 +127,7 @@ export const EMPTY_VIEW: SwapDialogView = {
   preset: null,
   slippage: { value: "0.5", error: null, readOnly: false },
   line: null,
-  action: { label: "Select a coin", off: true, status: "idle" },
-  announce: "",
+  action: { verb: "Swap", block: { reason: "Select a coin", field: "get" } },
 };
 
 /** STONE picked: the quote, the line and Buy. */
@@ -139,7 +138,7 @@ export const BUY_VIEW: SwapDialogView = {
   get: { coin: SWAP_COINS.STONE, amount: "661,909", usd: "$31.90", quickPicks: [] },
   flip: { off: false },
   line: { text: "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
-  action: { label: "Buy STONE", off: false, status: "idle" },
+  action: { verb: "Buy STONE" },
 };
 
 export const SWAP_VIEWS = {
@@ -153,8 +152,8 @@ export const SWAP_VIEWS = {
     ...BUY_VIEW,
     pay: { ...PAY, amount: "200", usd: "$640.00" },
     get: { ...BUY_VIEW.get, amount: "13,238,174", usd: "$638.08" },
-    line: { text: "Not enough SUI for this amount.", strong: true },
-    action: { label: "Not enough SUI", off: true, status: "idle" },
+    line: null,
+    action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } },
   },
   longQuote: {
     ...BUY_VIEW,
@@ -165,9 +164,9 @@ export const SWAP_VIEWS = {
     ...BUY_VIEW,
     line: null,
     slippage: { value: "99999999", error: "Enter 0.01–5%.", readOnly: false },
-    action: { ...BUY_VIEW.action, off: true },
+    action: { verb: "Buy STONE", block: { reason: "Set slippage to 0.01–5%", tone: "wrong", field: "slippage" } },
   },
-  busy: { ...BUY_VIEW, line: null, flip: { off: true }, locked: true, action: { label: "Buying", off: false, status: "busy" } },
+  busy: { ...BUY_VIEW, line: null, flip: { off: true }, locked: true, action: { verb: "Buy STONE", working: "Buying…" } },
   done: {
     ...BUY_VIEW,
     pay: { ...PAY, amount: "", usd: "$0.00" },
@@ -175,8 +174,7 @@ export const SWAP_VIEWS = {
     line: null,
     locked: true,
     flip: { off: true },
-    action: { label: "Bought", off: false, status: "done" },
-    announce: "Bought.",
+    action: { verb: "Buy STONE", done: "Bought" },
   },
 } satisfies Record<string, SwapDialogView>;
 

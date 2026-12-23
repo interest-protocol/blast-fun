@@ -133,7 +133,7 @@ export type CurveControlsInput = Readonly<{
   moved: boolean;
 }>;
 
-export const CURVE_CLOSED = "This coin isn’t trading on its curve right now.";
+export const CURVE_CLOSED = "This coin isn’t trading right now.";
 export const CURVE_MOVED = "The price moved. Press again. Nothing was sent.";
 const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "preflighting", "signing", "reconciling", "review"]);
 

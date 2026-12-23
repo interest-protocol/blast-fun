@@ -44,8 +44,8 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPickCoin, choosePair, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
-  pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
+  actionView, canPickCoin, canPress, choosePair, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
@@ -382,7 +382,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const kind = swapKind(pair);
   const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
-  const { action, line, announce } = actionView(pair, controls);
+  const { action, line } = actionView(pair, controls);
   const shownAmount = controls.successful ? "" : field.typed;
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
@@ -396,11 +396,10 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     presets: PRESETS.map(([label]) => label),
     preset: controls.successful ? null : PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
     ...slippageView(state, controls, choosingLocked, action, line),
-    announce,
   };
 
   const onPress = () => {
-    if (view.action.off || action.status !== "idle") return;
+    if (!canPress(view.action)) return;
     controls.press(controls.curveMinimumOut);
   };
 
@@ -440,7 +439,7 @@ function slippageView(
       readOnly: locked || controls.waiting || controls.review !== null,
     },
     line: valid ? line : null,
-    action: valid ? action : { ...action, off: true },
+    action: valid ? action : { ...action, block: { reason: SLIPPAGE_REASON, tone: "wrong", field: "slippage" } },
   };
 }
 

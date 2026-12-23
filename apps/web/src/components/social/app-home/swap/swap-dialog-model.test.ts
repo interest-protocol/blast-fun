@@ -4,7 +4,7 @@ import test from "node:test";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  actionView, boardLine, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
+  actionView, boardLine, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 
@@ -177,20 +177,31 @@ test("the V1 money sentence in the board's order", () => {
 
 test("the button: select, enter, not enough, busy, done", () => {
   const buy = { pay: SUI_COIN, get: STONE };
-  assert.deepEqual(actionView({ pay: SUI_COIN, get: null }, idle).action, { label: "Select a coin", off: true, status: "idle" });
+  assert.deepEqual(actionView({ pay: SUI_COIN, get: null }, idle).action, { verb: "Swap", block: { reason: "Select a coin", field: "get" } });
   const ready = actionView(buy, idle);
-  assert.equal(ready.action.label, "Buy STONE");
+  assert.deepEqual(ready.action, { verb: "Buy STONE" });
+  assert.equal(canPress(ready.action), true);
   assert.equal(ready.line?.text, "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.");
   const repriced = actionView(buy, { ...idle, review: "Price changed. Review the new minimum." });
-  assert.equal(repriced.action.label, "Buy STONE");
+  assert.deepEqual(repriced.action, { verb: "Buy STONE" });
   assert.match(repriced.line?.text ?? "", /Buy at least 655,290.*Press again to trade/);
   const empty = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, reason: "Enter an amount." }, cost: "Enter an amount." });
-  assert.deepEqual([empty.action.label, empty.action.off, empty.line], ["Enter an amount", true, null]);
+  assert.deepEqual(empty, { action: { verb: "Buy STONE", block: { reason: "Enter an amount", field: "pay" } }, line: null });
+  assert.equal(canPress(empty.action), false);
   const short = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, reason: "Not enough SUI for this amount." }, cost: "Not enough SUI for this amount." });
-  assert.deepEqual([short.action.label, short.line], ["Not enough SUI", { text: "Not enough SUI for this amount.", strong: true }]);
-  assert.equal(actionView(buy, { ...idle, cta: { ...idle.cta, busy: true } }).action.status, "busy");
-  assert.deepEqual(actionView(buy, { ...idle, successful: true }).action, { label: "Bought", off: false, status: "done" });
-  assert.equal(actionView({ pay: SUI_COIN, get: USDC_COIN }, idle).action.label, "Swap");
+  assert.deepEqual(short, { action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, line: null }, "said once, on the button");
+  const off = (reason?: string, quoteError: string | null = null) => actionView(buy, { ...idle, quoteError, cta: { ...idle.cta, enabled: false, reason } }).action;
+  assert.equal(off("Your wallet could not load.").block?.reason, "Your wallet could not load");
+  assert.equal(off("No market for this trade yet. Choose a different token.").block?.reason, "No market yet. Pick another coin");
+  assert.deepEqual(off(), { verb: "Buy STONE", waiting: true }, "a quote on its way gives no reason");
+  assert.equal(off(undefined, "Couldn’t get a price. Try again.").block?.reason, "Can’t trade right now", "the line has the details");
+  for (const action of [off("x"), off()]) assert.equal(canPress(action), false);
+  const busy = actionView(buy, { ...idle, cta: { ...idle.cta, busy: true } }).action;
+  assert.deepEqual(busy, { verb: "Buy STONE", working: "Buying…" });
+  const bought = actionView(buy, { ...idle, successful: true }).action;
+  assert.deepEqual(bought, { verb: "Buy STONE", done: "Bought" });
+  assert.deepEqual([canPress(busy), canPress(bought)], [false, false], "one press, one trade");
+  assert.equal(actionView({ pay: SUI_COIN, get: USDC_COIN }, idle).action.verb, "Swap");
 });
 
 test("an unread balance or an unpriced amount shows nothing, never a dash", () => {
