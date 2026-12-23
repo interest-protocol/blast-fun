@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { getZkLoginSignature, toZkLoginPublicIdentifier } from "@mysten/sui/zklogin";
 import type { Pool } from "pg";
 
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
@@ -15,6 +16,7 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { WalletChallengeService } from "@blast/server/modules/mission-control/wallet-challenges/index.ts";
+import { createSuiPersonalMessageVerifier } from "@blast/server/modules/mission-control/wallet-challenges/service.ts";
 import { syntheticEmbeddedSigner, syntheticSlushSigner } from "../../../../../../packages/core/test/fixtures/modules/mission-control/wallet-challenges/testing.ts";
 import { createSocialAccountCreationRoutes } from "@blast/server/modules/social/accounts/creation-routes.ts";
 import { createSocialMeRoute } from "@blast/server/modules/social/accounts/me-route.ts";
@@ -197,6 +199,8 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     const challenges = new WalletChallengeService(web, {
       clock: () => clock.now,
       rateLimiter: walletChallengeRateLimiter(limiter),
+      // The real check, with a node that refuses every connection.
+      verifyPersonalMessage: createSuiPersonalMessageVerifier({ baseUrl: "http://127.0.0.1:1" }),
     });
     const routes = createSocialWalletSignInRoutes({ kit, expectedOrigin: ORIGIN, challenges, clock: () => clock.now });
     await run({
@@ -373,6 +377,9 @@ test("UI-08: a challenge works once, for five minutes, for its own address, mess
     await refusal(await prove({ challenge_id: second.challenge_id, address, message: changed, signature: await sign(changed) }), 400, "wallet_proof_invalid");
     const third = await challenge();
     await refusal(await prove({ challenge_id: second.challenge_id, address, message: third.message, signature: await sign(third.message) }), 400, "wallet_proof_invalid");
+    // A signature sent without its public key is a wrong proof, not an outage to retry.
+    const cutOff = Buffer.from(await sign(second.message), "base64").subarray(0, 65).toString("base64");
+    await refusal(await prove({ challenge_id: second.challenge_id, address, message: second.message, signature: cutOff }), 400, "wallet_proof_invalid");
     // The failures above did not burn the challenge: its own proof still works.
     assert.equal((await prove({ challenge_id: second.challenge_id, address, message: second.message, signature: await sign(second.message) })).status, 201);
 
@@ -388,6 +395,34 @@ test("UI-08: a challenge works once, for five minutes, for its own address, mess
     }
     await refusal(await routes.challenge.POST(...request("challenge", { body: { address: "0xzz" } })), 400, "invalid_request");
     await refusal(await routes.challenge.POST(...request("challenge", { body: { address, extra: true } })), 400, "invalid_request");
+  }));
+
+test("a zkLogin proof the node cannot check answers 503 and leaves the challenge unused", { skip }, () =>
+  withDatabase(async ({ admin, routes }) => {
+    const issuer = "https://synthetic-issuer.test";
+    const address = toZkLoginPublicIdentifier(1n, issuer, { legacyAddress: false }).toSuiAddress();
+    const signature = getZkLoginSignature({
+      inputs: {
+        proofPoints: { a: ["1", "2", "3"], b: [["1", "2"], ["3", "4"], ["5", "6"]], c: ["1", "2", "3"] },
+        issBase64Details: { value: Buffer.from(`"iss":"${issuer}",`).toString("base64url"), indexMod4: 0 },
+        headerBase64: "synthetic",
+        addressSeed: "1",
+      },
+      maxEpoch: 1,
+      userSignature: new Uint8Array(97),
+    });
+    const challenge = await ok<SocialWalletChallengeResponse>(
+      await routes.challenge.POST(...request("challenge", { body: { address } })),
+      200,
+      null,
+    );
+    const response = await routes.session.POST(...request("session", {
+      body: { challenge_id: challenge.challenge_id, address, message: challenge.message, signature },
+    }));
+    await refusal(response, 503, "service_unavailable");
+    const { rows } = await admin.query("SELECT consumed_at FROM mission_control_wallet_challenges");
+    assert.deepEqual(rows, [{ consumed_at: null }]);
+    assert.equal((await sessionRows(admin)).length, 0);
   }));
 
 test("UI-08 (OA-16): sign-in routes need the site's Origin; a cookie caller must be same-origin on every social route (CSRF)", { skip }, () =>
