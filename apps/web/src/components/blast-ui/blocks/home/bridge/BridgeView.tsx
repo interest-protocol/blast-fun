@@ -447,14 +447,14 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
 }
 
 function QuoteDetails({ view }: Readonly<{ view: BridgeFormStep }>) {
-  const { pay, get, details } = view;
+  const { pay, get, details, quoting } = view;
   if (!details?.open) return null;
   return (
     <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
       {shortBridgeAmount(pay.amount) !== pay.amount ? <div><dt>Exact input</dt><dd className="num">{pay.amount} {pay.coin.symbol}</dd></div> : null}
       {shortBridgeAmount(get.amount) !== get.amount ? <div><dt>Quoted output</dt><dd className="num">{get.amount} {get.coin.symbol}</dd></div> : null}
-      <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
-      {details.refund ? <div><dt>If it fails</dt><dd>{amountIcons(details.refund)}</dd></div> : null}
+      <div><dt>Slippage</dt><dd>{quoting ? <SkeletonText>{details.slippage}</SkeletonText> : details.slippage}</dd></div>
+      {details.refund ? <div><dt>If it fails</dt><dd>{quoting ? <SkeletonText>{details.refund}</SkeletonText> : amountIcons(details.refund)}</dd></div> : null}
     </dl>
   );
 }

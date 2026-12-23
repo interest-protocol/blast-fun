@@ -234,7 +234,7 @@ function useSourceReads({ sdk, selection, wallet }: ReadArgs, { quote, settled, 
     staleTime: Infinity,
     retry: 1,
   });
-  return { balance, evmWallet, wrongChain, allowance, allowanceKey };
+  return { balance, balanceKey, evmWallet, wrongChain, allowance, allowanceKey };
 }
 
 function recentSubmissionKey(blastAddress: string) {
@@ -282,7 +282,7 @@ export function useBridgeHistory(sdk: BridgeSdk, blastAddress: string | null, un
   });
 }
 
-type SendKeys = Readonly<{ quoteKey: readonly unknown[]; allowanceKey: readonly unknown[] }>;
+type SendKeys = Readonly<{ quoteKey: readonly unknown[]; allowanceKey: readonly unknown[]; balanceKey: readonly unknown[] }>;
 
 function sendLockMessage(): string {
   return navigator.locks ? SEND_UNSECURED_TEXT : "Check pending sends, then use another browser. Code: bridge_send_unsecured.";
@@ -311,7 +311,7 @@ function quoteNeedsReview(fresh: Quote, agreed: Quote | undefined) {
 type FeeReview = Readonly<{ inputs: string; agreed: Quote; ask: BridgeRequest; source: SourceWallet; amount: string }>;
 
 /** Approve, switch and bridge: each re-asks Mayan for a bound quote and checks it before any wallet call. */
-function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, solanaAddress, solanaSignature, evmWallet }: Readonly<{
+function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sourceId, solanaAddress, solanaSignature, evmWallet }: Readonly<{
   sdk: BridgeSdk;
   selection: Selection;
   keys: SendKeys;
@@ -319,6 +319,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   now: () => number;
   onPaused: (error: unknown) => void;
   onSent: () => void;
+  /** The wallet app and its address: two apps can hold one address. */
+  sourceId: string | null;
   solanaAddress: string | null;
   /** The Solana send still pending, from any tab. */
   solanaSignature: string | null;
@@ -340,11 +342,11 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   // A newer send ends what was said about an older one, for good.
   if (solanaSignature && solanaNotice && solanaNotice.signature !== solanaSignature) setSolanaNotice(null);
   const evmProvider = evmWallet?.provider ?? null;
-  const connected = useRef({ evm: evmProvider, solana: solanaAddress });
-  useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress }; }, [evmProvider, solanaAddress]);
+  const connected = useRef({ evm: evmProvider, solana: solanaAddress, id: sourceId });
+  useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress, id: sourceId }; }, [evmProvider, solanaAddress, sourceId]);
   const running = useRef(false);
   const walletCancelled = useRef(false);
-  // Closing the sheet or changing EVM connectors aborts any wallet request that has not started,
+  // Closing the sheet or changing the source wallet aborts any wallet request that has not started,
   // including one the SDK is still preparing. The closing animation keeps the card mounted.
   const sheetOpen = useSheetOpen();
   const life = useRef<AbortController | null>(null);
@@ -353,10 +355,15 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     const controller = new AbortController();
     life.current = controller;
     return () => controller.abort();
-  }, [evmProvider, sheetOpen]);
-  const inputs = keys.quoteKey.join("|");
-  /** True when no wallet may open for this press: the card closed, or another wallet is connected now. */
-  const abandoned = (source: SourceWallet, press: AbortSignal) => press.aborted || (source.kind === "evm" ? connected.current.evm !== source.provider : connected.current.solana !== source.address);
+  }, [evmProvider, sheetOpen, sourceId]);
+  const inputs = [...keys.quoteKey, sourceId].join("|");
+  /** True when no wallet may open for this press: the card closed, another wallet is connected now, or its latest balance no longer covers the amount. */
+  const abandoned = (ask: BridgeRequest, source: SourceWallet, press: AbortSignal) => {
+    if (press.aborted || connected.current.id !== sourceId) return true;
+    if (source.kind === "evm" && connected.current.evm !== source.provider) return true;
+    const held = queryClient.getQueryData<bigint>(keys.balanceKey);
+    return held !== undefined && exceedsBalance(BigInt(ask.amountIn64), held, token);
+  };
 
   /** The guard that runs before a wallet call; a refusal says so on the card. */
   const guarded = (quote: Quote, ask: BridgeRequest): boolean => {
@@ -449,8 +456,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       setRateChangedFor(inputs);
       return;
     }
-    if (abandoned(source, press)) return;
-    if (!await beforeTransaction("Approval", press) || abandoned(source, press) || !guarded(fresh, ask)) return;
+    if (abandoned(ask, source, press)) return;
+    if (!await beforeTransaction("Approval", press) || abandoned(ask, source, press) || !guarded(fresh, ask)) return;
     await sdk.approve(fresh, ask, source, press, walletStep);
     // The approval succeeded. If the read fails, refresh the saved allowance independently.
     try {
@@ -482,13 +489,13 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
       return;
     }
     // The wallet or the clock may have moved while the allowance was read.
-    if (abandoned(source, press) || !guarded(fresh, ask)) return;
+    if (abandoned(ask, source, press) || !guarded(fresh, ask)) return;
     if (!feeAccepted && estimatesBridgeInReceipt(fresh)) {
       setFeeReview({ inputs, agreed: fresh, ask, source, amount: fromAmount });
       setFeeOpen(true);
       return;
     }
-    if (!await beforeTransaction("Bridge", press) || abandoned(source, press) || !guarded(fresh, ask)) return;
+    if (!await beforeTransaction("Bridge", press) || abandoned(ask, source, press) || !guarded(fresh, ask)) return;
     await sendQuotedBridge(fresh, ask, source, fromAmount, press);
   };
 
@@ -539,7 +546,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const bridge = (ask: BridgeRequest, source: SourceWallet, amount: string) => submit(ask, source, amount, shown, false);
   // The second press rechecks the quoted receipt.
   const confirmFee = () => {
-    if (!feeReview || !feeOpen) return;
+    if (!feeReview || !feeOpen || feeReview.inputs !== inputs) return;
     setFeeOpen(false);
     submit(feeReview.ask, feeReview.source, feeReview.amount, feeReview.agreed, true);
   };
@@ -756,11 +763,12 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   }, []);
 
   const wallet: SourceWallet | null = wallets[info.kind];
+  const source = wallets.sources[info.kind];
   const { solanaAddress, signature, solanaPending } = usePendingSolanaSubmission(wallet);
   const unconfirmed = useUnconfirmedEvmSend(wallet);
   const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals);
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
-  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, solanaSignature: signature, evmWallet: wallet?.kind === "evm" ? wallet : null });
+  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), sourceId: source.current?.id ?? null, solanaAddress, solanaSignature: signature, evmWallet: wallet?.kind === "evm" ? wallet : null });
   const switchingNetwork = chainChoice?.switching === true;
   const { action, balance, balanceFailed, balanceLoading, error, insufficient, message } = formAction({
     reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed,
@@ -796,14 +804,14 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
     send.clearTransfer();
     send.dismissFailed();
   };
-  const source = wallets.sources[info.kind];
   const retryBalance = () => { void reads.balance.refetch(); };
   const working = workingWords(send, { switchingTo: switchingNetwork ? info.label : null, wallet: source.current?.name });
   /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
   const mainAction = (focusAmount: () => void): BridgeMainAction => ({
     ...bridgeInButton(action, { chain: info, token, atoms, invalid: amountError !== undefined, balanceFailed, working }, { press, focusAmount, retryBalance }),
     asPressed: true,
-    terms: [chain, token.mayan, toIndex, atoms, wallet?.address, blastAddress].join(" "),
+    // The app too: two apps can hold one address, and only the one on screen may be asked.
+    terms: [chain, token.mayan, toIndex, atoms, source.current?.id, wallet?.address, blastAddress].join(" "),
   });
   const rows = mergeRows(send.sent, reads.history.data ?? []);
   const tracking = rows.some((row) => row.hash === send.transfer?.hash);

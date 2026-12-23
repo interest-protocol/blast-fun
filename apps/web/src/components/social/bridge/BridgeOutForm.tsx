@@ -73,7 +73,7 @@ import { viewerSession } from "../viewer-session";
 type Approval = MayanBridgeOutTerms["approval"];
 type OutboundQuote = Readonly<{ approval: Approval; display?: MayanBridgeOutQuoteDisplay }>;
 export type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement> }>;
-type FeeReview = Readonly<{ key: string; approval: Approval }>;
+type FeeReview = Readonly<{ pressKey: string; approval: Approval }>;
 const noToken = async () => null;
 const ZERO_ATOMS = 0n;
 const NO_ROUTE = diagnosticMessage("No route for this amount. Try a different amount.", { code: "bridge_no_route" });
@@ -420,8 +420,11 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     chain, from, to, amount, sender, recipient, signedIn, sheetOpen, paused: Boolean(step), changed,
   });
   const evmProvider = wallet?.kind === "evm" ? wallet.provider : null;
-  const active = useRef({ key, evmProvider });
-  useLayoutEffect(() => { active.current = { key, evmProvider }; }, [key, evmProvider]);
+  const source = wallets.sources[info.kind];
+  // The app too: two apps can hold one address, and only the one on screen may be asked.
+  const pressKey = [key, source.current?.id].join("|");
+  const active = useRef({ pressKey, evmProvider, short });
+  useLayoutEffect(() => { active.current = { pressKey, evmProvider, short }; }, [pressKey, evmProvider, short]);
   useLayoutEffect(() => {
     if (!sheetOpen) return;
     const controller = new AbortController();
@@ -435,8 +438,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   });
   const wrongChain = wallet?.kind === "evm" && wallet.chainId !== info.chainId;
   const busy = step !== null || chainChoice.switching === true;
-  const source = wallets.sources[info.kind];
-  const reviewing = feeOpen && feeReview?.key === key;
+  const reviewing = feeOpen && feeReview?.pressKey === pressKey;
   const locked = busy || reviewing;
 
   function edit(work: () => void) {
@@ -450,13 +452,15 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     if (wrongChain || !sendInput || !accountKey || work.current || !life.current) return;
     const { wallet, sender, recipient, ask, approval } = sendInput;
     if (!confirmed && estimatesBridgeOutReceipt({ chain, to })) {
-      setFeeReview({ key, approval });
+      setFeeReview({ pressKey, approval });
       setFeeOpen(true);
       return;
     }
     const scope = captureScope();
     const { signal, release } = bridgeOutAbort([life.current.signal, accountSwitchSignal]);
-    const current = () => !signal.aborted && scope() && active.current.key === key && active.current.evmProvider === evmProvider;
+    const same = () => !signal.aborted && scope() && active.current.pressKey === pressKey && active.current.evmProvider === evmProvider;
+    // No wallet is asked for more than the latest balance holds.
+    const current = () => same() && !active.current.short;
     if (!current()) return release();
     work.current = true;
     setNotice(null);
@@ -486,7 +490,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
       },
     }).then((result) => {
       if (!result) return;
-      if (result.status !== "sent" && !current()) return;
+      if (result.status !== "sent" && !same()) return;
       if (result.status === "sent") {
         void queryClient.invalidateQueries({ queryKey: historyKey });
         const complete = bridgeOutComplete(result);
@@ -509,7 +513,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
         setNotice(result.text);
       }
     }).catch((error: unknown) => {
-      if (current()) setNotice(publicErrorMessage(error, "Couldn’t send. Check your wallets and try again.", "bridge_send_failed"));
+      if (same()) setNotice(publicErrorMessage(error, "Couldn’t send. Check your wallets and try again.", "bridge_send_failed"));
     }).finally(() => {
       release();
       work.current = false;
@@ -527,7 +531,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     void settlement.refetch({ cancelRefetch: false }).finally(() => setChecking(false));
   };
   /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
-  const mainAction = (focusAmount: () => void): BridgeMainAction => ({ asPressed: true, terms: key, ...bridgeOutButton({
+  const mainAction = (focusAmount: () => void): BridgeMainAction => ({ asPressed: true, terms: pressKey, ...bridgeOutButton({
     signedIn, connected: wallet !== null, signs, wrongChain, chain: info.label, unsettled: pending !== null, accountReady: sender !== null,
     symbol: from, atoms, invalid: atoms !== null ? ask === null : amountError !== undefined, short, quoteIssue, ready: sendInput !== null, reviewing, repriced: Boolean(repriced),
     balance: balance.status === "unavailable" && balance.retrying ? "loading" : balance.status,
@@ -544,8 +548,8 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
 
   return {
     acknowledge, amount, amountError, ask, balance, balanceLabel, busy, chain, feeReview, checkLastSend, edit,
-    estimated, from, history, info, input, key, locked, feeOpen, minimum, notice: chainChoice.networkError ?? notice, mainAction, onPrivy, output, pending, quote, quoteIssue,
-    recipient, refreshingRate, refund, resolution, rows: mergeRows(sent, rows), listed: rows, sent, send, sender, setAmount,
+    estimated, from, history, info, input, locked, minimum, notice: chainChoice.networkError ?? notice, mainAction, onPrivy, output, pending, quote, quoteIssue,
+    recipient, refreshingRate, refund, resolution, reviewing, rows: mergeRows(sent, rows), listed: rows, sent, send, sender, setAmount,
     setFeeReview, setFrom, setFeeOpen, setTo, settlement, sheetOpen, short, slippageBps, source, step, to, transfer, waitingForAmount, wallet,
   };
 }
@@ -573,7 +577,7 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
   const noticeId = useId();
   const amountId = useId();
   const goId = `${amountId}-go`;
-  const { feeReview, history, key, feeOpen, mainAction, onPrivy, send, setFeeReview, setFeeOpen, sheetOpen } = form;
+  const { feeReview, history, reviewing, mainAction, onPrivy, send, setFeeReview, setFeeOpen, sheetOpen } = form;
   const { signedIn, chainChoice, flipRef, onArrived, onFlip, sdk, wallets } = props;
   const go = mainAction(() => document.getElementById(amountId)?.focus());
   const { inFlight, tracked } = bridgeOutProgress(form);
@@ -600,8 +604,8 @@ export function BridgeOutForm(props: BridgeOutFormProps) {
       />
       {feeReview ? <BridgeFeeSheet onBack={() => setFeeOpen(false)} onClosed={() => setFeeReview((active) => active === feeReview ? null : active)} onSend={() => {
         setFeeOpen(false);
-        if (feeReview.key === key) void send(feeReview);
-      }} open={feeOpen && feeReview.key === key} /> : null}
+        if (reviewing) void send(feeReview);
+      }} open={reviewing} /> : null}
     </div>
   );
 }

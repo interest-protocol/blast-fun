@@ -433,22 +433,23 @@ function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: n
   return { pay, get: out > 0 ? out / 1e6 : null };
 }
 
+/** The rate a press found lower, once it is the rate of the amount on screen. */
+function movedRate({ send, reads, selection }: BridgeFormView): string | null {
+  const { current, facts, shown } = reads;
+  if (!send.rateChanged || !current || !facts || !shown) return null;
+  const minimum = `${facts.minimum} ${selection.to.symbol}`;
+  return estimatesBridgeInReceipt(shown) ? `Rate moved. Estimated after fees: ${minimum}.` : `Rate moved. You now get at least ${minimum}.`;
+}
+
 function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs["line"] {
-  const { facts } = form.reads;
-  const { to } = form.selection;
-  // An earlier send that is not settled leads: nothing about the amount matters before it.
+  const { line } = form.message;
+  // An earlier send that is not settled leads: nothing about this amount or its rate matters before it.
   if (!form.held) {
     const wrong = form.amountError ?? shortNote(form.insufficient, button, form.selection.token.symbol);
     if (wrong) return { text: wrong, err: true };
+    const moved = line?.tone === "error" ? null : movedRate(form);
+    if (moved) return { text: moved, err: false };
   }
-  if (form.send.rateChanged && facts)
-    return {
-      text: form.reads.shown && estimatesBridgeInReceipt(form.reads.shown)
-        ? `Rate moved. Estimated after fees: ${facts.minimum} ${to.symbol}.`
-        : `Rate moved. You now get at least ${facts.minimum} ${to.symbol}.`,
-      err: false,
-    };
-  const line = form.message.line;
   if (line) {
     const signature = lineSignature(line, form.signature);
     return {
@@ -460,10 +461,11 @@ function inboundLine(form: BridgeFormView, button: BridgeMainAction): FormInputs
   return { text: "", err: false };
 }
 
-function inboundDetails(form: BridgeFormView): FormInputs["details"] {
-  const { current, facts, shown, waiting } = form.reads;
+/** `quoting`: the figures on hand are the previous amount's, and the view only keeps their places. */
+function inboundDetails(form: BridgeFormView, quoting: boolean): FormInputs["details"] {
+  const { current, facts, shown } = form.reads;
   const { token, to, info } = form.selection;
-  if (!facts || !shown || !(current || waiting)) return null;
+  if (!facts || !shown || !(current || quoting)) return null;
   // Its own send keeps its terms on screen while the wallet asks.
   if (form.held && !form.send.transfer) return null;
   const quoted = quoteFacts(shown, token);
@@ -487,6 +489,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   const action = form.mainAction(focusAmount);
   // Until the rate for this amount arrives, the figures on hand are the previous amount's.
   const facts = reads.current ? reads.facts : null;
+  const quoting = reads.waiting && !facts && !form.error;
   return {
     into: true,
     chain,
@@ -499,7 +502,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     payUsd: form.amount && facts ? usd.pay : null,
     out: facts?.amount ?? null,
     outUsd: facts ? usd.get : null,
-    quoting: reads.waiting && !facts && !form.error,
+    quoting,
     // Inbound quotes a Mayan fee as its own figure, so the row is there from the first rate.
     fees: true,
     wallet: extras.wallet,
@@ -515,7 +518,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     action,
     locked: form.inputsDisabled,
     flipOff: form.locked || !extras.reverse,
-    details: inboundDetails(form),
+    details: inboundDetails(form, quoting),
     detailsOpen: panel.details,
     recent: recentRows(form.rows, panel.watched),
   };
@@ -585,9 +588,9 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
           onClosed={() => form.setFeeReview((active) => (active === feeReview ? null : active))}
           onSend={() => {
             form.setFeeOpen(false);
-            if (feeReview.key === form.key) void form.send(feeReview);
+            if (form.reviewing) void form.send(feeReview);
           }}
-          open={form.feeOpen && feeReview.key === form.key}
+          open={form.reviewing}
         />
       ) : null}
     </>

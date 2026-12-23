@@ -80,10 +80,10 @@ function evm(address = SOURCE): EvmWallet {
 
 const coded = (code: unknown) => Object.assign(new Error("refused"), { code });
 
-/** The card's wallets as `BridgeCard` hands them over: `wallet` is the one that pays for its kind. */
-function walletsFor(wallet: SourceWallet | null): BridgeWallets {
+/** The card's wallets as `BridgeCard` hands them over: `wallet`, held by `app`, is the one that pays for its kind. */
+function walletsFor(wallet: SourceWallet | null, app: string): BridgeWallets {
   const source = (kind: SourceWallet["kind"]) => {
-    const current = wallet?.kind === kind ? { id: wallet.address, address: wallet.address, name: "Test wallet", icon: null } : null;
+    const current = wallet?.kind === kind ? { id: `${app}:${wallet.address}`, address: wallet.address, name: app, icon: null } : null;
     return { current, options: current ? [current] : [] };
   };
   return {
@@ -106,7 +106,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
   const client = createTestQueryClient({ queries });
   // Arrival deduplication is shared across the status read and view for the app's cache lifetime.
   client.setQueryDefaults(["bridge", "arrival"], { gcTime: GC_MS });
-  const render = (next: SourceWallet | null, key = "first", sheetOpen = true) => {
+  const render = (next: SourceWallet | null, key = "first", sheetOpen = true, app = "Test wallet") => {
     const form = (
       <BridgeForm
         key={key}
@@ -116,7 +116,7 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
         onSignIn={() => undefined}
         sdk={sdk}
         signedIn={signedIn}
-        wallets={walletsFor(next)}
+        wallets={walletsFor(next, app)}
       />
     );
     return act(async () => root.render(withQueryClient(client, inSheet
@@ -1154,6 +1154,64 @@ test("a press while the minimum falls asks again at the new rate, and sends noth
     assert.equal(calls.sends, 0);
     await form.press();
     assert.equal(calls.sends, 1);
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("another app with the same address is never asked for a press that began on the first", async () => {
+  const calls = newCalls();
+  const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+  let quoted: () => Promise<void> = async () => {};
+  const sdk = fakeSdk(calls, [QUOTES.solToSuiUsdc]);
+  const held: SourceWallet = { kind: "solana", address, signTransaction: async (bytes) => bytes };
+  const form = await mount({ ...sdk, quote: async (input) => { await quoted(); return sdk.quote(input); } }, calls, held, {});
+  const connect = (app: string) => form.rerender(held, "first", true, app);
+  const ready = () => waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+  try {
+    await connect("Phantom");
+    await act(async () => form.container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!.click());
+    await act(async () => (await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((option) => option.textContent === "Solana"), "Solana")).click());
+    await act(async () => [...form.container.querySelectorAll<HTMLButtonElement>("[aria-label='Coin to receive'] button")].find((option) => option.textContent === "USDC")!.click());
+    await form.type("0.1");
+    await ready();
+    await pressDuring(form.button(), async () => { await connect("Solflare"); await ready(); });
+    assert.equal(calls.sends, 0, "the app changed under the press");
+
+    let answer = () => {};
+    quoted = () => new Promise<void>((resolve) => { answer = resolve; });
+    await act(async () => form.button().click());
+    await waitFor(() => form.blocked(), "the press preparing");
+    await connect("Phantom");
+    quoted = async () => {};
+    await act(async () => answer());
+    await ready();
+    assert.equal(calls.sends, 0, "the app changed while the press prepared");
+
+    await act(async () => form.button().click());
+    await waitFor(() => calls.sends === 1, "the next press asks the app on screen");
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a balance that falls while a press prepares opens no wallet, and the button says so", async () => {
+  const calls = newCalls();
+  let balance = 1_000_000_000n;
+  let onQuote: () => Promise<void> = async () => {};
+  const sdk = fakeSdk(calls, [QUOTE], { balance: async () => balance });
+  const form = await mount({ ...sdk, quote: async (input) => { await onQuote(); return sdk.quote(input); } }, calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+    onQuote = async () => {
+      balance = 1n;
+      await form.client.invalidateQueries({ queryKey: ["bridge", "balance"] });
+    };
+    await form.press();
+    await waitFor(() => form.button().textContent === "Not enough USDC", "the reason");
+    assert.equal(calls.sends, 0);
   } finally {
     await form.unmount();
   }

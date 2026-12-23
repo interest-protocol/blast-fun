@@ -93,7 +93,7 @@ function evmWallet(name: string, address: string, signatures?: string[]) {
     disconnect: () => undefined, switchChain: async () => undefined,
     getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method, params }) => {
       if (method === "personal_sign" && signatures) {
-        signatures.push(toUtf8String(params![0] as string));
+        signatures.push(toUtf8String((params as string[])[0]!));
         return `0x${"ff".repeat(65)}`;
       }
       return method === "eth_chainId" ? "0x2105" : null;
@@ -101,11 +101,19 @@ function evmWallet(name: string, address: string, signatures?: string[]) {
   };
 }
 
+const SOLANA = "7Np41oeYqPefeNQEHSv1UDhYrehxin3NStELsSKCT4K2";
+
+/** A Solana wallet app that holds `SOLANA` and can sign a message. */
+function solanaWallet(name: string) {
+  const features = { "solana:signMessage": {} };
+  return { address: SOLANA, disconnect: () => undefined, standardWallet: { name, icon: "", features, accounts: [{ address: SOLANA, features: Object.keys(features) }] } };
+}
+
 type Connects = Array<Parameters<PrivySourceWallets["connectWallet"]>[0]>;
 
-function wallets(connects: Connects, evm: ReturnType<typeof evmWallet>[]): PrivySourceWallets {
+function wallets(connects: Connects, evm: ReturnType<typeof evmWallet>[], solana: ReturnType<typeof solanaWallet>[] = []): PrivySourceWallets {
   return {
-    evm: evm as unknown as PrivySourceWallets["evm"], solana: [],
+    evm: evm as unknown as PrivySourceWallets["evm"], solana: solana as unknown as PrivySourceWallets["solana"],
     connectWallet: (options) => void connects.push(options),
     signSolanaMessage: async () => { throw new Error("not used"); },
     signSolanaTransaction: async () => { throw new Error("not used"); },
@@ -336,21 +344,89 @@ function baseBalance(wei: bigint) {
   });
 }
 
-test("inbound: a changed amount never keeps the minimum, fee or rate of the one before", async (t) => {
+/** The captured answer, worth this much SUI at least, for this much ETH. */
+const suiRoute = (minimum: number, wei = "10000000000000000") => ({
+  ...ETH_TO_SUI, effectiveAmountIn64: wei, minAmountOut: minimum, minAmountOutBaseUnits: String(minimum * 1e9), minReceived: minimum,
+});
+
+test("inbound: a changed amount never keeps the minimum, fee, rate or refund of the one before", async (t) => {
   let asked = 0;
-  await mayan(t, () => quoted(++asked === 1 ? ETH_TO_SUI : { ...ETH_TO_SUI, effectiveAmountIn64: "20000000000000000" }));
+  await mayan(t, () => quoted(++asked === 1 ? ETH_TO_SUI : { ...suiRoute(20, "20000000000000000"), slippageBps: 100 }));
   const panel = await mount({ signedIn: false });
   t.after(panel.unmount);
   await payWithEth(panel);
-  const quotedRows = () => /24\.42/.test(panel.q(".ws-rows")?.textContent ?? "") && /ETH/.test(panel.q(".ws-dt")?.textContent ?? "");
+  const rows = () => panel.q(".ws-rows")!;
   await panel.type("ws-br-amt", "0.01");
-  await waitFor(quotedRows, "the first quote");
+  await waitFor(() => /24\.42/.test(rows().textContent ?? ""), "the first quote");
+  await panel.click(panel.q(".ws-dt"));
+  const before = { rate: panel.q(".ws-dt .num")!.textContent, slippage: panel.q(".ws-q")!.textContent };
+  assert.match(before.rate!, /ETH/);
   await panel.type("ws-br-amt", "0.02");
+  const shown = (element: Element) => { const copy = element.cloneNode(true) as Element; for (const place of copy.querySelectorAll('[aria-hidden="true"]')) place.remove(); return copy.textContent ?? ""; };
   assert.equal(panel.q("output")?.textContent, "…");
-  assert.equal(panel.q(".ws-rows")?.getAttribute("aria-label"), "Getting the rate");
-  assert.doesNotMatch(panel.text(), /24\.\d/, "no figure of the first amount");
-  assert.ok(panel.q(".ws-dt"), "an open Details stays where it is");
-  await waitFor(quotedRows, "the quote for the new amount");
+  assert.equal(rows().getAttribute("aria-label"), "Getting the rate");
+  assert.equal(shown(rows()), "At leastFee", "neither figure of the first amount");
+  assert.doesNotMatch(shown(panel.q(".ws-dt")!), /\d/, "nor its rate");
+  assert.equal(shown(panel.q(".ws-q")!), "SlippageIf it fails", "nor its other terms; the open rows keep their places");
+  await waitFor(() => /20 SUI/.test(rows().textContent ?? ""), "the quote for the new amount");
+  assert.match(shown(panel.q(".ws-q")!), /1%/);
+});
+
+test("inbound: a network that did not change keeps no figure of an earlier amount", async (t) => {
+  let answers = 0;
+  await mayan(t, () => quoted(++answers === 1 ? suiRoute(24) : suiRoute(20, "20000000000000000")));
+  baseBalance(10n ** 18n);
+  const elsewhere = { ...evmWallet("MetaMask", SOURCE), chainId: "eip155:1", switchChain: async () => { throw new Error("declined"); },
+    getEthereumProvider: async (): Promise<Eip1193> => ({ request: async ({ method }) => method === "eth_chainId" ? "0x1" : null }) };
+  const panel = await mount({ signedIn: true, evm: [elsewhere] });
+  t.after(panel.unmount);
+  await payWithEth(panel);
+  await panel.type("ws-br-amt", "0.01");
+  await waitFor(() => /24 SUI/.test(panel.q(".ws-rows")?.textContent ?? "") && panel.primary()?.textContent === "Switch to Base", "the first amount");
+  await panel.click(panel.primary());
+  await waitFor(() => panel.q("#ws-br-line")?.getAttribute("data-err") === "true", "the network error");
+  await panel.type("ws-br-amt", "0.02");
+  assert.doesNotMatch(panel.text(), /24 SUI/);
+  await waitFor(() => /20 SUI/.test(panel.q(".ws-rows")?.textContent ?? ""), "the figures of the new amount");
+});
+
+test("inbound: a moved rate never outlives its amount, and never hides a failure or an unsettled send", async (t) => {
+  let answer = quoted(suiRoute(24));
+  await mayan(t, () => answer);
+  baseBalance(10n ** 18n);
+  t.after(() => window.localStorage.clear());
+  const panel = await mount({ signedIn: true, evm: [evmWallet("MetaMask", SOURCE)] });
+  t.after(panel.unmount);
+  await payWithEth(panel);
+  const says = (words: string) => waitFor(() => panel.primary()?.textContent === words, words);
+  const line = () => panel.q("#ws-br-line")?.textContent ?? "";
+  await panel.type("ws-br-amt", "0.01");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()), "a ready button");
+  answer = quoted(suiRoute(23));
+  await panel.click(panel.primary());
+  await says("Bridge at new rate");
+  assert.match(line(), /Rate moved\. .*23 SUI/);
+
+  answer = { status: 500, body: {} };
+  await panel.click(panel.primary());
+  await says("Try again");
+  assert.doesNotMatch(line(), /Rate moved/);
+  assert.match(line(), /Code: /, "the failure and its code");
+
+  answer = quoted(suiRoute(23));
+  await panel.click(panel.primary());
+  await waitFor(() => /Rate moved/.test(line()), "the moved rate again");
+  await panel.type("ws-br-amt", "0.02");
+  assert.doesNotMatch(line(), /Rate moved/, "the minimum of another amount");
+
+  await panel.type("ws-br-amt", "0.01");
+  await waitFor(() => /Rate moved/.test(line()), "the first amount, still to review");
+  await act(async () => {
+    window.localStorage.setItem(`blast:evm-bridge-submission:${SOURCE}`, `base:${Date.now()}`);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: `blast:evm-bridge-submission:${SOURCE}` }));
+  });
+  await says("I checked, start over");
+  assert.match(line(), /Base.*bridge_send_unconfirmed/s);
 });
 
 test("inbound: an earlier send that is not settled is told before a short balance", async (t) => {
@@ -368,12 +444,12 @@ test("inbound: an earlier send that is not settled is told before a short balanc
   t.after(() => window.localStorage.clear());
   await waitFor(() => panel.primary()?.textContent === "I checked, start over", "the held send");
   assert.match(panel.q("#ws-br-line")?.textContent ?? "", /Base/);
-  assert.equal(panel.q(".ws-rows"), null, "no terms for a trade that cannot be made yet");
+  assert.ok(panel.q(".ws-rows") === null, "no terms for a trade that cannot be made yet");
 });
 
-async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOutQuote>[3]) {
+async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOutQuote>[3], chain: Parameters<typeof mockBridgeOutQuote>[1] = "base") {
   const signatures: string[] = [];
-  const asked = mockBridgeOutQuote(t, "base", undefined, options);
+  const asked = mockBridgeOutQuote(t, chain, undefined, options);
   FetchRequest.registerGetUrl(async () => { throw new Error("no chain RPC in tests"); });
   t.after(() => FetchRequest.registerGetUrl(FetchRequest.createGetUrlFunc()));
   const panel = await mount({ signedIn: true, reverse: true, evm: [evmWallet("MetaMask", SOURCE, signatures)] });
@@ -459,6 +535,41 @@ test("outbound: a press does nothing when the amount changed before it lifted", 
   assert.deepEqual(signatures, []);
   await panel.click(panel.primary());
   await waitFor(() => signatures.length === 1, "the next press asks for what is on screen");
+});
+
+test("outbound: another app with the same address is never asked for a press that began on the first", async (t) => {
+  const { panel } = await outbound(t, {}, "solana");
+  const asked: string[] = [];
+  const connect = (name: string) => act(async () => panel.store.publish({
+    ...wallets(panel.connects, [], [solanaWallet(name)]),
+    signSolanaMessage: async ({ wallet }) => { asked.push(wallet.standardWallet.name); throw new Error("declined"); },
+  }));
+  const ready = () => waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  await connect("Phantom");
+  await panel.click(panel.coin("Get"));
+  await panel.click(await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent === "Solana"), "Solana"));
+  await panel.click(await waitFor(() => panel.rows("Coins on Solana")[0], "a coin on Solana"));
+  await panel.type("ws-br-amt", "0.5");
+  await ready();
+  await pressDuring(panel.primary()!, async () => { await connect("Solflare"); await ready(); });
+  assert.deepEqual(asked, []);
+  await panel.click(panel.primary());
+  await waitFor(() => asked.length === 1, "the next press");
+  assert.deepEqual(asked, ["Solflare"]);
+});
+
+test("outbound: a balance that falls while a press prepares asks no wallet, and the button says so", async (t) => {
+  const { panel, signatures } = await outbound(t, {});
+  await panel.type("ws-br-amt", "0.5");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  const balance = panel.client.getQueryCache().getAll().find(({ state }) => (state.data as { atoms?: unknown } | undefined)?.atoms !== undefined);
+  assert.ok(balance, "the balance on screen");
+  await act(async () => {
+    panel.primary()!.click();
+    panel.client.setQueryData(balance.queryKey, { ...(balance.state.data as object), atoms: 1n });
+  });
+  await waitFor(() => panel.primary()?.textContent === "Not enough SUI", "the reason");
+  assert.deepEqual(signatures, []);
 });
 
 test("outbound: a press while the minimum falls asks the wallet for the minimum that was on screen", async (t) => {
