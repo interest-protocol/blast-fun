@@ -35,13 +35,15 @@ export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: Open
 }
 
 /**
- * Takes the covered page and its side column out of the keyboard's reach, and gives them back when the coin never opens,
- * with the focus a keyboard press left on its row. Home's own header, tab bar and dock stay in view, so only its lists
- * are taken.
+ * Takes the covered page, its side column and a phone's 24h strip out of the keyboard's reach, and gives them back when
+ * the coin never opens, with the focus a keyboard press left on its row. Home's own header, tab bar and dock stay in
+ * view, so only its lists are taken.
  */
 function holdPage(column: HTMLElement | null | undefined) {
   const page = column?.querySelector<HTMLElement>("[data-home-lists]") ?? column?.querySelector<HTMLElement>("#view");
-  const covered = [page, column?.parentElement?.querySelector<HTMLElement>(":scope > aside")].filter((part) => part != null);
+  const shell = column?.parentElement;
+  const covered = [page, shell?.querySelector<HTMLElement>(":scope > aside"), shell?.querySelector<HTMLElement>("[data-shell-strip]")]
+    .filter((part) => part != null);
   const focused = document.activeElement;
   for (const part of covered) part.inert = true;
   return () => {
@@ -82,6 +84,7 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
       { label: "Liquidity", value: coin.kind === "bonding" || coin.kind === "graduating" ? null : activity?.liquidity?.text },
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
-      { label: "USD high", value: undefined },
+      // A listed coin's page has no high: its chart starts when we began to follow it.
+      { label: "USD high", value: coin.address && indexedPoolCoin(coin.address) ? null : undefined },
     ]} />} />;
 }

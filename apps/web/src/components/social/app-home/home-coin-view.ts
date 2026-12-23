@@ -185,6 +185,9 @@ export function isDexMarket(row: MarketFacts): boolean {
   return row.lifecycle === "migrated" && !onItsOwnCurve(row);
 }
 
+/** Where a pressed coin is, for its opening frame. A coin on its curve has the source lifecycle `migrated` too. */
+export const openingKind = (row: MarketFacts) => isDexMarket(row) ? "graduated" : "bonding";
+
 /** A missing launch ID means an unread payout only for a coin still on its Blast curve. */
 export function hasBondingCurve(row: MarketFacts & Pick<AppHomeCoin, "launch_id">): boolean {
   return !isDexMarket(row) && (row.venue === "blast_curve" || !!row.curve || !!row.launch_id);

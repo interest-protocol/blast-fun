@@ -680,6 +680,8 @@
   .phoneChrome > :global(:is([data-shell-topbar], [data-shell-strip])) {
     margin-inline: calc(-1 * var(--page-gutter));
   }
+  /* A coin page has its own row of recent coins, also at a graduated sale's address. */
+  .shell:has(:global([data-coin-page=""])) > .phoneChrome > :global([data-shell-strip]) { display: none; }
   /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line. */
   @supports (animation-timeline: scroll()) {
     .shell:not(:has(:global(.presale-discovery))) > .phoneChrome > :global([data-shell-topbar])::before {

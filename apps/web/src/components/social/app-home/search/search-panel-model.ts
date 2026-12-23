@@ -13,7 +13,7 @@ import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
-import { changeView, type HomeCoinView } from "../home-coin-view.ts";
+import { changeView, openingKind, type HomeCoinView } from "../home-coin-view.ts";
 
 /**
  * Home's search panel, as the board (V60) builds it: with nothing typed, the Hot strip (the day's
@@ -166,7 +166,7 @@ export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
-    ...(match?.lifecycle === "migrated" && { kind: "graduated" }),
+    ...(match && { kind: openingKind(match) }),
     name: coin.name,
     sub: coin.symbol,
     label: [coin.name, coin.symbol, cap ? `market cap ${cap}` : null, match && change ? `${change.text} over ${movePeriod(match, "24h", match.readAtMs)}` : null].filter(Boolean).join(", "),

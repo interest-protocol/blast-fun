@@ -14,12 +14,13 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
+import { openingKind } from "../app-home/home-coin-view.ts";
 import { recentMarketBatches, type RecentCoin } from "./recent-coins.ts";
 
 /** Undefined while loading, null when no reliable comparison is available. */
 export type RecentMove = Readonly<{ change: number | null | undefined; since?: number; name?: string; kind?: OpeningCoin["kind"] }>;
 
-const coinFacts = ({ name, lifecycle }: HomeCoin) => ({ name, ...(lifecycle === "migrated" && { kind: "graduated" as const }) });
+const coinFacts = (row: HomeCoin) => ({ name: row.name, kind: openingKind(row) }) satisfies Partial<RecentMove>;
 
 export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1], asOf: number, now: number) {
   if (price === null || (coin.presale_id && coin.lifecycle !== "migrated")) return null;
