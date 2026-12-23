@@ -55,9 +55,9 @@ test("a vested presale claim starts escrow and keeps the action labels accurate"
   const target = saleClaimTarget("claim_tokens", { presale_id: "0xlake", name: "Lake", symbol: "LAKE", quote_symbol: "SUI" }, "0 SUI", "440,000,000 LAKE", true);
   assert.equal(target.done.title, "Your buyer vesting has started");
   assert.equal(target.done.sub, "Lake · tokens in your vesting schedule");
-  assert.equal(claimButtonText({ state: "claiming" }, "Start your vesting", "claim_tokens"), "Starting vesting");
-  assert.equal(claimButtonText({ state: "done", digest: "d" }, "Start your vesting", "claim_tokens"), "Vesting started");
-  assert.equal(claimButtonText({ state: "failed", code: "rejected", message: "" }, "Start your vesting", "claim_tokens"), "Start your vesting");
+  assert.equal(claimButtonText({ state: "claiming" }, "Start vesting", "claim_tokens"), "Starting vesting");
+  assert.equal(claimButtonText({ state: "done", digest: "d" }, "Start vesting", "claim_tokens"), "Vesting started");
+  assert.equal(claimButtonText({ state: "failed", code: "rejected", message: "" }, "Start vesting", "claim_tokens"), "Start vesting");
 });
 
 /**

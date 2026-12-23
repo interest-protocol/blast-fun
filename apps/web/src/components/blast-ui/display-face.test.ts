@@ -53,7 +53,7 @@ const ROLES = [
   // The Sale and Coin boards (2026-10-27): the sale and coin titles, and the raise and price figures.
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-name`, PAGE_TITLE],
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-raised > b`, { weight: "650", spacing: "-.04em", tabular: false }],
-  // The upcoming sale's whitelist answer (2026-11-20): the viewer's amount, set like the raise above.
+  // The upcoming sale's allowlist answer (2026-11-20): the viewer's amount, set like the raise above.
   ["components/presale-pages/presales.module.css", `${SCOPE}.access-figure > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/coins/coins.module.css", ".swapDialog.flow .head h2", { weight: "700", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/coin/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],

@@ -6,7 +6,7 @@ installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
-const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { useDevHolding } = await import("./wallet-holders.ts");
 
@@ -47,6 +47,8 @@ test("the dev's balance stays through a failed read until it is too old to show"
   await act(async () => { client.setQueryData(direct, { at: READ_AT + 1, balance: 30n }); });
   await act(async () => { await client.refetchQueries({ queryKey: direct }); });
   assert.equal(client.getQueryState(direct)?.status, "error");
+  // The failed answer reaches React on a later timer than the refetch, so the row is read once the queries rest.
+  await act(async () => settleQueries(client));
   assert.equal(container.textContent, "30");
   t.mock.method(Date, "now", () => READ_AT + 121_000);
   await show(true);

@@ -9,9 +9,9 @@ import type { ApiResult } from "#web/components/social/social-api.ts";
 type Sale = SocialPresaleDetail["presale"];
 
 /**
- * What an upcoming sale's Blast box tells the viewer about buying in it
- * (approved 2026-11-20): on the whitelist and up to how much, not on it,
- * signed out of a whitelisted sale, open to everyone, still checking, or the
+ * What an upcoming or allowlist-only sale tells the viewer about buying in it
+ * (approved 2026-11-20): on the allowlist and up to how much, not on it,
+ * signed out of an allowlisted sale, open to everyone, still checking, or the
  * list could not be read.
  */
 export type SaleAccess =
@@ -85,7 +85,7 @@ function leafAccess(sale: Sale, address: string, leaf: ApiResult<AllowlistLeaf>,
 export function saleAccess(detail: SocialPresaleDetail, reads: SaleAccessReads): SaleAccess {
   const sale = detail.presale;
   if (!sale.allowlisted) return openAccess(sale);
-  // A sale with a public window lets any wallet buy from that time, after the whitelist goes first.
+  // A sale with a public window lets any wallet buy from that time, after the allowlist goes first.
   const publicFrom = detail.terms?.public_buy?.from_ms ?? null;
   if (reads.viewer === "signed_out") {
     const eligibility = detail.terms?.eligibility;
