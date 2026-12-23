@@ -48,7 +48,7 @@ import {
   type CostBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { EXPLAINED_UNRESOLVED, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
+import { ADDED_UP_UNRESOLVED, EXCLUDE_BUY_FEE, TRADE_PAYMENT_JOINS, TRADE_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
 
 /**
@@ -252,7 +252,7 @@ export const HOLDER_LEDGER_SQL = `
     ${TRADE_PAYMENT_JOINS}
     WHERE a.actor = w.address AND a.presale_id = $2::text AND a.kind = ANY($3::text[])
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $5::bigint ELSE $6::bigint END
-      AND NOT ${EXPLAINED_UNRESOLVED}
+      AND NOT ${ADDED_UP_UNRESOLVED} AND ${EXCLUDE_BUY_FEE}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     LIMIT $4
   ) r
@@ -276,7 +276,7 @@ export const CURVE_HOLDER_LEDGER_SQL = `
     FROM chain_read_v1.activity a
     ${TRADE_PAYMENT_JOINS}
     WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint
-      AND NOT ${EXPLAINED_UNRESOLVED}
+      AND NOT ${ADDED_UP_UNRESOLVED} AND ${EXCLUDE_BUY_FEE}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     LIMIT $4
   ) r

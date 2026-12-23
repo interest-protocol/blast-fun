@@ -8,8 +8,10 @@ export type PnlActivity = CostBasisRow & Readonly<{
   from_balances?: boolean;
   /** Not a trade: what the route of the swap event beside it kept of the coin. */
   route_leftover?: boolean;
-  /** An unresolved row that hides no trade: the transaction's pool swaps add up to its other rows. */
-  explained?: boolean;
+  /** An unresolved row that hides no trade: the transaction's pool swaps add up to the trades beside it. */
+  added_up?: boolean;
+  /** An unresolved row whose two pool swaps are worth the same: the coin went in and out again. */
+  passed_through?: boolean;
 }>;
 export type PnlBalanceChange = Readonly<{
   asset_id: string;
@@ -82,6 +84,11 @@ function inOrder(trades: readonly PnlActivity[], held: bigint, sold: bigint): re
   return buys.length === 1 && sells.length === 1 && held < sold ? [...buys, ...sells] : null;
 }
 
+/** Whether a route only passed through the coin: of a wallet that held none, it can have sold nothing. */
+function isPassedThrough({ activity, received, sent }: Movement, held: bigint): boolean {
+  return activity.length > 0 && activity.every((row) => row.passed_through) && received === sent && held === 0n;
+}
+
 /**
  * Owner rule (2026-12-23): whoever signs a swap made it, at the swap's own price. The indexer marks
  * every movement of a transaction it cannot parse as unproven custody, yet a signed swap that moved
@@ -93,12 +100,11 @@ function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[]
   const { activity, received, sent } = movement;
   const marks = activity.filter((row) => row.kind === "trade_unresolved");
   const swaps = activity.filter((row) => row.kind !== "trade_unresolved");
-  if (activity.length === 0 || !marks.every((row) => row.explained)) return null;
-  const net = received - sent;
-  if (swaps.length === 0) return net === 0n ? [] : null;
+  if (swaps.length === 0) return isPassedThrough(movement, held) ? [] : null;
   const trades = swaps.filter((row) => !row.route_leftover);
-  if (!trades.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return null;
+  if (!marks.every((row) => row.added_up) || !trades.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return null;
 
+  const net = received - sent;
   const { bought, sold } = executionBalance(trades);
   const complete = inOrder(trades, held, sold)?.map((row) => ({ ...row, accounting_complete: true }));
   if (!complete) return null;

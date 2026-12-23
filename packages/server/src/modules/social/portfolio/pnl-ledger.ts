@@ -7,7 +7,7 @@ import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, CO
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
 import {
-  EXPLAINED_UNRESOLVED, ROUTE_LEFTOVER, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, WALLET_ACTIVITY, transactionEvidence,
+  ADDED_UP_UNRESOLVED, PASSED_THROUGH, ROUTE_LEFTOVER, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, WALLET_ACTIVITY, transactionEvidence,
 } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
@@ -89,7 +89,8 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${UNPRICED_TRADE_USD}) ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text,
       (${SIGNED_TRADE}) IS TRUE AS signed_trade,
-      a.event_slot = 4294967295 AS from_balances, ${ROUTE_LEFTOVER} AS route_leftover, ${EXPLAINED_UNRESOLVED} AS explained
+      a.event_slot = 4294967295 AS from_balances, ${ROUTE_LEFTOVER} AS route_leftover,
+      ${ADDED_UP_UNRESOLVED} AS added_up, ${PASSED_THROUGH} AS passed_through
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a

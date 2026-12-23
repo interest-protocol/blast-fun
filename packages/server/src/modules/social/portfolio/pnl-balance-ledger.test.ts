@@ -65,14 +65,17 @@ test("a swap the wallet signed counts at its own price whatever route it took", 
   const sell = mergePnlBalances([claim, row("trade_sell", "20", 400n, net)], [claimed, change("20", 0n, 400n)], new Set(), new Set([ME]))[1];
   assert.deepEqual([sell?.kind, sell?.usd_value, sell?.pnl_cost_unknown, sell?.accounting_complete], ["trade_sell", "1.00", undefined, true]);
   assert.deepEqual(added([buy], 700n, 200n), [["trade_buy", "500"]], "coins that came and went inside the transaction are not a transfer");
-  assert.deepEqual(added([buy, mark({ explained: true })], 500n, 0n), [["trade_buy", "500"]], "a route over two pools");
+  assert.deepEqual(added([buy, mark({ added_up: true })], 500n, 0n), [["trade_buy", "500"]], "a route over two pools");
   assert.deepEqual(added([buy, mark()], 500n, 0n), [["trade_buy", "500"], ["trade_unresolved", null], unordered("1500")], "a buy and a smaller sell");
 });
 
-test("a route through the coin is no trade of it, and a round trip that made money stays unknown", () => {
-  assert.deepEqual(added([mark({ explained: true })], 0n, 0n), []);
-  assert.deepEqual(added([mark()], 0n, 0n), [["trade_unresolved", null], unordered("1000")]);
-  assert.deepEqual(added([mark({ explained: true })], 500n, 0n), [["trade_unresolved", null], unordered("1500")]);
+test("a route through a coin the wallet holds none of is no trade of it; any other round trip stays unknown", () => {
+  const through = mark({ passed_through: true });
+  const none = (rows: readonly PnlActivity[]) => mergePnlBalances(rows, [change("20", 0n, 0n)], new Set(), new Set([ME])).map((entry) => entry.kind);
+  assert.deepEqual(none([through]), []);
+  assert.deepEqual(none([mark()]), ["trade_unresolved", "pnl_unordered_balance"]);
+  assert.deepEqual(added([through], 0n, 0n), [["trade_unresolved", null], unordered("1000")], "it may have sold and rebought its own");
+  assert.deepEqual(added([through], 500n, 0n), [["trade_unresolved", null], unordered("1500")]);
 });
 
 test("what a signed swap leaves unexplained is the route's fee or a transfer", () => {

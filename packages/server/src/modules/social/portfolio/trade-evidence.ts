@@ -26,7 +26,7 @@ const STRATEGY = `decode('${strategyKey.toHex()}', 'hex')`;
 // The receipt publisher proves one net buy and, optionally, one exact fee row.
 // Exclude that row before pagination or per-wallet caps. A scalar lookup keeps
 // PostgreSQL from building a hash of every wallet's fees. No match means no fee.
-const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 4294967295 AND (
+export const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 4294967295 AND (
   SELECT true FROM chain_read_v1.blast_pnl_trade_evidence f
   WHERE f.kind = 'trade_buy' AND (f.checkpoint, f.tx_slot, f.owner, f.coin_type, f.digest, f.fee_part)
     = (a.checkpoint, a.tx_slot, a.actor, a.coin_type, a.digest, a.part)
@@ -41,11 +41,10 @@ const SAME_SWAP = "(d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_
 // someone else: those count only from the wallet's own evidence. A row read from balance changes
 // needs a pool swap of the coin too: a gift sent while unstaking SUI is not a sale.
 export const SIGNED_TRADE = `a.kind IN ('trade_buy','trade_sell') AND a.actor = a.tx_sender AND a.quote_amount > 0
-  AND (a.event_slot <> 4294967295 OR a.venue <> 'other' OR EXISTS (SELECT FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP}))`;
+  AND (a.event_slot <> 4294967295 OR EXISTS (SELECT FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP}))`;
 
-// A trade read from balance changes has no dollars when more than two coins moved (paying USDC for a coin
-// bought with SUI). Its value is then the coin's own pool swap in that transaction, when that swap is the
-// only trade of the coin there.
+// The coin's own pool swap in the transaction of a trade read from balance changes, when that swap
+// is the only trade of the coin there.
 const POOL_SWAP_USD = `CASE WHEN a.event_slot = 4294967295 AND a.kind IN ('trade_buy','trade_sell') AND NOT EXISTS (
     SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE}
       AND o.kind IN ('trade_buy','trade_sell','trade_unresolved') AND (o.event_slot, o.part) <> (a.event_slot, a.part)
@@ -57,22 +56,27 @@ export const ROUTE_LEFTOVER = `(a.event_slot = 4294967295 AND a.usd_value IS NUL
   SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell')
     AND o.event_slot < 4294967295 AND (o.quote_type, o.quote_amount) = (a.quote_type, a.quote_amount)))`;
 
-// An unresolved row stands for two or more pool swaps of the coin in one transaction. It hides nothing when
-// their dollars add up to the trades beside it, all one way, or, with no trade beside it, when the route
-// swapped the coin in and out again for the same dollars to the cent.
-export const EXPLAINED_UNRESOLVED = `(a.kind = 'trade_unresolved' AND (
-  SELECT count(d.usd_value) = count(*) AND CASE WHEN beside.trades = 0
-    THEN count(*) = 2 AND max(d.usd_value) - min(d.usd_value) < 0.01
-    ELSE abs(sum(d.usd_value) - beside.usd) <= beside.usd * 0.02 END
-  FROM (
-    SELECT count(*) AS trades, sum(o.usd_value) AS usd FROM chain_read_v1.activity o
-    WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell')
-  ) beside JOIN chain_read_v1.dex_swap_volume d ON ${SAME_SWAP}
-  GROUP BY beside.trades, beside.usd)) IS TRUE`;
+// An unresolved row stands for two or more pool swaps of the coin in one transaction. It hides nothing
+// when their dollars add up to the trades beside it: a swap the other way would count twice against them.
+// Half a percent leaves room for the route's fee.
+export const ADDED_UP_UNRESOLVED = `(a.kind = 'trade_unresolved' AND (
+  SELECT count(d.usd_value) = count(*) AND abs(sum(d.usd_value) - beside.usd) <= beside.usd * 0.005
+  FROM (SELECT sum(o.usd_value) AS usd FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell')) beside
+  JOIN chain_read_v1.dex_swap_volume d ON ${SAME_SWAP} GROUP BY beside.usd)) IS TRUE`;
+
+// Its two swaps are worth the same to the cent: the coin went in and out again. Of a wallet that held none
+// of it, that is the route passing through.
+export const PASSED_THROUGH = `(a.kind = 'trade_unresolved' AND (
+  SELECT count(*) = 2 AND count(d.usd_value) = 2 AND max(d.usd_value) - min(d.usd_value) < 0.01
+  FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP})) IS TRUE`;
 
 // The trade's own USD stamp prices its quote at that trade (Pyth when the quote has a feed, otherwise
-// the quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use).
-export const SWAP_USD = `coalesce(a.usd_value, ${POOL_SWAP_USD})`;
+// the quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use). A stamp read from
+// balance changes is missing when more than two coins moved (paying USDC for a coin bought with SUI), and
+// counts whatever else the wallet sent of the quote. The pool swap's dollars stand in when it is missing or
+// more than 2% from them.
+export const SWAP_USD = `(SELECT CASE WHEN a.usd_value IS NULL OR abs(a.usd_value - pool.usd) > pool.usd * 0.02
+  THEN pool.usd ELSE a.usd_value END FROM (SELECT ${POOL_SWAP_USD} AS usd) pool)`;
 
 // A wallet settlement in a quote with no oracle price has no USD value. Value its settled amount
 // at the swap's price per quote atom, in the same quote coin only.
