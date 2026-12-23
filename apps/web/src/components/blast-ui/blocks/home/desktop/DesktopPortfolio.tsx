@@ -34,7 +34,6 @@ import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
-import { rightClickRow } from "../../../right-click-buy.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -507,7 +506,7 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
   const { gain } = coin;
   if (!gain) {
     const cell = (
-      <span className={clsx("pf-g num", styles.noGain)}>
+      <span className="pf-g num">
         <b aria-hidden="true" className={styles.none}>{missing.text ?? "—"}</b>
       </span>
     );
@@ -531,7 +530,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
     );
   }
   return (
-    <span className={clsx("pf-a", tradeStyles.portfolio)}>
+    <span className={clsx("pf-a", tradeStyles.portfolio)} data-trade-buttons="">
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} routed={buy.routed} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
@@ -542,7 +541,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
 function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key: string) => void }>) {
   const missing = coin.gainMissing ?? {};
   return (
-    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol} data-right-click={rightClickRow(coin.buy)}>
+    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol} data-right-click={coin.buy ? "" : undefined}>
       <div className={clsx("pf-row", styles.row)}>
         <CoinCell coin={coin} said={rowSaid(coin, missing)} />
         <ValueCell coin={coin} />

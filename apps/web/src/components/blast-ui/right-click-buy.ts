@@ -1,50 +1,44 @@
-/** On a coin's row: what its ⚡ does. `buy` sends a buy, `open` opens a presale's sheet. A row with no ⚡ has none. */
-export type RightClickRow = "buy" | "open";
-
-export function rightClickRow(quickBuy: Readonly<{ signs?: boolean }> | null | undefined): RightClickRow | undefined {
-  if (!quickBuy) return undefined;
-  return quickBuy.signs ? "buy" : "open";
-}
-
-const ROW = "[data-right-click]";
-/** Anything that already does something of its own under the pointer. */
-const CONTROL = "a, button, input, select, textarea, summary, [role=\"button\"], [role=\"menuitem\"], [contenteditable]";
+/** Anything on a coin's row that does something of its own. The coin's link only covers the row. cursors.css has the same list. */
+export const ROW_CONTROL = 'a:not([data-coin-link]), button, input, select, textarea, summary, [role="button"], [role="menuitem"], [contenteditable], [data-trade-buttons]';
 /** A list still turning under the mouse can put another coin there. */
 const AFTER_WHEEL_MS = 300;
 
-function rowOf(target: EventTarget | null): Element | null {
+/** The ⚡ a right-click here would press, and whether that press buys now. */
+type Press = Readonly<{ bolt: HTMLButtonElement; buys: boolean }>;
+
+function pressAt(target: EventTarget | null): Press | null {
   if (!(target instanceof Element)) return null;
-  const row = target.closest(ROW);
-  // The coin's own link covers its row; every other link and button keeps the browser's menu.
-  const control = target.closest(CONTROL);
-  if (row && control && row.contains(control) && !control.matches("[data-coin-link]")) return null;
-  return row;
+  const row = target.closest("[data-right-click]");
+  const bolt = row?.querySelector<HTMLButtonElement>("[data-quick-buy]");
+  const control = target.closest(ROW_CONTROL);
+  if (!row || !bolt || (control && row.contains(control))) return null;
+  return { bolt, buys: bolt.dataset.cursor === "buy" };
 }
 
 /**
  * A right-click on a coin presses that row's own ⚡, so the amount, checks, wallet question and toast are
- * the ⚡'s, and a coin already buying does nothing. The mouse must have gone down on that same coin:
- * a touch, the keyboard's menu key and a row that slid under the pointer never buy.
+ * the ⚡'s, and a coin already buying does nothing. The mouse must have gone down on that same coin while its ⚡
+ * said the same: a touch, the keyboard's menu key, a row that slid under the pointer and a press begun before
+ * the last buy ended never buy.
  */
 export function watchRightClickBuy(page: Document): () => void {
   const watching = new AbortController();
   const options = { capture: true, passive: true, signal: watching.signal };
-  let pressed: Element | null = null;
+  let pressed: Press | null = null;
   let wheeledAt = Number.NEGATIVE_INFINITY;
   page.addEventListener("pointerdown", (event) => {
     const rightClick = event.pointerType === "mouse" && (event.button === 2 || event.ctrlKey);
-    pressed = rightClick ? rowOf(event.target) : null;
+    pressed = rightClick ? pressAt(event.target) : null;
   }, options);
   page.addEventListener("keydown", () => { pressed = null; }, options);
   page.addEventListener("wheel", (event) => { wheeledAt = event.timeStamp; }, options);
   page.addEventListener("contextmenu", (event) => {
-    const row = pressed;
+    const down = pressed;
     pressed = null;
-    if (!row || event.shiftKey || event.defaultPrevented || rowOf(event.target) !== row) return;
-    const bolt = row.querySelector<HTMLButtonElement>("[data-quick-buy]");
-    if (!bolt) return;
+    const up = pressAt(event.target);
+    if (!down || event.shiftKey || event.defaultPrevented || up?.bolt !== down.bolt) return;
     event.preventDefault();
-    if (event.timeStamp - wheeledAt >= AFTER_WHEEL_MS) bolt.click();
+    if (up.buys === down.buys && event.timeStamp - wheeledAt >= AFTER_WHEEL_MS) up.bolt.click();
   }, { signal: watching.signal });
   return () => watching.abort();
 }

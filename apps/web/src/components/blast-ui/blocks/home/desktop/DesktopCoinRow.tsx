@@ -31,7 +31,6 @@ import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, typ
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
-import { rightClickRow } from "../../../right-click-buy.ts";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
@@ -73,7 +72,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
     <HoverTip say={coin.name} open={preview} onOpenChange={(open, { reason }) => {
       if (reason === "escape-key") setPreview(open);
     }} detail={<CoinDetails coin={coin} holderId={holderId} holderRisk={holderRisk} />}>
-      <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol} data-right-click={rightClickRow(quickBuy)}
+      <div className={clsx("k-qb", quickBuy && tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol} data-right-click={quickBuy ? "" : undefined}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreview(true); }}
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}

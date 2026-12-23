@@ -31,7 +31,6 @@ import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type De
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
-import { rightClickRow } from "../../../right-click-buy.ts";
 import styles from "./DesktopTrending.module.css";
 import standout from "../Standout.module.css";
 
@@ -244,7 +243,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   const notable = coin.standout;
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
-    <div className="tr-r" data-right-click={rightClickRow(row.quickBuy)} data-tr={coin.symbol} role="row">
+    <div className="tr-r" data-right-click={row.quickBuy ? "" : undefined} data-tr={coin.symbol} role="row">
       <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
@@ -370,7 +369,7 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   const { coin, quickBuy, quickSell } = row;
   if (!quickBuy) return null;
   return (
-    <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined}>
+    <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined} data-trade-buttons="">
       <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} busy={row.busy ?? false} disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop"
         label={quickBuyLabel(quickBuy, coin.name)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} signs={quickBuy.signs} presale={Boolean(coin.presale)}
         tip={quickBuyTip(quickBuy, true)} />

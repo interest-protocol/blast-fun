@@ -38,6 +38,9 @@ test("the switch is off at first, belongs to one account, and is not there witho
   assert.equal(await as("mira"), null, "a phone");
   mouse = true;
   assert.equal(await as("mira"), true, "kept until it is turned off");
+  t.mock.method(window.Storage.prototype, "setItem", () => { throw new Error("QuotaExceeded"); });
   await act(async () => choice!.onChange(false));
   assert.equal(await as("mira"), false);
+  await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: "blast.celebrate" })));
+  assert.equal(await as("mira"), false, "off stays off when storage refused it and another tab changes something else");
 });

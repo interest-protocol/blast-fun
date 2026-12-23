@@ -39,6 +39,8 @@ export const DEVICE_PREF_KEYS: Readonly<Record<DevicePrefName, string>> = {
   rightClickBuy: "blast.rightClickBuy",
 };
 
+const DEVICE_PREF_NAMES = Object.keys(DEVICE_PREF_KEYS) as DevicePrefName[];
+
 export const DEFAULT_DEVICE_PREFS: DevicePrefs = Object.freeze({ celebrate: true, explorer: DEFAULT_SOCIAL_EXPLORER, buyAlerts: true, rightClickBuy: [] });
 
 type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -93,10 +95,13 @@ const prefs = deviceStore(() => readDevicePrefs(storage()));
 
 function subscribe(listener: () => void): () => void {
   const off = prefs.subscribe(listener);
-  // Another tab's change: read again, and tell this reader (each reader hears it from its own listener).
+  // Another tab's change: read that one again (all of them after a clear), and tell this reader (each reader hears it
+  // from its own listener). The others keep this page's choice, which storage may have refused.
   const onStorage = (event: StorageEvent) => {
-    if (event.key && !Object.values(DEVICE_PREF_KEYS).includes(event.key)) return;
-    prefs.hold(readDevicePrefs(storage()));
+    const name = DEVICE_PREF_NAMES.find((each) => DEVICE_PREF_KEYS[each] === event.key);
+    if (event.key && !name) return;
+    const stored = readDevicePrefs(storage());
+    prefs.hold(name ? { ...prefs.get(), [name]: stored[name] } : stored);
     listener();
   };
   window.addEventListener("storage", onStorage);
