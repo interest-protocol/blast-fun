@@ -39,7 +39,7 @@ function WrittenTheses({ items, nowMs }: Readonly<{ items: readonly FeedItem[]; 
     const usd = amounts?.usd ? shortDollars(servedUsd(amounts.usd, amounts.quote)) : null;
     return <li key={entry_id}>
       <ThesisPost
-        avatar={account ? <AvatarBall decorative name={personName(account)} src={account.avatar_url} toneKey={account.callsign} /> : <AvatarBall decorative name={actor.short} toneKey={actor.address} />}
+        avatar={<AvatarBall decorative name={account ? personName(account) : actor.short} src={account?.avatar_url} toneKey={actor.type === "account" ? actor.callsign : actor.address} />}
         author={account ? <Link href={account.path} title={`@${account.callsign}`}>{personName(account, "@")}</Link> : <span className="mono">{actor.short}</span>}
         verified={account?.verified}
         time={<DateStamp at={at} displayText={bxAgo(at, Math.max(at, nowMs))} label="thesis time" />}
