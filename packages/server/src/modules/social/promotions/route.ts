@@ -26,17 +26,16 @@ import {
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { promotionsAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { sponsorAccountKey } from "@blast/server/modules/sponsor/caller.ts";
-import { PostgresSponsorExecutions, type SponsorExecutionRow } from "@blast/server/modules/sponsor/executions.ts";
+import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.ts";
-import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
+import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
 import { promotionEligibility } from "./eligibility.ts";
+import { chainPayment } from "./chain-payment.ts";
 import { buyerCannotPay, promotionPaymentKind } from "./payment.ts";
 import {
   claimPromotionSpot,
   extendPromotionHold,
-  lapsedPaymentPending,
-  type ChainPayment,
   readBuyerPromotions,
   openingRefusal,
   owedAction,
@@ -108,7 +107,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
 
   // Everything that answers without selling: a refusal, or a day this buyer has
   // already paid for.
-  const answered = await beforeSelling(context, { caller, buyer, coinKey, shownEndMs, settings, opening, now });
+  const answered = await beforeSelling(context, { buyer, coinKey, shownEndMs, settings, opening, now });
   if (answered) return answered;
 
   // The order exists before the payment is built, so the id the gas pool
@@ -120,7 +119,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   }), "social.promotion_claim");
   if (claim.status === "refused") return refused(context, claim.reason, claim.opening);
   if (claim.status === "owed") {
-    return await owedDay(context, { caller, buyer, coinKey, spots: settings.spots, now }) ?? refused(context, "already_promoted");
+    return await owedDay(context, { buyer, coinKey, spots: settings.spots, now }) ?? refused(context, "already_promoted");
   }
   const order = claim.order;
   // Whether this request opened the hold, as the lock itself reports it — not
@@ -222,7 +221,7 @@ async function settle(context: SocialRequestContext): Promise<Response> {
   const order = await inTransaction((promoted) => readPromotion(promoted, id), "social.promotion_read");
   const store = new PostgresSponsorExecutions(databaseFor("write"));
   const reservation = order && (order.state === "held" || order.state === "expired")
-    ? await store.find(id, sponsorAccountKey(caller))
+    ? await store.findForSender(id, buyer)
     : null;
 
   const verdict = settleVerdict(order, buyer, reservation);
@@ -233,7 +232,7 @@ async function settle(context: SocialRequestContext): Promise<Response> {
 
   const now = new Date();
   const owed = reservation !== null &&
-    (verdict === "pay_out" || (verdict === "ask_chain" && await chainPayment(context, store, reservation, now) === "paid"));
+    (verdict === "pay_out" || (verdict === "ask_chain" && await chainPayment({ signal: context.request.signal, store, reservation }) === "paid"));
   if (owed) {
     // The day's length comes from the order, so only the number of spots is
     // read from configuration here. A deployment with promotions switched off
@@ -259,7 +258,6 @@ async function settle(context: SocialRequestContext): Promise<Response> {
 async function beforeSelling(
   context: SocialRequestContext,
   request: Readonly<{
-    caller: NonNullable<SocialRequestContext["caller"]>;
     buyer: string;
     coinKey: string;
     shownEndMs: number | null;
@@ -268,11 +266,11 @@ async function beforeSelling(
     now: Date;
   }>,
 ): Promise<Response | null> {
-  const { caller, buyer, coinKey, shownEndMs, settings, opening, now } = request;
+  const { buyer, coinKey, shownEndMs, settings, opening, now } = request;
   if (opening.ownHold !== null) return null;
   const early = await wouldRefuse(opening, settings, coinKey, shownEndMs, now);
   if (early) return refused(context, early, opening);
-  return owedDay(context, { caller, buyer, coinKey, spots: settings.spots, now });
+  return owedDay(context, { buyer, coinKey, spots: settings.spots, now });
 }
 
 /**
@@ -292,9 +290,9 @@ async function beforeSelling(
  */
 async function owedDay(
   context: SocialRequestContext,
-  request: Readonly<{ caller: NonNullable<SocialRequestContext["caller"]>; buyer: string; coinKey: string; spots: number; now: Date }>,
+  request: Readonly<{ buyer: string; coinKey: string; spots: number; now: Date }>,
 ): Promise<Response | null> {
-  const { caller, buyer, coinKey, spots, now } = request;
+  const { buyer, coinKey, spots, now } = request;
   const inTransaction = orders(context);
   const lapsed = await inTransaction(
     (promoted) => readOwnLapsedOrder(promoted, { coinKey, buyer }),
@@ -302,15 +300,15 @@ async function owedDay(
   );
   if (lapsed === null) return null;
   const store = new PostgresSponsorExecutions(databaseFor("write"));
-  const reservation = await store.find(lapsed.promotion_id, sponsorAccountKey(caller));
+  const reservation = await store.findForSender(lapsed.promotion_id, buyer);
   const verdict = settleVerdict(lapsed, buyer, reservation);
   const action = owedAction(verdict);
   // No payment will ever land on it: the sale goes ahead as a fresh order.
   if (action === "sell") return null;
   if (action === "show") return context.json(record(lapsed));
   if (reservation === null) return null;
-  const payment = verdict === "pay_out" ? "paid" : await chainPayment(context, store, reservation, now);
-  if (lapsedPaymentPending(payment, now.getTime() - lapsed.createdAtMs)) return context.json(record(lapsed));
+  const payment = verdict === "pay_out" ? "paid" : await chainPayment({ signal: context.request.signal, store, reservation });
+  if (payment === "unknown") return context.json(record(lapsed));
   // It never reached Sui, or failed there: nothing was paid.
   if (payment !== "paid") return null;
   const settled = await inTransaction(
@@ -322,30 +320,6 @@ async function owedDay(
   // operator list as owed, and they are told the spots are gone rather than
   // sold a second day for the same coin.
   return refused(context, "no_spot");
-}
-
-/**
- * Whether the chain has this payment, settled and successful. The reservation
- * names the digest the server itself registered, so nothing the browser sends
- * decides this; a fullnode that cannot answer leaves the order held, and the
- * buyer asks again.
- *
- * Only for a payment still in flight: a reservation the gas pool has already
- * settled is answered from its own row by `settleVerdict`, with no fullnode
- * call at all.
- */
-async function chainPayment(
-  context: SocialRequestContext,
-  store: PostgresSponsorExecutions,
-  reservation: SponsorExecutionRow,
-  now: Date,
-): Promise<ChainPayment> {
-  const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
-  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => "unknown" as const);
-  if (effects === "unknown") return "unknown";
-  if (effects?.digest !== reservation.digest) return "unpaid";
-  await store.settle(reservation.id, { status: effects.status, gasUsed: effects.gasUsed }, now);
-  return effects.status === "success" ? "paid" : "unpaid";
 }
 
 /**

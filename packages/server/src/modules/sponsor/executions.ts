@@ -106,14 +106,18 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
     id: string,
     privyDid: string,
   ): Promise<SponsorExecutionRow | null> {
+    return this.#find(id, "privy_did", privyDid);
+  }
+
+  async #find(id: string, column: "privy_did" | "sender", owner: string): Promise<SponsorExecutionRow | null> {
     const result = await autocommitRead<Row>(
       this.#pool,
       MODULE,
       `SELECT id::text AS id, privy_did, sender, presale_id, intent, deployment_fingerprint, tx_bytes, digest, state,
               expires_at, submitted_at, effects_status, gas_used::text AS gas_used
        FROM ${TABLE}
-       WHERE id = $1 AND privy_did = $2 AND state NOT IN ('reserving', 'reservation_failed')`,
-      [id, privyDid],
+       WHERE id = $1 AND ${column} = $2 AND state NOT IN ('reserving', 'reservation_failed')`,
+      [id, owner],
       { label: "presale.sponsor_execute_find" },
     );
     const row = result.rows[0];
@@ -135,6 +139,11 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
           ? { status: row.effects_status, gasUsed: BigInt(row.gas_used) }
           : null,
     };
+  }
+
+  /** The row as its paying wallet's owner sees it, whichever sign-in reserved it: one wallet can sign in as an account and as itself. */
+  async findForSender(id: string, sender: string): Promise<SponsorExecutionRow | null> {
+    return this.#find(id, "sender", sender);
   }
 
   async submit(id: string, privyDid: string, now: Date): Promise<boolean> {

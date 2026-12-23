@@ -210,3 +210,10 @@ export function presaleSponsorTransactionLookup(): SponsorTransactionLookup {
     },
   });
 }
+
+/** The time of the newest checkpoint the presale identity's node has: how far it has caught up. */
+export async function presaleNodeTimeMs({ signal }: Readonly<{ signal: AbortSignal }>): Promise<number> {
+  const { response } = await presaleNodeClient().ledgerService.getServiceInfo({}, { abort: signal });
+  if (!response.timestamp) throw new Error("The presale node gave no checkpoint time.");
+  return Number(response.timestamp.seconds) * 1_000;
+}

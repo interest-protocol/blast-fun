@@ -176,7 +176,7 @@ export async function claimCoinName(
       WHERE o.buyer_address = $1 AND o.refunded_at IS NULL AND NOT o.released
         AND (o.state = 'expired' OR (o.state = 'held' AND o.holds_until <= $2::timestamptz))
         AND r.state IN ('submitted', 'unconfirmed')
-        AND o.created_at > $3::timestamptz
+        AND r.expires_at > $3::timestamptz
       LIMIT 1`,
     [request.buyer, request.now, new Date(request.now.getTime() - PAYMENT_SETTLES_WITHIN_MS)],
   );
@@ -348,9 +348,9 @@ export async function readCoinNameOrder(
 export async function readOwnLapsedCoinNames(
   db: ReadableDatabase,
   request: Readonly<{ buyer: string; now: Date }>,
-): Promise<readonly (CoinNameRecord & Readonly<{ buyer: string; createdAtMs: number }>)[]> {
-  const { rows } = await db.read<OrderRow & { created_at: Date }>(
-    `SELECT ${COLUMNS}, created_at
+): Promise<readonly (CoinNameRecord & Readonly<{ buyer: string }>)[]> {
+  const { rows } = await db.read<OrderRow>(
+    `SELECT ${COLUMNS}
        FROM mission_control_coin_name o
       WHERE buyer_address = $1 AND NOT released AND refunded_at IS NULL
         AND (state = 'expired' OR (state = 'held' AND holds_until <= $2::timestamptz))
@@ -361,7 +361,7 @@ export async function readOwnLapsedCoinNames(
       LIMIT 5`,
     [request.buyer, request.now],
   );
-  return rows.map((row) => ({ ...coinNameRecordOf(row), buyer: row.buyer_address, createdAtMs: row.created_at.getTime() }));
+  return rows.map((row) => ({ ...coinNameRecordOf(row), buyer: row.buyer_address }));
 }
 
 /** A buyer's own orders, newest first, lapsed holds included so an unclaimed payment never disappears. */

@@ -1135,15 +1135,10 @@ test("the digest lookup reads the node's effects; an unknown digest is null and 
     })),
     { digest, status: "failure", gasUsed: -500n },
   );
-  assert.equal(
-    await lookup(() => ({
-      $kind: "Transaction",
-      Transaction: {
-        effects: effects(true, "9vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"),
-      },
-    })),
-    null,
-  );
+  const unread = [{ effects: effects(true, "9vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi") }, {}];
+  for (const Transaction of unread) {
+    await assert.rejects(lookup(() => ({ $kind: "Transaction", Transaction })), /without this transaction's effects/);
+  }
   assert.equal(
     await lookup(() => {
       throw new TransactionError("notFound", digest);

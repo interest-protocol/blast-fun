@@ -337,7 +337,8 @@ export function createSponsorTransactionLookup(
           ? result.Transaction
           : result.FailedTransaction
       )?.effects;
-      if (!effects || effects.transactionDigest !== digest) return null;
+      // The node has it and cannot say how it ended: never the same as not knowing it.
+      if (!effects || effects.transactionDigest !== digest) throw new Error("The node answered without this transaction's effects.");
       const { computationCost, storageCost, storageRebate } = effects.gasUsed;
       return {
         digest,
