@@ -701,7 +701,7 @@ test(
     const alerts = await readNotificationPage(db, impersonator, { limit: 30, before: null }, Date.now());
     assert.equal(alerts.unread_count, 1);
     assert.deepEqual(alerts.items.map(({ kind, title, sub, href }) => ({ kind, title, sub, href })), [
-      { kind: "funded", title: "We contributed your share", sub: "", href: "/invites" },
+      { kind: "funded", title: "We contributed your share", sub: "<0.01 USDC", href: "/invites" },
     ]);
 
     const november = Date.UTC(2026, 10, 1);

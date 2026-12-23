@@ -1,4 +1,4 @@
-import { atomsValue, bxUsd, countWords, dollarsText, fillPercent, px, qm, qty, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
+import { atomsText, atomsValue, bxUsd, countWords, dollarsText, fillPercent, px, qm, qty, readsInCoin, timeLeft, utc, venueName } from "@blast/core/lib/format.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { saleLifecycleAt } from "@blast/core/modules/social/contracts/presales.ts";
 import { vestingDurationText } from "@blast/core/modules/social/contracts/vesting.ts";
@@ -313,11 +313,12 @@ function graduatedLines(row: NotificationRow, name: string): NotificationLines {
   return { title: `${name} bonded`, sub: venue ? `Now trading on ${venue}` : "" };
 }
 
-/** What a referral payment sent: `1.74 USDC`, or `1.74 USDC and 2 more`. */
+/** What a referral payment sent: `1.74 USDC`, or `1.74 USDC and 2 more`; under a cent it reads `<0.01 USDC`. */
 function paidWords([first, ...more]: NonNullable<NotificationRow["paid"]>): string {
-  const value = first ? atomsValue(first.amount_atoms, first.decimals) : null;
-  if (!first || value === null) return "";
-  return `${qty(value)} ${first.symbol}${more.length ? ` and ${more.length} more` : ""}`;
+  if (!first) return "";
+  const atoms = first.amount_atoms;
+  const amount = qm(first, { usd: atomsText(atoms, first.decimals), atoms }, 2);
+  return more.length ? `${amount} and ${more.length} more` : amount ?? "";
 }
 
 function lines(row: NotificationRow, nowMs: number): NotificationLines {
