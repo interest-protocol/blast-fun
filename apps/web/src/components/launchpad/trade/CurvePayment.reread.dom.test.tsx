@@ -83,13 +83,19 @@ test("a wallet that did not load keeps its code and reference above the button t
 test("a coin picker left open closes for good once the wallet is asked, or when it leaves the panel", async (t) => {
   const { press, show } = await payWithUsdc(t, () => Response.json({ ...fixtureWallet("sponsored", { usdc: 9_000_000n, kstl: 0n, lumn: 0n }), address: ADDRESS }));
   const picker = () => document.querySelector<HTMLButtonElement>('[aria-label="Pay with USDC"]')!;
-  const left = [["signing", true], ["editing", false]] as const;
-  for (const step of left) {
+  const state = () => [picker().getAttribute("aria-expanded"), picker().disabled];
+  const open = async () => {
     await show("editing", true);
     await press(() => picker().click());
-    assert.equal(picker().getAttribute("aria-expanded"), "true");
-    await show(...step);
-    await show("editing", true);
-    assert.equal(picker().getAttribute("aria-expanded"), "false", step.join());
-  }
+    assert.deepEqual(state(), ["true", false]);
+  };
+  await open();
+  await show("signing", true);
+  assert.deepEqual(state(), ["false", true]);
+  await show("editing", true);
+  assert.deepEqual(state(), ["false", false]);
+  await open();
+  await show("editing", false);
+  await show("editing", true);
+  assert.deepEqual(state(), ["false", false]);
 });
