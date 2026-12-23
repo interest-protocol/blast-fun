@@ -3122,6 +3122,13 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     });
     const sold = await statsAt("limit=49");
     assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms, top10_excludes_services: true }, "the launcher's own sell marks the dev sold");
+    // The fee cap moves to jules, who holds 4 and never sold: the figures are the new dev's, and none once no wallet owns the cap.
+    const ownedBy = (dev: string | null) => admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [dev, seventy]);
+    await ownedBy(W.jules);
+    assert.deepEqual((await statsAt("limit=47"))?.trader_stats?.dev, { bps: 40, sold: false }, "a moved fee cap moves the dev's share and sells with it");
+    await ownedBy(null);
+    assert.equal((await statsAt("limit=46"))?.trader_stats?.dev, null, "a cap no wallet owns leaves no dev, never the launcher");
+    await ownedBy(W.anon);
     // Once blast-infra writes the curve's minutes with their buy side, its net is that pool's bought less sold USDC,
     // cut at the window's first minute: 7 bought and 2 sold five minutes ago, 4 sold two hours ago, and a stale slot.
     const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;

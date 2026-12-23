@@ -178,9 +178,9 @@ export const homeTraderStatsSchema = z.strictObject({
   top25_bps: homeIntegerSchema.min(0).max(10_000).nullable().optional()
     .describe("The 25 largest wallets' share, the same wallets left out as top10_bps. Only with top25=1; null when top10_bps is null. Absent, even with top25=1, when the share cannot be placed (the 25 wallets hold more than the known supply)."),
   dev: z.xor([z.null(), z.strictObject({
-    bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launcher wallet's share; null when the supply is unknown."),
-    sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),
-  })]).describe("The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."),
+    bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The current Dev wallet's share of live supply. Null when supply is unknown."),
+    sold: z.boolean().describe("Whether the current Dev wallet signed a sell on a curve or trading venue."),
+  })]).describe("The launcher while the claim is pending, then the current fee cap owner. Null when no Dev wallet is known."),
   net_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
     .describe("Dollars bought minus dollars sold in the window. Where the indexer has written a pool of the coin: the quote bought less sold across every pool the indexer registered for it (its curve and DEX pools), at the quote's price; on a missed read, the coin's last net in the past 30 s, else null; null when a quote that moved is unpriced. Otherwise a filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
   net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()

@@ -1417,11 +1417,11 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The launcher wallet's share; null when the supply is unknown."
+                      "description": "The current Dev wallet's share of live supply. Null when supply is unknown."
                     },
                     "sold": {
                       "type": "boolean",
-                      "description": "The launcher wallet ever sold the coin (a curve or venue sell it signed)."
+                      "description": "Whether the current Dev wallet signed a sell on a curve or trading venue."
                     }
                   },
                   "required": [
@@ -1431,7 +1431,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."
+              "description": "The launcher while the claim is pending, then the current fee cap owner. Null when no Dev wallet is known."
             },
             "net_usd": {
               "oneOf": [

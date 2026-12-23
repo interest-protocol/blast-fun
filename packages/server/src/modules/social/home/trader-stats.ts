@@ -41,8 +41,8 @@ export type HolderHealthRow = Readonly<{
   top10: string | null;
   /** The 25 largest wallets' balances summed, atoms, under the same rule as `top10`. */
   top25: string | null;
-  /** The coin's launcher (`chain_read_v1.coins.launcher`); null for a coin not launched on Blast. */
-  launcher: string | null;
+  /** The coin's dev now (`chain_read_v1.launch_roles.dev`); null when no wallet is known, or the coin was not launched on Blast. */
+  dev: string | null;
   dev_balance: string | null;
   dev_sold: boolean;
   /** Read with blast-infra's listed service wallets left out of `top10` (the reader may read the list). */
@@ -57,21 +57,22 @@ export type HolderHealthRow = Readonly<{
  *   largest first, as the indexer's holders read ranks them; Top 10 sums the first ten, Top 25 all of
  *   them (`holderHealthOf`). `0x0`, the sale's own object, any pool address and any listed service
  *   wallet are left out (`holderBalanceSql`: they hold the supply, fees or burns, not a position).
- * - **Dev**: the coin's launcher (not its metadata creator) and that wallet's balance; a coin with
- *   no launcher (a sale's, an ecosystem coin) has no dev.
- * - **Dev sold**: the launcher ever signed a sell of the coin, on the curve or a venue
- *   (`chain_read_v1.activity`, by its `(actor, timestamp_ms)` index, so only the launcher's rows are read).
+ * - **Dev**: the wallet that earns the coin's fees now, as the coin page's Holders names it: the launcher until
+ *   the fee cap is claimed, then the cap's owner. A coin with no launch role (a sale's, an ecosystem coin) has no dev.
+ * - **Dev sold**: that wallet ever signed a sell of the coin, on the curve or a venue
+ *   (`chain_read_v1.activity`, by its `(actor, timestamp_ms)` index, so only the dev's rows are read).
  *
  * $1 coin types, $2 the addresses left out, $3 the market checkpoint. Each step reads by index, bounded per coin.
  */
 const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
-  SELECT c.coin_type, k.coin_type IS NOT NULL AS tracked, top.balances AS top, k.launcher, dev.balance::text AS dev_balance,
-    k.launcher IS NOT NULL AND EXISTS (
+  SELECT c.coin_type, k.coin_type IS NOT NULL AS tracked, top.balances AS top, r.dev, dev.balance::text AS dev_balance,
+    r.dev IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
-      WHERE a.actor = k.launcher AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
+      WHERE a.actor = r.dev AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
     ) AS dev_sold
   FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) c
   LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.coin_type
+  LEFT JOIN chain_read_v1.launch_roles r ON r.coin_type = c.coin_type
   CROSS JOIN LATERAL (
     SELECT array_agg(t.balance::text ORDER BY t.balance DESC, t.owner) AS balances FROM (
       SELECT cb.balance, cb.owner FROM chain_read_v1.coin_balances cb
@@ -81,8 +82,8 @@ const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
   ) top
   LEFT JOIN LATERAL (
     SELECT sum(cb.balance) AS balance FROM chain_read_v1.coin_balances cb
-    WHERE cb.coin_type = c.coin_type AND cb.owner = k.launcher
-  ) dev ON k.launcher IS NOT NULL
+    WHERE cb.coin_type = c.coin_type AND cb.owner = r.dev
+  ) dev ON r.dev IS NOT NULL
 ) AS health`;
 const HOLDER_HEALTH_SQL = holderHealthSql(false);
 const HOLDER_HEALTH_SERVICES_SQL = holderHealthSql(true);
@@ -358,7 +359,7 @@ export function traderStatsOf(health: HolderHealthRow | undefined, supply: strin
   return {
     top10_bps: top10Bps,
     ...(fields.top25 === true && { top25_bps: top25 === null ? null : shareBps(top25, supply) }),
-    dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
+    dev: health?.dev ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
     net_usd: netUsd,
     net_as_of_ms: netUsd === null ? null : netAsOfMs,
     // Only once the list is read and there is a figure, so the label that states the rule never shows before the
