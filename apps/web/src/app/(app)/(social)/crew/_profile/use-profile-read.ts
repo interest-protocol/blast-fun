@@ -10,6 +10,7 @@ import type { Position } from "#web/components/blast-ui/blocks/profile/PositionL
 import { portfolioValue, type PortfolioSummary } from "#web/components/blast-ui/portfolio.ts";
 import { worthDollars } from "#web/components/social/app-home/desktop/desktop-home-model.ts";
 import type { Portfolio } from "#web/components/social/app-home/portfolio/index.ts";
+import { useLastFinished } from "#web/components/social/app-home/portfolio/use-last-finished.ts";
 import { portfolioQuery } from "#web/components/social/queries.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { position, useMarkedHoldings, useWalletHoldings } from "#web/components/social/profile/use-marked-holdings.ts";
@@ -96,12 +97,15 @@ function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: st
     ...portfolioQuery(viewer.getAccessToken ?? noToken, undefined, false, selected),
     enabled: !inHeader && viewer.signedIn, refetchInterval: 60_000,
   }, useAppQueryClient());
-  const held = useMarkedHoldings(inHeader ? null : read.data ?? null, hidden);
+  const { data } = read;
+  const current = data?.coins && (!data.wallet_sync || data.wallet_sync.status === "ready") ? data : null;
+  const finished = useLastFinished(inHeader ? null : current, `${portfolio.address}:${selected ?? "all"}`);
+  const held = useMarkedHoldings(inHeader ? null : finished ?? data ?? null, hidden);
   if (inHeader) {
     const summary = portfolio.state.status === "ready" ? portfolio.state.summary : null;
     return { live: held.live, worth: worthOf(summary, hidden), holdings: ownHoldings(portfolio) };
   }
-  return { live: held.live, worth: worthOf(held.summary, hidden), holdings: accountHoldings(loadableOf(read, true), held, () => void read.refetch()) };
+  return { live: held.live, worth: worthOf(held.summary, hidden), holdings: accountHoldings(finished ? { status: "ready", value: finished } : loadableOf(read, true), held, () => void read.refetch()) };
 }
 
 /**

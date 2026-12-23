@@ -98,11 +98,13 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
   const { busy } = useCoinBuy(home.quickBuys, homeCoinKey(row));
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
+  const sell = sellable(buy) ? quickSell(row) : undefined;
   const shared = {
     busy,
     coin,
     quickBuy: quickBuyPill(buy),
-    quickSell: !inactive && sellable(buy) ? quickSell(row) : undefined,
+    // A held place is inert but keeps its look, as on the phone.
+    quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
   return view === "grid"

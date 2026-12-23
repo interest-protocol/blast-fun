@@ -1,4 +1,12 @@
-.sellTrigger[inert] { visibility: hidden; }
+/* Sell leaves once the position is gone. Both keep their end state: a pinned card's faded slot stays open,
+   and unpinning it adds only the close. */
+:global([data-blast-ui]) .sellTrigger[inert] { animation: sell-fade var(--t2) var(--ease-std) both; }
+:global([data-blast-ui]) .sellTrigger[data-leaving] { overflow: hidden; animation: sell-fade var(--t2) var(--ease-std) both, sell-close var(--t2) var(--ease-std) both; }
+@keyframes sell-fade { to { opacity: 0; visibility: hidden; } }
+@keyframes sell-close {
+  from { max-inline-size: 2.75rem; }
+  to { min-inline-size: 0; max-inline-size: 0; padding-inline: 0; margin-inline-start: -.25rem; }
+}
 .sellTrigger[aria-busy="true"] .sellLabel { visibility: hidden; }
 .sellTrigger > :global(.k-spin) { position: absolute; inset: 0; margin: auto; pointer-events: none; }
 
