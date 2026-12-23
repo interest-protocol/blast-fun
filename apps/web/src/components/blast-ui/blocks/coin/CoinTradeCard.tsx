@@ -172,12 +172,8 @@ type TypedSlippage = Readonly<{ text: string; invalid: boolean; onText: (text: s
 export function SlippageChoices({ bps, disabled = false, onChange, typed, ref }: Readonly<{ bps: number; disabled?: boolean; onChange: (bps: number) => void; typed?: TypedSlippage; ref?: Ref<HTMLInputElement> }>) {
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
-  const items = SLIPPAGE_STEPS.map((step) => ({ value: String(step), label: bpsPercent(step) }));
-  const own = items.some((item) => item.value === String(bps)) ? null : bpsPercent(bps);
-  const steps = <Seg plain tight={Boolean(typed)} aria-label="Max slippage" items={own && !typed ? [...items, { value: String(bps), label: own }] : items}
-    value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
-  if (!typed) return steps;
-  if (editing || typed.invalid) return <FieldBox className={styles.slippage} element="div" num surface="toolbar">
+  // First: what is typed may not be a number at all (".").
+  if (typed && (editing || typed.invalid)) return <FieldBox className={styles.slippage} element="div" num surface="toolbar">
     <FieldBoxInput aria-invalid={typed.invalid} aria-label="Max slippage" autoComplete="off" autoFocus={editing} inputMode="decimal" maxLength={8} {...decimalFieldProps(typed.onText)}
       onBlur={() => setEditing(false)} onFocus={() => setEditing(true)} onKeyDown={(event) => {
         if (event.key !== "Enter" || typed.invalid) return;
@@ -187,9 +183,14 @@ export function SlippageChoices({ bps, disabled = false, onChange, typed, ref }:
       }} readOnly={disabled} ref={ref} value={typed.text} />
     <span aria-hidden="true">%</span>
   </FieldBox>;
+  const items = SLIPPAGE_STEPS.map((step) => ({ value: String(step), label: bpsPercent(step) }));
+  const own = items.some((item) => item.value === String(bps)) ? null : bpsPercent(bps);
+  const steps = <Seg plain tight={Boolean(typed)} aria-label="Max slippage" items={own && !typed ? [...items, { value: String(bps), label: own }] : items}
+    value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
+  if (!typed) return steps;
   return <span className={styles.steps}>
     {/* A press on the step that is already on is a choice too: the form's own default must not replace it later. */}
-    <span onClickCapture={() => { if (!disabled) onChange(bps); }}>{steps}</span>
+    <span onClickCapture={(event) => { if (!disabled && (event.target as Element).closest("[role=radio]")) onChange(bps); }}>{steps}</span>
     <KitButton aria-label={own ? `Edit max slippage, ${own}` : "Edit max slippage"} className={styles.edit} data-own={own ? "" : undefined} disabled={disabled} icon={<PencilIcon />} onClick={() => setEditing(true)} ref={edit} size="sm" variant="text">{own ?? "Edit"}</KitButton>
   </span>;
 }

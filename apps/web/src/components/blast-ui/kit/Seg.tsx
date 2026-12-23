@@ -167,7 +167,8 @@ export function Seg<V extends string>({
       onValueChange={(next) => { if (!items.some((item) => item.value === next && item.disabled)) select(next as V); }}
       value={current}
     >
-      <span aria-hidden="true" className="k-thumb" />
+      {/* While no choice is the value, none is marked. */}
+      {items.some((item) => item.value === current) ? <span aria-hidden="true" className="k-thumb" /> : null}
       {hotkey ? (
         <KeyChip placement={hotkey.placement ?? "above"}>{hotkey.key}</KeyChip>
       ) : null}

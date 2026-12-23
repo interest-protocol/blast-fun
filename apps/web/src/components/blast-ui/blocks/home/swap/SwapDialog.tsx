@@ -303,7 +303,8 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
       detailsOpen={view.detailsOpen}
       onDetailsOpen={on.onDetailsOpen}
       waiting={view.waiting}
-      locked={view.locked}
+      // With no coin to get yet, that choice stays open; every other control is off by itself.
+      locked={view.locked && get.coin !== null}
       error={view.error}
       notice={view.notice}
       action={{ ...action, block: action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }, onPress: on.onPress }}

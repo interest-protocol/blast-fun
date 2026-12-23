@@ -7,7 +7,7 @@ installTestDom();
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SwapDialog } = await import("./SwapDialog.tsx");
-const { BUY_VIEW, SWAP_VIEWS } = await import("./example-swap.tsx");
+const { BUY_VIEW, EMPTY_VIEW, SWAP_VIEWS } = await import("./example-swap.tsx");
 
 const none = () => undefined;
 
@@ -35,6 +35,7 @@ async function swap(t: test.TestContext, initial: string) {
   return {
     field, set,
     own: () => document.querySelector('button[aria-label^="Edit max slippage"]')?.textContent ?? null,
+    group: () => document.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Max slippage"]')!,
     step: (words: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((step) => step.textContent === words)!.click()),
     press: (words: string) => act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === words)!.click()),
     edit: () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit max slippage"]')!.click()),
@@ -61,20 +62,43 @@ test("Edit takes any slippage in range and gives the steps back", async (t) => {
   await page.press("Details");
   assert.deepEqual([page.steps(), page.chosen()], [["0.5%", "1%", "2%"], "0.5%"]);
   await page.edit();
+  await page.type(".");
+  assert.equal(page.field()!.value, ".", "the start of .5 is not a number yet");
   await page.type("9");
   await page.enter();
   assert.equal(page.field()!.value, "9", "a figure it cannot use stays to be fixed");
   await page.type("3.25");
   await page.enter();
   assert.deepEqual([page.steps(), page.chosen(), page.own()], [["0.5%", "1%", "2%"], null, "3.25%"]);
+  assert.equal(page.group().querySelector(".k-thumb"), null, "no step looks chosen");
 });
 
 test("a press on the step that is already on keeps it as the trader's own", async (t) => {
   const page = await swap(t, "0.5");
   await page.press("Details");
+  await act(async () => page.group().click());
+  assert.deepEqual(page.set, [], "between two steps is no choice");
   await page.step("0.5%");
   assert.equal(page.set.at(-1), "0.5");
   await page.step("2%");
   assert.equal(page.set.at(-1), "2");
   assert.equal(page.chosen(), "2%");
+});
+
+test("while the trading code loads, the coin to get can still be chosen and nothing else", async (t) => {
+  const mount = document.createElement("div");
+  mount.dataset.blastUi = "";
+  document.body.appendChild(mount);
+  const root = createRoot(mount);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    mount.remove();
+  });
+  await act(async () => root.render(<SwapDialog onAmount={none} onBack={none} onChoose={none} onDetailsOpen={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={none}
+    onSlippage={none} open view={{ ...EMPTY_VIEW, locked: true, slippage: { ...EMPTY_VIEW.slippage, readOnly: true } }} />));
+  const inputs = document.querySelector("[data-transaction-form] fieldset")!;
+  const on = [...inputs.querySelectorAll("button")].filter((button) => !button.matches(":disabled") && button.getAttribute("aria-disabled") !== "true").map((button) => button.textContent);
+  assert.equal(on.at(-1), "Select coin");
+  assert.equal(on.length, 1 + EMPTY_VIEW.get.quickPicks.length);
+  assert.equal(inputs.querySelector("input")!.readOnly, true);
 });
