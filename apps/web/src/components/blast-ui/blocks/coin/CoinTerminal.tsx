@@ -156,7 +156,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     setOpen(true);
   }), [docked]);
   const visible = !docked || open;
-  const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" onClick={event => {
+  const action = (side: TradeSideRequest["side"]) => <KitButton aria-haspopup="dialog" data-cursor={side === "buy" ? "buy" : undefined} onClick={event => {
     event.currentTarget.focus({ preventScroll: true });
     setRequest({ side });
     setOpen(true);

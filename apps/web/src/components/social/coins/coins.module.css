@@ -205,7 +205,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .tpList { overflow: visible; }
 .srH { padding: 0.75rem 0.8125rem 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
 .tpRow { cursor: pointer; outline: 0; }
-.tpRow[data-disabled] { cursor: default; opacity: 1; background: var(--raised); border-radius: var(--r-sm); }
+.tpRow[data-disabled] { cursor: var(--blast-cursor-arrow, default); opacity: 1; background: var(--raised); border-radius: var(--r-sm); }
 .tpRow[data-disabled] .identityText > :is(b, span) { color: var(--muted); }
 .tpRow[data-disabled]:active { background: var(--raised); }
 .tpRow .t b { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }

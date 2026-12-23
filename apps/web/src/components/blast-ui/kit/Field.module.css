@@ -3,7 +3,7 @@
   display: flex;
   flex: none;
   color: var(--muted);
-  cursor: text;
+  cursor: var(--blast-cursor-text, text);
 }
 
 .icon > svg {

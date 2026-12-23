@@ -10,6 +10,7 @@
     "db:reset": "node --no-warnings --experimental-strip-types scripts/mission-control.ts reset",
     "dev": "next dev",
     "generate:site-theme-colors": "node scripts/generate-site-theme-colors.mjs",
+    "generate:cursors": "node scripts/generate-cursors.mjs",
     "generate:relay-routes": "node --no-warnings --experimental-strip-types scripts/generate-relay-routes.ts",
     "generate:ui-catalog": "node scripts/generate-ui-catalog.mjs",
     "doctor:react": "npx --yes react-doctor@0.9.17 . --verbose --scope full --no-parallel --blocking warning",

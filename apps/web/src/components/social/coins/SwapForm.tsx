@@ -901,7 +901,7 @@ function swapAction(controls: SwapControls): MainActionProps {
   const { id, cta, verb, successful, pending, waiting, waitingFor, balancePending, press } = controls;
   const running = cta.busy || pending || waiting;
   return {
-    "aria-describedby": balancePending ? `${id}-balance` : undefined, onPress: press, verb: cta.label, block: swapBlock(controls),
+    "aria-describedby": balancePending ? `${id}-balance` : undefined, onPress: press, verb: cta.label, buys: cta.action === "trade" && verb === "Buying", block: swapBlock(controls),
     waiting: !cta.enabled && waitingFor, working: running ? `${verb}…` : undefined, done: successful ? "Successful" : undefined,
   };
 }

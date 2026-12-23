@@ -47,7 +47,7 @@ export type FirstBuyPress = Readonly<{ label: string; onPress: (event: MouseEven
 export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPress; className?: string }>) {
   const cue = <><svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d={BOLT_PATH} /></svg>First buy</>;
   if (!press) return <span className={clsx(styles.firstBuy, className)}>{cue}</span>;
-  return <BoardAction surface="firstBuy" aria-label={press.label} title={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>{cue}</BoardAction>;
+  return <BoardAction surface="firstBuy" data-cursor="buy" aria-label={press.label} title={press.label} className={clsx(styles.firstBuy, className)} onClick={press.onPress}>{cue}</BoardAction>;
 }
 
 /**

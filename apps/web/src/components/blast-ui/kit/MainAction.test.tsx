@@ -379,3 +379,16 @@ test("waiting keeps the verb; working and done say so; none of them trades", asy
   await view.press();
   assert.deepEqual(view.ran, ["trade"]);
 });
+
+test("the mouse carries the bolt only while a press buys", async (t) => {
+  const page = await mount(t);
+  const cursor = () => page.button().dataset.cursor;
+  await page.draw({ buys: true });
+  assert.equal(cursor(), "buy");
+  await page.draw({ buys: true, block: { reason: "Use $5 minimum", fix: () => {} } });
+  assert.equal(cursor(), undefined);
+  await page.draw({ buys: true, working: "Buying…" });
+  assert.equal(cursor(), undefined);
+  await page.draw({});
+  assert.equal(cursor(), undefined);
+});
