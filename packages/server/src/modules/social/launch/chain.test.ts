@@ -249,3 +249,36 @@ test("a routed creation never carries a post-quantum fee", async () => {
   await assert.rejects(launchStepTransaction(step({ routing, postQuantum: { worker: id("e1"), fee_mist: "1000" } })),
     (error: unknown) => error instanceof LaunchStepError && error.code === "launch_step_routing_unsupported");
 });
+
+/** What each transfer to `recipient` carries, in MIST: a balance intent's amount or a split's. */
+function paidTo(data: Data, recipient: string): bigint[] {
+  return data.commands.flatMap(({ TransferObjects: transfer }) => {
+    if (!transfer || bcs.Address.parse(Buffer.from(data.inputs[inputOf(transfer.address)]!.Pure!.bytes, "base64")) !== recipient) return [];
+    return transfer.objects.map((coin) => {
+      const made = coin.$kind === "NestedResult" ? coin.NestedResult[0] : coin.$kind === "Result" ? coin.Result : assert.fail("not a made coin");
+      const intent = data.commands[made]!.$Intent;
+      return intent ? BigInt(intent.data.balance as bigint) : splitOf(data, coin)[1];
+    });
+  });
+}
+
+test("a launch pays Blast's own fee to the treasury beside the contract's, from the wallet or from the quote that pays the contract's", async () => {
+  const treasury = id("7a");
+  const launchFee = { treasury, amountMist: 1_000_000_000n };
+  const free = { ...RULES, creation_fee: "0" };
+  for (const sponsored of [true, false]) {
+    const data = (await launchStepTransaction(step({ rules: free, launchFee, sponsored }))).getData();
+    assert.deepEqual(paidTo(data, treasury), [1_000_000_000n]);
+    if (sponsored) assertNoGasCoin(data);
+  }
+  // Mainnet's contract charges nothing today, so the first buy's one SUI quote pays only Blast's fee and the buy.
+  const { router } = replayRouter(undefined, TEST_BLAST_FEE);
+  const shared: LaunchRouting = { router, fee: null, firstBuy: await quote(WAL, SUI, 101_000_000_000n) };
+  const one = (await launchStepTransaction(step({ rules: free, launchFee, routing: shared }))).getData();
+  assert.deepEqual(paidTo(one, treasury), [1_000_000_000n]);
+  assert.deepEqual(one.commands.flatMap((command) => command.$Intent ? [command.$Intent.data.type] : []), [WAL], "the wallet pays only the quote's coin");
+  const feeOnly: LaunchRouting = { router, fee: await quote(WAL, SUI, FEE + 1_000_000_000n), firstBuy: null };
+  const two = (await launchStepTransaction(step({ draft: usdcDraft({ first_buy: 0 }), launchFee, routing: feeOnly }))).getData();
+  assert.deepEqual(paidTo(two, treasury), [1_000_000_000n]);
+  assert.equal(splitOf(two, two.commands[callOf(two, "launch::finalize")]!.MoveCall!.arguments[5]!)[1], FEE);
+});

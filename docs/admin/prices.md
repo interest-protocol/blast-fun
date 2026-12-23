@@ -1,9 +1,12 @@
 # Prices
 
-The admin website sets what three things cost (Jose, 2026-12-22): a
-[coin name](../social/coin-names.md) in whole USDC, and a
-[boost](../social/promoted-coins.md) and [creating a presale](../social/presale-fee.md)
-in whole SUI, each from 1 to 100,000 and with a reason.
+The admin website sets what everything Blast itself charges for costs (Jose,
+2026-12-22 and 2026-12-23), each from 1 to 100,000 and with a reason:
+
+- a [coin name](../social/coin-names.md), in whole USDC;
+- a [boost](../social/promoted-coins.md), [creating a presale](../social/presale-fee.md),
+  and [launching a coin or a post-quantum coin](../launchpad/launch-creation.md#what-a-launch-costs),
+  in whole SUI. Launching a coin may also cost 0, and does until a price is set.
 
 - The next buyer pays the new price at once. Pages show it within about a minute
   (10 seconds in the backend's shared cache plus the edge's share window). A buyer
@@ -16,13 +19,16 @@ in whole SUI, each from 1 to 100,000 and with a reason.
   a test.
 - Until a price is set here, the service's own setting applies
   (`BLAST_COIN_NAME_PRICE_USDC`, `BLAST_PROMOTION_PRICE_SUI`). A presale costs
-  10 SUI, and it is on sale once `BLAST_PRESALE_FEE_TREASURY` is set.
+  10 SUI, and it is on sale once `BLAST_PRESALE_FEE_TREASURY` is set. Launching a
+  coin is free, and its price is charged once `BLAST_LAUNCH_FEE_TREASURY` is set.
+  A post-quantum coin costs `LAUNCH_POST_QUANTUM_FEE_MIST`.
 
 `/api/admin/prices` uses the same private bearer as the
 [check mark](verified-mark.md). `GET` returns each price, the hours a buyer has it for, whether it is on sale
 and its last ten changes. `POST {product, amount, reason}` sets one; `product` is
-`coin_name`, `boost` or `presale`. The price is one row per product in
-`mission_control_sale_price` (migrations `0229_admin_controls` and `0231_presale_price`), and every change
+`coin_name`, `boost`, `presale`, `coin_launch` or `post_quantum`. The price is one row per product in
+`mission_control_sale_price` (migrations `0229_admin_controls`, `0231_presale_price` and
+`0232_launch_prices`), and every change
 appends a `price.set` row to `social_operator_log` in the same transaction.
 
 The migration has to be on the database before the code: without its tables no

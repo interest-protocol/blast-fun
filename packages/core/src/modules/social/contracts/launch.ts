@@ -63,6 +63,14 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  *   `error.published_launch_id`, which the client records instead of signing.
  * - `GET /api/social/launch-context` (server render only): the rules and the
  *   quotes and venues offered now.
+ * - With `launch_fee=1` the context and a draft answer `launch_fee`: what Blast
+ *   charges for the launch, in MIST, set on the admin website and included in
+ *   `rules.creation_fee`. The publish body's `launch_fee` agrees to it at
+ *   `publish_coin`, and `create_launch` pays it, so a launch that is not
+ *   created costs nothing. `409 price_changed` with the current `launch_fee`
+ *   when the page showed another. The contract has no such fee: a request that
+ *   names none pays none. A post-quantum coin pays its own price instead, and
+ *   `409 price_changed` answers that one's current terms in `post_quantum`.
  */
 
 /** Older web clients use a strict draft schema. They can only access drafts they can render. */
@@ -73,6 +81,8 @@ export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
 export const LAUNCH_COIN_PUBLISHED_CAPABILITY = "coin_published";
 export const LAUNCH_CATALOG_QUOTES_CAPABILITY = "catalog_quotes";
 export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
+/** Asks for `launch_fee`, and for `rules.creation_fee` to include it; an older strict client must not receive the field. */
+export const LAUNCH_FEE_CAPABILITY = "launch_fee";
 /** Asks for `recovery` on a draft and `recovered` on the list; older strict clients must not receive either. */
 export const LAUNCH_RECOVERY_CAPABILITY = "launch_recovery";
 
@@ -125,6 +135,7 @@ export function launchGasReserve(step: LaunchPublishStepKind, budget: bigint): b
 
 /** Optional on insufficient_gas so old clients and unpriced refusals still work. */
 const mist = z.string().regex(/^(0|[1-9]\d{0,20})$/);
+export const launchFeeSchema = mist;
 export const launchFundingSchema = z.object({
   balance_mist: mist.nullable(),
   gas_mist: mist.nullable(),
@@ -160,6 +171,8 @@ export type LaunchPageContext = Readonly<{
   rules: LaunchRules | null;
   creator_x_available?: boolean;
   post_quantum?: LaunchPostQuantumTerms;
+  /** MIST, already in `rules.creation_fee`; a post-quantum launch does not pay it. */
+  launch_fee?: string;
   publish: Readonly<{ available: boolean; reasons: readonly LaunchPublishBlocker[] }>;
 }>;
 
@@ -299,6 +312,7 @@ export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: t
   coin_published: z.literal(true).optional(),
   post_quantum: launchPostQuantumTermsSchema.optional(),
   payment_state: z.enum(["legacy", "waiting", "paid", "refunding", "refunded"]).optional(),
+  launch_fee: launchFeeSchema.optional(),
   recovery: launchRecoverySchema.optional().catch(undefined),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),

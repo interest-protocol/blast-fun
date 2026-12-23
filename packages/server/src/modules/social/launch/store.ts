@@ -23,7 +23,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
 import type { Prepayment } from "./prepayment.ts";
-import type { PublisherTransaction } from "./post-quantum.ts";
+import type { WorkerHandoff } from "./post-quantum.ts";
 import { storedFence, type LandedPlan, type LandedPlanRead, type PlanFence, type SupersededVerdict } from "./reconcile.ts";
 import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 
@@ -46,7 +46,7 @@ export type LaunchStepPlan = Readonly<{
 }>;
 export type PostQuantumPublication = LaunchPostQuantumTerms & Readonly<{
   prepayment?: Prepayment;
-  handoff?: PublisherTransaction;
+  handoff?: WorkerHandoff;
   delivery?: LaunchPostQuantumDelivery;
 }>;
 export type LaunchPublication = Readonly<{
@@ -54,6 +54,8 @@ export type LaunchPublication = Readonly<{
   fee: "wallet" | "sponsored";
   steps: Partial<Record<LaunchPublishStepKind, LaunchStepPlan>>;
   postQuantum?: PostQuantumPublication;
+  /** Blast's price for the launch, agreed when its coin was first published (`LAUNCH_FEE_CAPABILITY`). Absent when none was. */
+  launchFeeMist?: string;
 }>;
 
 export type LaunchDraftRow = Readonly<{
@@ -541,16 +543,26 @@ function assertPrepaymentStep(worker: PostQuantumPublication | undefined, step: 
   }
 }
 
+type LaunchPrice = Pick<LaunchPublication, "postQuantum" | "launchFeeMist">;
+
+/** Two tabs may publish one coin at once, each showing its own price: only the one that agreed to the draft's price gets its bytes. */
+function assertSamePrice({ postQuantum: pinned, launchFeeMist: agreed = "0" }: LaunchPrice, { postQuantum: offered, launchFeeMist: named = "0" }: LaunchPrice): void {
+  if (pinned?.worker !== offered?.worker || Boolean(pinned?.prepayment) !== Boolean(offered?.prepayment) || pinned?.fee_mist !== offered?.fee_mist) {
+    throw new SocialRouteError("draft_published");
+  }
+  if (agreed !== named) throw new SocialRouteError("price_changed", { extra: { launch_fee: agreed } });
+}
+
 /** Only the winner is returned to a signer. Every retry returns the same executable bytes. */
-export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: LaunchReplacement | null, creatorX: LaunchCreatorX | null, postQuantum?: PostQuantumPublication): Promise<LaunchStepPlan> {
+export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: LaunchReplacement | null, creatorX: LaunchCreatorX | null, price: LaunchPrice = {}): Promise<LaunchStepPlan> {
+  const { postQuantum } = price;
   const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const row = rows[0];
   if (!row) throw new SocialRouteError("not_found");
   if (row.version !== version || row.published_launch_id !== null) throw new SocialRouteError("draft_conflict");
-  const publication: LaunchPublication = row.publication ?? { creator, fee, steps: {}, postQuantum };
+  const publication: LaunchPublication = row.publication ?? { creator, fee, steps: {}, ...price };
   if (publication.creator !== creator || publication.fee !== fee) throw new SocialRouteError("draft_published");
-  if (step === "publish_coin" && (publication.postQuantum?.worker !== postQuantum?.worker ||
-    Boolean(publication.postQuantum?.prepayment) !== Boolean(postQuantum?.prepayment) || publication.postQuantum?.fee_mist !== postQuantum?.fee_mist)) throw new SocialRouteError("draft_published");
+  if (step === "publish_coin") assertSamePrice(publication, price);
   assertPrepaymentStep(publication.postQuantum, step, replaces);
   const current = publication.steps[step];
   if (current && (current.digest !== replaces?.digest || (step === "publish_coin" && publication.postQuantum?.handoff))) return current;
@@ -619,9 +631,9 @@ export async function saveWorkerHandoff(social: ModuleTransaction<"social">, inp
   accountId: string;
   draftId: string;
   publicationDigest: string;
-  proposed: PublisherTransaction;
+  proposed: WorkerHandoff;
   replaces: string | null;
-}>): Promise<PublisherTransaction> {
+}>): Promise<WorkerHandoff> {
   const { accountId, draftId, publicationDigest, proposed, replaces } = input;
   const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const publication = rows[0]?.publication;
