@@ -800,7 +800,7 @@ test("a trade paid in another stable shows its dollars and market cap, and one p
     <ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{activityElement({ compact: true,
       units: { ...UNITS, quoteType, quoteSymbol, quoteDecimals: 6 }, activity: { ...state, view: { ...state.view!, rows } } })}</ChartMarketCapSupply>));
   assert.match(shown(CREATE_USDSUI_QUOTE_TYPE, "USDsui"), /\$4(?:\.00)?.*Paid 4 USDsui Market cap \$25K/);
-  assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /Paid 4 SUI Market cap —/);
+  assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /4 SUI — .*Paid 4 SUI Market cap —/);
 });
 
 test("trade columns use exact USDC fills and keep events separate", () => {
@@ -812,9 +812,9 @@ test("trade columns use exact USDC fills and keep events separate", () => {
   assert.match(text(renderToStaticMarkup(trades)), /Market cap —/);
   const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
   assert.doesNotMatch(output, /Events Flow/);
-  assert.match(output, /Side Age Trader Value/);
+  assert.match(output, /Side Age Trader Value MC/);
   assert.match(output, /1 buy 0 sells/);
-  assert.match(output, /\$4(?:\.00)?.*Bought 2 FROGGY Paid 4 USDC Market cap \$25K/);
+  assert.match(output, /\$4(?:\.00)? at \$25K MC \$25K .*Bought 2 FROGGY Paid 4 USDC Market cap \$25K/);
   assert.doesNotMatch(output, /Launch activity/);
 });
 

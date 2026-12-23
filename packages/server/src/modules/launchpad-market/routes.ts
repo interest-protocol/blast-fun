@@ -465,10 +465,11 @@ function route(segments: readonly string[], params: URLSearchParams): Matched | 
     return {
       route: "activity",
       path: () => {
-        const q = query(params, ["view", "limit", "cursor", "wallet_labels", "trade_fees", "label_reasons"]);
+        const q = query(params, ["view", "limit", "cursor", "wallet_labels", "trade_fees", "label_reasons", "volume_usd"]);
         if (q.has("wallet_labels") && q.get("wallet_labels") !== "true") throw new InvalidParameter("wallet_labels must be true");
         if (q.has("trade_fees") && q.get("trade_fees") !== "true") throw new InvalidParameter("trade_fees must be true");
         if (q.has("label_reasons") && q.get("label_reasons") !== "true") throw new InvalidParameter("label_reasons must be true");
+        if (q.has("volume_usd") && q.get("volume_usd") !== "true") throw new InvalidParameter("volume_usd must be true");
         if (q.has("label_reasons") && !q.has("wallet_labels")) throw new InvalidParameter("label_reasons requires wallet_labels");
         if (q.get("view") !== "classified") throw new InvalidParameter("view must be classified");
         if (!z.string().regex(SUI_OBJECT_ID_PATTERN).safeParse(second).success) throw new InvalidParameter("launch_id must be a canonical object id");
@@ -476,6 +477,7 @@ function route(segments: readonly string[], params: URLSearchParams): Matched | 
           walletLabels: q.has("wallet_labels"),
           tradeFees: q.has("trade_fees"),
           labelReasons: q.has("label_reasons"),
+          volumeUsd: q.has("volume_usd"),
           limit: q.get("limit") ?? null,
           cursor: q.get("cursor") ?? null,
         });

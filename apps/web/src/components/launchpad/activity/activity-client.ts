@@ -35,8 +35,10 @@ async function guarded<T>(read: () => Promise<T>): Promise<T | Readonly<{ kind: 
 
 const FEE_PROBE_INTERVAL_MS = 5 * 60_000;
 
-/** Optional facts, richest first. A relay may know either flag without the other (main and dev ship them apart). */
+/** Optional facts, richest first. A relay may know a flag without the others: main has no fees, an older dev no dollars. */
 const OPTIONAL_FACTS = [
+  { tradeFees: true, labelReasons: true, volumeUsd: true },
+  { labelReasons: true, volumeUsd: true },
   { tradeFees: true, labelReasons: true },
   { labelReasons: true },
   { tradeFees: true },

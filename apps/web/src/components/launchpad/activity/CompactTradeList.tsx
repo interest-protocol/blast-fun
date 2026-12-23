@@ -225,7 +225,7 @@ export function CompactTradeList<Row extends { position: string }>({
   return <>
     {marketSide ? <div className={styles.tradeColumns}>
       {offset > 0 && <KitButton className={styles.newTrades} size="sm" variant="default" onClick={showLatest}>↑ {offset} new {offset === 1 ? "trade" : "trades"}</KitButton>}
-      <span>Side</span><span>Age</span><span>Trader</span><span>Value</span>
+      <span>Side</span><span>Age</span><span>Trader</span><span>Value</span><span className={styles.tradeCap}>MC</span>
       {visibleRows.length > 0 && <TradeCounts rows={shown} side={marketSide} />}
       <SmallTradeSwitch compact ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     </div> : <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />}
@@ -364,6 +364,7 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
       <span className={styles.tradeValue} title={figures.value}>{figures.value}
         {figures.cap && <span className={styles.fillCap}> at {figures.cap} MC</span>}
       </span>
+      <span className={styles.tradeCap}>{figures.cap ?? "—"}<span className="sr"> market cap</span></span>
       <ControlChevron />
     </KitButton>
     {figures.href

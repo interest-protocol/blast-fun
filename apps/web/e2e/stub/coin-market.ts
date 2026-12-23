@@ -101,6 +101,7 @@ function launchActivity(request: RouteRequest): Response {
       walletLabels: request.url.searchParams.get("wallet_labels") === "true",
       tradeFees: request.url.searchParams.get("trade_fees") === "true",
       labelReasons: request.url.searchParams.get("label_reasons") === "true",
+      volumeUsd: request.url.searchParams.get("volume_usd") === "true",
       busy: coin.symbol === "AUG",
     },
     Date.now(),
