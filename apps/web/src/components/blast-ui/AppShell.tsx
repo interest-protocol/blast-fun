@@ -663,7 +663,7 @@ function ShellFrame({
           {cover}
         </main>
 
-        <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={prefs.asideCollapsed} mini={asideMini} pathname={pathname}>
+        <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={home && prefs.asideCollapsed} mini={asideMini} pathname={pathname}>
           {aside}
         </PageAside>
 
@@ -870,6 +870,7 @@ function ShellAside({
         aside.style.marginTop = "";
       }
       aside.style.top = `${collapsed ? headerHeight : Math.min(headerHeight, window.innerHeight - aside.offsetHeight)}px`;
+      aside.dataset.placed = "";
     };
     place();
     const observer = new ResizeObserver(place);

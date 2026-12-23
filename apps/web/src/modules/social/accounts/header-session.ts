@@ -7,7 +7,7 @@ import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import type { HeaderProfileSeed, HeaderSession } from "#web/components/social/use-header-session.ts";
 import type { PrivyAccountSeed } from "#web/components/social/use-social-account.ts";
 
-type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed; profileSeed?: HeaderProfileSeed }>;
+type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed; profileSeed?: HeaderProfileSeed; walletCount?: number }>;
 
 const SIGNED_OUT: HeaderAccountRead = { session: { signedIn: false, viewer: null, viewerLoading: false, viewerError: false } };
 const HEADER_SESSION_TIMEOUT_MS = 1_000;
@@ -93,7 +93,7 @@ async function readAccount(
       ? privyAccountReadProofSchema.safeParse(body.privy).data
       : undefined;
     const accountSeed = proof && proof.expiresAtMs > Date.now() ? { ...proof, account } : undefined;
-    return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet) };
+    return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet), walletCount: account.wallets.length };
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
     recordWait(startedMs, timedOut ? "timeout" : (cutShort(request, deadline) ?? "failed"));

@@ -70,6 +70,7 @@ test("SSR validates the Privy cookie cryptographically and prefers it to a walle
   assert.equal(result?.session.viewer?.accountId, account.account_id);
   assert.equal(result?.session.viewerLoading, false);
   assert.deepEqual(result?.profileSeed, { sessionIdentity: did, avatarUrl });
+  assert.equal(result?.walletCount, 0);
   assert.deepEqual(f.calls, [`privy:${did}`]);
   // The seed carries the additive fields the page asks for: no Blast wallet here, so no main wallet signs.
   assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [], main_wallet: null, signing_wallet: null } });

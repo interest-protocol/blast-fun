@@ -5,7 +5,7 @@ import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -25,6 +25,8 @@ import { useCommitClock } from "../commit/commit-clock";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { pricesByKey, salesPricesQuery } from "../prices/price-client";
+import { useSocialViewer } from "../SignInGate";
+import { SocialAccountContext } from "../use-social-account";
 import { useViewerFollow, useViewerStateStore } from "../ViewerState";
 import { useWatchlistRows } from "./Watchlist";
 import { WatchlistRowsSkeleton } from "./WatchlistSkeleton";
@@ -77,6 +79,8 @@ export function useWatchedChanges(rows: readonly WatchlistRow[]): ReadonlyMap<st
   }, [ids, data, isError, isPlaceholderData]);
 }
 
+type CardStatus = "loading" | "ready" | "error" | "visitor";
+
 /**
  * The card itself, from rows (fixtures and tests render it directly); `changes` are the coin rows' 24-hour changes as
  * `useWatchedChanges` gives them. Without it the rows draw no change line, never a skeleton that never settles.
@@ -89,7 +93,7 @@ export function WatchlistCardView({
   onRetry,
   errorMessage,
   changes,
-}: Readonly<{ items: readonly WatchlistRow[]; total: number; status: "loading" | "ready" | "error" | "visitor"; nowMs: number; onRetry?: () => void; errorMessage?: string; changes?: ReadonlyMap<string, number | null> }>) {
+}: Readonly<{ items: readonly WatchlistRow[]; total: number; status: CardStatus; nowMs: number; onRetry?: () => void; errorMessage?: string; changes?: ReadonlyMap<string, number | null> }>) {
   return (
     <div className={clsx("card", fadeCard.surface, styles.listCard)} data-aside-card="" aria-busy={status === "loading" || undefined}>
       <h3 className={styles.lcH}>
@@ -192,6 +196,14 @@ export function WatchlistCard({ rows: given, nowMs }: Readonly<{
   nowMs: number;
 }>) {
   const { rows, signedIn, retry } = useWatchlistRows();
+  const viewer = useSocialViewer();
+  const account = useContext(SocialAccountContext);
+  // Signed in without a list: the account is still on its way, or it could not be read.
+  const missing = !signedIn && (viewer.sessionPending || viewer.signedIn);
+  const failed = missing && account?.status === "error";
+  let status: CardStatus = rows?.status ?? "loading";
+  if (failed) status = "error";
+  else if (!signedIn && !missing) status = "visitor";
   const items = !signedIn && given ? given : rows?.items.map((item) => rowOfSummary(item.presale)) ?? [];
   const changes = useWatchedChanges(items);
   if (!signedIn && given) {
@@ -203,8 +215,8 @@ export function WatchlistCard({ rows: given, nowMs }: Readonly<{
       errorMessage={rows?.errorMessage}
       items={items}
       nowMs={nowMs}
-      onRetry={retry}
-      status={!signedIn ? "visitor" : rows?.status ?? "loading"}
+      onRetry={failed ? account.refresh : retry}
+      status={status}
       total={rows?.total ?? 0}
     />
   );

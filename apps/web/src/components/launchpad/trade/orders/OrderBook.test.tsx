@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom, setInputValue, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { assetQuery } from "./order-asset.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
@@ -11,6 +11,8 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ordersKey } = await import("./use-orders.ts");
 const { default: OrderBook } = await import("./OrderBook.tsx");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { portfolioOrders } = await import("#web/components/social/app-home/portfolio/use-portfolio.tsx");
 
 const type = (index: number) => `0x${100 + index}::coin::COIN`;
 const dca = (index: number, coin = type(index)) => {
@@ -53,4 +55,42 @@ test("a search finds an order far past the first page, in one press, by a ticker
   assert.equal(rows().length, 1);
   await search("");
   assert.equal(rows().length, 10, "reading tickers far down never draws every order");
+});
+
+test("the portfolio's orders are one line from the first frame on, so the coins under it never move", async (t) => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity, staleTime: Infinity } });
+  const answer = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", () => answer.promise);
+  const host = document.body.appendChild(document.createElement("div"));
+  const page = document.body.appendChild(document.createElement("div"));
+  page.setAttribute("data-blast-ui", "");
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); page.remove(); });
+  const said = () => {
+    const [line, ...more] = host.children;
+    assert.deepEqual([line?.tagName, more.length], ["BUTTON", 0], "one line in every state");
+    return line?.textContent;
+  };
+  const says = (text: string) => waitFor(() => said() === text, text);
+  host.innerHTML = renderToStaticMarkup(portfolioOrders(true, "0xa", false));
+  assert.equal(said(), "Orders", "before the orders' code is there");
+  host.replaceChildren();
+  await act(async () => root.render(<QueryProvider client={client}><OrderBook address="0xa" drawer /></QueryProvider>));
+  assert.equal(said(), "Orders", "while they are read");
+  await act(async () => { answer.reject(new Error("offline")); });
+  await says("OrdersCould not load");
+  const answered = (limit: [] | null, running: number) => act(async () =>
+    client.setQueryData(ordersKey("0xa"), { limit, dca: Array.from({ length: running }, (_, index) => dca(index)) }));
+  await answered([], 0);
+  await says("Orders0 open");
+  await answered([], 2);
+  await says("Orders2 open");
+  // Limits this wallet has not signed for yet are not counted, and not called none.
+  await answered(null, 0);
+  await says("Orders");
+  await answered(null, 2);
+  await says("Orders2+ open");
+  await act(async () => host.querySelector("button")!.click());
+  const rows = await waitFor(() => { const all = document.querySelectorAll('[role="dialog"] [data-slot="data-row"]'); return all.length > 0 && all; }, "the orders");
+  assert.equal(rows.length, 2);
 });

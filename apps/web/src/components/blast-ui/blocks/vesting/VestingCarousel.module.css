@@ -28,7 +28,7 @@
 .value { justify-content: space-between; }
 .value strong { flex: none; max-width: 100%; font: 650 1.5rem/1.75rem var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .value svg { width: 4rem; min-width: 0; color: var(--info); }
-.controls { display: grid; }
+.controls { display: grid; flex: none; inline-size: 2.75rem; }
 .controls > button:first-child svg { transform: rotate(180deg); }
 @container (max-width: 55rem) {
   .strip { grid-auto-columns: minmax(calc((100% - 1.5rem) / 3), 1fr); gap: .75rem; }

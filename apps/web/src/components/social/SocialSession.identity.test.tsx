@@ -398,7 +398,7 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
     }
 
     const tree = () => <QueryProvider client={client}>
-      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed}><Probe /></SocialSession>
+      <SocialSession initialSelection={scenario === "wallet" ? "wallet" : null} accountSeed={seed} walletCount={2}><Probe /></SocialSession>
     </QueryProvider>;
     const render = () => act(async () => root!.render(tree()));
 
@@ -435,6 +435,8 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       }
       assert.equal(account.status, "loading");
       assert.equal(account.account, null);
+      // Until the session is confirmed the page's answer gives a number to hold room for, and nothing else.
+      assert.equal(account.walletCount, 2);
       assert.deepEqual(reads, []);
 
       const previousPrivateKey = ["blast", "me", "private-fixture"];

@@ -69,6 +69,7 @@ export default async function AppLayout({
         <SocialSession
           initialSelection={selectedAccountSession(requestHeaders.get("cookie") ?? "")}
           accountSeed={initialAccount?.accountSeed}
+          walletCount={initialAccount?.walletCount ?? Number(hasPrivySessionCookie(requestHeaders))}
         >
           <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
             <SocialRouteFeedback>{shell}</SocialRouteFeedback>
