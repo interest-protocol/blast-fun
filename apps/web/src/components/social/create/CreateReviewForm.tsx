@@ -85,7 +85,7 @@ function presaleTerms(fee: bigint | null): readonly FormFact[] {
   return [
     presaleFeeRow(fee),
     { label: "Fee refund", value: "None" },
-    { label: "After publishing", value: "Terms locked" },
+    { label: "After publishing", value: "You can’t edit it" },
   ];
 }
 

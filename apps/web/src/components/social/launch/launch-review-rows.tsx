@@ -5,7 +5,8 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
-import { linkRows, type ReviewGroup, type ReviewWallet } from "../create/ReviewParts.tsx";
+import { linkRows } from "../create/link-rows.tsx";
+import type { ReviewGroup, ReviewWallet } from "../create/ReviewParts.tsx";
 import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
 import type { LaunchState } from "./launch-store";
 

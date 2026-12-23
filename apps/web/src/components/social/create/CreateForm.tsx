@@ -29,11 +29,11 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
 import { fieldNumber, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
 import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
-import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, reaches, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { allowlistFitsQuote, capacityAgainst, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
-import { presaleFeeRow } from "./create-review-rows.tsx";
+import { dayCount, presaleFeeRow } from "./create-review-rows.tsx";
 import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -351,9 +351,9 @@ function poolFeeHelp(tiers: readonly (readonly [number, number])[]): string {
 
 function RaiseCard({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
-  const { draft, nowMs } = form.state;
+  const { draft } = form.state;
   // The contract fixes the window from the start: a scheduled one, else the publish.
-  const closes = utc((draft.start_ms ?? nowMs) + draft.days * DAY);
+  const closes = draft.start_ms === null ? `${dayCount(draft.days)} after you publish` : utc(draft.start_ms + draft.days * DAY);
   const venueHelp = poolVenueHelp(form.state);
   return (
     <Card id="raise" title="Raise">
@@ -372,8 +372,8 @@ function RaiseCard({ form }: Readonly<{ form: Form }>) {
         >
           <Field className="cr-target" form={form} id={`${ids}-target`} label="Target" path="target" precision={presaleTargetDecimals(draft.quote_type)} size="lg" type="money" {...targetAffix(draft)} />
         </CrField>
-        <CrField help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget={`Closes at the target or by ${closes}.`} atEnd={`Closes ${closes}.`} />} label="Runs for">
-          <CrSeg label="Runs for" onChange={(days) => edit({ days })} options={saleDayOptions(draft.days).map((days) => [days, days === 1 ? "1 day" : `${days} days`] as const)} value={draft.days} />
+        <CrField help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget={`Closes at the target, or ${closes}.`} atEnd={`Closes ${closes}.`} />} label="Runs for">
+          <CrSeg label="Runs for" onChange={(days) => edit({ days })} options={saleDayOptions(draft.days).map((days) => [days, dayCount(days)] as const)} value={draft.days} />
         </CrField>
       </div>
     </Card>
@@ -432,8 +432,9 @@ function ReachLine({ ok, children }: Readonly<{ ok: boolean; children: ReactNode
 }
 
 function liftCapacityNote(draft: CreateDraft, slots: number): string {
-  if (!reaches(draft.lift_min, slots, draft.target)) return ` Below the ${draftTarget(draft)} target at the minimum.`;
-  return !reaches(draft.target, 1, draft.lift_min * slots) && (draft.launch_when_filled || draft.lift_hard_cap) ? " Above the target; the sale still stops at the target." : " Enough for the target.";
+  const capacity = capacityAgainst(draft.lift_min, slots, draft.target);
+  if (capacity < 0) return ` Below the ${draftTarget(draft)} target at the minimum.`;
+  return capacity > 0 && (draft.launch_when_filled || draft.lift_hard_cap) ? " Above the target; the sale still stops at the target." : " Enough for the target.";
 }
 
 function LiftLimits({ form }: Readonly<{ form: Form }>) {
@@ -465,7 +466,7 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
             </CrField>
           </div>
           {liftReach !== null ? (
-            <ReachLine ok={reaches(draft.lift_min, slots, draft.target)}>
+            <ReachLine ok={capacityAgainst(draft.lift_min, slots, draft.target) >= 0}>
               <span className={cx("cr-capacity")}><span>Minimum-contribution capacity: <strong>{draftMoney(draft, liftReach)}</strong></span><span>{slots.toLocaleString("en-US")} open slots · {reachNote.trim()}</span></span>
             </ReachLine>
           ) : null}
@@ -485,6 +486,10 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
 }
 
 /** "Anyone, 30,000 max", "Allowlist, 120 wallets": who can join, in a few words. */
+function allowlistHelp(draft: CreateDraft): string {
+  return liftsFromStart(draft) && draft.lift_access === "anyone" ? "Limits lift with the sale, so anyone can join from the start." : "Only the wallets on your list, each with its own limit.";
+}
+
 function joinValue(draft: CreateDraft, listed: number | null): string {
   if (draft.eligibility !== "open") return listed === null ? "Allowlist, no list yet" : `Allowlist, ${listed.toLocaleString("en-US")} wallets`;
   return draft.max_wallets > 0 ? `Anyone, ${draft.max_wallets.toLocaleString("en-US")} max` : "Anyone";
@@ -496,7 +501,7 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
   const open = draft.eligibility === "open";
   const allowlist = allowlistForChecks(form.state);
   const reach = open && draft.min_commitment > 0 && draft.max_wallets > 0 ? draft.min_commitment * draft.max_wallets : null;
-  const enough = reaches(draft.min_commitment, draft.max_wallets, draft.target);
+  const enough = capacityAgainst(draft.min_commitment, draft.max_wallets, draft.target) >= 0;
   const pick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
@@ -508,7 +513,7 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
   return (
     <Card fold={fold} id="join" title="Who can join" value={joinValue(draft, allowlist?.leaf_count ?? null)}>
       <div className={cx("cr-grid")}>
-        <CrField help={open ? undefined : "Only the wallets on your list, each with its own limit."} label="Access">
+        <CrField help={open ? undefined : allowlistHelp(draft)} label="Access">
           <CrSeg label="Who can join" onChange={(eligibility) => edit({ eligibility })} options={[["open", "Anyone"], ["allowlist", "Allowlist"]]} value={draft.eligibility} />
         </CrField>
         {open ? (
@@ -838,7 +843,7 @@ function FeesCard({ form }: Readonly<{ form: Form }>) {
     <div className={cx("cr-rec")}>
       <span aria-hidden="true" className={cx("dot cr-color")} data-cr-color={shades[0]} />
       <b className={cx("cr-me")}>Holders</b>
-      <span className={cx("cr-wallet")}>Daily rewards to every holder</span>
+      <span className={cx("cr-wallet")}>{draft.holders_bps > 0 ? "Daily rewards to eligible holders" : "No holder rewards"}</span>
       <Field className="cr-pct" form={form} label="Holders share of remaining fees" path="holders_bps" size="md" suf="%" type="pct" />
       <span className={cx("cr-fee-total")}>{totalFeeShare(draft.holders_bps, form)}</span>
     </div>

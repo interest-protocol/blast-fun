@@ -13,29 +13,31 @@ import { liftsFromStart, walletLabel } from "./create-field-model";
 import { PRESALE_WALLET_STEPS, presaleFeeText, presaleSignLabel, reviewLinks } from "./create-review-model";
 import type { CreateState } from "./create-store";
 import { quoteDisplaySymbol } from "./quote-coins";
-import { linkRows, type ReviewGroup, type ReviewWallet } from "./ReviewParts.tsx";
+import { linkRows } from "./link-rows.tsx";
+import type { ReviewGroup, ReviewWallet } from "./ReviewParts.tsx";
 
 const DAY = 86_400_000;
 const LIFT_LABELS: Readonly<Record<number, string>> = { 1: "Last hour", 6: "Last 6 hours", 24: "Last day" };
 
 type Recipient = Readonly<{ label: string; address: string; bps: number; vest: boolean }> & CreateBuyerVesting;
-type ReviewInput = Pick<CreateState, "draft" | "fees" | "nowMs" | "selfAddress"> & Readonly<{ allowlistWallets: number | null }>;
+type ReviewInput = Pick<CreateState, "draft" | "fees" | "selfAddress"> & Readonly<{ allowlistWallets: number | null }>;
 /** The sections of the form a group stands for, so a wrong value in one is said on its line. */
 type Group = ReviewGroup & Readonly<{ sections: readonly CreateIssue["section"][] }>;
 
 /** What creating a presale costs, on the Raise step and above Publish. */
 export const presaleFeeRow = (fee: bigint | null): FormFact => ({ label: "Presale fee", value: fee === null ? null : presaleFeeText(fee), total: true });
 
-const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
+export const dayCount = (count: number) => (count === 1 ? "1 day" : `${count} days`);
 const wallets = (count: number) => (count > 0 ? count.toLocaleString("en-US") : "—");
 
 /** An amount the creator typed; a field still empty is a dash, never `$0`. */
 const money = (draft: CreateDraft, amount: number) => (amount > 0 ? draftMoney(draft, amount) : "—");
 
-/** An amount worked out from the split: one that was rounded to be shown says so. */
+/** An amount worked out from the split: one that was rounded to be shown says so. From a million up it is whole, so its coin fits beside it. */
 function about(draft: CreateDraft, amount: number): string {
-  const shown = Number(amount.toFixed(presaleTargetDecimals(draft.quote_type)));
-  return `${Math.abs(shown - amount) > 1e-7 ? "About " : ""}${draftMoney(draft, amount)}`;
+  const shown = Number(amount.toFixed(amount < 1_000_000 ? presaleTargetDecimals(draft.quote_type) : 0));
+  if (shown === 0) return money(draft, amount);
+  return `${Math.abs(shown - amount) > 1e-7 ? "About " : ""}${draftMoney(draft, shown)}`;
 }
 
 /** How long a share vests, and its cliff on a line of its own: a schedule saved in milliseconds is long. */
@@ -72,9 +74,8 @@ const openingLimits = (draft: CreateDraft): readonly FormFact[] => (draft.eligib
 
 /** The limits that still hold once the wallet cap lifts for anyone. On an open sale whoever could join before still can, at the least set for them. */
 function liftedLimits(draft: CreateDraft, least: string, most: string): readonly FormFact[] {
-  const keeps = draft.eligibility === "open" && draft.min_commitment > 0 && draft.lift_min > 0;
   return [
-    { label: least, value: money(draft, keeps ? Math.min(draft.min_commitment, draft.lift_min) : draft.lift_min) },
+    { label: least, value: money(draft, draft.eligibility === "open" ? Math.min(draft.min_commitment, draft.lift_min) : draft.lift_min) },
     { label: most, value: wallets(draft.lift_max_wallets) },
   ];
 }
@@ -87,7 +88,7 @@ function uncappedRows(draft: CreateDraft, joins: string): readonly FormFact[] {
   return [
     { label: "Who can join", value: everyone ? "Anyone" : joins },
     { label: "Most per wallet", value: "No cap" },
-    ...(everyone ? liftedLimits(draft, "Least per wallet", "Most wallets") : openingLimits(draft)),
+    ...(everyone ? liftedLimits(draft, draft.eligibility === "open" ? "Least per wallet" : "Others’ least", "Most wallets") : openingLimits(draft)),
     ...stopsAtTarget(draft, "Stops"),
   ];
 }
@@ -107,7 +108,8 @@ function liftRows(draft: CreateDraft): readonly FormFact[] {
 /** Who can join, how much, and until when the limits hold. */
 function joinRows(draft: CreateDraft, allowlistWallets: number | null): readonly FormFact[] {
   const open = draft.eligibility === "open";
-  const joins = open ? "Anyone" : `${(allowlistWallets ?? 0).toLocaleString("en-US")} listed wallets`;
+  const listed = allowlistWallets === null ? "—" : `${allowlistWallets.toLocaleString("en-US")} listed wallets`;
+  const joins = open ? "Anyone" : listed;
   if (liftsFromStart(draft)) return uncappedRows(draft, joins);
   return [
     { label: "Who can join", value: joins },
@@ -117,15 +119,16 @@ function joinRows(draft: CreateDraft, allowlistWallets: number | null): readonly
   ];
 }
 
-function raiseGroup({ draft, nowMs, allowlistWallets }: ReviewInput): Group {
-  // The window runs from the scheduled start, else from the publish.
-  const closes = utc((draft.start_ms ?? nowMs) + draft.days * DAY);
+function raiseGroup({ draft, allowlistWallets }: ReviewInput): Group {
+  // Without a start of its own the sale opens when it is published, so it has no date to name yet.
+  const closes = draft.start_ms === null ? `${dayCount(draft.days)} after it opens` : utc(draft.start_ms + draft.days * DAY);
+  const target = draft.target > 0 ? draftTarget(draft) : "—";
   return {
-    title: "Raise", value: `${draftTarget(draft)} · ${days(draft.days)}`, sections: ["raise", "join"], wallets: [],
+    title: "Raise", value: `${target} · ${dayCount(draft.days)}`, sections: ["raise", "join"], wallets: [],
     rows: [
-      { label: "Target", value: draftTarget(draft) },
+      { label: "Target", value: target },
       { label: "Opens", value: draft.start_ms === null ? "When you publish" : utc(draft.start_ms) },
-      { label: "Runs for", value: days(draft.days) },
+      { label: "Runs for", value: dayCount(draft.days) },
       ...(draft.launch_when_filled ? [{ label: "Closes", value: "At the target" }, { label: "Latest close", value: closes }] : [{ label: "Closes", value: closes }]),
       ...joinRows(draft, allowlistWallets),
     ],
@@ -166,9 +169,10 @@ function launchGroup({ draft, fees }: ReviewInput): Group {
     rows: [
       { label: "Venue", value: venue },
       { label: "Pool fee", value: ppmPct(draft.pool_fee) },
-      { label: "Launches", value: draft.launch_when_filled ? "At the target" : "At the scheduled end" },
-      { label: "Launch window", value: `${days(draft.lp_days)} after close` },
-      { label: "Pool tokens", value: fieldNumber(terms.poolTokens) },
+      { label: "Can launch", value: draft.launch_when_filled ? "At the target" : "At the scheduled end" },
+      { label: "Launch window", value: `${dayCount(draft.lp_days)} after close` },
+      { label: "After that", value: "Anyone can refund all" },
+      { label: "Pool tokens", value: fieldNumber(Number(terms.poolTokens.toPrecision(15)), draft.decimals) },
       { label: "Raise in pool", value: about(draft, terms.poolQuote) },
     ],
   };

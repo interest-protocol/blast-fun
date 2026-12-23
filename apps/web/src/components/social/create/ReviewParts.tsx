@@ -53,20 +53,12 @@ export function ReviewHead({ draft, logo, banner, sub, sheet, titleId, titleRef,
 export function ReviewGroups({ groups }: Readonly<{ groups: readonly ReviewGroup[] }>) {
   const id = useId();
   const [open, setOpen] = useState<string | null>(null);
-  return groups.map(({ title, value, rows, wallets, said = [], warning }, index) => (
+  return <>{groups.map(({ title, value, rows, wallets, said = [], warning }, index) => (
     <FormSection id={`${id}-${index}`} key={title} label={title} onToggle={() => setOpen(open === title ? null : title)} open={open === title} value={value} warning={warning}>
       <Said words={said} />
       <FactRows rows={[...rows, ...wallets.map(({ label, address }) => ({ label, value: address ? <FullAddress address={address} owner={label} /> : null, wide: true as const }))]} />
     </FormSection>
-  ));
-}
-
-/** The letters a link has beside its name on a small phone. A longer one is read whole under it, as an address is. */
-const LINK_ROOM = 24;
-
-/** Links as they are published; one that was not given has no row. */
-export function linkRows(links: readonly (readonly [label: string, value: string | null | undefined])[]): readonly FormFact[] {
-  return links.flatMap(([label, value]) => (value ? [{ label, value: <span className={styles.link}>{value}</span>, ...(value.length > LINK_ROOM && { wide: true as const }) }] : []));
+  ))}</>;
 }
 
 /** The creator's own words, whole. */

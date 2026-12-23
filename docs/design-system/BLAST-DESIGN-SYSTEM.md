@@ -872,7 +872,7 @@ pink active tab underline, neutral focus and meaningful live feedback.
     group with a missing or wrong value says so on its row in the attention
     ink (`--warn`, 6.11:1 light, 11.17:1 dark; "Check token split"), and the
     button names the first thing to fix. A cost or a limit is a row ("Fee
-    refund · None", "After publishing · Terms locked"), never a sentence.
+    refund · None", "After publishing · You can’t edit it"), never a sentence.
     The name and ticker stand at the top, not in a row as well.
 25. A ticker is one shared class (`.ticker` in `blast-ui.css`): it stays whole when it fits
     its line and breaks anywhere only when it cannot. It is never clipped, cut
