@@ -73,6 +73,27 @@ test("the preset is one choice: a press stores this screen's coin, amount and sl
   }
 });
 
+test("the percents and the buy are two choices: an old tab that changes one never undoes what another tab saved of the other", async () => {
+  const theirs: PresetPrefs = { pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300, percents: [33, 66, 75] };
+  for (const [change, expected] of [
+    [(now: PresetPrefs) => withPresetQuick(now, { amount: "100", pay: "usdc", slippageBps: 50 }), { ...USDC_100, slippageBps: 50, percents: [33, 66, 75] }],
+    [(now: PresetPrefs) => ({ ...now, percents: [now.percents[0], now.percents[1], 90] as const }), { ...theirs, percents: [33, 66, 90] }],
+  ] as const) {
+    const tab = freshTab();
+    try {
+      tab.otherTab(USDC_100);
+      await tab.render(USDC_100);
+      tab.otherTab(theirs);
+      await act(async () => tab.view.update(change));
+      assert.deepEqual(tab.stored(), expected);
+      assert.deepEqual(tab.view.seen, expected, "the tab shows what it stored");
+      coherent(tab.stored());
+    } finally {
+      await tab.close();
+    }
+  }
+});
+
 test("a tab coming back into view takes another tab's newer preset whole", async () => {
   const tab = freshTab();
   const { view, dom } = tab;

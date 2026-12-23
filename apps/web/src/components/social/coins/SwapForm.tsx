@@ -803,13 +803,15 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   return card(
     <div id={`${id}-panel-${orders.side}`} role="tabpanel" aria-labelledby={`${id}-tab-${orders.side}`}>
       <InlineOrderTicket key={`${orders.mode}:${orders.side}`} phone={phone} id={id} mode={orders.mode} side={orders.side} market={orders.market} placing={orders.placing}
-        balances={walletCoins ? { quote: heldAtoms(walletCoins, quoteType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
+        balances={walletCoins && listedBalances(walletCoins, quoteType, coin.coinType)}
         payUnit={<OrderUnit coin={orders.side === "buy" ? quoteCoin : coin} coinType={quoteType} symbol={quoteSymbol} />} iconUrl={coin.iconUrl} />
     </div>,
   );
 }
 
-const heldAtoms = (coins: readonly WalletCoinView[], coinType: string): bigint => walletCoinOf(coins, coinType)?.atoms ?? 0n;
+/** What the page's list says the wallet holds of the order's two coins. A zero of the traded one may only mean the list never read it. */
+const listedBalances = (coins: readonly WalletCoinView[], quoteType: string, coinType: string) =>
+  ({ quote: walletCoinOf(coins, quoteType)?.atoms ?? 0n, meme: walletCoinOf(coins, coinType)?.atoms || null });
 
 /** The sheet's list can name one coin twice (a zero preferred SUI as 0x2::sui::SUI beside the wallet's long form): take the held one. */
 function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {

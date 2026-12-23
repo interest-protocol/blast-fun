@@ -124,7 +124,7 @@ const dcaLimitWay = (side: OrderSide): Way => (side === "buy" ? "above" : "below
 type Span = Readonly<{ count: string; unit: string }>;
 const spanMs = ({ count, unit }: Span) => wholeNumber(count) * Number(unit);
 
-type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
+type Balances = Readonly<{ quote: bigint; meme: bigint | null }> | null;
 type LimitState = Readonly<{ target: Target; stopOn: boolean; stop: Target; expiry: Span }>;
 type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: Span; capOn: boolean; cap: Target }>;
 
@@ -180,10 +180,8 @@ function limitDraftOf(limit: LimitState, side: OrderSide, market: OrderMarket, a
 
 /** The balance of the coin the order is paid with; null while it is read. */
 function spentBalance(side: OrderSide, swapping: boolean, payBalance: bigint | null, balances: Balances): bigint | null {
-  if (swapping) return payBalance;
-  const known = sideBalance(side, balances);
-  // A buy reads its coin's balance from the wallet (the coin list a sheet hands in can miss a held coin); the page's figure covers the wait.
-  return side === "buy" ? payBalance ?? known : known;
+  // Read from the wallet, as Market does: the coin list a page hands in can miss a held coin. The page's figure covers the wait.
+  return payBalance ?? (swapping ? null : sideBalance(side, balances));
 }
 
 const sideBalance = (side: OrderSide, balances: Balances) => (balances === null ? null : side === "buy" ? balances.quote : balances.meme);
@@ -510,8 +508,8 @@ function dcaTerms(side: OrderSide, market: OrderMarket, count: number | null, ev
 /** "SUI → USDSUI · 0.3% fee", each coin with its mark. */
 function SwapPair({ pay, market, fee }: Readonly<{ pay: PayCoin; market: OrderMarket; fee: string | null }>) {
   return <span className={styles.swapPair}>
-    <CoinMark coin={{ key: pay.type, coinType: pay.type, iconUrl: pay.iconUrl ?? null, symbol: pay.symbol }} size={16} />{pay.symbol} →
-    <CoinMark coin={{ key: market.quoteType, coinType: market.quoteType, iconUrl: null, symbol: market.quoteSymbol }} size={16} />{market.quoteSymbol}{fee && ` · ${fee} fee`}
+    <span><CoinMark coin={{ key: pay.type, coinType: pay.type, iconUrl: pay.iconUrl ?? null, symbol: pay.symbol }} size={16} />{pay.symbol} →</span>
+    <span><CoinMark coin={{ key: market.quoteType, coinType: market.quoteType, iconUrl: null, symbol: market.quoteSymbol }} size={16} />{market.quoteSymbol}{fee && ` · ${fee} fee`}</span>
   </span>;
 }
 
@@ -658,7 +656,7 @@ function usePayChoice(market: OrderMarket, side: OrderSide, balances: Balances, 
   const routedDefault = useSettledPayDefault(side === "buy" ? defaultPayCoin(own.type, ownSpendable, wallet.status === "ready" ? wallet.coins : null) : undefined, editing, address);
   const chosen = side === "buy" ? orderPayChoice(own.type, picked, routedDefault.coin) : null;
   const coin: PayCoin = chosen ? { type: normalizeStructTag(chosen.coinType), symbol: chosen.symbol, decimals: chosen.decimals, iconUrl: chosen.iconUrl, price: chosen.price } : own;
-  const balance = usePayBalance(coin, side === "buy");
+  const balance = usePayBalance(coin);
   const picker = side === "buy" ? { selected: chosen ?? payView(own), accepted: payView(own), onPick: (next: WalletCoinView) => setPicked(next) } : null;
   // After a swap whose order failed, the quote coin is in the wallet: the next press pays with it, as if picked.
   return { coin, balance, picker, reset: () => setPicked(payView(own)), asPressed: () => setPicked(picked) };
@@ -674,14 +672,13 @@ function useFreshPayBalance() {
   };
 }
 
-/** `atoms`: null while read, or for a sell. `retry`: reads again after a read that failed. */
+/** `atoms`: null while read. `retry`: reads again after a read that failed. */
 type PayBalance = Readonly<{ atoms: bigint | null; retry: (() => void) | null }>;
 
-/** The wallet’s balance of the coin a buy pays with. */
-function usePayBalance(coin: PayCoin, enabled: boolean): PayBalance {
+/** The wallet’s balance of the coin the order pays with. */
+function usePayBalance(coin: PayCoin): PayBalance {
   const address = useActiveWallet().wallet?.address ?? null;
-  const read = useWalletCoinBalance(address, coin.type, enabled);
-  if (!enabled) return { atoms: null, retry: null };
+  const read = useWalletCoinBalance(address, coin.type, true);
   if (read.status === "unavailable") return { atoms: null, retry: read.retrying ? null : read.retry };
   // While it is read again the last figure stays up, so nothing on the ticket comes and goes; a swap reads its balance afresh before it spends.
   return { atoms: read.status === "loading" ? read.lastAtoms ?? null : read.atoms, retry: null };

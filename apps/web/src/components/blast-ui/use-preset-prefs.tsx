@@ -78,7 +78,9 @@ export type PresetStore = readonly [PresetPrefs, (change: (now: PresetPrefs) => 
  *
  * The preset is one choice, never merged field by field: a hybrid of this tab's amount and another
  * tab's pay coin would spend the wrong coin. So when another tab has saved a newer preset, this tab
- * takes it **whole** — on a change here, and when the tab comes back into view or focus. A cookie
+ * takes it **whole** — on a change here, and when the tab comes back into view or focus. The percents
+ * spend nothing by themselves, so they are a second choice in the same cookie: a change to one of the
+ * two keeps the other as last stored. A cookie
  * that has not changed since this tab last looked is not adopted, so a dropped write (a blocked or
  * expired cookie) keeps this visit's choice instead of falling back to the defaults.
  */
@@ -111,8 +113,13 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     };
   }, []);
   const update = (change: (now: PresetPrefs) => PresetPrefs) => {
-    const next = change(latest.current);
-    if (keyOf(next) === keyOf(latest.current)) return;
+    const now = latest.current;
+    const changed = change(now);
+    if (keyOf(changed) === keyOf(now)) return;
+    const stored = cookiePrefs(now);
+    let next = changed;
+    // Another tab stored a preset since: a change here is made over that one's other choice.
+    if (keyOf(stored) !== seen.current) next = changed.percents === now.percents ? { ...changed, percents: stored.percents } : change(stored);
     latest.current = next;
     setPrefs(next);
     const before = seen.current;
@@ -152,10 +159,10 @@ export function usePresetPrefs(): PresetStore {
  * The trader's own percents, kept with the preset. A form outside the shell (a catalog page) starts from
  * the usual three and keeps a change for itself: a percent says what it does, so none can mislead.
  */
-export function useQuickPercents(): readonly [QuickPercents, (percents: QuickPercents) => void] {
+export function useQuickPercents(): readonly [QuickPercents, (change: (now: QuickPercents) => QuickPercents) => void] {
   const store = useContext(PresetContext);
   const [own, setOwn] = useState(DEFAULT_PERCENTS);
   if (!store) return [own, setOwn];
   const [prefs, update] = store;
-  return [prefs.percents, (percents) => update((now) => ({ ...now, percents }))];
+  return [prefs.percents, (change) => update((now) => ({ ...now, percents: change(now.percents) }))];
 }

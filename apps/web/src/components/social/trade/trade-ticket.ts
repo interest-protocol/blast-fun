@@ -79,18 +79,17 @@ export function selectedSellPreset(amount: TradeAmount, coin: SpendCoin, percent
   if (amount.mode === "all") return amount.fixedAtoms === undefined || amount.fixedAtoms === coin.atoms ? "max" : null;
   const atoms = tokenAmountAtoms(amount, coin);
   if (atoms === null || atoms <= 0n) return null;
-  return percents.map(percentPick).find((pick) => atoms === tokenAmountAtoms(sellPresetAmount(pick, coin), coin)) ?? null;
+  return onlyPick(percents.map(percentPick).filter((pick) => atoms === tokenAmountAtoms(sellPresetAmount(pick, coin), coin)));
 }
 
-/**
- * The pick a typed amount equals, read by the form's own parser. For fields that keep text only.
- * Two shares of a few atoms can floor to one amount: then neither is marked.
- */
+/** Two shares of a few atoms can floor to one amount: then neither is marked. */
+const onlyPick = (equal: readonly AmountPick[]): AmountPick | null => (equal.length === 1 ? equal[0]! : null);
+
+/** The pick a typed amount equals, read by the form's own parser. For fields that keep text only. */
 export function typedPreset(typed: string, parse: (text: string) => bigint | null, figure: (pick: AmountPick) => string, percents: QuickPercents): AmountPick | null {
   const atoms = parse(typed);
   if (atoms === null || atoms <= 0n) return null;
-  const equal = amountPicks(percents).filter((pick) => parse(figure(pick)) === atoms);
-  return equal.length === 1 ? equal[0]! : null;
+  return onlyPick(amountPicks(percents).filter((pick) => parse(figure(pick)) === atoms));
 }
 
 const isBase = (coinType: string) => coinType === USDC_COIN_TYPE || coinType === SUI_COIN_TYPE;

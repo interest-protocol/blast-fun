@@ -18,6 +18,8 @@
   color: var(--ink);
   box-shadow: 0 1px 0 var(--board-tint-40);
 }
+/* No dollars under a market cap, so its picks never leave the line empty beside them. */
+[data-blast-ui] :global(.k-amt):has(.target) :global(.k-amt-sub) > :first-child:first-child { flex-basis: 0; }
 .target:hover { box-shadow: 0 1px 0 var(--muted); }
 .target:focus-within { box-shadow: 0 1px 0 var(--ink); }
 /* Locked while the wallet signs, like the amount above it. */
@@ -50,7 +52,7 @@
 .track i { position: relative; flex: none; inline-size: .625rem; block-size: .625rem; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 .1875rem var(--card); }
 
 /* One setting a line: its name, its box when it is typed, then its choices. */
-.settings, .spacing { display: grid; gap: var(--blast-space-3); padding-inline: var(--ticket-inset, var(--blast-space-3)); }
+.settings, .spacing { container-type: inline-size; display: grid; gap: var(--blast-space-3); padding-inline: var(--ticket-inset, var(--blast-space-3)); }
 /* How many and how far apart, at the height of the trigger it stands in for. */
 .spacing { padding-block: .5rem; }
 /* Room around a limit's terms, so Limit and DCA end on one line. */
@@ -65,11 +67,11 @@
 .cap > :last-child { grid-column: 1 / -1; }
 [data-blast-ui] .count.count { flex: none; inline-size: 4.5rem; font-weight: 600; }
 [data-blast-ui] .count.count input { font-size: 1rem; }
-/* The smallest phones: the four choices stay whole. */
-@media (max-width: 359px) {
-  [data-blast-ui] .setting.setting { gap: var(--blast-space-1); }
-  .setting.setting > :global(.k-flabel) { inline-size: 4rem; }
-  [data-blast-ui] .count.count { inline-size: 3.25rem; }
+/* A narrow card (a laptop's trade column, a small phone): the name goes over its line, as over the amounts, and all four choices stay whole. */
+@container (max-width: 21rem) {
+  [data-blast-ui] .setting.setting { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0 var(--blast-space-2); }
+  .setting.setting > :global(.k-flabel) { grid-column: 1 / -1; inline-size: auto; }
+  [data-blast-ui] .count.count { inline-size: 100%; }
 }
 .toggle {
   display: grid;

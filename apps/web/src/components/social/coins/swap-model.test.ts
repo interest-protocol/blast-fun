@@ -128,6 +128,8 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
   assert.equal(selectedSellPreset(exactMax, nogas, DEFAULT_PERCENTS), "max");
   assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, [10, 33, 90]), "33");
   assert.equal(selectedSellPreset(sellPresetAmount("33", nogas), nogas, DEFAULT_PERCENTS), null, "a share off the row marks none of its picks");
+  // 40% and 60% of three atoms are both one atom: the press on 60% never marks 40%.
+  assert.equal(selectedSellPreset(sellPresetAmount("60", { ...nogas, atoms: 3n }), { ...nogas, atoms: 3n }, [40, 60, 90]), null);
   // Dust below the field's six places keeps every place: a positive balance never reads "0".
   const dust = { ...SUI, decimals: 9, atoms: 5n };
   assert.equal(exactMaxAmount(dust).typed, "0.000000005");

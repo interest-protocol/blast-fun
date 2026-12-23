@@ -5,12 +5,12 @@
  */
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { NO_VALUE } from "@blast/core/web/format.ts";
+import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { amountBlock, type AmountRefusal } from "#web/components/launchpad/trade/amount.ts";
-import { NO_PRICE, NOT_TRADING, type TradeBlock } from "../../trade/trade-ticket.ts";
+import { NO_PRICE, NOT_TRADING, type TradeAmount, type TradeBlock } from "../../trade/trade-ticket.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
@@ -105,6 +105,9 @@ export function withQuoteCoin(pair: SwapPair, direction: CurveDirection, quote: 
 export function switchedAmount(pair: SwapPair, direction: CurveDirection): string {
   return direction === "buy" && pair.pay.coinType === SUI_COIN_TYPE ? OPEN_AMOUNT : "";
 }
+
+/** What the curve trades: every atom of a Max, whose field shows fewer digits; otherwise what is typed. */
+export const curveAmount = (field: TradeAmount, decimals: number): string => (field.fixedAtoms === undefined ? field.typed : atomsGrouped(field.fixedAtoms, decimals));
 
 /** `≈ $12.34` for `atoms` of a coin at `rate` USD per whole coin; nothing without a rate (Home never draws a dash). */
 export function curveUsd(atoms: bigint | null, decimals: number, rate: string | null): string {

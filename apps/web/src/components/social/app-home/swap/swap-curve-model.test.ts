@@ -6,10 +6,11 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
+  CURVE_MOVED, curveAmount, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
+import { exactMaxAmount, typedAmount } from "../../trade/trade-ticket.ts";
 
 const MOON_TYPE = `0x${"a".repeat(64)}::moon::MOON`;
 const LAUNCH = `0x${"b".repeat(64)}`;
@@ -92,6 +93,12 @@ test("a quote or execution can use only the displayed paid and received coin typ
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: SUI_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), true);
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
   assert.equal(curvePairMatchesQuote({ pay: MOON, get: null }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
+});
+
+test("Max trades every atom, past the places its field shows; anything else trades what is typed", () => {
+  const max = exactMaxAmount({ atoms: 4_583_904_703_412n, decimals: 9 });
+  assert.deepEqual([max.typed, curveAmount(max, 9)], ["4,583.904703", "4,583.904703412"]);
+  assert.equal(curveAmount(typedAmount("4583.9", 9), 9), "4,583.9");
 });
 
 test("dollars: the quote amount at its rate, the dash without one", () => {

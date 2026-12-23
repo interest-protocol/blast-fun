@@ -49,7 +49,9 @@ function accountWallet(t: test.TestContext, read: () => string | null) {
   });
 }
 
-type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean }>;
+type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
+  /** What the page's coin list says the wallet holds of the traded coin. */
+  listed?: bigint }>;
 
 /** A Market side that stands still: these tests are about the tickets beside it. */
 function stillController(direction: "buy" | "sell") {
@@ -68,9 +70,10 @@ function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint 
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */
-function Swap({ first }: Readonly<{ first: "buy" | "sell" }>) {
+function Swap({ first, listed }: Readonly<{ first: "buy" | "sell"; listed: bigint }>) {
   const [side, setSide] = useState(first);
-  const [inCoin, outCoin] = side === "buy" ? [usd, coin] : [coin, usd];
+  const traded = { ...coin, atoms: listed };
+  const [inCoin, outCoin] = side === "buy" ? [usd, traded] : [traded, usd];
   return <SwapForm active persistent focus={coin.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
@@ -86,7 +89,7 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], host = "swap", quote = PLENTY, coinPage = false }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000);
@@ -107,7 +110,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     container.remove();
   };
   t.after(close);
-  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} />;
+  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => toasts.push(title)}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
@@ -506,6 +509,31 @@ test("a balance that could not be read is read again from the button, then the o
   await press("[data-trade]");
   assert.equal(text("[data-trade]"), "Place limit buy");
   assert.equal(asked.length, 0, "reading again never places the order");
+});
+
+// Seen on dev.blast.fun, 2026-12-23: Market sold from 24,894 NOGAS while Limit and DCA said "Balance 0", from a coin list that read none.
+for (const tab of ["Limit", "DCA"] as const) for (const [side, host] of [["sell", "swap"], ["sell", "rail"], ["buy", "swap"]] as const) {
+  test(`${tab} ${side} on the ${host} spends from the wallet's own balance, not the page's list`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    const spent = side === "sell" ? coin : usd;
+    suiWallet(t, () => ({ address, usd: String(24_894n * 10n ** BigInt(spent.decimals)), sui: "0" }), { down: false });
+    const { ticket, press, field, settle } = await openTicket(t, { tab, side, signers, host });
+    await settle();
+    assert.match(ticket.textContent!, new RegExp(`Balance\\s*24,894\\s*${spent.symbol}`));
+    const max = [...ticket.querySelectorAll("button")].find((button) => button.textContent === "Max")!;
+    max.id = "max";
+    await press("#max");
+    assert.equal(field("amount").value, "24,894");
+  });
+}
+
+test("a list that names the coin with nothing is never shown as an empty balance", async (t) => {
+  const { address, signers } = orderDesk(t, refused);
+  const balance = { down: true };
+  suiWallet(t, () => ({ address, usd: String(24_894n * 10n ** BigInt(coin.decimals)), sui: "0" }), balance);
+  const { ticket, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers, listed: 0n });
+  await settle();
+  assert.doesNotMatch(ticket.textContent!, /Balance/, "nothing is known, so nothing is said");
 });
 
 test("a press on the $5 minimum fills it in and sends nothing; the next one places exactly that", async (t) => {

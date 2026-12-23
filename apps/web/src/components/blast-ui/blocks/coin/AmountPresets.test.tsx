@@ -4,13 +4,21 @@ import test from "node:test";
 import type { ReactNode } from "react";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
-import { parsePresetPrefs, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, type AmountPick, type QuickPercents } from "../../preset-prefs.ts";
+import { amountPicks, parsePresetPrefs, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, presetPrefsCookieLine, type AmountPick, type QuickPercents } from "../../preset-prefs.ts";
 
 installTestDom();
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PresetPrefsProvider } = await import("../../use-preset-prefs.tsx");
 const { AmountPresets } = await import("./AmountPresets.tsx");
+
+const shareOf = (pick: AmountPick) => (pick === "max" ? 1_000 : Number(pick) * 10);
+/** A trade form whose amount follows the picks, over a balance of 1,000. */
+function Form({ onPick = () => undefined, disabled }: Readonly<{ onPick?: (pick: AmountPick) => void; disabled?: boolean }>) {
+  const [amount, setAmount] = useState(0);
+  return <><output>{amount}</output><AmountPresets disabled={disabled} selected={(percents) => amountPicks(percents).find((pick) => shareOf(pick) === amount) ?? null}
+    onPick={(pick) => { onPick(pick); setAmount(shareOf(pick)); }} /></>;
+}
 
 /** A trade form's line on a page: what it reads, what was picked, and what the browser keeps. */
 async function page(t: test.TestContext, line: (onPick: (pick: AmountPick) => void) => ReactNode) {
@@ -30,6 +38,7 @@ async function page(t: test.TestContext, line: (onPick: (pick: AmountPick) => vo
   return {
     picked, show, field, mount,
     words: () => buttons().map((button) => button.textContent).join(" "),
+    amount: () => mount.querySelector("output")!.textContent,
     values: () => [...mount.querySelectorAll("input")].map((input) => input.value),
     red: () => [...mount.querySelectorAll('[aria-invalid="true"]')].map((input) => input.getAttribute("aria-label")),
     pressed: () => mount.querySelector('[aria-pressed="true"]')?.textContent ?? null,
@@ -46,13 +55,13 @@ async function page(t: test.TestContext, line: (onPick: (pick: AmountPick) => vo
 }
 
 test("a typed percent fills the amount at once, then stays as a pick on every trade form", async (t) => {
-  const form = await page(t, (onPick) => <><AmountPresets onPick={onPick} selected={() => "33"} /><AmountPresets aria-label="Another form" onPick={() => undefined} /></>);
+  const form = await page(t, (onPick) => <><Form onPick={onPick} /><AmountPresets aria-label="Another form" onPick={() => undefined} /></>);
   assert.equal(form.words(), "25% 50% 75% Max Edit 25% 50% 75% Max Edit");
   await form.press("Edit");
   assert.deepEqual(form.values(), ["25", "50", "75"]);
   assert.equal(document.activeElement?.getAttribute("aria-label"), "First percent", "ready to type over");
   await form.type("First", "33");
-  assert.deepEqual(form.picked, ["33"]);
+  assert.deepEqual([form.picked, form.amount()], [["33"], "330"]);
   assert.deepEqual(form.kept(), [25, 50, 75], "nothing is kept while typing");
   await form.press("Done");
   assert.equal(form.words(), "33% 50% 75% Max Edit 33% 50% 75% Max Edit");
@@ -79,47 +88,80 @@ test("Enter and a press elsewhere keep the percents like Done; moving between th
   assert.deepEqual(form.kept(), [25, 60, 80]);
 });
 
-test("an empty, zero or repeated percent is red, picks nothing, and is never kept", async (t) => {
-  const form = await page(t, (onPick) => <AmountPresets onPick={onPick} />);
+// Safari's blur names nothing for a pressed button; the press on the page still closes the line.
+test("a press on the page is Done where the blur names nothing", async (t) => {
+  const form = await page(t, (onPick) => <><AmountPresets onPick={onPick} /><p>Elsewhere</p></>);
   await form.press("Edit");
-  await form.type("First", "");
-  await form.type("Second", "0");
-  assert.deepEqual(form.red(), ["First percent", "Second percent"]);
-  assert.deepEqual(form.picked, []);
-  await form.type("Third", "80");
-  await form.press("Done");
-  assert.equal(form.words(), "25% 50% 80% Max Edit", "the empty ones keep what they had");
-  await form.press("Edit");
-  await form.type("First", "50");
-  assert.deepEqual(form.red(), ["First percent", "Second percent"]);
-  await form.press("Done");
-  assert.equal(form.words(), "25% 50% 80% Max Edit");
-  assert.deepEqual(form.kept(), [25, 50, 80]);
+  await form.type("First", "33");
+  await act(async () => form.field("Second").click());
+  await act(async () => form.field("First").blur());
+  assert.deepEqual(form.values(), ["33", "50", "75"], "a blur to nowhere, a phone's keyboard closing, leaves it open");
+  await act(async () => form.mount.querySelector("p")!.click());
+  assert.equal(form.words(), "33% 50% 75% Max Edit");
+  assert.deepEqual(form.kept(), [33, 50, 75]);
 });
 
-test("what is typed is never read as another number: 100 is Max, a fraction is refused", async (t) => {
-  const form = await page(t, (onPick) => <AmountPresets onPick={onPick} />);
+test("a percent in red filled nothing: empty, zero, a fraction, a sign, a letter or past 100", async (t) => {
+  const form = await page(t, (onPick) => <Form onPick={onPick} />);
+  await form.press("Edit");
+  await form.type("Second", "60");
+  for (const text of ["", "0", "33.5", "33,5", "-100", "100.5", "101", "1e1", " 5", "x"]) {
+    await form.type("First", text);
+    assert.deepEqual([form.values()[0], form.red(), form.amount()], [text, ["First percent"], "600"], `"${text}"`);
+  }
+  await form.press("Done");
+  assert.deepEqual([form.words(), form.kept()], ["25% 60% 75% Max Edit", [25, 60, 75]], "the place in red keeps what it had, the good one its own");
+});
+
+test("100 is Max: it fills the whole balance, is not red, and is never a pick of your own", async (t) => {
+  const form = await page(t, (onPick) => <Form onPick={onPick} />);
   await form.press("Edit");
   await form.type("First", "100");
-  assert.deepEqual(form.picked, ["max"]);
-  await form.type("First", "33.5");
-  assert.deepEqual([form.values()[0], form.red()], ["33.5", ["First percent"]]);
-  assert.deepEqual(form.picked, ["max"]);
+  assert.deepEqual([form.picked, form.amount(), form.red()], [["max"], "1000", []]);
   await form.press("Done");
-  assert.equal(form.words(), "25% 50% 75% Max Edit", "neither can be a pick of your own");
+  assert.deepEqual([form.words(), form.pressed()], ["25% 50% 75% Max Edit", "Max"]);
 });
 
-test("a line that only holds its place, or waits for the wallet, takes no press", async (t) => {
+test("a percent that is already there fills the amount and is kept once; the other places keep theirs", async (t) => {
+  const form = await page(t, (onPick) => <Form onPick={onPick} />);
+  await form.press("Edit");
+  await form.type("Third", "80");
+  await form.type("First", "50");
+  assert.deepEqual([form.amount(), form.red()], ["500", []]);
+  await form.press("Done");
+  assert.deepEqual([form.words(), form.pressed(), form.kept()], ["25% 50% 80% Max Edit", "50%", [25, 50, 80]]);
+  await form.press("Edit");
+  await form.type("First", "80");
+  await form.type("Third", "25");
+  await form.press("Done");
+  assert.deepEqual(form.kept(), [80, 50, 25], "two that trade places both stay");
+});
+
+test("only a place that was typed in is kept over what another tab saved meanwhile", async (t) => {
+  const form = await page(t, (onPick) => <AmountPresets onPick={onPick} />);
+  await form.press("Edit");
+  await form.type("Third", "90");
+  document.cookie = presetPrefsCookieLine({ ...PRESET_DEFAULT_PREFS, slippageBps: 300, percents: [10, 20, 30] }, false);
+  await form.press("Done");
+  assert.deepEqual([form.words(), form.kept()], ["10% 20% 90% Max Edit", [10, 20, 90]]);
+});
+
+test("a line that only holds its place, or waits for the wallet, takes no press and keeps nothing", async (t) => {
   const form = await page(t, () => <AmountPresets />);
   const off = () => [...form.mount.querySelectorAll<HTMLElement>("button, input")].every((control) => control.matches(":disabled"));
   assert.equal(off(), true);
-  await form.show(<AmountPresets onPick={() => undefined} />);
+  await form.show(<Form />);
   assert.equal(off(), false);
   await form.press("Edit");
-  await form.show(<AmountPresets disabled onPick={() => undefined} />);
-  assert.deepEqual([...form.mount.querySelectorAll("input")].map((input) => input.disabled), [true, true, true]);
+  await form.type("First", "33");
+  await form.show(<Form disabled />);
+  assert.equal(off(), true);
   await form.press("Done");
-  assert.equal(form.words(), "25% 50% 75% Max Edit");
+  await act(async () => document.body.click());
+  assert.deepEqual([form.values(), form.kept()], [["33", "50", "75"], [25, 50, 75]]);
+  await form.show(<Form />);
+  await form.press("Done");
+  assert.deepEqual(form.kept(), [33, 50, 75], "then it goes on where it was");
 });
 
 test("a pick with nothing behind it is off; the others are not", async (t) => {
