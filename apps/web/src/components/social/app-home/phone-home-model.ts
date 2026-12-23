@@ -23,7 +23,8 @@ import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-f
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
-import { PRESETS, presetText } from "./wallet/wallet-model";
+import { presetText } from "./wallet/wallet-model";
+import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import type { HomeCoinView } from "./home-coin-view";
 import type { HomeTickerTrade } from "./use-home-board";
 
@@ -137,24 +138,25 @@ function heldText(atoms: string, pay: QuickPay): string {
 const sixPlaces = (text: string) => text.replace(/(\.\d{6})\d+$/, "$1").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 
 /**
- * The Quick buy presets (the phone sheet and the desktop popover): 25, 50, 75% and Max of the pay coin held (Jose, 2026-11-28: trade
+ * The Quick buy presets (the phone sheet and the desktop popover): the trader's own percents and Max of the pay coin held (Jose, 2026-11-28: trade
  * presets are shares of the balance), each with the amount it writes into the field. Blast pays the
  * fee, so the last one is the whole balance and reads Max. When Blast cannot pay the fee and the pay coin is SUI,
  * the wallet needs gas on top, so Max cannot be sent: the trade is refused with its reason (`walletFeeOffer`), as 100% was. The shares read as the wallet's own presets do (`presetText`: 3 places
  * for SUI, 2 for USDC, cut down, so a share never spends more than its percent; a share too small for
  * those places keeps up to six), and Max is the balance cut to the six places a bolt keeps. With no balance read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
- * the same amount as the one before it (a wallet of a cent), so one tap never lights two chips.
+ * the same amount as one before it (a wallet of a cent), so one tap never lights two chips.
  */
-export function quickPercentPresets(pay: QuickPay, held: string | undefined): readonly QuickPreset[] {
+export function quickPercentPresets({ pay, percents }: Pick<PresetPrefs, "pay" | "percents">, held: string | undefined): readonly QuickPreset[] {
+  const shares = [...percents, 100];
   const max = held === undefined ? 0n : BigInt(held);
-  const amounts = PRESETS.map((share) => {
+  const amounts = shares.map((share) => {
     const text = max > 0n ? sixPlaces(presetText({ key: pay, decimals: PAY_DECIMALS[pay] }, max, share)) : null;
     return text !== null && isQuickAmount(text) ? text : null;
   });
-  return PRESETS.map((share, at) => {
+  return shares.map((share, at) => {
     const amount = amounts[at] ?? null;
-    const before = at > 0 ? amounts[at - 1] : null;
-    return { label: share === 100 ? "Max" : `${share}%`, amount: amount !== null && before !== null && Number(before) === Number(amount) ? null : amount };
+    const twin = amount !== null && amounts.slice(0, at).some((before) => before !== null && Number(before) === Number(amount));
+    return { label: share === 100 ? "Max" : `${share}%`, amount: twin ? null : amount };
   });
 }
 
@@ -164,8 +166,9 @@ export function quickPercentPresets(pay: QuickPay, held: string | undefined): re
  * wallet's own SUI price, and how many buys the balance covers) once the amount is good and the
  * wallet known.
  */
-export function quickBuySheetView(typed: string, pay: QuickPay, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
+export function quickBuySheetView(typed: string, quick: Pick<PresetPrefs, "pay" | "percents">, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
 Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets"> {
+  const { pay } = quick;
   const amount = Number(typed);
   const want = payAtoms(typed, pay);
   const held = atoms?.[pay];
@@ -176,7 +179,7 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
     balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
-    presets: quickPercentPresets(pay, held),
+    presets: quickPercentPresets(quick, held),
     low,
     note: !good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null,
     receipt: good && !low && mine ? {

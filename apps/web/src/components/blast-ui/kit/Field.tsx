@@ -290,6 +290,8 @@ export type PresetsProps<V extends string> = AccessibleName & {
   /** Shown but not pickable, e.g. while a send counts down. */
   disabled?: boolean;
   className?: string;
+  /** What else stands on the line, after the presets. */
+  children?: ReactNode;
 };
 
 /**
@@ -305,6 +307,7 @@ export function Presets<V extends string>({
   num = false,
   disabled = false,
   className,
+  children,
   ...props
 }: PresetsProps<V>) {
   return (
@@ -328,6 +331,7 @@ export function Presets<V extends string>({
           {option.label}
         </button>
       ))}
+      {children}
     </div>
   );
 }

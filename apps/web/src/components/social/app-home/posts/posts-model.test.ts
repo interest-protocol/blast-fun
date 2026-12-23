@@ -6,7 +6,7 @@ import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { presaleHref } from "../../feed-ui/shell-bridge-model.ts";
-import { groupTrades, homePost, mostTraded, newestAt, shownItems, type LiveCoin, type PostContext } from "./posts-model.ts";
+import { boardCoins, groupTrades, homePost, mostTraded, newestAt, shownItems, type LiveCoin, type PostContext } from "./posts-model.ts";
 
 const MIN = 60_000;
 const SALE = fixturePresale();
@@ -90,17 +90,20 @@ test("open, shared and fresh follow the tab's state", () => {
   assert.equal("fresh" in post(item).view, false);
 });
 
-test("the rail: the most traded coins on Launches, most trades first, at most four, none without a trade", () => {
+test("the rail: the most traded coins on Launches, each once, most trades first, at most four, none without a trade", () => {
   const activity = (events: number) => ({ scope: "pool", window: "24h", from_ms: FIXTURE_NOW - 86_400_000, to_ms: FIXTURE_NOW, events, buyers: events, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] });
   const base = { lifecycle: "live", last_trade_ms: null, holders: null, holders_as_of_ms: null, price_usd: null, price_as_of_ms: null, change_24h_bps: null, spark: [] };
-  const curve = (symbol: string, trades: number) => ({ row: { ...base, symbol, venue: "blast_curve", curve: { lifecycle: "live" }, activity: activity(trades) } as unknown as AppHomeCoin });
+  const curve = (symbol: string, trades: number) => ({ ...base, symbol, coin_type: `0x1::c::${symbol}`, presale_id: null, venue: "blast_curve", curve: { lifecycle: "live" }, activity: activity(trades) } as unknown as AppHomeCoin);
   // A pool's swaps are not in its Blast activity: its row says 0 events and 149 swaps.
-  const pool = (symbol: string, trades: number) => ({ row: { ...curve(symbol, 0).row, venue: "cetus", lifecycle: "migrated", curve: null,
-    dex_swaps: { scope: "cetus_bluefin", count: trades, market_checkpoint: 1, to_ms: FIXTURE_NOW } } as unknown as AppHomeCoin });
-  const shown = (rows: Parameters<typeof mostTraded>[0]) => mostTraded(rows).map(({ row, trades }) => [row.symbol, trades]);
+  const pool = (symbol: string, trades: number) => ({ ...curve(symbol, 0), venue: "cetus", lifecycle: "migrated", curve: null,
+    dex_swaps: { scope: "cetus_bluefin", count: trades, market_checkpoint: 1, to_ms: FIXTURE_NOW } } as unknown as AppHomeCoin);
+  const shown = (rows: readonly AppHomeCoin[]) => mostTraded(boardCoins({ new: [], graduating: [], graduated: rows })).map(({ row, trades }) => [row.symbol, trades]);
   assert.deepEqual(shown([curve("A", 3), curve("B", 0), curve("QSUI", 16), pool("LOFI", 482), curve("E", 1), pool("MANIFEST", 149)]),
     [["LOFI", 482], ["MANIFEST", 149], ["QSUI", 16], ["A", 3]]);
   assert.deepEqual(shown([curve("B", 0), pool("P", 0)]), []);
+  // The board names a coin with a sale twice, by its sale and by its coin type.
+  const sale = { ...pool("NOGAS", 27), presale_id: `0x${"eb".repeat(32)}` };
+  assert.deepEqual(shown([sale, curve("A", 3)]), [["NOGAS", 27], ["A", 3]]);
 });
 
 test("pins show only while pinnable, and new posts count from the newest unpinned row", () => {

@@ -19,7 +19,7 @@ import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/soc
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PLAIN_SWAP_PAIR } from "./swap-model";
-import { AmountPresets } from "./AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TokenPickerBody } from "./TokenPicker";
 
 /**
@@ -372,9 +372,8 @@ test("on touch the amount keeps its size at rest and every quick amount is the k
   // The shared touch input rule sets 16px at (0,3,0); the amount outranks it without waiting for focus.
   assert.match(touch, /\[data-blast-ui\] \.amtRow\.amtRow input \{ font-size: max\(16px, var\(--amount-font-size, 34px\)\); \}/);
   assert.doesNotMatch(touch, /\.amtRow input:focus/);
-  const presets = [...renderToStaticMarkup(<AmountPresets onPick={() => undefined} />).matchAll(/<button[^>]*class="([^"]*)"/g)];
-  assert.equal(presets.length, 4);
-  for (const [, names] of presets) assert.match(names!, /^k-preset\b/);
+  const names = [...renderToStaticMarkup(<AmountPresets onPick={() => undefined} />).matchAll(/<button[^>]*class="([^"]*)"/g)].map(([, name]) => name!.split(" ")[0]);
+  assert.deepEqual(names, ["k-preset", "k-preset", "k-preset", "k-preset", "k-btn"], "three percents and Max, then Edit");
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
 });
 
