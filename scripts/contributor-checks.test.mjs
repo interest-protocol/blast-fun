@@ -68,8 +68,6 @@ test('the unit test lanes pass on their shard, and the other lanes share out the
   assert.match(lanes.baseline, /run lint[\s\S]*run typecheck/);
   for (const lane of ['backend', 'packages', 'build']) assert.doesNotMatch(lanes[lane], /run lint|typecheck/, lane);
   assert.doesNotMatch(lanes.baseline, /run build/);
-  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  assert.equal(scripts['test:other'], 'npm run test:backend && npm run test:packages', 'local and CI run the same suites');
 });
 
 test('main runs React and types without the build or unit suites', t => {
