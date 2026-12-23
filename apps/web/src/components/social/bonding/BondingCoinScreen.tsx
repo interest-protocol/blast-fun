@@ -55,6 +55,7 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
 import { curveRisk, START_AMOUNT_NOTE } from "./curve-risk.ts";
@@ -202,14 +203,16 @@ function launchWallet(page: CoinPage) {
   return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher ?? null : null;
 }
 
-function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
+function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: View; handle?: string }>) {
   const dev = devWallet(page);
   const creator = coinCreatorAddress(page);
   const wallet = dev ?? launchWallet(page);
+  const author = useLaunchAuthor(wallet, view.curve?.launch.createdAtMs);
   if (!wallet) return null;
-  const name = callsign ? `@${callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
+  const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
   return <span className={styles.creator}>
     <CopyAddress inline fullValueTip value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
+    {author && <CreatorProfileLink person={{ callsign: author.callsign, avatar_url: author.avatarUrl }} />}
   </span>;
 }
 
@@ -226,7 +229,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     metadataInChart={compact}
     trailing={<LaunchPromoteLink page={page} view={view} details={details} />}
   >
-    <CreatorByline page={page} />
+    <CreatorByline page={page} view={view} />
   </CoinIdentityHeader>;
 }
 
@@ -926,7 +929,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} view={view} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
   {children}
@@ -958,7 +961,7 @@ function useLaunchAuthor(address: string | null, timestampMs: number | undefined
     queryFn: async ({ signal }) => {
       if (!author) return null;
       const profiles = await loadTraderProfiles([author], AbortSignal.any([signal, AbortSignal.timeout(15000)]));
-      return profiles[traderProfileKey(author)]?.callsign ?? null;
+      return profiles[traderProfileKey(author)] ?? null;
     },
     staleTime: 60_000,
     retry: false,
@@ -985,7 +988,7 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 
 function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
   const dev = devWallet(page);
-  const callsign = useLaunchAuthor(dev ?? launchWallet(page), view.curve?.launch.createdAtMs);
+  const callsign = useLaunchAuthor(dev ?? launchWallet(page), view.curve?.launch.createdAtMs)?.callsign;
   // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
@@ -1002,7 +1005,7 @@ function CoinHeaderMetadata({ page, view, details, expected, share, risk }: Read
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <span className={styles.addresses}>
-      <CreatorByline page={page} callsign={callsign} handle={paid && !separate ? assigned : undefined} />
+      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
       {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
@@ -1392,9 +1395,9 @@ function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
 function useCheckDev(page: CoinPage, view: View): CheckDev | undefined {
   const dev = devWallet(page);
   const createdAtMs = view.curve?.launch.createdAtMs;
-  const callsign = useLaunchAuthor(dev, createdAtMs);
+  const author = useLaunchAuthor(dev, createdAtMs);
   // Without a launch time the profile read never runs: the dev is matched by wallet alone, never waited on.
-  return dev ? { address: dev, callsign: createdAtMs == null ? null : callsign } : undefined;
+  return dev ? { address: dev, callsign: createdAtMs == null || author === null ? null : author?.callsign } : undefined;
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
