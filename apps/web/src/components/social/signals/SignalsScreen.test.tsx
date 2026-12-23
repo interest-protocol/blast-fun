@@ -16,6 +16,8 @@ const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-prese
 const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
+const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
+const { walletIdentityScope } = await import("../queries.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { SocialAccountContext } = await import("../use-social-account.ts");
 const { UnreadNotificationsProvider, useUnreadNotificationsState } = await import("../notifications/use-unread-notifications.tsx");
@@ -40,10 +42,12 @@ const EARNED: SocialRewardsPage = {
 /** An invite payment, which the bell carries. */
 const PAID = note(80, { kind: "funded", title: "We contributed your share", sub: "1.74 USDC", href: "/invites", coin: null });
 
+const WALLET = { address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: NOW };
+
 type Answer = Response | (() => Response);
 
-/** The page of an account without a wallet: `pages` answers the signals read by its cursor. */
-async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response> }> = {}) {
+/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. */
+async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response }> = {}) {
   t.mock.method(Date, "now", () => NOW);
   const calls: { method: string; path: string; body: unknown }[] = [];
   let count = 1;
@@ -59,6 +63,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
       return page instanceof Response ? page : Response.json(page);
     }
     if (url.pathname === "/api/social/me/rewards" && rewards) return rewards();
+    if (url.pathname === "/api/social/me/wallet" && wallet) return wallet();
     if (url.pathname.endsWith("/notifications/read")) count = 0;
     if (url.pathname.startsWith("/api/social/me/notifications")) return Response.json({ unread_count: count });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -66,6 +71,12 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   window.scrollTo = () => undefined;
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  if (wallet) {
+    const queryKey = queryKeys.me.walletIdentity(walletIdentityScope({ callsign: "jose" }));
+    client.setQueryData(queryKey, WALLET, { updatedAt: NOW - HOUR });
+    await client.prefetchQuery({ queryKey, queryFn: () => Promise.reject(new Error("down")), retry: false });
+  }
+  const claimPath = wallet && Object.assign(async () => ({ status: "confirmed" as const, digest: "" }), { requiresWallet: true });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -80,7 +91,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
       <AppRouterContext value={router}><PathnameContext value="/notifications">
         <SocialViewerProvider callsign={signedIn ? "jose" : null} getAccessToken={token} signedIn={signedIn}>
           <SocialAccountContext value={signedIn ? { status: "ready", account: ME, refresh: () => undefined } : { status: "signed_out", account: null, refresh: () => undefined }}>
-            <ToastProvider><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><Session /></PresetPrefsProvider></ToastProvider>
+            <ToastProvider><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><FeedOverlaysProvider value={{ claimPath }}><Session /></FeedOverlaysProvider></PresetPrefsProvider></ToastProvider>
           </SocialAccountContext>
         </SocialViewerProvider>
       </PathnameContext></AppRouterContext>));
@@ -166,6 +177,17 @@ test("Try again drops a read that hangs and asks anew", async (t) => {
   await page.press("Try again");
   await page.shows("You", 1);
   assert.equal(asked, 2);
+});
+
+test("Try again asks for a wallet whose last read failed, though an earlier answer is cached", async (t) => {
+  let asked = 0;
+  // The page's own read fails, and so does its one retry.
+  const wallet = () => ++asked > 2 ? Response.json(WALLET) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+  const page = await open(t, { "": FIRST }, { rewards: () => Response.json(EARNED), wallet });
+  await waitFor(() => asked === 2 && page.container.textContent!.includes("Some payouts and orders could not load"), "what is missing");
+  await page.press("Try again");
+  await waitFor(() => !page.container.textContent!.includes("could not load"), "that nothing is missing");
+  await page.shows("You", 1);
 });
 
 test("a search of You that finds nothing says so once the rest answered", async (t) => {

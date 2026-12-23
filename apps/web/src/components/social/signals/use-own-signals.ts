@@ -94,11 +94,11 @@ function useLate(pending: boolean, address: string | null) {
 
 const known = (type: string): Unit | undefined => createQuoteOf(type) ?? coreCoin(type) ?? undefined;
 
-type OwnWallet = Readonly<{ wallet: string | null; walletPending: boolean; walletFailed: boolean }>;
-export const NO_WALLET: OwnWallet = { wallet: null, walletPending: false, walletFailed: false };
+type OwnWallet = Readonly<{ wallet: string | null; walletPending: boolean; walletFailed: boolean; walletRetrying: boolean }>;
+export const NO_WALLET: OwnWallet = { wallet: null, walletPending: false, walletFailed: false, walletRetrying: false };
 
 /** What happened to the reader's own money, beside what the notifications carry: holder rewards and finished orders. `failed` has the part that answered. */
-export function useOwnSignals({ wallet: address, walletPending, walletFailed }: OwnWallet) {
+export function useOwnSignals({ wallet: address, walletPending, walletFailed, walletRetrying }: OwnWallet) {
   const client = useAppQueryClient();
   const viewer = useSocialViewer();
   const rewards = useRewards();
@@ -108,7 +108,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed }: 
   const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
   const payouts = rewards.view?.latest ?? [];
   const rateOf = useRates(payouts.map(({ quoteType }) => quoteType));
-  const pending = walletPending || rewards.status === "loading" || past.pending;
+  const pending = walletPending || (walletFailed && walletRetrying) || rewards.status === "loading" || past.pending;
   const { late, again } = useLate(pending, address);
   const failed = late || walletFailed || rewards.status === "error" || past.failed;
   const state = pending && !late ? "loading" as const : failed ? "failed" as const : "ready" as const;
@@ -121,6 +121,8 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed }: 
       again();
       for (const queryKey of [queryKeys.me.walletIdentity(walletIdentityScope(viewer)), queryKeys.me.rewards.summary(viewer.callsign ?? ""), ["order-history", address]]) {
         void client.resetQueries({ queryKey, predicate: ({ state: read }) => read.data === undefined });
+        // A failed read that has its last answer keeps it while it is asked again.
+        void client.refetchQueries({ queryKey, predicate: ({ state: read }) => read.status === "error" });
       }
     },
   };
