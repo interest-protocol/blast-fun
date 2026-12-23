@@ -13,8 +13,6 @@ const { DesktopCoinRow } = await import("#web/components/blast-ui/blocks/home/de
 const { DesktopTrending } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx");
 const { NEW_LANE, QUICK_BUY_2_SUI } = await import("#web/components/blast-ui/blocks/home/desktop/example-coins.ts");
 const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/desktop/example-trending-data.ts");
-const { HomeDisplay } = await import("#web/components/blast-ui/controls.ts");
-const { TopCoins } = await import("#web/components/blast-ui/blocks/home/Display.tsx");
 const { faceIn } = await import("./buy-mode-press.ts");
 
 type Handle = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeFaceHandle;
@@ -117,13 +115,5 @@ test("the hover card stays shut in Buy mode, where it would hide the coin beside
     Object.assign(enter, { pointerType: "mouse" });
     await act(async () => page.querySelector(".k-qb")!.dispatchEvent(enter as unknown as Event));
     assert.equal(page.querySelector(`a[href="${href}"]`)!.hasAttribute("aria-describedby"), !on, String(on));
-  }
-});
-
-test("the strip above the lists steps back while the mode is on: a click there would open a coin", async (t) => {
-  const display = { top: true, setTop: none } as unknown as NonNullable<Parameters<typeof HomeDisplay>[0]["value"]>;
-  for (const still of [false, true]) {
-    const page = await draw(t, <HomeDisplay value={display}><TopCoins still={still}><button type="button">Top</button></TopCoins></HomeDisplay>, null);
-    assert.equal(page.querySelector("button")!.closest("[inert]") !== null, still);
   }
 });

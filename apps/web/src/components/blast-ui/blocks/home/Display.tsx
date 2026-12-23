@@ -23,10 +23,9 @@ export function TopToggle() {
   }}>Top 10</DisclosureButton>;
 }
 
-/** `still`: Buy mode is on, and only the lists below trade, so the strip steps back instead of opening a coin. */
-export function TopCoins({ still = false, children }: Readonly<{ still?: boolean; children: ReactNode }>) {
+export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   const display = use(HomeDisplay);
-  return display && <Collapse className={styles.topPanel} open={display.top} keepMounted={false}><div className={styles.top} inert={still}>{children}</div></Collapse>;
+  return display && <Collapse className={styles.topPanel} open={display.top} keepMounted={false}><div>{children}</div></Collapse>;
 }
 
 export function DisplayMenu({ children, settings }: Readonly<{ children?: ReactNode; settings?: DisplaySettings }>) {

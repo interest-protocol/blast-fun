@@ -27,6 +27,7 @@
   text-align: center;
 }
 :global(.gc) > .face, :global(.gc) .shown { border-radius: var(--rd-l); }
+:global([data-rank]) > .face, :global([data-rank]) .shown { border-radius: var(--rd-toolbar); }
 .shown[data-side="buy"] { --tone: var(--pink-accent); color: var(--pink-text); }
 .shown[data-side="sell"] { --tone: var(--down); color: var(--down); }
 

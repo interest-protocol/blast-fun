@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { Suspense, use, useEffect, useState } from "react";
+import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -12,6 +12,7 @@ import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
 import { liveFigures, type LiveInputs } from "./app-home-model.ts";
+import { CoinTrade, type DesktopListContext } from "./desktop/DesktopHomeLists.tsx";
 import { windowMove } from "./desktop/trending-rows.ts";
 import { changeView, windowTrades } from "./home-coin-view.ts";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
@@ -50,7 +51,13 @@ function observeHomePaint() {
   return () => observer.disconnect();
 }
 
-type Rankings = Readonly<{ nowMs: number; trading: boolean; live: boolean }>;
+type Rankings = Readonly<{
+  nowMs: number;
+  trading: boolean;
+  live: boolean;
+  /** What a press on a card trades with while Buy mode is on. */
+  ctx?: DesktopListContext;
+}>;
 
 export function HomeStrip({ topSeed, ...ranking }: Rankings & Pick<AppHomeScreenProps, "topSeed">) {
   useEffect(observeHomePaint, []);
@@ -70,20 +77,27 @@ function SeededRankings({ topSeed, ...ranking }: Rankings & Required<Pick<AppHom
   return <HomeRankings {...ranking} live={ranking.live && ready} />;
 }
 
-function HomeRankings({ trading, nowMs, live }: Rankings) {
+function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
+  const trades = Boolean(ctx?.buyMode);
   // Preserve the daily ranking and paid placements from the API.
   const page = useTrendingPage("24h", "trending", HOME_PAGE_DEFAULT, live, trading);
   const pending = page.compact.length > 0;
   // Keep the slide for each rank mounted when live updates reorder coins.
   const leaders = pending ? [] : page.rows.slice(0, 10).map((coin, i) => ({ coin, rank: i + 1 }));
   // The clock too: a held move keeps the time it covers.
-  const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics, nowMs };
+  const latest = { leaders, promoted: page.promoted, metrics: page.rankMetrics, nowMs, trades };
   const [held, setHeld] = useState<typeof latest | null>(null);
   // A pointer entering during loading holds the first populated order.
-  const shown = held?.leaders.length ? held : latest;
-  if (held && !held.leaders.length && leaders.length) setHeld(latest);
+  const kept = held?.leaders.length ? held : null;
+  if (held && !kept && leaders.length) setHeld(latest);
+  const rows = new Map(page.rows.map((coin) => [homeCoinKey(coin), coin]));
+  // Buy mode holds only the order, as the lists do: what a card says and trades stays live.
+  const current = kept && { ...latest, leaders: kept.leaders.map(({ coin, rank }) => ({ coin: rows.get(homeCoinKey(coin)) ?? coin, rank })) };
+  // The mode came on or went off under the mouse: hold what is on screen now.
+  if (current && held?.trades !== trades) setHeld(current);
+  const shown = (trades ? current : kept) ?? latest;
   const hold = () => setHeld(shown);
-  const strip = useRankLoop(useReducedMotion() || held !== null);
+  const strip = useRankLoop(useReducedMotion() || held !== null, trades);
   return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
@@ -96,10 +110,12 @@ function HomeRankings({ trading, nowMs, live }: Rankings) {
       <div className={styles.rankStrip}>
         <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
           {shown.leaders.map(({ coin, rank }) => (
-            <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))} />
+            <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))}>
+              {ctx?.buyMode && <CoinTrade ctx={ctx} row={coin} inactive={!rows.has(homeCoinKey(coin))} />}
+            </Leader>
           ))}
         </PaidTrending>
-        {shown === latest && <RankingStatus page={page} pending={pending} />}
+        {!kept && <RankingStatus page={page} pending={pending} />}
       </div>
   </nav>;
 }
@@ -127,7 +143,8 @@ function StripSkeleton() {
   </span>;
 }
 
-function Leader({ coin, rank, nowMs, metrics }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"] }) {
+/** `children`: what covers the card. */
+function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"]; children?: ReactNode }) {
   const paid = usePaidCoin(homeCoinKey(coin));
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
   // The day's move leads this order (`dailyGainers`), so the card shows it beside the name.
@@ -153,5 +170,6 @@ function Leader({ coin, rank, nowMs, metrics }: { coin: AppHomeCoin; rank: numbe
       </span>
     </IntentLink>
     {paid && <PaidMark />}
+    {children}
   </span>;
 }

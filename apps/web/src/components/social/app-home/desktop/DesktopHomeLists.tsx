@@ -29,8 +29,10 @@ import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/D
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 
 import type { BuyModeCoin } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { BuyModeFace } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { buyModeCoin } from "../buy-mode/buy-mode-coin.ts";
-import { homeCoinKey } from "../../coin-home/home-model";
+import { homeCoinHref, homeCoinKey } from "../../coin-home/home-model";
 import { followedOrder, followingColumn } from "../app-home-following";
 import { statKey, type Trail } from "../app-home-live";
 import { useTrendingFreshness } from "../use-home-freshness.ts";
@@ -130,6 +132,14 @@ function buyModeOf({ buyMode, home, nowMs, trading, balances }: Pick<DesktopList
 /** A coin the list can show but not trade: in Buy mode it says so instead of opening. */
 function shownOnly(context: DesktopListContext, { key, symbol, href }: DesktopCoin): BuyModeCoin | undefined {
   return buyModeOf(context, { key, symbol, href, row: null, buying: false, sell: undefined, tap: () => {} });
+}
+
+/** One coin's Buy mode, for a card with no buy button of its own: the Top 10. */
+export function CoinTrade({ ctx, row, inactive }: Readonly<{ ctx: DesktopListContext; row: AppHomeCoin; inactive: boolean }>) {
+  const coin = { key: homeCoinKey(row), symbol: row.symbol, href: homeCoinHref(row) ?? coinPagePath(row.coin_type) };
+  const { busy } = useCoinBuy(ctx.home.quickBuys, coin.key);
+  const sells = sellable(rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances));
+  return <BuyModeFace coin={buyModeOf(ctx, { ...coin, inactive, row, buying: busy, sell: sells ? ctx.quickSell(row) : undefined, tap: (picked) => ctx.tap(picked, coin, false) })} />;
 }
 
 type Board = ReturnType<typeof useHomeBoard>;
