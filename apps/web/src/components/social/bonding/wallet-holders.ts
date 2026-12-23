@@ -51,6 +51,18 @@ function useLastVerifiedAt(key: string, at: number) {
   return last.at;
 }
 
+/**
+ * No balance is a wait only until the first answer. A read that failed, or one too old to show, has none.
+ * The direct read starts once the rows are in view, and a list that failed has no rows to bring into view.
+ */
+function isFirstRead({ known, asks, failed, list, direct }: Readonly<{
+  known: boolean; asks: boolean; failed: boolean; list: { isLoading: boolean }; direct: { isLoading: boolean; isPending: boolean };
+}>): boolean {
+  if (known) return false;
+  if (list.isLoading) return true;
+  return asks && (failed ? direct.isLoading : direct.isPending);
+}
+
 export function useWalletHolding(
   source: WalletSource | null | undefined, role: "dev" | "launcher", coin: string, visible: boolean,
   snapshot: ReturnType<typeof useWalletHolders>, accounts: Parameters<typeof indexedDevBalance>[2], failed: boolean,
@@ -71,7 +83,8 @@ export function useWalletHolding(
   const rpc = rpcFresh ? direct.data : null;
   const floor = Math.max(verified, rpcFresh ? direct.data?.at ?? 0 : 0);
   const balance = newestDevBalance(fresh ? indexed : undefined, rpc, floor);
-  return wallet && devPosition(wallet, balance, source.decimals, source.supply);
+  const waiting = isFirstRead({ known: verified > 0, asks: !!node, failed, list: snapshot, direct });
+  return wallet && { ...devPosition(wallet, balance, source.decimals, source.supply), waiting };
 }
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {

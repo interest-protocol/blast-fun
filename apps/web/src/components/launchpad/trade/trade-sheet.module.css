@@ -10,8 +10,7 @@
  * the tabs, and the action sits on its bottom edge, so it never moves either (Jose, 2026-11-28: no layout
  * shift on state changes). The height is the sheet's full one, capped near Buy's own on a tall phone, so
  * no screen opens on a wide gap; a side taller than that scrolls under its docked action. Every box from the sheet down
- * to the rail fills it, and the free space goes above the action and any status line that belongs to it
- * (a payment route, an unresolved trade), which keep their own margins (the dock's overlap). Without `:has()` none of this applies and the sheet sizes to its content, as before.
+ * to the form fills it, and the free space goes above the action (TransactionForm). Without `:has()` none of this applies and the sheet sizes to its content, as before.
  */
 @supports selector(:has(*)) {
   @media (max-width: 760px) {
@@ -22,9 +21,8 @@
     .sheet.sheet [data-trade-card] { display: flex; flex-direction: column; flex: 1 0 auto; }
     .sheet.sheet [data-trade-card] > * { min-width: 0; }
     .sheet.sheet [data-trade-card] > [role="tabpanel"] { flex: 1 0 auto; }
-    /* Limit and DCA fill the sheet as Market does, so the button stays put between the tabs. */
-    .sheet.sheet [data-trade-card] > [role="tabpanel"]:has(> [data-order-mode]) { display: grid; }
-    .sheet.sheet [data-trade-card] > [role="tabpanel"] > :not([role="status"], [role="alert"]):has(+ :is([role="status"], [role="alert"], :last-child)) { margin-block-end: auto; }
+    /* The form fills the sheet on every tab, so the button stays put between them. */
+    .sheet.sheet [data-trade-card] > [role="tabpanel"]:has(> [data-transaction-form]) { display: grid; }
   }
 }
 

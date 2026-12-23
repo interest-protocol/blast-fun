@@ -105,7 +105,7 @@ test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the she
   assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 16px; \}/);
   assert.match(
     css,
-    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -12px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 12px var\(--sheet-px\) 24px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 12px\);\s*\}/,
+    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -12px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 12px calc\(var\(--sheet-px\) - 1px\) 24px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 12px\);\s*\}/,
   );
   assert.match(phone, /\.scrim \{[^}]*max\(8px, env\(safe-area-inset-bottom, 0px\)\); \}/);
   assert.match(phone, /\.cta, \.dock \{ padding-bottom: 16px; \}/);

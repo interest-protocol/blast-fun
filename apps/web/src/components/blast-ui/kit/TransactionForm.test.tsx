@@ -27,7 +27,7 @@ test("every form shows its parts in one order, and what went wrong right above t
   const button = host.querySelector("button")!;
   const parts = [host.querySelector("input")!, host.querySelector("i")!, host.querySelector("dl")!, alert, button];
   for (const [place, part] of parts.slice(1).entries()) assert.ok(parts[place]!.compareDocumentPosition(part) & window.Node.DOCUMENT_POSITION_FOLLOWING, part.tagName);
-  assert.ok(document.getElementById(button.getAttribute("aria-describedby")!)!.contains(alert), "the button is described by the failure");
+  assert.ok(button.getAttribute("aria-describedby")!.split(" ").some((id) => document.getElementById(id)!.contains(alert)), "the button is described by the failure");
   assert.match(host.querySelector("dl")!.textContent, /You get at least—/);
 
   // Nothing animates here, so a cleared failure is gone at once, never left behind.
@@ -105,4 +105,16 @@ test("a new height is reached in one move, from where the box is; a new width la
   assert.ok("moving" in (host.firstElementChild as HTMLElement).dataset);
   resize({ width: 250 });
   assert.ok(!("moving" in (host.firstElementChild as HTMLElement).dataset), "a new width ends a move on its way");
+});
+
+test("a form stays open to edits while its button prepares, unless its owner locks it", async (t) => {
+  const { host, render } = mount(t);
+  const working = { verb: "Buy JOEY", working: "Buying…", onPress() {} };
+  const off = () => host.querySelector("fieldset")!.disabled;
+  await render(form({ action: working }));
+  assert.equal(off(), true);
+  await render(form({ action: working, locked: false }));
+  assert.equal(off(), false, "an edit still cancels a press that waits for its quote");
+  await render(form({ locked: true }));
+  assert.equal(off(), true);
 });

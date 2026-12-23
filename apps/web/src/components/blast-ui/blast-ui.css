@@ -226,9 +226,12 @@
 [data-blast-ui] .k-glass-thick.am { --glass-solid: var(--glass-ground); }
 
 /* A sheet's own colour: what sticks to its edge (a CTA, a dock, a picker's search) covers the content without a seam. */
-[data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--glass-ground); }
+[data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--glass-ground); --sheet-edge: color-mix(in srgb, rgb(var(--c-fg-rgb, 255, 255, 255)) 10%, var(--card)); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   [data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--c-raised, var(--raised)); }
+}
+@media (prefers-contrast: more) {
+  [data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --sheet-edge: color-mix(in srgb, rgb(var(--c-fg-rgb, 255, 255, 255)) 40%, var(--card)); }
 }
 
 /* A focused popover keeps its edge and shadow: the shared focus ring (below) would replace them, as it would a Sheet's. */

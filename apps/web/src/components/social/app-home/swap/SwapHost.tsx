@@ -46,7 +46,7 @@ import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
-  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_ERROR, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
+  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
@@ -151,6 +151,8 @@ type ViewState = SessionProps & Readonly<{
   slippage: string;
   slippageBps: number | null;
   setSlippage: (draft: string) => void;
+  detailsOpen: boolean;
+  setDetailsOpen: (open: boolean) => void;
 }>;
 
 /**
@@ -170,6 +172,7 @@ function SwapSession(props: SessionProps) {
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
   const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
   const slippageBps = slippageDraft === null ? defaultBps : parseSwapSlippage(slippageDraft);
@@ -181,7 +184,7 @@ function SwapSession(props: SessionProps) {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
   };
-  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage };
+  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen };
 
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
@@ -314,11 +317,14 @@ function curveLookupResult(lookup: UseQueryResult<string | null>, retrying: bool
   };
 }
 
+const NO_FACTS = { minimum: null, blastFee: null, network: null, rate: null, slippage: null, route: null };
+
 /** The trading code did not come: the swap stays dismissible, and the button reloads the page. */
 function unavailableControls(pair: SwapPair): SwapControls {
   return {
     ...waitingControls(pair),
-    warning: "Couldn’t load trading. Reload the page to try again.",
+    reading: false,
+    quoteError: "Couldn’t load trading.",
     cta: { label: "Reload page", enabled: true, busy: false, action: "retry" },
     press: () => window.location.reload(),
   };
@@ -345,7 +351,7 @@ function SwapLoading({ state }: Readonly<{ state: ViewState }>) {
 function waitingControls(pair: SwapPair): SwapControls {
   return {
     cta: { label: "", enabled: false, busy: false, action: "trade" },
-    successful: false, pending: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
+    successful: false, pending: false, waiting: false, review: null, quoteError: null, rows: { facts: NO_FACTS }, reading: pair.get !== null,
     locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
     panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
@@ -392,7 +398,7 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
   const kind = swapKind(pair);
   const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
-  const { action, line } = actionView(pair, controls);
+  const { action, error, notice } = actionView(pair, controls);
   const shownAmount = controls.successful ? "" : field.typed;
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
@@ -406,7 +412,11 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
     // No share to take of a zero balance, nor of one still being read: the amount known until then may be an old one.
     empty: controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms),
-    ...slippageView(state, controls, choosingLocked, action, line),
+    error, notice,
+    rows: controls.rows,
+    waiting: controls.reading,
+    detailsOpen: state.detailsOpen,
+    ...slippageView(state, controls, choosingLocked, action),
   };
 
   const onPress = () => {
@@ -430,6 +440,7 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
         if (first && picking?.query.trim()) choose(first.coin.key, picking.side);
       }}
       onSlippage={(draft) => { if (!view.slippage.readOnly) state.setSlippage(draft); }}
+      onDetailsOpen={state.setDetailsOpen}
       onTrendingRetry={state.retryTrending}
       pickerFeedback={pickerFeedbackState}
       selectAmountOnOpen={state.request.fromShortcut && pair.get === null}
@@ -440,16 +451,15 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
 }
 
 function slippageView(
-  state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"], line: SwapDialogView["line"],
-): Pick<SwapDialogView, "slippage" | "line" | "action"> {
+  state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"],
+): Pick<SwapDialogView, "slippage" | "action"> {
   const valid = state.slippageBps !== null;
   return {
     slippage: {
       value: state.slippage,
-      error: valid ? null : SLIPPAGE_ERROR,
-      readOnly: locked || controls.waiting || controls.review !== null,
+      invalid: !valid,
+      readOnly: locked || controls.review?.sealed === true,
     },
-    line: valid ? line : null,
     action: valid ? action : { ...action, block: { reason: SLIPPAGE_REASON, field: "slippage" } },
   };
 }

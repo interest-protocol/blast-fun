@@ -422,7 +422,7 @@
 :global([data-blast-ui]) .cr-sheet.cr-sheet { width: min(32.5rem, 100%); padding: 0; gap: 0; overflow: hidden; }
 :global([data-blast-ui]) .cr-sheet.cr-list-sheet { width: min(48.75rem, 100%); }
 :global([data-blast-ui]) .cr-sheet.cr-csv-sheet { width: min(48.75rem, 100%); }
-:global([data-blast-ui]) .cr-cta { position: static; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 0.25rem; }
+:global([data-blast-ui]) .cr-cta { position: static; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .snote { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); }
 /* The creation scene follows confirmed publish steps, inside the existing review sheet. */
 :global([data-blast-ui]) .cr-sheet.cr-sheet:has(> .cr-launch) { overflow-x: hidden; overflow-y: auto; }

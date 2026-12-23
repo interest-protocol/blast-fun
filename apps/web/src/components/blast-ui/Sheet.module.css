@@ -44,12 +44,24 @@
 .sheet > * { flex-shrink: 0; }
 .sheet.hasCta { padding-bottom: 0; }
 
+/*
+ * A bar that sticks to the bottom edge is part of the sheet: the sheet takes the bar's solid ground, so both are one
+ * surface, and the bar draws the sheet's edge on, down the sides and round the corners it covers.
+ */
+[data-blast-ui] .sheet:is(.hasCta, .hasDock) { background-color: var(--card); }
+.cta, .dock {
+  border: solid var(--sheet-edge);
+  border-width: 0 1px 1px;
+  border-end-start-radius: var(--rd-l);
+  border-end-end-radius: var(--rd-l);
+}
+
 .cta {
   position: sticky;
   bottom: 0;
   z-index: 2;
   margin: -0.5rem calc(var(--sheet-px) * -1) 0;
-  padding: 1rem var(--sheet-px) 1.5rem;
+  padding: 1rem calc(var(--sheet-px) - 1px) 1.5rem;
   background: linear-gradient(to bottom, transparent, var(--card) 1rem);
   display: flex;
   flex-direction: column;
@@ -73,7 +85,7 @@
   display: flex;
   flex-direction: column;
   margin: -0.75rem calc(var(--sheet-px) * -1) 0;
-  padding: 0.75rem var(--sheet-px) 1.5rem;
+  padding: 0.75rem calc(var(--sheet-px) - 1px) 1.5rem;
   background: linear-gradient(to bottom, transparent, var(--card) 0.75rem);
 }
 
@@ -132,6 +144,7 @@
   /* While it is held, nothing under the finger gets selected. */
   .sheet[data-dragging] { -webkit-user-select: none; user-select: none; }
   .cta, .dock { padding-bottom: 1rem; }
+  .cta, .dock { border-end-start-radius: var(--rd-f); border-end-end-radius: var(--rd-f); }
   /* The kit sheet's head: the close on the left, the title centred on its line. */
   [data-blast-ui] .sheet .close { top: 1.8125rem; right: auto; left: var(--sheet-px); background: var(--c-fill); }
   .heading { text-align: center; }

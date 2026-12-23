@@ -16,16 +16,19 @@ import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { HoldersSkeleton } from "./HoldersSkeleton.tsx";
 import type { HolderTag, HolderTagSeen, HolderThesis, MarketCapSupply } from "./holders-tape.ts";
 import { HoldersTape } from "./HoldersTape.tsx";
+import { MissingFigure, WaitingFigure } from "./WaitingFigure.tsx";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-/** `balance: null` is a balance not known: not read yet, or its last read failed or is too old to show. */
-type WalletHolding = Readonly<{ address: string; symbol: string } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
+/** `balance: null` is a balance not known: `waiting` while its first read is out, else that read failed or is too old to show. */
+type WalletHolding = Readonly<{ address: string; symbol: string; waiting?: boolean } & ({ balance: null } | { balance: bigint; decimals: number; share: number | null })>;
 
 type NamedHolding = Readonly<{ name: "Dev" | "Launcher"; wallet: WalletHolding }>;
 
 function HoldingAmount({ name, wallet }: NamedHolding) {
   const { amountsHidden } = useShellPrefs();
-  if (wallet.balance === null) return <div><span aria-hidden="true">—</span><span className="sr">Balance not available</span></div>;
+  if (wallet.balance === null) return <div>
+    {wallet.waiting ? <WaitingFigure key={wallet.address} sample={`000.0K ${wallet.symbol}`} label="Reading balance" /> : <MissingFigure />}
+  </div>;
   const amount = atomsGrouped(wallet.balance, wallet.decimals);
   return <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label={`${name.toLowerCase()} balance`} value={amount}>
     {compactBalance(amount)}

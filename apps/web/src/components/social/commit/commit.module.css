@@ -288,6 +288,9 @@
   .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
   .facts > div { padding: 0.625rem 0.5rem; }
   .facts b { font-size: 0.8125rem; }
+  /* The coin stands beside the close button, on its line: the two centres meet. */
+  .mhead { margin-block: -0.4375rem 0; padding-inline: 2.875rem 0; }
+  .mhead .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mhead .t > span { flex-wrap: wrap; overflow-wrap: normal; }
   .legend { flex-wrap: wrap; }
   /* iOS zooms a field under 16px on focus; the amount is already 34. */
@@ -370,14 +373,11 @@
 
 /* The summary and form scroll together under the coin's head; the action and refund terms own their space. */
 .trade.trade:has(.dialogPanel) { height: min(56.25rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden; padding-bottom: 0; }
-.trade.trade > .dialogPanel { flex: 1; min-height: 0; margin-bottom: 0; }
+.trade.trade.trade > .dialogPanel { flex: 1; min-height: 0; margin-bottom: 0; }
 .dialogPanel .purchaseBody { gap: 1.0625rem; padding-top: 0.25rem; scroll-padding-block: 0.5rem; }
-.dialogPanel > :last-child { position: static; flex-shrink: 0; margin-top: 0; }
+.dialogPanel > :last-child { position: static; flex-shrink: 0; gap: 0.75rem; margin-top: 0; }
 @media (max-width: 760px) {
   .trade.trade:has(.dialogPanel) { height: calc(var(--sheet-viewport-height, 100dvh) * .92); }
-  /* The coin's head stands under the close button, which is on the left. */
-  .trade.trade:has(> .mhead) { padding-top: 4.5rem; }
-  .trade > .mhead { padding-right: 0; }
 }
 
 .balance { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }

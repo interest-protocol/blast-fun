@@ -28,8 +28,8 @@ async function railOn(t: import("node:test").TestContext, phone: boolean, direct
   await act(async () => root.render(<AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>
     <TradeRail session={{ ...session, direction }} asset={asset} ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => ({ receive: "1", minimum: "1", minimumAtomic: 1n })} />
   </LaunchpadSignerProvider></AppRouterContext>));
-  const docked = container.querySelector("[data-coin-trade][data-trade-dock] [role='tabpanel'] > .dock button")?.textContent ?? null;
-  const pinned = container.querySelector("[data-coin-trade] [role='tabpanel'] > [data-trade-action] button")?.textContent ?? null;
+  const docked = container.querySelector("[data-coin-trade][data-trade-dock] [role='tabpanel'] .dock button")?.textContent ?? null;
+  const pinned = container.querySelector("[data-coin-trade] [role='tabpanel'] [data-trade-action] button")?.textContent ?? null;
   await act(async () => root.unmount());
   container.remove();
   return { docked, pinned };

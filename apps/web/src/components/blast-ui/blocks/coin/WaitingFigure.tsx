@@ -13,13 +13,13 @@ export function MissingFigure() {
   return <><span aria-hidden="true">{NO_VALUE}</span><span className="sr">No figure</span></>;
 }
 
-/** A figure on its way: a skeleton as wide as `sample`, and a dash in the same space once the wait is too long. */
-export function WaitingFigure({ sample }: Readonly<{ sample: string }>) {
+/** A figure on its way: a skeleton as wide as `sample`, and a dash in the same space once the wait is too long. `label` speaks the wait. */
+export function WaitingFigure({ sample, label }: Readonly<{ sample: string; label?: string }>) {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), WAIT_LIMIT_MS);
     return () => clearTimeout(timer);
   }, []);
   if (late) return <span className={styles.late}><span aria-hidden="true" className={styles.size}>{sample}</span><MissingFigure /></span>;
-  return <SkeletonText>{sample}</SkeletonText>;
+  return <><SkeletonText>{sample}</SkeletonText>{label && <span className="sr">{label}</span>}</>;
 }

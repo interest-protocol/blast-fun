@@ -1,17 +1,20 @@
 /* Search (FEATURE-MAP §12; the live design's `.search-sheet`, `.search-box`, `.search-res`, `.sr-h`, `.mitem`, `.sr-ico`). */
 
 /* Doubled to win over the generic sheet's box (Sheet.module.css), at every width. */
-.sheet.sheet { width: min(35rem, 100%); padding: 0; gap: 0; align-self: start; margin-top: 12vh; }
+.sheet.sheet { width: min(35rem, 100%); padding: 0; gap: 0; }
+.head { padding: 1.5rem var(--sheet-px) 0; }
 
 /* The field is the shared `FieldGroup`: its inset edge and focus ring are drawn inside it; this only places it and keeps the sheet's 16px type. */
-.box { cursor: var(--blast-cursor-text, text); margin: 0.75rem 0.75rem 0.375rem; }
+.box { cursor: var(--blast-cursor-text, text); margin: 0.75rem var(--sheet-px) 0.375rem; }
 .icon { display: grid; place-items: center; flex: none; color: var(--muted); }
 .icon svg { width: 1rem; height: 1rem; display: block; }
 .box .field { font-size: 1rem; }
 .box .field::-webkit-search-cancel-button { display: none; }
+.clear[disabled] { visibility: hidden; }
 
-.res { min-height: min(13.75rem, 40dvh); max-height: 60vh; overflow: auto; padding: 0 0.5rem 0.625rem; }
-.res:empty { display: none; }
+/* One height whatever it finds. A row's words stand on the field's edges; its highlight runs 10px past them. */
+.res { block-size: min(25rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); overflow: auto; padding: 0 calc(var(--sheet-px) - 0.625rem) 0.625rem; scrollbar-gutter: stable both-edges; }
+.people { block-size: min(16rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); }
 /*
  * Chrome makes a scroll container keyboard-focusable so it can be scrolled by key, and paints its
  * own ring on it: tabbing through search showed the browser's thin blue outline where every other
@@ -65,45 +68,11 @@
 [data-blast-ui] .official svg { width: 62%; height: auto; }
 
 @media (max-width: 760px) {
-  .sheet.sheet { margin-top: 0; align-self: end; }
-  .box { margin-top: 1.25rem; }
-  .res { height: min(22.5rem, 50dvh); padding-bottom: 1rem; }
+  .head { padding-top: 1.8125rem; }
+  .res { padding-bottom: 1rem; }
 }
 
 .results { transition: opacity var(--t1) ease; }
 .results[aria-busy="true"] { opacity: .5; }
 .status { min-height: 1.25rem; margin: 0.375rem 0.625rem; font-size: 0.75rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .results { transition: none; } }
-
-/* Home uses a centered modal, including when its phone tab bar opens Search. */
-.sheet.sheet.home {
-  align-self: center;
-  margin: 0;
-}
-
-.home .head { padding: 1.5rem 1.5rem 0; }
-@media (max-width: 760px) { .home .head { padding: 1.8125rem 1rem 0; } }
-
-.home .box {
-  margin-block-start: 0.75rem;
-}
-
-.home .clear[disabled] {
-  visibility: hidden;
-}
-
-.home .res {
-  display: block;
-  block-size: min(25rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem));
-  min-block-size: 0;
-  padding-block-end: 0.625rem;
-  scrollbar-gutter: stable;
-}
-
-.home .people {
-  block-size: min(16rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem));
-}
-
-.home::before {
-  display: none;
-}

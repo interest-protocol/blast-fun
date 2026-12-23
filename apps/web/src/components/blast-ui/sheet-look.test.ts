@@ -36,6 +36,17 @@ test("a Sheet wears the kit's glass, corners and dimming", () => {
   assert.ok(higher(specificity(dimming), specificity('[data-blast-ui] .k-scrim[aria-hidden="true"]')) > 0, "it shows though Base UI marks it hidden");
 });
 
+test("a bar on the bottom edge is the sheet itself: its ground, its edge and its corners", () => {
+  const withBar = "[data-blast-ui] .sheet:is(.hasCta, .hasDock)";
+  assert.deepEqual(values(sheet, withBar, "background-color"), ["var(--card)"]);
+  assert.ok(higher(specificity(withBar), specificity("[data-blast-ui] .k-glass-thick")) > 0, "over the glass's own fill");
+  assert.deepEqual(values(sheet, ".cta, .dock", "border"), ["solid var(--sheet-edge)"]);
+  for (const corner of ["border-end-start-radius", "border-end-end-radius"]) {
+    assert.deepEqual(values(sheet, ".cta, .dock", corner), values(sheet, ".sheet", "border-radius"), corner);
+  }
+  for (const bar of [".cta", ".dock"]) assert.match(values(sheet, bar, "background")[0]!, /var\(--card\)/);
+});
+
 test("the shared head holds against the kit's title and what a screen draws under the close button", () => {
   const titles = sheet.map((rule) => rule.selector).filter((selector) => selector.endsWith(".title"));
   assert.equal(titles.length, 2, "wide screens and phones");
