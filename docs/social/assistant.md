@@ -1,0 +1,64 @@
+# The assistant on the website
+
+Status: contract only, 23 December 2026. No screen uses it yet and the agent's side is not built.
+
+One Blast account has one agent, on Telegram and on the website. The agent (repository
+`blast-agent`) thinks, remembers and words every answer. The website draws the answers. A trade
+always ends in the website's own form, which quotes, confirms and signs. The chat never signs.
+
+The schemas are in [`contract.ts`](../../packages/core/src/modules/assistant/contract.ts).
+
+## Who calls whom
+
+The browser calls the website's server at `/api/agent/…`. The server takes the account from its
+session, signs the request for the agent's API with its own key (`blast:web`, one token per
+request, 60 seconds) and passes the answer on. The browser never sees the agent's address or key.
+An account without an invite gets `notAdmitted` (403) on every route.
+
+| Route on the agent | Request | Answer | Called when |
+| --- | --- | --- | --- |
+| `GET /v1/me` | | `meSchema` | the panel or the page opens |
+| `POST /v1/chat` | `chatRequestSchema` | events, `chatEventSchema` | a message is sent |
+| `PATCH /v1/settings` | `settingsChangeSchema` | `settingsSchema` | a setting changes |
+| `GET /v1/models?provider&query&cursor` | | `modelsSchema` | the model picker opens |
+| `PUT /v1/keys/{provider}` | `saveKeySchema` | `keyStateSchema` | a key is saved |
+| `DELETE /v1/keys/{provider}` | | 204 | a key is removed |
+| `GET /v1/credits` | | `creditsSchema` | the Credits part opens |
+| `GET /v1/conversations?query&cursor` | | `historySchema` | History opens or is searched |
+| `GET /v1/conversations/{id}?cursor` | | `conversationTurnsSchema` | one is opened |
+| `DELETE /v1/conversations/{id}`, `DELETE /v1/conversations` | | 204 | one or all are deleted |
+| `GET /v1/tools` | | `toolsSchema` | Tools opens |
+| `GET /v1/memory` | | `memorySchema` | Memory opens |
+| `PATCH /v1/memory/{id}` | `memoryChangeSchema` | `memoryItemSchema` | an item is edited |
+| `DELETE /v1/memory/{id}`, `DELETE /v1/memory` | | 204 | one or all are deleted |
+
+Any other answer is `refusalSchema`. The Telegram link keeps the website's own route,
+`/api/social/telegram`. Voice is agreed with its own chat and added here afterwards.
+
+## Rules the agent's side must keep
+
+- **A turn is paid once.** The browser makes the turn's id. The same id again returns the same turn.
+- **Stop means stop.** When the browser closes the stream, the agent stops working on the turn.
+- **Figures come whole.** Text may stream. A table, a chart or a trade is sent once, complete. A
+  figure that is not known is `null`, and what is missing stands in `gaps`.
+- **Names are numbered.** `names` comes before the text that uses it. `[2]` in the text becomes a
+  link to coin or wallet 2, and "open 2" typed back means the same one.
+- **A trade is a wish, not an order.** The block holds the side, the coin and the amount. It has no
+  price, route or bytes, and the website ignores any it is sent.
+- **A key goes in and never comes out.** Not in an answer, a log or an error. The website's server
+  does not log the body either, and the field is emptied as soon as it is sent.
+- **Words about the page are data.** The coin on screen says what "this" means. It grants nothing.
+
+## Scale
+
+A closed chat makes no requests: no timer, no socket, no unread count. With 10,000 tabs open and
+the chat closed, that is 0 requests a second. An open panel makes one read (`/v1/me`) and then one
+stream per message. If one tab in ten opens the panel in the same five minutes, that is about 3
+reads a second. These are estimates and nothing has been measured.
+
+## Open questions
+
+1. Invites: the mascot shows only after the person opened their agent page once on that device, so
+   nobody else's tab asks whether they are invited. Is a link to that page a good enough invite?
+2. Memory today is a name and a reply style. Lists of remembered facts need the agent's storage.
+3. History from Telegram: should it show on the website from the first day, or web chats only?
