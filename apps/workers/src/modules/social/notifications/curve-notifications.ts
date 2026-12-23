@@ -3,6 +3,7 @@ import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-m
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { COIN_SALES } from "./coin-actions.ts";
 import {
   readStepCursor,
   writeStepCursor,
@@ -73,13 +74,15 @@ const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
  * starts naming it are resolved once (`walletNamingSql`); a trade is named
  * when its time is at or after that. Then one index range of
  * `social_follows_target_idx` per named trade. With `$11`, a dev's or launcher's
- * sale of their coin is left to `notify-coin-trades`, which keeps it to one alert.
+ * sale of their coin is left to `notify-coin-trades`, which keeps it to one alert,
+ * and so is every trade of a coin that is a presale's.
  */
 const FOLLOW_INSERT = `${INSERT}
   WITH curve_batch AS MATERIALIZED (
     SELECT b.activity_id, b.kind, b.launch_id, b.actor, b.usd_value, b.timestamp_ms AS occurred_at_ms FROM (${TRADES}) b
     WHERE b.visible AND NOT ($11::boolean AND b.kind = 'trade_sell' AND EXISTS (
       SELECT 1 FROM chain_read_v1.launch_roles roles WHERE roles.coin_type = b.coin_type AND b.actor IN (roles.dev, roles.launcher)))
+      AND NOT ($11::boolean AND EXISTS (SELECT 1 FROM ${COIN_SALES} sale WHERE sale.sale_token = b.coin_type))
   ), wallets AS MATERIALIZED (
     SELECT w.actor, n.account_id, n.named_from_ms
     FROM (SELECT DISTINCT actor FROM curve_batch) AS w
@@ -196,7 +199,8 @@ async function activityStep(
     await writeStepCursor(tx, name, atBound);
     return {};
   }
-  if (cursor.c >= bounds.checkpoint && cursor.t === SLOT_MAX && cursor.e === SLOT_MAX && cursor.p === SLOT_MAX) return {};
+  if (cursor.c > bounds.checkpoint) return {};
+  if (cursor.c === bounds.checkpoint && cursor.t === SLOT_MAX && cursor.e === SLOT_MAX && cursor.p === SLOT_MAX) return {};
   const from = [cursor.ts, bounds.checkpoint, cursor.c, cursor.t, cursor.e, cursor.p] as const;
   const { rows } = await tx.read<{ c: string; t: number; e: number; p: number; ts: string }>(BATCH_END, [...from, config.batchSize]);
   const last = rows[0];
@@ -223,7 +227,8 @@ async function graduationStep(tx: ModuleTransaction<"social">, name: string, bou
 
 export function curveNotificationSteps(config: NotificationStepsConfig): readonly SocialWorkerStep[] {
   return [
-    { name: "notify-curve-trades", pipeline: "market", run: (tx, bounds) => activityStep(tx, "notify-curve-trades", bounds!, config) },
+    // Beside the coin steps it asks which coins are a presale's, so it waits for that pipeline too.
+    { name: "notify-curve-trades", pipeline: "market", requiredPipelines: config.coinActions ? ["market", "presale"] : ["market"], run: (tx, bounds) => activityStep(tx, "notify-curve-trades", bounds!, config) },
     { name: "notify-graduations", pipeline: "market", run: (tx, bounds) => graduationStep(tx, "notify-graduations", bounds!) },
     { name: "notify-bond-buyers", pipeline: "market", run: async (tx) => ({ notifications_written: await deliverMilestone(tx, config.batchSize) }) },
   ];

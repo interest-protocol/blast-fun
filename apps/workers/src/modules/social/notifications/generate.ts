@@ -36,7 +36,7 @@ import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts
  *   raised total across 80% of the target.
  * - `notify-lifecycle`: new `chain_read_v1.presale_lifecycle` rows: `funded`
  *   to backers; `migrated` / `cancelled` → `claim` to backers with an
- *   unclaimed position.
+ *   unclaimed position; `migrated` → `graduated` to the coin's other followers.
  * - `notify-clock`: the chain clock (the watermark's time) passing a sale's
  *   start (`soon` to the coin's followers, the only alert the raise sends
  *   them: Jose, 2026-12-23), an hour before an open sale's end (`soon` to
@@ -136,6 +136,18 @@ function backers(presale: string, unclaimedOnly = false): string {
       GROUP BY o.account_id)`;
 }
 
+/**
+ * The followers of `$presale`, those by the time `$by` when given. A follow is a
+ * row of either list: the coin's icon writes `social_watchlist`, the production
+ * sale page still writes `social_follows`.
+ */
+function followers(presale: string, by?: string): string {
+  return `(SELECT w.account_id FROM social_watchlist w WHERE w.presale_id = ${presale}${by ? ` AND w.created_at <= ${by}` : ""}
+      UNION
+      SELECT s.follower_account_id FROM social_follows s
+      WHERE s.target_kind = 'presale' AND s.target_id = ${presale}${by ? ` AND s.created_at <= ${by}` : ""})`;
+}
+
 /** `{c: atoms}`: what the backer has in the sale. */
 const MINE = `jsonb_build_object('c', r.commitment::text)`;
 
@@ -222,13 +234,26 @@ const CLAIM_INSERT = `${INSERT}
   ${DEDUPE}`;
 
 /**
+ * A followed sale's coin started trading, to its followers: a curve coin's
+ * graduation (`coin-actions.ts`), under the same switch. Whoever was just told
+ * that their claim is open knows.
+ */
+const TRADING_INSERT = `${INSERT}
+  SELECT f.account_id, 'graduated', 'graduated:' || p.presale_id, p.presale_id, NULL, NULL, l.timestamp_ms, jsonb_build_object('venue', p.venue)
+  FROM chain_read_v1.presale_lifecycle l
+  JOIN ${SHOWN_PRESALES} p ON p.presale_id = l.presale_id
+  CROSS JOIN LATERAL ${followers("p.presale_id")} AS f
+  LEFT JOIN social_notification_preferences pref ON pref.account_id = f.account_id
+  WHERE l.state = 'migrated' AND l.checkpoint > $1::bigint AND l.checkpoint <= $2::bigint AND COALESCE(pref.funded, true)
+    AND NOT EXISTS (SELECT 1 FROM social_notifications told WHERE told.account_id = f.account_id AND told.source_key = 'claim:' || p.presale_id)
+  ${DEDUPE}`;
+
+/**
  * The chain clock passed (`$1`, `$2`]: a followed sale opened and still takes
  * commitments, to everybody who followed it before it did. A sale shared to
  * open at once reaches the index just after its start, so the window reaches
  * `OPENED_LATE_MS` further back; the key keeps it to one alert.
  *
- * A follow is a row of either list: the coin's icon writes
- * `social_watchlist`, the production sale page still writes `social_follows`.
  * The key is the one the alert an hour before used, so a sale announced by
  * that is not announced again. No switch turns it off: following is asking
  * for it.
@@ -237,13 +262,7 @@ const OPENS_INSERT = `${INSERT}
   SELECT f.account_id, 'soon', 'soon:' || p.presale_id || ':opens', p.presale_id, NULL, NULL,
     p.start_ms, jsonb_build_object('at', 'open')
   FROM ${SHOWN_PRESALES} p
-  CROSS JOIN LATERAL (
-    SELECT w.account_id FROM social_watchlist w
-    WHERE w.presale_id = p.presale_id AND w.created_at <= to_timestamp(p.start_ms / 1000.0)
-    UNION
-    SELECT s.follower_account_id FROM social_follows s
-    WHERE s.target_kind = 'presale' AND s.target_id = p.presale_id AND s.created_at <= to_timestamp(p.start_ms / 1000.0)
-  ) AS f
+  CROSS JOIN LATERAL ${followers("p.presale_id", "to_timestamp(p.start_ms / 1000.0)")} AS f
   WHERE p.lifecycle = 'open' AND p.start_ms > $1::bigint - ${OPENED_LATE_MS} AND p.start_ms <= $2::bigint
     AND p.end_ms > $2::bigint
   ${DEDUPE}`;
@@ -364,7 +383,7 @@ const MARKET_CLOCK = `SELECT market_timestamp_ms::text AS ms FROM chain_read_v1.
 const RETENTION_DELETE = `DELETE FROM social_notifications WHERE notification_id IN (
     SELECT notification_id FROM social_notifications WHERE occurred_at_ms < $1::bigint ORDER BY occurred_at_ms LIMIT $2::int)`;
 
-for (const statement of [COMMITS, BATCH_END, FOLLOW_INSERT, FILL_INSERT, FUNDED_INSERT, CLAIM_INSERT, OPENS_INSERT, CLOSES_INSERT, UNLOCK_INSERT, CALL_LEVELS, CALL_UP_INSERT, MARKET_CLOCK]) {
+for (const statement of [COMMITS, BATCH_END, FOLLOW_INSERT, FILL_INSERT, FUNDED_INSERT, CLAIM_INSERT, TRADING_INSERT, OPENS_INSERT, CLOSES_INSERT, UNLOCK_INSERT, CALL_LEVELS, CALL_UP_INSERT, MARKET_CLOCK]) {
   assertChainReadThroughViews(statement);
 }
 
@@ -403,8 +422,9 @@ async function lifecycleStep(tx: ModuleTransaction<"social">, name: string, boun
   }
   const funded = await tx.write("social_notifications", FUNDED_INSERT, [cursor.c, bounds.checkpoint]);
   const claims = await tx.write("social_notifications", CLAIM_INSERT, [cursor.c, bounds.checkpoint]);
+  const trading = await tx.write("social_notifications", TRADING_INSERT, [cursor.c, bounds.checkpoint]);
   await writeStepCursor(tx, name, { c: bounds.checkpoint });
-  return { notifications_written: written(funded) + written(claims) };
+  return { notifications_written: written(funded) + written(claims) + written(trading) };
 }
 
 async function clockStep(

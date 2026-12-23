@@ -282,7 +282,11 @@ test("UI-13: notifications are generated once per recipient and event, within th
     await drain(restarted);
     assert.ok(keysOf(await stored(admin)).includes(`kai|follow:${activityId(beyond)}`));
 
-    // Lifecycle: Cobalt funded then migrated. Bob already claimed, so only Kai hears claims are open.
+    // Lifecycle: Cobalt funded then migrated. Bob already claimed, so only Kai hears claims are open. All
+    // three follow it: the two not told of a claim hear that it trades.
+    for (const account of [ACCOUNTS.kai, ACCOUNTS.bob, ACCOUNTS.mira]) {
+      await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [account.id, P3]);
+    }
     await seedChainRead(admin, {
       presale_lifecycle: [
         { presale_id: P3, state: "funded", digest: "Fund".padEnd(44, "1"), timestamp_ms: NOW - HOUR, checkpoint: 1_250 },
@@ -299,6 +303,7 @@ test("UI-13: notifications are generated once per recipient and event, within th
     keys = keysOf(await stored(admin));
     assert.ok(keys.includes(`kai|claim:${P3}`));
     assert.ok(!keys.includes(`bob|claim:${P3}`));
+    assert.deepEqual((await stored(admin)).filter((row) => row.kind === "graduated").map((row) => row.account_id).sort(), [ACCOUNTS.mira.id, ACCOUNTS.bob.id].sort());
     await restarted.release();
   }));
 
@@ -374,7 +379,7 @@ test("UI-13: the routes page, count and mark read the caller's own notifications
     const follow = byKind("follow")[0]!;
     assert.equal(follow.title, "Mira blasted $2,000 into Meridian");
     assert.equal(follow.sub, "“Been using their app for months”");
-    assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: true });
+    assert.deepEqual(follow.actor, { callsign: "mirachen", display_name: "Mira Chen", avatar_url: null, verified: false });
     assert.equal(follow.href, `/presale/${P1}`);
     const milestone = byKind("fill").find((item) => item.title.includes("backers"))!;
     assert.equal(milestone.title, "Meridian passed 10 backers");

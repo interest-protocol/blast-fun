@@ -43,11 +43,18 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
  * after its rows were written.
  */
 
+/**
+ * The row aliased `row` is about a coin, not a commit to a sale: a launch's, or
+ * what somebody did with a coin that began as a presale (`coin-actions.ts` in
+ * the workers). Only such a row carries the acting `wallet` to check.
+ */
+export const COIN_ROW = (row: string) => `(${row}.launch_id IS NOT NULL OR ${row}.data ?| ARRAY['side', 'action'])`;
+
 /** A followed actor still named at the event (`n`: the notification, `actor`: its account). */
 export const STILL_NAMED = `(n.actor_account_id IS NULL OR (
     actor.privacy = 'public' AND actor.sharing_since IS NOT NULL
     AND extract(epoch FROM actor.sharing_since) * 1000 <= n.occurred_at_ms
-    AND (n.launch_id IS NULL OR EXISTS (
+    AND (NOT ${COIN_ROW("n")} OR EXISTS (
       SELECT 1 FROM social_wallet_owners owner
       WHERE owner.address = n.data->>'wallet' AND owner.account_id = n.actor_account_id
         AND extract(epoch FROM owner.linked_at) * 1000 <= n.occurred_at_ms

@@ -173,6 +173,12 @@ test("coin actions: each action reads as one line with its amount; an unnamed de
   assert.deepEqual(lines(coin({ usd: "900", side: "buy", dex: true })), ["Mira bought $900 of Meridian", ""]);
   assert.deepEqual(lines(coin({ usd: "900", side: "sell", dev: true }, false)), ["The dev sold $900 of Meridian", ""]);
   assert.deepEqual(lines(coin({ usd: "900", side: "buy" }, false)), ["Someone you follow bought $900 of Meridian", ""]);
+  // A coin that began as a presale reads the same, from its sale's row.
+  const presaleCoin = (data: Record<string, unknown>) =>
+    renderNotification(row({ kind: "follow", callsign: "mirachen", display_name: "Mira Chen", lifecycle: "migrated", data }), NOW);
+  assert.deepEqual(lines(presaleCoin({ usd: "900", side: "sell", dev: true })), ["Mira sold $900 of Meridian", "Meridian’s dev"]);
+  assert.deepEqual(lines(presaleCoin({ action: "vest", m: "2100000000", md: 9, dev: true })), ["Mira locked 2.1 MRDN in vesting", "Meridian’s dev"]);
+  assert.deepEqual(lines(renderNotification(row({ kind: "graduated", data: { venue: "cetus" } }), NOW)), ["Meridian is trading", "On Cetus"]);
   assert.deepEqual(lines(coin({ action: "launch", dev: true })), ["Mira launched Meridian", ""]);
   assert.deepEqual(lines(coin({ action: "creator_fees", q: "12500000000", qd: 9, qs: "SUI", dev: true })),
     ["Mira claimed 12.5 SUI in creator fees from Meridian", "Meridian’s dev"]);

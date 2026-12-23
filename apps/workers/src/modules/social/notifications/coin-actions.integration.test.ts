@@ -44,8 +44,9 @@ const NOW = Date.now();
 
 // Fixture activity is timestamped from NOW. Keep the watermark anchored to the
 // same clock even if setting up a fresh database takes over a minute.
-const marketCut = (checkpoint: number) => advanceWatermark(checkpoint,
-  Date.now() - NOW + 2 * HOUR - (checkpoint - 1000) * 60_000, "market");
+const pipelineCut = (checkpoint: number, pipeline: "market" | "presale") => advanceWatermark(checkpoint,
+  Date.now() - NOW + 2 * HOUR - (checkpoint - 1000) * 60_000, pipeline);
+const cut = (checkpoint: number) => `${pipelineCut(checkpoint, "market")}; ${pipelineCut(checkpoint, "presale")}`;
 
 /** Two Blast curve coins: their curve pool's id is the launch, and the coin's page. */
 const L1 = hex("1a0c4");
@@ -161,8 +162,8 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       GRANT SELECT ON chain_read_v1.utility_vesting_schedules, chain_read_v1.utility_vesting_events TO blast_watcher`);
     await seedCurveCoin(admin, C1, L1, "Meridian", "MRDN");
     await seedCurveCoin(admin, C2, L2, "Sable", "SABL");
-    // The market pipeline starts at checkpoint 1,000, two hours behind.
-    await admin.query(marketCut(1_000));
+    // The market and presale pipelines start at checkpoint 1,000, two hours behind.
+    await admin.query(cut(1_000));
     const accounts = new PostgresSocialAccounts(() => web);
     let trading = true;
     const kit = createSocialRouteKit({
@@ -305,7 +306,7 @@ test("following a coin and its dev: each event reaches each follower once, besid
     await movement(hex("fee"), "DepositDigest", null, 3_000_000n, 0n);
     // Meridian graduates: its followers hear of it with its buyers, once each.
     await seedGraduation(admin, C1, 1_048);
-    await admin.query(marketCut(1_050));
+    await admin.query(cut(1_050));
     await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive = 1050 WHERE pipeline = 'vesting'");
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET through_checkpoint = 1050");
     await drain(w);
@@ -367,7 +368,7 @@ test("a dev's sale reaches everybody holding the coin once, but no dust holder, 
     const bought = buy(1_004, mira.wallet);
     const stranger = buy(1_005, hex("ff"), { kind: "trade_sell" });
     await seedChainRead(admin, { activity: [big, small, other, bought, stranger] });
-    await admin.query(marketCut(1_010));
+    await admin.query(cut(1_010));
     await drain(w);
 
     const keys = [
@@ -401,7 +402,7 @@ test("once the fee cap moves, its owner's sale is the dev's and the launcher's i
     // What else a launcher without the cap does with the coin is not its news.
     const bought = buy(1_004, mira.wallet, { usd_value: "900" });
     await seedChainRead(admin, { activity: [launcher, quiet, dev, bought] });
-    await admin.query(marketCut(1_010));
+    await admin.query(cut(1_010));
     await drain(w);
     await w.release();
     const rows = await stored(admin);
@@ -413,6 +414,66 @@ test("once the fee cap moves, its owner's sale is the dev's and the launcher's i
     assert.equal(rows.find((row) => row.account_id === kai.id && row.data.side === "sell")!.data.launcher, true);
     const page = await json<SocialNotificationPage>(await routes.page.GET(request(bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
     assert.deepEqual(page.items.map((item) => [item.title, item.sub]), [["The dev sold $200 of Meridian", ""], ["Mira sold $100 of Meridian", "Meridian’s launcher"]]);
+  }));
+
+test("a coin that began as a presale reaches its followers from either list and its holders, like a curve coin", { skip }, () =>
+  withDatabase(async ({ admin, routes, worker }) => {
+    const { kai, mira, bob, nadia } = ACCOUNTS;
+    const [trading, cancelled] = [hex("5a1e1"), hex("5a1e2")];
+    const coinType = `${hex("c3")}::cobalt::COB`;
+    const sale = (presale_id: string, sale_token: string, lifecycle: "migrated" | "cancelled") => ({
+      presale_id, sale_token, creator: mira.wallet, quote_type: QUOTE, sale_symbol: "COB", sale_name: "Cobalt", sale_icon_url: "https://cdn.blast.fun/cob.png", sale_decimals: 9,
+      quote_symbol: "USDC", quote_decimals: 6, lifecycle, start_ms: NOW - 3 * DAY, end_ms: NOW - DAY, raise_target: "1000000", min_commitment: "1", wallet_cap: null,
+      total_commitments: "1000000", participants: 1, venue: "cetus" as const, pool_id: hex("9001"), updated_checkpoint: 1_000,
+    });
+    await seedChainRead(admin, {
+      // Meridian's sale was cancelled, so Meridian stays a curve coin.
+      presales: [sale(cancelled, C1, "cancelled")],
+      coin_balances: [{ coin_type: coinType, owner: nadia.wallet, balance: "5000000000", updated_checkpoint: 1_000 }],
+    });
+    // Bob follows the coin with the icon, Kai with the older button and the icon; Nadia holds it and follows Mira.
+    await admin.query("DELETE FROM social_follows WHERE follower_account_id = $1", [kai.id]);
+    await admin.query("DELETE FROM social_notification_preferences");
+    await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $3), ($2, $3)", [bob.id, kai.id, trading]);
+    await admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, 'presale', $2, 'user'), ($1, 'presale', $3, 'user')", [kai.id, trading, cancelled]);
+    // A curve of the same coin, launched by somebody else, does not decide whose sale this is.
+    const launch = hex("3c1e6");
+    await seedCurveCoin(admin, coinType, launch, "Cobalt", "COB");
+    const w = worker();
+    await w.runPass();
+    const onPool = { coin_type: coinType, venue: "cetus" } as const;
+    // On that curve too, a sale is the dev's: the second one, within the hour and no larger, is quiet.
+    const sold = buy(1_001, mira.wallet, { coin_type: coinType, kind: "trade_sell" });
+    const quiet = buy(1_002, mira.wallet, { coin_type: coinType, kind: "trade_sell" });
+    const bought = buy(1_003, mira.wallet, onPool);
+    // The curve's launcher is nobody to this coin, and Mira is nobody to Meridian: only her follower hears of that one.
+    const stranger = buy(1_004, hex("de"), { ...onPool, kind: "trade_sell" });
+    const elsewhere = buy(1_005, mira.wallet);
+    await seedChainRead(admin, { activity: [sold, quiet, bought, stranger, elsewhere] });
+    // The curve's own events stay its launch's: Mira claims its creator caps.
+    await seedSocialCheckpoint(admin, 1_006, NOW - 2 * HOUR + 6 * 60_000);
+    await admin.query(`INSERT INTO blast_infra_fixture.transaction_evidence (digest, checkpoint, timestamp_ms, sender, success, events)
+      VALUES ('CobaltCaps', 1006, $1, $2, true, $3::jsonb)`,
+    [NOW - 2 * HOUR + 6 * 60_000, mira.wallet, JSON.stringify([{ eventType: `${LAUNCHPAD}::events::CreatorCapsClaimed<${coinType}, ${QUOTE}>`, bcs: "" }])]);
+    // The trades are indexed before the sale is: they wait for it.
+    await admin.query(pipelineCut(1_010, "market"));
+    await drain(w);
+    assert.deepEqual(keysOf(await stored(admin)).filter((key) => key.includes("|follow:")), []);
+    await seedChainRead(admin, { presales: [sale(trading, coinType, "migrated")] });
+    await admin.query(cut(1_010));
+    await drain(w);
+    await w.release();
+    assert.deepEqual(keysOf(await stored(admin)), [
+      ...[kai, bob, nadia].map((account) => `${who(account.id)}|follow:${activityId(sold)}`),
+      ...[kai, bob, nadia].map((account) => `${who(account.id)}|follow:${activityId(bought)}`),
+      `nadia|follow:${activityId(elsewhere)}`, `nadia|creator_caps:CobaltCaps:${launch}`,
+    ].sort());
+    const page = await json<SocialNotificationPage>(await routes.page.GET(request(bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
+    assert.deepEqual(page.items.map((item) => [item.title, item.sub, item.href]), [
+      ["Mira bought $100 of Cobalt", "Cobalt’s dev", `/presale/${trading}`], ["Mira sold $100 of Cobalt", "Cobalt’s dev", `/presale/${trading}`],
+    ]);
+    // Her X handle alone is no check mark, as on any coin.
+    assert.ok(page.items.every((item) => item.actor?.verified === false));
   }));
 
 test("a dev selling in steps is one alert an hour to each person, and a sale twice as large gets through", { skip }, () =>
@@ -428,7 +489,7 @@ test("a dev selling in steps is one alert an hour to each person, and a sale twi
     const told = [steps[0]!, sell(1_022, "20"), sell(1_023, "500"), sell(1_083, "10")];
     const quiet = [sell(1_021, "19.99"), sell(1_040, "600"), sell(1_082, "10"), sell(1_084, "9.99")];
     await seedChainRead(admin, { activity: [...steps, ...told.slice(1), ...quiet] });
-    await admin.query(marketCut(1_100));
+    await admin.query(cut(1_100));
     // The first pass ends at the coin's twentieth sale.
     for (let pass = 0; pass < 2; pass += 1) await w.runPass();
     await w.release();

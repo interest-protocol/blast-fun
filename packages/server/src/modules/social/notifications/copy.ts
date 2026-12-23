@@ -166,8 +166,8 @@ function amountOf(atoms: unknown, decimals: unknown): string | null {
 /** An amount of the row's coin with its symbol (`2.1M MRDN`), or null. */
 function coinAmount(row: NotificationRow): string | null {
   const amount = amountOf(row.data.m, row.data.md);
-  if (amount === null) return null;
-  return row.coin_symbol ? `${amount} ${row.coin_symbol}` : amount;
+  const symbol = row.coin_symbol || row.sale_symbol;
+  return amount && symbol ? `${amount} ${symbol}` : amount;
 }
 
 /** The creator fees a claim took (`12.5 SUI`), or null when the write could not record them. */
@@ -237,7 +237,8 @@ function coinActionTitle(row: NotificationRow, who: string, name: string): strin
 function followLines(row: NotificationRow, name: string, nowMs: number): NotificationLines {
   const usd = typeof row.data.usd === "string" && row.data.usd !== "" ? Number(row.data.usd) : null;
   const who = first(row.display_name, row.callsign);
-  if (row.launch_id) {
+  // A sale's row that names neither side nor action is a commit to it (`COIN_ROW` in `store.ts`); any other is about a coin.
+  if (row.launch_id || row.data.side || row.data.action) {
     const title = coinActionTitle(row, coinActor(row), name);
     if (row.why) return { title, sub: `“${row.why}”` };
     const role = row.data.action === "launch" ? null : coinRole(row);
@@ -302,15 +303,19 @@ function callUpLines(row: NotificationRow, name: string, nowMs: number): Notific
   };
 }
 
+/** The coin trades on a pool from now on: its curve filled, or its sale is over. */
+function graduatedLines(row: NotificationRow, name: string): NotificationLines {
+  const venue = venueOf(text(row.data.venue));
+  if (!row.launch_id) return { title: `${name} is trading`, sub: venue ? `On ${venue}` : "" };
+  return { title: `${name} bonded`, sub: venue ? `Now trading on ${venue}` : "" };
+}
+
 function lines(row: NotificationRow, nowMs: number): NotificationLines {
   const name = row.launch_id ? row.coin_name || row.coin_symbol || "A coin" : row.sale_name ?? "A presale";
   const mine = saleAmount(row, row.data.c);
   const youHave = mine !== null ? `You have ${mine} in` : null;
   switch (row.kind) {
-    case "graduated": {
-      const venue = typeof row.data.venue === "string" ? venueOf(row.data.venue) : null;
-      return { title: `${name} bonded`, sub: venue ? `Now trading on ${venue}` : "" };
-    }
+    case "graduated": return graduatedLines(row, name);
     case "fill": return row.launch_id
       ? { title: `${name} reached ${row.data.progress}% of its bonding target`, sub: "" }
       : fillLines(row, name, youHave);

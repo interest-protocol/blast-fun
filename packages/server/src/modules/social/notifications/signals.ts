@@ -13,7 +13,7 @@ import { tinyTradeSql, tradeUsdSql } from "@blast/core/modules/social/read-model
 import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
 import { LAUNCH_ROLES } from "../home/launch-roles.ts";
-import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, STILL_NAMED, type NotificationCursor } from "./store.ts";
+import { COIN_ROW, CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, STILL_NAMED, type NotificationCursor } from "./store.ts";
 
 /**
  * The Signals page's read (contract in `contracts/signals.ts`): an account's
@@ -42,7 +42,8 @@ const COLUMNS = "n.notification_id, n.kind, n.presale_id, n.launch_id, n.actor_a
  * `scanned` (rows of `COLUMNS` and `fresh`) to `visible`: the rows the account
  * may see, each with the `signal` it belongs to. A trade belongs to its coin
  * and side, a launch, a near-bond and a bond to their coin, anything about a
- * sale to the sale, and the rest stands alone. `person` is the followed
+ * sale to the sale, and the rest stands alone. A coin that began as a presale
+ * trades like any other, under its sale's ID. `person` is the followed
  * account, or the wallet of a dev without a public one. The dev is known by
  * the coin, because the step that writes a curve trade first does not say.
  * `dev_sale` is a dev's or launcher's sale that says so: of those only the first
@@ -50,17 +51,18 @@ const COLUMNS = "n.notification_id, n.kind, n.presale_id, n.launch_id, n.actor_a
  */
 function signalRows(scanned: string): string {
   return `scanned AS MATERIALIZED (${scanned}
-  ), launches AS MATERIALIZED (
-    SELECT n.launch_id, c.coin_type, c.name, c.symbol, c.icon_url, c.decimals, roles.dev, roles.launcher
+  ), blast_coins AS MATERIALIZED (
+    SELECT n.launch_id AS coin_key, c.coin_type, c.name, c.symbol, c.icon_url, c.decimals, roles.dev, roles.launcher
     FROM (SELECT DISTINCT s.launch_id FROM scanned s WHERE s.launch_id IS NOT NULL) n
     CROSS JOIN LATERAL ${LAUNCH_COIN} c
     LEFT JOIN ${LAUNCH_ROLES} roles ON roles.coin_type = c.coin_type
-  ), sales AS MATERIALIZED (
-    SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE p.presale_id IN (SELECT s.presale_id FROM scanned s)
+    UNION ALL
+    SELECT p.presale_id, p.sale_token, p.sale_name, coalesce(p.sale_symbol, split_part(p.sale_token, '::', 3)), p.sale_icon_url, p.sale_decimals, p.creator, p.creator
+    FROM ${SHOWN_PRESALES} p WHERE p.presale_id IN (SELECT s.presale_id FROM scanned s)
   ), named AS MATERIALIZED (
     SELECT w.account_id, w.wallet, extract(epoch FROM greatest(actor.sharing_since, owner.linked_at)) * 1000 AS from_ms
     FROM (
-      SELECT DISTINCT s.actor_account_id AS account_id, CASE WHEN s.launch_id IS NOT NULL THEN coalesce(s.data->>'wallet', '') END AS wallet
+      SELECT DISTINCT s.actor_account_id AS account_id, CASE WHEN ${COIN_ROW("s")} THEN coalesce(s.data->>'wallet', '') END AS wallet
       FROM scanned s WHERE s.actor_account_id IS NOT NULL
     ) w
     JOIN social_accounts actor ON actor.account_id = w.account_id AND actor.privacy = 'public' AND actor.sharing_since IS NOT NULL
@@ -69,7 +71,7 @@ function signalRows(scanned: string): string {
     ) owner ON TRUE
     WHERE w.wallet IS NULL OR owner.linked_at IS NOT NULL
   ), visible AS MATERIALIZED (
-    SELECT s.*, t.side, coalesce(s.actor_account_id::text, s.data->>'wallet') AS person,
+    SELECT s.*, l.coin_key, t.side, coalesce(s.actor_account_id::text, s.data->>'wallet') AS person,
       CASE
         WHEN s.data ? 'dev' THEN 'dev'
         WHEN s.data ? 'launcher' THEN 'launcher'
@@ -79,20 +81,20 @@ function signalRows(scanned: string): string {
       coalesce(t.side = 'sell' AND s.data ?| ARRAY['dev', 'launcher'], false) AS dev_sale,
       CASE WHEN s.kind = 'follow' AND s.data->>'usd' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (s.data->>'usd')::numeric END AS usd,
       CASE
-        WHEN t.side IS NOT NULL THEN t.side || ':' || s.launch_id
+        WHEN t.side IS NOT NULL THEN t.side || ':' || l.coin_key
         WHEN s.launch_id IS NOT NULL AND (s.kind IN ('fill', 'graduated') OR s.data->>'action' = 'launch') THEN 'bonding:' || s.launch_id
-        WHEN s.presale_id IS NOT NULL THEN 'presale:' || s.presale_id
+        WHEN s.presale_id IS NOT NULL AND NOT ${COIN_ROW("s")} THEN 'presale:' || s.presale_id
         WHEN s.kind = 'referral_paid' THEN 'payout:' || s.notification_id
         ELSE 'move:' || s.notification_id
       END AS signal
     FROM scanned s
-    CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'follow' AND s.launch_id IS NOT NULL AND s.data->>'action' IS NULL
+    CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'follow' AND ${COIN_ROW("s")} AND s.data->>'action' IS NULL
       THEN CASE WHEN s.data->>'side' = 'sell' THEN 'sell' ELSE 'buy' END END AS side) t
-    LEFT JOIN launches l ON l.launch_id = s.launch_id
+    LEFT JOIN blast_coins l ON l.coin_key = coalesce(s.launch_id, s.presale_id)
     LEFT JOIN named ON named.account_id = s.actor_account_id
-      AND named.wallet IS NOT DISTINCT FROM CASE WHEN s.launch_id IS NOT NULL THEN coalesce(s.data->>'wallet', '') END
+      AND named.wallet IS NOT DISTINCT FROM CASE WHEN ${COIN_ROW("s")} THEN coalesce(s.data->>'wallet', '') END
     WHERE (s.actor_account_id IS NULL OR s.occurred_at_ms >= named.from_ms)
-      AND (s.kind = 'referral_paid' OR l.launch_id IS NOT NULL OR s.presale_id IN (SELECT p.presale_id FROM sales p))
+      AND (s.kind = 'referral_paid' OR l.coin_key IS NOT NULL)
   )`;
 }
 
@@ -131,31 +133,31 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
     FROM (SELECT v.occurred_at_ms, v.notification_id FROM visible v ORDER BY v.occurred_at_ms, v.notification_id LIMIT 1) o
   ), told AS MATERIALIZED (
-    SELECT v.signal, v.launch_id, v.data->>'wallet' AS wallet, v.person, v.actor_account_id, v.notification_id, v.occurred_at_ms, ${TOLD_PLACE("v")} AS place
+    SELECT v.signal, v.coin_key, v.data->>'wallet' AS wallet, v.person, v.actor_account_id, v.notification_id, v.occurred_at_ms, ${TOLD_PLACE("v")} AS place
     FROM visible v WHERE v.dev_sale
   ), runs AS (
     -- Each coin's first of them on this page, up to its next one on the pages before.
     SELECT f.*, n.until_ms, n.until_place
-    FROM (SELECT DISTINCT ON (o.signal) o.signal, o.launch_id, o.notification_id, o.occurred_at_ms AS from_ms, o.place FROM told o ORDER BY o.signal, o.place) f
+    FROM (SELECT DISTINCT ON (o.signal) o.signal, o.coin_key, o.notification_id, o.occurred_at_ms AS from_ms, o.place FROM told o ORDER BY o.signal, o.place) f
     LEFT JOIN LATERAL (
       SELECT n.occurred_at_ms AS until_ms, ${TOLD_PLACE("n")} AS until_place
       FROM social_notifications n LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
-      WHERE n.account_id = $1 AND (n.occurred_at_ms, n.notification_id) >= ($2::bigint, $3::bigint) AND n.launch_id = f.launch_id
+      WHERE n.account_id = $1 AND (n.occurred_at_ms, n.notification_id) >= ($2::bigint, $3::bigint) AND coalesce(n.launch_id, n.presale_id) = f.coin_key
         AND n.kind = 'follow' AND n.data->>'side' = 'sell' AND n.data ?| ARRAY['dev', 'launcher'] AND ${STILL_NAMED}
       ORDER BY n.occurred_at_ms, until_place LIMIT 1) n ON TRUE
   ), counted AS (
     -- One index probe a trade: the coins it moved, for the average price.
-    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id, v.role, v.fresh, v.notification_id, v.occurred_at_ms, v.usd, a.coin_amount
+    SELECT v.signal, v.coin_key, v.side, v.person, v.actor_account_id, v.role, v.fresh, v.notification_id, v.occurred_at_ms, v.usd, a.coin_amount
     FROM visible v
     LEFT JOIN LATERAL (SELECT t.coin_amount FROM chain_read_v1.activity t
       WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
     UNION ALL
     -- What the dev and the launcher sold after the first sale the account was told of, and it was not. A wallet has the
     -- name it had at the last sale told before.
-    SELECT f.signal, f.launch_id, NULL, 'sell', coalesce(w.person, t.actor), w.actor_account_id, CASE WHEN t.actor = l.dev THEN 'dev' ELSE 'launcher' END,
+    SELECT f.signal, f.coin_key, 'sell', coalesce(w.person, t.actor), w.actor_account_id, CASE WHEN t.actor = l.dev THEN 'dev' ELSE 'launcher' END,
       false, f.notification_id, t.timestamp_ms, ${tradeUsdSql("t")}, t.coin_amount
     FROM runs f
-    JOIN launches l ON l.launch_id = f.launch_id
+    JOIN blast_coins l ON l.coin_key = f.coin_key
     JOIN chain_read_v1.activity t ON t.actor IN (l.dev, l.launcher) AND t.coin_type = l.coin_type AND t.kind = 'trade_sell'
       AND t.timestamp_ms >= f.from_ms AND (f.until_ms IS NULL OR t.timestamp_ms <= f.until_ms)
       AND ${PLACE} > f.place AND (f.until_place IS NULL OR ${PLACE} < f.until_place) AND NOT ${tinyTradeSql("t")}
@@ -163,7 +165,7 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
       WHERE o.signal = f.signal AND o.wallet = t.actor AND o.place < ${PLACE} ORDER BY o.place DESC LIMIT 1) w ON TRUE
     WHERE NOT EXISTS (SELECT 1 FROM social_notifications n WHERE n.account_id = $1 AND n.source_key = 'follow:' || t.activity_id)
   ), signals AS (
-    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
+    SELECT v.signal, v.coin_key, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
       count(*)::int AS trades, CASE WHEN bool_and(v.usd IS NOT NULL) THEN sum(v.usd) END AS usd,
       CASE WHEN bool_and(coalesce(v.usd IS NOT NULL AND v.coin_amount > 0, false))
         THEN sum(v.usd) * power(10::numeric, max(c.decimals)) / sum(v.coin_amount) END AS price_usd,
@@ -172,17 +174,17 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
       ${worth()} AS worth, ${worth(" FILTER (WHERE v.fresh)")} AS new,
       (array_agg(v.notification_id ORDER BY v.occurred_at_ms DESC, v.notification_id DESC))[1] AS newest_id
     FROM counted v
-    LEFT JOIN launches c ON c.launch_id = v.launch_id
-    GROUP BY GROUPING SETS ((v.signal, v.launch_id, v.presale_id, v.side), (v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id))
+    LEFT JOIN blast_coins c ON c.coin_key = v.coin_key
+    GROUP BY GROUPING SETS ((v.signal, v.coin_key, v.side), (v.signal, v.coin_key, v.side, v.person, v.actor_account_id))
   )
   SELECT f.from_ms::text AS from_ms, f.from_id::text AS from_id, f.read_through::text AS read_through, f.older,
-    g.signal, g.launch_id, g.presale_id, g.side, g.whole, g.trades, trim_scale(g.usd)::text AS usd, trim_scale(round(g.price_usd, 18))::text AS price_usd,
+    g.signal, g.coin_key, g.side, g.whole, g.trades, trim_scale(g.usd)::text AS usd, trim_scale(round(g.price_usd, 18))::text AS price_usd,
     g.first_ms::text AS first_ms, g.last_ms::text AS last_ms, g.role, g.worth, g.new, g.newest_id::text AS newest_id,
     c.coin_type, c.name, c.symbol, c.icon_url, i.callsign, i.display_name, i.avatar_url, i.verified,
     row_number() OVER (ORDER BY g.whole DESC, CASE WHEN g.whole THEN g.last_ms END DESC, g.usd DESC NULLS LAST, g.last_ms DESC, g.newest_id DESC) AS position
   FROM facts f
   JOIN signals g ON TRUE
-  LEFT JOIN launches c ON c.launch_id = g.launch_id
+  LEFT JOIN blast_coins c ON c.coin_key = g.coin_key
   LEFT JOIN social_account_identities i ON i.account_id = g.actor_account_id
   ) page ORDER BY page.position`;
 
@@ -250,7 +252,7 @@ for (const statement of [PAGE_SQL, UNREAD_SQL, CURVES_SQL, SALES_SQL]) assertCha
 type SignalRow = Readonly<{
   from_ms: string; from_id: string; read_through: string; older: boolean;
   signal: string;
-  launch_id: string | null; presale_id: string | null; side: "buy" | "sell" | null; whole: boolean; trades: number;
+  coin_key: string | null; side: "buy" | "sell" | null; whole: boolean; trades: number;
   usd: string | null; price_usd: string | null; first_ms: string; last_ms: string; role: SignalPerson["role"]; worth: boolean; new: boolean; newest_id: string;
   coin_type: string; name: string | null; symbol: string; icon_url: string | null;
   callsign: string | null; display_name: string | null; avatar_url: string | null; verified: boolean | null;
@@ -301,8 +303,8 @@ export async function readSignals(
 
   const [notes, curves, sales] = await settledAll([
     readNotificationsById(db, accountId, [...bonding, ...presales, ...payouts, ...moves].map((row) => row.newest_id), nowMs, coins),
-    bonding.length ? db.read<CurveRow>(CURVES_SQL, [bonding.map((row) => row.launch_id)]) : { rows: [] },
-    presales.length ? db.read<SaleRow>(SALES_SQL, [presales.map((row) => row.presale_id)]) : { rows: [] },
+    bonding.length ? db.read<CurveRow>(CURVES_SQL, [bonding.map((row) => row.coin_key)]) : { rows: [] },
+    presales.length ? db.read<SaleRow>(SALES_SQL, [presales.map((row) => row.coin_key)]) : { rows: [] },
   ]);
   const curveById = new Map(curves.rows.map((row) => [row.launch_id, row]));
   const saleById = new Map(sales.rows.map((row) => [row.presale_id, row]));
@@ -315,20 +317,20 @@ export async function readSignals(
     read_through: window?.read_through ?? null,
     trades: signals.flatMap((row): SignalTrade[] => row.side === null ? [] : [{
       side: row.side,
-      coin: { coin_key: row.launch_id!, coin_type: row.coin_type, name: row.name || row.symbol, symbol: row.symbol, icon_url: row.icon_url ?? "" },
+      coin: { coin_key: row.coin_key!, coin_type: row.coin_type, name: row.name || row.symbol, symbol: row.symbol, icon_url: row.icon_url ?? "" },
       ...totalsOf(row),
       people: people.get(row.signal) ?? [],
     }]),
     bonding: bonding.flatMap((row) => {
       const note = notes.get(row.newest_id);
       if (!note) return [];
-      const facts = curveById.get(row.launch_id!);
+      const facts = curveById.get(row.coin_key!);
       const curve = facts ? curveOf(facts) : null;
       return [{ note, new: row.new, curve: curve && { ...curve, quote_symbol: facts!.quote_symbol, quote_decimals: facts!.quote_decimals } }];
     }),
     presales: presales.flatMap((row) => {
       const note = notes.get(row.newest_id);
-      const sale = saleById.get(row.presale_id!);
+      const sale = saleById.get(row.coin_key!);
       if (!note || !sale) return [];
       return [{
         note,
