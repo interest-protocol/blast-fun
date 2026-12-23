@@ -1,0 +1,303 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import type { SignalTrade } from "@blast/core/web/contracts/signals.ts";
+import { atomsValue, dollarsText, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { CLAIMS_PATH } from "#web/components/blast-ui/nav.ts";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
+import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { rowBuy, type RowBuy } from "../app-home/phone-home-model.ts";
+import { useCoinBuy, useQuickBuys, type QuickBuys } from "../app-home/use-home-controller.ts";
+import { usePayBalances } from "../app-home/use-home-rows.ts";
+import { quickBuyPill, useQuickBuy, type QuickBuyTap } from "../app-home/use-quick-buy.tsx";
+import { tradeCoinOf } from "../coin-home/home-model.ts";
+import { useCoinMarkets } from "../coin-home/use-coin-markets.ts";
+import { encodeTradeAction } from "../coins/swap-model.ts";
+import { useTradingOn } from "../feed-ui/shell-bridge.tsx";
+import { useAmountsHidden } from "../profile/use-profile-data.ts";
+import { portfolioQuery } from "../queries.ts";
+import { SignInLink, useSocialViewer } from "../SignInGate.tsx";
+import { useSocialAccount, type UseSocialAccount } from "../use-social-account.ts";
+import {
+  claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, personWeek, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
+  type SignalFace, type SignalFacts, type SignalItem, type SignalKind, type SignalRow, type ToDo,
+} from "./signals-model.ts";
+import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./SignalsView.tsx";
+import { claimView, claimWord, useClaimsToDo } from "./use-claims-to-do.ts";
+import { useOwnSignals } from "./use-own-signals.ts";
+import { useSeenPage, useSignalPages } from "./use-signal-pages.ts";
+
+/** Rows an opened group shows at first, and more on each press. */
+const STEP = 40;
+/** The page opens whole. A slow read of the reader's own money holds it this long at most, then waits its turn. */
+const SETTLE_MS = 1_500;
+
+/** What the page showed when it opened: later rows wait for the reader. */
+type Opened = Readonly<{ wallet: string | null; items: readonly SignalItem[]; todo: readonly ToDo[]; known: ReadonlySet<string>; people: readonly SignalFace[] }>;
+const NOTHING: Opened = { wallet: null, items: [], todo: [], known: new Set(), people: [] };
+type Choice = Readonly<{ kind: SignalKind; person: string | null }>;
+
+const noToken = async () => null;
+const typeKey = (coinType: string) => coinKey(coinType) ?? coinType;
+
+function pageMode(pending: boolean, signedIn: boolean, { status, account }: Pick<UseSocialAccount, "status" | "account">, read: "loading" | "error" | "ready", opened: boolean): SignalsViewProps["mode"] {
+  if (pending || status === "loading") return "loading";
+  if (!signedIn || status === "signed_out") return "visitor";
+  if (!account) return status === "ready" ? "no-account" : status === "error" ? "error" : "loading";
+  if (read === "error" && !opened) return "error";
+  return opened ? "ready" : "loading";
+}
+
+/** What more of an opened group is: rows the page already has, else older weeks until one has a wanted row. Null when that was all. */
+function nextRows(here: boolean, { hasMore, more }: Pick<ReturnType<typeof useSignalPages>, "hasMore" | "more">, wanted: (item: SignalItem) => boolean): (() => Promise<boolean>) | null {
+  if (here) return async () => true;
+  return hasMore ? () => more(wanted) : null;
+}
+
+/** Everything worth a press now, and what of it the page opens with. */
+function liveToDo(claims: readonly ToDo[], sale: SignalTrade | null, crowd: SignalTrade | null, { priceOf, heldOf, now }: SignalFacts) {
+  const sell = sale && saleToDo(sale, heldOf(sale.coin.coin_type), priceOf(sale.coin.coin_type));
+  const buy = crowd && crowdToDo(crowd, priceOf(crowd.coin.coin_type), now);
+  return { all: [...claims, ...sell ? [sell] : [], ...buy ? [buy] : []], first: doNow(claims, sell, buy) };
+}
+
+/** How many rows wait for the reader in the kind they look at. */
+function waitingFor(kind: SignalKind, items: readonly SignalItem[], todo: readonly ToDo[]): number {
+  if (kind === "all") return items.length + todo.length;
+  return items.filter(({ group }) => group === kind).length + (kind === "you" ? todo.length : 0);
+}
+
+/** A buy whose dev sold since the page opened keeps its place, and its button says why it is off. */
+function withDevSales(row: ToDo, soldByDev: ReadonlySet<string>): ToDo {
+  return row.act.kind === "buy" && soldByDev.has(row.mark.coinType!) ? { ...row, act: { kind: "sold" } } : row;
+}
+
+/** The reader's own amounts, hidden. What others bought stays. */
+function maskedToDo(row: ToDo): ToDo {
+  if (row.act.kind === "buy") return row;
+  return { ...row, detail: row.act.kind === "sell" ? "You hold it" : HIDDEN_AMOUNT, usd: null };
+}
+
+/** Each coin the page prices, once: those of its rows and of the two trades of Do now. */
+function pricedCoins(items: readonly SignalItem[], trades: readonly (SignalTrade | null)[]) {
+  const coins = [...items.map(item => {
+    if ("trade" in item) return item.trade.coin;
+    return "bonding" in item ? item.bonding.note.coin : null;
+  }), ...trades.map(trade => trade?.coin)];
+  return [...new Map(coins.flatMap(coin => coin?.coin_type ? [[typeKey(coin.coin_type), { coinType: coin.coin_type, symbol: coin.symbol }] as const] : [])).values()];
+}
+
+/** Whether the page waited long enough for the slower reads. */
+function useWaited(ready: boolean): boolean {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => setWaited(true), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+  return waited;
+}
+
+/** What the active wallet holds of the coins a dev sold. Read only when one did. */
+function useHeld(address: string | null, wanted: boolean, hidden: boolean) {
+  const { getAccessToken = noToken } = useSocialViewer();
+  const enabled = wanted && address !== null;
+  const { data, isPending } = useQuery({ ...portfolioQuery(getAccessToken, undefined, false, address ?? undefined), enabled }, useAppQueryClient());
+  const coins = new Map((enabled ? data?.coins ?? [] : []).map(coin => [typeKey(coin.coin_type), coin]));
+  return {
+    pending: enabled && isPending,
+    /** Under a dollar is dust: nobody has to act on it. */
+    holds: (coinType: string) => {
+      const coin = coins.get(typeKey(coinType));
+      return coin !== undefined && (coin.value_usd === null || Number(coin.value_usd) >= 1);
+    },
+    /** Its worth at the price now, or as the wallet was read. */
+    heldOf: (coinType: string, price: string | null) => {
+      const coin = coins.get(typeKey(coinType));
+      if (!coin) return null;
+      const amount = price === null ? null : atomsValue(coin.balance, coin.decimals ?? null);
+      const usd = amount === null ? Number(coin.value_usd ?? 0) : amount * Number(price);
+      if (!(usd >= 1)) return null;
+      return hidden ? HIDDEN_AMOUNT : dollarsText(usd);
+    },
+  };
+}
+
+function Bolt({ buy, href, symbol, store, tap }: Readonly<{ buy: RowBuy; href: string; symbol: string; store: QuickBuys; tap: QuickBuyTap }>) {
+  const key = buy.action.coin.coin_type;
+  const { busy } = useCoinBuy(store, key);
+  const pill = quickBuyPill(buy) ?? buy.pill;
+  return <BuyBolt busy={busy} label={quickBuyLabel(pill, symbol)} onIntent={"onIntent" in pill ? pill.onIntent : undefined} onPress={() => tap(buy, { key, href, symbol })}
+    short={!pill.enough && !pill.routes} tip={quickBuyTip(pill, false)} />;
+}
+
+function BuyNow({ buy, todo, store, tap }: Readonly<{ buy: RowBuy; todo: ToDo; store: QuickBuys; tap: QuickBuyTap }>) {
+  const key = buy.action.coin.coin_type;
+  const { busy } = useCoinBuy(store, key);
+  const { symbol } = todo.mark;
+  return <DoButton buy busy={busy} label="Buy" name={quickBuyLabel(buy.pill, symbol)} onPress={() => tap(buy, { key, href: todo.href, symbol })} />;
+}
+
+/** Everything the page knows now: the notifications, the active wallet's own money, and the two trades worth a press. */
+function useLiveSignals(account: UseSocialAccount["account"], now: number, hidden: boolean) {
+  const { getAccessToken } = useSocialViewer();
+  const pages = useSignalPages(account?.account_id ?? null, getAccessToken);
+  const { rows: claimRows, claims, pending } = useClaimsToDo(account, now);
+  const own = useOwnSignals(account ? claims.wallet : null);
+  const live = [...pages.items, ...own.items].toSorted((a, b) => b.at - a.at);
+  const sales = devSales(live, now);
+  const held = useHeld(claims.wallet, sales.length > 0, hidden);
+  const ready = pages.status === "ready";
+  const waited = useWaited(ready);
+  return {
+    pages, claims, claimRows, live, held, crowd: crowdBuy(live, now),
+    sale: sales.find(({ coin }) => held.holds(coin.coin_type)) ?? null,
+    soldByDev: new Set(sales.map(({ coin }) => coin.coin_type)),
+    /** The page can open: its slower reads answered, or had their time. */
+    settled: ready && (waited || !(pending || own.pending || held.pending)),
+  };
+}
+
+/** What a row's button does: a claim, a trade form or a quick buy at the reader's own preset. */
+function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<typeof useClaimsToDo>["claims"]; market: ReturnType<typeof useCoinMarkets>["market"]; now: number }>) {
+  const router = useRouter();
+  const run = useShellActions();
+  const trading = useTradingOn();
+  const [quick] = usePresetPrefs();
+  const balances = usePayBalances();
+  const store = useQuickBuys();
+  const { tap, runner } = useQuickBuy(store);
+  const buyOf = (coinType: string) => {
+    const coin = market(coinType);
+    return coin ? rowBuy(coin as unknown as AppHomeCoin, quick, now, trading, balances) : null;
+  };
+
+  const sell = (coin: HomeCoin | undefined, href: string) => {
+    if (!coin || !run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoinOf(coin, coin.curve?.lifecycle === "live" ? "curve" : "swap") }))) router.push(href);
+  };
+  const act = (row: ToDo) => {
+    const { act: press, name, href, mark } = row;
+    const say = (verb: string) => `${verb}: ${name}, ${mark.symbol}`;
+    switch (press.kind) {
+      case "claim": {
+        const view = claimView(claims, press.target);
+        const word = claimWord(view);
+        return <DoButton busy={view.state === "claiming"} done={word === "Claimed" || word === "Sent"} label={word} name={say(word)} onPress={() => claims.run(press.target)} />;
+      }
+      case "wallet": return <DoButton label="Set up" name="Set up your wallet to claim" onPress={() => { run("openFund"); }} />;
+      case "open": return <DoButton href={href} label="View" name={say("View claim")} />;
+      case "sold": return <DoButton done label="Dev sold" name={say("Dev sold")} />;
+      case "sell": return <DoButton label="Sell" name={`Sell ${mark.symbol}`} onPress={() => sell(market(mark.coinType!), href)} />;
+      case "buy": {
+        const buy = buyOf(mark.coinType!);
+        return buy ? <BuyNow buy={buy} store={store} tap={tap} todo={row} /> : <DoButton href={href} label="View" name={`View ${mark.symbol}`} />;
+      }
+    }
+  };
+  const bolt = (row: SignalRow) => {
+    const buy = row.buy ? buyOf(row.buy) : null;
+    return buy ? <Bolt buy={buy} href={row.href} store={store} symbol={row.mark.symbol} tap={tap} /> : null;
+  };
+  return { act, bolt, runner };
+}
+
+/** The page the bell opens, with its data. A sign-out or a switch of account starts it again. */
+export function SignalsScreen() {
+  const viewer = useSocialViewer();
+  const { status, account: live, refresh } = useSocialAccount();
+  const account = viewer.signedIn ? live : null;
+  return <Visit account={account} key={account?.account_id} refresh={refresh} status={status} />;
+}
+
+function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | "status" | "refresh">) {
+  const viewer = useSocialViewer();
+  const hidden = useAmountsHidden();
+  const now = useChartClock(5_000, true) ?? 0;
+
+  const { pages, claims, claimRows, live, sale, soldByDev, crowd, held, settled } = useLiveSignals(account, now, hidden);
+
+  const [kept, setOpened] = useState<Opened | null>(null);
+  // Another wallet's money never stays on the page.
+  const opened = kept !== null && [null, claims.wallet].includes(kept.wallet) ? kept : null;
+  const first = opened ?? NOTHING;
+
+  const [choice, setChoice] = useState<Choice>({ kind: "all", person: null });
+  // Each account comes back to its own choice.
+  const visit = `signals:${account?.account_id ?? ""}`;
+  useListContent(`${visit}:choice`, choice, setChoice, { restoreOnMount: true });
+  const search = useListSearch(`${visit}:search`, "signals");
+  const [limit, setLimit] = useState(STEP);
+  const choose = (next: Partial<Choice>) => {
+    setLimit(STEP);
+    setChoice(last => ({ ...last, ...next }));
+  };
+
+  const people = [...new Map([...first.people, ...signalPeople(pages.olderItems)].map(person => [person.callsign, person])).values()];
+  const person = people.find(({ callsign }) => callsign === choice.person) ?? null;
+  const who = person?.callsign ?? null;
+  const { kind } = choice;
+  // The person and the search first, then what waits: a row that only now has them is news too.
+  const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
+  const { rows, waiting } = steady(pick(first.items), pick(live));
+  const items = uniqueItems([...rows, ...pick(pages.olderItems)]);
+  const groups = signalGroups(items, { kind, limit });
+  const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
+  useSeenPage(pages.fresh, opened !== null && !unseen);
+
+  const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
+  const priceOf = (coinType: string) => market(coinType)?.price_usd ?? null;
+  const heldOf = (coinType: string) => held.heldOf(coinType, priceOf(coinType));
+  const facts = { now, priceOf, curveOf: (coinType: string) => market(coinType)?.curve, heldOf, person: who, hidden };
+
+  const doing = liveToDo(claimRows, sale, crowd, facts);
+  const show = () => setOpened({ wallet: claims.wallet, items: live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
+  // Shown once, whole: the skeletons give way in one step, and what comes later waits.
+  if (!opened && settled) show();
+  // A search looks through every claim, not only those that fit. A person's page is about them alone.
+  const found = search.searching ? claimRows : [];
+  const mine = who === null ? uniqueItems([...steady(first.todo, doing.all).rows, ...found]) : [];
+  const todo = mine.filter(({ name, mark }) => search.matches(name, mark.symbol)).map(row => withDevSales(hidden ? maskedToDo(row) : row, soldByDev));
+  const arrived = waitingFor(kind, waiting, who === null ? doing.all.filter(({ key }) => !first.known.has(key)) : []);
+
+  const { act, bolt, runner } = useRowActions({ claims, market, now });
+
+  const moreRows = nextRows(groups.some(({ total }) => total > limit), pages, item => signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0));
+
+  return <>
+    <SignalsView
+      act={act}
+      allClaims={claimRows.some(({ key }) => !first.todo.some(shown => shown.key === key)) ? CLAIMS_PATH : null}
+      buy={bolt}
+      hasOlder={pages.hasMore}
+      kind={kind}
+      message={pages.message}
+      mode={pageMode(viewer.sessionPending ?? false, viewer.signedIn, { status, account }, pages.status, opened !== null)}
+      now={now}
+      older={moreRows && { more: () => { setLimit(limit + STEP); return moreRows(); }, reading: pages.reading }}
+      onKind={next => choose({ kind: next })}
+      onPerson={next => choose({ person: next })}
+      onRetry={account ? pages.retry : refresh}
+      onShow={show}
+      people={people}
+      person={person}
+      search={{ value: search.field(true).value, onChange: opened ? search.field(true).onChange : undefined, clear: search.clear }}
+      sections={groups.map(({ group, items: shown, fresh }) => ({ group, fresh, rows: shown.map(item => signalRow(item, facts)) }))}
+      signIn={<SignInLink />}
+      toClaim={hidden ? null : claimTotal(claimRows) || null}
+      todo={todo}
+      waiting={opened ? arrived : 0}
+      week={who ? personWeek(uniqueItems([...live, ...pages.olderItems]), who, now) : null}
+    />
+    {runner}
+  </>;
+}

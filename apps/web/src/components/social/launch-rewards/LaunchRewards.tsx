@@ -107,7 +107,7 @@ type LaunchClaiming = Readonly<{ claims: Claims; wallet: string }> | null;
 type LedgerShare = Readonly<{ meme: Share; quote: Share }>;
 
 /** Nothing left to claim from a ledger. Kept outside components: the React Compiler can't read bigint literals. */
-function settled(share: LedgerShare): boolean {
+export function settled(share: LedgerShare): boolean {
   return share.meme.outstanding === 0n && share.quote.outstanding === 0n;
 }
 
@@ -117,7 +117,7 @@ function settled(share: LedgerShare): boolean {
  * no vault. `claimed` is the claimed `meme:quote` of what it takes, so a confirmed claim is seen
  * once it is indexed.
  */
-function rowClaimTarget(row: WalletLaunchReward, name: string) {
+export function rowClaimTarget(row: WalletLaunchReward, name: string) {
   const both = row.vault !== null && !settled(row.vault);
   const share = both ? combined(row) : row.curve;
   return launchClaimTarget({ launchId: row.launchId, name }, { kind: both ? "claim_launch_all_fees" : "claim_launch_fees", claimed: `${share.meme.claimed}:${share.quote.claimed}` });
@@ -129,7 +129,7 @@ function rowClaim(claiming: LaunchClaiming, row: WalletLaunchReward, units: Unit
 }
 
 /** Both ledgers as one: before and after migration add up, as a trader reads their fees. Kept outside components for the bigint sums. */
-function combined(row: WalletLaunchReward): LedgerShare {
+export function combined(row: WalletLaunchReward): LedgerShare {
   const add = (a: Share, b: Share | undefined): Share => b ? { accrued: a.accrued + b.accrued, claimed: a.claimed + b.claimed, outstanding: a.outstanding + b.outstanding } : a;
   return { meme: add(row.curve.meme, row.vault?.meme), quote: add(row.curve.quote, row.vault?.quote) };
 }

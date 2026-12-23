@@ -59,7 +59,7 @@ function recordHeader() {
         launch,
         header: box("header.bar"),
         account: box("[data-header-account]"),
-        bell: box('header [aria-label^="Notifications"]'),
+        bell: box('header [aria-label^="Signals"]'),
         navigation: Array.from(document.querySelectorAll("[data-shell-rail] :is(a, button), [data-shell-tabbar] :is(a, button)"),
           control => control.getBoundingClientRect().toJSON()).filter(rect => rect.width && rect.height),
         tabs: box('[role="tablist"][aria-label="Home lists"]'),
@@ -99,7 +99,7 @@ function assertHomeControls(frames: Frame[], settled: Frame, desktop: boolean) {
   for (const frame of frames) {
     assertBox(frame.header, settled.header, "Home header");
     assertBox(frame.account, settled.account, "Account group");
-    if (desktop) assertBox(frame.bell, settled.bell, "Notifications");
+    if (desktop) assertBox(frame.bell, settled.bell, "Signals");
     // The tabs arrive with the board, after the shell can already be visible.
     if (frame.tabs) assertBox(frame.tabs, settled.tabs, "Home lists");
     assert.equal(frame.navigation.length, settled.navigation.length);
@@ -429,7 +429,7 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   assertStable(await framesOf(page), settled, { signedInReload: true });
 });
 
-test("Notifications: Retry and the phone portfolio share one slot", async (t) => {
+test("Signals: Retry and the phone portfolio share one slot", async (t) => {
   const { page } = await openHome(t, { frame: "phone", path: "/notifications", signedIn: true, reducedMotion: true });
   const portfolio = page.getByRole("button", { name: /^Portfolio/ }).filter({ visible: true }).first();
   await portfolio.waitFor();

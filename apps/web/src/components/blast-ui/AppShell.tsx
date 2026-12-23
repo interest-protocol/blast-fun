@@ -775,12 +775,12 @@ function NotificationsIconLink({
   const badgeRef = useRef<HTMLElement>(null);
   useNotificationFeedback(visible ? subscribeArrivals : undefined, halo, badgeRef);
   if (!visible) return null;
-  const label = count > 0 ? `Notifications, ${count} unread` : "Notifications";
+  const label = count > 0 ? `Signals, ${count} unread` : "Signals";
   const dot = <NotificationBadge count={count} ref={badgeRef} />;
   const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
   if (href === null) {
     return (
-      <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="sm" title="Notifications">
+      <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="sm" title="Signals">
         <BellIcon />
         {pulse}
         {dot}
@@ -795,7 +795,7 @@ function NotificationsIconLink({
       className={styles.nb}
       href={href}
       size="sm"
-      title="Notifications"
+      title="Signals"
     >
       <BellIcon />
       {pulse}

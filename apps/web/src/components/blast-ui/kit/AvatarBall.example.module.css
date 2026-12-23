@@ -35,12 +35,3 @@
   gap: 12px;
   padding: 16px;
 }
-
-/* A stack of `p` faces overlapping, each cut from the surface. */
-.stack {
-  display: inline-flex;
-}
-
-.stack > * + * {
-  margin-left: -6px;
-}

@@ -1,3 +1,4 @@
+import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { serviceHealthRoute } from "../modules/service-health/route.ts";
 import { competitionRankRoute, competitionRoutes } from "../modules/social/competitions/runtime.ts";
 import { socialWorkspaceRoute } from "../modules/social/workspace/runtime.ts";
@@ -34,6 +35,8 @@ export const SOCIAL_HANDLERS = {
   "social.watchlist.put": (request, { client }) => socialWatchlistRoutes().item.PUT(request, client),
   "social.watchlist.delete": (request, { client }) => socialWatchlistRoutes().item.DELETE(request, client),
   "social.notifications.page": (request, { client }) => socialNotificationRoutes().page.GET(request, client),
+  // main's API answers it, and dev's site reads main's API. Merging main into dev replaces this line with the reader.
+  "social.signals.page": async () => publicErrorResponse("service_unavailable", "This service is temporarily unavailable. Please retry.", 503),
   "social.notifications.unread": (request, { client }) => socialNotificationRoutes().unread.GET(request, client),
   "social.notifications.read": (request, { client }) => socialNotificationRoutes().markRead.POST(request, client),
   "social.notifications.read-all": (request, { client }) => socialNotificationRoutes().readAll.POST(request, client),

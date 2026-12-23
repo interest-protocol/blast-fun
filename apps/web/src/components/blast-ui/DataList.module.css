@@ -1,18 +1,22 @@
 /* The one list: a toolbar, two column names and rows of one height. */
-.list { --list-row: 4.25rem; min-width: 0; container: data-list / inline-size; }
+.list { --list-row: 4.25rem; --list-edge: .75rem; min-width: 0; container: data-list / inline-size; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-end: .75rem; }
 /* Search keeps enough room to type in; a switch that no longer fits beside it takes the next line. */
 .search { flex: 1 1 11rem; min-width: 0; }
 
 /* Five rows tall in every state, so an empty tab and a loading one stand where a full one does. */
 [data-blast-ui] .frame.frame { padding: 0 .25rem .25rem; border-radius: var(--rd-l); min-block-size: calc(2.5rem + 5 * var(--list-row) + .25rem); display: flex; flex-direction: column; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: .75rem; font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: var(--list-edge); font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
 [data-action] > .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 
 .rows { margin: 0; padding: 0; list-style: none; }
-.row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: .75rem; border-radius: var(--rd-m); }
+.row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: var(--list-edge); border-radius: var(--rd-m); }
 /* A coin, a face or a pending mark: one square on every row. */
 [data-blast-ui] .row > :first-child:not(.main) { flex: none; inline-size: var(--list-mark); block-size: var(--list-mark); }
+/* A mark in its ring scales as one piece. The kit sizes this ring for phones only, and a list is the same at every width. */
+[data-blast-ui] .row > :global(.lr-r40):first-child:not(.main) { position: relative; display: inline-flex; inline-size: 2.5rem; block-size: 2.5rem; zoom: var(--list-ring, 1); }
+[data-blast-ui] .row > :global(.lr-r40) > :global(.lr-rsvg) { inset: -.25rem auto auto -.25rem; inline-size: 3rem; block-size: 3rem; }
+[data-blast-ui] .row > :global(.lr-r40) path { stroke-width: 1.5; }
 
 .main { flex: 1 1 0; min-width: 0; }
 .name { display: flex; align-items: center; gap: .25rem; min-width: 0; font-size: 1rem; line-height: 1.5rem; font-weight: 700; color: var(--ink); }
@@ -24,6 +28,9 @@
 .row:has(.open:focus-visible) { outline: .125rem solid var(--focus-color); outline-offset: -.125rem; }
 .name > :not(.open, .text) { flex: none; }
 .row .copy { position: relative; z-index: 1; }
+
+.new { inline-size: .5rem; block-size: .5rem; margin-inline-start: .125rem; border-radius: 50%; background: var(--notification-dot); }
+.day { margin: 0; padding: .875rem var(--list-edge) .25rem; font-size: .8125rem; line-height: 1.25rem; font-weight: 600; color: var(--muted); }
 
 .sub, .note { font-size: .8125rem; line-height: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -38,17 +45,28 @@
 
 /* One action, one place: the figures end on the same line whether or not a row has one. */
 .frame, .inset { --list-action: 3.5rem; }
+.list [data-action="word"] { --list-action: 5rem; }
 .list [data-action="wide"] { --list-action: 6.25rem; }
 .list [data-action] .row { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 .action { position: absolute; inset: 0 .5rem 0 auto; inline-size: var(--list-action); display: flex; align-items: center; justify-content: flex-end; z-index: 1; pointer-events: none; }
 .action > * { pointer-events: auto; }
 [data-blast-ui] .action > .button { inline-size: 100%; block-size: 2.25rem; border-radius: var(--rd-m); }
+[data-blast-ui] [data-action="word"] .action > .button { block-size: 2.75rem; }
+
+/* The first rows of a section are as tall as they are: nothing under them is waiting to line up. */
+[data-blast-ui] .frame.frame[data-short] { min-block-size: 0; }
+[data-blast-ui] .frame.frame[data-short]:not(:has(> .head)) { padding-block-start: .25rem; }
 
 /* In a panel, rows stand on the panel's own edges and their fill reaches past them. */
 .inset { margin-inline: -.75rem; }
 
 .empty { flex: 1; display: grid; align-content: center; }
 .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; margin-block-start: auto; }
+
+/* On the narrowest phones an amount stays whole and the name is cut. */
+@container data-list (width < 22rem) {
+  .figure { max-inline-size: 60%; }
+}
 
 @media (hover: hover) and (pointer: fine) {
   .row:has(.open):hover { background: var(--board-tint-6); }
@@ -58,14 +76,14 @@
 
 /* A phone screen's only list sits on the page, not on a card: marks and actions end on the same edges as the controls above. */
 @media (max-width: 760px) {
-  [data-blast-ui] .frame.frame.frame { margin-inline: -.5rem; padding: 0; border-radius: 0; background: none; outline: none; }
+  [data-blast-ui] .frame.frame.frame.frame { --list-edge: .5rem; margin-inline: -.5rem; padding: 0; border-radius: 0; background: none; outline: none; }
 }
 
 /* Narrow frames tighten the gaps, never the type. */
 @container data-list (width < 24rem) {
   .frame, .inset { --list-action: 3.25rem; }
-  .row { --list-mark: 2.25rem; gap: .5rem; padding-inline-start: .5rem; }
-  .head { padding-inline-start: .5rem; }
+  .row { --list-mark: 2.25rem; --list-ring: .9; gap: .5rem; padding-inline-start: .5rem; }
+  .head, .day { padding-inline-start: .5rem; }
   .bar > .search { flex-basis: 7rem; }
 }
 /* Beside a long name the percent speaks alone, never a cut figure. */
@@ -74,7 +92,7 @@
 }
 /* The smallest phones keep every action; the address is on the page the row opens. */
 @container data-list (width < 20rem) {
-  .row { --list-mark: 2rem; }
+  .row { --list-mark: 2rem; --list-ring: .8; }
   [data-blast-ui] .row .copy { display: none; }
   /* A figure is never cut: a shortened amount reads as another amount. */
   .figure { max-inline-size: 60%; }

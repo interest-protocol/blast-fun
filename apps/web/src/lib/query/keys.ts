@@ -260,7 +260,7 @@ export const queryKeys = {
       all: [ROOT, "me", "notifications"] as const,
       unread: () => [ROOT, "me", "notifications", "unread"] as const,
       arrivals: () => [ROOT, "me", "notifications", "arrivals"] as const,
-      page: (accountId: string, cursor: string | null) => [ROOT, "me", "notifications", "page", accountId, cursor] as const,
+      signals: (accountId: string) => [ROOT, "me", "notifications", "signals", accountId] as const,
     },
     /** The watchlist: the saved keys and the saved sales' page. */
     watchlist: {

@@ -30,7 +30,7 @@ function collectionReceipt(row: CreatorEarning): string {
   return `${row.received.meme}:${row.received.quote}`;
 }
 
-function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residuals"): ClaimTarget {
+export function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residuals"): ClaimTarget {
   return {
     key: `${kind}:${row.vault_id}`,
     kind,
@@ -44,8 +44,18 @@ function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residu
   };
 }
 
+/** A creator's vested allocation, claimed in place. */
+export const allocationTarget = (row: CreatorVesting): ClaimTarget => ({
+  key: `vesting:${row.schedule_id}`,
+  kind: "claim_vesting",
+  presaleId: row.presale_id,
+  scheduleId: row.schedule_id,
+  vesting: { claimed: row.claimed, claimable: row.claimable },
+  done: { title: `Claimed your ${row.symbol}`, sub: `${row.name} · now in your wallet` },
+});
+
 /** The quotes Blast has logos for, by the symbol the earnings read carries. */
-const PAY_COIN_TYPES: Readonly<Record<string, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
+export const PAY_COIN_TYPES: Readonly<Record<string, string>> = { SUI: SUI_COIN_TYPE, USDC: USDC_COIN_TYPE };
 
 function Amounts({
   amounts,
@@ -209,14 +219,7 @@ function Allocation({
   claims,
   hidden,
 }: Readonly<{ row: CreatorVesting; claims: Claims; hidden: boolean }>) {
-  const target: ClaimTarget = {
-    key: `vesting:${row.schedule_id}`,
-    kind: "claim_vesting",
-    presaleId: row.presale_id,
-    scheduleId: row.schedule_id,
-    vesting: { claimed: row.claimed, claimable: row.claimable },
-    done: { title: `Claimed your ${row.symbol}`, sub: `${row.name} · now in your wallet` },
-  };
+  const target = allocationTarget(row);
   return (
     <div className={styles.earning}>
       <Link className={styles.allocation} href={presalePath(row.presale_id)}>
