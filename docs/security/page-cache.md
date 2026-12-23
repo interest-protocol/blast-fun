@@ -73,8 +73,9 @@ A stored copy can be up to `revalidate` seconds old, and older for the first
 visitor after a quiet spell. The live numbers on it refetch at once after
 load. A copy over 60 seconds old paints no number: its boot script marks the
 root before first paint, CSS holds the space of every `.num` and progress bar,
-and the board's first live read shows them (8 seconds at the latest;
-`lib/shared-copy.ts`). A test fails on a Home figure the hold would miss
+and the board's first live read shows them (`HeldHomeFigures.tsx`). They show
+after 8 seconds at the latest (`lib/shared-copy.ts`), with the notice that
+Launches could not refresh. A test fails on a Home figure the hold would miss
 (`shared-copy-home.test.tsx`). Text for screen readers is not held: a row's
 spoken summary keeps the stored figures until that same read.
 

@@ -4,6 +4,7 @@ import { text } from "node:stream/consumers";
 import test from "node:test";
 
 import { appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHomePrefs } from "#web/components/social/app-home/app-home-model.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -20,13 +21,13 @@ const { Board } = await import("../../../e2e/stub/home-read.ts");
 const router = { bfcacheId: "test", push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
 
 /** The page a shared copy stores: Home in the shell, with nobody known to be signed in. */
-async function paint(initial: AppHome, nowMs: number): Promise<Element> {
+async function paint(initial: AppHome, lane: AppHomePrefs["lane"], nowMs: number): Promise<Element> {
   const client = createTestQueryClient();
   const { prelude } = await prerenderToNodeStream(withQueryClient(client,
     <AppRouterContext value={router}><PathnameContext value="/shared-page/feed/wide">
       <SocialAccountContext value={{ status: "loading", account: null, refresh() {} }}>
         <SocialShell trading>
-          <AppHomeScreen initial={initial} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={nowMs} publicLaunches seeds={null} trading />
+          <AppHomeScreen initial={initial} initialPrefs={{ ...APP_HOME_DEFAULT_PREFS, lane }} nowMs={nowMs} publicLaunches seeds={null} trading />
         </SocialShell>
       </SocialAccountContext>
     </PathnameContext></AppRouterContext>,
@@ -61,10 +62,19 @@ function figuresOf(page: Element, held: string) {
 const LABELS = ["24h", "Buy 2", "MCap · 24h", "Top 10"];
 
 test("an old copy of Home hides every figure, so none can pass for the current one", async () => {
+  const nowMs = Date.now();
   const { columns, ...rest } = appHomeSchema.parse(new Board().read("24h", true, {}, true));
-  // Enough rows for every kind of coin. The wide copy holds the phone's layout too.
-  const board = { ...rest, columns: { new: columns.new.slice(0, 8), graduating: columns.graduating.slice(0, 8), graduated: columns.graduated.slice(0, 8) } };
-  const figures = figuresOf(await paint(board, Date.now()), heldSelector());
-  assert.ok(figures.some((figure) => figure.held));
-  assert.deepEqual(figures.filter(({ text, held }) => !held && !LABELS.includes(text)), []);
+  // Enough rows for every kind of coin, each with a move that covers three hours.
+  const rows = (column: (typeof columns)["new"]) => column.slice(0, 8).map((coin) => ({ ...coin, launched_ms: null, change_24h_from_ms: nowMs - 3 * 3_600_000 }));
+  const board = { ...rest, columns: { new: rows(columns.new), graduating: rows(columns.graduating), graduated: rows(columns.graduated) } };
+  const selector = heldSelector();
+  // The wide copy holds the phone's layout too, which draws one lane: the stored one, then the one with trade counts.
+  for (const lane of ["new", "graduated"] as const) {
+    const page = await paint(board, lane, nowMs);
+    const figures = figuresOf(page, selector);
+    for (const drawn of ["3h", ...(lane === "graduated" ? ["21"] : [])]) {
+      assert.ok(figures.filter(({ text }) => text === drawn).length > 1, `${lane}: ${drawn} on both layouts`);
+    }
+    assert.deepEqual(figures.filter(({ text, held }) => !held && !LABELS.includes(text)), [], lane);
+  }
 });

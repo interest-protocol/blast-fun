@@ -4,6 +4,7 @@ import { cache } from "react";
 import { SharedCopyMark } from "#web/components/shared-copy/SharedCopy.tsx";
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
 import { APP_HOME_DEFAULT_PREFS } from "#web/components/social/app-home/app-home-model.ts";
+import { HeldHomeFigures } from "#web/components/social/app-home/HeldHomeFigures.tsx";
 import { readSharedAppHome } from "#web/lib/backend-api/shared-home.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
@@ -51,6 +52,7 @@ export default async function SharedHomePage({ params }: Readonly<{ params: Prom
         seeds={null}
         trading={trading}
       />
+      <HeldHomeFigures builtAt={nowMs} />
     </>
   );
 }
