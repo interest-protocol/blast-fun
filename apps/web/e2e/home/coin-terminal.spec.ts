@@ -137,6 +137,7 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
     await hosts.evaluateAll(slots => {
       for (const host of slots) {
         const card = document.createElement("section");
+        card.dataset.coinSurface = "";
         card.style.height = host.getAttribute("data-coin-slot") === "position" ? "87.125px" : "128px";
         host.append(card);
       }

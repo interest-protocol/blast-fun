@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type RefCallback } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode, type RefCallback } from "react";
 import { createPortal } from "react-dom";
 
+import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { HolderLine } from "./holder-line.ts";
@@ -34,8 +35,9 @@ export function CoinPositionProvider({ children }: Readonly<{ children: ReactNod
   useEffect(() => {
     if (!host || !ordersHost) return;
     const measure = (slot: HTMLElement) => {
-      const card = slot.lastElementChild;
-      if (!card || card.matches("details[open]") || card.querySelector("details[open]")) return 0;
+      const card = slot.querySelector("[data-coin-surface]");
+      // A card on its way out has no place to keep.
+      if (!card || card.closest("[inert]") || card.matches("details[open]") || card.querySelector("details[open]")) return 0;
       return card.getBoundingClientRect().height;
     };
     const remember = () => {
@@ -97,6 +99,33 @@ export function CoinOrdersPlacement({ children }: Readonly<{ children: ReactNode
   return host ? createPortal(children, host) : null;
 }
 
+const tradeButton = () => document.querySelector<HTMLElement>("[data-coin-trade-dock] button");
+
+/**
+ * Places the position card. Once `children` is null the last card fades out and the cards below glide into its place;
+ * a first buy opens the place again. Only a change seen here moves: a card that arrives with the page, or follows
+ * the layout from phone to desktop, is just there. `none`: the active wallet holds none, so a card once it holds some
+ * is a buy, and a card while it still holds none (tokens in another wallet) is an answer that arrived.
+ */
+export function CoinPositionPlacement({ none = false, children }: Readonly<{ none?: boolean; children: ReactNode }>) {
+  const host = useContext(PositionHost);
+  const [last, setLast] = useState(children);
+  const [hadNone, setHadNone] = useState(none);
+  const [placed, setPlaced] = useState(false);
+  const held = children !== null;
+  if (held && last !== children) setLast(children);
+  if (none && !hadNone) setHadNone(true);
+  useLayoutEffect(() => {
+    if (held) setPlaced(true); // eslint-disable-line react-hooks/set-state-in-effect -- A bought card's place must be committed closed first, or there is nothing to open.
+  }, [held]);
+  if (host === undefined) return children;
+  return host && (held || placed)
+    ? createPortal(<Collapse open={held && (placed || none || !hadNone)} keepMounted={false} className={styles.positionPlace} focusOnClose={tradeButton}>
+      {held ? children : last}
+    </Collapse>, host)
+    : null;
+}
+
 /** Whether this page has a place for the orders card: the ticket offers orders only where they can be seen. */
 export function useHasOrdersPlace(): boolean {
   return useContext(OrdersHost) !== undefined;
@@ -120,24 +149,25 @@ function PositionHeading({ label, balance }: Readonly<{ label: string; balance: 
  * `unknownCost` names why the cost is unknown, when the position says (tokens received by transfer).
  * `pending`: the cost is still being read, so the card draws its place and says nothing about it.
  * A null `line`: the holding itself is being read, so every figure keeps its place; `balance` is then undefined, or null
- * on a page that never names it.
+ * on a page that never names it. A page with a position slot shows the card, inside `CoinPositionPlacement`; any other
+ * page shows `children` in line.
  */
 export function CoinPosition({ line, label, balance, unknownCost, pending = false, children }: Readonly<{
   line: HolderLine | null; balance: string | null | undefined; label: string; unknownCost?: string; pending?: boolean; children: ReactNode;
 }>) {
-  const host = useContext(PositionHost);
+  const placed = useContext(PositionHost) !== undefined;
   const phone = usePhoneLayout();
-  if (host === undefined) return children;
-  if (!host) return null;
+  if (!placed) return children;
   const heading = <PositionHeading label={phone && label === "Your position" ? "You hold" : label} balance={balance} />;
   const value = line?.value ?? <SkeletonText>$00.00</SkeletonText>;
   const figures = pending || !line ? READING : line.basis === null ? null : line;
-  if (!figures) return createPortal(
+  if (!figures) return (
     <section data-coin-surface="" className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
       <h2>{heading}</h2>
       <span className={styles.positionValue}><strong>{value}</strong></span>
       <span className={styles.unknownCost}>{unknownCost ?? "Cost unavailable"}</span>
-    </section>, host);
+    </section>
+  );
   const headline = <span className={styles.positionValue}>
     <strong>{value}</strong>
     <span className={styles.priceChange} data-direction={figures.tone}>{figures.percent}</span>
@@ -147,7 +177,7 @@ export function CoinPosition({ line, label, balance, unknownCost, pending = fals
     <div><dt>Open P&amp;L</dt><dd className={styles.priceChange} data-direction={figures.tone}>{figures.pnl}</dd></div>
     <div><dt>Entry MC<span className="sr-only"> at current supply</span></dt><dd>{figures.entry}</dd></div>
   </dl>;
-  return createPortal(phone ? (
+  return phone ? (
     <details data-coin-surface="" className={styles.positionCard} data-coin-position="">
       <summary>
         <span>{heading}</span>
@@ -162,5 +192,5 @@ export function CoinPosition({ line, label, balance, unknownCost, pending = fals
       {headline}
       {facts}
     </section>
-  ), host);
+  );
 }
