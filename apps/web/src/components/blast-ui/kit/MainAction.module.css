@@ -10,8 +10,11 @@ button:global(.k-btn).blocked:global(:is([data-blast-ui] *)) {
   box-shadow: var(--control-field-edge);
 }
 
-/* It lights up when the price is there. The turn to quiet waits as long as the ring, so a quick read again shows nothing. */
-button:global(.k-btn).waiting:global(:is([data-blast-ui] *)) { transition-delay: var(--t4), var(--t4), var(--t4), 0s; }
+/* It lights up when the price is there. The turn to quiet waits as long as the ring, so a quick read again shows nothing.
+   The wait moves nothing, so it opts back in past the keyboard's and reduced motion's cuts. */
+button:global(.k-btn).main.waiting:global(:is([data-blast-ui] *)) {
+  transition: background-color var(--t2) var(--ease-std) var(--t4), color var(--t2) var(--ease-std) var(--t4), box-shadow var(--t2) var(--ease-std) var(--t4) !important;
+}
 
 .words { position: relative; min-width: 0; text-wrap: balance; }
 

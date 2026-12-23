@@ -389,8 +389,8 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
-    // No share to take of a zero balance, nor of one that is being read again: the figure on screen is then the last one.
-    empty: controls.inBalanceShown && (controls.inBalancePending || !controls.inCoin.atoms),
+    // No share to take of a zero balance, nor of one still being read: the amount known until then may be an old one.
+    empty: controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms),
     ...slippageView(state, controls, choosingLocked, action, line),
   };
 
