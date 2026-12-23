@@ -24,7 +24,7 @@ import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts
 import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
-import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
@@ -229,8 +229,8 @@ function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Re
 function SearchHeading({ home, id, close, title }: Readonly<{ title: string; home: boolean; id: string; close: () => void }>) {
   if (!home) return <span hidden id={id}>{title}</span>;
   return <div className={styles.head}>
-    <h2 id={id}>{title}</h2>
     <SheetClose onClick={close} />
+    <SheetHeading id={id} title={title} />
   </div>;
 }
 

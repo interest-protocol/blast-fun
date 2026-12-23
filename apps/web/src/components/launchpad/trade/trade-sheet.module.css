@@ -1,5 +1,3 @@
-/* Room for the close button beside the title. */
-.sheet > :first-child { padding-inline-end: 2.75rem; overflow-wrap: anywhere; }
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
 .sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
 /* Off a phone, tabbing to a field behind the sticky action scrolls it clear. */
@@ -32,12 +30,7 @@
 
 /* Only the Coin page has this execution slot. Leave Home's quick trade sheet unchanged. */
 @media (max-width: 760px) {
-  .sheet:has([data-coin-execution]) {
-    width: calc(100% - 1.5rem);
-    margin-block-end: max(.5rem, env(safe-area-inset-bottom));
-    border-radius: var(--rd-f);
-    gap: 1.125rem;
-  }
+  .sheet:has([data-coin-execution]) { gap: 1.125rem; }
   /* One height for every coin's card: the same parts, so Buy and Sell on any coin open the same sheet. */
   .sheet:has([data-coin-execution] [data-trade-card]) {
     block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 42.5rem);

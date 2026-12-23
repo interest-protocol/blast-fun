@@ -21,8 +21,9 @@ import { bindSheetViewport } from "./sheet-viewport";
 import { instantFeedback, keyboardInput } from "./feedback-motion";
 
 /**
- * A sheet (FEATURE-MAP §8, tokens.md §6): a modal dialog over a blurred scrim,
- * a bottom sheet at ≤760px, on base-ui's `Dialog` (OA-28 M2) with the gate's
+ * A sheet: the kit's dialog and phone sheet (`KitDialog`, `KitSheet`), one look, for content that
+ * swaps steps or stacks. Glass over a dimmed page; at ≤760px it floats 8px off the bottom edge with
+ * its close on the left and its title centred. On base-ui's `Dialog` (OA-28 M2) with the gate's
  * version 5 motion and pull-down (OA-31).
  *
  * - **Motion** (`sheet-motion.ts`, the gate's `openLayer`/`closeLayer`/
@@ -114,7 +115,7 @@ function isPhone(): boolean {
 }
 
 function sheetClass({ hasCta = false, hasDock = false, className }: SheetProps): string {
-  return [styles.sheet, hasCta ? styles.hasCta : "", hasDock ? styles.hasDock : "", className ?? ""].filter(Boolean).join(" ");
+  return clsx("k-glass-thick", styles.sheet, hasCta && styles.hasCta, hasDock && styles.hasDock, className);
 }
 
 export function Sheet(props: SheetProps) {
@@ -127,6 +128,7 @@ export function Sheet(props: SheetProps) {
 function StaticSheet(props: SheetProps) {
   return (
     <div className={styles.scrim} data-sheet-scrim="">
+      <div className={clsx("k-scrim", styles.backdrop)} />
       <dialog aria-describedby={props.describedBy} aria-labelledby={props.labelledBy} aria-modal className={sheetClass(props)} onKeyDown={props.onKeyDown} open tabIndex={-1}>
         {props.children}
       </dialog>
@@ -138,6 +140,8 @@ function LiveSheet(props: SheetProps) {
   const { open, labelledBy, children } = props;
   const canReopen = props.onRequestOpen !== undefined;
   const [mounted, setMounted] = useState(open);
+  /** The layer the sheet sits in: it stacks and follows the keyboard, and never fades, so the glass always sees the page. */
+  const [layerBox, setLayerBox] = useState<HTMLDivElement | null>(null);
   const [scrim, setScrim] = useState<HTMLDivElement | null>(null);
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const container = usePortalContainer();
@@ -158,7 +162,7 @@ function LiveSheet(props: SheetProps) {
 
   useLayoutEffect(() => {
     isOpen.current = open;
-    if (!mounted || scrim === null || sheet === null) return;
+    if (!mounted || layerBox === null || scrim === null || sheet === null) return;
     const mode = { phone: isPhone(), reduce: instantFeedback(), instant: keyboardInput() };
     if (open) {
       // Reopening continues from the live position rather than replaying the entrance.
@@ -167,7 +171,7 @@ function LiveSheet(props: SheetProps) {
       const opening = returnFocus.current === null;
       if (returnFocus.current === null) returnFocus.current = sheetReturnTargets();
       // On top of every other sheet, with the page locked.
-      openSheetLayer({ scrim, sheet, returns: returnFocus.current });
+      openSheetLayer({ scrim: layerBox, sheet, returns: returnFocus.current });
       layer.current = sheet;
       if (opening || caught) {
         openSheetMotion(scrim, sheet, { ...mode, resume: caught });
@@ -192,12 +196,12 @@ function LiveSheet(props: SheetProps) {
       target?.focus({ preventScroll: true });
       latest.current.onClosed?.();
     };
-  }, [open, mounted, scrim, sheet]);
+  }, [open, mounted, layerBox, scrim, sheet]);
 
   useLayoutEffect(() => {
-    if (!mounted || !scrim || !window.visualViewport) return;
-    return bindSheetViewport(scrim, window.visualViewport);
-  }, [mounted, scrim]);
+    if (!mounted || !layerBox || !window.visualViewport) return;
+    return bindSheetViewport(layerBox, window.visualViewport);
+  }, [mounted, layerBox]);
 
   // Leaving the page with the sheet open must not leave the page locked.
   useLayoutEffect(
@@ -298,8 +302,9 @@ function LiveSheet(props: SheetProps) {
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && open) latest.current.onRequestClose();
           }}
-          ref={setScrim}
+          ref={setLayerBox}
         >
+          <div className={clsx("k-scrim", styles.backdrop)} ref={setScrim} />
           <Dialog.Popup
             aria-describedby={props.describedBy}
             aria-labelledby={labelledBy}
@@ -322,20 +327,20 @@ function LiveSheet(props: SheetProps) {
   );
 }
 
-/** The shared close button at the top right (`aria-label="Close"`). */
+/** The shared close button (`aria-label="Close"`): right of the title, or left of it on a phone. */
 export function SheetClose({ onClick, disabled }: Readonly<{ onClick: () => void; disabled?: boolean }>) {
   return (
-    <IconButton tone="raised" size="xs" aria-label="Close" className={styles.close} disabled={disabled} onClick={onClick}>
+    <IconButton size="sm" aria-label="Close" className={styles.close} disabled={disabled} onClick={onClick}>
       <CloseIcon />
     </IconButton>
   );
 }
 
-/** The sheet's title (27px/700) and its lead line. */
+/** The sheet's title and its lead line. */
 export function SheetHeading({ id, leadId, title, lead }: Readonly<{ id: string; leadId?: string; title: string; lead?: ReactNode }>) {
   return (
-    <div>
-      <h2 className={styles.title} id={id}>
+    <div className={styles.heading}>
+      <h2 className={clsx("k-title", styles.title)} id={id}>
         {title}
       </h2>
       {lead ? <p className={styles.lead} id={leadId}>{lead}</p> : null}

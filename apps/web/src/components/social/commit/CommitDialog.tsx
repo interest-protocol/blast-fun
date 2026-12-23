@@ -192,10 +192,10 @@ export function CommitDialog({
           <span className="sr-only" id={labelId}>
             {commitDialogLabel(detail.presale.name)}
           </span>
+          <SaleHead detail={detail} nowMs={nowMs} />
           <CommitPanel
             summary={
               <>
-                <SaleHead detail={detail} nowMs={nowMs} />
                 <SaleRaise detail={detail} followed={followed} />
                 <SaleFacts detail={detail} />
                 {through ? (

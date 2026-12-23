@@ -1,7 +1,7 @@
 /* Search (FEATURE-MAP §12; the live design's `.search-sheet`, `.search-box`, `.search-res`, `.sr-h`, `.mitem`, `.sr-ico`). */
 
 /* Doubled to win over the generic sheet's box (Sheet.module.css), at every width. */
-.sheet.sheet { width: min(35rem, 100%); padding: 0; gap: 0; align-self: start; margin-top: 12vh; border-radius: var(--r-md); }
+.sheet.sheet { width: min(35rem, 100%); padding: 0; gap: 0; align-self: start; margin-top: 12vh; }
 
 /* The field is the shared `FieldGroup`: its inset edge and focus ring are drawn inside it; this only places it and keeps the sheet's 16px type. */
 .box { cursor: var(--blast-cursor-text, text); margin: 0.75rem 0.75rem 0.375rem; }
@@ -65,9 +65,9 @@
 [data-blast-ui] .official svg { width: 62%; height: auto; }
 
 @media (max-width: 760px) {
-  .sheet.sheet { margin-top: 0; align-self: end; border-radius: var(--r-md) var(--r-md) 0 0; }
+  .sheet.sheet { margin-top: 0; align-self: end; }
   .box { margin-top: 1.25rem; }
-  .res { height: min(22.5rem, 50dvh); padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .res { height: min(22.5rem, 50dvh); padding-bottom: 1rem; }
 }
 
 .results { transition: opacity var(--t1) ease; }
@@ -77,27 +77,12 @@
 
 /* Home uses a centered modal, including when its phone tab bar opens Search. */
 .sheet.sheet.home {
-  width: min(35rem, calc(100% - 2rem));
   align-self: center;
   margin: 0;
-  border-radius: var(--r-md);
 }
 
-.home .head {
-  position: relative;
-  padding: 1rem 3.75rem 0 1rem;
-}
-
-.home .head h2 {
-  margin: 0;
-  font-size: 1.25rem;
-  line-height: 1.625rem;
-}
-
-.home .head button {
-  inset-block-start: 0.625rem;
-  inset-inline-end: 0.625rem;
-}
+.home .head { padding: 1.5rem 1.5rem 0; }
+@media (max-width: 760px) { .home .head { padding: 1.8125rem 1rem 0; } }
 
 .home .box {
   margin-block-start: 0.75rem;

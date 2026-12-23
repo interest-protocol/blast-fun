@@ -21,6 +21,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import {
   Sheet,
   SheetCta,
+  SheetClose,
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -44,8 +45,6 @@ import { AllocationBar } from "#web/components/blast-ui/blocks/vesting/CoinVesti
 import { RiskBadge } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
 import { ScheduleIcon, LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { CloseIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { duration, timeline } from "#web/lib/vesting/directory.ts";
@@ -683,9 +682,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
       labelledBy="vesting-action-review"
       hasCta
     >
-      <IconButton className={detailStyles.reviewClose} tone="raised" size="lg" aria-label="Close" disabled={wallet.busy || view.checking} onClick={close}>
-        <CloseIcon />
-      </IconButton>
+      <SheetClose disabled={wallet.busy || view.checking} onClick={close} />
       <SheetHeading id="vesting-action-review" title={reviewTitle(attempt)} />
       <div className={detailStyles.review}>
         {attempt?.action !== "close" && <>

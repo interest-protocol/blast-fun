@@ -19,7 +19,6 @@ const rules = (path: string) =>
 const SCOPE = ":global([data-blast-ui]) ";
 const unscoped = (selector: string) => (selector.startsWith(SCOPE) ? selector.slice(SCOPE.length) : selector);
 
-const TITLE = { weight: "700", spacing: "-.025em", tabular: false };
 /** System board (2026-10-27): page titles are 36/650 at -.04em (32 on phones), the size earning the tighter tracking. */
 const PAGE_TITLE = { weight: "650", spacing: "-.04em", tabular: false };
 const FIGURE = { weight: "700", spacing: "-.02em", tabular: true };
@@ -45,7 +44,6 @@ const ROLES = [
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
   ["components/social/competitions/CompetitionScreen.module.css", ".heroName", { weight: "650", spacing: "-.035em", tabular: false }], // Competitions board: the competition name, 30/650
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
-  ["components/social/coins/coins.module.css", ".head h2", TITLE], // .sh-head h2
   ["components/social/commit/commit.module.css", ".receipt h2", { weight: "700", spacing: "-.5px", tabular: false }],
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
@@ -55,7 +53,6 @@ const ROLES = [
   ["components/presale-pages/presales.module.css", `${SCOPE}.sale-raised > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   // The upcoming sale's allowlist answer (2026-11-20): the viewer's amount, set like the raise above.
   ["components/presale-pages/presales.module.css", `${SCOPE}.access-figure > b`, { weight: "650", spacing: "-.04em", tabular: false }],
-  ["components/social/coins/coins.module.css", ".swapDialog.flow .head h2", { weight: "700", spacing: null, tabular: false }],
   ["components/blast-ui/blocks/coin/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],
   // The Coin board's bonding block (`.gr-n`, 34/700 at -.02em, tabular): the coin page's own figure
   // role, where `.raised b` used to stand. The block it belonged to drew the amount paid in at hero
@@ -76,15 +73,6 @@ const ROLES = [
   ["components/vesting/VestingDetail.module.css", ".balances dd", { weight: "600", spacing: null, tabular: false }],
 ] as const;
 
-const TITLE_OVERRIDES = new Map([
-  // Purchase and picker headings use the quieter transaction face introduced in #202.
-  ["components/social/coins/coins.module.css .flow .head h2", "font-family: var(--font); font-size: 24px; font-weight: 600; line-height: 1.2;"],
-  ["components/social/coins/coins.module.css .swapDialog.flow .head h2", "font-family: var(--display); font-size: 23px; font-weight: 700;"],
-  // The Swap board's sheet title: the UI face at 22/650, as the shared sheet headings.
-  ['components/social/coins/coins.module.css .screen[data-coin-screen="pick"] .head h2', "font-family: var(--font); font-size: 22px; font-weight: 650; line-height: 1.3;"],
-  ["components/social/coins/coins.module.css .swapDialog .head h2", "font-family: var(--font); font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.3;"],
-]);
-
 /** Figures whose weight and tracking change by size or breakpoint, so they are listed here rather than as single-rule ROLES. */
 const REDESIGN_FIGURES = [
   'components/blast-ui/blocks/profile/CoinResultSheet.module.css .value',
@@ -102,11 +90,6 @@ function assertRoleFont(body: string, role: (typeof ROLES)[number][2], selector:
   if (role.spacing === null) assert.doesNotMatch(body, /letter-spacing:/, selector);
   else assert.match(body, new RegExp(`letter-spacing:\\s*-0?${role.spacing.slice(1).replace(".", "\\.")};`), selector);
   assert.equal(/font-variant-numeric:\s*tabular-nums;/.test(body), role.tabular, selector);
-}
-
-function assertTypographyOverride(path: string, selector: string, declarations: string) {
-  if (!/font-family|font:|font-weight|letter-spacing/.test(declarations)) return;
-  assert.equal(declarations, TITLE_OVERRIDES.get(`${path} ${selector}`), `${path} ${selector}`);
 }
 
 test("OA-32: next/font self-hosts Bricolage Grotesque with the optical-size axis and no width axis", () => {
@@ -151,7 +134,7 @@ test("OA-32: each display role retains its declared weight, tracking and numeric
     for (const [other, declarations] of list) {
       if (other === selector && declarations === body) continue;
       if (!other.split(",").some((part) => { const p = unscoped(part.trim()); return p === tail || p.endsWith(` ${tail}`); })) continue;
-      assertTypographyOverride(path, other, declarations);
+      assert.doesNotMatch(declarations, /font-family|font:|font-weight|letter-spacing/, `${path} ${other}`);
     }
   }
 });

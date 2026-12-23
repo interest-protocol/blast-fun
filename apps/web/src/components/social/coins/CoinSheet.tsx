@@ -728,7 +728,7 @@ function CoinHead({
         </IconButton>
       ) : null}
       <div className={styles.headText}>
-        <h2 id={id}>{title}</h2>
+        <h2 className="k-title" id={id}>{title}</h2>
         {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><em className={styles.presaleBadge}>Presale</em></DisclosureButton> : null}
         {lead ? <p className={styles.lead}>{lead}</p> : null}
       </div>

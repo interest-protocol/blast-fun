@@ -71,7 +71,7 @@ function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boole
   const search = useRef<HTMLInputElement>(null);
   return (
     <Sheet
-      className={clsx(kitSlots.thickGlass, styles.pairSheet)}
+      className={styles.pairSheet}
       initialFocus={() => window.matchMedia("(pointer: coarse)").matches ? null : search.current}
       labelledBy={title}
       onRequestClose={onClose}

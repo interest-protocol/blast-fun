@@ -31,6 +31,7 @@ function media(css: string, query: string): string {
 }
 
 const base = read("./blast-ui.css");
+const kit = read("./kit/kit.css");
 const TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
 const CONTRAST = "(prefers-contrast: more)";
 const CONTRAST_DARK = "(prefers-contrast: more) and (prefers-color-scheme: dark)";
@@ -62,15 +63,15 @@ test("OA-31: each mode's root rule outweighs the theme it amends and comes after
   for (const query of [TRANSPARENCY, CONTRAST, CONTRAST_DARK]) assert.ok(base.indexOf(`@media ${query} {`) > theme, query);
 });
 
-test("Increase Contrast edges every surface, with the sheet's stronger ink outline", () => {
-  const edged: readonly (readonly [string, string, string?])[] = [
-    // Every sheet, the link-a-wallet sheet included (OA-28 M2: it is the shared `Sheet`).
-    ["./Sheet.module.css", ".sheet", "outline: 1px solid var(--ink); outline-offset: -1px;"],
+test("Increase Contrast edges every surface", () => {
+  // The kit's glass edges itself: every dialog, menu and sheet wears it (`sheet-look.test.ts`).
+  assert.match(kit, /@media \(prefers-contrast:more\)\{\[data-blast-ui\] \.k-glass,\[data-blast-ui\] \.k-glass-thick\{[^}]*--layer-shadow:inset 0 0 0 1\.5px /);
+  const edged = [
     ["./AppShell.module.css", ".balancePopup, .menu, .tabbar"],
     // OA-28 M1: the toast is sonner's `li`, named by its attribute so the edge wins over sonner's `outline: none`.
     ["./Toasts.module.css", "ol.toasts > li.toast[data-sonner-toast]"],
   ];
-  for (const [path, selector, edge = EDGE] of edged) assert.ok(media(read(path), CONTRAST).includes(`${selector} { ${edge} }`), `${path} ${selector}`);
+  for (const [path, selector] of edged) assert.ok(media(read(path!), CONTRAST).includes(`${selector} { ${EDGE} }`), `${path} ${selector}`);
 });
 
 test("the phone tab bars keep the thick fill with the thin 24px blur, and drop it in both modes", () => {

@@ -97,6 +97,14 @@ test('aliases used again count even if the import was already present', () => {
   ]) assert.equal(scan(prefix + jsx, page, prefix).length, 1);
 });
 
+test('a file that opens an older sheet may take its shared head; a new file may not open one', () => {
+  const opens = 'import {Sheet} from "#web/components/blast-ui/Sheet.tsx"; <Sheet/>;';
+  const withHead = 'import {Sheet, SheetClose, SheetHeading} from "#web/components/blast-ui/Sheet.tsx"; <Sheet><SheetHeading/><SheetClose/></Sheet>;';
+  assert.deepEqual(scan(withHead, page, opens), []);
+  assert.ok(scan(withHead).length);
+  assert.ok(scan('import {SheetClose} from "#web/components/blast-ui/Sheet.tsx"; <SheetClose/>;').length);
+});
+
 test('copying JSX from an existing require or dynamic import counts as a new control', () => {
   for (const [prefix, jsx] of [
     ['const Base = require("@base-ui/react");', '<Base.Button/>'],
