@@ -15,9 +15,6 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  *   taken from Discover's New: only launches of the last 14 days
  *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
  *   so a busy period can leave an older low curve out.
- *   On `window=24h`, `new_min_cap` instead selects from recent curves across
- *   those 14 days. Require a known circulating cap at least that many USD
- *   before taking the newest 20, even if a match is outside the default 100.
  * - `graduating`: live curves at or over the cut, and curves ready to
  *   migrate, highest progress first (fill alone; trading does not reorder).
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
@@ -34,10 +31,16 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * started, or funded and waiting for its pool. Its `progress_bps` is its fill
  * (raised over target, at most 10000), so it sits in `new` under the cut
  * and in `graduating` from it; its `sale` carries the raise and `curve` is
- * null. A floored New (`new_min_cap`) leaves sales out (no price yet). An
+ * null. An
  * upcoming, pending or cancelled sale is on no lane; a coin whose presale
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
+ *
+ * On `window=24h` the lanes also take filters (`app-home-filters.ts`, one
+ * lane-prefixed parameter each, such as `new_min_holders`). A read with any
+ * filter picks from every coin of the lane, whatever its age, before the
+ * 20-row cut, and lays out the Launches board: New is below
+ * `APP_HOME_BONDING_MIN_BPS`, Bonding is from it, and both run fullest first.
  *
  * `live_metrics=1` adds indexed five-minute volume, holder observations or
  * baselines, and liquidity for a matched DEX pool when available. Missing
@@ -72,9 +75,36 @@ export const APP_HOME_PATH = "/api/app/home";
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
 /** The bonding progress (basis points) that moves a live curve from New to Graduating: 40 %. */
 export const APP_HOME_PROGRESS_CUT_BPS = 4_000;
+/** The same line on a filtered board (`app-home-filters.ts`), as Launches draws it: 50 %. */
+export const APP_HOME_BONDING_MIN_BPS = 5_000;
 export const APP_HOME_COLUMN_ROWS = 20;
 export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
+
+type LanePosition = Readonly<{ coinType: string; progressBps?: number | null; launchedMs: number | null }>;
+
+/** A filtered New's order: by fill, then newest launch, then coin type. */
+export function compareNewProgress(a: LanePosition, b: LanePosition): number {
+  return (b.progressBps ?? -1) - (a.progressBps ?? -1)
+    || (b.launchedMs ?? -1) - (a.launchedMs ?? -1)
+    || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
+}
+
+/** A filtered Bonding's order: by fill, then coin type. */
+export function compareBondingProgress(a: Omit<LanePosition, "launchedMs">, b: Omit<LanePosition, "launchedMs">): number {
+  return (b.progressBps ?? -1) - (a.progressBps ?? -1)
+    || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
+}
+
+/** Seats a filtered New and Bonding keep for presales: only Home lists them, and one that nobody has backed yet ranks last. */
+export const APP_HOME_SALE_SEATS = 5;
+
+/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. */
+export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean): Row[] {
+  const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
+  const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
+  return ranked.filter((row) => shown.has(row));
+}
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
 export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW): string {
