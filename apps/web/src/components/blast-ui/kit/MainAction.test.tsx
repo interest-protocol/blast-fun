@@ -109,27 +109,38 @@ test("the second tap of a double tap never trades, whatever the first one did", 
   }
 });
 
-test("nor does a second press that began too soon and ended late, even when its click comes after a key went down", async (t) => {
+test("nor does a second press that began too soon and clicked late, whatever was pressed in between", async (t) => {
   const view = await mount(t);
   await view.draw({});
-  await view.press();
-  await view.send(down(1, 400), ...up(1, 900));
-  assert.deepEqual(view.ran.splice(0), ["trade"]);
-  view.pause();
-  await view.press();
   const [lift, click] = up(2, 600);
-  await view.send(down(2, 400), lift!, SPACE_DOWN, click!);
-  assert.deepEqual(view.ran, ["trade"]);
+  const between: Record<string, Sent[]> = { "nothing": [], "a key": [SPACE_DOWN], "the next touch, with the same number": [down(2, 530)] };
+  for (const [name, events] of Object.entries(between)) {
+    await view.press();
+    await view.send(down(2, 400), lift!, ...events, click!);
+    assert.deepEqual(view.ran.splice(0), ["trade"], name);
+    view.pause();
+    await view.send(["pointercancel", { pointerId: 2 }], ["keyup", { key: " " }]);
+    await view.settle();
+  }
+});
+
+test("nor does a tap right after a click made while another mouse button was down", async (t) => {
+  const view = await mount(t);
+  await view.draw({});
+  await view.send(["click", { detail: 1, pointerId: 1, buttons: 4 }]);
+  await view.press(150);
+  assert.deepEqual(view.ran, []);
 });
 
 test("tapping on and on gets through: an ignored tap does not start the half second again", async (t) => {
   const view = await mount(t);
+  const tap = (at: number) => view.send(down(1, at), ...anonymous(up(1, at)));
   await view.draw({ waiting: true });
-  await view.press();
+  await tap(0);
   await view.draw({});
-  await view.press(300);
+  await tap(300);
   assert.deepEqual(view.ran, []);
-  await view.press(600);
+  await tap(600);
   assert.deepEqual(view.ran, ["trade"]);
 });
 
@@ -219,7 +230,7 @@ test("no ordinary press is lost", async (t) => {
     "a tap after a touch on a reason that scrolled away": [{ block: { reason: "Not enough SUI", tone: "wrong" } }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3, 400), ...up(3, 450)]],
     "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
     "a tap half a second after an impatient one": [{ waiting: true }, [down(2), ...up(2)], [down(3, 500), ...up(3, 550)]],
-    "a finger after a mouse let go beside the button, in a browser whose click names no pointer": [{}, [down(1)], [down(2), ...anonymous(up(2))]],
+    "a finger after a mouse let go beside the button, in a browser whose click names no pointer": [{ waiting: true }, [down(1)], [down(2), ...anonymous(up(2))]],
     "Space": [{}, [SPACE_DOWN], SPACE_UP],
   };
   for (const [name, [before, begins, ends]] of Object.entries(presses)) {
