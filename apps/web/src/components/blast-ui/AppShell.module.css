@@ -851,6 +851,8 @@
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page=""])) { --shell-page-inline: var(--home-gutter-left); }
   .shell:has(:global([data-coin-page=""])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
+  /* A graduated coin at its sale's address: the raise's side box, still loading, has no column here. */
+  .shell:has(:global([data-coin-page=""])) .aside { display: none; }
 }
 
 .headerActions {
