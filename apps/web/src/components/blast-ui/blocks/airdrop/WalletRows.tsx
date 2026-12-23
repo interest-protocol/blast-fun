@@ -127,9 +127,9 @@ function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, Wall
   const [page, setPage] = useState(0);
   const [chosenView, setChosenView] = useState<RowsView>("added");
   const [order, setOrder] = useState<readonly number[] | null>(null);
-  const [typed, setQuery] = useState("");
+  const [query, setQuery] = useState("");
   // A search whose field is gone would hide wallets that Send still pays.
-  const query = searchable ? typed : "";
+  if (query && !searchable) setQuery("");
   const [focus, setFocus] = useState<number | null>(null);
   const [seenFix, setSeenFix] = useState(fixRequest);
   const issues = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));
