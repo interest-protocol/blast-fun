@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkStatsOf, devSoldPercent, fewHoldersStat, frameHealth, holderReadOf, largestStat, newestHolders, noTradesStat } from "./coin-checks.ts";
+import { checkStatsOf, devSoldPercent, fewHoldersStat, frameHealth, holderReadOf, inFirstDay, largestStat, newestHolders, noTradesStat } from "./coin-checks.ts";
 import { coinChecks, levelReason } from "./coin-risk.ts";
 import type { LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
@@ -109,11 +109,27 @@ test("the largest holder's share floors like every share, and its zero is a read
 test("almost no holders is a warning, and an unknown count is not", () => {
   assert.deepEqual([0, 1, 9].map((count) => fewHoldersStat(count)?.text), ["None", "Only 1", "Only 9"]);
   assert.equal(fewHoldersStat(1)?.say, "Only 1 wallet holds this coin");
-  assert.deepEqual([10, null, undefined].map(fewHoldersStat), [undefined, undefined, undefined]);
+  assert.deepEqual([10, null, undefined].map((count) => fewHoldersStat(count)), [undefined, undefined, undefined]);
   const live = { ...stats({}), holderRead: { holders: 25, atMs: saleCoin().holders_as_of_ms! + 1 } } as LiveCoinStats;
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: null, latest: null, liquidityUsd: null }).holders?.text, "Only 3");
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 3 }), streamed: live, latest: live, liquidityUsd: null }).holders, undefined, "the live count is newer");
   assert.equal(checkStatsOf({ coin: saleCoin({ holders: 1 }), holders: 40, streamed: null, latest: null, liquidityUsd: null }).holders, undefined, "the page's own count is the one it warns about");
+});
+
+test("few holders carry no band until the coin is a day old, and an unknown age is not new", () => {
+  const { activity } = saleCoin();
+  const day = 86_400_000;
+  const aged = (launched_ms: number | null, opened_ms: number | null = null) => ({ launched_ms, opened_ms, activity });
+  assert.equal(inFirstDay([aged(activity.to_ms - day + 1)]), true);
+  assert.equal(inFirstDay([aged(activity.to_ms - day)]), false);
+  assert.equal(inFirstDay([aged(null, activity.to_ms)]), true);
+  assert.equal(inFirstDay([aged(null)]), false);
+  assert.equal(inFirstDay([aged(activity.to_ms - 60_000), aged(null)]), true, "one read knows the date");
+  assert.equal(inFirstDay([aged(activity.to_ms - 60_000), aged(activity.to_ms - 2 * day)]), false, "the older date stands");
+  assert.equal(inFirstDay([aged(activity.to_ms - day + 1_000)], activity.to_ms + 1_000), false, "the live count is from after its first day");
+  const holders = (launched_ms: number) => checkStatsOf({ coin: saleCoin({ holders: 3, launched_ms }), streamed: null, latest: null, liquidityUsd: null }).holders;
+  assert.deepEqual([holders(activity.to_ms - 60_000)?.unbanded, holders(activity.to_ms - 2 * day)?.unbanded], [true, undefined]);
+  assert.deepEqual([holders(activity.to_ms - 60_000)?.text, holders(activity.to_ms - 2 * day)?.text], ["Only 3 · new coin", "Only 3"]);
 });
 
 test("no trades is said only when the newest read counted a whole day and found none", () => {

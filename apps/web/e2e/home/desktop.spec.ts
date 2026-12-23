@@ -521,7 +521,7 @@ for (const [pay, currency, amount, balance] of [
     assert.equal(hover.filter, "none");
     assert.equal(hover.mutedBolt, true);
     await buy.click();
-    await page.locator(".k-toast-text").filter({ hasText: `Not enough ${currency}.` }).waitFor();
+    await page.locator("[data-sonner-toast]").filter({ hasText: `Not enough ${currency}.` }).waitFor();
   }
   assert.equal(await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).count(), 0);
   assert.deepEqual(tradeRequests, []);

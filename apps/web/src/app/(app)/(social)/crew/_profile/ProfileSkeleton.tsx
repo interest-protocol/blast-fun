@@ -17,7 +17,7 @@ export function ProfileSkeleton({ callsign, nowMs, own, profile }: Readonly<{
   const wallets = yours || !profile || (profile.portfolio_public && !profile.private) ? PENDING_WALLETS : { ...PENDING_WALLETS, pending: false };
   return <ProfileScreen
     data={{ own: yours, read: yours ? { ...LOADING_READ, period: loadingPeriod } : LOADING_READ, wallets }}
-    loading
+    loading={profile ? "viewer" : "profile"}
     nowMs={nowMs}
     onEdit={() => {}}
     onShare={() => {}}
