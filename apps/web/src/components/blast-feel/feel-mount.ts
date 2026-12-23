@@ -167,7 +167,10 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   const play = (signal: FeelSignal, options?: FeelPlayOptions) => {
     // A cue that finds no running sound is dropped: a wallet's answer never plays late.
     if (!on[isResult(signal) ? "trades" : "taps"] || !player.running) return;
-    if (options?.id !== undefined && trades.played(options.id)) return;
+    if (options?.id !== undefined) {
+      trades.giveWay(options.id);
+      if (trades.played(options.id)) return;
+    }
     if (!gate.admit(signal, options)) return;
     if (signal.kind === "tap") taps += 1;
     player.play(clipOf(signal, taps));

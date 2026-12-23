@@ -20,7 +20,7 @@ function rig(music: number | null = null) {
     sounds.hear({ coin: "0x1::fluff::FLUFF", digest: "d", event: "1:1:1", pool: "curve", side: "buy", usd, price: 1, ...change }, away);
   /** What came out of the speaker: everything not dropped before it started. */
   const heard = () => hits.filter(({ at, cutAt }) => cutAt === null || cutAt > at).map(({ clip }) => clip);
-  return { clock, hits, hear, heard, silence: () => sounds.silence(), moved: () => sounds.moved(), played: (digest: string) => sounds.played(digest) };
+  return { clock, hits, hear, heard, silence: () => sounds.silence(), moved: () => sounds.moved(), played: (digest: string) => sounds.played(digest), giveWay: (digest: string) => sounds.giveWay(digest) };
 }
 
 test("ten trades that arrive together make one sound: the biggest one's", () => {
@@ -36,7 +36,7 @@ test("ten trades that arrive together make one sound: the biggest one's", () => 
 });
 
 test("only a transaction that was really heard counts as heard", () => {
-  const { clock, hear, silence, played } = rig();
+  const { clock, hear, heard, silence, played, giveWay } = rig();
   hear(20, { digest: "small" });
   hear(300, { digest: "big" });
   hear(5, { digest: "late" });
@@ -47,6 +47,16 @@ test("only a transaction that was really heard counts as heard", () => {
   hear(20, { digest: "dropped" });
   silence();
   assert.equal(played("dropped"), false, "it never came out of the speaker");
+  const before = heard().length;
+  hear(20, { digest: "mine" });
+  giveWay("other");
+  assert.equal(played("mine"), true);
+  giveWay("mine");
+  assert.deepEqual([played("mine"), heard().length], [false, before], "the toast sounds in its place");
+  hear(20, { digest: "mine" });
+  clock.now += 0.2;
+  giveWay("mine");
+  assert.equal(played("mine"), true, "it sounded already, so the toast is silent");
 });
 
 test("for a second after a hit only a bigger size cuts in, and it cuts the hit short", () => {

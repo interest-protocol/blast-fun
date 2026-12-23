@@ -26,8 +26,7 @@ import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { SWAP_SUCCESS_MS } from "../../coins/SwapForm.tsx";
 import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
-import { useCaptureViewerScope, useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
-import { followTrade, readTradeSettlement } from "../../trade/trade-settlement.ts";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
 import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
@@ -112,7 +111,6 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
 
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
-  useLateSettlement(session, controller, state);
   const clearAmount = useEffectEvent(onReset);
   useEffect(() => {
     if (!active || state.phase !== "succeeded") return;
@@ -235,29 +233,6 @@ function useQuickBuySigning(controller: Controller, state: State) {
   }, [state, signers, controller]);
   // Cancelling a review returns to editing on the next attempt.
   return { moved: reviewed !== null && state.phase === "editing" && state.attempt === reviewed + 1, clearMoved: () => setReviewed(null) };
-}
-
-/**
- * A swap Sui did not show in time is looked for until it settles, also after the dialog moved on to another coin;
- * then the controller says how it ended.
- */
-function useLateSettlement({ chain }: Session, controller: Controller, state: State) {
-  const digest = state.phase === "ambiguous" ? state.digest : null;
-  const captureViewer = useCaptureViewerScope();
-  const followed = useRef(new Set<string>());
-  useEffect(() => {
-    if (digest === null || followed.current.has(digest)) return;
-    followed.current.add(digest);
-    const sameViewer = captureViewer();
-    const waiting = () => {
-      const now = controller.getState();
-      return sameViewer() && now.phase === "ambiguous" && now.digest === digest;
-    };
-    void followTrade(() => readTradeSettlement(chain.client, digest), waiting).then((now) => {
-      followed.current.delete(digest);
-      if (now !== "pending" && waiting()) controller.recheck();
-    });
-  }, [captureViewer, chain, controller, digest]);
 }
 
 /** Tells the dialog once per digest that the trade filled. */

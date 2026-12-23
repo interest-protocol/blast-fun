@@ -147,6 +147,11 @@ export class TradeSounds {
     return this.#played.has(digest);
   }
 
+  /** The trader's own toast says it now: a hit still to come is dropped, since a bigger trade could yet replace it. */
+  giveWay(digest: string): void {
+    if (this.#heard?.digest === digest) this.moved();
+  }
+
   #remember(digest: string): void {
     this.#played.add(digest);
     if (this.#played.size > PLAYED_KEPT) this.#played.delete(this.#played.values().next().value!);

@@ -32,7 +32,7 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -168,8 +168,9 @@ export function CurveTradeProvider({
     launchId,
     commitOutcome,
     onFreshCurve: preflightOnly ? (value) => setCurveRead({ curve: { status: "ok", curve: value }, generation: 0, launch: value.launch }) : undefined,
-    captureReceipt(direction, signer) {
+    captureReceipt(direction, signer, controller) {
       const show = captureToast(signer);
+      let followed = false;
       return ({ digest, explorerUrl, status }) => {
         if (status === "failed") {
           const id = tradeToastId(digest);
@@ -191,6 +192,10 @@ export function CurveTradeProvider({
         if (!delivered) return;
         // The toast is the trader's proof of this trade, so the live tape leaves it out.
         if (coin) claimOwnTrade(tradeToastId(digest), coin.coinType, direction);
+        if (status === "pending" && !followed) {
+          followed = true;
+          followPendingTrade(chain.client, controller, digest, show.same);
+        }
         if (status === "confirmed") confirmationToasts.set(digest, show);
       };
     },
