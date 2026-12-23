@@ -136,7 +136,7 @@ test("a short first buy is swapped from SUI after the launch’s own SUI and gas
 
   // Gas is never routed: a wallet short of it is asked for SUI, as before.
   const gasShort = await plan({ coins: [sui(1.5), usdc(500)], fee, buy: 50_000_000n, gas, read });
-  assert.deepEqual(gasShort, { refusal: "Add 0.5 SUI to continue.", action: "fund" });
+  assert.deepEqual(gasShort, { refusal: "Add 0.5 SUI to continue.", action: "fund", add: "Add 0.5 SUI" });
 });
 
 test("a SUI quote coin pays the fee and first buy with one quote: the first buy’s, or the fee’s alone", async () => {

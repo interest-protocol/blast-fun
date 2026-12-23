@@ -145,7 +145,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   });
   const token = async () => "token";
   async function show(change: Partial<typeof base> = {}) {
-    const state = { ...base, accountId: "creator", draftId: "draft", phase: "ready" as const, networkFees: "wallet" as const, selfAddress: address, ...change };
+    const state = { ...base, accountId: "creator", draftId: "draft", phase: "ready" as const, checkingWallet: false, networkFees: "wallet" as const, selfAddress: address, ...change };
     launchStore.reset(state);
     await act(async () => root.render(withQueryClient(client,
       <ShellActionsProvider><Deposit /><SocialViewerProvider signedIn getAccessToken={token}>
@@ -168,7 +168,15 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   let launches = 0;
   launchPublishAction.set(() => { launches++; });
   t.after(() => launchPublishAction.set(null));
-  const submit = () => container.querySelector("form")!.requestSubmit();
+  /** Enter in every field, and the submit a browser makes of it. */
+  const enter = () => {
+    const fields = [...container.querySelectorAll<HTMLInputElement>("form input[data-f]")];
+    assert.ok(fields.length >= 3);
+    for (const field of fields) {
+      const key = new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      if (field.dispatchEvent(key)) container.querySelector("form")!.requestSubmit();
+    }
+  };
   const draft = { ...base.draft, name: "Pip", symbol: "PIP", virtual_quote: 268, graduation_target: 759 };
   const complete = { draft, logoUrl: "https://example.com/logo.png" };
   const quantum = { selectPostQuantum: true, rules: { ...rules, creation_fee: "500000000" } };
@@ -206,12 +214,15 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.ok(button().compareDocumentPosition(container.querySelector(".note button")!) & 4, "requirements follow the primary action");
   assert.equal(reads, 1);
   await fund("3000002000");
+  assert.equal(button().textContent, "Add name, ticker and logo");
+  assert.ok(!button().classList.contains("pri"), "no pink button while something is missing");
   await press("Add name, ticker and logo");
   assert.equal(launchStore.get().reviewed, true);
   assert.equal(launches, 0, "funding alone cannot validate missing fields");
   await show({ ...complete, ...quantum });
-  submit();
-  assert.equal(launches, 0, "Enter in a field never launches");
+  assert.equal(isOff(button()), false);
+  await act(async () => enter());
+  assert.equal(launches, 0, "Enter in a field of a coin that is ready never launches");
   await press("Launch $PIP");
   assert.equal(launches, 1);
   await fund("3000001999");
@@ -250,6 +261,10 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   await show(complete);
   assert.ok(isOff(button()));
   assert.equal(button().getAttribute("aria-busy"), "true");
+  assert.match(container.textContent!, /Checking SUI balance/);
+  await show();
+  assert.equal(button().textContent, "Launch", "what is missing never flashes past on the button");
+  assert.equal(container.querySelector(".note button")?.textContent, "Add name, ticker and logo");
   hold = undefined;
   address = "0x" + "3".repeat(64);
   atoms = "1000000000";

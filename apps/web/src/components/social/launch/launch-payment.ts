@@ -153,7 +153,8 @@ function routedPayment(state: LaunchState, costs: Costs, available: bigint | nul
   if (direct === null || !launchRoutes(state)) return { short: direct, refusal: null, routed: null, routeRetry: null, quoting: false };
   const route = routeView(state, costs, available, other);
   return {
-    short: route.status === "refused" ? direct : null,
+    // The plan may ask for less than the direct payment: a swap covers the rest.
+    short: route.status === "refused" ? route.add ?? direct : null,
     refusal: route.status === "refused" ? route.refusal : null,
     routed: route.status === "ready" ? route.plan : null,
     routeRetry: route.status === "refused" && route.action === "retry" ? () => launchStore.set({ payRoute: undefined }) : null,

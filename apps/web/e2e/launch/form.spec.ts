@@ -628,7 +628,7 @@ for (const frame of ["phone", "desktop"] as const) {
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
       hold.resolve();
-      await action.getByRole("status", { name: "Checking SUI balance…" }).waitFor();
+      await card.getByRole("status").filter({ hasText: "Checking SUI balance" }).waitFor();
       assert.ok(await action.isDisabled());
       assert.equal(await button(page, /^Check draft/).count(), 0);
       for (const [width, height] of sizes) {

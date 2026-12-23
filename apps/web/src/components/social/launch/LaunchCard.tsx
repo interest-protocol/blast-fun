@@ -453,7 +453,7 @@ function PaymentAction({ form, payment, onLaunch }: ActionProps) {
   const id = useId();
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
-  const [block = null, next] = launchBlocks(state, payment, issues, { deposit: () => run("openDeposit"), amountsHidden });
+  const { block, next } = launchBlocks(state, payment, issues, { deposit: () => run("openDeposit"), amountsHidden });
   const ready = payment.eligible && !state.sheetOpen;
   const detail = paymentDetail(payment, amountsHidden);
   return (

@@ -31,7 +31,7 @@ import {
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { tradeSide } from "../trade/trade-ticket";
 import { isOffered } from "../trades/trade-quote-view";
-import { roundedShortfall } from "./launch-funding";
+import { addFundsText } from "./launch-funding";
 
 /** The slippage each launch quote seals. */
 export const LAUNCH_ROUTE_SLIPPAGE_BPS = SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
@@ -78,7 +78,12 @@ export type LaunchPayPlan = Readonly<{ fee: LegMode; firstBuy: LegMode; routes: 
  * again (a quote could not be read); `review` goes back to the figures (a press that moved off
  * what the person reviewed).
  */
-export type LaunchPayRefusal = Readonly<{ refusal: string; action: "fund" | "retry" | "review" }>;
+export type LaunchPayRefusal = Readonly<{
+  refusal: string;
+  action: "fund" | "retry" | "review";
+  /** `fund`: what to add, "Add 0.57 SUI". A swap may cover the rest, so it can be less than the wallet's whole shortfall. */
+  add?: string;
+}>;
 
 export type LaunchPayResult = Readonly<{ plan: LaunchPayPlan }> | LaunchPayRefusal;
 
@@ -183,9 +188,11 @@ function needUsd(coins: readonly WalletCoinView[], coin: PayCoin, atoms: bigint,
   return (atomsValue(atoms, coin.decimals) ?? 0) * rate;
 }
 
-/** The old shortfall words, kept as the way out beside the routing refusal: `Add 0.57 SUI to continue.` */
-export function addText(atoms: bigint, coin: PayCoin): string {
-  return `Add ${roundedShortfall(atoms, coin.decimals)} ${coin.symbol} to continue.`;
+const addText = (atoms: bigint, coin: PayCoin) => addFundsText(atoms, coin.decimals, coin.symbol);
+
+/** Adding the coin itself is the way out; `why` says what was tried first. */
+function fundRefusal(add: string, why = ""): LaunchPayRefusal {
+  return { refusal: `${why} ${add} to continue.`.trim(), action: "fund", add };
 }
 
 const REVIEW_AGAIN = "Review again to continue. Nothing was sent.";
@@ -198,7 +205,7 @@ type Leg = Readonly<{
   /** The coins that may pay, with the other payments' amounts already taken. */
   coins: readonly WalletCoinView[];
   spentSui: bigint;
-  /** The old words for adding the needed coin itself. */
+  /** "Add 0.57 SUI": the needed coin itself. */
   add: string;
   usdFallback: number | null | undefined;
   /** The coin the reviewed plan paid this payment with: only it is quoted. */
@@ -255,7 +262,7 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
     const words = need.usd === null
       ? `Couldn’t price ${amountOf(leg.need, leg.lands)} in your other coins. Nothing was sent.`
       : nothingCoversText(need, mostRoutable(leg.coins, need.coinType, LAUNCH_ROUTE_BUFFER_BPS, leg.spentSui));
-    return { refusal: `${words} ${leg.add}`, action: "fund" };
+    return fundRefusal(leg.add, words);
   }
   let transient = false;
   const attempt = async ({ coin }: RouteCandidate, { quotesLeft }: RouteAllowance): Promise<RouteAttempt<RoutedLeg>> => {
@@ -298,7 +305,7 @@ async function routeLeg(input: LaunchPayInput, leg: Leg, now: () => number): Pro
   if ("ok" in result) return { ok: result.ok };
   const refusal = result.refusal ?? `Couldn’t get a swap for the ${legLabel(leg.leg)}. Nothing was sent.`;
   if (leg.pinned) return { refusal: `${refusal.replace(/ Nothing was sent\.$/, "")} ${REVIEW_AGAIN}`, action: "review" };
-  return { refusal: transient ? refusal : `${refusal} ${leg.add}`, action: transient ? "retry" : "fund" };
+  return transient ? { refusal, action: "retry" } : fundRefusal(leg.add, refusal);
 }
 
 /** A payment the reviewed plan paid directly that the wallet no longer covers. */
@@ -420,7 +427,7 @@ export async function planLaunchPay(input: LaunchPayInput): Promise<LaunchPayRes
   if (fee < 0n || buy < 0n || gas < 0n) throw new RangeError("negative launch amount");
   const suiAtoms = heldCoin(coins, SUI_COIN_TYPE)?.atoms ?? 0n;
   // Gas is the wallet's own SUI: nothing routes into it.
-  if (suiAtoms < gas) return { refusal: addText(gas - suiAtoms, SUI_PAY_COIN), action: "fund" };
+  if (suiAtoms < gas) return fundRefusal(addText(gas - suiAtoms, SUI_PAY_COIN));
   const room = suiAtoms - gas;
   return sameCoinType(input.quoteCoin.coinType, SUI_COIN_TYPE) ? planOneCoin(input, room, now) : planTwoCoins(input, room, now);
 }

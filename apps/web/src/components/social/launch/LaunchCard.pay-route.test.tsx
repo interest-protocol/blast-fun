@@ -113,6 +113,14 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   assert.match(container.textContent!, /Code: insufficient_balance\./);
   assert.doesNotMatch(container.textContent!, /Nothing was sent/);
 
+  // Gas is the one thing no swap pays: the button asks for that alone, as the line above it does, not for the fee too.
+  sui = 0n;
+  client.clear();
+  await show({ walletSigner: "privy", rules: { ...rules, creation_fee: "1000000000" }, draft: { ...draft, first_buy: 0 } });
+  await planned();
+  assert.match(container.textContent!, /Add 2 SUI to continue\. ?Code: insufficient_balance\./);
+  assert.equal(button().textContent, "Add 2 SUI");
+
   // Creator fees to an X account: the server needs that launch's digest and refuses a swap, so the card keeps today's way.
   sui = 30_000_000_000n;
   client.clear();

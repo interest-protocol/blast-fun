@@ -48,6 +48,9 @@ test("Coin asks for logo, name, ticker and description, and keeps supply kind, d
   for (const label of ["Name", "Ticker", "Description", "Total supply", "1,000,000,000", "Burn only", "Advanced", "9 decimals", "sell burn 0%", "Continue to curve"]) assert.match(html, new RegExp(label), label);
 });
 
+/** The wallet is looked up, so the button says what is missing instead of waiting for the balance. */
+const NO_WALLET = { selfAddress: null, checkingWallet: false };
+
 /** Launch as the page draws it: the card owns the action and the money sentence. */
 const launchCard = (state: LaunchState) =>
   renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: state.rules ?? RULES }} onLogo={() => undefined} />);
@@ -285,11 +288,11 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.deepEqual(signs, [`Create \$${done.draft.symbol}`, `Register \$${done.draft.symbol}`, "Start trading"]);
   // The card names the coin on its own action, as presale Publish does.
   assert.match(aside, /<button[^>]*data-launch=""[^>]*><span[^>]*>Launch \$PIP</);
-  assert.match(launchCard({ ...done, logoUrl: null }), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add logo</, "a missing logo blocks launch");
+  assert.match(launchCard({ ...done, logoUrl: null, ...NO_WALLET }), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add logo</, "a missing logo blocks launch");
 });
 
 test("Launch is one action with one reason line, and the right column never draws a second", () => {
-  const blocked = { ...ready(), step: "review" as const, logoUrl: null };
+  const blocked = { ...ready(), step: "review" as const, logoUrl: null, ...NO_WALLET };
   const card = launchCard(blocked);
   assert.equal(card.match(/data-launch=""/g)?.length, 1);
   assert.doesNotMatch(card, /class="k-btn pri\b/, "no pink button while something is missing");
@@ -418,7 +421,7 @@ test("a saved TSUI draft opens on SUI once TSUI is no longer admitted; other coi
 
 test("an incomplete launch never claims readiness or renders an empty identity", () => {
   const state = { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready" as const, step: "curve" as const };
-  assert.match(launchCard(state), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add name, ticker and logo</);
+  assert.match(launchCard({ ...state, ...NO_WALLET }), /<button[^>]*data-launch=""[^>]*><span[^>]*>Add name, ticker and logo</);
   const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, step: "review" }} />));
   assert.doesNotMatch(review, /missing|\$ ·/i, "empty rows stay empty and a blank ticker never reads as a bare $");
   assert.match(review, /— — · Bonding/);

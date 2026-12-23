@@ -181,7 +181,8 @@
   overflow-wrap: anywhere;
   line-height: 1.25rem;
 }
-.note:empty, .note:has(> :global(.sr-only):only-child) { position: absolute; min-height: 0; }
+/* Empty, the row keeps its place: what is missing moves up to the button once the balance is read. */
+.note:has(> :global(.sr-only):only-child) { position: absolute; min-height: 0; }
 .message { color: var(--muted); font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
 .note button > svg { color: var(--warn); }
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }

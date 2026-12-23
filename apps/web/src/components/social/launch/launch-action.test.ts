@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
+import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { launchBlocks, launchWait, paymentDetail } from "./launch-action.ts";
 import type { LaunchPayment } from "./launch-payment.ts";
 import { initialLaunchState, type LaunchState } from "./launch-store.ts";
@@ -17,24 +18,33 @@ const covered = {
 } as unknown as LaunchPayment;
 const NO_LINK: LaunchIssue = { section: "details", path: "site", message: "Use a full link" };
 
-/** The words of each block, and whether its press solves it, leads somewhere or does nothing. */
+/** The words on the button and under it, and whether a press solves them, leads somewhere or does nothing. */
 function said(state: Partial<LaunchState> = {}, payment: Partial<LaunchPayment> = {}, issues: readonly LaunchIssue[] = [], amountsHidden = false) {
   const calls: string[] = [];
-  const blocks = launchBlocks({ ...base, ...state }, { ...covered, ...payment } as LaunchPayment, issues, { deposit: () => calls.push("deposit"), amountsHidden });
-  return { calls, blocks, words: blocks.map(({ reason, fix, goTo }) => [reason, fix ? "fix" : goTo ? "go" : "off"]) };
+  const { block, next } = launchBlocks({ ...base, ...state }, { ...covered, ...payment } as LaunchPayment, issues, { deposit: () => calls.push("deposit"), amountsHidden });
+  const wordsOf = ({ reason, fix, goTo }: ActionBlock) => [reason, fix ? "fix" : goTo ? "go" : "off"];
+  return { calls, block, next, words: [block, next].flatMap((each) => each ? [wordsOf(each)] : []) };
 }
 
 test("money stands on the button before what the form misses, and each says what a press does", () => {
   const short = { short: "Add 0.57 SUI" };
   const both = said({}, short, [NO_LINK]);
   assert.deepEqual(both.words, [["Add 0.57 SUI", "fix"], ["Fix the links to launch", "go"]]);
-  both.blocks[0]!.fix!();
+  both.block!.fix!();
   assert.deepEqual(both.calls, ["deposit"]);
   assert.deepEqual(said({}, short, [], true).words, [["Add funds", "fix"]], "next to a known cost the amount would give a hidden balance away");
   const retry = () => {};
-  const { blocks: [unread] } = said({}, { failed: { status: "unavailable", retry } });
-  assert.deepEqual([unread!.reason, unread!.tone, unread!.goTo], [BALANCE_FAILED, "wrong", retry]);
+  const unread = said({}, { failed: { status: "unavailable", retry } });
+  assert.deepEqual([unread.block, unread.next], [{ reason: BALANCE_FAILED, tone: "wrong", goTo: retry }, null], "a balance to read again says nothing of the wallet");
   assert.deepEqual(said({}, { ...short, routeRetry: retry }).words, [["Try the swap quote again", "fix"]]);
+});
+
+test("while the money is read the button waits, and what is missing stands under it", () => {
+  for (const [state, payment] of [[{}, { loading: true }], [{ checkingWallet: true }, {}]] as const) {
+    const { block, next } = said(state, payment, [NO_LINK]);
+    assert.deepEqual([block, next?.reason], [null, "Fix the links to launch"]);
+  }
+  assert.deepEqual(said({}, { loading: true, short: "Add 0.57 SUI" }, [NO_LINK]).words[0], ["Add 0.57 SUI", "fix"], "one coin already short does not wait for the other");
 });
 
 test("a draft that cannot be saved or verified comes before everything else", () => {
@@ -46,6 +56,13 @@ test("a draft that cannot be saved or verified comes before everything else", ()
 test("what a launch under way already sent cannot be changed, so its reason leads nowhere", () => {
   assert.deepEqual(said({ logoFailed: true }, {}, [NO_LINK]).words, [["Upload the logo again", "go"]]);
   assert.deepEqual(said({ logoFailed: true, publishing: true }, {}, [NO_LINK]).words, [["Upload the logo again", "off"]]);
+});
+
+test("a launch under way still takes a new first buy, so its error leads there", () => {
+  const tooMuch: LaunchIssue = { section: "buy", path: "first_buy", message: "Buy less than the target" };
+  assert.deepEqual(said({ publishing: true }, {}, [NO_LINK, tooMuch]).words, [["Fix the first buy to launch", "go"]]);
+  assert.deepEqual(said({ publishing: true }, {}, [NO_LINK]).words, [], "nothing else can change");
+  assert.deepEqual(said({ publishing: true, logoFailed: true }, {}, [tooMuch]).words, [["Upload the logo again", "off"]], "the first buy does not solve this");
 });
 
 test("an unverified wallet is named only once the lookup is over", () => {
@@ -73,7 +90,7 @@ test("the wait is read out by its cause", () => {
 test("a refusal or a failure's code stays in words above the button, unless it names a hidden balance", () => {
   const detail = (payment: Partial<LaunchPayment>, hidden = false) => paymentDetail({ ...covered, ...payment } as LaunchPayment, hidden);
   assert.equal(detail({ refusal: "No single coin covers $50.00." }), "No single coin covers $50.00.");
-  assert.equal(detail({ refusal: "No single coin covers $50.00." }, true), null);
+  assert.equal(detail({ refusal: "No single coin covers $50.00. Most: $7.12 in SUI. Code: insufficient_balance." }, true), "No swap covers this launch. Code: insufficient_balance.");
   assert.match(detail({ failed: { status: "unavailable", code: "request_failed", requestId: "launch-12", retry: () => {} } })!, /Code: request_failed\. Reference: launch-12\./);
   assert.equal(detail({}), null);
 });

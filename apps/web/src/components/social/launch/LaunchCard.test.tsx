@@ -280,15 +280,21 @@ test("the fee total counts a saved draft's fee recipients, so it never disagrees
   assert.match(card(short), /data-over="true"/, "under 100 is wrong too, not only over");
 });
 
-test("an unfinished draft names its invalid fields on the button", () => {
+test("an unfinished draft names its invalid fields on the button, or under it while the wallet is checked", () => {
   const base = ready();
-  const unfinished = card({ ...base, draft: { ...base.draft, x_handle: "elon/evil" } });
+  const noWallet = { ...base, selfAddress: null, checkingWallet: false };
+  const draft = { ...base.draft, x_handle: "elon/evil" };
+  const unfinished = card({ ...noWallet, draft });
   assert.match(unfinished, /<button[^>]*data-launch=""[^>]*><span[^>]*>Fix the links to launch</);
   assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/, "a press leads to the bad field");
 
+  const checking = card({ ...base, draft });
+  assert.match(tagAt(checking, "data-launch"), /aria-disabled="true"/);
+  assert.ok(checking.indexOf("Fix the links to launch") > checking.indexOf('data-launch=""'));
+  assert.doesNotMatch(checking, /<button[^>]*data-launch=""[^>]*><span[^>]*>Fix/);
+
   // No wallet is not something the form can fix: the button names it, once the lookup is over.
-  assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /aria-disabled="true"/);
-  assert.match(card({ ...base, selfAddress: null, checkingWallet: false }), /<button[^>]*data-launch=""[^>]*>.*Verify your selected wallet to launch</);
+  assert.match(card(noWallet), /<button[^>]*data-launch=""[^>]*>.*Verify your selected wallet to launch</);
 });
 
 /**
@@ -419,7 +425,7 @@ test("following the guidance brings the first bad field on screen, not the top o
 
   const broken = ready({ recipientOpen: true, draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
-  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".note button")!.click());
   // The reveal waits a frame for the row it just opened to render.
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
@@ -535,7 +541,7 @@ test("the press waits for the Creator fees panel to expand", async (t) => {
     const finished = new Promise<void>(resolve => finish.set(panel, resolve));
     Object.defineProperty(panel, "getAnimations", { configurable: true, value: () => [{ transitionProperty: "height", finished }] });
   }
-  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>(".note button")!.click());
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
