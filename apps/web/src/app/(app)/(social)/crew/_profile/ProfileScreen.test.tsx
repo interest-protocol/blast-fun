@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
 import { cardIdentityKey } from "@blast/core/modules/social/contracts/card-identity.ts";
 
 const { document, window } = installTestDom();
@@ -10,6 +10,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
 const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
@@ -168,6 +169,32 @@ test("Share copies the link where there is no share sheet and says so in place, 
     host.remove();
     client.clear();
     window.history.replaceState(null, "", "/");
+  }
+});
+
+test("who you both follow arrives below Follow, Share and the wallet, so none of them moves", async () => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(
+      <AppRouterContext value={router}><PathnameContext value="/@kai"><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
+        <QueryProvider client={client}><SocialViewerProvider signedIn callsign="mira" getAccessToken={async () => "token"}>
+          <ProfileScreen data={{ own: false, ...LOADING }} nowMs={0} onEdit={noop} onShare={noop} profile={KAI} />
+        </SocialViewerProvider></QueryProvider>
+      </PresetPrefsProvider></PathnameContext></AppRouterContext>,
+    ));
+    const identity = host.querySelector('[aria-labelledby="profile-name"]')!;
+    const line = identity.lastElementChild!;
+    assert.equal(line.textContent, "", "nothing is said before the read ends");
+    assert.ok(identity.querySelector('[aria-label="Wallet"]')!.compareDocumentPosition(line) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    await act(async () => { client.setQueryData(queryKeys.me.mutuals("kai"), { accounts: [{ callsign: "theo", display_name: "Theo", avatar_url: null }], total: 1 }); });
+    await waitFor(() => line.textContent === "Followed by Theo", "the line to arrive in the place it had");
+    assert.equal(identity.lastElementChild, line);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
   }
 });
 

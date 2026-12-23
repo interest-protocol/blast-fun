@@ -4,12 +4,11 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
-import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden, useHydrated, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
 import { useCreatorInbox } from "#web/components/social/claim/use-creator-inbox.ts";
 import { walletQuery } from "#web/components/social/queries.ts";
-import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useCreatorEarnings } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
 import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-rewards.ts";
 import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
@@ -48,7 +47,6 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
     <>
       {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} />}
       <PageHeader title="Claims" />
-      {mode === "visitor" ? <SignIn /> : null}
       <RewardRoundsProvider meta={rewards.meta}><ClaimsView
         data={{
           mode,
@@ -88,13 +86,6 @@ function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount[
   if (!signedIn || status === "signed_out") return "visitor";
   if (account) return "ready";
   return status === "error" ? "error" : "no-account";
-}
-
-/** A visitor's sign-in, returning here; nothing while signed in or while the session is pending. */
-function SignIn() {
-  const gate = useSignInGate();
-  if (gate.signedIn || gate.sessionPending) return null;
-  return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} variant="primary">Sign in</KitButtonLink>;
 }
 
 type Read<Data> = Readonly<{ data: Data | undefined; isError: boolean; refetch: () => Promise<unknown> }>;
