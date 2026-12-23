@@ -46,9 +46,9 @@ const examples: KitExample[] = [
     id: "phone-header-down",
     title: "Header, a red day",
     frame: "phone",
-    height: 60,
+    height: 108,
     render: () => (
-      <PhoneHeader accountState="signed-in" homeHref="#home" wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
     ),
   },
   {
