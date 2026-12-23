@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { applyLoad, applyPaste, isFilled, isListPaste, rowsFromText, type AirdropMode, type DraftRow, type RowsDraft } from "#web/lib/airdrop/airdrop-model.ts";
 
@@ -28,10 +29,7 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
   }
   // Every change starts from the rows as they are by then: a file can finish loading after the list it replaces was paid.
   function edit(change: (draft: RowsDraft) => RowsDraft) {
-    setList((now) => {
-      const next = change(now.draft);
-      return next === now.draft ? now : { draft: next, undo: null };
-    });
+    setList((now) => ({ draft: change(now.draft), undo: null }));
   }
   function replace(change: (draft: RowsDraft) => RowsDraft, text: (filled: number) => string) {
     setList((now) => {
@@ -51,13 +49,9 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     amount: draft.amount,
     undo: undo?.text ?? null,
     setMode: (mode: AirdropMode) => edit((now) => ({ ...now, mode })),
-    /** Typed over the amount on screen: a file that set its own since keeps it. */
-    setAmount: (amount: string) => edit((now) => (now.amount === draft.amount ? { ...now, amount } : now)),
+    setAmount: (amount: string) => edit((now) => ({ ...now, amount })),
     change(id: number, patch: Partial<Pick<DraftRow, "address" | "amount">>) {
-      edit((now) => {
-        if (!now.rows.some((row) => row.id === id)) return now;
-        return { ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) };
-      });
+      edit((now) => ({ ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) }));
     },
     remove(id: number) {
       const empty = newRow();
@@ -87,7 +81,8 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
       if (text.length > MAX_LIST_BYTES) return false;
       const loaded = rowsOf(text);
       if (loaded.length === 0) return false;
-      replace((now) => applyLoad(now, loaded), (filled) => `Replaced ${plural(filled)}`);
+      // Drawn at once: a file arrives by itself, and a key or press meant for the old rows must not land on it unseen.
+      flushSync(() => replace((now) => applyLoad(now, loaded), (filled) => `Replaced ${plural(filled)}`));
       return true;
     },
     clear() {
@@ -104,7 +99,7 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
       });
     },
     restore() {
-      // Only the Undo that was pressed: a file that came in since has its own.
+      // Only the Undo on screen: once a payment took the paid wallets out, the earlier one brings nothing back.
       setList((now) => (undo && now.undo === undo ? { draft: undo.draft, undo: null } : now));
     },
   };
