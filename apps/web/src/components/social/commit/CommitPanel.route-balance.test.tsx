@@ -184,7 +184,7 @@ test("a press sends only the quote for what was typed, never the sale's own coin
     await panel.type(String(typed++));
     await waitFor(() => panel.buy().textContent === "Couldn’t get a price. Try again", "a quote that cannot pay");
     await panel.press();
-    assert.deepEqual(panel.sent, [], JSON.stringify(change));
+    assert.equal(panel.sent.length, 0, JSON.stringify(change));
   }
   change = {};
   await panel.type("30");
@@ -192,7 +192,7 @@ test("a press sends only the quote for what was typed, never the sale's own coin
   const later = t.mock.method(Date, "now", (now => () => now + 3_600_000)(Date.now()));
   await panel.press();
   later.mock.restore();
-  assert.deepEqual(panel.sent, [], "it ran out before the press");
+  assert.equal(panel.sent.length, 0, "it ran out before the press");
   await waitFor(() => /You contribute 59.7 USDC/.test(panel.text()) && !isOff(panel.buy()), "a fresh quote for 30");
   await panel.press();
   await waitFor(() => panel.sent.length === 1, "the payment");
