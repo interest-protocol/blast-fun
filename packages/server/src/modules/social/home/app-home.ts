@@ -38,7 +38,7 @@ import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 import { readAppHomeMetrics } from "./app-home-metrics.ts";
 import { pastLineOf, readPastLines } from "./past-lines.ts";
-import { readFilteredHomeColumns } from "./app-home-filtered.ts";
+import { readFilteredHomeBoards, type HomeBoardColumns } from "./app-home-filtered.ts";
 
 export type AppHomeOptions = Readonly<{ liveMetrics?: boolean; filters?: AppHomeFilters }>;
 
@@ -303,30 +303,48 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
   };
 }
 
+type LiveOptions = Pick<AppHomeOptions, "liveMetrics">;
+
+/** The app Home for one window from its three bases. */
+export async function readAppHome(
+  db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, options: LiveOptions = {},
+): Promise<AppHome> {
+  const [board] = await assembleBoards(db, window, context, bases, [{ columns: appHomeColumns(bases, window) }], options);
+  return board!;
+}
+
 /**
- * The app Home for one window from its three bases: each column's coins
+ * A filtered board for each of `filters`, in one build: a coin on several of them is read once, and however many
+ * there are, the build sends the reads of one. A board whose own filter cannot be read fails alone.
+ */
+export async function readFilteredAppHomes(
+  db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: readonly AppHomeFilters[], options: LiveOptions = {},
+): Promise<readonly PromiseSettledResult<AppHome>[]> {
+  const read = await Promise.allSettled(readFilteredHomeBoards(db.replica, window, context, { curves: bases.new, all: bases.all, sales: bases.sales }, filters));
+  const picked = read.flatMap((board) => (board.status === "fulfilled" ? [board.value] : []));
+  const built = picked.length === 0 ? [] : await assembleBoards(db, window, context, bases, picked, options);
+  return read.map((board) => (board.status === "fulfilled" ? { status: "fulfilled", value: built[picked.indexOf(board.value)]! } : board));
+}
+
+/**
+ * The app Homes of one window from the same three bases: each column's coins
  * assembled from its own base (as a Discover page is; columns of one base together), their links and
  * latest trades in one more round, and their heat (`heat.ts`, the HOT flame)
  * in one more. The read is as fresh as its oldest base: `clock_ms` and
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(
-  db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, options: AppHomeOptions = {},
-): Promise<AppHome> {
-  const { columns, lastTrades } = options.filters
-    ? await readFilteredHomeColumns(db.replica, window, context, { curves: bases.new, all: bases.all, sales: bases.sales }, options.filters)
-    : { columns: appHomeColumns(bases, window) };
+async function assembleBoards(
+  db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, boards: readonly HomeBoardColumns[], options: LiveOptions,
+): Promise<readonly AppHome[]> {
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
-  const picked = APP_HOME_COLUMNS.flatMap((column) => columns[column]);
   const visible = visibleKinds(context.hiddenKinds);
   const newest = APP_HOME_COLUMNS.map((column) => baseOf[column].bounds)
     .reduce((a, b) => a.marketCheckpoint >= b.marketCheckpoint ? a : b);
   const { marketCheckpoint } = newest;
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
-  const pickedTypes = picked.map(({ facts }) => facts.coin_type);
   // A lane's sales come from the sales base, so they are assembled with its commits, not the curves' trades.
   const sourceOf = (column: AppHomeColumn, { facts }: Candidate) =>
     column !== "graduated" && bases.sales !== undefined && facts.presale_id !== null ? bases.sales : baseOf[column];
@@ -336,15 +354,18 @@ export async function readAppHome(
       read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
     }), { window });
   };
-  // Lanes of one base are assembled together: a filtered New and Bonding share the filling curves, and both lanes the sales.
-  const bySource = Map.groupBy(
-    APP_HOME_COLUMNS.flatMap((column) => columns[column].map((candidate) => ({ column, candidate, source: sourceOf(column, candidate) }))),
-    ({ source }) => source,
-  );
+  // Lanes of one base are assembled together, each coin once: a filtered New and Bonding share the filling curves, both
+  // lanes the sales, and the boards of one build most of their coins. A row is the same on every board that shows it.
+  const shown = boards.flatMap(({ columns }) => APP_HOME_COLUMNS.flatMap((column) =>
+    columns[column].map((candidate) => ({ column, candidate, source: sourceOf(column, candidate) }))));
+  const bySource = [...Map.groupBy(shown, ({ source }) => source)].map(([source, lanes]) =>
+    [source, [...new Map(lanes.map((row) => [keyOf(row.candidate), row])).values()]] as const);
+  const picked = bySource.flatMap(([, lanes]) => lanes.map(({ candidate }) => candidate));
+  const pickedTypes = picked.map(({ facts }) => facts.coin_type);
   const [metrics, assembled, details, heat, creators, madeFor, pros, pastLines] = await Promise.all([
     // First, so its budget is not spent behind the board's other reads when they take turns (`limitedReads`).
     options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible, context.trackedPoolMarket) : undefined,
-    Promise.all([...bySource].map(async ([source, lanes]) => {
+    Promise.all(bySource.map(async ([source, lanes]) => {
       const step = `assemble_${[...new Set(lanes.map(({ column }) => column))].join("_")}${source === bases.sales ? "_sales" : ""}`;
       const coins = await assemble(source, lanes.map(({ candidate }) => candidate), step);
       return [source, new Map(coins.map((coin) => [coin.presale_id ?? coin.coin_type, coin]))] as const;
@@ -360,21 +381,23 @@ export async function readAppHome(
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
     readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
   ]);
-  const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
-    column, columns[column].flatMap((candidate) => {
-      const coin = assembled.get(sourceOf(column, candidate))?.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
-      if (!coin) return [];
-      const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
-      return [{ ...row,
-        ...metrics?.(row),
-        ...(column === "graduated" && lastTrades && { last_trade_ms: Math.max(lastTrades.get(coin.coin_type) ?? 0, row.last_trade_ms ?? 0) || null }),
-        ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
-        // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
-        ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
-        ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
-        ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
-      }];
-    }),
-  ])) as Record<AppHomeColumn, AppHomeCoin[]>;
-  return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };
+  return boards.map(({ columns, lastTrades }) => {
+    const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
+      column, columns[column].flatMap((candidate) => {
+        const coin = assembled.get(sourceOf(column, candidate))?.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
+        if (!coin) return [];
+        const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
+        return [{ ...row,
+          ...metrics?.(row),
+          ...(column === "graduated" && lastTrades && { last_trade_ms: Math.max(lastTrades.get(coin.coin_type) ?? 0, row.last_trade_ms ?? 0) || null }),
+          ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
+          // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
+          ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
+          ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
+          ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
+        }];
+      }),
+    ])) as Record<AppHomeColumn, AppHomeCoin[]>;
+    return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };
+  });
 }
