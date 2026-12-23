@@ -40,7 +40,7 @@ function Example({ suggestion, atMinimum = false, completed = false, payment, ru
       ...(completed ? { sheetOpen: true, completedLaunch: { publishedLaunchId: "0x" + "1".repeat(64), logoUrl: sample, draft: { ...base.draft, name: "Wheels", symbol: "WHEEL" } } } : {}),
       selectPostQuantum: Boolean(payment),
       ...(payment && payment !== "new" ? { publishing: true, stored: { publishing: true, post_quantum: terms, payment_state: payment } as LaunchState['stored'] } : {}),
-      phase: 'ready', reviewed, logoUrl, logoPreview, logoFailed,
+      phase: 'ready', checkingWallet: false, reviewed, logoUrl, logoPreview, logoFailed,
       draft: { ...base.draft, virtual_quote: 268, graduation_target: 759, ...(type && { quote_type: type, ...amounts }) },
       advancedOpen: !!type, suggestedQuote: type ? { type, atMinimum } : null,
       amountsFor: null,

@@ -1371,8 +1371,8 @@ Keep the three costs in the same place while the action requests a fresh price.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `coin-returns` | Weekly and launch returns | both |
-| `coin-sparse` | Missing history | both |
+| `coin-returns` | Every period | both |
+| `coin-sparse` | Eight hours old, one missing price | both |
 
 ### CoinRiskCard
 
@@ -2623,6 +2623,8 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-ready` | Wallet, Withdraw: 2 SUI to a 0x address, ready | desktop |
 | `wallet-withdraw-name` | Wallet, Withdraw: to a name.sui, resolved | desktop |
 | `wallet-withdraw-over` | Wallet, Withdraw: more than you hold | desktop |
+| `wallet-withdraw-address` | Wallet, Withdraw: not an address | desktop |
+| `wallet-withdraw-lookup` | Wallet, Withdraw: looking up a name.sui | desktop |
 | `wallet-withdraw-checking` | Wallet, Withdraw: checking the account preference | desktop |
 | `wallet-withdraw-retry` | Wallet, Withdraw: retry the account preference | desktop |
 | `wallet-withdraw-counting` | Wallet, Withdraw: Undo enabled, sending in 3 | desktop |
@@ -2631,6 +2633,7 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-withdraw-done` | Wallet, Withdraw: Sent | desktop |
 | `wallet-phone-withdraw` | Phone wallet, Withdraw flow sheet: your coins | phone |
 | `wallet-phone-withdraw-ready` | Phone wallet, Withdraw flow sheet: ready | phone |
+| `wallet-phone-withdraw-over` | Phone wallet, Withdraw flow sheet: more than you hold | phone |
 | `wallet-phone-withdraw-sending` | Phone wallet, Withdraw flow sheet: sending immediately by default | phone |
 | `wallet-phone-withdraw-checking` | Wallet, Withdraw: checking the account preference | phone |
 | `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |

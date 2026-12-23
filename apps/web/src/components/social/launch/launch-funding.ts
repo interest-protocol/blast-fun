@@ -7,8 +7,11 @@ export function roundedShortfall(atoms: bigint, decimals: number) {
   return groupedExact({ n: (atoms + step - 1n) / step * step, scale: decimals }, 2);
 }
 
+/** "Add 0.57 SUI": what a press on the main button does while the wallet is short. */
+export const addFundsText = (atoms: bigint, decimals: number, symbol: string) => `Add ${roundedShortfall(atoms, decimals)} ${symbol}`;
+
 export function shortfallText(atoms: bigint, decimals: number, symbol: string) {
-  return `Add ${roundedShortfall(atoms, decimals)} ${symbol} to continue.`;
+  return `${addFundsText(atoms, decimals, symbol)} to continue.`;
 }
 
 /** The same line while balances are hidden: next to a known cost, the missing amount would give the balance away. */

@@ -169,7 +169,7 @@ function openFreshDraft(current: LaunchState, completedLaunch?: LaunchState["com
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: current.accountId }, "", `/launch?new_draft=${draftId}#coin`);
   launchStore.reset({
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
-    selfAddress: current.selfAddress, networkFees: current.networkFees, walletSigner: current.walletSigner,
+    selfAddress: current.selfAddress, networkFees: current.networkFees, walletSigner: current.walletSigner, checkingWallet: current.checkingWallet,
     completedLaunch, sheetOpen: !!completedLaunch,
     // A blank editor keeps what the page knows: a launch just finished is no longer waiting to be.
     recoveredDrafts: completedLaunch ? current.recoveredDrafts.filter((item) => item.draft_id !== current.draftId) : current.recoveredDrafts,

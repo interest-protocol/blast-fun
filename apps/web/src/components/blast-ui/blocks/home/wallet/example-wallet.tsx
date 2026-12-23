@@ -81,34 +81,39 @@ const ROWS: readonly WalletWithdrawRow[] = [
 
 const noop = () => {};
 
-export type WithdrawDemo = "list" | "none" | "empty" | "loading" | "form" | "ready" | "name" | "over" | "checking" | "retry" | "counting" | "sending" | "failed" | "done";
+export type WithdrawDemo = "list" | "none" | "empty" | "loading" | "form" | "ready" | "name" | "over" | "address" | "lookup" | "checking" | "retry" | "counting" | "sending" | "failed" | "done";
 
-type WalletWithdrawLine = Readonly<{ text: string; err: boolean }>;
+type FormView = Extract<WalletWithdrawView, { step: "form" }>;
 type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "empty" | "loading" | "done">;
 
 const SEND_LINE = (to: string) => `Send 2 SUI ($6.40) to ${to}. Transfers can’t be reversed.`;
-const FORM_LINE: Readonly<Record<FormDemo, WalletWithdrawLine>> = {
-  form: { text: "", err: false },
+const NO_LINE = { text: "", err: false };
+const FORM_LINE: Readonly<Record<FormDemo, FormView["line"]>> = {
+  form: NO_LINE,
+  address: NO_LINE,
+  lookup: NO_LINE,
+  over: NO_LINE,
+  counting: NO_LINE,
+  sending: NO_LINE,
   checking: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
   retry: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
-  counting: { text: "", err: false },
-  sending: { text: "", err: false },
-  over: { text: "Not enough SUI. You have 140.1.", err: true },
   failed: { text: "Your wallet said no. Nothing was sent.", err: true },
   ready: { text: SEND_LINE("0x5c3e…9e1a"), err: false },
   name: { text: SEND_LINE("pal.sui"), err: false },
 };
-const FORM_LABEL: Readonly<Record<FormDemo, string>> = {
-  form: "Enter an amount",
-  checking: "Checking settings",
-  retry: "Retry settings",
-  counting: "Sending in 3",
-  sending: "Sending",
-  over: "Not enough SUI",
-  failed: "Withdraw 2 SUI",
-  ready: "Withdraw 2 SUI",
-  name: "Withdraw 2 SUI",
+/** What stands in the button's way in each state; the others are ready to send. */
+const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>>>> = {
+  form: { block: { reason: "Enter an amount", goTo: noop } },
+  over: { block: { reason: "Not enough SUI", tone: "wrong", goTo: noop } },
+  address: { block: { reason: "Use a 0x address or name.sui", tone: "wrong", goTo: noop } },
+  lookup: { waiting: "Looking up pal.sui" },
+  checking: { waiting: "Checking your settings" },
+  retry: { block: { reason: "Settings didn’t load. Try again", fix: noop } },
+  counting: { working: "Sending in 3" },
+  sending: { working: "Sending…" },
 };
+const FORM_TO: Readonly<Partial<Record<FormDemo, string>>> = { form: "", address: "0x12", lookup: "pal.sui", name: "pal.sui" };
+const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…9e1a" };
 
 function formView(demo: FormDemo): WalletWithdrawView {
   const empty = demo === "form";
@@ -124,17 +129,14 @@ function formView(demo: FormDemo): WalletWithdrawView {
     usd: empty ? "≈ $0.00" : over ? "≈ $640.00" : "≈ $6.40",
     preset: null,
     onPreset: noop,
-    to: empty ? "" : demo === "name" ? "pal.sui" : FRIEND,
+    to: FORM_TO[demo] ?? FRIEND,
     onTo: noop,
-    toBad: false,
-    resolved: demo === "name" ? "pal.sui → 0x5c3e…9e1a" : null,
+    toBad: demo === "address",
+    resolved: FORM_RESOLVED[demo] ?? null,
     fee: "sponsored",
     line: FORM_LINE[demo],
-    label: FORM_LABEL[demo],
-    off: empty || over || demo === "checking",
-    sending: demo === "sending",
+    action: { verb: "Withdraw 2 SUI", onPress: noop, ...FORM_ACTION[demo] },
     counting,
-    onPress: noop,
     onUndo: noop,
     onChange: noop,
     announce: counting ? "Sending 2 SUI in 3 seconds. Undo to cancel." : "",

@@ -13,8 +13,7 @@ for (const theme of ["light", "dark"] as const) {
     const payment = page.getByLabel("Launch payment");
     const action = page.locator("[data-launch]");
     const toggle = page.getByRole("switch", { name: "Post-quantum publishing" });
-    await page.getByText("Add 1.57 SUI to continue.").waitFor();
-    assert.equal(await action.innerText(), "Add funds");
+    await action.getByText("Add 1.57 SUI", { exact: true }).waitFor();
     const ticker = page.locator('[data-f="symbol"]');
     await ticker.fill("GLOW");
     await ticker.press("Enter");
@@ -22,7 +21,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const on of [false, true]) {
       if (on) await toggle.click();
       await payment.getByText(on ? "Launch fee" : "Creation fee").waitFor();
-      await page.getByText(on ? "Add 1.07 SUI to continue." : "Add 1.57 SUI to continue.").waitFor();
+      await action.getByText(on ? "Add 1.07 SUI" : "Add 1.57 SUI", { exact: true }).waitFor();
       for (const width of [320, 407, 768, 1054, 1414]) {
         await page.setViewportSize({ width, height: 900 });
         await action.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -36,7 +35,7 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
     await page.locator('[data-f="first_buy"]').fill("1");
-    await page.getByText("Add 2.07 SUI to continue.").waitFor();
+    await action.getByText("Add 2.07 SUI", { exact: true }).waitFor();
     await action.click();
     const sheet = page.getByRole("dialog");
     await sheet.waitFor();

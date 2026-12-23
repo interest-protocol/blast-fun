@@ -4,8 +4,8 @@ import { launchCreatorFeeRecipient, launchOwnSui, launchQuote, toAtomic, type La
 import { INITIAL_LAUNCH_GAS_RESERVE_MIST, launchPostQuantumTermsSchema, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
-import { shortfallText } from "./launch-funding";
+import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { addFundsText } from "./launch-funding";
 import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
 import { walletQuery } from "../queries";
@@ -14,7 +14,7 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import type { TradeQuoteRead } from "../trade/trade-quotes";
 import { planLaunchPay, reviewedDrift, SUI_PAY_COIN, withExactBalances, type LaunchPayPlan, type LaunchPayRefusal, type PayCoin } from "./launch-pay-plan";
-import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, selectedPostQuantum, visibleIssues, type LaunchState, type PressedFor } from "./launch-store";
+import { amountsPending, issuesOf, creationFeeOf, launchStore, validFirstBuy, selectedPostQuantum, type LaunchState, type PressedFor } from "./launch-store";
 
 // The worker pays only for publishing. Registration may already be done.
 // create_launch always needs at least the minimum Sui gas budget. The actual
@@ -112,7 +112,8 @@ export function pressedDrift(state: LaunchState, plan: LaunchPayPlan, costs: Cos
 /** A card refusal: its words without "Nothing was sent." (nothing was pressed), with a code line. */
 export function cardRefusal(result: LaunchPayRefusal): LaunchPayRefusal {
   const code = result.action === "fund" ? "insufficient_balance" : result.action === "retry" ? "service_unavailable" : "price_moved";
-  return { ...result, refusal: diagnosticMessage(result.refusal.replace(/ Nothing was sent\./g, ""), { code }) };
+  const words = (text: string) => diagnosticMessage(text.replace(/ Nothing was sent\./g, ""), { code });
+  return { ...result, refusal: words(result.refusal), ...(result.why && { why: words(result.why) }) };
 }
 
 /** What a review's plan was made for: the wallet, the amounts, and the exact balances of the coins they need. */
@@ -125,7 +126,7 @@ function restoringOf(state: LaunchState) {
   return Boolean(state.publishing && state.stored?.publishing && state.selfAddress && !state.publishedLaunchId && state.receipt === undefined);
 }
 
-/** The old "Add X to continue", or null when the wallet covers every payment in its own coins. */
+/** "Add X", or null when the wallet covers every payment in its own coins. */
 function directShortfall(state: LaunchState, costs: Costs, available: bigint | null, other: bigint | null) {
   return restoringOf(state) || state.stored?.payment_state === "waiting" ? null : paymentShortfall(costs, available, other);
 }
@@ -139,34 +140,49 @@ function routeView(state: LaunchState, costs: Costs, available: bigint | null, o
   return base === null || !stored || stored.base !== base ? { status: "loading" } : stored;
 }
 
+/** The refusal in words that give no hidden balance away; its code stays. */
+function balanceSafeWhy(route: RouteView): string | null {
+  if (route.status !== "refused") return null;
+  if (route.action === "retry") return route.refusal;
+  return route.why ?? `No swap covers this launch. ${splitDiagnostic(route.refusal).detail ?? ""}`.trim();
+}
+
 function paymentShortfall(costs: Costs, available: bigint | null, other: bigint | null) {
   if (!costs) return null;
-  if (available !== null && available < costs.required) return shortfallText(costs.required - available, 9, "SUI");
-  if (other !== null && other < costs.buy) return shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
+  if (available !== null && available < costs.required) return addFundsText(costs.required - available, 9, "SUI");
+  if (other !== null && other < costs.buy) return addFundsText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
   return null;
 }
 
-/** The shortfall to show, and for a Blast wallet short of a payment, the review's swaps instead. */
-function routedPayment(state: LaunchState, costs: Costs, available: bigint | null, other: bigint | null) {
+/** The full wallet read behind the plan failed: why, and the read again. */
+type WalletFailure = Readonly<{ why: string; retry: () => void }>;
+
+/** What the wallet is short of, or for a Blast wallet the review's swaps instead, and why no swap covers it. */
+function routedPayment(state: LaunchState, costs: Costs, available: bigint | null, other: bigint | null, walletFailure: WalletFailure | null) {
   const direct = directShortfall(state, costs, available, other);
+  const none = { short: direct, refusal: null, refusalWhy: null, routed: null, routeRetry: null, quoting: false };
   // A Blast wallet short of a payment pays it from another coin once the review's quotes answer.
-  if (direct === null || !launchRoutes(state)) return { shortfall: direct, routed: null, routeRetry: null, quoting: false };
+  if (direct === null || !launchRoutes(state)) return none;
   const route = routeView(state, costs, available, other);
+  if (route.status === "loading" && walletFailure) return { ...none, refusal: walletFailure.why, refusalWhy: walletFailure.why, routeRetry: walletFailure.retry };
   return {
-    shortfall: route.status === "refused" ? route.refusal : null,
+    // The plan may ask for less than the direct payment: a swap covers the rest.
+    short: route.status === "refused" ? route.add ?? direct : null,
+    refusal: route.status === "refused" ? route.refusal : null,
+    refusalWhy: balanceSafeWhy(route),
     routed: route.status === "ready" ? route.plan : null,
     routeRetry: route.status === "refused" && route.action === "retry" ? () => launchStore.set({ payRoute: undefined }) : null,
     quoting: route.status === "loading",
   };
 }
 
-function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance) {
+function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance, walletFailure: WalletFailure | null = null) {
   const balances = costs?.separate ? [sui, quote] : [sui];
   const failed = balances.find((b): b is Extract<WalletCoinBalance, { status: "unavailable" }> => b.status === "unavailable" && !b.retrying);
   const restoring = restoringOf(state);
   const available = sui.status === "ready" ? sui.atoms : null;
   const other = costs?.separate && quote.status === "ready" ? quote.atoms : null;
-  const { shortfall, routed, routeRetry, quoting } = routedPayment(state, costs, available, other);
+  const { short, refusal, refusalWhy, routed, routeRetry, quoting } = routedPayment(state, costs, available, other, walletFailure);
   const loading = restoring || quoting || balances.some(b => b.status === "loading" || (b.status === "unavailable" && b.retrying));
   const busy = state.sheetOpen && !state.publishError;
   const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
@@ -174,13 +190,11 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;
-  const ready = Boolean(active && state.stored?.payment_state !== "refunded" && state.stored?.payment_state !== "refunding" && !finish && costs && !failed && !loading && !shortfall
+  const ready = Boolean(active && state.stored?.payment_state !== "refunded" && state.stored?.payment_state !== "refunding" && !finish && costs && !failed && !loading && !short
     && !state.pendingReset && !state.pendingImages
     && !state.logoPreview && !state.coverPreview && !state.logoFailed);
-  // An incomplete draft can reveal its errors, but can never reach signing.
-  const canReview = ready && !state.publishing && visibleIssues(state, issues).length > 0;
   const eligible = Boolean(ready && costs?.valid && !amountsPending(state) && state.logoUrl && issues.length === 0);
-  return { costs, available, other, shortfall, failed, loading, canReview, eligible, busy, finish, restoring, wrongWallet, routed, routeRetry, quoting };
+  return { costs, available, other, short, refusal, refusalWhy, failed, loading, eligible, busy, finish, restoring, wrongWallet, routed, routeRetry, quoting };
 }
 
 export function checksSigner(state: LaunchState) {
@@ -192,8 +206,8 @@ export function useLaunchPayment(state: LaunchState, issues: readonly LaunchIssu
   const check = checksSigner(state);
   const sui = useWalletCoinBalance(state.selfAddress, SUI_COIN_TYPE, check);
   const quote = useWalletCoinBalance(state.selfAddress, state.draft.quote_type, check && !!costs?.separate);
-  useLaunchPayRoute(state, costs, sui, quote, check);
-  return launchPayment(state, issues, costs, sui, quote);
+  const walletFailure = useLaunchPayRoute(state, costs, sui, quote, check);
+  return launchPayment(state, issues, costs, sui, quote, walletFailure);
 }
 
 /** How long the review waits for amounts and balances to settle before it quotes. */
@@ -205,9 +219,9 @@ const QUOTE_FAILED: LaunchPayRefusal = { refusal: "Couldn’t get a swap quote."
  * The review's plan for a Blast wallet short of a payment: the full wallet read (every coin, with
  * prices for ranking) and one quote per payment, at most two after a near miss, once the amounts
  * and balances settle. It is not refreshed while it is on screen: a press quotes again and holds
- * the new figures to these.
+ * the new figures to these. Returns the wallet read when it failed: no plan comes without it.
  */
-function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance, check: boolean) {
+function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBalance, quote: WalletCoinBalance, check: boolean): WalletFailure | null {
   const { available, other, base } = payRouteAsk(state, costs, sui, quote, check);
   const { getAccessToken } = useSocialViewer();
   const client = useAppQueryClient();
@@ -233,6 +247,10 @@ function useLaunchPayRoute(state: LaunchState, costs: Costs, sui: WalletCoinBala
       if (stored?.key === key && stored.status === "loading") launchStore.set({ payRoute: undefined });
     };
   }, [key, base, wantsPlan]);
+  // A wallet the server could not read also answers, without its coins.
+  const settled = wallet.isError || wallet.data !== undefined;
+  if (base === null || coins !== null || !settled || wallet.isFetching) return null;
+  return { why: publicErrorMessage(wallet.error, "Couldn’t read your wallet.", "service_unavailable"), retry: () => { void wallet.refetch(); } };
 }
 
 /** The balances a review's plan reads, and what it is made for: null when no plan is wanted. */

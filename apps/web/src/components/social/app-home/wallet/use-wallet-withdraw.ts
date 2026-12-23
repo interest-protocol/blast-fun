@@ -77,10 +77,11 @@ function listNote(rows: readonly unknown[] | null, held: boolean): string | null
   return held ? "No coin matches. Try the ticker." : "No coins yet";
 }
 
-function withdrawButton(form: WithdrawFormView, busy: boolean, preference: WithdrawalPreference) {
-  if (busy || !form.ready || preference.status === "ready") return { label: form.label, off: form.off };
-  if (preference.status === "error") return { label: "Retry settings", off: false };
-  return { label: "Checking settings", off: true };
+/** A form that is ready still waits for the account's Undo choice: sending without it would skip an Undo the trader asked for. */
+function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormView, preference: WithdrawalPreference) {
+  if (ready === null || preference.status === "ready") return { verb, block, waiting, working };
+  if (preference.status === "error") return { verb, block: { reason: "Settings didn’t load. Try again", fix: preference.retry }, working };
+  return { verb, waiting: "Checking your settings", working };
 }
 
 /**
@@ -97,6 +98,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
   const [preset, setPreset] = useState<WithdrawPreset | null>(null);
   const [to, setTo] = useState("");
   const [lookup, setLookup] = useState<NameLookup | null>(null);
+  const [lookups, setLookups] = useState(0);
   const [count, setCount] = useState(0);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<WithdrawFailure | null>(null);
@@ -151,7 +153,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
       live = false;
       window.clearTimeout(wait);
     };
-  }, [name]);
+  }, [name, lookups]);
 
   if (done) return doneView(done, fee, () => onSent(done, true));
 
@@ -175,7 +177,14 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     };
   }
 
-  const form = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending, failure });
+  const lookUpAgain = () => {
+    setLookup(null);
+    setLookups((n) => n + 1);
+  };
+  const form = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending, failure }, {
+    focus: focusWithdrawField,
+    retryName: lookUpAgain,
+  });
   const busy = count > 0 || sending;
   const max = maxWithdrawAtoms(coin, fee);
 
@@ -253,27 +262,23 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     onTo: (text) => {
       if (busy) return;
       setTo(text);
+      // A name entered again, even the same one, is looked up again: its owner may have moved it meanwhile.
+      lookUpAgain();
       setFailure(null);
     },
     toBad: form.toBad,
     resolved: form.resolved,
     fee,
     line: form.line,
-    ...withdrawButton(form, busy, preference),
-    sending,
-    counting: count > 0,
-    onPress: () => {
-      if (!active || busy || held.current) return;
-      if (form.ready === null) {
-        if (form.focus) focusWithdrawField(form.focus);
-        return;
-      }
-      if (preference.status !== "ready") {
-        if (preference.status === "error") preference.retry();
-        return;
-      }
-      start({ coin, ...form.ready });
+    action: {
+      ...withdrawAction(form, preference),
+      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient].join(" ") : undefined,
+      onPress: () => {
+        if (!active || busy || held.current || form.ready === null || preference.status !== "ready") return;
+        start({ coin, ...form.ready });
+      },
     },
+    counting: count > 0,
     onUndo: undo,
     onChange: () => {
       if (busy) return;

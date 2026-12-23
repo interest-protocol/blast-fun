@@ -93,6 +93,8 @@ export const queryKeys = {
       (points === undefined
         ? [ROOT, "public", "prices", "history", subject, window]
         : [ROOT, "public", "prices", "history", subject, window, points]) as readonly (string | number)[],
+    /** One coin's opening prices, for the period tiles under its chart. */
+    opens: (coin: string) => [ROOT, "public", "prices", "opens", coin] as const,
     batches: [ROOT, "public", "prices", "batch"] as const,
     batch: (window: string, ids: string) => [ROOT, "public", "prices", "batch", window, ids] as const,
   },

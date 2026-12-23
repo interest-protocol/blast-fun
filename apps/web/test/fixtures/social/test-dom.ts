@@ -302,6 +302,18 @@ export function secondTap(button: HTMLElement): void {
   button.dispatchEvent(click);
 }
 
+/** One mouse press on `button`, with `change` between the moment it goes down and the moment it lifts. */
+export async function pressDuring(button: HTMLElement, change: () => Promise<void>): Promise<void> {
+  const { act } = await import("react");
+  const send = (type: "pointerdown" | "pointerup" | "click") => act(async () => {
+    button.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", detail: type === "click" ? 1 : 0 }));
+  });
+  await send("pointerdown");
+  await change();
+  await send("pointerup");
+  await send("click");
+}
+
 export function recordClipboardWrites(t: TestContext) {
   const writes: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");

@@ -12,7 +12,7 @@ import { curveAtCheckpoint } from "../curve-checkpoint";
 import { tabMarketStream, type MarketStreamState } from "../market-stream-hub";
 import { useMarketPoll } from "../use-market-poll";
 import { activityRequests } from "./activity-requests";
-import { createActivityReader, readFlow } from "./activity-client";
+import { activityReaderAfter, readFlow } from "./activity-client";
 import { browserAnchorPorts, keepAnchorInView } from "./anchor-keeper";
 import { chartActivityRows, createActivityFeed, linkTarget, listStart, shownActivity } from "./activity-feed";
 import { followLiveTrades } from "./activity-live";
@@ -105,8 +105,7 @@ function CoinActivityFeed({ source, compact, initialActivity, start }: CoinActiv
   useEffect(() => requests.cancel, [requests]);
   const [feed] = useState(() => {
     const expected = network && deployment ? { network, deployment } : null;
-    const retryAt = initialActivity?.kind === "rows" && initialActivity.feeRetryMs ? Date.now() + initialActivity.feeRetryMs : 0;
-    const readPage = createActivityReader(launchId, Date.now, { retryAt });
+    const readPage = activityReaderAfter(launchId, initialActivity);
     return createActivityFeed({
       start,
       initialActivity,

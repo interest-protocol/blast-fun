@@ -136,7 +136,7 @@ test("a short first buy is swapped from SUI after the launch’s own SUI and gas
 
   // Gas is never routed: a wallet short of it is asked for SUI, as before.
   const gasShort = await plan({ coins: [sui(1.5), usdc(500)], fee, buy: 50_000_000n, gas, read });
-  assert.deepEqual(gasShort, { refusal: "Add 0.5 SUI to continue.", action: "fund" });
+  assert.deepEqual(gasShort, { refusal: "Add 0.5 SUI to continue.", action: "fund", add: "Add 0.5 SUI" });
 });
 
 test("a SUI quote coin pays the fee and first buy with one quote: the first buy’s, or the fee’s alone", async () => {
@@ -169,6 +169,7 @@ test("a swap that moves the price over 3%, or by an unknown amount, is refused w
   const high = await plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, read: router({ impactBps: 450 }).read });
   assert.ok("refusal" in high);
   matchText(high.refusal, /^Paying with USDC moves its price 4\.5%, over the 3% limit\. Nothing was sent\. Add 1 SUI to continue\.$/);
+  matchText(high.why ?? "", /^Paying with USDC moves its price 4\.5%, over the 3% limit\. Nothing was sent\.$/);
   const unknown = await plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, read: router({ impactBps: null }).read });
   assert.ok("refusal" in unknown);
   matchText(unknown.refusal, /^Paying with USDC has an unknown price impact\./);
@@ -176,6 +177,7 @@ test("a swap that moves the price over 3%, or by an unknown amount, is refused w
   const refused = await plan({ coins: [sui(3), usdc(60)], fee: 2n * SUI_ATOMS, read: router({ refuse: "insufficient_balance" }).read });
   assert.ok("refusal" in refused);
   matchText(refused.refusal, /^USDC can spend 60 USDC; the fee needs 5\.0\d USDC\. Nothing was sent\./);
+  assert.equal(refused.why, undefined, "it says what the wallet holds");
 });
 
 test("a press quotes the reviewed coins again and stops, resumably, when a payment costs over 3% more", async () => {

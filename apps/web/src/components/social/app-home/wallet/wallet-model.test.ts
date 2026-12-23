@@ -12,7 +12,17 @@ const coin = (over: Partial<WalletCoinView>): WalletCoinView => ({
 });
 const SUI = coin({});
 const AUG = coin({ key: "p1", coinType: "0x1::aug::AUG", symbol: "AUG", name: "August", decimals: 6, atoms: 29_040_000_000_000n, amount: 29_040_000, price: 0.000148, value: 4298.42, round: false });
-const form = (over: Partial<WithdrawInput>) => withdrawForm({ coin: SUI, fee: "sponsored", own: OWN, amount: "", to: "", lookup: null, count: 0, sending: false, failure: null, ...over });
+const form = (over: Partial<WithdrawInput>) => withdrawForm({ coin: SUI, fee: "sponsored", own: OWN, amount: "", to: "", lookup: null, count: 0, sending: false, failure: null, ...over }, {
+  focus: (field) => pressed.push(field),
+  retryName: () => pressed.push("name"),
+});
+const pressed: string[] = [];
+/** The button's words, whether they carry the warning mark, and where a press on them leads. */
+const reason = (over: Partial<WithdrawInput>) => {
+  const { reason: words, tone, fix, goTo } = form(over).block!;
+  (fix ?? goTo)!();
+  return [words, ...(tone ? [tone] : []), pressed.pop()];
+};
 
 test("formats amounts and dollars as the board does", () => {
   assert.equal(kfmt(29_040_000), "29.04M");
@@ -55,49 +65,51 @@ test("presets cut to the board's places and Max sends the exact balance", () => 
   assert.equal(presetText(AUG, 3n, 25), "0");
 });
 
-test("the form asks for an amount, then an address, then names the send", () => {
-  assert.equal(form({}).label, "Enter an amount");
-  assert.equal(form({}).focus, "amount");
-  assert.equal(form({ amount: "2" }).label, "Enter an address");
-  assert.equal(form({ amount: "2" }).focus, "to");
+test("the button asks for an amount, then an address, then names the send", () => {
+  assert.deepEqual(reason({}), ["Enter an amount", "amount"]);
+  assert.deepEqual(reason({ amount: "2" }), ["Enter an address", "to"]);
   const ready = form({ amount: "2", to: FRIEND });
-  assert.equal(ready.label, "Withdraw 2 SUI");
-  assert.equal(ready.off, false);
+  assert.deepEqual([ready.verb, ready.block, ready.waiting], ["Withdraw 2 SUI", null, false]);
   assert.deepEqual(ready.line, { text: "Send 2 SUI ($6.40) to 0xbbbb…bbbb. Transfers can’t be reversed.", err: false });
   assert.equal(ready.ready?.atoms, 2_000_000_000n);
   assert.equal(ready.ready?.recipient, FRIEND);
 });
 
-test("the form names each mistake", () => {
-  const over = form({ amount: "999", to: FRIEND });
-  assert.equal(over.label, "Not enough SUI");
-  assert.deepEqual(over.line, { text: "Not enough SUI. You have 140.1.", err: true });
-  assert.equal(over.amountBad, true);
-  assert.equal(form({ amount: "1", to: "0x12" }).line.text, "Use a 0x address (64 characters) or a name.sui.");
-  assert.equal(form({ amount: "1", to: OWN }).line.text, "That is your Blast wallet. Use another address.");
-  assert.equal(form({ amount: "1", to: OWN }).toBad, true);
+test("the button names each mistake, before what is still missing, and none can be sent", () => {
   const usdc = coin({ key: "usdc", symbol: "USDC", decimals: 6, atoms: 5_000_000n, amount: 5, price: 1 });
-  assert.equal(form({ coin: usdc, amount: "0.001", to: FRIEND }).line.text, "Send at least 0.01 USDC.");
+  const lookup = (status: "missing" | "error") => ({ name: "pal.sui", status, address: null });
+  for (const [over, expected] of [
+    [{ amount: "999", to: FRIEND }, ["Not enough SUI", "wrong", "amount"]],
+    [{ coin: usdc, amount: "0.001", to: FRIEND }, ["Send at least 0.01 USDC", "wrong", "amount"]],
+    [{ to: "0x12" }, ["Use a 0x address or name.sui", "wrong", "to"]],
+    [{ amount: "999", to: "0x12" }, ["Not enough SUI", "wrong", "amount"]],
+    [{ coin: usdc, amount: "0.001", to: "0x12" }, ["Use a 0x address or name.sui", "wrong", "to"]],
+    [{ amount: "1", to: OWN }, ["That is your own address", "wrong", "to"]],
+    [{ amount: "1", to: "pal.sui", lookup: lookup("missing") }, ["No wallet uses that name", "wrong", "to"]],
+    [{ amount: "1", to: "pal.sui", lookup: lookup("error") }, ["That name didn’t load. Try again", "name"]],
+  ] satisfies [Partial<WithdrawInput>, string[]][]) {
+    assert.deepEqual(reason(over), expected);
+    const { ready, line, amountBad, toBad, resolved } = form(over);
+    assert.deepEqual([ready, line.text, resolved], [null, "", null]);
+    assert.deepEqual([amountBad, toBad], expected.at(-1) === "amount" ? [true, false] : [false, true], "only the field the button names is marked");
+  }
 });
 
 test("a name.sui sends only once it resolves", () => {
   const pending = form({ amount: "1", to: "Pal.sui", lookup: { name: "pal.sui", status: "pending", address: null } });
-  assert.equal(pending.resolved, "pal.sui → …");
-  assert.equal(pending.ready, null);
+  assert.deepEqual([pending.resolved, pending.ready, pending.block, pending.waiting], ["pal.sui → …", null, null, "Looking up pal.sui"]);
   const found = form({ amount: "1", to: "pal.sui", lookup: { name: "pal.sui", status: "resolved", address: FRIEND } });
   assert.equal(found.resolved, "pal.sui → 0xbbbb…bbbb");
   assert.equal(found.ready?.recipient, FRIEND);
-  assert.equal(form({ amount: "1", to: "pal.sui", lookup: { name: "pal.sui", status: "missing", address: null } }).line.text, "No wallet uses pal.sui. Check the name.");
-  assert.equal(form({ amount: "1", to: "pal.sui", lookup: { name: "old.sui", status: "resolved", address: FRIEND } }).ready, null);
+  const old = form({ amount: "1", to: "pal.sui", lookup: { name: "old.sui", status: "resolved", address: FRIEND } });
+  assert.deepEqual([old.ready, old.waiting], [null, "Looking up pal.sui"], "another name's address is never used");
 });
 
-test("counting and sending hold the form and keep failures until it changes", () => {
+test("counting and sending show on the button, and a failure stays until the form changes", () => {
   const counting = form({ amount: "2", to: FRIEND, count: 3 });
-  assert.equal(counting.label, "Sending in 3");
-  assert.equal(counting.line.text, "");
-  assert.equal(counting.off, false);
-  assert.equal(counting.announce, "Sending 2 SUI in 3 seconds. Undo to cancel.");
-  assert.equal(form({ amount: "2", to: FRIEND, sending: true }).label, "Sending");
+  assert.deepEqual([counting.working, counting.line.text, counting.announce], ["Sending in 3", "", "Sending 2 SUI in 3 seconds. Undo to cancel."]);
+  assert.equal(form({ amount: "2", to: FRIEND, count: 1 }).announce, counting.announce, "read out once, not every second");
+  assert.equal(form({ amount: "2", to: FRIEND, sending: true }).working, "Sending…");
   assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "The wallet could not sign.", cancelled: false } }).line, { text: "The wallet could not sign.", err: true });
   assert.deepEqual(form({ amount: "2", to: FRIEND, failure: { message: "Withdrawal cancelled. Nothing was sent.", cancelled: true } }).line, { text: "Withdrawal cancelled. Nothing was sent.", err: false }, "a cancel is no error");
 });

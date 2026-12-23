@@ -6,11 +6,12 @@ import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOve
 import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
@@ -18,7 +19,6 @@ import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/
 import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
 import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
@@ -35,7 +35,6 @@ import {
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 import { checksSigner, useLaunchPayment, type LaunchPayment } from "./launch-payment";
 import { legTitle, routedLegText } from "./launch-pay-plan";
 import { UploadIcon } from "../create/create-icons";
@@ -48,9 +47,8 @@ import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
-import { HIDDEN_SHORTFALL } from "./launch-funding";
-import { launchFieldsLocked, launchFirstBuyLocked, visibleIssues, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
-import { launchBlockedReason } from "./launch-review-model";
+import { launchFieldsLocked, launchFirstBuyLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, type LaunchState } from "./launch-store";
+import { launchBlocks, launchWait, paymentDetail } from "./launch-action";
 import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -179,19 +177,17 @@ export function LaunchCard({
     return () => viewport?.removeEventListener("resize", keepFocusedFieldVisible);
   }, []);
 
-  // Wallet signing is client-only. Keep uncontrolled edits intact on a blocked Enter.
-  function submit(event: FormEvent<HTMLFormElement>) {
+  /** Enter in a field launches nothing: only the button does. */
+  function stay(event: SyntheticEvent): void {
     event.preventDefault();
-    if (state.sheetOpen) return;
-    if (payment.canReview) {
-      reviewLaunch(visibleIssues(state, form.issues));
-      return;
-    }
-    if (payment.eligible || payment.finish) launchPublishAction.get()?.();
+  }
+
+  function launch() {
+    if (!state.sheetOpen && (payment.eligible || payment.finish)) launchPublishAction.get()?.();
   }
 
   return (
-    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={submit}>
+    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
       <LaunchOverview
         opening={figures ? valuation(figures.opening, unit, usd) : "—"}
         graduation={figures ? valuation(figures.terminal, unit, usd) : "—"}
@@ -207,7 +203,7 @@ export function LaunchCard({
         <CreatorFees form={form} />
         <AdvancedSection form={form} />
       </div>
-      <LaunchAction form={form} payment={payment} />
+      <LaunchAction form={form} payment={payment} onLaunch={launch} />
     </form>
   );
 }
@@ -417,55 +413,16 @@ function UpfrontFeeNote({ state }: Readonly<{ state: LaunchState }>) {
     <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>;
 }
 
-function paymentMessage(state: LaunchState, payment: LaunchPayment) {
-  const { failed, shortfall, loading, costs } = payment;
-  if (state.staleDraft) return "Reload to verify your saved draft.";
-  if (payment.restoring) return "Checking launch progress…";
-  if (!costs) return "Launch costs unavailable.";
-  if (shortfall) return shortfall;
-  if (failed?.retry) return diagnosticMessage("Couldn’t check your balance.", { code: failed.code, requestId: failed.requestId });
-  if (failed) return state.selfAddress ? "Verify your selected wallet." : "Verify your selected wallet to launch.";
-  if (payment.quoting && !payment.failed) return "Getting swap quotes…";
-  if (loading && costs.separate) return "Checking balances…";
-  if (loading) return "Checking SUI balance…";
-  if (state.checkingDraftEdit || state.pendingReset || state.pendingImages || state.reopening) return "Updating draft…";
-  return null;
-}
-
-function LaunchGuidance({ form, locked, message }: Readonly<{ form: Form; locked: boolean; message: string | null }>) {
-  const { state, issues } = form;
-  const visible = visibleIssues(state, issues);
-  const reason = launchBlockedReason(state, visible);
-  if (!reason && visible.length < issues.length) return <SkeletonLine label="Loading starting amounts" status={false} />;
-  if (!reason || reason === message) return null;
-  if (!visible.length || locked) return <span>{reason}</span>;
-  return (
-    <KitButton icon={<AlertCircleIcon aria-hidden="true" />} onClick={() => reviewLaunch(visible)} size="lg" variant="text" wrap>
-      {reason}
-    </KitButton>
-  );
-}
-
-function launchButtonLabel(state: LaunchState) {
+function launchVerb(state: LaunchState) {
   if (state.stored?.payment_state === "waiting") return "Check payment";
   if (state.publishing) return "Resume launch";
   if (state.missingCreatorX) return "Retry launch";
   return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
 }
 
-function paymentAction(state: LaunchState, payment: LaunchPayment) {
-  const locked = state.sheetOpen || state.publishedLaunchId !== null || state.saveConflict || state.staleDraft;
-  // A swap quote that could not be read is asked again; every other refusal keeps "Add funds".
-  const fund = !locked && payment.shortfall !== null && !payment.routeRetry;
-  const requote = !locked && !fund && payment.costs ? payment.routeRetry : null;
-  const retry = !locked && !fund && payment.costs ? payment.failed?.retry ?? requote : null;
-  const loading = payment.busy || (!fund && !retry && (payment.loading || state.checkingDraftEdit || !!state.pendingReset || !!state.pendingImages));
-  const label = fund ? "Add funds" : retry ? (retry === requote ? "Retry quote" : "Retry balance") : launchButtonLabel(state);
-  const disabled = locked || (!fund && !retry && !payment.eligible && !payment.canReview);
-  return { locked, fund, retry, loading, label, disabled };
-}
+type ActionProps = Readonly<{ form: Form; payment: LaunchPayment; onLaunch: () => void }>;
 
-function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
+function LaunchAction({ form, payment, onLaunch }: ActionProps) {
   const { state } = form;
   const id = useId();
   const stage = state.stored?.payment_state;
@@ -478,76 +435,55 @@ function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchP
   );
   if (payment.wrongWallet) return (
     <div className={styles.finish}>
-      <p className={styles.note} id={id} role="status">Switch to the original launching wallet.</p>
-      <KitButton aria-describedby={id} className={styles.launch} data-launch="" disabled size="xl" block variant="primary">Resume launch</KitButton>
+      <MainAction data-launch="" verb="Resume launch" block={{ reason: "Switch to the original launching wallet", tone: "wrong" }} onPress={onLaunch} />
     </div>
   );
   if (state.receiptError && state.publishing) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id} role="status"><DiagnosticText message={state.receiptError} /></p>
-      <KitButton aria-describedby={id} className={styles.launch} data-launch="" onClick={() => launchStore.set({ receiptError: null })} size="xl" block variant="primary">Retry progress</KitButton>
+      <MainAction aria-describedby={id} data-launch="" verb="Retry progress" onPress={() => launchStore.set({ receiptError: null })} />
     </div>
   );
   if (payment.finish) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id}>Your coin is live. Save its cover and links.</p>
-      <KitButton aria-describedby={id} className={styles.launch} data-launch="" type="submit" size="xl" block variant="primary">Finish saving</KitButton>
+      <MainAction aria-describedby={id} data-launch="" verb="Finish saving" onPress={onLaunch} />
     </div>
   );
-  return <PaymentAction form={form} payment={payment} />;
+  return <PaymentAction form={form} payment={payment} onLaunch={onLaunch} />;
 }
 
-function PaymentStatus({ id, message, payment, fund }: Readonly<{
-  id: string;
-  message: string;
-  payment: LaunchPayment;
-  fund: boolean;
-}>) {
-  const hideLoading = payment.loading && !fund && !payment.failed;
-  return (
-    <div id={id} role="status" className={hideLoading ? "sr-only" : styles.message} data-shortfall={fund || undefined}>
-      <DiagnosticText message={message} />
-    </div>
-  );
-}
-
-function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
+function PaymentAction({ form, payment, onLaunch }: ActionProps) {
   const { state, issues } = form;
   const id = useId();
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
-  const { locked, fund, retry, loading, label, disabled } = paymentAction(state, payment);
-  const need = fund && amountsHidden ? HIDDEN_SHORTFALL : paymentMessage(state, payment);
-  const message = state.publishedLaunchId ? null : need;
+  const { block, next } = launchBlocks(state, payment, issues, { deposit: () => run("openDeposit"), amountsHidden });
+  const ready = payment.eligible && !state.sheetOpen;
+  const wait = launchWait(state, payment, issues);
+  const detail = paymentDetail(payment, amountsHidden);
   return (
     <div className={styles.finish}>
       <LaunchRefundNotice state={state} />
       <PaymentSummary state={state} payment={payment} />
-      {message && <PaymentStatus id={id + "-payment"} message={message} payment={payment} fund={fund} />}
-      <KitButton
-        aria-describedby={message ? `${id}-payment ${id}` : id}
-        className={styles.launch}
-        data-launch=""
-        disabled={disabled}
-        loading={loading}
-        loadingLabel={payment.busy ? "Launching" : message ?? "Checking draft"}
-        type={fund || retry ? "button" : "submit"}
-        onClick={fund ? () => run("openDeposit") : retry ?? undefined}
-        size="xl"
-        block
-        variant="primary"
-      >
-        {label}
-      </KitButton>
+      {detail && <p className={styles.message} id={`${id}-payment`} role="status"><DiagnosticText message={detail} /></p>}
+      <MainAction aria-describedby={detail ? `${id}-payment ${id}` : id} data-launch="" verb={launchVerb(state)} onPress={onLaunch}
+        block={block} waiting={!ready && wait} working={payment.busy ? "Launching…" : null} />
       <div className={styles.note} id={id} role="status">
-        {state.receipt?.unconfirmed && !locked && (
+        {state.receipt?.unconfirmed && !state.sheetOpen && (
           <KitButton size="lg" variant="text" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</KitButton>
         )}
-        <LaunchGuidance form={form} locked={locked} message={message} />
+        {next && <NextBlock block={next} />}
+        {block && (state.checkingWallet || payment.loading) && <span className="sr-only">{wait}</span>}
         {issues.length === 0 && <span className="sr-only">Launching locks the curve and pool.</span>}
       </div>
     </div>
   );
+}
+
+function NextBlock({ block: { reason, goTo } }: Readonly<{ block: ActionBlock }>) {
+  if (!goTo) return <span>{reason}</span>;
+  return <KitButton icon={<AlertCircleIcon aria-hidden="true" />} onClick={goTo} size="lg" variant="text" wrap>{reason}</KitButton>;
 }
 
 export type { LaunchIssue };

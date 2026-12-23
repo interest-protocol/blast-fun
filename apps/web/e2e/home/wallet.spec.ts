@@ -91,7 +91,7 @@ test("desktop: Escape cancels a withdrawal before the drawer finishes closing", 
   // Keep the exit visible even after the Undo window would have expired.
   await slowDrawerExit(page, "2s");
   await pauseBeforeCountdown(page);
-  const submit = root.locator(".ws-go .k-btn.pri");
+  const submit = root.locator("#ws-wd-go");
   await submit.dispatchEvent("click");
   assert.match(await submit.innerText(), /Sending in 3/);
   await page.clock.runFor(2_990);
@@ -116,7 +116,7 @@ test("desktop: a withdrawal sent while the drawer closes shows its receipt", asy
   await root.locator("#ws-wd-amt").fill("2");
   await root.locator("#ws-wd-to").fill(FRIEND);
   await slowDrawerExit(page, "30s");
-  await root.locator(".ws-go .k-btn.pri").click();
+  await root.locator("#ws-wd-go").click();
   await home.wallet.next();
   await page.keyboard.press("Escape");
   assert.equal(await root.getAttribute("data-closed"), "");
@@ -136,7 +136,7 @@ test("desktop: resizing during a wallet withdrawal preserves the receipt and res
   await pick(page, "desktop", "sui");
   await root.locator("#ws-wd-amt").fill("2");
   await root.locator("#ws-wd-to").fill(FRIEND);
-  await root.locator(".ws-go .k-btn.pri").click();
+  await root.locator("#ws-wd-go").click();
   await home.wallet.next();
 
   await page.setViewportSize(FRAMES.phone);
@@ -189,14 +189,16 @@ for (const frame of ["desktop", "phone"] as const) {
     await amount.fill("2");
     const to = root.locator("#ws-wd-to");
     await to.fill("0x12");
-    assert.match(await root.locator("#ws-wd-line").innerText(), /Use a 0x address/);
+    assert.equal(await root.locator("#ws-wd-go").innerText(), "Use a 0x address or name.sui");
     await to.fill(home.wallet.address);
-    assert.match(await root.locator("#ws-wd-line").innerText(), /your Blast wallet/);
+    assert.equal(await root.locator("#ws-wd-go").innerText(), "That is your own address");
     await to.fill(FRIEND);
-    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Withdraw 2 SUI/);
+    assert.match(await root.locator("#ws-wd-go").innerText(), /Withdraw 2 SUI/);
     assert.match(await root.locator("#ws-wd-line").innerText(), /Send 2 SUI .* to 0x5c3e…9999\. Transfers can’t be reversed\./);
     await amount.fill("999");
-    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Not enough SUI/);
+    assert.equal(await root.locator("#ws-wd-go").innerText(), "Not enough SUI");
+    await root.locator("#ws-wd-go").click();
+    await amount.and(home.page.locator(":focus")).waitFor();
   });
 
   test(`${frame}: Withdraw counts down three seconds and Undo sends nothing`, async (t: TestContext) => {
@@ -206,10 +208,10 @@ for (const frame of ["desktop", "phone"] as const) {
     await pick(home.page, frame, "sui");
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill(FRIEND);
-    await root.locator(".ws-go .k-btn.pri").click();
-    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in 3/);
+    await root.locator("#ws-wd-go").click();
+    assert.match(await root.locator("#ws-wd-go").innerText(), /Sending in 3/);
     await root.getByRole("button", { name: "Undo" }).click();
-    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Withdraw 2 SUI/);
+    assert.match(await root.locator("#ws-wd-go").innerText(), /Withdraw 2 SUI/);
     await new Promise((resolve) => setTimeout(resolve, 3500));
     assert.equal(home.wallet.requests().length, 0);
   });
@@ -222,8 +224,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill(FRIEND);
     await pauseBeforeCountdown(home.page);
-    await root.locator(".ws-go .k-btn.pri").dispatchEvent("click");
-    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in 3/);
+    await root.locator("#ws-wd-go").dispatchEvent("click");
+    assert.match(await root.locator("#ws-wd-go").innerText(), /Sending in 3/);
     // Presses while it counts change nothing: not the amount, not the coin.
     for (const name of ["Max", "25%"]) await root.getByRole("button", { name, exact: true }).click({ force: true });
     await root.getByRole("button", { name: /Change coin$/ }).click({ force: true });
@@ -233,11 +235,11 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await root.locator("#ws-wd-to").getAttribute("readonly"), "");
     assert.equal(await root.getByRole("button", { name: "Max", exact: true }).getAttribute("aria-disabled"), "true");
     assert.equal(await root.getByRole("button", { name: "Paste" }).count(), 0, "a filled recipient cannot be replaced by Paste");
-    assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/, "still counting, so the checks above ran in time");
+    assert.match(await root.locator("#ws-wd-go").innerText(), /Sending in/, "still counting, so the checks above ran in time");
     if (frame === "desktop") {
       await drawer(home.page).getByRole("tab", { name: "Deposit" }).click();
       await drawer(home.page).getByRole("tab", { name: "Withdraw" }).click();
-      assert.doesNotMatch(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/);
+      assert.doesNotMatch(await root.locator("#ws-wd-go").innerText(), /Sending in/);
     } else {
       await home.page.keyboard.press("Escape");
     }
@@ -277,8 +279,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await pick(home.page, frame, "sui");
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill(FRIEND);
-    await root.locator(".ws-go .k-btn.pri").click();
-    assert.equal(await root.locator(".ws-go .k-btn.pri").getAttribute("aria-busy"), "true");
+    await root.locator("#ws-wd-go").click();
+    assert.equal(await root.locator("#ws-wd-go").getAttribute("aria-busy"), "true");
     assert.equal(await root.getByRole("button", { name: "Undo" }).count(), 0);
     const request = await home.wallet.next();
     assert.equal(home.wallet.requests().length, 1);
@@ -297,7 +299,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await pick(home.page, frame, "sui");
     await root.locator("#ws-wd-amt").fill("2");
     await root.locator("#ws-wd-to").fill(FRIEND);
-    await root.locator(".ws-go .k-btn.pri").click();
+    await root.locator("#ws-wd-go").click();
     await home.wallet.next();
     await home.wallet.reject();
     await root.getByText("Withdrawal cancelled. Nothing was sent.").waitFor({ timeout: 10_000 });

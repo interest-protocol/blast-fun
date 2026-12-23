@@ -32,10 +32,17 @@ const pool = (source: string, candles: ReturnType<typeof candle>[]) => [`${sourc
 const high = (...pools: ReturnType<typeof pool>[]) => lifetimeHigh({ pools: pools as unknown as ChartSnapshot["pools"] }, 4 * DAY);
 
 test("the dollar high is the best day in dollars, which can differ from the best day in the quote coin", () => {
-  assert.deepEqual(high(pool("curve", [candle(1, "3", "1"), candle(2, "2", "4"), candle(3, "1", "4")])), { price: "3", usd: .008 });
-  assert.deepEqual(high(pool("curve", [candle(1, "3", null)])), { price: "3", usd: null });
-  assert.deepEqual(high(pool("curve", [candle(1, "10", "1")]), pool("venue", [candle(1, "10", "3")])), { price: "10", usd: .02 }, "the migration day is one bar, as on the chart");
+  assert.deepEqual(high(pool("curve", [candle(1, "3", "1"), candle(2, "2", "4"), candle(3, "1", "4")])), { price: "3", usd: .008, firstUsd: .003 });
+  assert.deepEqual(high(pool("curve", [candle(1, "3", null)])), { price: "3", usd: null, firstUsd: null });
+  assert.deepEqual(high(pool("curve", [candle(1, "10", "1")]), pool("venue", [candle(1, "10", "3")])), { price: "10", usd: .02, firstUsd: .02 }, "the migration day is one bar, as on the chart");
   assert.equal(high(), null);
+});
+
+test("the first price is the chart's first open at that day's dollars, and a curve's is its launch price", () => {
+  const days = [{ ...candle(1, "4", "2"), open: "3" }, candle(2, "9", "5")];
+  const first = (source: string) => lifetimeHigh({ pools: [pool(source, days)] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { timestampMs: DAY, price: "1" })?.firstUsd;
+  assert.equal(first("venue"), 3 * .002);
+  assert.equal(first("curve"), 1 * .002);
 });
 
 test("a new dollar high in the chart's candles stays after its candle leaves the range", async () => {

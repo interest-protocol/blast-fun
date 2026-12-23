@@ -574,8 +574,17 @@ test("a graduated pool waits for proof of its price and names its move as the la
   const poolKey = `${pool.venue}:${pool.id}`;
   const market = fixtureCoinMarket({ pool, price_usd: null });
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], market);
+  client.setQueryData(["coin-all-time-high", market.coin_type], { price: "0.002", usd: null, firstUsd: 1.596 / 10 ** market.decimals });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     if (String(input).startsWith("/api/social/home/market?")) return Response.json(market);
+    if (String(input).startsWith("/api/social/prices?") && String(input).includes("opens=1")) return Response.json({
+      window: "24h", clock_ms: FIXTURE_NOW, as_of: { checkpoint: 4, timestamp_ms: FIXTURE_NOW, lag_ms: 0 },
+      prices: [{
+        presale_id: null, coin_type: market.coin_type, tier: "5m", from_ms: 0, points: [], price_usd: "0.4", price_as_of_ms: FIXTURE_NOW,
+        price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+        opens: { "1h": "0.4", "6h": "0.32", "24h": "0.399", "7d": "0.1", "30d": null },
+      }],
+    });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   });
   const container = document.createElement("div");
@@ -622,6 +631,8 @@ test("a graduated pool waits for proof of its price and names its move as the la
   await publish("0.000798", 7);
   await waitFor(() => /\+100\.00% 24h/.test(container.textContent ?? ""), "the move follows the next trade", 5_000);
   assert.equal(daily(), "1D+100%");
+  // Every period follows the same trade ($0.798), and a sale with no price a month back has no month to show.
+  assert.deepEqual([...container.querySelectorAll("[data-return-window]")].map((tile) => tile.textContent), ["1h+99.5%", "6h+149%", "1D+100%", "1W+698%", "All−50%"]);
   // The price line in the quote coin: the move still follows the live price in dollars, as the market cap above it does.
   const currency = container.querySelector<HTMLSelectElement>('select[aria-label="Price currency"]');
   assert.ok(currency);

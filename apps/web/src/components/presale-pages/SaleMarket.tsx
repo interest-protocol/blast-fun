@@ -18,6 +18,7 @@ import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { liveUsdPrice, useCoinReturns } from "#web/components/social/prices/use-coin-returns.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
 import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
 import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
@@ -618,7 +619,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
   const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
   const frame = (chart: ReactNode) => (
-    <SaleChartCard content={content} market={market} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={activity} showCurrency={!poolKey || chart === uncharted}>
+    <SaleChartCard content={content} market={market} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={activity} showCurrency={!poolKey || chart === uncharted}>
       {chart}
     </SaleChartCard>
   );
@@ -691,15 +692,13 @@ function presaleChange(market: HomeCoinMarket, move: PriceMove | null | undefine
 
 type SaleHeadline = ReturnType<typeof usePresaleHeadline>;
 
-function SaleChartCard({ market, symbol, move, activity, showCurrency, children, content }: Readonly<{
+function SaleChartCard({ market, launchedMs, symbol, move, activity, showCurrency, children, content }: Readonly<{
   content?: TerminalContent;
-  market: HomeCoinMarket; symbol: string; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
+  market: HomeCoinMarket; launchedMs: number | null | undefined; symbol: string; move?: PriceMove | null; activity: ReactNode; showCurrency: boolean; children: ReactNode;
 }>) {
   const headline = usePresaleHeadline(market, move);
-  const returns = {
-    "1h": market.windows["1h"]?.change_bps, "6h": market.change_6h_bps,
-    "24h": headline.dayMove?.bps, "7d": market.change_7d_bps, all: market.change_launch_bps,
-  };
+  const live = liveUsdPrice({ memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }, headline.currency?.rate, headline.live);
+  const returns = useCoinReturns({ coinType: market.coin_type, decimals: market.decimals, day: headline.dayMove?.bps, hour: market.windows["1h"].change_bps, stats: null, live, launchedMs });
   const price = <PresaleMarketPrice coinHeader={!!content} market={market} symbol={symbol} headline={headline} activity={activity} showCurrency={showCurrency}
     facts={content && <SaleHeaderFacts content={content} market={market} price={headline.live?.price ?? null} />} />;
   const foot = <PresaleMarketMove market={market} headline={headline} />;
@@ -714,7 +713,9 @@ function SaleChartCard({ market, symbol, move, activity, showCurrency, children,
 /** The coin page's header facts on a graduated presale's desktop header: Liquidity, the day's volume, Holders and ATH. */
 function SaleHeaderFacts({ content, market, price }: Readonly<{ content: TerminalContent; market: HomeCoinMarket | null; price: string | null }>) {
   if (!content.facts) return null;
-  return <CoinHeaderFactRow facts={content.facts} coinType={market?.coin_type ?? null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
+  // A pool without a chart has no lifetime read to wait for.
+  const charted = market && chartedPoolKey(market.pool) !== null ? market.coin_type : null;
+  return <CoinHeaderFactRow facts={content.facts} coinType={charted} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
 }
 
 function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader, facts }: Readonly<{

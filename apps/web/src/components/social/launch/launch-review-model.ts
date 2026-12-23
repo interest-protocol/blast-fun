@@ -20,15 +20,12 @@ const fixPlace = (issue: LaunchIssue): string => {
 export const listed = (items: readonly string[]) => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] ?? "";
 
 /**
- * Why Launch is disabled, in one line that names only what is missing:
- * "Add name and logo", "Fix the pool fees to launch.". Null
- * while Launch is open, loading or already launching.
+ * What the form still misses, in the words of the Launch button: "Add name and logo",
+ * "Fix the pool fees to launch". Null while nothing is missing, or the launch is under way.
  */
 export function launchBlockedReason(state: LaunchState, issues: readonly LaunchIssue[]): string | null {
-  if (state.logoFailed) return "Upload the logo again.";
-  if (state.saveConflict) return "Resolve the saved-draft conflict before launching.";
+  if (state.logoFailed) return "Upload the logo again";
   if (state.phase !== "ready" || state.publishedLaunchId) return null;
-  if (!state.selfAddress && (state.publishing || issues.length === 0)) return "Verify your selected wallet to launch.";
   // The page note says it too, but on a phone it can scroll away above the sticky Launch.
   if (state.publishing) return cetusPaused() && state.draft.venue === "cetus" ? CETUS_PAUSED_PUBLISHING : null;
   const { draft } = state;
@@ -43,8 +40,8 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   // Nothing about a price is here. #638 reworded this block to "Waiting for a price. Try another pair.";
   // Jose ruled later the same day that no price condition may stop a launch, so the block goes rather
   // than gets better words. A coin the page has no price for launches on the amounts the creator set.
-  if (places.length) return `Fix ${listed(places)} to launch.`;
-  return uploading ? "Wait for the images to finish uploading." : null;
+  if (places.length) return `Fix ${listed(places)} to launch`;
+  return uploading ? "Wait for the images to upload" : null;
 }
 
 /**
