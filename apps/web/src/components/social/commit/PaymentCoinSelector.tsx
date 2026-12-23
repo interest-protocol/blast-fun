@@ -32,6 +32,12 @@ export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPic
   const listHoldings = useSwapPickerHoldings(true);
   const choices = [...new Map([...PUBLIC_BASE_COINS, accepted, ...coins, selected].map(coin => [coin.coinType, coin])).values()];
   const button = { id, "aria-label": `Pay with ${selected.symbol}`, "aria-haspopup": "dialog", "aria-expanded": opened, disabled: busy, onClick: () => setOpen(true) } as const;
+  function pick(coin: WalletCoinView) {
+    // The list can still be pressed while it closes.
+    if (busy) return;
+    onPick(coin);
+    setOpen(false);
+  }
   return <>
     {inField
       ? <CoinChip {...button} coin={selected} />
@@ -40,7 +46,7 @@ export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPic
       <SheetClose onClick={() => setOpen(false)} />
       <SheetHeading id={title} title="Select payment coin" />
       <p className={styles.context}>Sui mainnet</p>
-      <TokenPicker quickChoices={[accepted]} current={selected} wallet={choices} pins={[]} hidden={amountsHidden} listCoins={listPaymentCoins} listHoldings={listHoldings} onPick={coin => { onPick(coin); setOpen(false); }} />
+      <TokenPicker quickChoices={[accepted]} current={selected} wallet={choices} pins={[]} hidden={amountsHidden} listCoins={listPaymentCoins} listHoldings={listHoldings} onPick={pick} />
     </Sheet>
   </>;
 }

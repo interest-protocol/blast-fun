@@ -102,8 +102,8 @@ function usePress(act: Act | null, asPressed: boolean) {
     // Only a finger or a mouse counts its clicks.
     const source = click.detail > 0 ? "number" : "string";
     const { pointerId, pointerType } = click instanceof window.PointerEvent ? click : { pointerId: -1, pointerType: "" };
-    // A finger or mouse clicks once it has lifted: one still down, let go somewhere else, or put down since did not click.
-    const candidates = presses.current.filter(({ id, down, at }) => typeof id === source && (source === "string" || !down) && at <= click.timeStamp);
+    // Enter clicks when it goes down, every other press once it has lifted: one still down, let go somewhere else, or put down since did not click.
+    const candidates = presses.current.filter(({ id, down, at }) => typeof id === source && (id === "Enter" || !down) && at <= click.timeStamp);
     const own = candidates.filter(({ id }) => id === pointerId);
     // A click that names its finger or mouse ends that one's press, or one too old to be remembered: never another's.
     const named = source === "number" && (pointerType !== "" || pointerId > 0);

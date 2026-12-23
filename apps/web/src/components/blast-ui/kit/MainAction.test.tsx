@@ -239,6 +239,7 @@ test("a press that must go as it began runs what the button did then, or nothing
     "two lifted presses, and a click that names neither": [[down(), lift], [down(2), up(2)[0]!, ...anonymous([up(2)[1]!])], []],
     "Space": [[SPACE_DOWN], SPACE_UP, ["old"]],
     "Enter": [[["keydown", { key: "Enter" }], ["click"]], [["keyup", { key: "Enter" }]], ["old"]],
+    "Enter while Space is held": [[SPACE_DOWN], [["keydown", { key: "Enter" }], ["click"], ["keyup", { key: "Enter" }], ...SPACE_UP], ["new"]],
     "a screen reader": [[], [["click"]], ["new"]],
   };
   for (const [name, [begins, ends, ran]] of Object.entries(presses)) {
