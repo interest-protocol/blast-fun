@@ -178,10 +178,12 @@ export function bundleFact(read: LinksRead): CoinRiskFact | null {
   return { label: "Bundle", value: linkedFigure(links), state: linkedState(links) };
 }
 
-/** How much of the wallet history an unfinished answer read, or null when that is not what it lacks. */
-function howFar({ history }: CoinLinks): string | null {
-  if (history?.pending) return readProgress(history);
-  return history?.partial ? `${history.partial} of ${history.complete + history.partial} partly checked` : null;
+/** The oldest payments of a very busy wallet are out of reach, so a link behind them can be missing for good. */
+const LINKS_MAY_BE_MISSING = "Some links may be missing";
+
+/** What an answer that is not whole means for the trader: how far the read is, or that it cannot see every link. */
+function howFar({ history }: CoinLinks): string {
+  return history?.pending ? readProgress(history) : LINKS_MAY_BE_MISSING;
 }
 
 /** Under the figure: what it is ("largest of 3 groups"), what a group too small for a "Yes" holds, or how much was read when that is not all.
@@ -192,9 +194,7 @@ export function linkedDetail(links: CoinLinks): string {
   const found = bundles(links);
   const [top] = found;
   if (top && links.liveSupply === 0n) return "connected wallets, supply unknown";
-  const read = settled(links) ? null : howFar(links);
-  if (read) return read;
-  if (links.linksOmitted || links.mediumGroupsOmitted) return "limited receipts";
+  if (!settled(links) || links.linksOmitted || links.mediumGroupsOmitted) return howFar(links);
   if (!top) {
     if (links.clusters.length || hasTies(links)) return "weak connections only";
     return links.holders.length === 1 ? "the only holder" : `top ${links.holders.length} holders`;
@@ -332,10 +332,8 @@ export function historyLine(links: CoinLinks): string | null {
   const hours = history.asOfMs === null ? 0 : Math.floor((links.timestampMs - history.asOfMs) / HOUR_MS);
   const age = hours < 36 ? null : `${Math.floor(hours / 24)}d ago`;
   if (!history.partial) return age && `Wallets read ${age}`;
-  // The oldest payments of a very busy wallet are out of reach, so a link behind them can be missing.
   // Short, to share a phone's line with the map's age: a second line would move the slider under the finger.
-  const partial = `${countWords(history.partial, "wallet", "wallets")} partly read`;
-  return age ? `${partial} · ${age}` : partial;
+  return age ? `${LINKS_MAY_BE_MISSING} · ${age}` : LINKS_MAY_BE_MISSING;
 }
 
 /** A service holder's line: what it is, and that groups leave it out by rule (not a finding). */
