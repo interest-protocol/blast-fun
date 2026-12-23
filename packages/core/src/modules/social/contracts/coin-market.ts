@@ -98,6 +98,8 @@ export const HOME_HOLDERS_DEFAULT = 50;
 export const HOME_HOLDERS_MAX = 100;
 /** `exits=1` on the holders read. Opt-in: open tabs from before these fields parse a holder strictly and refuse the page. */
 export const HOME_HOLDER_EXITS_PARAM = "exits";
+/** Adds what each holder paid for its buys (`bought_usd`) and when it first bought (`first_buy_ms`). */
+export const HOME_HOLDER_BUYS_PARAM = "buys";
 /**
  * `why=1` on the holders read. Opt-in for the same reason `exits` is: a tab
  * from before these fields parses a holder strictly and refuses the page.
@@ -193,10 +195,12 @@ export function socialHomeHoldersPath(
   holderWallet = false,
   afterRank?: number,
   allTraders = false,
+  buys = false,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
   if (exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
+  if (buys) params.set(HOME_HOLDER_BUYS_PARAM, "1");
   if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
   if (insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
   if (averageBuy) params.set(HOME_HOLDER_AVERAGE_BUY_PARAM, "1");
