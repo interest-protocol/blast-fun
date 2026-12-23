@@ -51,4 +51,7 @@ test("the first frame holds the owner's menu and its Orders tab once the server 
     assert.match(first("kai", page), /href="#theses"[\s\S]*>Orders</, page);
     for (const reader of ["mira", null]) assert.doesNotMatch(first(reader, page), /href="#theses"|>Orders</, page);
   }
+  // An owner without a thesis has its button from the start; before the profile is known, a line holds the place.
+  assert.match(first("kai", "profile"), />Add your thesis</);
+  assert.doesNotMatch(first("kai", "route"), />Add your thesis</);
 });

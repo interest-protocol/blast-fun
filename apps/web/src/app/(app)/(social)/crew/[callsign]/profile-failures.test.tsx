@@ -36,16 +36,21 @@ test("missing profiles remain not-found; backend failures reject metadata and co
   assert.equal(reads, before, "invalid routes never read the backend");
 });
 
-test("a full page load waits for the profile before its first frame; a press inside the app does not, and a failed read is the page's to tell", async () => {
-  const layout = async (dest: string) => {
-    Object.assign(globalThis, { profileRouteDest: dest });
-    const before = reads;
-    assert.equal(await ProfileLayout({ params: params(), children: "page" }), "page");
-    return reads - before;
+test("a full page load waits for the profile, up to a second; a press inside the app does not, and a failed read is the page's to tell", async () => {
+  /** The layout for one request: whether it is through while the read is out, then once `end` ran. */
+  const layout = async (dest: string, end: (read: PromiseWithResolvers<null>) => void) => {
+    const read = Promise.withResolvers<null>();
+    Object.assign(globalThis, { profileRouteDest: dest, profileRouteFixture: () => read.promise });
+    let through = false;
+    const page = ProfileLayout({ params: params(), children: "page" }).then(children => { through = true; return children; });
+    await new Promise(resolve => setImmediate(resolve));
+    const early = through;
+    end(read);
+    assert.equal(await page, "page");
+    return early;
   };
-  failure = null;
-  assert.equal(await layout("document"), 1);
-  assert.equal(await layout("empty"), 0);
-  failure = new Error("backend unavailable");
-  assert.equal(await layout("document"), 1);
+  assert.equal(await layout("document", read => read.resolve(null)), false);
+  assert.equal(await layout("document", read => read.reject(new Error("backend unavailable"))), false);
+  assert.equal(await layout("document", () => {}), false);
+  assert.equal(await layout("empty", () => {}), true);
 });
