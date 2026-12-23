@@ -18,6 +18,8 @@ import { hasNew, seenPage, signalItems, uniqueItems, type SignalItem } from "./s
 const noToken = async () => null;
 /** Weeks one press looks back through for a row of the opened group. */
 const WEEKS_A_PRESS = 4;
+/** Ours: a read that hangs ends here, so the page can offer a retry. */
+const READ_MS = 20_000;
 
 /** Marks a page as seen once all of it is on screen: one write for each, whether or not it lands. A failed one puts the bell back. */
 export function useSeenPage(page: SocialSignals | null, shown: boolean): void {
@@ -45,7 +47,8 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   const queryKey = useMemo(() => queryKeys.me.notifications.signals(accountId ?? ""), [accountId]);
   const query = useQuery({
     queryKey,
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchLatestSignals({ getAccessToken, signal })),
+    // Like every read of `queries.ts` it goes on when its screen leaves: the page takes over the one its loading screen began.
+    queryFn: async () => unwrapApiResult(await fetchLatestSignals({ getAccessToken, signal: AbortSignal.timeout(READ_MS) })),
     enabled: accountId !== null,
     refetchOnMount: "always",
     staleTime: Infinity,

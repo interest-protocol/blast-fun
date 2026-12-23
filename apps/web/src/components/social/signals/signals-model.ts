@@ -343,7 +343,7 @@ function noteRow(item: Extract<SignalItem, { note: Note }>, { now, hidden }: Sig
     const mark = noteMark(note);
     return { ...row, mark, name: mark.symbol, faces: note.actor ? [face(note.actor)] : [], sub: note.title, value: when };
   }
-  if (isInviteShare(note)) return { ...row, mark: { key: "invites", coinType: null, symbol: "Invites", icon: null }, name: "Invite share paid", sub: line("Invites", when), value: "" };
+  if (isInviteShare(note)) return { ...row, mark: { key: "invites", coinType: null, symbol: "Invites", icon: null }, name: "Invite share paid", sub: line("Invites", when), value: note.sub && hidden ? HIDDEN_AMOUNT : note.sub, tone: "up" };
   return { ...row, mark: noteMark(note), name: note.title, sub: line(note.coin?.symbol ?? note.presale?.symbol, !hidden && note.sub, when), value: "" };
 }
 
