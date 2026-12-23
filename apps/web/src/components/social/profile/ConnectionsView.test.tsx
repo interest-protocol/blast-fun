@@ -277,7 +277,7 @@ test("unfollow retains its position, Undo performs a real request, failures keep
     if (url.includes("viewer-state")) return Response.json({ reactions: {}, follows: { accounts: { nova: followed.has("nova"), sol: followed.has("sol") }, presales: {} }, follows_you: { nova: true }, backers: {} });
     const parsed = new URL(url, "https://blast.fun");
     if (!parsed.searchParams.has("tab")) return Response.json({ followers: 1, following: followed.size });
-    return Response.json(page(parsed.searchParams.get("tab") === "following" ? order.filter((name) => followed.has(name)).map(account) : [account("nova")]));
+    return Response.json(page(parsed.searchParams.get("tab") === "following" ? order.filter((name) => followed.has(name)).map(name => account(name)) : [account("nova")]));
   });
   const client = createTestQueryClient();
   const container = document.createElement("div"); document.body.appendChild(container);
