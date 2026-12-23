@@ -66,12 +66,12 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
 
 test("a coin with no market here leads with its price and its day's move, at any window, and no cap or trades", () => {
   const quiet = { scope: "pool", window: "1h", from_ms: NOW - 3_600_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] };
-  const major = coin("5ui", {
-    venue: "", lifecycle: "migrated", curve: null, progress_bps: null, market_cap_usd: null, holders: null, holders_as_of_ms: null, last_trade_ms: null, launched_ms: null,
-    price_usd: "3.5", change_24h_bps: 250, live_inputs: { circulating_supply: null }, activity: quiet,
-  });
   const day = { ...quiet, window: "24h", from_ms: NOW - 86_400_000 };
-  const row = (activity: typeof quiet) => ({ ...major, activity, mobile_market: { market_cap_usd: null, change_1h_bps: -120 } }) as AppHomeCoin;
+  const row = (activity: typeof quiet) => coin("5ui", {
+    venue: "", lifecycle: "migrated", curve: null, progress_bps: null, market_cap_usd: null, holders: null, holders_as_of_ms: null, last_trade_ms: null, launched_ms: null,
+    price_usd: "3.5", change_24h_bps: 250, live_inputs: { circulating_supply: null }, activity,
+    mobile_market: { market_cap_usd: null, change_1h_bps: -120 },
+  });
   const viewOf = (one: AppHomeCoin, live: Parameters<typeof liveFigures>[1]) => homeCoinView(one, liveFigures(one, live), { column: "graduated", hot: false, nowMs: NOW });
   for (const [activity, window, change] of [[quiet, "1h", "−1.2%"], [day, "1h", "−1.2%"], [quiet, "24h", "+2.5%"], [day, "24h", "+2.5%"]] as const) {
     const view = viewOf(row(activity), { window, nowMs: NOW });
@@ -81,7 +81,7 @@ test("a coin with no market here leads with its price and its day's move, at any
   }
   for (const window of ["1h", "24h"] as const) {
     const live = { window, nowMs: NOW };
-    assert.equal(viewOf(row(day), { ...live, price: { coin_type: major.coin_type, usd_price: "3.6", as_of_ms: NOW } }).soloPrice, "$3.6", "a live price moves it");
+    assert.equal(viewOf(row(day), { ...live, price: { coin_type: row(day).coin_type, usd_price: "3.6", as_of_ms: NOW } }).soloPrice, "$3.6", "a live price moves it");
     // A lapsed price leaves the row a price-only one, so nothing speaks of a market cap.
     const lapsed = viewOf(row(day), { ...live, price: null });
     assert.deepEqual([lapsed.soloPrice, leadFigure(lapsed)], [null, null]);
