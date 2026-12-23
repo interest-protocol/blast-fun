@@ -33,10 +33,11 @@ import { CoinMark } from "../../CoinMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { PendingStatus, SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { BackButton } from "#web/components/blast-ui/PageBack.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton, IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, PreviousIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, LinkIcon, MapIcon, MinusIcon, PlusIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { TagButton } from "#web/components/blast-ui/kit/Tag.tsx";
@@ -829,7 +830,7 @@ function Balances({ links, units, names, dev, member, onMember, trail, initialRo
 }
 
 /** Back to the group list; it takes focus when a detail opens, so the keyboard stays in place. */
-function BackButton({ label, focus, onBack }: Readonly<{
+function MapBack({ label, focus, onBack }: Readonly<{
   label: string;
   /** The keyboard opened the detail (from a group row): focus follows it here. A click on the map leaves focus be. */
   focus: boolean;
@@ -839,9 +840,7 @@ function BackButton({ label, focus, onBack }: Readonly<{
   useEffect(() => {
     if (focus) ref.current?.focus({ preventScroll: true });
   }, [focus]);
-  return <BoardAction surface="plain" ref={ref} className={styles.back} onClick={onBack} aria-label={"Back to " + label}>
-    <PreviousIcon aria-hidden="true" /><span>{label}</span>
-  </BoardAction>;
+  return <BackButton ref={ref} className={styles.back} label={label} onClick={onBack} />;
 }
 
 /** This coin reaching wallets from outside the map: who sent it, how much, when. */
@@ -1322,7 +1321,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
 
   return <ReadTime value={readAt}><div {...frame}><div className={styles.view}>
     <Headline links={shown} units={units} series={series} age={age}>
-      {service ? <BackButton label="Map" focus={focusBack} onBack={close} /> : null}
+      {service ? <MapBack label="Map" focus={focusBack} onBack={close} /> : null}
     </Headline>
     <div ref={mapColumn} className={styles.mapColumn}>
       <MapTools {...tools} rows={rows} target={shareTarget(shown, null, service?.address)} />
@@ -1501,8 +1500,8 @@ function TrailView(props: TrailProps) {
   const member = picked && view.tiers.has(picked) ? picked : undefined;
   return <div className={styles.view}>
     <div className={styles.trailHead}>
-      {step ? <BackButton key={center} label={previous ? walletLabel(previous, dev) : groupName(links, group)} focus onBack={() => focus()} />
-        : <BackButton key={center ?? "group"} label="Map" focus={props.focusBack} onBack={props.back} />}
+      {step ? <MapBack key={center} label={previous ? walletLabel(previous, dev) : groupName(links, group)} focus onBack={() => focus()} />
+        : <MapBack key={center ?? "group"} label="Map" focus={props.focusBack} onBack={props.back} />}
       <TrailShare view={view} links={links} units={units} center={center} group={group} dev={dev} color={props.color} />
       {props.age}
     </div>
@@ -1606,7 +1605,7 @@ function TrailTransfers({ view, beside, member, center, focus, names, dev, units
   return <section data-trail-scroll="" className={styles.trailScroll} aria-label="Recent transfers" tabIndex={0}>
     <div className={styles.part}>
       {member && <div className={styles.detailHead}>
-        <KitButton size="sm" variant="line" onClick={() => onMember(undefined)}><PreviousIcon />{names.get(member) ?? holderAddress(member)}</KitButton>
+        <BackButton aria-label={`Back from ${names.get(member) ?? holderAddress(member)}`} label={names.get(member) ?? holderAddress(member)} onClick={() => onMember(undefined)} />
         {member !== center && <KitButton size="sm" variant="line" onClick={() => focus(member)}>Trace wallet</KitButton>}
       </div>}
       {center && services}

@@ -1,5 +1,6 @@
 import type { KitExample } from "./catalog/example.ts";
-import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "./KitDialog.tsx";
+import { BackButton } from "../PageBack.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup } from "./KitDialog.tsx";
 import styles from "./KitDialog.example.module.css";
 
 const examples: KitExample[] = [
@@ -26,7 +27,7 @@ const examples: KitExample[] = [
     render: () => (
       <KitDialog defaultOpen>
         <KitDialogPopup className={styles.swap}>
-          <KitDialogHeader className={styles.swapHead} back={<KitDialogBack />} title="Pay with" />
+          <KitDialogHeader className={styles.swapHead} back={<BackButton />} title="Pay with" />
         </KitDialogPopup>
       </KitDialog>
     ),

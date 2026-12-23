@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { ProfileAnchor } from "#web/components/blast-ui/blocks/home/desktop/profile-anchor.ts";
 import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
@@ -22,7 +22,7 @@ import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset
 import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
 import type { usePortfolio } from "./app-home/portfolio";
-import { closeWallet, openWallet, useWallet, WalletHost } from "./app-home/wallet";
+import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";
 
 const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
@@ -31,6 +31,10 @@ const slippageText = (bps: number) => String(bps / 100);
 /** The portfolio drawer's money pages: the open one, and a wallet host of their own to draw its panel. */
 function useDrawerPages(open: boolean) {
   const wallet = useWallet();
+  // Only Home keeps a wallet host mounted, so elsewhere nothing has asked for the pages' code yet.
+  useEffect(() => {
+    if (open) warmWallet();
+  }, [open]);
   return {
     page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
     onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : closeWallet("drawer")),

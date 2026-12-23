@@ -10,10 +10,15 @@ import type {
 
 import { BRIDGE_CHAINS, type BridgeChain } from "../../bridge/bridge-config.ts";
 import type { BridgeRow } from "../../bridge/bridge-sdk.ts";
-import { CHAINS, sourceAddressKey, type TransferState } from "../../bridge/bridge-model.ts";
+import { CHAINS, sourceAddressKey, type SourceToken, type TransferState } from "../../bridge/bridge-model.ts";
 
 /** Ours: a chain's token list can run to thousands; the picker draws the first 50 matches (search finds the rest). */
 export const PICK_ROWS = 50;
+
+/** The coin the panel opens on, before and after it is live: USDC, as the board draws it, else the chain's own coin. */
+export function openingToken(tokens: readonly SourceToken[]): SourceToken {
+  return tokens.find((token) => token.symbol === "USDC") ?? tokens[0]!;
+}
 
 /** A coin as the board draws it: logo or letter tile, with its chain's badge. */
 export function bridgeCoin(symbol: string, logo: string | null, chain: BridgeChain | "sui"): BridgeCoin {
@@ -117,24 +122,24 @@ export function pickStep({ title, chain, chains, query, tokens, current, held, h
   };
 }
 
-/** Most recent first, independent of the direction selected for the next transfer. */
-export function bridgeTimeline(current: readonly BridgeRow[], other: readonly BridgeRow[], local: readonly BridgeRow[], openHash?: string): BridgeRow[] {
+/** The five most recent and any other to `keep`, newest first, whatever direction the next transfer takes. */
+export function bridgeTimeline(current: readonly BridgeRow[], other: readonly BridgeRow[], local: readonly BridgeRow[], keep: (row: BridgeRow) => boolean = () => false): BridgeRow[] {
   const known = new Map<string, BridgeRow>();
   for (const row of [...current, ...other, ...local]) {
     if (!known.has(row.hash)) known.set(row.hash, row);
   }
-  const recent = [...known.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
-  const open = openHash && known.get(openHash);
-  if (open && !recent.includes(open)) recent.push(open);
-  return recent;
+  return [...known.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).filter((row, index) => index < 5 || keep(row));
 }
+
+/** What a bridge's row and receipt say: how it went, or that Mayan has not said (`reading`) or could not be asked (`unread`). */
+export type RowState = TransferState | "reading" | "unread";
 
 export type RecentInput = Readonly<{
   hash: string;
   chain: BridgeChain | null;
   outbound: boolean;
   sent: string;
-  state: TransferState;
+  state: RowState;
   got: string | null;
 }>;
 
@@ -143,20 +148,29 @@ export function routeOf(row: Pick<RecentInput, "chain" | "outbound">): Readonly<
   return row.outbound ? { from: "Sui", to: other } : { from: other, to: "Sui" };
 }
 
-const RECENT_TEXT: Readonly<Record<TransferState, string>> = { pending: "On the way", done: "Arrived", refunded: "Refunded", failed: "Not sent" };
+/** `reading` is the shape of a skeleton, never words a person reads: nobody knows yet how it stands. */
+const RECENT_TEXT: Readonly<Record<RowState, string>> = {
+  pending: "On the way", done: "Arrived", refunded: "Refunded", failed: "Not sent", reading: "On the way", unread: "Couldn’t check",
+};
+const RECENT_LOOK: Readonly<Record<RowState, BridgeRecentRow["state"]>> = {
+  pending: "move", done: "done", refunded: "refund", failed: "refund", reading: "unknown", unread: "unknown",
+};
 
 export function recentRow(row: RecentInput): BridgeRecentRow {
   const { from, to } = routeOf(row);
-  const state = row.state === "done" ? "done" : row.state === "pending" ? "move" : "refund";
-  const text = row.state === "done" && row.got ? `+${row.got}` : RECENT_TEXT[row.state];
+  const arrived = row.state === "done" && row.got;
+  const waiting = row.state === "reading";
+  let spoken = waiting ? "not checked yet" : RECENT_TEXT[row.state].toLowerCase();
+  if (arrived) spoken = `arrived ${row.got}`;
   return {
     key: row.hash,
     unverifiedSymbols: !row.outbound,
     logo: row.chain ? BRIDGE_LOGO[row.chain] : null,
     route: `${from} → ${to}`,
-    state,
-    text,
-    label: `${from} to ${to}, ${row.sent}, ${row.state === "done" && row.got ? `arrived ${row.got}` : RECENT_TEXT[row.state].toLowerCase()}`,
+    state: RECENT_LOOK[row.state],
+    text: arrived ? `+${row.got}` : RECENT_TEXT[row.state],
+    waiting,
+    label: `${from} to ${to}, ${row.sent}, ${spoken}`,
   };
 }
 
@@ -184,29 +198,39 @@ function bridging(input: StatusInputs): Readonly<{ left: number | null; progress
   return { left: Math.max(0, input.etaSeconds - elapsed), progress: Math.min(0.95, Math.max(0.06, elapsed / input.etaSeconds)) };
 }
 
-/** Show confirmed output only after settlement. Estimates belong to pending transfers. */
-export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announce"> {
-  const { from, to } = routeOf(input);
+function statusRoute(input: StatusInputs): Omit<BridgeStatusStep["route"], "got"> {
   const external = input.chain ? BRIDGE_LOGO[input.chain] : null;
-  const route = {
-    from, to, sent: input.sent, wallets: input.wallets,
+  return {
+    ...routeOf(input), sent: input.sent, wallets: input.wallets,
     fromLogo: input.outbound ? BRIDGE_LOGO.sui : external,
     toLogo: input.outbound ? external : BRIDGE_LOGO.sui,
   };
+}
+
+/** Show confirmed output only after settlement. Estimates belong to pending transfers. */
+export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announce"> {
+  const route = statusRoute(input);
+  const { from, to } = route;
   const shared = { step: "status", title: RECENT_TEXT[input.state], href: input.href, button: "Bridge more" } as const;
+  // The fee is known from the start, so it does not land with the arrival and move the button.
+  const receipt = { fee: input.fee ?? "", took: "" };
+  if (input.state === "reading") return { ...shared, waiting: true, state: "move", progress: 0, sub: "Asking Mayan", route: { ...route, got: "…" }, receipt };
+  if (input.state === "unread") return { ...shared, state: "unknown", progress: 0, sub: "See it on Mayan", route: { ...route, got: "—" }, receipt };
   if (input.state === "done") {
     return {
       ...shared, state: "done", button: "Done", progress: 1,
       sub: to === "Sui" ? "In your Blast wallet" : `In your ${to} wallet`,
       route: { ...route, got: input.got ?? "Amount pending" },
-      receipt: { fee: input.fee ?? "", took: input.durationSeconds === undefined ? "" : mmss(input.durationSeconds) },
+      receipt: { ...receipt, took: input.durationSeconds === undefined ? "" : mmss(input.durationSeconds) },
     };
   }
   if (input.state !== "pending") {
     return {
       ...shared, state: "refund", progress: 1,
       sub: input.state === "refunded" ? `Back ${input.refundedTo}` : "Nothing left your wallet",
-      route: { ...route, got: "—" }, receipt: null,
+      route: { ...route, got: "—" },
+      // The fee that was estimated does not apply, but its line stays, so the button does too.
+      receipt: { ...receipt, fee: receipt.fee && "—" },
     };
   }
   const { left, progress } = bridging(input);
@@ -215,7 +239,7 @@ export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announc
     ...shared, state: "move", progress,
     sub: left && left > 0 ? `${stage} · ~${mmss(left)} left` : stage,
     route: { ...route, got: input.estimate ? `≈ ${input.estimate}` : "Pending" },
-    receipt: null,
+    receipt,
   };
 }
 
@@ -226,6 +250,8 @@ export type FormInputs = Readonly<{
   pay: Readonly<{ symbol: string; logo: string | null; chain: BridgeChain | "sui" }>;
   get: Readonly<{ symbol: string; logo: string | null; chain: BridgeChain | "sui" }>;
   amount: string;
+  /** The trader typed an amount since the panel opened, in either direction. */
+  typed: boolean;
   /** "450" in the pay coin, or null with no balance read. */
   balance: string | null;
   max: boolean;
@@ -290,13 +316,10 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
     coinsLocked: input.coinsLocked,
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
     /*
-     * No wallet and an empty form: nothing is in the places held for a route and a rate, and the only
-     * thing that can fill them is the trader's own first keystroke, which fills both at once. With a
-     * wallet the places are held through every state, so flipping direction still moves nothing (see
-     * `QuoteFacts`). The one move left: a returning trader whose outside wallet is remembered sees
-     * the button drop once as the live panel replaces the loading one, before anything is pressable.
+     * Nothing typed yet. The account, the wallet and a failed read are not asked: they land while the
+     * panel opens, and the button would drop as each one did (see `QuoteFacts`).
      */
-    bare: input.wallet === null && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting && input.line.text === "",
+    bare: !input.typed && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting,
     quoting: input.quoting,
     fees: input.fees,
     line: input.line,

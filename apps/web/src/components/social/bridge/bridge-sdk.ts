@@ -241,6 +241,14 @@ export function mergeRows(sent: readonly BridgeRow[], listed: readonly BridgeRow
   return [...sent.filter((row) => !known.has(row.hash)), ...listed].slice(0, limit);
 }
 
+/** How long a pending bridge's status is followed. */
+export const STATUS_GIVE_UP_MS = 30 * 60_000;
+
+/** Sent within the time its status is followed, and not known to have ended. */
+export function onItsWay(row: BridgeRow, now: number): boolean {
+  return row.state === "pending" && now - Date.parse(row.at) < STATUS_GIVE_UP_MS;
+}
+
 export function explorerLink(hash: string): string {
   return `https://explorer.mayan.finance/tx/${encodeURIComponent(hash)}`;
 }

@@ -152,7 +152,7 @@ test("the presale page explains an exhausted wallet allocation before entering a
   assert.equal(status?.textContent, "You’ve already committed your full allocation.");
   const panel = root.querySelector('[data-kind="commit"]');
   assert.equal(panel?.querySelector("input, textarea, [aria-label='Amount presets']"), null);
-  assert.doesNotMatch(panel?.textContent ?? "", /Estimated tokens|Add a message/);
+  assert.doesNotMatch(panel?.textContent ?? "", /Estimated tokens|Add a thesis/);
   assert.match(root.textContent ?? "", /You've committed 100 USDC/);
   await act(async () => primary(root)!.click());
   assert.equal(sends.length, 0);

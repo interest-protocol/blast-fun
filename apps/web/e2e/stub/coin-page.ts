@@ -60,15 +60,15 @@ function homeCoins(request: RouteRequest): Response {
 
 export const MISSING_LAUNCH_ID = "0x" + "e".repeat(64);
 
-function emptyTheses(request: RouteRequest): Response {
-  const launchId = request.url.searchParams.get("launchId");
+/** A launch's older theses, as `GET /api/launchpad/theses` answers them. */
+export function launchThesesAnswer(launchId: string | null, items: readonly unknown[] = []) {
   const now = Date.now();
   const provenance = { source: "replica", network: "mainnet", deployment: FIXTURE_DEPLOYMENT, checkpoint: 100, timestampMs: now - 1_000, observedAt: now, lagMs: 1_000 };
-  return json({ launchId, theses: { state: "empty", provenance } });
+  return { launchId, theses: items.length > 0 ? { state: "available", data: { items, nextCursor: null }, provenance } : { state: "empty", provenance } };
 }
 
 export function coinPageRoutes(): Route[] {
-  return [{ method: "GET", path: "/api/launchpad/theses", handle: emptyTheses }, { method: "GET", path: "/api/social/home/coins", handle: homeCoins }, {
+  return [{ method: "GET", path: "/api/launchpad/theses", handle: ({ url }) => json(launchThesesAnswer(url.searchParams.get("launchId"))) }, { method: "GET", path: "/api/social/home/coins", handle: homeCoins }, {
     method: "GET", path: "/api/launchpad/coin-page/:key", async handle(request) {
       // Give a misplaced loading boundary time to commit a premature HTTP 200.
       const id = request.params.key;

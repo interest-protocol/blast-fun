@@ -50,6 +50,8 @@ export type BridgeDemo = Readonly<{
   sui: "SUI" | "USDC";
   wallet: Readonly<{ name: string; family: Family; net: string }> | null;
   amount: string;
+  /** An amount was typed since the panel opened, in either direction. */
+  typed: boolean;
   quoting: boolean;
   repriced: boolean;
   msg: string;
@@ -68,7 +70,7 @@ export type BridgeDemo = Readonly<{
 type BridgeDemoJob = Readonly<{ fromCh: string; toCh: string; logo: string; sent: string; got: string; fee: string; secs: number; left: number; done: boolean }>;
 
 const BRIDGE_DEMO: BridgeDemo = {
-  chain: "base", dir: "in", ext: "USDC", sui: "SUI", wallet: null, amount: "", quoting: false, repriced: false, msg: "", stage: "",
+  chain: "base", dir: "in", ext: "USDC", sui: "SUI", wallet: null, amount: "", typed: false, quoting: false, repriced: false, msg: "", stage: "",
   pick: null, query: "", wallets: false, approving: null, details: false, mayChange: false, job: null, show: false,
 };
 
@@ -157,7 +159,7 @@ function statusView(job: BridgeDemoJob): Omit<BridgeStatusStep, "announce"> {
       toLogo: job.toCh === "Sui" ? BRIDGE_LOGO.sui : job.logo,
     },
     href: "https://explorer.mayan.finance/",
-    receipt: done ? { fee: job.fee, took: mmss(job.secs) } : null,
+    receipt: { fee: job.fee, took: done ? mmss(job.secs) : "" },
     button: done ? "Done" : "Bridge more",
   };
 }
@@ -286,7 +288,7 @@ function formView(s: BridgeDemo, f: DemoFacts, press: () => void): Omit<BridgeFo
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     coinsLocked: busy,
     route,
-    bare: !f.wallet && s.amount.trim() === "" && route === null && details === null && !quoting && lineText === "",
+    bare: !s.typed && s.amount.trim() === "" && route === null && details === null && !quoting,
     quoting,
     // The fixture bridges in both directions; only the inbound one states a fee.
     fees: f.into,
@@ -327,11 +329,11 @@ function bridgeDemoActions(s: BridgeDemo, set: (next: BridgeDemo) => void): Brid
     onQuery: (query) => set({ ...s, query }),
     onPick: (key) => edit(picked(key)),
     onWallet: (name) => set({ ...s, wallets: false, approving: null, wallet: { name, family: f.family, net: f.ck } }),
-    onAmount: (text) => edit({ amount: text.replace(/[^0-9.]/g, "") }),
+    onAmount: (text) => edit({ typed: true, amount: text.replace(/[^0-9.]/g, "") }),
     onMax: () => edit({ amount: cut(f.payMax, f.payT === "USDC" || f.payT === "USDT" ? 2 : 6) }),
     onPickPay: () => edit({ pick: f.into ? "ext" : "sui", query: "" }),
     onPickGet: () => edit({ pick: f.into ? "sui" : "ext", query: "" }),
-    onFlip: () => edit({ dir: f.into ? "out" : "in", amount: "", repriced: false, msg: "" }),
+    onFlip: () => edit({ dir: f.into ? "out" : "in", typed: s.typed || s.amount !== "", amount: "", repriced: false, msg: "" }),
     onCancel: () => set({ ...s, stage: "", msg: "You cancelled in " + (f.wallet?.name ?? "") + ". Nothing was sent." }),
     onDetails: () => set({ ...s, details: !s.details }),
     onRecent: (key) => { if (key === "job" && s.job) set({ ...s, show: true }); },

@@ -100,7 +100,7 @@ export function ThesisPost({
   );
 }
 
-/** Who and when: the name, the check, the time; then the tags and the header's right side. */
+/** Who and when: the name, the check, the time; then the tags and the header's right side. Beside a stamp the tags go after the time. */
 function ThesisHead({ author, verified, time, tags, end, stamp, heading }: Readonly<{
   author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; stamp?: ReactNode; heading: string;
 }>) {
@@ -109,9 +109,9 @@ function ThesisHead({ author, verified, time, tags, end, stamp, heading }: Reado
       <h3 className={styles.who} id={heading}>
         <span className={styles.name}>{author}</span>
         {verified ? <VerifiedMark size="s" tip /> : null}
-        {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}</span></> : null}
+        {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}{stamp ? tags : null}</span></> : null}
       </h3>
-      {tags}
+      {stamp ? null : tags}
       {end ? <span className={styles.end}>{end}</span> : null}
       {stamp}
     </div>

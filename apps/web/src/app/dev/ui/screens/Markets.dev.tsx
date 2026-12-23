@@ -12,8 +12,12 @@ import { DesktopLane, type DesktopLaneFilter } from "#web/components/blast-ui/bl
 import { GRADUATED_LANE, GRADUATING_LANE, NEW_LANE, QUICK_BUY_2_SUI } from "#web/components/blast-ui/blocks/home/desktop/example-coins.ts";
 import { LaunchesScreenExample } from "#web/components/blast-ui/blocks/home/phone/example-phone-screen.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { ComposerForm } from "#web/components/launchpad/theses/ComposerForm.tsx";
-import { EMPTY_DRAFT } from "#web/components/launchpad/theses/theses-model.ts";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { LaunchPosts } from "#web/components/launchpad/theses/LaunchTheses.tsx";
+import { checkThesis, postLabel } from "#web/components/social/post/thesis-check.ts";
+import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
+import { WhyComposer } from "#web/components/social/post/WhyComposer.tsx";
+import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { MarketOverview } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 
@@ -151,14 +155,44 @@ export function MarketsCoinPrice({ state }: Readonly<{ state: "refreshing" | "de
   );
 }
 
-const longThesis = "I am watching liquidity and repeat buyers after graduation. ".repeat(16);
+const tooLong = "I am watching liquidity and repeat buyers after graduation. ".repeat(6);
+const wrote = { bullish: "Repeat buyers keep coming back after every dip.", long: tooLong, link: "Read https://example.com first" };
 
-export function MarketsThesisComposer({ pending = false }: Readonly<{ pending?: boolean }>) {
-  const [draft, setDraft] = useState(pending ? { ...EMPTY_DRAFT, stance: "neutral" as const, body: longThesis } : EMPTY_DRAFT);
+/** The one thesis box, as a coin, your own trade and a commitment show it. A commitment posts with its own button. */
+export function MarketsThesisBox({ typed, failure, head = "Why $PICO?", commit = false }: Readonly<{ typed?: keyof typeof wrote; failure?: string; head?: string; commit?: boolean }>) {
+  const [text, setText] = useState(typed ? wrote[typed] : "");
+  const checked = checkThesis(text);
   return (
-    <ComposerForm creator={false} draft={draft} onChange={setDraft} onPost={() => {}}
-      pending={pending ? "wallet" : null} problems={[]} result={null} signer="wallet" symbol="PICO" />
+    <ThesisCard head={<ThesisCardTitle>{head}</ThesisCardTitle>}>
+      <ThesisField text={text} onText={setText} label="Your thesis" placeholder={head === "Why $PICO?" ? head : "Add a note"} failure={failure}
+        action={commit ? undefined : <KitButton size="lg" variant="primary" disabled={!checked.text}>{postLabel(checked.problem)}</KitButton>} />
+    </ThesisCard>
   );
+}
+
+/** "Add thesis" on your own trade, which opens the same box. */
+export function MarketsOwnTradeThesis() {
+  return <WhyComposer entryId="a:1:0:0:0" kind="trade_buy" onPosted={() => {}} />;
+}
+
+const day = 86_400_000;
+const olderPost = (id: number, postedAt: number, post: Partial<PublicPost>): PublicPost => ({
+  id: `00000000-0000-4000-8000-00000000000${id}`, thesisId: `00000000-0000-4000-8000-00000000000${id}`, provenance: { network: "mainnet", deployment: "5".repeat(64), checkpoint: 1 }, launchId: `0x${"c".repeat(64)}`, authorIdentityId: `00000000-0000-4000-8000-00000000001${id}`, author: null, authorLabels: ["wallet"],
+  kind: "community_thesis", stance: null, body: "Early and staying.", evidenceLinks: [], revisionOf: null, moderationState: "public",
+  disclosure: { text: null, walletAddress: null, verification: "not_requested", observedCheckpoint: null, observedAt: null },
+  postedAt: new Date(postedAt).toISOString(), createdAt: new Date(postedAt).toISOString(), ...post,
+});
+
+/** Theses written on a launch before the box, in the coin's own list. */
+export function MarketsOlderTheses() {
+  const [now] = useState(() => Date.now());
+  const wallet = `0x${"42".repeat(32)}`;
+  return <LaunchPosts nowMs={now} posts={[
+    olderPost(1, now - day, { kind: "creator_update", authorLabels: ["creator", "wallet"], author: { type: "address", address: wallet }, body: "Liquidity plan published. Same migration target.",
+      evidenceLinks: ["https://example.com/pico-plan"], disclosure: { text: null, walletAddress: wallet, verification: "verified_holder", observedCheckpoint: "1", observedAt: new Date(now - day).toISOString() } }),
+    olderPost(2, now - 3 * day, { stance: "bullish", body: tooLong, author: { type: "account", callsign: "longest_name_1234567", displayName: "A very long display name for a trader", avatarUrl: null, verified: true } }),
+    olderPost(3, now - 9 * day, { stance: "bearish", body: "Too many wallets moved together." }),
+  ]} />;
 }
 
 const creatorFees = {

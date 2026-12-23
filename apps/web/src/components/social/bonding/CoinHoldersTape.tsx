@@ -23,7 +23,7 @@ import { readActivityPage } from "#web/components/launchpad/activity/activity-cl
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { holderTags, holderTheses, withOwnNames } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
-import { readTheses } from "#web/components/launchpad/theses/theses-client.ts";
+import { readLaunchTheses } from "#web/components/launchpad/theses/theses-client.ts";
 import { coinPanel } from "./coin-panel.tsx";
 import { useWalletHolders, useWalletHolding, useWalletReadFresh, walletListChanged, walletPositions, type WalletSource } from "./wallet-holders.ts";
 
@@ -144,12 +144,9 @@ async function recentTheses(launchId: string, signal: AbortSignal) {
   let cursor: string | null = null;
   const limit = SOCIAL_LIMITS.thesisPage.max;
   for (let offset = 0; offset < HOME_HOLDERS_MAX; offset += limit) {
-    const answer = await readTheses(launchId, cursor, { signal, limit });
-    const section = answer && answer !== "invalid" ? answer.theses : null;
-    if (section?.state === "empty") break;
-    if (section?.state !== "available") throw new Error("Theses unavailable");
-    posts.push(...section.data.items);
-    cursor = section.data.nextCursor;
+    const page = await readLaunchTheses(launchId, cursor, { signal, limit });
+    posts.push(...page.items);
+    cursor = page.nextCursor;
     if (!cursor) break;
   }
   return posts;

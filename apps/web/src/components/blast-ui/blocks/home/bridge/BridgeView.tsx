@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
+import { AlertCircleIcon } from "../../../Icons.tsx";
 import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -88,10 +89,12 @@ export type BridgeRecentRow = Readonly<{
   logo: string | null;
   /** "Solana → Sui". */
   route: string;
-  /** `done` reads green; anything else pink. */
-  state: "done" | "move" | "refund";
+  /** `done` reads green, `unknown` muted; anything else pink. */
+  state: "done" | "move" | "refund" | "unknown";
   /** "+74.2 SUI" or "On the way · 0:21". */
   text: string;
+  /** Its status is still being read: a skeleton stands in the text's place. */
+  waiting?: boolean;
   label: string;
 }>;
 
@@ -134,7 +137,7 @@ export type BridgeFormStep = Readonly<{
   coinsLocked: boolean;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
-  /** Nothing to show under the fields and nothing coming, so their reserved places are not held. */
+  /** Nothing typed yet, so the places under the fields are not opened and `line` stands under the button. */
   bare: boolean;
   /** A rate is on its way: the facts rows stand in their places, waiting for their figures. */
   quoting: boolean;
@@ -158,9 +161,11 @@ export type BridgeStatusStep = Readonly<{
   /** Explorer tickers alone do not identify a token contract. */
   unverifiedSymbols?: boolean;
   step: "status";
-  /** `move` spins, `done` checks, `refund` shows the refund ring. */
-  state: "move" | "done" | "refund";
+  /** `move` spins, `done` checks, `refund` shows the refund ring, `unknown` a warning. */
+  state: "move" | "done" | "refund" | "unknown";
   title: string;
+  /** Its status is still being read: a skeleton stands in the title's place. */
+  waiting?: boolean;
   sub: string;
   /** 0–1. */
   progress: number;
@@ -169,6 +174,7 @@ export type BridgeStatusStep = Readonly<{
     from: string; to: string; fromLogo: string | null; toLogo: string | null; sent: string; got: string;
   }>;
   href: string;
+  /** Each "" while it is not known. */
   receipt: Readonly<{ fee: string; took: string }> | null;
   button: string;
 }>;
@@ -412,8 +418,10 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         <MainAction {...action} aria-describedby={line.text ? BRIDGE_FIELD.line : undefined} id={BRIDGE_FIELD.action} />
         {view.cancel ? <KitButton className={kitSlots.swapAction} onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
-      {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
+      {/* This row holds its place on the form step like the ones above the button, so Recent stays put.
+          Until something is typed it says what went wrong while the panel opened: the button stays. */}
       <div className={styles.rate}>
+        <div aria-live="polite">{view.bare ? <FormLine line={line} /> : null}</div>
         {details ? (
           <DisclosureButton rate={amountIcons(details.rate, pay.coin)} aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} onClick={on.onDetails}>
             Details
@@ -430,7 +438,9 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
               <li key={row.key}>
                 <BoardAction surface="walletRecent" aria-label={row.label} onClick={() => on.onRecent(row.key)}>
                   <span className="ws-rcp"><ChainLogo src={row.logo} /><span>{row.route}</span></span>
-                  <span className="num ws-rcs" data-s={row.state}>{row.unverifiedSymbols ? row.text : amountIcons(row.text)}</span>
+                  <span className="num ws-rcs" data-s={row.state}>
+                    {row.waiting ? <SkeletonText>{row.text}</SkeletonText> : row.unverifiedSymbols ? row.text : amountIcons(row.text)}
+                  </span>
                 </BoardAction>
               </li>
             ))}
@@ -477,8 +487,9 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
           {view.state === "done" ? <ArrivedCheck /> : null}
           {view.state === "move" ? <span aria-hidden="true" className="ws-ring"><Spinner weight="thin" /></span> : null}
           {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundArrow /></span> : null}
+          {view.state === "unknown" ? <span aria-hidden="true" className="ws-ring ref"><AlertCircleIcon /></span> : null}
           <div>
-            <p className="ws-stt">{view.title}</p>
+            <p className="ws-stt">{view.waiting ? <SkeletonText>{view.title}</SkeletonText> : view.title}</p>
             <p className="ws-sts num" data-up={view.state === "done"}>{amount(view.sub)}</p>
           </div>
         </div>
@@ -496,12 +507,11 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
             {route.wallets ? <WalletLine {...route.wallets.to} /> : null}
           </div>
         </div>
-        {receipt?.fee || receipt?.took ? (
-          <dl className="ws-rows">
-            {receipt.fee ? <div><dt>Estimated fee</dt><dd className="num">{amount(receipt.fee)}</dd></div> : null}
-            {receipt.took ? <div><dt>Took</dt><dd className="num">{receipt.took}</dd></div> : null}
-          </dl>
-        ) : null}
+        <dl className="ws-rows">
+          {receipt?.fee ? <div><dt>Estimated fee</dt><dd className="num">{amount(receipt.fee)}</dd></div> : null}
+          {/* The time lands with the arrival: its line is there before, so the button under it stays. */}
+          {receipt?.took ? <div><dt>Took</dt><dd className="num">{receipt.took}</dd></div> : <div aria-hidden="true"><dt>{"\u00a0"}</dt><dd /></div>}
+        </dl>
         <a className="ws-lk ws-ex" href={view.href} rel="noopener noreferrer" target="_blank">View on Mayan<OutArrow /></a>
       </div>
       <div className="ws-go">
@@ -533,18 +543,13 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
 /** The coin's logo or letter tile, with its chain's badge (`ws-ic`). A logo that fails falls back to the tile. */
 /**
  * What the trader is about to agree to, directly above the button: the route, the worst case, the fee
- * and anything that needs saying. Every slot here is reserved on the form step and never withdrawn,
- * so the button sits at one height in every state of either direction — nothing typed, a rate on its
- * way, a quote landed, a flip, an amount larger than the balance, a moved rate, a wallet that said no.
+ * and anything that needs saying.
  *
- * Reserve the message line even when it is empty. Conditional space
- * moved the button on a flip, which lands on an empty amount because each direction is its own
- * component. Holding the message line only after a press moved it when a balance read finished. The
- * brief asks that flipping move neither field nor the button, so the cost is paid once, here.
- *
- * The one exception is `bare`: with no wallet and an empty form nothing can arrive but a keystroke,
- * and holding 130 px for it left the button floating (Jose, 2026-12-11). Every case above has a
- * wallet, so none of them is `bare`.
+ * The form opens without this room (`bare`): holding 130 px for an empty form left the button floating
+ * (Jose, 2026-12-11). It never depends on what is still loading, such as the account or a remembered
+ * wallet, or a read that failed, so nothing moves while the panel opens (Jose, 2026-12-23). The trader's first amount opens
+ * the room once, and from then on both slots are held in either direction: a rate on its way, a quote,
+ * a flip, a cleared amount, a short balance, a moved rate or a wallet that said no moves nothing.
  */
 function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const { action, details, line, route } = view;
@@ -556,20 +561,32 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
    */
   const terms = (details !== null || view.quoting) && !action.block;
   return (
-    <>
-      <div aria-live="polite" className={clsx("ws-rt", styles.route, view.bare && styles.gone)}>
-        {route ? (
-          <>
-            <span className="ws-rtn"><RouteBolt />{route.name}</span>
-            {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
-          </>
-        ) : null}
+    <div className={styles.facts} data-open={!view.bare}>
+      <div>
+        <div aria-live="polite" className={clsx("ws-rt", styles.route)}>
+          {route ? (
+            <>
+              <span className="ws-rtn"><RouteBolt />{route.name}</span>
+              {route.eta ? <span className="num ws-rte"><RouteClock />{route.eta}</span> : null}
+            </>
+          ) : null}
+        </div>
+        <div aria-live="polite" className={styles.line}>
+          {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
+          {view.bare ? null : <FormLine line={line} />}
+        </div>
       </div>
-      <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
-        {terms ? <FactRows details={details} fees={view.fees} pay={view.pay.coin} quoting={view.quoting} /> : null}
-        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}><DiagnosticText message={line.text} />{line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}</p> : null}
-      </div>
-    </>
+    </div>
+  );
+}
+
+function FormLine({ line }: Pick<BridgeFormStep, "line">) {
+  if (!line.text) return null;
+  return (
+    <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>
+      <DiagnosticText message={line.text} />
+      {line.href ? <> <a className="ws-lk" href={line.href} rel="noopener noreferrer" target="_blank">View on Solana</a></> : null}
+    </p>
   );
 }
 

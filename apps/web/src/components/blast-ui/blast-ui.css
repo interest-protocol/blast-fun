@@ -556,13 +556,11 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 @media (pointer: coarse) {
   /*
    * The fields the design draws below 16px (FEATURE-MAP-R3 §0.4, §21.1 point
-   * 9): the settings amount, Create's text, address and select fields and a
-   * post's why box. Enumerated as the reference enumerates them, because a
+   * 9): the settings amount and Create's text, address and select fields. Enumerated as the reference enumerates them, because a
    * blanket rule would shrink the fields already above 16px (search,
    * onboarding, the coin amount) instead of lifting the small ones.
    */
   [data-blast-ui] :is(.inline-amt input, .cr-in input, .cr-in.addr input, .cr-sel select) { font-size: 16px; }
-  [data-blast-ui] [data-why-box] textarea { font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

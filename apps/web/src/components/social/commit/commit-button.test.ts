@@ -34,7 +34,7 @@ test("an amount that cannot go through says why, and a press leads to the fix", 
   assert.deepEqual(said({ typed: "" }), ["Enter an amount", "amount"]);
   assert.deepEqual(said({ sale: { ...TIDE, minCommitment: 10 }, typed: "5" }), ["Minimum is $10", "amount"]);
   assert.deepEqual(said({ sale: { ...TIDE, walletCap: 25_000 }, viewer: { ...KAI, usdc: 60_000 }, typed: "26000" }), ["Wallet limit is $25,000", "amount"]);
-  assert.deepEqual(said({ whyError: "Links aren’t allowed in a why." }), ["Fix your message", "message"]);
+  assert.deepEqual(said({ whyError: "Links aren’t allowed in a why." }), ["Fix your thesis", "message"]);
   assert.deepEqual(said({ viewer: { ...KAI, usdc: 1 } }), ["Add USDC", "deposit"]);
   assert.deepEqual(said({}, { short: true, refusal: "insufficient" }), ["Add USDC", "deposit"], "the wallet's own fresh balance counts too");
 });

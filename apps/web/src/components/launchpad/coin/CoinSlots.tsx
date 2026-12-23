@@ -43,29 +43,24 @@ export type CoinSlotOptions = Readonly<{
   compact?: boolean;
   quoteLabel?: string;
   activity?: ActivityOptions;
-  /** Renders a confirmed launch's Theses; the page supplies its posting policy. */
+  /** Renders a confirmed launch's Theses. */
   theses?: ThesesSlot;
 }>;
 
-/** A confirmed launch's Theses destination, from its launch ID and ticker (null when unknown). */
-export type ThesesSlot = (launch: Readonly<{ launchId: string; symbol: string | null }>) => ReactNode;
+/** A confirmed launch's Theses destination, from its launch ID, its coin and ticker. */
+export type ThesesSlot = (launch: Readonly<{ launchId: string; coinType: string; symbol: string }>) => ReactNode;
 
-/**
- * The Theses destination: the launch's public posts, which the browser reads
- * from this app (social records joined to the launch's canonical identity),
- * and the post form where posting is configured. Without a confirmed launch
- * it is Unavailable.
- */
+/** The Theses destination: the coin's one thesis box and list. Without a confirmed launch and its coin it is Unavailable. */
 function thesesSlot(page: CoinPage, theses: ThesesSlot) {
-  if (!page.confirmed) {
+  const { coinType, symbol } = coinIdentity(page);
+  if (!page.confirmed || !coinType) {
     return (
       <DataState state={{ status: "unavailable", reason: "neither blast-infra nor the node confirms this launch" }} subject="thesis" recovery="">
         {() => null}
       </DataState>
     );
   }
-  const { coinType, symbol } = coinIdentity(page);
-  return theses({ launchId: page.launchId, symbol: coinType ? symbol : null });
+  return theses({ launchId: page.launchId, coinType, symbol });
 }
 
 /** Where the browser reads the launch's activity, or why it cannot. */
