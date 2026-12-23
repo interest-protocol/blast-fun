@@ -12,7 +12,7 @@ import { presalePhase, SHOWN_PRESALES } from "@blast/core/modules/social/read-mo
 import { tinyTradeSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
-import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, type NotificationCursor } from "./store.ts";
+import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, STILL_NAMED, type NotificationCursor } from "./store.ts";
 
 /**
  * The Signals page's read (contract in `contracts/signals.ts`): an account's
@@ -133,15 +133,15 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
     SELECT v.signal, v.launch_id, v.data->>'wallet' AS wallet, v.person, v.actor_account_id, v.notification_id, v.occurred_at_ms, ${TOLD_PLACE("v")} AS place
     FROM visible v WHERE v.dev_sale
   ), runs AS (
-    -- Each coin's first of them on this page, up to its first on the page before.
+    -- Each coin's first of them on this page, up to its next one on the pages before.
     SELECT f.*, n.until_ms, n.until_place
     FROM (SELECT DISTINCT ON (o.signal) o.signal, o.launch_id, o.notification_id, o.occurred_at_ms AS from_ms, o.place FROM told o ORDER BY o.signal, o.place) f
-    LEFT JOIN (
-      SELECT n.launch_id, min(n.occurred_at_ms) AS until_ms, min(${TOLD_PLACE("n")}) AS until_place
-      FROM social_notifications n
-      WHERE n.account_id = $1 AND (n.occurred_at_ms, n.notification_id) >= ($2::bigint, $3::bigint) AND n.kind = 'follow'
-        AND n.launch_id IN (SELECT o.launch_id FROM told o) AND n.data->>'side' = 'sell' AND n.data ?| ARRAY['dev', 'launcher']
-      GROUP BY n.launch_id) n ON n.launch_id = f.launch_id
+    LEFT JOIN LATERAL (
+      SELECT n.occurred_at_ms AS until_ms, ${TOLD_PLACE("n")} AS until_place
+      FROM social_notifications n LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
+      WHERE n.account_id = $1 AND (n.occurred_at_ms, n.notification_id) >= ($2::bigint, $3::bigint) AND n.launch_id = f.launch_id
+        AND n.kind = 'follow' AND n.data->>'side' = 'sell' AND n.data ?| ARRAY['dev', 'launcher'] AND ${STILL_NAMED}
+      ORDER BY n.occurred_at_ms, until_place LIMIT 1) n ON TRUE
   ), counted AS (
     -- One index probe a trade: the coins it moved, for the average price.
     SELECT v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id, v.role, v.fresh, v.notification_id, v.occurred_at_ms, v.usd, a.coin_amount
@@ -201,22 +201,21 @@ const unreadAbove = (coins: boolean) => `(
  * sale always rings, since only the ones that matter are notified. With nothing
  * unread, which is most polls, both index scans end at once and no more runs.
  *
- * Rows arrive in the order of their IDs, and two steps write them, so `at_ms`
- * is the latest event so far. It and the ID make one number, because a frame
- * that spans days takes one column. What came before a row is the frame less
- * the row itself: excluding it there would sum the frame again for every row.
+ * Rows arrive in the order of their IDs, not quite in that of their trades,
+ * since two steps write them. So what a row found is everything that `came`
+ * before it, less what was `gone` by then: older than its own week.
  */
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
     SELECT n.*, n.occurred_at_ms > $3::bigint - ${WINDOW_MS} AS fresh
     FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n`)},
-  arrived AS (
-    SELECT v.*, (${SHOWS})::int AS shows, coalesce(v.usd, 0) AS dollars,
-      max(v.occurred_at_ms) OVER (PARTITION BY v.signal ORDER BY v.notification_id) AS at_ms
-    FROM visible v
+  sized AS (
+    SELECT v.*, (${SHOWS})::int AS shows, coalesce(v.usd, 0) AS dollars FROM visible v
   ), summed AS (
-    SELECT v.*, sum(v.shows) OVER week AS week_shows, sum(v.dollars) OVER week AS week_dollars
-    FROM arrived v
-    WINDOW week AS (PARTITION BY v.signal ORDER BY v.at_ms * 1e12 + v.notification_id RANGE BETWEEN ${WINDOW_MS} * 1e12 PRECEDING AND CURRENT ROW)
+    SELECT v.*, sum(v.shows) OVER came - coalesce(sum(v.shows) OVER gone, 0) AS week_shows,
+      sum(v.dollars) OVER came - coalesce(sum(v.dollars) OVER gone, 0) AS week_dollars
+    FROM sized v
+    WINDOW came AS (PARTITION BY v.signal ORDER BY v.notification_id),
+      gone AS (PARTITION BY v.signal ORDER BY v.occurred_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND ${WINDOW_MS} PRECEDING)
   )
   SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.rang_id)::text AS newest
   FROM (

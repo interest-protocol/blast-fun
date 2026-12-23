@@ -44,7 +44,7 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
  */
 
 /** A followed actor still named at the event (`n`: the notification, `actor`: its account). */
-const STILL_NAMED = `(n.actor_account_id IS NULL OR (
+export const STILL_NAMED = `(n.actor_account_id IS NULL OR (
     actor.privacy = 'public' AND actor.sharing_since IS NOT NULL
     AND extract(epoch FROM actor.sharing_since) * 1000 <= n.occurred_at_ms
     AND (n.launch_id IS NULL OR EXISTS (

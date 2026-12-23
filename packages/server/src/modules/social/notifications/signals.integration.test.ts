@@ -15,7 +15,7 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { hex, uuid } from "../../../../../core/test/kit.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
 import { createSocialNotificationRoutes } from "./route.ts";
-import { decodeNotificationCursor } from "./store.ts";
+import { decodeNotificationCursor, encodeNotificationCursor } from "./store.ts";
 
 const skip = process.env.MISSION_CONTROL_TEST_DATABASE_URL ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
 const POOL = { connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000 };
@@ -243,6 +243,9 @@ test("a dev's sale counts on one page only, and once when the dev links their wa
     assert.deepEqual(newest.trades[0]!.people.map((person) => [person.account?.callsign, person.trades, person.usd]), [["mirachen", 2, "37"], [undefined, 2, "21"]]);
     const older = await read({ cursor: newest.next_cursor });
     assert.deepEqual([older.trades[0]!.trades, older.trades[0]!.usd, older.next_cursor], [2, "13", null]);
+    // Once the account goes private its sale is on no page, so what the dev sold after it stays with the sale before, wherever a page ends.
+    await sql("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [MIRA.id]);
+    for (const cursor of [null, encodeNotificationCursor({ occurredAtMs: NOW - 3 * HOUR, id: "1" })]) assert.equal((await read({ cursor })).trades[0]!.usd, "28");
   }));
 
 test("once the fee cap moves, its owner is the dev and the launcher is the launcher, and both their sales count", { skip }, () =>
@@ -275,6 +278,10 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: again });
     const late = await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 3 * HOUR });
     assert.deepEqual(await bell(), { unread_count: 3, newest_unread_id: late });
+    // A week on, that older one no longer counts, though it arrived after the other: the next trade makes the signal again.
+    await sql("UPDATE social_notifications SET occurred_at_ms = occurred_at_ms - $1", [7 * DAY - 2.5 * HOUR]);
+    const next = await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 0 });
+    assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: next });
   }));
 
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>
