@@ -7,6 +7,7 @@ import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 
 import type { ReactNode } from "react";
 
+import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
@@ -16,6 +17,7 @@ import type { LaunchpadSigner } from "#web/components/launchpad/transaction/sign
 installTestDom();
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { LaunchpadSignerProvider, LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
 const { forgetCredential, ORDER_CALLS, saveCredential } = await import("#web/components/launchpad/trade/orders/aftermath-orders.ts");
@@ -61,8 +63,8 @@ const PLENTY = 10n ** 18n;
 /** The coin page's own rail, the ticket's other host. */
 function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint }>) {
   const [direction, setDirection] = useState(first);
-  return <TradeRail session={{ controllers: railControllers, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {} }} asset={railAsset}
-    ready reading={false} problem={null} estimate={() => null} receipt={() => null} />;
+  return <AppRouterContext value={{} as never}><TradeRail session={{ controllers: railControllers, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {}, rereadBalances() {} }} asset={railAsset}
+    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => null} /></AppRouterContext>;
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */

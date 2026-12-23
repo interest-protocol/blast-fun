@@ -20,13 +20,17 @@ async function listPaymentCoins(query: string | null, signal: AbortSignal, curso
 }
 
 /** Every presale surface uses Swap's searchable picker, holdings read, and catalog. Opening or searching reads the holdings again: the rows show balances as they are now. */
-export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPick, purchase, inField = false }: Readonly<{
+export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPick, purchase, inField = false, open, onOpenChange }: Readonly<{
   id?: string; coins: readonly WalletCoinView[]; busy: boolean; selected: WalletCoinView; accepted: WalletCoinView; onPick: (coin: WalletCoinView) => void;
   purchase: boolean; inField?: boolean;
+  /** Set together, when something else on the page opens the list too. */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
 }>) {
-  const [opened, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
   // Opened with one finger while another pressed the action: what is being paid can no longer be picked.
-  if (busy && opened) setOpen(false);
+  if (busy && ownOpen) setOwnOpen(false);
+  const opened = open ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const title = useId();
   const { amountsHidden } = useShellPrefs();
   const listHoldings = useSwapPickerHoldings(true);

@@ -79,7 +79,7 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
   const [slippage, setSlippage] = useState(100);
   const [amount, setAmount] = useState(setup.amount);
   const filled = setup.amount !== "";
-  const action = story === "signed-out" ? "Sign in to trade" : `${side === "buy" ? "Buy" : "Sell"} ${side === "buy" ? setup.get.symbol : setup.pay.symbol}`;
+  const action = story === "signed-out" ? "Sign in" : `${side === "buy" ? "Buy" : "Sell"} ${side === "buy" ? setup.get.symbol : setup.pay.symbol}`;
   return (
     <CoinTradeCard id="story-trade" side={side} onSide={setSide} data-trade-dock={story === "docked" || undefined}
       modes={<UnderlineTabs label="Order type" tabs={MODES} tab={mode} names={NAMES} hints={HINTS} onTab={setMode} />}>

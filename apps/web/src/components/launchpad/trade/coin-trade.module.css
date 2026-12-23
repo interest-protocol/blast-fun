@@ -1,5 +1,4 @@
 .rail,
-.review,
 .actions {
   display: grid;
   /* One column no wider than the sheet: a long ticker shortens instead of pushing the rail past the screen. */
@@ -10,30 +9,6 @@
 .rail {
   overflow-wrap: anywhere;
 }
-.rail h3 {
-  margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 650;
-}
-/* An inline unit inside a figure: the same mark-to-ticker gap as `.coin-amount`. */
-.quoteMark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  vertical-align: middle;
-  padding-inline: 0.125rem;
-  flex-shrink: 0;
-}
-.quoteAmount {
-  display: inline-block;
-  max-inline-size: 100%;
-}
-/* The action names the whole coin: a long ticker breaks inside itself and the button grows a line (rule 25). */
-.actionLabel {
-  display: block;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
 .note,
 .digest {
   margin: 0;
@@ -41,40 +16,8 @@
   line-height: 1.5;
   color: var(--muted);
 }
-/* A line kept only for its height: the other side's copy holds its slot. */
-.held {
-  visibility: hidden;
-}
 .digest {
   overflow-wrap: anywhere;
-}
-.venue {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.facts {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.8125rem;
-}
-.facts > div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-}
-.facts dt {
-  color: var(--muted);
-}
-.facts dd {
-  margin: 0;
-  min-width: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 .feedback {
   display: flex;
@@ -85,26 +28,16 @@
   min-block-size: 3rem;
 }
 
-.receiptDetails {
-  flex: 1;
-  min-inline-size: 0;
-  margin: 0;
-}
-
-.rail:is([data-compact-sell], [data-trade-dock]) .curveActions {
+.rail[data-trade-dock] .curveActions {
   gap: 0;
 }
 
-.rail:is([data-compact-sell], [data-trade-dock]) .feedback {
+.rail[data-trade-dock] .feedback {
   min-block-size: 0;
 }
 
-.rail:is([data-compact-sell], [data-trade-dock]) .feedback:not(:empty) {
+.rail[data-trade-dock] .feedback:not(:empty) {
   margin-block-end: 0.5rem;
-}
-
-.rail[data-compact-sell] .actions > .note {
-  text-align: center;
 }
 
 /* Keep both directions aligned without leaving a blank status block above the action. */

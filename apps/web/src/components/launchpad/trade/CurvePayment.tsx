@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type {
   SocialTradeQuoteRequest,
   SocialTradeQuote,
@@ -13,25 +13,21 @@ import {
   type PaymentStatus,
 } from "#web/components/social/commit/payment-status.ts";
 import { requestTradeQuote } from "#web/components/social/trades/trades-client.ts";
-import { tradeSide } from "#web/components/social/trade/trade-ticket.ts";
+import { BALANCE_FAILED, tradeSide } from "#web/components/social/trade/trade-ticket.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { useWalletCoinBalance, type WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
+import { refreshWalletCoinBalance, useWalletCoinBalance, type WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { useWalletCoins, type WalletCoinsRead } from "#web/components/social/coins/use-wallet.ts";
-import { defaultPayCoin, payKeyCoin, reserveShortText, sameCoinType, spendableAtoms } from "#web/components/social/coins/pay-route.ts";
+import { amountWithSymbol, defaultPayCoin, payKeyCoin, sameCoinType, spendableAtoms } from "#web/components/social/coins/pay-route.ts";
 import { useSettledPayDefault } from "#web/components/social/coins/use-settled-pay-default.ts";
 import { coinTypeName } from "#web/components/social/coins/coin-model.ts";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import {
-  SkeletonBox,
-  SkeletonRegion,
-} from "#web/components/blast-ui/Skeleton.tsx";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import type { CurveTradeInput } from "./curve-adapter";
 import type { Curve } from "./curve-read";
 import type { CurveTradeSession } from "./CurveTradeProvider";
 import { parseTradeAmount } from "./amount";
+import { GAS_SHORT, type PaymentBlock } from "./curve-trade-block";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
 /**
@@ -40,30 +36,40 @@ import { atomsGrouped } from "@blast/core/web/format.ts";
  */
 export type CurvePayPrefill = Readonly<{ payKey?: string; amount?: string; seq: number }>;
 
+/** Buying a curve coin with any wallet coin, as the rail draws it. */
+export type CurvePayment = Readonly<{
+  /** The pay coin's picker, on Buy only. */
+  control: ReactNode;
+  /** The route, its fee and what comes back, under Trade details. */
+  details: ReactNode;
+  /** The line above the button: Home's pay coin is gone from the wallet. */
+  notice: string | null;
+  /** Why this payment cannot go through, on the button. */
+  block: PaymentBlock | null;
+  /** Reads the coin that pays by route, and its price, again. */
+  reread: (() => void) | null;
+  ready: boolean;
+  payment: CurveTradeInput["payment"];
+  funding: string | null | undefined;
+  payAsset: ReturnType<typeof paymentAsset>;
+  payBalance: WalletCoinBalance | undefined;
+}>;
+
 export function useCurvePayment(
   session: CurveTradeSession,
   curve: Curve | null,
   state: Readonly<{ input: CurveTradeInput; phase: string }>,
   enabled: boolean,
   prefill?: CurvePayPrefill,
-) {
+): CurvePayment {
   const wallet = useCoinTradeWallet();
-  const viewer = useSocialViewer();
+  const read = useQuoteReader();
   const accepted = curvePaymentCoin(curve, session.balances?.quote);
   const { selected, setPicked, prefilled } = useCurvePayCoin(session, accepted, state.input.amount, prefill);
   const connected = connectedWallet(wallet);
   const routed = needsPaymentRoute(selected, accepted);
   const held = !["editing", "blocked", "failed", "rejected", "succeeded"].includes(
     state.phase,
-  );
-  const getAccessToken = viewer.getAccessToken;
-  const request = useCallback(
-    (body: SocialTradeQuoteRequest, signal: AbortSignal) =>
-      requestTradeQuote(
-        { getAccessToken: getAccessToken ?? (async () => null), signal },
-        body,
-      ),
-    [getAccessToken],
   );
   const buy = session.direction === "buy";
   const payingByRoute = buy && routed;
@@ -77,17 +83,30 @@ export function useCurvePayment(
     accepted,
     state.input,
   );
-  const snapshot = useTradeQuoteQuery({ read: tradeQuoteReader(request), request: body, held, scope: `curve:${session.launchId}:${wallet?.identity ?? ""}` });
+  const snapshot = useTradeQuoteQuery({ read, request: body, held, scope: `curve:${session.launchId}:${wallet?.identity ?? ""}` });
   const refresh = () => snapshot.refresh({ cancel: true });
   const { quote } = snapshot;
   const { status, ready, payment } = curveRoutePayment(routed, snapshot, body, payBalance, selected);
-  const heldNotice = useBuyNotice(buy, buyNoticeOf(payingByRoute, ready, status, quote));
+  const [picking, setPicking] = useState(false);
+  if (held && picking) setPicking(false);
+  const rereadBalance = useRereadBalance(wallet?.address, selected?.coinType);
+  const route = paymentRoute(payingByRoute, selected, accepted);
+  const paths = {
+    refresh,
+    reread: () => {
+      rereadBalance();
+      refresh();
+    },
+    pickCoin: () => setPicking(true),
+  };
   return {
     control: curvePaymentControl({
       visible: connected && buy,
       held,
       selected,
       accepted,
+      open: picking,
+      onOpenChange: setPicking,
       onPick: (coin) => {
         setPicked(coin);
         prefilled.dismiss();
@@ -98,20 +117,14 @@ export function useCurvePayment(
         });
       },
     }),
-    note: curvePaymentNote(prefilled.notice, {
-      visible: payingByRoute,
-      status,
-      quote,
-      selected,
-      accepted,
-      symbol: curve?.symbol,
-      balance: readyAtoms(payBalance),
-      refresh,
-    }),
+    details: route && ready && quote ? <RouteDetails {...route} quote={quote} symbol={curve?.symbol} /> : null,
+    ...prefillSaid(
+      buy ? prefilled.notice : null,
+      route && paymentBlock({ status, quote, selected: route.selected, balance: payBalance, needed: neededAtoms(body) }, paths),
+    ),
+    reread: route && paths.reread,
     // Until Home's pay coin is found in the wallet, its amount is not in the coin shown.
     ready: !buy || (ready && !prefilled.pending),
-    // Buy's notice, unseen, for the Sell side to hold its space (TradeRail places it on desktop only).
-    held: buy ? null : heldBuyNote(heldNotice, selected, accepted, curve?.symbol),
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
@@ -120,22 +133,30 @@ export function useCurvePayment(
   };
 }
 
-const noop = () => undefined;
-
-/** Buy's note above its button: Home's prefill words while they stand, else the routed payment's. */
-function curvePaymentNote(prefillNotice: PrefillNoticeContent | null, props: Parameters<typeof CurvePaymentNotice>[0]) {
-  return prefillNotice ? <PrefillNotice {...prefillNotice} /> : <CurvePaymentNotice {...props} />;
+/** The two coins of a payment that takes a route; null when the curve's own quote coin pays, and on Sell. */
+function paymentRoute(payingByRoute: boolean, selected: WalletCoinView | null, accepted: WalletCoinView | null) {
+  return payingByRoute && selected && accepted ? { selected, accepted } : null;
 }
 
-/** Buy's held notice drawn for Sell, unseen, or null when there is none to hold. */
-function heldBuyNote(notice: BuyNotice | null, selected: WalletCoinView | null, accepted: WalletCoinView | null, symbol: string | undefined) {
-  if (!notice || !selected || !accepted) return null;
-  return <PaymentNote status={notice.status} quote={notice.quote} selected={selected} accepted={accepted} symbol={symbol} refresh={noop} />;
+/** The amount typed, in the pay coin's atoms; 0 while there is none. */
+const neededAtoms = (body: SocialTradeQuoteRequest | null) => BigInt(body?.amount_in ?? "0");
+
+function useRereadBalance(address: string | null | undefined, coinType: string | undefined): () => void {
+  const queries = useAppQueryClient();
+  return () => {
+    if (address && coinType) void refreshWalletCoinBalance(queries, address, coinType);
+  };
 }
 
-/** The balance's atoms once read, else null. */
-export function readyAtoms(balance: WalletCoinBalance): bigint | null {
-  return balance.status === "ready" ? balance.atoms : null;
+/** Asks for the pay coin's price as the viewer of the moment. */
+function useQuoteReader() {
+  const { getAccessToken } = useSocialViewer();
+  const request = useCallback(
+    (body: SocialTradeQuoteRequest, signal: AbortSignal) =>
+      requestTradeQuote({ getAccessToken: getAccessToken ?? (async () => null), signal }, body),
+    [getAccessToken],
+  );
+  return tradeQuoteReader(request);
 }
 
 /** The rail's pay balance: only while Buy pays by route, as `railPayBalance` (SUI keeps its gas reserve). */
@@ -158,36 +179,6 @@ function useCurvePayCoin(session: CurveTradeSession, accepted: WalletCoinView | 
 }
 
 const quoteSpendable = (accepted: WalletCoinView, balance: bigint | undefined) => (balance === undefined ? null : routableBalance(accepted.coinType, balance));
-
-export type BuyNotice = Readonly<{ status: PaymentStatus; quote: SocialTradeQuote | null }>;
-
-/** The notice Buy draws above its button, or null: none when paid directly, ready (it moves into the details) or idle (it draws nothing). */
-export function buyNoticeOf(payingByRoute: boolean, ready: boolean, status: PaymentStatus, quote: SocialTradeQuote | null): BuyNotice | null {
-  return payingByRoute && !ready && status !== "idle" ? { status, quote } : null;
-}
-
-/**
- * The next notice to hold for Sell: on Buy it follows what Buy draws, updating only when its wording would
- * change (the status, or why the balance falls short), so a fresh quote object never re-renders it; on
- * Sell it stays.
- */
-export function nextBuyNotice(last: BuyNotice | null, buy: boolean, shown: BuyNotice | null): BuyNotice | null {
-  if (!buy || noticeWording(last) === noticeWording(shown)) return last;
-  return shown;
-}
-
-/** What a held (never ready) notice's text depends on. */
-function noticeWording(notice: BuyNotice | null) {
-  return notice && `${notice.status}:${notice.quote?.balance_failure?.reason ?? ""}`;
-}
-
-/** Buy's notice, kept while the trader is on Sell so that side can hold its space. */
-function useBuyNotice(buy: boolean, shown: BuyNotice | null): BuyNotice | null {
-  const [last, setLast] = useState<BuyNotice | null>(null);
-  const next = nextBuyNotice(last, buy, shown);
-  if (next !== last) setLast(next);
-  return next;
-}
 
 /**
  * The coin Buy pays with: the person's pick always; before one, the routed default (the curve's
@@ -307,15 +298,6 @@ function prefillStep(prefill: CurvePayPrefill, accepted: WalletCoinView | null, 
   return { pick: null, amount: "", missing: read.status === "none" ? null : missingPayCoinText(prefill.payKey) };
 }
 
-function PrefillNotice({ text, retry }: PrefillNoticeContent) {
-  return (
-    <p role="alert">
-      {text}{" "}
-      {retry ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : null}
-    </p>
-  );
-}
-
 function connectedWallet(wallet: ReturnType<typeof useCoinTradeWallet>) {
   return Boolean(wallet?.signedIn && wallet.identity);
 }
@@ -327,7 +309,7 @@ function useCurveRouteBalance(wallet: ReturnType<typeof useCoinTradeWallet>, sel
 function curveRoutePayment(routed: boolean, snapshot: ReturnType<typeof useTradeQuoteQuery>, body: SocialTradeQuoteRequest | null, balance: WalletCoinBalance, selected: WalletCoinView | null) {
   const { quote, nowMs } = snapshot;
   const quoted = paymentStatus(snapshot, nowMs);
-  const short = balance.status === "ready" && selected !== null && routableBalance(selected.coinType, balance.atoms) < BigInt(body?.amount_in ?? "0");
+  const short = balance.status === "ready" && selected !== null && routableBalance(selected.coinType, balance.atoms) < neededAtoms(body);
   const status = quoted === "ready" && short ? "insufficient-balance" : quoted;
   const ready = !routed || (status === "ready" && balance.status === "ready" && Boolean(quote?.quote_id));
   return { status, ready, payment: routed && ready ? paymentTerms(quote, selected) : undefined };
@@ -359,10 +341,14 @@ function curvePaymentControl({
   held,
   selected,
   accepted,
+  open,
+  onOpenChange,
   onPick,
 }: Readonly<{
   visible: boolean;
   held: boolean;
+  open: boolean;
+  onOpenChange(open: boolean): void;
   selected: WalletCoinView | null;
   accepted: WalletCoinView | null;
   onPick(coin: WalletCoinView): void;
@@ -376,24 +362,11 @@ function curvePaymentControl({
       accepted={accepted}
       purchase={false}
       inField
+      open={open}
+      onOpenChange={onOpenChange}
       onPick={onPick}
     />
   );
-}
-
-function CurvePaymentNotice({
-  visible,
-  selected,
-  accepted,
-  ...props
-}: Readonly<{
-  visible: boolean;
-  selected: WalletCoinView | null;
-  accepted: WalletCoinView | null;
-}> &
-  Omit<Parameters<typeof PaymentNote>[0], "selected" | "accepted">) {
-  if (!visible || !selected || !accepted) return null;
-  return <PaymentNote {...props} selected={selected} accepted={accepted} />;
 }
 
 function paymentRequest(
@@ -426,69 +399,62 @@ function quoteRequest(
   };
 }
 
-function PaymentNote({
-  status,
-  quote,
-  selected,
-  accepted,
-  symbol,
-  balance = null,
-  refresh,
-}: Readonly<{
-  status: PaymentStatus;
-  quote: SocialTradeQuote | null;
-  selected: WalletCoinView;
-  accepted: WalletCoinView;
-  symbol?: string;
-  /** The pay coin's balance, for the figures of a SUI payment short only because of the gas reserve. */
-  balance?: bigint | null;
-  refresh(): void;
-}>) {
-  if (status === "quoting")
-    return (
-      <SkeletonRegion label="Finding payment route">
-        <SkeletonBox />
-      </SkeletonRegion>
-    );
-  if (status === "no-route" || status === "unsupported")
-    return (
-      <p role="status">
-        No route from {selected.symbol} to {accepted.symbol} for this amount.
-        Choose another coin or amount.
-      </p>
-    );
-  if (status === "ready" && quote) {
-    const fee = BigInt(quote.blast_fee_amount ?? "0");
-    return (
-      <p role="status">
-        {selected.symbol} → {accepted.symbol} → {symbol}. Swap and buy complete
-        together.{" "}
-        {fee > BigInt(0)
-          ? `Routing fee ${atomsGrouped(fee, accepted.decimals)} ${accepted.symbol}. `
-          : ""}
-        Extra {accepted.symbol} returns to your wallet.
-      </p>
-    );
-  }
-  if (status === "idle") return null;
-  return (
-    <p role="alert">
-      {status === "insufficient-balance"
-        ? quote?.balance_failure?.reason === "gas"
-          ? "Not enough SUI for the network fee."
-          : shortText(selected, balance)
-        : "Payment quote unavailable or expired."}{" "}
-      <KitButton size="sm" onClick={refresh}>
-        Refresh quote
-      </KitButton>
-    </p>
-  );
+/** Home's pay coin first: a coin gone from the wallet, or a wallet that did not load, whose retry is the button. */
+function prefillSaid(notice: PrefillNoticeContent | null, block: PaymentBlock | null): Pick<CurvePayment, "notice" | "block"> {
+  return { notice: notice?.text ?? null, block: notice?.retry ? { reason: "Your coins didn’t load. Try again", fix: notice.retry } : block };
 }
 
-/** Why the pay coin falls short. SUI says what may pay and what stays for gas, since part of its balance never routes. */
-export function shortText(selected: Pick<WalletCoinView, "coinType" | "symbol" | "decimals">, balance: bigint | null): string {
-  if (balance === null || !sameCoinType(selected.coinType, SUI_COIN_TYPE)) return `Not enough ${selected.symbol} for this payment.`;
-  return reserveShortText(selected, balance, routableBalance(selected.coinType, balance));
+/** Why paying with another coin cannot go through, in the button's words; null while its price is read or once it is ready. */
+export function paymentBlock({ status, quote, selected, balance, needed }: Readonly<{
+  status: PaymentStatus;
+  quote: Pick<SocialTradeQuote, "balance_failure"> | null;
+  selected: Pick<WalletCoinView, "coinType" | "symbol" | "decimals">;
+  balance: WalletCoinBalance;
+  /** The amount typed, in the pay coin's atoms; 0 while there is none. */
+  needed: bigint;
+}>, { refresh, reread, pickCoin }: Readonly<{
+  refresh: () => void;
+  /** The pay coin's balance and price: a wallet topped up meanwhile is never stuck. */
+  reread: () => void;
+  pickCoin: () => void;
+}>): PaymentBlock | null {
+  if (balance.status === "unavailable") return balance.retry && { reason: BALANCE_FAILED, fix: balance.retry };
+  const held = balance.status === "ready" ? balance.atoms : null;
+  if (held !== null && needed > routableBalance(selected.coinType, held)) {
+    const kept = held - routableBalance(selected.coinType, held);
+    // The wallet covers the amount, but then nothing is left for the network fee.
+    const reason = needed <= held ? `Keep ${amountWithSymbol(kept, selected.decimals, selected.symbol)} for the network fee` : `Not enough ${selected.symbol}`;
+    return { reason, tone: "wrong", short: true, goTo: reread };
+  }
+  switch (status) {
+    case "insufficient-balance":
+      if (quote?.balance_failure?.reason === "gas") return { ...GAS_SHORT, goTo: refresh };
+      return { reason: `Not enough ${selected.symbol}`, tone: "wrong", short: true, goTo: reread };
+    case "no-route":
+    case "unsupported":
+      return { reason: `Can’t pay with ${selected.symbol}. Pick another coin`, tone: "wrong", goTo: pickCoin };
+    case "temporary-error":
+      return { reason: "Price didn’t load. Try again", fix: refresh };
+    case "expired":
+      return { reason: "Get a new price", fix: refresh };
+    default:
+      return null;
+  }
+}
+
+/** What a payment in another coin does, once its price is ready. */
+function RouteDetails({ quote, selected, accepted, symbol }: Readonly<{ quote: SocialTradeQuote; selected: WalletCoinView; accepted: WalletCoinView; symbol?: string }>) {
+  const fee = BigInt(quote.blast_fee_amount ?? "0");
+  return (
+    <p role="status">
+      {selected.symbol} → {accepted.symbol} → {symbol}. Swap and buy complete
+      together.{" "}
+      {fee > BigInt(0)
+        ? `Routing fee ${atomsGrouped(fee, accepted.decimals)} ${accepted.symbol}. `
+        : ""}
+      Extra {accepted.symbol} returns to your wallet.
+    </p>
+  );
 }
 
 function curvePaymentCoin(

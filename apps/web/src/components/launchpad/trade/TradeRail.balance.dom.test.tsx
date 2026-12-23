@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
+import { installTestDom, isOff } from "../../../../test/fixtures/social/test-dom.ts";
 
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { CREATE_TEST_SUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
 const { LaunchpadSignerProvider } = await import("../transaction/LaunchpadSignerProvider");
 const { TradeRail } = await import("./TradeRail");
@@ -25,13 +27,12 @@ const asset = { symbol: "TOAD", decimals: 6, quote: { coinType: CREATE_TEST_SUI_
 const frozen = (state: State) => ({ getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit() {}, chooseSigner() {}, cancel() {}, approve() {}, recheck() {}, acknowledge() {} });
 
 /* A quote for any amount that parses. The curve really does quote an amount larger than the
-   wallet holds -- that is why the button lit up and offered it -- so withholding the quote here
-   would disable the button for the wrong reason and the assertions below would prove nothing.
-   `minimumAtomic` is what `hasQuote` reads. */
+   wallet holds, so withholding the quote here would turn the button off for the wrong reason and the
+   assertions below would prove nothing. */
 const quote = () => ({ receive: "1", minimum: "1", minimumAtomic: 1n });
 
 const editing = (direction: "buy" | "sell", amount: string, phase = "editing"): State =>
-  ({ phase, input: { ...base, direction, amount }, attempt: 0, notice: null }) as State;
+  ({ phase, input: { ...base, direction, amount }, attempt: 0, notice: null, review: { signer: { kind: "privy" } } }) as unknown as State;
 
 /* A routed payment: USDC at 6 decimals, against the curve's quote at 9. The difference is the
    point -- parsing the amount at the quote's decimals instead reads 4 USDC as 4e9 and calls it
@@ -45,6 +46,7 @@ async function field(
   amount: string,
   options: { pending?: boolean; balances?: Held; payBalance?: unknown; phone?: boolean; payAsset?: unknown; phase?: string } = {},
 ) {
+  let rereads = 0;
   const container = document.createElement("div");
   document.body.appendChild(container);
   const realMatchMedia = window.matchMedia;
@@ -63,41 +65,41 @@ async function field(
     balances: held,
     balancesPending: options.pending === true,
     refresh() {},
+    rereadBalances() { rereads += 1; },
   };
   const root = createRoot(container);
-  await act(async () => root.render(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>
-    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={amount ? quote : () => null} receipt={() => null} paymentHeld={null} payBalance={options.payBalance as never} payAsset={options.payAsset as never} />
-  </LaunchpadSignerProvider>));
-  /* The rail renders an inert copy of the other direction; only the live one is asserted on. */
-  const live = <T extends Element>(nodes: Iterable<T>) => [...nodes].filter((node) => node.closest(".held") === null);
-  const input = live(container.querySelectorAll("input[aria-invalid]"))[0] ?? null;
-  const submit = live(container.querySelectorAll("button[data-trade]"))[0] as HTMLButtonElement | undefined;
-  const help = live(container.querySelectorAll("[id$='-help']"))[0] ?? null;
+  await act(async () => root.render(<AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>
+    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={amount ? quote : () => null} payment={{ ...NO_PAYMENT, payBalance: options.payBalance as never, payAsset: (options.payAsset ?? null) as never }} />
+  </LaunchpadSignerProvider></AppRouterContext>));
+  const input = container.querySelector("input[aria-invalid]");
+  const button = container.querySelector<HTMLButtonElement>("button[data-trade]")!;
+  const help = container.querySelector("[id$='-help']");
   return {
-    tradeFacts: live(container.querySelectorAll('dl[aria-label="Trade costs"] > div')).map(row => row.textContent),
+    tradeFacts: [...container.querySelectorAll('dl[aria-label="Trade costs"] > div')].map(row => row.textContent),
     invalid: input?.getAttribute("aria-invalid") ?? null,
-    disabled: submit?.disabled ?? null,
+    off: isOff(button),
+    action: button.textContent,
+    async press() {
+      await act(async () => button.click());
+      return { rereads, focused: document.activeElement === input };
+    },
     help: help?.textContent ?? null,
     /* The tone attribute, not a class: the CSS-module stub hands back any name asked for, so a class
        check passed when the mark was switched to the one the stylesheet forbids. */
     helpTone: help?.getAttribute("data-tone") ?? null,
-    /* The live region above the button, where the reason goes. */
-    said: live(container.querySelectorAll("div.feedback[aria-live]"))[0]?.textContent ?? null,
+    /* The live region above the button. */
+    said: container.querySelector("div.feedback[aria-live]")!.textContent,
     cleanup: () => { root.unmount(); container.remove(); window.matchMedia = realMatchMedia; },
   };
 }
 
-test("over the balance warns in words and never kills the button", async () => {
-  /*
-   * The button stays live on purpose. This balance is read once per wallet and `refresh()` only
-   * runs behind the button, so gating on it strands a wallet topped up after the page opened with
-   * no way back but a reload. The preflight reads fresh and refuses in words, so the authoritative
-   * answer is one press away. A review of the first version caught this; it had the button dead.
-   */
+test("over the balance: the button says which coin is short, and the press reads the balance again", async () => {
+  /* The balance on screen is read once, so a wallet topped up after the page opened must have a way back
+     that is not a reload: the press on the reason. */
   const over = await field("sell", "999999999999");
   assert.equal(over.invalid, "true", "the field did not mark itself invalid");
-  assert.equal(over.disabled, false, "the button was disabled, stranding a wallet topped up since load");
-  assert.match(over.said ?? "", /Not enough TOAD for this amount\./, "the live region did not say which coin is short");
+  assert.deepEqual([over.action, over.off, over.said], ["Not enough TOAD", true, ""]);
+  assert.deepEqual(await over.press(), { rereads: 1, focused: true });
   /* The balance stays on screen and reddens. A first version wrote prose into this line and
      silently removed the balance, its exact-value inspector and the context for Max. */
   assert.match(over.help ?? "", /^Balance /, "the over state replaced the balance line");
@@ -110,7 +112,7 @@ test("over the balance warns in words and never kills the button", async () => {
   /* The displayed ticker, matching the balance line beside it. `TradeRail.test.tsx` forbids the raw
      TEST_SUI on the rail, and an earlier revision of this file pinned it. */
   assert.equal(buy.invalid, "true", "a buy above the quote balance was not marked");
-  assert.match(buy.said ?? "", /Not enough TSUI for this amount\./, "a buy named the wrong coin");
+  assert.equal(buy.action, "Not enough TSUI", "a buy named the wrong coin");
   buy.cleanup();
 });
 
@@ -119,7 +121,7 @@ test("under the balance is left entirely alone", async () => {
   for (const [direction, amount] of [["sell", "1000"], ["buy", "1000"]] as const) {
     const under = await field(direction, amount);
     assert.equal(under.invalid, "false", `${direction} under the balance was marked invalid`);
-    assert.equal(under.disabled, false, `${direction} under the balance was blocked`);
+    assert.equal(under.off, false, `${direction} under the balance was blocked`);
     assert.equal(under.said, "", `${direction} under the balance said something`);
     assert.equal(under.helpTone, null, `${direction} under the balance reddened the balance line`);
     under.cleanup();
@@ -130,7 +132,7 @@ test("spending the whole balance is allowed, to the last atom", async () => {
   /* Jose, 2026-12-11: "People can spend as much as they want." A `>=` here would refuse Max. */
   const exact = await field("sell", HELD_MEME_TEXT.replaceAll(",", ""));
   assert.equal(exact.invalid, "false", "spending the entire balance was refused");
-  assert.equal(exact.said, "", "spending the entire balance warned");
+  assert.equal(exact.off, false, "spending the entire balance was blocked");
   exact.cleanup();
 
   const overByOneAtom = await field("sell", "123456789.012346");
@@ -143,13 +145,13 @@ test("a balance we do not have is not treated as zero", async () => {
      suite passed that mutation when the fixture always had a balance. */
   const unknown = await field("sell", "999999999999", { balances: null });
   assert.equal(unknown.invalid, "false", "an unknown balance was read as insufficient");
-  assert.equal(unknown.disabled, false, "an unknown balance blocked the trade");
+  assert.equal(unknown.off, false, "an unknown balance blocked the trade");
   assert.equal(unknown.said, "", "an unknown balance warned about a number we do not have");
   unknown.cleanup();
 
   const pending = await field("sell", "999999999999", { pending: true, balances: null });
   assert.equal(pending.invalid, "false", "a refreshing balance was read as insufficient");
-  assert.equal(pending.disabled, false, "a refreshing balance blocked the trade");
+  assert.equal(pending.off, false, "a refreshing balance blocked the trade");
   pending.cleanup();
 });
 
@@ -174,25 +176,17 @@ test("phone Sell keeps minimum and fee rows in place without inventing a quote",
   const empty = await field("sell", "", { phone: true });
   empty.cleanup();
   assert.deepEqual(empty.tradeFacts, ["Minimum received—", "Curve fee—", "Network feePaid by Blast"]);
-  assert.equal(empty.disabled, true);
+  assert.equal(empty.off, true);
 
   const priced = await field("sell", "1", { phone: true });
   priced.cleanup();
   assert.deepEqual(priced.tradeFacts.slice(0, 2), ["Minimum received1", "Curve fee—"]);
-  assert.equal(priced.disabled, false);
+  assert.equal(priced.off, false);
 });
 
-test("the phone sell sheet says it too, through the same slot", async () => {
-  /*
-   * Phone Sell is the layout where the action docks. The reason has to survive that: the feedback slot is shared, so there is nothing
-   * extra to write -- this test exists to prove the shared slot really does render there, because
-   * the alternative (a branch in `sellEntryHint`) is unreachable. That hint only renders when the
-   * button is disabled, and being over the balance deliberately no longer disables it.
-   */
+test("the phone sell sheet says it too", async () => {
   const over = await field("sell", "999999999999", { phone: true });
-  assert.match(over.said ?? "", /Not enough TOAD for this amount\./, "phone Sell said nothing about the balance");
-  assert.equal(over.disabled, false, "phone Sell disabled the button");
-  assert.doesNotMatch(over.said ?? "", /Enter an amount/, "phone Sell asked for an amount that was already entered");
+  assert.equal(over.action, "Not enough TOAD");
   over.cleanup();
 });
 
@@ -201,7 +195,7 @@ test("the whole quote balance on Buy is not a false red", async () => {
      above is Sell only, so that mutation passed the suite. */
   const exact = await field("buy", "9876543210.123456789");
   assert.equal(exact.invalid, "false", "spending the entire quote balance was marked over");
-  assert.equal(exact.said, "", "spending the entire quote balance warned");
+  assert.equal(exact.off, false, "spending the entire quote balance was blocked");
   exact.cleanup();
 });
 
@@ -211,13 +205,11 @@ test("a routed buy is parsed in the paying coin's decimals", async () => {
      so every routed case here ran at the quote's decimals. */
   const within = await field("buy", "4", { payAsset: USDC_PAY, payBalance: { status: "ready", atoms: 5_000_000n } });
   assert.equal(within.invalid, "false", "4 USDC of 5 held was marked over");
-  assert.equal(within.said, "", "4 USDC of 5 held warned");
+  assert.equal(within.off, false, "4 USDC of 5 held was blocked");
   within.cleanup();
 
   const beyond = await field("buy", "6", { payAsset: USDC_PAY, payBalance: { status: "ready", atoms: 5_000_000n } });
   assert.equal(beyond.invalid, "true", "6 USDC of 5 held was accepted");
-  /* No sentence here on purpose: `CurvePayment` already says it, and carries Refresh quote. */
-  assert.equal(beyond.said, "", "the routed payment notice was duplicated in the live region");
   beyond.cleanup();
 });
 
@@ -227,7 +219,7 @@ test("a trade in flight is never told it is short", async () => {
      that is confirming the trade states something known to be false. */
   for (const phase of ["signing", "preflighting", "connecting", "reconciling"]) {
     const live = await field("sell", "999999999999", { phase });
-    assert.equal(live.said, "", `${phase} told the trader they were short mid-trade`);
+    assert.match(live.action, /^(Selling|Connecting wallet|Confirm in your wallet)…$/, `${phase} told the trader they were short mid-trade`);
     assert.equal(live.invalid, "false", `${phase} kept the field marked invalid mid-trade`);
     live.cleanup();
   }

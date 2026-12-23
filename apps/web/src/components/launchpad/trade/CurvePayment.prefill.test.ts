@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_FEE_RESERVE_ATOMS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { enterPrefillAmount, missingPayCoin, nextMissingPayCoin, prefillNotice, prefillReadFailed, readyAtoms, routedPayBalance } from "./CurvePayment";
+import { enterPrefillAmount, missingPayCoin, nextMissingPayCoin, prefillNotice, prefillReadFailed, routedPayBalance } from "./CurvePayment";
 import type { CurveTradeInput } from "./curve-adapter";
 
 const sui = { coinType: SUI_COIN_TYPE } as WalletCoinView;
@@ -17,8 +17,6 @@ test("the rail's pay balance is the routed coin's spendable balance, only while 
   assert.equal(routedPayBalance(true, ready, null), undefined, "no coin yet");
   const loading = { status: "loading" } as const;
   assert.equal(routedPayBalance(true, loading, usdc), loading, "unread stays as read");
-  assert.equal(readyAtoms({ status: "ready", atoms: 3n }), 3n);
-  assert.equal(readyAtoms(loading), null);
 });
 
 test("the missing-coin words arm once Buy's amount is empty and go at the first amount typed after", () => {

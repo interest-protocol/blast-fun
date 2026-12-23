@@ -112,8 +112,17 @@ export type TradeTicketCta = Readonly<{
   block?: TradeBlock;
 }>;
 
+/** What an off trade button without a reason waits for, read out. */
+export const WAITING = { session: "Restoring your session", balance: "Checking your balance…", price: "Finding the best price" } as const;
+
 /** The one-press fix for a balance that could not be read. */
 export const BALANCE_FAILED = "Balance didn’t load. Try again";
+
+/** The coin takes no trades: no amount and no wallet changes that. */
+export const NOT_TRADING: TradeBlock = { reason: "This coin isn’t trading right now", tone: "wrong" };
+
+/** A good amount the coin gives no price for. */
+export const NO_PRICE: TradeBlock = { reason: "Try another amount", tone: "wrong", field: "pay" };
 
 /** A failure whose sentence and code stand on the line above the button. */
 export const CANT_TRADE: TradeBlock = { reason: "Can’t trade right now", tone: "wrong" };
