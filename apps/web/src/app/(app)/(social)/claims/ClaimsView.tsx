@@ -2,7 +2,7 @@
 
 import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
-import { ContinueSetup } from "#web/components/social/SignInGate.tsx";
+import { ContinueSetup, SignInLink } from "#web/components/social/SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { DataList } from "#web/components/blast-ui/DataList.tsx";
@@ -88,8 +88,11 @@ function CreatorIncome({ data, claims }: Readonly<{ data: ClaimsViewData; claims
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
-  if (data.mode === "visitor" || data.mode === "no-account") {
-    return <EmptyState icon={<WalletIcon />} action={data.mode === "no-account" ? <ContinueSetup /> : null} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
+  if (data.mode === "visitor") {
+    return <EmptyState icon={<WalletIcon />} action={<SignInLink />} title="Sign in to see your claims" />;
+  }
+  if (data.mode === "no-account") {
+    return <EmptyState icon={<WalletIcon />} action={<ContinueSetup />} title="Finish setting up your account" />;
   }
   const launches = wallets === null || wallets.length > 0;
   const sections = <>

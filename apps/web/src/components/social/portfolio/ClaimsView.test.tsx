@@ -45,6 +45,14 @@ const render = async (data: Partial<ClaimsViewData> = {}, path?: ClaimPath) => {
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
+test("a visitor and an unfinished account each get their next step inside the message", async () => {
+  const step = () => document.querySelector("[data-empty-state] a")?.textContent;
+  await render({ mode: "visitor" });
+  assert.equal(step(), "Sign in");
+  await render({ mode: "no-account" });
+  assert.equal(step(), "Continue setup");
+});
+
 test("a delayed empty creator read preserves every other section in place", async () => {
   await render({ creatorAccount: { status: "loading" }, creatorWallet: { status: "ready", address: null } });
   const caps = document.querySelector("#claims-caps");

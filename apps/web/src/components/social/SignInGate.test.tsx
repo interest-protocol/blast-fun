@@ -63,6 +63,12 @@ test("T-006-AC-3: a visitor's gated control on the home page sends them to /sign
   assert.deepEqual(hrefs(html), ["/sign-in?next=%2F"]);
 });
 
+test("a visitor's sign-in link is the pink button on every page, and returns to the page it was on", () => {
+  const html = at("/claims", <SignInLink />);
+  assert.match(html, /class="k-btn pri\b[^"]*"/);
+  assert.deepEqual(hrefs(html), ["/sign-in?next=%2Fclaims"]);
+});
+
 test("a signed-in viewer gets a button that acts instead of a sign-in link", () => {
   const html = at(
     "/crew/kai",
