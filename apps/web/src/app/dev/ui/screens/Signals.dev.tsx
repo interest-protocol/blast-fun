@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { SignInLink } from "#web/components/social/SignInGate.tsx";
-import { account, BUSY, coin, COINS, DAY, EMPTY, hex, HOUR, MINUTE, note, NOW, trade } from "#web/components/social/signals/signals.testing.ts";
+import { account, BUSY, coin, COINS, DAY, EMPTY, hex, HOUR, MINUTE, note, NOW, trade } from "#web/components/social/signals/signals.example-data.ts";
 import {
   claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, personWeek, saleToDo, signalGroups, signalItems, signalPeople, signalRow, signalWords, type OwnSignal, type SignalItem, type SignalKind, type SignalMark, type ToDo,
 } from "#web/components/social/signals/signals-model.ts";

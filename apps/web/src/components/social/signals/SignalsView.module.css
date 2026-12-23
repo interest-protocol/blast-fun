@@ -2,7 +2,7 @@
 
 .head { position: relative; }
 .search { inline-size: 18.75rem; }
-.searchOpen.searchOpen, .searchClose.searchClose { display: none; }
+[data-blast-ui] .searchOpen.searchOpen, [data-blast-ui] .searchClose.searchClose { display: none; }
 
 .filters { display: flex; align-items: center; gap: 1rem; margin-block-end: 1.5rem; }
 .kinds { flex: none; }
@@ -61,7 +61,7 @@
   .board { grid-template-columns: minmax(0, 1fr); }
 
   /* The field covers the title's line, so nothing under it moves. */
-  .searchOpen.searchOpen, .searchClose.searchClose { display: inline-flex; }
+  [data-blast-ui] .searchOpen.searchOpen, [data-blast-ui] .searchClose.searchClose { display: inline-flex; }
   .search { display: none; }
   .search[data-open] { display: flex; align-items: center; gap: .25rem; position: absolute; z-index: 1; inset-inline: 0; inset-block-end: calc(var(--page-title-gap, 1rem) - .25rem); inline-size: auto; min-block-size: 2.75rem; background: var(--bg); }
   .search[data-open] > :first-child { flex: 1; }

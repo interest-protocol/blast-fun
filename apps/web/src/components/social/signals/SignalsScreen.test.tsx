@@ -18,7 +18,7 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { SocialAccountContext } = await import("../use-social-account.ts");
 const { UnreadNotificationsProvider, useUnreadNotificationsState } = await import("../notifications/use-unread-notifications.tsx");
-const { COINS, EMPTY, HOUR, NOW, trade } = await import("./signals.testing.ts");
+const { COINS, EMPTY, HOUR, NOW, trade } = await import("./signals.example-data.ts");
 const { SignalsScreen } = await import("./SignalsScreen.tsx");
 
 const ME: SocialMeAccount = {

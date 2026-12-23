@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { claimTotal, crowdBuy, crowdToDo, dayOf, devSales, itemsOf, moveSince, personItem, personWeek, saleToDo, signalItems, signalPeople, signalRow, signalWords, steady, uniqueItems, type SignalFacts, type SignalItem } from "./signals-model.ts";
-import { BUSY, COINS, DAY, EMPTY, HOUR, NOW, account, note, sale, trade } from "./signals.testing.ts";
+import { BUSY, COINS, DAY, EMPTY, HOUR, NOW, account, note, sale, trade } from "./signals.example-data.ts";
 
 const FACTS: SignalFacts = { now: NOW, priceOf: () => null, curveOf: () => null, heldOf: () => null, person: null, hidden: false };
 const items = signalItems(BUSY);
