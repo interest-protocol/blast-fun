@@ -177,7 +177,7 @@ function restricted(file, specifier) {
   const target = specifier.startsWith('.') ? path.join(path.dirname(file), specifier) :
     path.normalize(specifier.replace(/^#web\//, 'apps/web/src/'));
   return /^@(?:base-ui\/react|radix-ui\/react-)/.test(target) ||
-    target.startsWith(ui) && /^(?:ButtonBase|TextField|Checkbox|Segmented|Sheet|Popover|Tooltip|kit\/ActionButton|Controls\.module\.css)(?:\.[jt]sx?)?$/.test(target.slice(ui.length));
+    target.startsWith(ui) && /^(?:ButtonBase|TextField|Checkbox|Sheet|Popover|Tooltip|kit\/ActionButton|Controls\.module\.css)(?:\.[jt]sx?)?$/.test(target.slice(ui.length));
 }
 
 function jsIssues(file, code, tokens, report) {

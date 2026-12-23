@@ -29,7 +29,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
@@ -661,12 +661,13 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
             value={amount}
           />
         </AmountFit>
-        <Segmented
+        <Seg
+          aria-label="Coin to send"
           className={styles.coinPick}
           disabled={locked}
-          label="Coin to send"
-          onChange={(next) => edit(() => { setFrom(next); setAmount(""); })}
-          options={[["SUI", coin("SUI", DESTINATIONS[0].logo)], ["USDC", coin("USDC", DESTINATIONS[1].logo)]]}
+          fit
+          items={[{ value: "SUI", label: coin("SUI", DESTINATIONS[0].logo) }, { value: "USDC", label: coin("USDC", DESTINATIONS[1].logo) }]}
+          onValueChange={(next) => edit(() => { setFrom(next); setAmount(""); })}
           size="sm"
           value={from}
         />
@@ -721,12 +722,13 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
         <AmountFit value={estimated ?? "—"}>
           <b className={coinStyles.amtVal}>{estimated ?? "—"}</b>
         </AmountFit>
-        <Segmented
+        <Seg
+          aria-label="Coin to receive"
           className={styles.coinPick}
           disabled={locked}
-          label="Coin to receive"
-          onChange={(next) => edit(() => setTo(next))}
-          options={[["native", coin(native.symbol, native.logo)], ["USDC", coin(usdc.symbol, usdc.logo)]]}
+          fit
+          items={[{ value: "native", label: coin(native.symbol, native.logo) }, { value: "USDC", label: coin(usdc.symbol, usdc.logo) }]}
+          onValueChange={(next) => edit(() => setTo(next))}
           size="sm"
           value={to}
         />

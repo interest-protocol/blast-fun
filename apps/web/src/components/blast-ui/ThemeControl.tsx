@@ -1,8 +1,10 @@
 "use client";
 
+import { useRef } from "react";
+
 import { MODES, setMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
 import { THEME_SETTINGS, themeLabel } from "./prefs";
-import { SegThumb } from "./SegThumb";
+import { Seg } from "./kit/Seg.tsx";
 import { applyTheme, useShellPrefs } from "./use-shell-prefs";
 
 /**
@@ -21,11 +23,9 @@ export function AnimationControl() {
 }
 
 function Choice<T extends string>({ label, items, current, name, change }: {
-  label: string; items: readonly T[]; current: T; name: (value: T) => string; change: (value: T, button: HTMLButtonElement) => void;
+  label: string; items: readonly T[]; current: T; name: (value: T) => string; change: (value: T, button?: Element) => void;
 }) {
-  return <div aria-label={label} className="seg" role="group">
-    {items.map(value => <button aria-pressed={value === current} key={value} type="button"
-      onClick={event => { if (value !== current) change(value, event.currentTarget); }}>{name(value)}</button>)}
-    <SegThumb on={current} />
-  </div>;
+  const row = useRef<HTMLDivElement>(null);
+  return <Seg aria-label={label} fit items={items.map(value => ({ value, label: name(value) }))} ref={row} value={current}
+    onValueChange={value => change(value, row.current?.querySelectorAll('[role="radio"]')[items.indexOf(value)])} />;
 }

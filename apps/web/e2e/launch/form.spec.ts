@@ -284,7 +284,7 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   const position = (await recipient.boundingBox())!.y;
   // A locator click can scroll the segment to the viewport center before pointerdown.
   // Tap the already visible button so the measurement covers only the app's movement.
-  const x = await button(page, /^X account$/).boundingBox();
+  const x = await page.getByRole("radio", { name: "X account", exact: true }).boundingBox();
   assert.ok(x);
   await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
   await field(page, "creator_fee_recipient").and(page.getByLabel("Creator X handle", { exact: true })).waitFor();
@@ -314,7 +314,7 @@ test("creator fees offer X before Advanced and preserve a separate recipient acr
   await button(page, /^Creator fees.*@blastdotfun/).waitFor();
   await row.click();
   assert.equal(await recipient.inputValue(), "blastdotfun");
-  await button(page, /^Wallet$/).click();
+  await page.getByRole("radio", { name: "Wallet", exact: true }).click();
   await row.click();
   assert.match(await row.textContent() ?? "", /Your wallet/);
   assert.deepEqual(wallet.requests(), []);

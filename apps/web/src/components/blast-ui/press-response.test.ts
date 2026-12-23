@@ -88,8 +88,6 @@ test("OA-31: the controls the press audit found still answer, by the gate's hous
   assert.match(press("blast-ui/AppShell.module.css", "a.mitem:active"), /background: var\(--hair\)/);
   assert.match(press("blast-ui/AppShell.module.css", '[role="menuitemradio"].mitem:active'), /background: var\(--hair\)/);
   assert.match(press("social/search/Search.module.css", ".item.kb:active"), /background: var\(--hair-2\)/);
-  // Segmented controls dip.
-  assert.match(press("blast-ui/blast-ui.css", "[data-blast-ui] .seg button:active"), /opacity: \.6/);
 });
 
 test("OA-31: only real controls press — rows reused on a div (a pending sale) and the disabled Create row stay still", () => {

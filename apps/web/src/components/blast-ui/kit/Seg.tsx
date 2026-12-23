@@ -4,7 +4,8 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { Tabs } from "@base-ui/react/tabs";
 import clsx from "clsx";
-import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { HoverTip } from "./HoverTip.tsx";
 import { KeyChip } from "./KeyChip.tsx";
@@ -123,6 +124,7 @@ export type SegProps<V extends string> = SegLook &
     disabled?: boolean;
     /** Words at the end of a form's line, a fill under the picked one only, as `Presets` draws them with `surface="toolbar"`. */
     plain?: boolean;
+    ref?: Ref<HTMLDivElement>;
   };
 
 /**
@@ -152,6 +154,10 @@ export function Seg<V extends string>({
     defaultValue,
     onValueChange,
   });
+  // Tab reaches the picked choice, or the first one that can be picked when that one is off.
+  // Base UI leaves the tab stop on a disabled choice, so the keyboard would skip the whole switch.
+  const reachable = items.filter((item) => !item.disabled || item.title !== undefined);
+  const tabStop = reachable.find((item) => item.value === current) ?? reachable[0];
   return (
     <RadioGroup
       {...props}
@@ -177,6 +183,7 @@ export function Seg<V extends string>({
             title={item.label == null ? item["aria-label"] : undefined}
             nativeButton
             render={<button type="button" />}
+            tabIndex={item === tabStop ? 0 : -1}
             value={item.value}
           >
             {item.icon}
@@ -263,5 +270,42 @@ export function SegTabs<V extends string>({
         ))}
       </Tabs.List>
     </Tabs.Root>
+  );
+}
+
+export type SegLink = Readonly<{
+  href: string;
+  label: ReactNode;
+  current: boolean;
+  onFocus?: () => void;
+  onMouseEnter?: () => void;
+  /** Next is about to open the link in place. A click for a new tab never calls it. */
+  onNavigate?: (event: { preventDefault: () => void }) => void;
+}>;
+
+/**
+ * The same switch when each choice is a place (`.k-seg` as a `nav` of links): the address says which one is
+ * current, and any of them opens in a new tab. While no link is current, none is marked.
+ */
+export function SegLinks({
+  items,
+  size,
+  fit,
+  className,
+  ...props
+}: Pick<SegLook, "size" | "fit" | "className"> & AccessibleName & { items: readonly SegLink[] }) {
+  const index = items.findIndex((item) => item.current);
+  return (
+    <nav
+      {...props}
+      className={segClasses({ size, fit, className })}
+      data-i={Math.max(0, index)}
+      data-n={items.length}
+    >
+      {index < 0 ? null : <span aria-hidden="true" className="k-thumb" />}
+      {items.map(({ current, label, ...link }) => (
+        <Link {...link} aria-current={current ? "page" : undefined} key={link.href}>{label}</Link>
+      ))}
+    </nav>
   );
 }

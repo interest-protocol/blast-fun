@@ -101,6 +101,10 @@ const publishing = (state: CreateState) => view({ ...state, step: "review" }).sp
 const publishButton = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Publish for 10 SUI(?:(?!<\/button>).)*<\/button>/s)?.[0] ?? "";
 const errors = (html: string) => [...html.matchAll(/data-err="([^"]+)" id="[^"]+" role="status">([^<]+)</g)].map((match) => `${match[1]}:${match[2]}`);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+/** A switch's choices as `[text, picked]`. */
+const choices = (html: string, label: string) =>
+  [...(html.match(new RegExp(`<div role="radiogroup" aria-label="${label}".*?</div>`, "s"))?.[0] ?? "")
+    .matchAll(/<button[^>]*aria-checked="(true|false)"[^>]*>(.*?)<\/button>/g)].map(([, on, text]) => [text!.replace(/<[^>]+>/g, ""), on]);
 const section = (html: string, id: string) => html.match(new RegExp(`<section[^>]*data-sec="${id}" id="cr-${id}"[^>]*>(.*?)</section>`, "s"))?.[1] ?? "";
 
 const checked = (html: string) => [...(html.match(/<nav aria-label="Steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "").matchAll(/<a [^>]*><svg[^>]*>.*?<\/svg>([^<]+)<\/a>/g)].map((match) => match[1]);
@@ -217,11 +221,7 @@ test("steps map to the checked sections, and hashes (old section links included)
 test("Bluefin is selected by default; Cetus stays a choice once it works", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
-  const selections = (html: string) => {
-    const group = html.match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
-    return [...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)]
-      .map((match) => [match[2]!.replace(/<[^>]+>/g, ""), match[1]]);
-  };
+  const selections = (html: string) => choices(html, "Pool venue");
   assert.equal(blankDraft().venue, "bluefin");
   assert.deepEqual(selections(view(ready({ step: "raise" }))), [["Cetus", "false"], ["Bluefin", "true"]]);
   assert.deepEqual(selections(view(ready({ draft: { ...blankDraft(), venue: "cetus" }, step: "raise" }))), [["Cetus", "true"], ["Bluefin", "false"]]);
@@ -231,14 +231,13 @@ test("Launch exposes both timings without lifting limits and review shows the se
   for (const launch_when_filled of [true, false]) {
     const html = view(ready({ draft: { ...filledSample(), launch_when_filled }, step: "raise" }));
     const launch = section(html, "launch");
-    const group = launch.match(/<div aria-label="Launch timing"[^>]*>(.*?)<\/div>/s)?.[1] ?? "";
-    assert.deepEqual([...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map((match) => [match[2], match[1]]), [
-      ["When target is reached", String(launch_when_filled)], ["At scheduled end", String(!launch_when_filled)],
+    assert.deepEqual(choices(launch, "Launch timing"), [
+      ["At target", String(launch_when_filled)], ["At scheduled end", String(!launch_when_filled)],
     ]);
     assert.match(html, launch_when_filled ? /Closes at the target or by/ : /Closes Oct 6, 18:00 UTC/);
     assert.doesNotMatch(html, /aria-label="Stop at the target"/);
     const review = view(ready({ draft: { ...filledSample(), launch_when_filled }, step: "review" }));
-    assert.match(review, new RegExp(`<dt>Launch timing</dt><dd class="num"><span>${launch_when_filled ? "When target is reached" : "At scheduled end"}</span></dd>`));
+    assert.match(review, new RegExp(`<dt>Launch timing</dt><dd class="num"><span>${launch_when_filled ? "At target" : "At scheduled end"}</span></dd>`));
     assert.match(review, launch_when_filled ? /<dt>Closes<\/dt><dd class="num"><span>At the target, or by Oct 6, 18:00 UTC<\/span>/ : /<dt>Closes<\/dt><dd class="num"><span>Oct 6, 18:00 UTC<\/span>/);
   }
   const lifted = view(ready({ draft: { ...filledSample(), launch_when_filled: true, lift: true }, step: "raise" }));
@@ -250,8 +249,7 @@ test("Advanced offers only 6 and 9 decimals, defaults to 9, and keeps the select
   const defaults = view(ready());
   assert.match(words(defaults), /Advanced · 9 decimals/);
   assert.match(section(defaults, "decimals"), /^<h2[^>]*><button[^>]*aria-expanded="false"/);
-  const group = defaults.match(/<div aria-label="Coin decimals"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
-  assert.deepEqual([...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(\d+)<\/button>/g)].map((match) => [match[2], match[1]]), [["6", "false"], ["9", "true"]]);
+  assert.deepEqual(choices(defaults, "Coin decimals"), [["6", "false"], ["9", "true"]]);
   const selected = view(ready({ draft: { ...filledSample(), decimals: 6 }, step: "review" }));
   assert.match(selected, /<dt>Decimals<\/dt><dd class="num"><span>6<\/span>/);
   assert.match(selected, /<dt>After launch<\/dt><dd class="num"><span>Fixed supply<\/span>/);
@@ -616,7 +614,7 @@ test("R3-42-AC-1/5, R3-86-AC-2: the picker is oa41's sheet: Raise in, its lead, 
   assert.doesNotMatch(html, /qtick|cr-qpick/);
   assert.doesNotMatch(html, /<p class="[^"]*\bqp-foot">/);
   // Closed, there is no sheet.
-  assert.doesNotMatch(view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], suiPrice: SUI_PRICE })), /role="radiogroup"/);
+  assert.doesNotMatch(view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], suiPrice: SUI_PRICE })), /aria-label="Raise in"/);
 });
 
 test("R3-86-AC-2: a pick closes the sheet a beat later (240 ms, none under reduced motion); ↑ / ↓ move between the rows and wrap", () => {
@@ -662,7 +660,7 @@ test("R3-42: with no SUI price the picker offers USDC only, and a SUI draft alwa
   assert.equal(html, "");
   const staticCurrency = view(ready({ draft: filledSample(), quotes: [CREATE_QUOTE_TYPE], step: "raise" }));
   assert.match(staticCurrency, /<span aria-label="Raised in USDC"/);
-  assert.doesNotMatch(staticCurrency, /Raised in USDC\. Change|data-cr-quote|role="radiogroup"/);
+  assert.doesNotMatch(staticCurrency, /Raised in USDC\. Change|data-cr-quote|aria-label="Raise in"/);
 });
 
 
@@ -786,7 +784,7 @@ test("Cetus selection and pool fees follow the selected quote's live reservation
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   let state = ready({ draft: { ...filledSample(), quote_type: CREATE_USDSUI_QUOTE_TYPE }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], step: "raise" });
-  const group = view(state).match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
+  const group = view(state).match(/<div role="radiogroup" aria-label="Pool venue".*?<\/div>/)?.[0] ?? "";
   assert.match(group, /<button[^>]*disabled=""[^>]*>.*?Cetus/);
   createStore.edit((draft) => ({ ...draft, venue: "cetus" }));
   assert.equal(createStore.get().draft.venue, "bluefin");
@@ -962,8 +960,7 @@ test("Runs for offers 1, 3 and 7 days; a draft saved at 14 days keeps it as a fo
   assert.deepEqual(saleDayOptions(14), [1, 3, 7, 14]);
   const runsFor = (days: 3 | 14) => {
     const html = view(ready({ draft: { ...filledSample(), days }, step: "raise" }));
-    const group = html.match(/<div[^>]*aria-label="Runs for"[^>]*>(.*?)<\/div>/s)?.[1] ?? "";
-    return [...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map(([, on, text]) => `${text}${on === "true" ? " (on)" : ""}`);
+    return choices(html, "Runs for").map(([text, on]) => `${text}${on === "true" ? " (on)" : ""}`);
   };
   assert.deepEqual(runsFor(3), ["1 day", "3 days (on)", "7 days"]);
   assert.deepEqual(runsFor(14), ["1 day", "3 days", "7 days", "14 days (on)"]);

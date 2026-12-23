@@ -34,7 +34,7 @@ import { useTabBarAutoHide } from "#web/components/blast-ui/use-tabbar-autohide.
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg, SegTabs, type SegItem } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
@@ -591,7 +591,7 @@ function dollarMcap(detail: SocialPresaleDetail, priceUsd: string | null): strin
   return supply === null || !(price > 0) ? null : short(price * supply);
 }
 
-const WINDOWS: readonly (readonly [PresaleMomentumWindow, string])[] = [["5m", "5M"], ["1h", "1H"], ["4h", "4H"], ["1d", "1D"]];
+const WINDOWS: readonly SegItem<PresaleMomentumWindow>[] = [{ value: "5m", label: "5M" }, { value: "1h", label: "1H" }, { value: "4h", label: "4H" }, { value: "1d", label: "1D" }];
 
 function Momentum({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const [win, setWin] = useState<PresaleMomentumWindow>("1h");
@@ -602,7 +602,7 @@ function Momentum({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
     <section className={SALE_CARD} id="momBox">
       <div className={cx("sec-title")}>
         <h3>Momentum</h3>
-        <Segmented label="Window" onChange={setWin} options={WINDOWS} size="sm" value={win} />
+        <Seg aria-label="Window" fit items={WINDOWS} onValueChange={setWin} size="sm" value={win} />
       </div>
       <div className={cx("mtiles")}>
         <div><span>Commits</span><b className={cx("num")}>{m.commits}</b><em>{m.commits ? `${money(m.total_usd, m.total_atoms)} in` : "None yet"}</em></div>
@@ -618,6 +618,11 @@ function Momentum({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
 }
 
 type TabKey = "backers" | "thesis" | "activity";
+const SALE_TABS: readonly SegItem<TabKey>[] = [
+  { value: "backers", label: "Backers", id: "saleTab-backers", "aria-controls": "tabBody" },
+  { value: "thesis", label: "Thesis", id: "saleTab-thesis", "aria-controls": "tabBody" },
+  { value: "activity", label: "Activity", id: "saleTab-activity", "aria-controls": "tabBody" },
+];
 
 /** The backers table lists at most this many (the read's largest). */
 const BACKERS_MAX = 25;
@@ -1702,17 +1707,9 @@ export function SaleView({
       {hasBackers ? (
         <section className={SALE_CARD} id="saleTabs">
           <div className={cx("sec-title")}>
-            <Segmented
-              id="saleTabList"
-              label="Sale details"
-              onChange={setTab}
-              options={[["backers", "Backers"], ["thesis", "Thesis"], ["activity", "Activity"]] as const}
-              size="sm"
-              tabs
-              value={tab}
-            />
+            <SegTabs aria-label="Sale details" fit items={SALE_TABS} onValueChange={setTab} size="sm" value={tab} />
           </div>
-          <div aria-labelledby="saleTabList" className={cx("tabBody")} id="tabBody" ref={tabBody} role="tabpanel">
+          <div aria-labelledby={`saleTab-${tab}`} className={cx("tabBody")} id="tabBody" ref={tabBody} role="tabpanel">
             {tab === "thesis" ? <Theses detail={detail} />
               : tab === "activity" ? <ActivityRows detail={detail} now={now} />
                 : (

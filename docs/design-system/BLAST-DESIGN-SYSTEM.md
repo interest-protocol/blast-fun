@@ -132,7 +132,6 @@ when you change a screen that uses it, move that screen to the kit.
 | `TextField`, `FieldGroup` from `blast-ui/TextField.tsx` | `FieldInput`, `FieldBox`, which draw the same box |
 | `blast-ui/Sheet.tsx` | `KitSheet` or `KitDialog` |
 | `blast-ui/Popover.tsx` | `KitPopover` |
-| `blast-ui/Segmented.tsx` | `Seg`, or `SegTabs` for panels. `SegmentedLinks` stays for tabs that are links |
 
 A control keeps these behaviours in both generations: a native button that defaults to
 `type="button"`; a name on every icon-only action; a busy button that keeps its label
@@ -493,16 +492,16 @@ interactive controls on their own surfaces so they remain distinct from the page
 Every route composes these from `apps/web/src/components/blast-ui` and never
 hand-rolls them.
 
-- **Segmented controls** use `Seg` for one choice and `SegTabs` for panels.
-  Keep `SegmentedLinks` for URL navigation and `Segmented` for existing content-sized rows.
+- **Switches** come from `kit/Seg.tsx`, the only one: `Seg` for one choice, `SegTabs` for panels
+  and `SegLinks` when each choice has its own address. A coin's own tabs are text (`UnderlineTabs`).
   - All share the opaque `--seg-track` surface, a single 1px `--seg-edge` and a solid `--thumb` selection. Keep a distinct keyboard focus ring.
   - A palette mixes `--thumb` from its own `--track`, and the two stay at least 1.2:1 apart. A count on the chosen option is `--ink-2`; `--muted` is too pale there.
   - A chosen toolbar button uses `--toolbar-selected`, mixed from the card. Gains and losses are written on it, and they stay at least 4.5:1.
   - Use visible labels for stages and periods. Home's List and Grid icons each need an accessible name and a tooltip.
-  - Keep the existing button and link behavior in compatibility rows.
-  - `tabs` gives a tablist with roving focus and arrow keys.
-  - Links carry `aria-current`, so the URL stays the source of truth.
-  - Segments are 32px with 16px sides and 13/600 text, sized to their labels (`sm`: 28px, 12px sides). `stretch` fills the container with equal segments while the labels fit; a tighter row sizes segments to their labels, then scrolls sideways.
+  - Every segment is the same width, so the thumb never changes size. The row fills its container; `fit` makes it as wide as its longest label needs.
+  - Segments are 32px high with 13/600 text (`sm` 28px, `lg` 40px); under a finger 40px (`sm` 32px), and each answers a press 44px high.
+  - A label stays on one line. When it does not fit a 320px phone, write a shorter one.
+  - Links carry `aria-current`, so the address stays the source of truth.
   - Icon segments keep a 16px glyph.
 - **`EmptyState`**: empty, not-found and couldn't-load messages.
   - Contents: a short title (no trailing period), at most one sentence and at
@@ -530,9 +529,8 @@ hand-rolls them.
   is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
-- no raw `.seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
-- no hand-drawn chevron path inside a trigger;
-- no `SegThumb` import outside blast-ui.
+- no raw `.k-seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
+- no hand-drawn chevron path inside a trigger.
 
 `scripts/shared-patterns.test.mjs` enforces the CSS side:
 - keep selection fills and focus neutral. Use the shared Home tab indicator for its pink underline.

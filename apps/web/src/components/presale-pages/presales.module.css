@@ -154,9 +154,6 @@
 }
 @media (max-width: 360px) { :global([data-blast-ui]) .m-commitbar .t b { font-size: 0.875rem; } }
 
-/* `.seg.sm` (the design's small segmented control) and the tab body's spacing. */
-:global([data-blast-ui] .seg).sm button { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
-
 /* OA-13 additions in the design's language: paging, loading placeholders, errors and the disabled commit state. */
 :global([data-blast-ui]) .side-note-muted { margin: 0; font-size: 0.8125rem; color: var(--muted); text-align: center; }
 :global([data-blast-ui]) .err { padding: 2.125rem 1.3125rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); font-size: 0.875rem; }

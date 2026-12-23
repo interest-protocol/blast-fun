@@ -3,7 +3,7 @@ import { kitSlots } from "./board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
 import { GridIcon, ListIcon } from "./icons.tsx";
 import styles from "./Seg.example.module.css";
-import { Seg, SegTabs } from "./Seg.tsx";
+import { Seg, SegLinks, SegTabs } from "./Seg.tsx";
 
 const homeLists = [
   { value: "launches", label: "Launches", hotkey: "Q" },
@@ -136,6 +136,20 @@ const examples: KitExample[] = [
       <div className={styles.bar}>
         <Seg aria-label="Timeframe" className={styles.timeframe} defaultValue="1h"
           items={[...timeframes.slice(0, 3), { ...timeframes[3], disabled: true, "aria-label": "24 hours, unavailable with Following" }]} />
+      </div>
+    ),
+  },
+  {
+    id: "seg-links",
+    title: "Links: each choice has its own address",
+    frame: "desktop",
+    height: 80,
+    render: () => (
+      <div className={styles.header}>
+        <SegLinks aria-label="Competition archive" fit items={[
+          { href: "#current", label: "Current & upcoming", current: true },
+          { href: "#past", label: "Past", current: false },
+        ]} />
       </div>
     ),
   },

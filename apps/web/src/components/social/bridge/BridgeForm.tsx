@@ -14,7 +14,7 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -1072,14 +1072,15 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
         <AmountFit value={amount}>
           <b className={clsx(coinStyles.amtVal, "num", !facts && coinStyles.zero, refreshing && coinStyles.pending)}>{value}</b>
         </AmountFit>
-        <Segmented
+        <Seg
+          aria-label="Coin to receive"
           className={styles.coinPick}
           disabled={busy}
-          label="Coin to receive"
-          onChange={onTo}
-          options={DESTINATIONS.map((option, index) => [index as 0 | 1, <Named key={option.symbol} logo={option.logo} name={option.symbol} />] as const)}
+          fit
+          items={DESTINATIONS.map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
+          onValueChange={(index) => onTo(Number(index) as 0 | 1)}
           size="sm"
-          value={toIndex}
+          value={String(toIndex)}
         />
       </div>
       <div className={clsx(coinStyles.amtFoot, styles.recipient)}>

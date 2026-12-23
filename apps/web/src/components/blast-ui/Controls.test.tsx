@@ -190,17 +190,8 @@ test("System board geometry: disclosure, field, checkbox and switch read the boa
 
 });
 
-test("chip segments, a plain disclosure and a fixed text area", async t => {
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  const { Segmented, SegmentedLinks } = await import("./Segmented");
+test("a plain disclosure and a fixed text area", async t => {
   const { TextArea } = await import("./TextField");
-  const segmented = (size?: "sm" | "md" | "chip") => renderToStaticMarkup(<Segmented label="Coin sources" onChange={() => {}} options={[["discover", "Discover"], ["following", "Following"]]} size={size} tabs value="discover" />);
-  assert.match(segmented("chip"), /class="seg" data-size="chip"[^>]*role="tablist"/);
-  assert.match(segmented("sm"), /data-size="sm"/);
-  assert.doesNotMatch(segmented(), /data-size/, "md stays the unmarked default");
-  assert.doesNotMatch(segmented("md"), /data-size/);
-  assert.match(renderToStaticMarkup(<SegmentedLinks items={[{ href: "/a", label: "A", current: true }]} label="Views" size="chip" />), /class="seg" data-size="chip"/);
-
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
@@ -225,19 +216,15 @@ test("chip segments, a plain disclosure and a fixed text area", async t => {
   assert.equal(post!.getAttribute("data-ui-resize"), "none");
 });
 
-test("board additions read the boards' values: chip segments 32 / 12, plain chip 15px glyph", async () => {
+test("board additions read the boards' values: plain chip 15px glyph", async () => {
   const { readFileSync } = await import("#web/test/css-design-px.ts");
   const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
   const controls = strip(readFileSync(new URL("./Controls.module.css", import.meta.url), "utf8"));
-  const shared = strip(readFileSync(new URL("./blast-ui.css", import.meta.url), "utf8"));
   const rule = (css: string, selector: string) => {
     const bodies = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, head]) => head!.trim() === selector).map(([, , body]) => body!);
     assert.ok(bodies.length > 0, selector);
     return bodies.join(" ");
   };
-  assert.match(rule(shared, '[data-blast-ui] .seg[data-size="chip"] :is(button, a)'), /height: 32px; padding: 0 12px;/);
-  // The track around them keeps a 4px inset and 8px corners, so the chip row is 40px.
-  assert.match(rule(shared, "[data-blast-ui] .seg"), /padding: 4px; border-radius: var\(--rd-m\);/);
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size]'), /--control-pad-end:var\(--control-pad-start\);/);
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-icon:15px;/);
   assert.match(rule(controls, '.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-pad-start:12px; --control-pad-end:12px; --control-gap:8px;/);
