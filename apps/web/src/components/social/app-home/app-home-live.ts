@@ -83,8 +83,9 @@ export function noteHomeTrade(
   // trader's, and the tab's other lists (phone Posts keeps its own `seen`) know it as soon as one does.
   const trader = known?.actor ?? actor ?? transaction?.actor ?? null;
   // Asked for a trade new to this tab, by transaction rather than by this key, which also carries the
-  // quote: a hint that names no quote coin is the same transaction as the fill that does.
-  const own = transaction?.own === true || (known === undefined && claimOwn?.(`${checkpoint}:${txSlot}`) === true);
+  // quote: a hint that names no quote coin is the same transaction as the fill that does. A report that
+  // names its trader needs no receipt: the address already says whose it is.
+  const own = transaction?.own === true || (known === undefined && trader === null && claimOwn?.(`${checkpoint}:${txSlot}`) === true);
   const tradeVenue = physical ? venue ?? known?.venue : known?.venue ?? venue;
   rememberTrade(seen, trade, { actor: trader, venue: tradeVenue });
   const group = identity.group ?? prior;

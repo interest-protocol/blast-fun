@@ -514,7 +514,8 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
     try {
       toast("Contribution confirmed", {
         sub: contributionSub(receipt, through, input, landed),
-        href: receipt.href ?? undefined,
+        id: `commit:${receipt.digest}`,
+        transaction: { digest: receipt.digest, status: "confirmed" },
       });
       feel.play({ kind: "land" });
     } catch { /* The confirmed transaction remains successful. */ }
@@ -556,7 +557,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
       onPhase: from.onPhase,
     });
     if (result.status === "pending") {
-      try { toast("Contribution pending", { sub: result.message, href: explorerTransactionUrl(explorer, result.digest) ?? undefined }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
+      try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
       void Promise.resolve().then(() => balances.changed({ kind: "commit", presaleId: target.presaleId })).catch(() => {});
       return { ok: true, digest: result.digest, pending: result.message };
     }

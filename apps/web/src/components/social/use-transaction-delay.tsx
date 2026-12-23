@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { TransactionDelayDialog } from "#web/components/blast-ui/kit/TransactionDelayDialog.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { accountSwitchSignal } from "./account-selection.ts";
@@ -28,7 +28,7 @@ export function useTransactionDelay({ accountId, getAccessToken, pending, retryA
   useLayoutEffect(() => installTransactionDelay(enabled, show, () => {
     if (retryAccount) retryAccount();
     else if (accountId) void refetch();
-    kitToast({ tone: "err", text: "Checking transaction settings. Try again." });
+    showToast("Checking transaction settings. Try again.", { tone: "error" });
   }, accountSwitchSignal), [accountId, enabled, path, refetch, retryAccount]);
 
   return request && <Countdown request={request} />;

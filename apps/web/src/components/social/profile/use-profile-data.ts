@@ -1,8 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { use, useCallback, useState } from "react";
 
+import { ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -39,6 +40,15 @@ export function useProfileOwnership(callsign: string): Readonly<{ own: boolean; 
     own: hydrated && viewer.signedIn && viewer.callsign !== null && viewer.callsign === callsign,
     pending: viewer.sessionPending === true || (!hydrated && viewer.signedIn),
   };
+}
+
+/** Whose layout to hold while the browser restores the session: theirs, someone else's, or null while nobody knows. */
+export function useExpectedOwner(callsign: string | undefined): boolean | null {
+  const { signedIn, sessionPending, callsign: live } = useSocialViewer();
+  const served = use(ViewerCallsignPreview);
+  if (!signedIn && !sessionPending) return false;
+  const known = live ?? served;
+  return known === null ? null : known === callsign;
 }
 
 /** Whether the signed-in viewer is this profile's owner (browser only). */

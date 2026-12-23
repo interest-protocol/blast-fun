@@ -118,7 +118,7 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   const confirmed = controllers.buy.getState();
   assert.equal(confirmed.phase, "succeeded");
   const notification = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the confirmed buy toast", 750);
-  assert.match(notification.textContent!, /Buy confirmed/);
+  assert.match(notification.textContent!, /Bought\s+TOAD/);
   assert.equal(notification.querySelector("a")?.href, confirmed.explorerUrl);
   await act(async () => receiptRead.resolve());
   await waitFor(() => /Bought .* TOAD for 10 SUI/.test(notification.textContent?.replace(/\s+/g, " ") ?? ""), "the same toast to show the verified fill", 750);
@@ -138,7 +138,7 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   }, "the sell review", 750);
   await act(async () => controllers.sell.approve(review.review.id));
   const sellToast = await waitFor(() => [...container.querySelectorAll("[data-sonner-toast]")].find(
-    (toast) => toast.textContent?.includes("Sell confirmed"),
+    (toast) => /Sold\s+TOAD/.test(toast.textContent ?? ""),
   ), "the confirmed sell toast", 750);
   await act(async () => sellToast.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click());
   await waitFor(() => !sellToast.isConnected, "the sell toast to close", 750);
@@ -222,7 +222,7 @@ test("a curve confirmation follows its signer across navigation and stays out of
         assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 0);
       } else {
         const toast = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the buy toast", 750);
-        assert.match(toast.textContent!, /Buy confirmed/);
+        assert.match(toast.textContent!, /Bought\s+TOAD/);
         if (scenario === "switch before receipt") {
           await act(async () => render("second"));
           await act(async () => receipt.resolve());
@@ -230,8 +230,8 @@ test("a curve confirmation follows its signer across navigation and stays out of
           assert.equal(state.phase, "succeeded");
           if (state.phase !== "succeeded") return assert.fail();
           await waitFor(() => session.completed[state.digest], "the verified buy receipt", 750);
-          assert.match(toast.textContent!, /Buy confirmed/);
-          assert.doesNotMatch(toast.textContent!, /Bought/);
+          assert.match(toast.textContent!, /Bought\s+TOAD/);
+          assert.doesNotMatch(toast.textContent!, / for /);
         }
       }
     });

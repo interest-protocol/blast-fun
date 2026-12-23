@@ -78,6 +78,7 @@ export type TradeResult =
 
 /** The gate's failure words (§14.1): `Not enough ${symbol}` and `That didn’t go through`. */
 export const TRADE_FAILED = "That didn’t go through";
+const SENT_UNCONFIRMED = "Sui has not confirmed this trade yet. Check your activity before trying again.";
 export const TRADE_NOT_SIGNED = "You didn’t confirm it. Nothing was sent.";
 export const TRADE_BYTES_CHANGED = "Your wallet signed a different transaction. Nothing was sent.";
 export const TRADE_BYTES_UNEXPECTED = "Blast returned a different transaction. Nothing was signed.";
@@ -136,7 +137,10 @@ function ended(trade: SocialTrade, request: TradeRequest, mayHaveSubmitted: bool
     const undecided = mayHaveSubmitted && trade.digest !== null && (trade.failure_code === "expired" || trade.failure_code === "price_moved");
     if (undecided && request.trackPending) return { status: "pending", trade };
     const failed = failure(trade.failure_code, request.inSymbol, trade, {}, request.inDecimals);
-    return undecided ? { ...failed, undecided } : failed;
+    if (!undecided) return failed;
+    // It may still land, so its words never say it failed: a second try could buy twice.
+    const message = trade.failure_code === "expired" ? diagnosticMessage(SENT_UNCONFIRMED, { code: "expired" }) : failed.message;
+    return { ...failed, message, undecided };
   }
   return { status: "pending", trade };
 }

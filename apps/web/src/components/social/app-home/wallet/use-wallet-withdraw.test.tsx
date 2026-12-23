@@ -32,7 +32,7 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   let view!: WalletWithdrawView;
   function Form({ preference, own }: Pick<WalletWithdrawInput, "preference" | "own">) {
     view = useWalletWithdraw({
-      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined,
+      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined, onDone: () => undefined,
       coins: [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
         atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }],
     });

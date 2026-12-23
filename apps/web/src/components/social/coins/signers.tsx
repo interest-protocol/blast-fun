@@ -68,9 +68,10 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
         return {
           fee: "sponsored",
           address: wallet.address,
-          async signTransaction(bytes) {
+          async signTransaction(bytes, press) {
             const { privySuiSigner } = await loadPrivyKey();
             const key = privySuiSigner(wallet, (input) => signingRuntime(wallet.address).signRawHash(input));
+            press?.throwIfAborted();
             const { signature } = await key.signTransaction(bytes);
             signingRuntime(wallet.address);
             return signature;
