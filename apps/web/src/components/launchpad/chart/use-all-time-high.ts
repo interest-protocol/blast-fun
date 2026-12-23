@@ -1,7 +1,8 @@
 import { createContext, useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
-import { barReader, dollarHigh, dollarOpen, opensAtTrade } from "#web/components/charts/kline/candle-bars.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { barReader, dollarHigh, dollarOpen, opensAtTrade, type Bar } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
@@ -14,11 +15,25 @@ const LIFETIME: ChartControls = { range: "all", interval: "1d" };
 /** Candles as the chart reads them, in atoms. */
 const readAtoms = barReader(0, 0);
 
+/** Bars at `par` dollars per quote atom, unless a trade recorded its dollars, which always lead. */
+function barsAtPar(bars: readonly Bar[], par: number | undefined): readonly Bar[] {
+  return !par || bars.some((bar) => bar.rate) ? bars : bars.map((bar) => ({ ...bar, rate: par }));
+}
+
+/** Dollars per atom of a dollar coin, which counts as $1 while its price is not known, as everywhere on the site. */
+function dollarCoinPar(quoteType: string | null | undefined): number | undefined {
+  const quote = quoteType ? coreCoin(quoteType) : undefined;
+  return quote?.category === "Stablecoin" ? 10 ** -quote.decimals : undefined;
+}
+
 /**
  * The highest price in quote atoms per coin atom, and the highest in dollars per coin atom, each at its own time's
  * quote rate. The two can fall on different days, as the quote coin moves too. No dollar price in any day is a null.
  */
-export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">>;
+export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">> & Readonly<{
+  /** The dollars per quote atom the whole history counts at, when no trade in it recorded its dollars. */
+  par?: number;
+}>;
 
 /** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at. */
 export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null }>;
@@ -28,7 +43,7 @@ export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null }>;
  * prove a lifetime high, so the answer is null rather than the high of what arrived. A curve opens at its launch price
  * (`opening`), before its first trade, as its chart does.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, opening?: ChartSource["opening"]): Lifetime | null {
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType }: Pick<ChartSource, "opening" | "quoteType"> = {}): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
@@ -38,9 +53,11 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
   if (!price) return null;
-  const bars = readAtoms(history);
+  const traded = readAtoms(history);
+  const par = traded.some((bar) => bar.rate) ? undefined : dollarCoinPar(quoteType);
+  const bars = barsAtPar(traded, par);
   const launched = opening && history[0]?.source === "curve" ? [{ ...bars[0]!, open: Number(opening.price) }, ...bars.slice(1)] : bars;
-  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched) };
+  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched), ...(par && { par }) };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -54,7 +71,7 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
     enabled: enabled && !!source.curvePoolKey,
     queryFn: async () => {
       const now = Date.now();
-      return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now, source.opening);
+      return lifetimeHigh(await readChartSnapshot(source, LIFETIME, dependencies, now), now, source);
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());
@@ -68,7 +85,7 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
  * The key names the coin, not the reader: a coin's page charts either its curve (`useAllTimeHigh`) or one venue
  * pool, never both, so one reader fills it. A page that ever charts both must split the key first.
  */
-export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, charted: boolean, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
+export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quoteType: string | undefined, charted: boolean, read: (controls: ChartControls, signal: AbortSignal) => Promise<ChartPoolRead & Readonly<{ readAt: number }>>) {
   // The lifetime read waits for the chart's first answer, so a pool the market read does not know is asked once;
   // a range switch, which empties the chart's read until it lands, keeps the line.
   const [answered, setAnswered] = useState(charted);
@@ -78,7 +95,7 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, cha
     enabled: coinType !== null && answered,
     queryFn: async ({ signal }) => {
       const pool = await read(LIFETIME, signal);
-      return lifetimeHigh({ pools: [[poolKey, pool]] }, pool.readAt);
+      return lifetimeHigh({ pools: [[poolKey, pool]] }, pool.readAt, { quoteType });
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());
@@ -134,10 +151,16 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
   const client = useAppQueryClient();
   useEffect(() => {
     if (!coinType || !known) return;
-    const usd = dollarHigh(readAtoms(drawn), opensAtTrade(drawn));
-    if (!usd) return;
     // Held against the saved high as it is now, which can be newer than the one drawn. An undefined answer saves nothing.
-    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high?.usd && usd > high.usd ? { ...high, usd } : undefined);
+    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => {
+      if (!high?.usd) return undefined;
+      const bars = readAtoms(drawn);
+      const usd = Math.max(high.usd, dollarHigh(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? 0);
+      const { par, ...atRates } = high;
+      // A recorded price ends the count at par, so a later range without dollars cannot pass it.
+      if (par && bars.some((bar) => bar.rate)) return { ...atRates, usd };
+      return usd > high.usd ? { ...high, usd } : undefined;
+    });
   }, [client, coinType, drawn, known]);
 }
 
