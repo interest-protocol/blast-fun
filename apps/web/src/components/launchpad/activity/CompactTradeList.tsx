@@ -2,7 +2,7 @@ import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.t
 import Link from "next/link";
 import { ChartLineIcon, UserIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { tradeAge } from "./trade-age.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import clsx from "clsx";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -12,6 +12,7 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import { RECENT_TRADES_LIMIT, type SellReturn as SellResult, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
 import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
@@ -383,10 +384,18 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
             </div>
           </dl>
           {sellReturn && <div><span>Return</span><SellReturn value={sellReturn} /></div>}
+          <TraderPageRow profile={profile} wallet={wallet} />
         </div>
       </div>
     </div>
   </li>;
+}
+
+/** A phone's row has no room for the trader's face, so there the opened trade links to who they are. */
+function TraderPageRow({ profile, wallet }: Readonly<{ profile: TraderProfile | null; wallet: string | null }>) {
+  const href = profile ? profilePagePath(profile.callsign) : wallet && walletPagePath(wallet);
+  if (!href) return null;
+  return <div className={styles.traderPage}><span>Trader</span><KitButtonLink href={href} intent size="sm" variant="text">Profile</KitButtonLink></div>;
 }
 
 /** The fill's dollars and market cap. The table's width decides which of the two places shows the cap. */
