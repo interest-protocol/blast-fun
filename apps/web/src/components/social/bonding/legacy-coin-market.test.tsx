@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CREATE_HASHI_BTC_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import { candleBucketStart } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
@@ -432,7 +433,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...sui} legacy={false} chart={<ChartTrades />} trade={<div>Swap form</div>} />,
   )));
-  assert.equal(container.querySelector('button[aria-label^="Follow $"]'), null, "major coins stay off the watchlist");
+  assert.equal(container.querySelector('button[aria-label^="Follow $"]'), null, "Home has no row for SUI");
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   const tradeRows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
@@ -1077,4 +1078,15 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and c
   await waitFor(() => /% 3h price$/.test(change()?.textContent ?? ""), "the three hours the move covers");
   assert.equal(daily?.textContent, "1D");
   assert.ok(container.querySelector("[data-day-return]"), "the coin's own tab among the recent coins keeps the move");
+});
+
+test("a coin priced in USDC has the follow icon", async () => {
+  const { document } = installTestDom();
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const hashi = indexedPoolCoin(CREATE_HASHI_BTC_QUOTE_TYPE)!;
+  const client = createTestQueryClient();
+  const page = document.createElement("div");
+  page.innerHTML = renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...hashi} legacy={false} chart={null} trade={null} />));
+  assert.equal(page.querySelectorAll('button[aria-label="Follow $hashiBTC"]').length, 1);
 });

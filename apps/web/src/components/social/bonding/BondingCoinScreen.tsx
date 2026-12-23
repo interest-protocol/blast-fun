@@ -1597,8 +1597,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
+  // Home has no row for SUI, so My coins cannot show it.
   const metadata = <>
-    <PoolMetadata coinType={coinType} follow={!major && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
+    <PoolMetadata coinType={coinType} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
     {promotions.link}
   </>;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
