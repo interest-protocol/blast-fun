@@ -2,6 +2,7 @@
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { createPublicReadCache, type PublicReadCacheOptions } from "@blast/core/lib/public-read-cache.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -12,10 +13,13 @@ import type { PublicReadScope } from "@blast/server/modules/public-reads/namespa
  * replica: a miss waits for another process's load rather than running its
  * own (one scan at a time, so a cold request in a replica brown-out can take
  * 4-5 s before failing), and the answer carries its read time, so it expires
- * ten seconds after that read. Other scopes keep the defaults.
+ * ten seconds after that read. A coin's holder history waits as long as its
+ * read may take, because blast-infra runs only two of them at a time. Other
+ * reads keep the defaults.
  */
 export const PUBLIC_READ_OPTIONS: Readonly<Partial<Record<PublicReadScope, PublicReadCacheOptions>>> = {
   social: { waitMs: 3_000, expireFromReadStart: true, snapshotPrefix: "home.trending:" },
+  market: { waitMs: key => readsHolderHistory(key) ? HOLDER_HISTORY_WAIT_MS.server : undefined },
 };
 
 /**

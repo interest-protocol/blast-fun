@@ -9,6 +9,10 @@ import {
   type GatewayContext,
 } from "@blast/core/modules/backend-api/gateway.ts";
 import {
+  HOLDER_HISTORY_WAIT_MS,
+  readsHolderHistory,
+} from "@blast/core/modules/backend-api/holder-history.ts";
+import {
   OPERATOR_METHODS,
   operatorRoute,
 } from "@blast/core/modules/backend-api/operator-routes.ts";
@@ -75,9 +79,17 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
           budget: operator.workBudgetMs,
         } as const);
   }
-  return readOnly(request)
-    ? ({ kind: "read", path, budget: undefined } as const)
-    : refusal(405, "read_only");
+  return readOnly(request) ? readTarget(path) : refusal(405, "read_only");
+}
+
+/** Only the web app's own relay gets longer for a coin's holder history: its path needs a gateway proof. */
+function readTarget(path: string) {
+  const slow = path.startsWith(`${INTERNAL_READ_PREFIX}/`) && readsHolderHistory(path);
+  return {
+    kind: "read",
+    path,
+    budget: slow ? HOLDER_HISTORY_WAIT_MS.transport : undefined,
+  } as const;
 }
 
 function analyticsTarget(

@@ -4,6 +4,7 @@ import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import type { LaunchpadMarketRateBucket, RateBucket, RateLimitPort } from "@blast/core/lib/web-security/rate-limits.ts";
+import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { classifiedActivityPath } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { coinCandlesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -66,7 +67,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * parameters (a canonical ID or coin type, only the query keys the page
  * sends, each at most once, through the same path builders the validated
  * client uses; otherwise 400 `invalid_parameter`); then one keyed read of
- * blast-infra (3 s). Its answer is relayed as it is, status and JSON body
+ * blast-infra (3 s; a coin's holder history 7 s). Its answer is relayed as it is, status and JSON body
  * (except `/status`, which keeps only its published fields: the engine's host
  * name `engine_id` and a committed reader's diagnostics are dropped),
  * so the browser's validated `/v1` client parses it unchanged (provenance,
@@ -548,9 +549,9 @@ function metric(route: MarketRouteName, outcome: string, fields: Record<string, 
 /** One in ten answered market reads logs its time; a failed one always logs as `launchpad.market_route`. */
 const MARKET_READ_SAMPLE_RATE = 0.1;
 
-export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
-  const timeoutMs = dependencies.timeoutMs ?? 3_000;
+const TIMEOUT_MS = 3_000;
 
+export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
   return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
@@ -568,7 +569,7 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
       ({ status, text } = await visibleMarketPage(route, input, async (url) => {
         if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
