@@ -1,12 +1,11 @@
-import { rowMoney, STATUS_LABELS, type SideRow } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
-export { rowMoney, STATUS_LABELS, callRow, type SideRow, type CallRow } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
+import { rowMoney } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
+export { rowMoney, STATUS_LABELS, callFigures } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/coin-brand.ts";
 import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, personName, qm, qty, quoteOf, servedUsd, timeLeft } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactDecimal, groupedExact, shortFloorExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
   MePresalePosition,
   MeVesting,
-  ProfileCall,
   ProfilePresale,
   SocialProfileMutuals,
 } from "@blast/core/web/contracts/profile-page.ts";
@@ -30,57 +29,6 @@ export function mutualsLine(mutuals: SocialProfileMutuals): string | null {
   if (mutuals.total > names.length) return `Followed by ${names.join(", ")} and others you follow`;
   if (names.length === 1) return `Followed by ${names[0]}`;
   return `Followed by ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-/** An open sale's line on an "In right now" row (the boards): "62% filled · 2d left". */
-function openLine(presale: ProfilePresale, nowMs: number): string {
-  return `${presale.fill_pct}% filled · ${timeLeft(presale.end_ms - nowMs)} left`;
-}
-
-/** "In right now" for someone else, from their open calls: "73% filled · 6h 12m left" and what they put in, "$15,000". */
-export function inRightNowOf(calls: readonly ProfileCall[], nowMs: number): SideRow[] {
-  return calls
-    .filter((call) => call.presale.status === "open")
-    .map((call) => ({
-      presale: call.presale,
-      sub: openLine(call.presale, nowMs),
-      right: { top: rowMoney(call.presale, call.committed_usd, call.committed_atoms), tone: null },
-      status: null,
-    }));
-}
-
-/** "In right now" on one's own profile and Portfolio, from one's open positions: "62% filled · 2d left" and "500 SUI" in. */
-export function ownInRightNow(positions: readonly MePresalePosition[], nowMs: number, hidden: boolean): SideRow[] {
-  return positions
-    .filter((position) => position.status === "open")
-    .map((position) => ({
-      presale: position.presale,
-      sub: openLine(position.presale, nowMs),
-      right: { top: hidden ? HIDDEN_AMOUNT : rowMoney(position.presale, position.committed_usd, position.committed_atoms), tone: null },
-      status: null,
-    }));
-}
-
-/** "Backed together": the viewer's positions in presales the other account called. */
-export function backedTogether(
-  firstName: string,
-  positions: readonly MePresalePosition[],
-  calls: readonly ProfileCall[],
-  hidden: boolean,
-): SideRow[] {
-  const theirs = new Map(calls.map((call) => [call.presale.presale_id, call]));
-  return positions.flatMap((position) => {
-    const call = theirs.get(position.presale.presale_id);
-    if (!call) return [];
-    const m = num(call.multiple);
-    const mine = hidden ? HIDDEN_AMOUNT : rowMoney(position.presale, position.committed_usd, position.committed_atoms);
-    return [{
-      presale: call.presale,
-      sub: `You ${mine} · ${firstName} ${rowMoney(call.presale, call.committed_usd, call.committed_atoms)}`,
-      right: m === null ? null : { top: multiple(m), bottom: "since presale", tone: m >= 1 ? "up" as const : "down" as const },
-      status: m === null ? call.presale.status : null,
-    }];
-  });
 }
 
 /** The gold card's figures (USD numbers; null when unknown). */
@@ -174,48 +122,54 @@ export type HoldingRight =
   /** Claimed in place, from the row (A-03, A-04): what the button runs. */
   | Readonly<{ kind: "claim"; label: string; target: ClaimTarget }>;
 
-export type PositionView = Readonly<{ presale: ProfilePresale; sub: string; right: HoldingRight }>;
+/** A backed presale as a list row: the money, then where it stands. Its status is the row's tag. */
+export type PositionView = Readonly<{
+  /** After the status: how full the sale is, or what was claimed. */
+  sub: string | null;
+  value: string;
+  note: string | null;
+  tone: "up" | "down" | "claim" | null;
+  /** Claimed in place, from the row (A-03, A-04). */
+  claim: ClaimTarget | null;
+}>;
 
-/** A position of the holdings card (§6.4, the live design's Presales tab). */
+/** What the account put into a presale, or what that is now, for Backed and for what is ready to claim. */
 export function positionView(position: MePresalePosition, hidden: boolean, nowMs: number): PositionView {
   const hide = (text: string) => (hidden ? HIDDEN_AMOUNT : text);
-  const { presale } = position;
-  const committed = hide(rowMoney(presale, position.committed_usd, position.committed_atoms));
+  const { presale, status } = position;
   const cancelled = presale.status === "cancelled";
-  if (position.status === "delivered" && cancelled) {
-    // The gate's "$N refunded to USDC", in dollars; R3-40: the refund comes back in the sale's own coin, and names it.
-    const refunded = rowMoney(presale, position.refunded_usd ?? position.committed_usd, position.refunded_atoms ?? position.committed_atoms);
-    const coin = presale.quote_symbol;
-    return { presale, sub: `${hide(refunded)} refunded to ${coin}`, right: { kind: "figures", top: "Refunded", bottom: `to ${coin}`, tone: null } };
-  }
-  if (position.status === "delivered") {
-    return deliveredPosition(position, committed, hide);
-  }
-  if (position.status === "claimable") {
+  if (status === "delivered") return cancelled ? refundedPosition(position, hide) : deliveredPosition(position, hide);
+  const committed = hide(rowMoney(presale, position.committed_usd, position.committed_atoms));
+  if (status === "claimable") {
     // The toast's refund in two places (the gate's `usd(amt, 2)`), never hidden: it is the claim's own answer.
     const refund = qm(quoteOf(presale), { usd: position.committed_usd, atoms: position.committed_atoms }, 2) ?? rowMoney(presale, position.committed_usd, position.committed_atoms);
-    return cancelled
-      ? { presale, sub: `${committed} refund ready`, right: { kind: "claim", label: "Claim refund", target: saleClaimTarget("claim_refund", presale, refund) } }
-      : { presale, sub: `${committed} committed`, right: { kind: "claim", label: "Claim", target: saleClaimTarget("claim_tokens", presale, refund) } };
+    return {
+      sub: null, value: committed, note: cancelled ? "Refund ready" : "Ready to claim", tone: "claim",
+      claim: saleClaimTarget(cancelled ? "claim_refund" : "claim_tokens", presale, refund),
+    };
   }
-  if (position.status === "open") return { presale, sub: `${committed} committed`, right: { kind: "figures", top: "Open", bottom: `${timeLeft(presale.end_ms - nowMs)} left`, tone: null } };
-  return { presale, sub: `${committed} committed`, right: { kind: "figures", top: presale.status === "funded" ? "Funded" : "Closed", bottom: "claims at launch", tone: null } };
+  if (status === "open") return { sub: `${presale.fill_pct}% filled`, value: committed, note: `${timeLeft(presale.end_ms - nowMs)} left`, tone: null, claim: null };
+  return { sub: null, value: committed, note: "Claim at launch", tone: null, claim: null };
 }
 
-function deliveredPosition(position: MePresalePosition, committed: string, hide: (text: string) => string): PositionView {
+/** R3-40: the refund comes back in the sale's own coin, and names it. */
+function refundedPosition(position: MePresalePosition, hide: (text: string) => string): PositionView {
   const { presale } = position;
-    const m = num(position.multiple);
-    const tokens = position.claimed_tokens === null ? null : Number(position.claimed_tokens);
-    return {
-      presale,
-      sub: tokens === null ? `${committed} committed` : `${hide(qty(tokens))} ${presale.symbol} claimed`,
-      right: {
-        kind: "figures",
-        top: position.value_usd === null ? "Claimed" : hide(dollarsText(servedUsd(position.value_usd, position.claimed_tokens))),
-        bottom: m === null ? STATUS_LABELS[presale.status] : multiple(m),
-        tone: m === null ? null : m >= 1 ? "up" : "down",
-      },
-    };
+  const refunded = rowMoney(presale, position.refunded_usd ?? position.committed_usd, position.refunded_atoms ?? position.committed_atoms);
+  return { sub: null, value: hide(refunded), note: `Refunded in ${presale.quote_symbol}`, tone: null, claim: null };
+}
+
+function deliveredPosition(position: MePresalePosition, hide: (text: string) => string): PositionView {
+  const { presale } = position;
+  const m = num(position.multiple);
+  const tokens = position.claimed_tokens === null ? null : Number(position.claimed_tokens);
+  return {
+    sub: tokens === null ? `${hide(rowMoney(presale, position.committed_usd, position.committed_atoms))} paid` : `${hide(qty(tokens))} claimed`,
+    value: position.value_usd === null ? "Claimed" : hide(dollarsText(servedUsd(position.value_usd, position.claimed_tokens))),
+    note: m === null ? null : multiple(m),
+    tone: m === null ? null : m >= 1 ? "up" : "down",
+    claim: null,
+  };
 }
 
 export type VestingView = Readonly<{

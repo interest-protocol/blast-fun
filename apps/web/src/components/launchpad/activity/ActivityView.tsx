@@ -10,7 +10,7 @@ import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { RECENT_TRADES_LIMIT, traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
+import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, Transaction, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
@@ -24,7 +24,7 @@ import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact } from 
 import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { ChartMarketCapSupply, type MarketCapSupply } from "../chart/chart-market-cap.ts";
 import { memo, useContext, useState, type ReactNode } from "react";
 
@@ -356,10 +356,10 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
   const { launchId, units, explorer, anchor, pending, compact } = props;
   const labels = compact ? {
     column: "Trade", link: "Link to trade", heading: "Trades", subject: "trades", caption: "Trades",
-    state: { subject: "trades", loading: "Loading trades…", empty: "No trades here.", recovery: "Retry to load trades." },
+    state: { subject: "trades", loading: "Loading trades", empty: "No trades here.", recovery: "Retry to load trades." },
   } : {
     column: "Event", link: "Link to event", heading: "Launch activity", subject: "activity", caption: "Launch activity, newest first",
-    state: { subject: "launch activity", loading: "Loading launch activity…", empty: "No completed launch activity yet.", recovery: "Use Refresh activity to try again." },
+    state: { subject: "launch activity", loading: "Loading launch activity", empty: "No completed launch activity yet.", recovery: "Use Refresh activity to try again." },
   };
   const source = props.activity;
   const activity = compact && source.view ? { ...source, view: { ...source.view, rows: source.view.rows.filter(isActivityTrade) } } : source;
@@ -436,7 +436,7 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
         <DataState
           state={sectionOf(flowDisplay(flow))}
           subject="flow"
-          loading="Loading trade flow…"
+          loading="Loading trade flow"
           recovery="Use Refresh activity to try again."
         >
           {(view) => <FlowSummary view={view} window={window} units={units} onWindow={props.onWindow} />}
@@ -492,7 +492,7 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
 }
 
 function TradePlaceholder({ kind, retry }: Readonly<{ kind: string; retry: () => void }>) {
-  if (kind === "loading") return <SkeletonText>Reading trades</SkeletonText>;
+  if (kind === "loading") return <TradeListSkeleton />;
   if (kind === "unavailable") return <EmptyState title="Trades couldn’t load" role="alert" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} />;
   return <EmptyState icon={<SwapIcon />} title="No trades in the loaded activity" />;
 }
@@ -516,7 +516,7 @@ function TradeGap({ onShow, reading }: Readonly<{ onShow: () => void; reading: b
 
 function TradeStatus({ props, stale, reading }: Readonly<{ props: ActivityViewProps; stale: boolean; reading: boolean }>) {
   return <>
-    {props.status && !stale && <span role="status" className={props.status === "live" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
+    {props.status && !stale && <span role="status" className={props.status === "live" || props.status === "connecting" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
     {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Retry</KitButton></p>}
     {props.activity.newer && <TradeGap onShow={props.onShowNewerActivity} reading={reading || !!props.anchor} />}
   </>;

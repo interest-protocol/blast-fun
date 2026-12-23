@@ -19,7 +19,7 @@ test("zero and large balances retain cents; hiding amounts removes them from acc
 
 test("unknown balances use a skeleton with an accessible status, never an estimated zero", () => {
   const pending = renderToStaticMarkup(<AccountBalance hidden={false} portfolio={{ status: "loading" }} />);
-  assert.match(pending, /Portfolio value, Loading…/);
+  assert.match(pending, /Portfolio value, Loading\. /);
   assert.match(pending, /aria-busy="true"/);
   assert.match(pending, /data-nav-bal=""><span aria-hidden="true" class="balancePlaceholder"><\/span>/);
   assert.doesNotMatch(pending, /\$0\.00/);

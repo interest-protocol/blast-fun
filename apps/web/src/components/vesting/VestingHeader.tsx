@@ -7,7 +7,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
  * `mineHref` turns it into Explore, with the way back to your own list.
  */
 export function VestingHeader({ mineHref }: Readonly<{ mineHref?: string }>) {
-  return <PageHeader title={mineHref ? "Explore vestings" : "My vestings"} actions={<>
+  return <PageHeader title={mineHref ? "Explore vestings" : "Vesting"} actions={<>
     <KitButtonLink href={mineHref ?? "/vesting"}>{mineHref ? "My vestings" : "Explore"}</KitButtonLink>
     <KitButtonLink aria-label="Create vesting" href="/vesting/new" icon={<PlusIcon />} variant="primary">Create</KitButtonLink>
   </>} />;

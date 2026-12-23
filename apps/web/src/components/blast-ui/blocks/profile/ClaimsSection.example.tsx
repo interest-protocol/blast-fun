@@ -1,3 +1,4 @@
+import { SkeletonLine } from "../../Skeleton.tsx";
 import { ClaimsSection, ClaimsSummary, ClaimsTallyProvider, WaitingAmounts } from "./ClaimsSection.tsx";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
@@ -15,7 +16,7 @@ const examples: KitExample[] = [
   { id: "claims-summary-pending", title: "Checking, before the reads answer", frame: "both", render: () => (
     <ClaimsTallyProvider>
       <ClaimsSummary />
-      <ClaimsSection id="presale" title="Presale claims"><p>Loading</p></ClaimsSection>
+      <ClaimsSection id="presale" title="Presale claims"><SkeletonLine label="Loading presale claims" /></ClaimsSection>
     </ClaimsTallyProvider>
   ) },
   { id: "claims-summary-none", title: "Nothing to claim", frame: "both", render: () => (

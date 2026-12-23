@@ -17,6 +17,12 @@ const hooks = registerHooks({
         shortCircuit: true,
       };
     }
+    if (specifier === "next/navigation") {
+      return {
+        url: "data:text/javascript,export const useRouter = () => ({ push() {} }); export const usePathname = () => '/vesting/fixture';",
+        shortCircuit: true,
+      };
+    }
     return nextResolve(specifier, context);
   },
 });

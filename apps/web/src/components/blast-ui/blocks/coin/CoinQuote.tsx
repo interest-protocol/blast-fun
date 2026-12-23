@@ -85,13 +85,6 @@ function RouteFact({ route }: Readonly<{ route: QuoteRoute }>) {
 /** A fact only some trades have (a curve's "Bonded after buy", "Burned"), listed under Trade details. */
 export type QuoteExtra = Readonly<{ label: string; value: ReactNode }>;
 
-/** The cost rows alone, for a ticket that is not a quote (a limit order, a DCA). */
-export function TradeFacts({ label, rows }: Readonly<{ label: string; rows: readonly QuoteExtra[] }>) {
-  return <dl className={styles.facts} aria-label={label}>
-    {rows.map((row) => <Fact key={row.label} label={row.label}>{row.value}</Fact>)}
-  </dl>;
-}
-
 /**
  * Keep the three costs in the same place while the action requests a fresh price. Every coin page
  * shows the same three rows; what only some trades have goes under Trade details.

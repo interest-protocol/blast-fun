@@ -55,8 +55,8 @@ test("a wallet's launches are discovery rows linking to their coins, every lifec
   const container = await mount(read, t);
   const link = container.querySelector(COIN_LINK);
   assert.ok(link, "each row links to its coin");
-  assert.match(link.textContent ?? "", /FROG.*Froggy.*Graduated/);
-  const more = [...container.querySelectorAll("button")].find((button) => button.textContent === "Load more launches");
+  assert.match(link.closest("li")?.textContent ?? "", /FROG.*Froggy.*Graduated/);
+  const more = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show more");
   assert.ok(more);
   await act(async () => more.click());
   assert.deepEqual(asked, [null, "next"]);
