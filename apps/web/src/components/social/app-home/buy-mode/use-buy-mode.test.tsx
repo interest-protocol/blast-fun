@@ -20,7 +20,7 @@ async function open(t: { after: (run: () => unknown) => void }) {
   const side = { steps: ["Buy 2 SUI"], covered: 1, send: (step: number) => { sent.push(step); } };
   function Page({ ready = true, guest = false }: Readonly<{ ready?: boolean; guest?: boolean }>) {
     mode = useBuyMode({ place: true, ready, guest, onSignIn: () => said.push("sign in") });
-    return <BuyModeFaces value={mode.register}><div><a href="/coin/cat">Cat</a><BuyModeFace coin={{ key: "cat", symbol: "CAT", buy: side, sell: side }} /></div></BuyModeFaces>;
+    return <BuyModeFaces value={mode.register}><div><BuyModeFace coin={{ key: "cat", symbol: "CAT", buy: side, sell: side }} /></div></BuyModeFaces>;
   }
   const page = document.createElement("div");
   document.body.replaceChildren(page);
