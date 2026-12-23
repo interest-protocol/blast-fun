@@ -8,11 +8,12 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useRef } from "react";
 
+import { guardDoubleTap } from "../../../kit/double-tap.ts";
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { guardDoubleTap, MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
+import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
@@ -21,7 +22,7 @@ import { ActionGlyph, SentCheck } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or a press on what is missing. */
-export const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to" } as const;
+const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to" } as const;
 /** What describes a field: the line of what is sent, or the button's reason while the field is wrong. */
 const LINE_ID = "ws-wd-line";
 const ACTION_ID = "ws-wd-go";
@@ -253,7 +254,8 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
           aria-label="To address or name.sui"
           autoComplete="off"
           id={WITHDRAW_FIELD.to}
-          onChange={(event) => view.onTo(event.currentTarget.value)}
+          // React holds `onChange` back for the same text, and the same name pasted again must be looked up again.
+          onInput={(event) => view.onTo(event.currentTarget.value)}
           placeholder="To: 0x… or name.sui"
           readOnly={held}
           ref={to}

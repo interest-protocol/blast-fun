@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
 
-import { installTestDom, isOff, pressDuring, secondTap, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pressDuring, secondTap, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { WalletWithdrawInput, WithdrawalPreference } from "./use-wallet-withdraw.ts";
 import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 
@@ -171,9 +171,10 @@ test("a name that did not load is looked up again from the button, and only a pr
 
 for (const [how, typed] of [["typed", ["pal.su", "pal.sui"]], ["pasted", ["pal.sui"]]] as const) {
   test(`a name ${how} again waits for its own answer, and never sends to the address it had before`, async (t) => {
-    const { button, form, press, send } = await ready(t);
+    const { button, host, press, send } = await ready(t);
     const asked = lookups.length;
-    const enter = (name: string) => act(async () => form().onTo(name));
+    const field = host.querySelector<HTMLInputElement>("#ws-wd-to")!;
+    const enter = (name: string) => act(async () => { setInputValue(field, name); field.dispatchEvent(testEvent("input")); });
     await enter("pal.sui");
     await waitFor(() => lookups.length === asked + 1, "the first lookup");
     await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));

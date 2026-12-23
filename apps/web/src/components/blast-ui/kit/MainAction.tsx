@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 
+import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
 import styles from "./MainAction.module.css";
@@ -40,8 +41,6 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 /** The kit look of each state; a reason sits on the quiet fill. */
 const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
 
-/** The second tap of a double tap lands on whatever the first one uncovered. */
-const DOUBLE_TAP_MS = 500;
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
 /** A mouse's comes right away, or not at all: the middle button, or a press that began beside the button. */
@@ -67,18 +66,6 @@ const offerOf = (button: HTMLButtonElement, terms: string) => `${button.textCont
 
 /** A second finger never clicks, nor does a mouse's right button. */
 const canClick = ({ isPrimary, button }: PointerEvent<HTMLButtonElement>) => isPrimary && button === 0;
-
-/**
- * When a main button was last clicked, whatever that did: what the first tap of a double tap opens, closes or draws
- * again can leave another main button under the finger, so the whole page keeps one time. An ignored second tap does
- * not count, or an impatient trader would never get through.
- */
-let lastClickAt = -Infinity;
-
-/** For a button that uncovers a main button under the finger, such as Undo: the second tap of its double tap presses nothing. */
-export function guardDoubleTap({ nativeEvent }: Pick<MouseEvent, "nativeEvent">): void {
-  lastClickAt = nativeEvent.timeStamp;
-}
 
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
@@ -123,7 +110,7 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
   return {
     onOffClick(event: MouseEvent<HTMLButtonElement>) {
       take(event);
-      lastClickAt = event.nativeEvent.timeStamp;
+      guardDoubleTap(event);
     },
     /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
     onUnavailablePress() {},
@@ -151,14 +138,14 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
       const { buttons, detail, timeStamp } = event.nativeEvent;
       // Another mouse button is still down: the browser never said when this press began.
       if (buttons !== 0) {
-        lastClickAt = timeStamp;
+        guardDoubleTap(event);
         return;
       }
       const offer = offerOf(event.currentTarget, terms);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || began - lastClickAt < DOUBLE_TAP_MS) return;
-      lastClickAt = timeStamp;
+      if (act === null || isSecondTap(began)) return;
+      guardDoubleTap(event);
       if (behind.some((press) => press.kind !== kind || press.offer !== offer)) return;
       // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.
       const exact = asPressed || terms !== "";

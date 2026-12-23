@@ -4,7 +4,7 @@ import { useRef } from "react";
 import styles from "./TransactionDelayDialog.module.css";
 import { KitButton } from "./KitButton.tsx";
 import { KitDialog, KitDialogTitle, KitDialogPopup } from "./KitDialog.tsx";
-import { guardDoubleTap } from "./MainAction.tsx";
+import { guardDoubleTap } from "./double-tap.ts";
 
 export function TransactionDelayDialog({ action, seconds, onCancel }: Readonly<{
   action: string;
