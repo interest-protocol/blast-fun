@@ -24,9 +24,10 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 // A coin page's name and price rows, apart from the page's panels: the frame shown while a coin opens draws them too.
 
 /** A label whose meaning needs a sentence: hover, focus or tap opens it. Nothing to copy. */
-export function Explained({ note, children }: Readonly<{ note: string; children: string }>) {
+export function Explained({ note, rule, children }: Readonly<{ note: string; /** What the label leaves out. A phone's narrow cell says it in the note only. */ rule?: string; children: string }>) {
+  const said = rule ? `${children} ${rule}` : children;
   return <KitPopover>
-    <KitPopoverTrigger className={styles.explained} openOnHover aria-label={`${children}. ${note}`}>{children}</KitPopoverTrigger>
+    <KitPopoverTrigger className={styles.explained} openOnHover aria-label={`${said}. ${note}`}>{children}{rule && <span className={styles.labelRule}> {rule}</span>}</KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }

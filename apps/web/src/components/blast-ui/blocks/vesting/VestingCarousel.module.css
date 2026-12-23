@@ -1,4 +1,6 @@
 .carousel { display: flex; align-items: center; gap: .25rem; margin-bottom: 1rem; container-type: inline-size; }
+/* The same vestings lead the list right below, and on a phone two tiles and three controls took its first screen. */
+@media (max-width: 760px) { .carousel { display: none; } }
 .strip {
   flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(calc((100% - 3rem) / 4), 1fr);
   gap: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
