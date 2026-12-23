@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test, { type TestContext } from "node:test";
+
+import type { Transaction } from "@mysten/sui/transactions";
+
+import type { AirdropRun } from "#web/components/airdrop/airdrop-run.ts";
+import type { ShowToast } from "#web/components/blast-ui/Toasts.tsx";
+import { installTransactionDelay, type DelayedTransaction } from "#web/components/social/transaction-delay.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { window } = installTestDom();
+const { document } = window;
+
+const SENDER = `0x${"5".repeat(64)}`;
+const PIP = `0x${"7".repeat(64)}::pip::PIP`;
+const wallet = (n: number) => `0x${String(n).padStart(64, "0")}`;
+
+/** The wallet and the node, as the page sees them. `signs` false declines; `sameViewer` false: another account signed in since the press. */
+const air = {
+  signs: true,
+  sameViewer: true,
+  paid: [] as string[][],
+  toasts: [] as Parameters<ShowToast>[],
+  coin: { key: PIP, coinType: PIP, symbol: "PIP", name: "Pip", decimals: 0, metadataAvailable: false, atoms: 1_000n, amount: 1_000, iconUrl: null, price: null, value: null, presale: null },
+  chain: {
+    async build(tx: Transaction) {
+      tx.setGasPrice(1_000);
+      tx.setGasBudget(2_000_000);
+      tx.setGasPayment([]);
+      tx.setExpiration({ ValidDuring: { minEpoch: "900", maxEpoch: "901", minTimestamp: null, maxTimestamp: null, chain: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S", nonce: 0 } });
+      air.building = tx.getData().inputs.flatMap(({ Pure }) => (Pure ? [`0x${Buffer.from(Pure.bytes, "base64").toString("hex")}`] : []));
+      return tx.build({ assumeSufficientAddressBalances: true });
+    },
+    epoch: async () => 900n,
+    addressBalances: async () => ({ coin: 0n, sui: 0n }),
+    execute: async () => { air.paid.push(air.building); return "success"; },
+    status: async () => "missing",
+  },
+  building: [] as string[],
+};
+Object.assign(globalThis, { air });
+
+const stub = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
+const { AirdropStopped } = await import("#web/components/airdrop/airdrop-run.ts");
+Object.assign(air, { AirdropStopped });
+const STUBS: Readonly<Record<string, string>> = {
+  "./airdrop-chain.ts": "export const airdropChain = () => globalThis.air.chain; export const estimateAirdropGas = async () => ({ atoms: 1n, budget: 1n, key: '' });",
+  "#web/components/social/SignInGate.tsx": "const viewer = { signedIn: true, sessionPending: false }; export const useSocialViewer = () => viewer; export const useOpenSignIn = () => () => {}; export const useCaptureViewerScope = () => () => () => globalThis.air.sameViewer;",
+  "#web/components/social/use-active-wallet.ts": `const wallet = { address: "${SENDER}", signer: "wallet" }; const query = { queryKey: ["wallet"] }; export const useActiveWallet = () => ({ wallet, isError: false, isPending: false, refetch: async () => {} }); export const useActiveWalletQuery = () => query;`,
+  "#web/components/social/commit/commit-signers.ts": `export const blastWalletSigner = () => ({ address: "${SENDER}" });`,
+  "#web/components/social/sponsored-transaction.ts": "export const createMainnetClient = () => ({}); export const signExactly = async () => globalThis.air.signs ? { status: 'signed', signature: 'signature' } : { status: 'refused', reason: 'rejected' };",
+  "#web/components/social/coins/use-wallet-coin-balance.ts": "const balance = { status: 'ready', atoms: 1000n }; export const useWalletCoinBalance = () => balance; export const refreshWalletCoinBalance = async () => {};",
+  "../_tools/WalletCoinPicker.tsx": "export function WalletCoinPicker({ open, onChoose, onClose }) { if (open) queueMicrotask(() => { onChoose(globalThis.air.coin); onClose(); }); return null; }",
+};
+const hooks = registerHooks({ resolve: (specifier, context, next) => (STUBS[specifier] ? { shortCircuit: true, url: stub(STUBS[specifier]) } : next(specifier, context)) });
+const { AirdropTool } = await import("./AirdropTool.tsx");
+hooks.deregister();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { QueryClient } = await import("@tanstack/react-query");
+const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
+const { newRun } = await import("#web/components/airdrop/airdrop-run.ts");
+const { readSavedRun, saveRun } = await import("#web/components/airdrop/airdrop-storage.ts");
+
+const keep = (count: number, change: Partial<AirdropRun> = {}, wallets = [wallet(8), wallet(9)]): AirdropRun => {
+  const run = { ...newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "atoms", decimals: 0, recipients: wallets.map((address) => ({ address, atoms: 5n })), batchSize: count }), ...change };
+  assert.ok(saveRun(run));
+  return run;
+};
+
+async function open(t: TestContext) {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["wallet"], { address: SENDER });
+  await act(() => root.render(<QueryProvider client={client}><ToastRoute show={(...toast) => void air.toasts.push(toast)}><AirdropTool concurrency={1} /></ToastRoute></QueryProvider>));
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear();
+    container.remove();
+    window.localStorage.clear();
+    Object.assign(air, { signs: true, sameViewer: true, paid: [], toasts: [] });
+  });
+  const type = (selector: string, value: string) => act(async () => {
+    const field = container.querySelector<HTMLInputElement>(selector)!;
+    setInputValue(field, value);
+    field.dispatchEvent(testEvent("input"));
+  });
+  const button = (name: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === name)!;
+  return {
+    container,
+    button,
+    type,
+    press: (name: string) => act(async () => button(name).click()),
+    shown: () => [...container.querySelectorAll<HTMLInputElement>('input[aria-label^="Wallet address"]')].map((field) => field.value),
+    async draft(address: string) {
+      await act(async () => container.querySelector<HTMLElement>("#airdrop-coin")!.click());
+      await type("#airdrop-amount", "5");
+      await type('input[aria-label="Wallet address 1"]', address);
+    },
+    /** Chooses a file; its text arrives when the returned function runs. */
+    async upload(text: string) {
+      const read = Promise.withResolvers<string>();
+      const field = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(field, "files", { configurable: true, value: [{ text: () => read.promise }] });
+      await act(async () => field.dispatchEvent(testEvent("change")));
+      return () => act(async () => { read.resolve(text); await read.promise; });
+    },
+  };
+}
+
+test("a file that loads after Send never stands in for the wallets being paid: it waits as the next list", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const finishLoading = await page.upload(`${wallet(2)},7\n${wallet(3)},7`);
+  air.signs = false;
+  await page.press("Send airdrop");
+  await waitFor(() => page.button("Resume"), "the airdrop declined in the wallet");
+  await finishLoading();
+  assert.deepEqual(page.shown(), [wallet(1)], "Resume pays this wallet");
+  assert.match(page.container.textContent, /5\u00a0atoms/, "the total");
+  assert.match(page.container.textContent, /Amount · atoms/, "each wallet");
+  const amount = page.container.querySelector<HTMLInputElement>("#airdrop-amount")!;
+  await act(async () => amount.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => "9,5" } })));
+  air.signs = true;
+  await page.press("Resume");
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  assert.deepEqual(air.paid.map((inputs) => inputs.includes(wallet(1))), [true]);
+  assert.deepEqual(air.toasts.map(([title, options]) => [title, options?.sub]), [["Airdrop sent to 1 wallet", "5 atoms"]]);
+  assert.deepEqual(page.shown(), [wallet(1)], "the result stands beside the wallet it paid");
+  assert.match(page.container.textContent, /Your next list is ready/);
+  await page.press("Send another");
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
+  assert.equal(page.container.querySelector<HTMLInputElement>("#airdrop-amount")!.value, "7", "a paste into the locked amount changed the next list");
+  assert.ok(page.button("Send airdrop"));
+});
+
+test("an airdrop paid after another account signed in clears its list, so it is not paid twice, and tells that account nothing", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  air.sameViewer = false;
+  await page.press("Send airdrop");
+  await waitFor(() => air.paid.length === 1 && page.shown().join() === "", "the paid list gone from the form");
+  assert.deepEqual(air.toasts, []);
+});
+
+test("a file that finishes loading after the airdrop is paid cannot bring the paid wallets back", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const finishLoading = await page.upload(`${wallet(2)},7`);
+  await page.press("Send airdrop");
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  await finishLoading();
+  assert.deepEqual(page.shown(), [wallet(2)]);
+  assert.ok(page.button("Undo") === undefined, "Undo would offer the paid wallets");
+});
+
+test("wallets pasted during the countdown before Send are the next list, without the ones just paid", async (t) => {
+  const waiting: DelayedTransaction[] = [];
+  t.after(installTransactionDelay(true, (request) => void (request && waiting.push(request)), () => assert.fail("the delay is on"), new AbortController().signal));
+  const page = await open(t);
+  await page.draft(wallet(1));
+  await page.press("Send airdrop");
+  const [countdown] = waiting;
+  const text = `${wallet(2)},7\n${wallet(3)},7`;
+  await act(async () => document.body.dispatchEvent(testEvent("paste", { clipboardData: { getData: () => text } })));
+  assert.deepEqual(page.shown(), [wallet(1), wallet(2), wallet(3)]);
+  await act(async () => countdown!.proceed());
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  assert.deepEqual(air.paid.map((inputs) => [1, 2, 3].filter((n) => inputs.includes(wallet(n)))), [[1]]);
+  await page.press("Send another");
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
+});
+
+test("a stale tab neither forgets nor resumes an airdrop another tab went on with", async (t) => {
+  const run = keep(1);
+  const page = await open(t);
+  const sent = keep(1, { id: run.id, batches: [{ bytes: "AA==", signature: "s", digest: "d", lastEpoch: "901" }, {}] });
+  await page.press("Start over");
+  assert.match(page.container.querySelector('[role="alert"]')!.textContent, /changed in another tab/);
+  assert.deepEqual(readSavedRun(SENDER)?.batches, sent.batches, "the payment still being confirmed stays on record");
+  window.localStorage.clear();
+  await page.press("Resume");
+  await waitFor(() => page.button("Resume"), "Resume refused");
+  assert.deepEqual(air.paid, [], "cleared in another tab, it may have been paid there");
+});
+
+test("an airdrop another tab finished shows as sent here, whatever this tab saw before", async (t) => {
+  const run = keep(2);
+  const page = await open(t);
+  air.signs = false;
+  await page.press("Resume");
+  await waitFor(() => page.container.querySelector('[role="alert"]'), "the airdrop declined in the wallet");
+  keep(2, { id: run.id, batches: [{ digest: "d", outcome: "success" }] });
+  await page.press("Resume");
+  await waitFor(() => page.button("Send another"), "the airdrop paid in the other tab");
+  assert.match(page.container.textContent, /Sent to 2 wallets/);
+  assert.deepEqual(air.paid, []);
+});
+
+test("a kept airdrop shows its own wallets, and leaves the draft behind it alone", async (t) => {
+  const kept = [11, 12, 13, 14, 15, 16, 17, 18].map(wallet);
+  keep(8, {}, kept);
+  const page = await open(t);
+  assert.deepEqual(page.shown(), kept);
+  const finishLoading = await page.upload(`${wallet(2)},7\n${wallet(3)},7`);
+  await finishLoading();
+  assert.deepEqual(page.shown(), kept);
+  await page.type('input[aria-label="Find a wallet"]', wallet(18));
+  assert.deepEqual(page.shown(), [wallet(18)]);
+  await page.press("Resume");
+  await waitFor(() => page.button("Send another"), "the kept airdrop paid");
+  await page.press("Send another");
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)], "the search ended with its field");
+});

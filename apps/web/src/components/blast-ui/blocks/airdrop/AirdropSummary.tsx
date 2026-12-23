@@ -11,13 +11,13 @@ export type AirdropNoteTone = "muted" | "warn" | "down" | "done";
 
 /**
  * The airdrop card, the same rows before, during and after sending so it never changes height:
- * the coin and the headline first (the total, or the next step while there is none), then one
+ * the coin and the headline first (the total, once there is one), then one
  * status line, a progress track that fills once sending starts, and the facts. Amounts arrive
  * formatted with their unit.
  */
 export function AirdropSummary({ coin = null, headline, note, tone = "muted", progress = null, wallets, transactions, approvals = null, gas }: Readonly<{
   coin?: ComponentProps<typeof CoinMark>["coin"] | null;
-  /** "51,200 PIP", or the next step ("Choose a coin") before there is a total. */
+  /** "51,200 PIP", or "Nothing to send yet": the main button says the next step. */
   headline: string;
   note: string;
   tone?: AirdropNoteTone;
