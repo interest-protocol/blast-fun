@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { PriceCurrencySelect } from "./PriceCurrencySelect.tsx";
@@ -14,6 +15,7 @@ import { createPortal } from "react-dom";
 import { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, onTradeModeRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import fade from "../../FadeCard.module.css";
 import styles from "./bonding-coin.module.css";
 
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
@@ -176,7 +178,7 @@ export function CoinTradePlacement({ execution, claim, checks, verdict, symbol, 
     {!phone && (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
-          {!docked && <section aria-label="Trade" data-coin-surface="" className={styles.card} ref={hydrated ? placeExecution : undefined}>
+          {!docked && <section aria-label="Trade" data-coin-surface="" className={clsx(styles.card, fade.solid)} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>}
           {claim}

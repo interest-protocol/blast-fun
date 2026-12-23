@@ -199,6 +199,10 @@
   box-shadow: 0 -.5rem .75rem var(--bg);
 }
 .historyEnd:empty { display: none; }
+/* Here the card keeps one fill (FadeCard.module.css), and its footer with it. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .historyEnd { background: var(--card); box-shadow: 0 -.5rem .75rem var(--card); }
+}
 /* The fade should not shorten when the active list has fewer rows. */
 .card[data-coin-surface]:has(> .activityPanel) { --fade-end: 35rem; }
 .activityPanel {
@@ -402,10 +406,9 @@
 
   /*
    * The ticket's action sticks above the bottom bar (`.action` in coin-trade-card.module.css). A clip is not a scroller,
-   * so it sticks to the page on a short screen and to this column on a tall one. The card has faded to the canvas there.
+   * so it sticks to the page on a short screen and to this column on a tall one.
    */
   .pinZone > .card { overflow: clip; }
-  .pinZone [data-trade-action] { background: linear-gradient(transparent, var(--bg) .5rem); }
   /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
      already leaves room for the bottom bar (HomeDock.module.css). */
   .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 16rem; }
@@ -414,9 +417,6 @@
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
     .pinZone [data-trade-notice] { scroll-margin-block-end: 4rem; }
-  }
-  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    .pinZone [data-trade-action] { background: var(--card); }
   }
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
