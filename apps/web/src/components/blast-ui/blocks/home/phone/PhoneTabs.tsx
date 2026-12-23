@@ -89,7 +89,7 @@ export function PhoneTabs({ personal, tabs, tab, motion, onTab, unread, view, on
             {filter.kind === "tabs" ? <SortIcon /> : <FiltersIcon />}
           </IconButton>
         ) : null}
-        <DisplayMenu phone />
+        <DisplayMenu />
       </div>
     </div>
   );

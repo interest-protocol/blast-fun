@@ -11,7 +11,7 @@ import { holderAddress } from "#web/components/blast-ui/blocks/coin/holder-addre
 import { activityTime } from "#web/components/blast-ui/blocks/profile/activity-time.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
-import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "#web/components/blast-ui/kit/KitDialog.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CopyControl } from "#web/components/blast-ui/kit/CopyControl.tsx";
@@ -192,13 +192,10 @@ function ActivityDialog({ label, name, pending = false, open, onOpenChange, chil
   label: ReactNode; name?: string; pending?: boolean; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
 }>) {
   return <section className={styles.visit} aria-label="Group activity">
-    <KitDialog open={open} onOpenChange={onOpenChange}>
-      <KitDialogTrigger disabled={pending} render={<KitButton variant="line" size="xl" block aria-label={name} />}>{label}</KitDialogTrigger>
-      <KitDialogPopup wide solid>
-        <KitDialogHeader title="What linked groups did" />
-        {children}
-      </KitDialogPopup>
-    </KitDialog>
+    <KitWindow open={open} onOpenChange={onOpenChange}>
+      <KitWindowTrigger disabled={pending} render={<KitButton variant="line" size="xl" block aria-label={name} />}>{label}</KitWindowTrigger>
+      <KitWindowPopup title="What linked groups did" wide>{children}</KitWindowPopup>
+    </KitWindow>
   </section>;
 }
 

@@ -1,12 +1,12 @@
 [data-blast-ui] .picker.picker { background: var(--picker-panel); }
-[data-blast-ui] .picker {
+[data-blast-ui] .picker.picker {
   border-radius: var(--rd-f);
   gap: 1rem;
   padding: 1.5rem;
   overflow-y: auto;
 }
 @media (min-width: 761px) {
-  [data-blast-ui] .picker { width: 30.25rem; }
+  [data-blast-ui] .picker.picker { width: 30.25rem; }
 }
 .options { display: grid; gap: 1.5rem; flex: none; }
 .options h3 {
@@ -76,7 +76,7 @@
 .scale i:nth-child(3) { background: var(--scale-3); }
 .scale i:nth-child(4) { background: var(--scale-4); }
 @media (max-width: 760px) {
-  [data-blast-ui] .picker { padding: .5rem .75rem 1rem; gap: .75rem; }
+  [data-blast-ui] .picker.picker { padding: .5rem .75rem 1rem; gap: .75rem; }
   .options { gap: 1rem; }
   [data-blast-ui] .options .grid button { height: 5rem; font-size: .8125rem; gap: .25rem; }
   [data-blast-ui] .options [data-layout="chains"] button { height: 4.75rem; font-size: .8125rem; }
@@ -86,14 +86,14 @@
   [data-layout="scales"] .check { right: .5rem; }
 }
 @media (max-width: 374px) {
-  [data-blast-ui] .picker { padding-inline: .5rem; }
+  [data-blast-ui] .picker.picker { padding-inline: .5rem; }
   [data-blast-ui] .options .grid button { font-size: .75rem; }
   [data-blast-ui] .options [data-layout="scales"] button { padding-inline: .25rem; gap: .25rem; }
   .scale { width: 1.5rem; gap: 1px; }
   [data-layout="scales"] .check { right: .25rem; }
 }
 @media (max-height: 650px) {
-  [data-blast-ui] .picker { gap: .5rem; }
+  [data-blast-ui] .picker.picker { gap: .5rem; }
   .options { gap: 1rem; }
   [data-blast-ui] .options .grid button { height: 4.5rem; }
   [data-blast-ui] .options [data-layout="scales"] button { height: 2.75rem; }

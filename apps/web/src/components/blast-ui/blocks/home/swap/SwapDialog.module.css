@@ -1,33 +1,24 @@
-/* The board sets these inline on the Swap dialog; kit.css draws everything else (`sw-*`, `k-amt`, `k-presets`). */
-[data-blast-ui] .dialog {
-  box-sizing: border-box;
-  width: 28.75rem;
-  max-height: calc(var(--swap-viewport-height, 100dvh) - 2rem);
-  padding: 1rem 0.75rem 0.75rem;
+/* The board sets these inline on the Swap dialog; kit.css draws everything else (`sw-*`, `k-amt`, `k-presets`).
+   Named twice to outrank the kit's own sheet whichever stylesheet loads last. */
+[data-blast-ui] .dialog.dialog {
   gap: 0.75rem;
-  overflow: auto;
-  overscroll-behavior: contain;
+  /* The kit sheet's own sides, in its unit, which the button's ground reaches. */
+  --sheet-px: 16px;
   /* The title, both amounts and the settings start on one edge. */
   --ticket-inset: 0.5rem;
   /* Room for a full press on each percent, beside the dollars. */
   --pick: 2.75rem;
-}
-
-[data-blast-ui] .head {
-  flex: none;
-  padding: 0 0.5rem;
+  /* With the keyboard open, the amount in focus scrolls clear of the button standing over the form. */
+  scroll-padding-block-end: 5rem;
 }
 
 /* Reserve one line for the buy price through direction changes and late price data. */
 .price {
   min-block-size: 18px;
   white-space: nowrap;
-  margin: 2px 0 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  line-height: 20px;
   color: var(--board-ink-soft);
 }
 
@@ -41,6 +32,14 @@
 }
 
 @media (width > 760px) {
+  [data-blast-ui] .dialog.dialog {
+    width: 28.75rem;
+    padding: 1rem var(--sheet-px) var(--sheet-px);
+    --sheet-px: 0.75rem;
+  }
+
+  [data-blast-ui] .dialog > :global(.k-head) { padding: 0 0.5rem; }
+
   /* Keep the receive panel still while the 28px shortcuts finish loading. */
   [data-blast-ui] .dialog :global(.sw-get .k-amt-top) {
     min-block-size: 1.25rem;
@@ -52,19 +51,27 @@
 .dock {
   position: sticky;
   z-index: 2;
-  inset-block-end: 0;
-  margin: 0 -0.75rem -0.75rem;
-  padding: 0.5rem 0.75rem 0.75rem;
+  /* Down through the window's own bottom padding, or the form shows under it. */
+  inset-block-end: calc(-1 * var(--sheet-px));
+  margin: 0 calc(-1 * var(--sheet-px)) calc(-1 * var(--sheet-px));
+  padding: 0.5rem var(--sheet-px) var(--sheet-px);
   background: var(--card);
 }
 
-.step {
-  display: contents;
-}
-
 [data-blast-ui] .dialog.picking {
-  block-size: min(31rem, calc(var(--swap-viewport-height, 100dvh) - 2rem));
+  /* The window's own ceiling still holds with the keyboard open. */
+  block-size: 31rem;
   overflow: hidden;
+}
+/* With no room for a list under the search, the whole window scrolls behind it. */
+@container (height < 24rem) {
+  [data-blast-ui] .dialog.picking { overflow-y: auto; scroll-padding-block: 3.5rem 0; }
+  [data-blast-ui] .dialog .picker > :global(.sw-q) {
+    position: sticky; z-index: 1; inset-block-start: 0;
+    background: linear-gradient(var(--chip), var(--chip)), var(--glass-ground);
+    box-shadow: 0 -.5rem 0 var(--glass-ground), 0 .25rem 0 var(--glass-ground);
+  }
+  [data-blast-ui] .dialog .picker.picker, [data-blast-ui] .dialog .pickList.pickList { flex: none; overflow: visible; }
 }
 
 [data-blast-ui] .dialog .picker {
@@ -137,38 +144,14 @@
 }
 
 @media (max-width: 760px) {
-  [data-blast-ui] .dialog {
-    position: fixed;
-    z-index: 60;
-    inset: calc(var(--swap-viewport-top, 0rem) + var(--swap-viewport-height, 100dvh) / 2) auto auto 50%;
-    max-inline-size: calc(100vw - 2 * var(--page-gutter));
-    padding: 1rem 0.75rem 0.75rem;
-    border-radius: var(--rd-l, 0.75rem);
-    display: flex;
-    flex-direction: column;
-    transform: translate(-50%, -50%);
-  }
+  .price { justify-content: center; }
 
-  [data-blast-ui] .dialog[aria-hidden="true"] {
-    visibility: hidden;
-  }
-
-  [data-blast-ui] .dialog :global(.sw-hd),
   [data-blast-ui] .dialog :global(.k-amt-top),
   [data-blast-ui] .dialog :global(.k-amt-row),
   [data-blast-ui] .dialog :global(.sw-gh) {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  [data-blast-ui] .dialog :global(.k-x) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    border-radius: var(--rd-m);
   }
 
   [data-blast-ui] .dialog :global(.k-amt-top),

@@ -4,4 +4,3 @@
 .feedback, .url { font-size: .8125rem; text-align: center; overflow-wrap: anywhere; }
 .feedback { min-height: 1.25rem; margin-top: .5rem; }
 .url { user-select: all; color: var(--muted); }
-.popup.popup { max-height: calc(100dvh - 2rem); overflow-y: auto; }

@@ -1,33 +1,32 @@
 import type { KitExample } from "./catalog/example.ts";
 import { BackButton } from "../PageBack.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup } from "./KitDialog.tsx";
-import styles from "./KitDialog.example.module.css";
 
 const examples: KitExample[] = [
   {
-    // The desktop Swap dialog's head, opened with no coin picked.
+    // A dialog only a desktop has, such as the hotkeys. A window for every screen is a `KitWindow`.
     id: "dialog-swap",
-    title: "Swap dialog",
+    title: "Desktop dialog",
     frame: "desktop",
     height: 900,
     render: () => (
       <KitDialog defaultOpen>
-        <KitDialogPopup className={styles.swap}>
-          <KitDialogHeader className={styles.swapHead} title="Swap" />
+        <KitDialogPopup>
+          <KitDialogHeader title="Hotkeys" />
         </KitDialogPopup>
       </KitDialog>
     ),
   },
   {
-    // A step inside the Swap dialog (picking a coin): the back chevron before the title.
+    // A step inside the dialog: the back chevron before the title.
     id: "dialog-swap-back",
-    title: "Swap dialog, back",
+    title: "Desktop dialog, back",
     frame: "desktop",
     height: 900,
     render: () => (
       <KitDialog defaultOpen>
-        <KitDialogPopup className={styles.swap}>
-          <KitDialogHeader className={styles.swapHead} back={<BackButton />} title="Pay with" />
+        <KitDialogPopup>
+          <KitDialogHeader back={<BackButton />} title="Pay with" />
         </KitDialogPopup>
       </KitDialog>
     ),
