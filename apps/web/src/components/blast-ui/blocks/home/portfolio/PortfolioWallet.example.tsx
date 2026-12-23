@@ -29,8 +29,8 @@ const examples: KitExample[] = [
     title: "Phone wallet money: coins somebody sent, a part of a holding or all of it",
     frame: "phone",
     height: 844,
-    render: () => <PortfolioWalletExample wallet={{ total: "$3,717.00", balances: [
-      { key: "SWARMNETWORK", symbol: "SWARMNETWORK", amount: "1,402.77 · 280.55 received", usd: "$3,402", gain: { pct: "−31.7%", dir: "down" } },
+    render: () => <PortfolioWalletExample wallet={{ total: "$3,717.00", today: null, balances: [
+      { key: "SWARMNETWORK", symbol: "SWARMNETWORK", amount: "1,402.77 · 280.55 received", usd: "$3,402", gain: { pct: "−45.3%", dir: "down" } },
       { key: "JOEY", symbol: "JOEY", amount: "2,502 · 625 received", usd: "$240.00", gain: { pct: "+50.0%", dir: "up" } },
       { key: "STONE", symbol: "STONE", amount: "125", usd: "$75.00", note: "Received" },
     ] }} />,

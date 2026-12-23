@@ -26,8 +26,8 @@ export const wide = [
 ];
 /** The gain is the bought part's, and the coins nobody bought have none. */
 const received = [
-  { key: "swarm", coinType: typeOf("f6", "SWARMNETWORK"), symbol: "SWARMNETWORK", name: "Swarm Network", amount: "1,402.77 SWARMNETWORK", received: "280.55 SWARMNETWORK", value: "$3,402", cost: "$4,980", gain: { amount: "$1,578", dir: "down" as const, pct: "−31.7%" }, usd: 3402.17, small: false },
-  { key: "joey", coinType: typeOf("a7", "JOEY"), verified: true, symbol: "JOEY", name: "Joey", amount: "2,502 JOEY", received: "625 JOEY", value: "$240.00", cost: "$120.00", gain: { amount: "$60.00", dir: "up" as const, pct: "+50.0%" }, usd: 240, small: false },
+  { key: "swarm", coinType: typeOf("f6", "SWARMNETWORK"), symbol: "SWARMNETWORK", name: "Swarm Network", amount: "1,402.77 SWARMNETWORK", received: "280.55 SWARMNETWORK", value: "$3,402", cost: "$4,980", gain: { amount: "$2,258", dir: "down" as const, pct: "−45.3%" }, usd: 3402.17, small: false },
+  { key: "joey", coinType: typeOf("a7", "JOEY"), verified: true, symbol: "JOEY", name: "Joey", amount: "2,502 JOEY", received: "625 JOEY", value: "$240.00", cost: "$120.00", gain: { amount: "$60.05", dir: "up" as const, pct: "+50.0%" }, usd: 240, small: false },
   { key: "stone", coinType: typeOf("b8", "STONE"), symbol: "STONE", name: "Stone Cut", amount: "125 STONE", value: "$75.00", gain: null, gainMissing: { text: "Received", note: "Received, not bought, so there is no gain to measure." }, usd: 75, small: false },
 ];
 import type { KitExample } from "../../kit/catalog/example.ts";

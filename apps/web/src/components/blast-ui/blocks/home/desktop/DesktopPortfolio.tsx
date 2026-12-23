@@ -507,9 +507,9 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   );
 }
 
-/** Priced holdings can explain a missing gain, for example when cost is unknown. */
+/** Priced holdings can explain a missing gain, for example when cost is unknown. "Received" needs no price. */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
-  if (!coin.value) return <span />;
+  if (!coin.value && !missing.text) return <span />;
   const { gain } = coin;
   if (!gain) {
     const cell = (

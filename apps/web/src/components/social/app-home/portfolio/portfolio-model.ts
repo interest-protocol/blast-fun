@@ -330,7 +330,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
     key: coin.coin_type,
     symbol: coin.symbol,
     icon: coin.icon_url ?? null,
-    amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received && units(received)),
+    amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received === null ? null : units(received)),
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain?.pct ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
     ...(!hidden && neverBought(coin) ? { note: RECEIVED } : {}),
