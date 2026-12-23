@@ -7,7 +7,7 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { INVITE_NAMES, INVITE_TABS, type InviteTab } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { INVITE_NAMES, INVITE_TABS, type InviteTab } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";

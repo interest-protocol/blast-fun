@@ -4,7 +4,7 @@ import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsL
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ContinueSetup } from "#web/components/social/SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { DataList } from "#web/components/blast-ui/DataList.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { SocialMePresales } from "@blast/core/web/contracts/profile-page.ts";

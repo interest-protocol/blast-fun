@@ -5,7 +5,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { referralReceiptsSchema, REFERRAL_RECEIPTS_PATH, type ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { INVITE_COLUMNS, INVITE_LABELS } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { INVITE_COLUMNS, INVITE_LABELS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { quantity } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";

@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 import { DataList, ListSwitch } from "#web/components/blast-ui/DataList.tsx";
-
-/** What still runs first, what is over last (Jose, 2026-12-23). */
-export const ORDER_VIEWS = [{ value: "DCA", label: "DCA" }, { value: "Limit", label: "Limit" }, { value: "past", label: "History" }] as const;
-export type OrderView = (typeof ORDER_VIEWS)[number]["value"];
-export const ORDER_COLUMNS = { open: ["Coin", "Left · Received"], past: ["Coin", "Received · Spent"] } as const;
+import { ORDER_COLUMNS, ORDER_VIEWS } from "./order-views.ts";
 
 /** The orders list with no order in it: still reading, or why it cannot show any. */
 export function OrdersFrame({ empty }: Readonly<{ empty?: ReactNode }>) {

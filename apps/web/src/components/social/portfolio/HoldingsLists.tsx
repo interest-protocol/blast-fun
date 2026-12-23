@@ -22,7 +22,7 @@ import type { Claims } from "../claim/use-claims";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import vestingStyles from "./VestingRow.module.css";
 import { presaleCoin, STATUS_LABELS } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
-import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList } from "#web/components/blast-ui/DataList.tsx";

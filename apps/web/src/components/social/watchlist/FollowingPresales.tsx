@@ -4,7 +4,7 @@ import { NOT_OPEN_YET, opensAt, timeLeft } from "@blast/core/web/format.ts";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { presaleCoin } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
-import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";

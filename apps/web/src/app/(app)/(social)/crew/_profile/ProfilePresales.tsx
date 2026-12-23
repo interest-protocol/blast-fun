@@ -5,7 +5,7 @@ import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import type { MePresalePosition, ProfileCall, ProfilePresale } from "@blast/core/web/contracts/profile-page.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { callFigures, presaleCoin, rowMoney, STATUS_LABELS } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
-import { ListFrame, PRESALE_COLUMNS, PRESALE_NAMES, PRESALE_TABS, type PresaleTab } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { PRESALE_COLUMNS, PRESALE_NAMES, PRESALE_TABS, type PresaleTab } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";

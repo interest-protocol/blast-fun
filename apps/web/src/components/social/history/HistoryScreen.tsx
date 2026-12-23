@@ -7,7 +7,8 @@ import type { HistoryLike, HistoryRecord } from "@blast/core/web/contracts/histo
 import { postIdOf } from "@blast/core/web/contracts/item-routes.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TABS, ListFrame, type HistoryTab } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { HISTORY_COLUMNS, HISTORY_NAMES, HISTORY_TABS, type HistoryTab } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, DataRow, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";

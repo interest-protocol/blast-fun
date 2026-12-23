@@ -4,7 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, type ReferralInvitee } from "@blast/core/modules/social/referrals/contracts.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { INVITE_COLUMNS, INVITE_LABELS } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { INVITE_COLUMNS, INVITE_LABELS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { DataList, DataRow, MissingRows, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";

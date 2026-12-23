@@ -5,7 +5,8 @@ import { vestingPath, type PublicVesting, type VestingHistoryEvent } from "@blas
 import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HIDDEN_AMOUNT, NO_VALUE, shortAddress } from "@blast/core/web/format.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { VESTING_COLUMNS, VESTING_LABELS, VESTING_NAMES, VESTING_TABS, VestingFrame, type VestingTab } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { VestingFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { VESTING_COLUMNS, VESTING_LABELS, VESTING_NAMES, VESTING_TABS, type VestingTab } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, MissingRows, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -63,9 +64,14 @@ export function ReceivingRow({ row, now, wallet, hidden }: RowProps<PublicVestin
   />;
 }
 
+/** What has not been released yet; a schedule that ended holds nothing back. */
+function stillLocked(row: PublicVesting, now: bigint) {
+  return row.status === "active" ? directoryAmounts(row, now)?.unvested : 0n;
+}
+
 export function CreatedRow({ row, now, wallet, hidden, name }: RowProps<PublicVesting> & Readonly<{ now: bigint; name?: string }>) {
   const coin = scheduleCoin(row);
-  const locked = row.status === "active" ? directoryAmounts(row, now)?.unvested : 0n;
+  const locked = stillLocked(row, now);
   return <CoinRow
     coin={coin}
     href={vestingPath(row.schedule_id)}
@@ -124,6 +130,12 @@ function History({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean 
     virtual />;
 }
 
+/** What can be claimed now comes first. */
+function dueFirst(rows: readonly PublicVesting[], wallet: string, now: bigint) {
+  const due = new Set(rows.filter(row => payable(row, wallet, now)));
+  return [...due, ...rows.filter(row => !due.has(row))];
+}
+
 const NONE = { receiving: "No vestings yet", created: "No vestings created yet" } as const;
 
 function Schedules({ wallet, hidden, tab }: Readonly<{ wallet: string; hidden: boolean; tab: Exclude<VestingTab, "history"> }>) {
@@ -138,10 +150,8 @@ function Schedules({ wallet, hidden, tab }: Readonly<{ wallet: string; hidden: b
   if (read.isError) empty = <ActivityError title="Vestings could not load" retry={() => void read.refetch()} />;
   else if (searching && all.length) empty = <NoMatches what="vestings" onClear={clear} />;
   const shown = read.isError ? [] : all.filter(row => matches(scheduleSymbol(row), row.coin_type));
-  // What can be claimed now comes first.
-  const due = receiving ? shown.filter(row => payable(row, wallet, now)) : [];
   return <DataList action={receiving} columns={VESTING_COLUMNS[tab]} empty={empty} label={VESTING_LABELS[tab]} pending={pending} search={field(!pending)}
-    items={[...due, ...shown.filter(row => !due.includes(row))]} itemKey={row => row.schedule_id}
+    items={receiving ? dueFirst(shown, wallet, now) : shown} itemKey={row => row.schedule_id}
     row={row => receiving ? <ReceivingRow hidden={hidden} now={now} row={row} wallet={wallet} />
       : <div data-stat={row.schedule_id} ref={observe}><CreatedRow hidden={hidden} name={name(row, row.beneficiary)} now={now} row={row} wallet={wallet} /></div>}
     end={read.data?.schedules.length === 200 ? <span>Latest 200 vestings</span> : undefined}

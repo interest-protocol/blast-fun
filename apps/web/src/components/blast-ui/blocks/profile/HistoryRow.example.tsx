@@ -6,7 +6,7 @@ import { CoinRow } from "../../CoinRow.tsx";
 import { DataList, DataRow, RowTime } from "../../DataList.tsx";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { HistoryRow } from "./HistoryRow.tsx";
-import { HISTORY_COLUMNS } from "./tool-frames.tsx";
+import { HISTORY_COLUMNS } from "./tool-tabs.ts";
 
 const rewardType = CORE_COINS.find(coin => coin.symbol === "ONE")?.coinType;
 if (!rewardType) throw new Error("Missing ONE reward example coin");

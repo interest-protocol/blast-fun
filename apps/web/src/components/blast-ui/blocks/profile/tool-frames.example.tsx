@@ -1,6 +1,7 @@
 import { EmptyState } from "../../EmptyState.tsx";
 import type { KitExample } from "../../kit/catalog/example.ts";
-import { HistoryFrame, ListFrame, PRESALE_COLUMNS, PresalesFrame, VestingFrame } from "./tool-frames.tsx";
+import { HistoryFrame, ListFrame, PresalesFrame, VestingFrame } from "./tool-frames.tsx";
+import { PRESALE_COLUMNS } from "./tool-tabs.ts";
 
 const examples: KitExample[] = [
   { id: "history-frame", title: "History before its rows arrive", frame: "both", height: 560, render: () => <HistoryFrame /> },

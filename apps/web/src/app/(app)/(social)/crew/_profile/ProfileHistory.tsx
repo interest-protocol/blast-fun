@@ -3,7 +3,8 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { HistoryRow } from "#web/components/blast-ui/blocks/profile/HistoryRow.tsx";
-import { HISTORY_COLUMNS, ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { HISTORY_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { DataList, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";

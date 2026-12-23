@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { INVITE_COLUMNS, INVITE_LABELS, INVITE_NAMES, INVITE_TABS, ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
+import { INVITE_COLUMNS, INVITE_LABELS, INVITE_NAMES, INVITE_TABS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";

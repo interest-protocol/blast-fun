@@ -30,7 +30,8 @@ import { assetQuery, useAsset } from "./order-asset.ts";
 import { capText, shortSpan } from "./order-math.ts";
 import { usePageMarket } from "./order-store.ts";
 import { OrderDetail } from "./OrderDetail.tsx";
-import { ORDER_COLUMNS, ORDER_VIEWS, OrdersFrame, type OrderView } from "./OrdersFrame.tsx";
+import { OrdersFrame } from "./OrdersFrame.tsx";
+import { ORDER_COLUMNS, ORDER_VIEWS, type OrderView } from "./order-views.ts";
 import styles from "./orders.module.css";
 
 const PAGE = 10;
