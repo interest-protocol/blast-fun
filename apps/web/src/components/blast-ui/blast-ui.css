@@ -268,7 +268,7 @@
 @media not all and (max-width: 760px) {
   /* A page reads at most 67.5rem wide, beside the shell's own gutters. Only a coin's terminal takes Home's whole workspace. */
   [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
-  [data-blast-ui] [data-app-shell]:has([data-coin-page]) { --page-max: var(--home-measure); }
+  [data-blast-ui] [data-app-shell]:has([data-coin-page=""]) { --page-max: var(--home-measure); }
 }
 
 @media (max-width: 760px) {

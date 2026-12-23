@@ -252,7 +252,7 @@ function PreviewLink({ coin, lane, pop, holderId }: Pick<DesktopCoinRowProps, "c
   const trading = tradingDescription(coin, pop);
   const describedBy = holderId && trading ? `${holderId}-trading ${holderId}` : holderId;
   return <>
-    <Link destinationSymbol={coin.symbol} aria-describedby={describedBy} aria-description={previewDescription(coin, trading)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
+    <Link destinationCoin={coin} aria-describedby={describedBy} aria-description={previewDescription(coin, trading)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
     {holderId && trading && <span hidden id={`${holderId}-trading`}>{trading}</span>}
   </>;
 }

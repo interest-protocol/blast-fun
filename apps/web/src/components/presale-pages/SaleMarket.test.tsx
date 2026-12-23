@@ -406,7 +406,7 @@ test("a sale with no coins in circulation leads with the price while its rate is
 });
 
 test("the price row says it shows the unit only when a visible figure or the currency switch names it", async (t) => {
-  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinPageParts.tsx");
+  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinHeaderParts.tsx");
   const unitShown = (html: string) => /data-unit-shown/.test(html);
   assert.equal(unitShown(renderToStaticMarkup(<MarketPriceRow price="—" />)), false);
   assert.equal(unitShown(renderToStaticMarkup(<MarketPriceRow price="$0.40" priceNamesUnit />)), true);

@@ -4,7 +4,7 @@ import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profile
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
+import { OpeningCoinPage, warmCoinPage } from "./bonding/coin-opening.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -96,9 +96,9 @@ export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_
 export function SocialRouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
   const warmProfile = useWarmProfile();
   useFirstCoinTap();
-  return <RouteFeedback onCoinIntent={warmCoinChart} onBegin={pathname => {
+  return <RouteFeedback onCoinIntent={warmCoinPage} onBegin={pathname => {
     if (!pathname.startsWith("/coin/")) return warmProfile(pathname);
-    warmCoinChart();
+    warmCoinPage();
   }}>{children}</RouteFeedback>;
 }
 
@@ -187,7 +187,7 @@ function SocialShellContent({
   const home = isHomePath(pathname);
   const bridge = useBridge();
   useListTraversal(isHomePath);
-  useEffect(() => isHomePath(pathname) ? idleCode(warmCoinChart) : undefined, [pathname]);
+  useEffect(() => isHomePath(pathname) ? idleCode(warmCoinPage) : undefined, [pathname]);
   const { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount } = useShellViewer();
   const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
@@ -251,6 +251,7 @@ function SocialShellContent({
       aside={home ? null : rail}
       asideMini={<TrendingCoinStrip />}
       banner={banner}
+      cover={<OpeningCoinPage />}
       bridge={bridge}
       onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
