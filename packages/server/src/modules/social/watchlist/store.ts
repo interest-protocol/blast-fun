@@ -222,12 +222,17 @@ function isCoinKey(key: string): boolean {
   return key.includes("::");
 }
 
-/** Presales own their watchlist key, including when the presale is hidden. */
+/**
+ * Presales own their watchlist key, including when the presale is hidden. A curve coin counts from its
+ * curve's creation: its launch vault only exists once the curve migrates.
+ */
 const STANDALONE_COIN_EXISTS_SQL = `
   SELECT 1
   WHERE ${liveCoinSql("$1::text")} AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = $1)
     AND ($2::boolean OR EXISTS (
       SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = $1 AND v.origin_kind = 'launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")}
+    ) OR EXISTS (
+      SELECT 1 FROM chain_read_v1.pools lp WHERE lp.coin_type = $1 AND lp.venue = 'blast_curve' AND ${liveOriginSql("lp.coin_type", "lp.quote_type")}
     ))`;
 
 /** A curated pool coin with its own coin page; majors such as SUI are not starred. */

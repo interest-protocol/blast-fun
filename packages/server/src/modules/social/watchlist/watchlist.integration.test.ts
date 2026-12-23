@@ -18,6 +18,7 @@ import { SOCIAL_WATCHLIST_LIMIT, type SocialWatchlistIds, type SocialWatchlistKe
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PRESALE_STORY_ACCOUNTS, seedPresaleStory, type PresaleStory } from "../../../../../core/test/fixtures/modules/social/presales/presale-story.ts";
+import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialWatchlistRoutes } from "@blast/server/modules/social/watchlist/route.ts";
 
@@ -214,6 +215,28 @@ test("A curve coin and a tracked pool coin are saved by type and stay off the sa
     await refused(await send("PUT", item(encodeURIComponent("0x2::sui::SUI")), KAI), 400, "invalid_parameter");
     for (const key of [tracked, curve]) assert.equal((await send("DELETE", item(encodeURIComponent(key)), KAI)).status, 204);
     assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response")).keys, [MRDN]);
+  }));
+
+test("A curve coin is saved from its opening round and Home lists it once it trades; a test-SUI one is refused", { skip }, () =>
+  withFixture(async ({ admin, send }) => {
+    const sui = `0x${"2".padStart(64, "0")}::sui::SUI`;
+    const curve = `0x${"d1".repeat(32)}::curve::CURVE`;
+    const onTestSui = `0x${"d2".repeat(32)}::curve::TEST`;
+    await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
+      VALUES ($1,'Curve','CURVE',9),($2,'Sui','SUI',9) ON CONFLICT DO NOTHING`, [curve, sui]);
+    for (const [n, coin, quote] of [["1", curve, sui], ["2", onTestSui, TEST_SUI_COIN_TYPES[0]]] as const) {
+      await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+        VALUES ($1, 'blast_curve', $2, $3, 'opening_round', 900, $4)`, [`blast_curve:0x${n.repeat(64)}`, coin, quote, NOW]);
+    }
+    assert.equal((await send("PUT", item(encodeURIComponent(curve)), KAI)).status, 204);
+    await refused(await send("PUT", item(encodeURIComponent(onTestSui)), KAI), 404, "not_found");
+    const saved = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
+    assert.deepEqual(saved.keys, [curve]);
+    // Home keeps an opening round's price private, so the saved coin joins its list when trading starts.
+    await admin.query("UPDATE pools SET lifecycle = 'live' WHERE coin_type = $1", [curve]);
+    assert.equal((await send("PUT", item(encodeURIComponent(curve)), LUCA)).status, 204);
+    const listed = await admin.query(`SELECT c.source_id FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = ANY($1::text[])`, [saved.keys]);
+    assert.deepEqual(listed.rows, [{ source_id: curve }]);
   }));
 
 test("UI-12: refusals: unknown or malformed presale, bad paging, visitors and callers without an account", { skip }, () =>
