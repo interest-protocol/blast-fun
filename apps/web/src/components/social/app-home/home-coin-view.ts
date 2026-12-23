@@ -481,10 +481,10 @@ export function trackedTrades(row: AppHomeCoin, window: HomeTrendingWindow): num
 
 /**
  * Trades in the window, one count for the card's TX and the List's Trades column: the read's total
- * (curve trades plus Cetus and Bluefin swaps), else the live tape while it is fresh, else the
- * read's tracked count. The read is the fallback when the tape lapses after a quiet minute, so the
- * figure holds instead of vanishing. A DEX coin has no tracked fallback (`trackedTrades`): without its
- * covered count it shows the live pool tape while that is fresh, a live number, then nothing.
+ * (curve trades plus Cetus and Bluefin swaps), else the live tape while it is fresh, else the read's
+ * own buys and sells of a curve (`curve_trades`), else its tracked count. The read is the fallback when
+ * the tape lapses after a quiet minute, so the figures hold instead of vanishing. A DEX coin has no such
+ * fallback: without its covered count it shows the live pool tape while that is fresh, a live number, then nothing.
  */
 export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades" | "untraded">, window: HomeTrendingWindow): WindowTrades | null {
   if (figures.dexTrades !== null) {
@@ -493,6 +493,8 @@ export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTr
   }
   const tape = figures.tapeTrades;
   if (tape) return { total: tape.buys + tape.sells, buys: tape.buys, sells: tape.sells };
+  const read = row.activity.window === window && !isDexMarket(row) ? row.curve_trades : undefined;
+  if (read) return { total: read.buys + read.sells, buys: read.buys, sells: read.sells };
   const tracked = trackedTrades(row, window) ?? (figures.untraded && window === "24h" ? 0 : null);
   return tracked === null ? null : { total: tracked };
 }
