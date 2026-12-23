@@ -55,7 +55,7 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
   const account = useCreatorInbox(accountId, active, inbox);
   const commitment = account.status === "ready" ? account.commitment : null;
   const options = {
-    staleTime: inbox ? 5_000 : 300_000,
+    staleTime: inbox ? 0 : 300_000,
     refetchOnWindowFocus: true,
     retry: false,
   } as const;
