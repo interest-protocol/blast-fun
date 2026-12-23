@@ -3117,7 +3117,7 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual([seventyMoney?.curve_liquidity, seventyMoney?.pool_liquidity], [{ usd: "5600.00" }, undefined]);
     assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms, top10_excludes_services: true }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
-      activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
+      activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "500000000", quote_amount: "2000000", usd_value: "2" })],
       coin_balances: [{ coin_type: seventy, owner: W.anon, balance: "10000000000", updated_checkpoint: 45_000 }],
     });
     const sold = await statsAt("limit=49");
@@ -3126,9 +3126,15 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     const ownedBy = (dev: string | null) => admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [dev, seventy]);
     await ownedBy(W.jules);
     assert.deepEqual((await statsAt("limit=47"))?.trader_stats?.dev, { bps: 40, sold: false }, "a moved fee cap moves the dev's share and sells with it");
+    // The launcher holds 1%, bought 0.1% and sold half of that. Passing the cap on does not hide that, for a read that asks.
+    assert.deepEqual((await statsAt("limit=47&launcher=1"))?.trader_stats?.launcher, { bps: 100, sold: true, bought_bps: 10, sold_bps: 5 });
     await ownedBy(null);
     assert.equal((await statsAt("limit=46"))?.trader_stats?.dev, null, "a cap no wallet owns leaves no dev, never the launcher");
+    await ownedBy(`0x${"0".repeat(64)}`);
+    assert.equal((await statsAt("limit=44"))?.trader_stats?.dev, null, "a burned cap is nobody's: burned coins are not a dev's share");
     await ownedBy(W.anon);
+    assert.equal((await statsAt("limit=45&launcher=1"))?.trader_stats?.launcher, undefined, "while the launcher is the dev, dev has its figures");
+    assert.equal((await discover("?stage=almost&sort=progress&curve=1&limit=50&launcher=2")).status, 400);
     // Once blast-infra writes the curve's minutes with their buy side, its net is that pool's bought less sold USDC,
     // cut at the window's first minute: 7 bought and 2 sold five minutes ago, 4 sold two hours ago, and a stale slot.
     const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;
@@ -3207,16 +3213,16 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.deepEqual(fromFacts, cached, "a second instance uses the cached curve and its original activity");
   }));
 
-test("Top 25 rides trader stats only with top25=1, from the 25 largest holders, under its own cache key", { skip }, () =>
+test("Top 25 and the launcher ride trader stats only when asked, each under its own cache key", { skip }, () =>
   withFixture(async ({ admin, coins, discover, now }) => {
     const curve = hex("c250");
     const tops = coinOf(hex("c25"), "TOPS");
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'TOPS','TOPS',9), ($2,'USD Coin','USDC',6)", [tops, QUOTE]);
     await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
       VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'5600000000',$5)`, [`blast_curve:${curve}`, tops, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
-    // 1,000 tokens live; the launcher holds none.
-    await admin.query("INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0) VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)",
-      [tops, W.anon, `blast_curve:${curve}`, now - DAY]);
+    // 1,000 tokens live; the launcher passed its fee cap to jules. Neither holds any.
+    await admin.query("INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0) VALUES ($1,9,$2,$2,jsonb_build_object('dev',$5::text),$3,41000,$4,1000000000000,0)",
+      [tops, W.anon, `blast_curve:${curve}`, now - DAY, W.jules]);
     // 30 wallets holding 30, 29, ..., 1 tokens, and the curve's unsold coins, never a holder.
     await seedChainRead(admin, {
       activity: [activity("trade_buy", W.jules, null, now - 2 * MINUTE, { checkpoint: 49998, coin_type: tops, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })],
@@ -3234,13 +3240,16 @@ test("Top 25 rides trader stats only with top25=1, from the 25 largest holders, 
     assert.equal(plain && "top25_bps" in plain, false, "a tab that did not ask keeps its strict shape");
     // Both reads are cached (this process and the fleet): each answer keeps its own entry, in either order.
     assert.deepEqual(await statsOf(discover(`${query}&top25=1`)), { ...plain, top25_bps: 4_500 }, "Top 25 asked for, Top 10 unchanged");
-    assert.deepEqual(await statsOf(discover(query)), plain, "the Top 25 answer never reaches a reader that did not ask");
+    const launcher = { bps: 0, sold: false, bought_bps: 0, sold_bps: 0 };
+    assert.deepEqual(await statsOf(discover(`${query}&launcher=1`)), { ...plain, launcher });
+    assert.deepEqual(await statsOf(discover(query)), plain, "neither answer reaches a reader that did not ask");
     assert.equal((await statsOf(discover(`${query.replace("&trader_stats=1", "")}&top25=1`))), undefined, "top25=1 alone carries no stats");
     // The by-ids read (the Watchlist) takes the same flag, under its own key.
     const byIds = async (flags: string) => (await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(tops)}&trader_stats=1${flags}`), "home-coins-page")).coins[0]?.trader_stats;
     assert.equal(await byIds("").then((stats) => stats && "top25_bps" in stats), false);
     assert.equal((await byIds("&top25=1"))?.top25_bps, 4_500);
-    assert.equal(await byIds("").then((stats) => stats && "top25_bps" in stats), false, "cached apart");
+    assert.deepEqual((await byIds("&launcher=1"))?.launcher, launcher);
+    assert.equal(await byIds("").then((stats) => stats && ("top25_bps" in stats || "launcher" in stats)), false, "cached apart");
     // The flag is parsed on every read: a bad value is refused even where no trader stats were asked for.
     assert.equal((await discover("?stage=almost&sort=progress&curve=1&limit=50&top25=2")).status, 400, "top25=2 without trader_stats=1");
     assert.equal((await coins(`?presale=${encodeURIComponent(tops)}&top25=2`)).status, 400, "by ids, top25=2 without trader_stats=1");
@@ -3546,7 +3555,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     const dormant = [99, 95, 90, 85, 80, 75, 70, 65, 60];
     const coinsByPercent = new Map<number, string>();
     for (const percent of dormant) {
-      coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, 2 * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
+      coinsByPercent.set(percent, await curve(`e${percent}`, `D${percent}`, percent, (percent === 95 || percent === 70 ? 3 : 2) * DAY, percent === 95 ? { description: 'Ninety-five || {"website":"https://d95.example/","twitter":"https://x.com/d95"}' } : {}));
     }
     await curve("e01", "READY", 1, 3 * DAY, { lifecycle: "migration_ready" });
     // D90's creator published its launch draft with links: read on the primary, the replica role cannot.
@@ -3564,6 +3573,9 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     await launched(coinsByPercent.get(99)!, W.mayaA, `blast_curve:${hex("e990")}`, 2 * DAY);
     await launched(coinsByPercent.get(80)!, W.priv, `blast_curve:${hex("e800")}`, 2 * DAY);
     await launched(coinsByPercent.get(75)!, W.late, `blast_curve:${hex("e750")}`, 2 * DAY);
+    // priv launched D70 and passed its fee cap to Maya: she is its dev, and it is not one of her launches.
+    await launched(coinsByPercent.get(70)!, W.priv, `blast_curve:${hex("e700")}`, 3 * DAY);
+    await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [W.mayaA, coinsByPercent.get(70)]);
     // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
     const traded = await curve("e45", "T45", 45, DAY);
     // A month old, so no recent-launch list holds it, and the widest held: a filter must still find it first.
@@ -3620,8 +3632,9 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     // The creator line: the public member behind the wallet and the wallet's earlier launches; X counts are not read here.
     assert.deepEqual(row("D99").creator, { address: W.mayaA, callsign: "maya", x_handle: "maya", avatar_url: null, x_followers: null, launches: 2, graduated: 1 });
     assert.deepEqual(row("D95").creator, { address: W.mayaA, callsign: "maya", x_handle: "maya", avatar_url: null, x_followers: null, launches: 1, graduated: 1 }, "only launches before this coin count");
-    assert.deepEqual(row("D80").creator, { address: W.priv, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a private member's wallet is not named");
+    assert.deepEqual(row("D80").creator, { address: W.priv, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 1, graduated: 0 }, "a private member's wallet is not named, and D70 stays its launch");
     assert.deepEqual(row("D75").creator, { address: W.late, callsign: "late", x_handle: "late", avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a dev who went public after the launch is named");
+    assert.deepEqual(row("D70").creator, row("D95").creator, "a coin names the fee cap's owner now, with the coins that wallet launched itself: D99 does not count D70");
     assert.equal(row("D85").creator, null, "no indexed creator");
     assert.ok(page.columns.graduating.every((coin) => coin.pro_traders === undefined || coin.pro_traders === 0), "no pro trader holds a fixture curve");
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");

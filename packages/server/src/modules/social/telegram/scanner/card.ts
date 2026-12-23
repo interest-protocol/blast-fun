@@ -38,6 +38,8 @@ export type Signals = {
   graduated?: number | null;
   bought: boolean | null;
   sold: boolean | null;
+  /** The wallet that launched the coin sold it and is not its Dev now. */
+  launcherSold?: boolean;
   holding: string | null;
 };
 
@@ -199,6 +201,7 @@ function developer(signals?: Signals) {
       "Bought <b>" + answer(signals?.bought) + "</b>",
       "Sold <b>" + answer(signals?.sold) + "</b>",
     ),
+    signals?.launcherSold ? "🔴 <b>Launcher sold</b>" : null,
     history,
   ];
 }
