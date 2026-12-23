@@ -33,7 +33,7 @@ function Status({ access }: Readonly<{ access: SaleAccess }>) {
       <Mark kind={access.kind} />
       <span className={cx("access-who")}>
         <b>{access.kind === "checking" ? <SkeletonText>{title}</SkeletonText> : title}</b>
-        {access.kind === "checking" ? <SkeletonBox className={cx(presaleSlots.accessSubSkeleton)} /> : sub ? <span>{sub}</span> : null}
+        {access.kind === "checking" ? <span><SkeletonText>Wallet 0x0000…0000</SkeletonText></span> : sub ? <span>{sub}</span> : null}
       </span>
     </div>
   );
@@ -101,9 +101,9 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
     case "checking":
       return amount && (
         <div aria-hidden="true" className={cx("access-figure")}>
-          <SkeletonBox className={cx(presaleSlots.accessSkeletonLabel)} />
-          <SkeletonBox className={cx(presaleSlots.accessSkeletonHero)} />
-          <SkeletonBox className={cx(presaleSlots.accessSkeletonNote)} />
+          <span><SkeletonText>You can buy up to</SkeletonText></span>
+          <b className="num"><SkeletonText>$250</SkeletonText></b>
+          <span className="num"><SkeletonText>1.2M {sale.symbol}</SkeletonText></span>
         </div>
       );
     default:

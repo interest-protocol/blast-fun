@@ -410,10 +410,6 @@
 @keyframes accessWait { from { opacity: 0; } }
 /* Reduced motion keeps the 300ms wait: it moves nothing, so it opts back in past the global cut (as LoadingIndicator does). */
 @media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .access-checking { animation: accessWait var(--t4) step-end !important; } }
-:global([data-blast-ui]) .access-sub-skeleton { width: 7.5rem; height: 0.75rem; }
-:global([data-blast-ui]) .access-skeleton-label { width: 6rem; height: 0.75rem; }
-:global([data-blast-ui]) .access-skeleton-hero { width: 8.5rem; height: 1.75rem; }
-:global([data-blast-ui]) .access-skeleton-note { width: 11rem; height: 0.75rem; }
 :global([data-blast-ui]) .access-note { margin: 0; font-size: 0.8125rem; color: var(--muted); }
 /* The phone and tablet card above the bottom bar. */
 :global([data-blast-ui]) :global(.card).access-card { display: flex; flex-direction: column; gap: 0.875rem; padding: 1.125rem; }

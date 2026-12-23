@@ -25,6 +25,8 @@
   user-select: none;
   overflow: hidden;
   white-space: nowrap;
+  /* Lines on top of each other read as lines, not as one block. Only the paint shrinks, never the space. */
+  clip-path: inset(0.125rem 0 round 0.25rem);
 }
 
 /* A block of the final content's size; the caller's class gives width and height. */
