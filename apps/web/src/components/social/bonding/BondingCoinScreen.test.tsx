@@ -10,7 +10,7 @@ import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
@@ -236,8 +236,8 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   client.clear();
 });
 
-test("on a first-launchpad coin Promote comes and goes at the end of the row, once the date is known", () => {
-  const coin = BLAST_V1_COINS[0]!;
+for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
+  const coin = [...BLAST_V1_COINS, ...INDEXED_POOL_COINS].find((item) => item.symbol === symbol)!;
   const row = (offer: PromotionRead["offer"], home?: "listed" | "missing") => {
     const client = createTestQueryClient();
     client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
@@ -249,8 +249,10 @@ test("on a first-launchpad coin Promote comes and goes at the end of the row, on
     return Array.from(addresses.children, (item) => item.textContent || item.className);
   };
   const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
-  const date = (cells: string[]) => cells.slice(2).join(" ");
-  assert.match(row(offer).join(" "), /^Coin.*Dev 0x/);
+  // Only a first-launchpad coin names its dev.
+  const dev = symbol === "MANIFEST";
+  const date = (cells: string[]) => cells.slice(dev ? 2 : 1).join(" ");
+  assert.equal(row(offer).some((cell) => cell.startsWith("Dev 0x")), dev);
   assert.doesNotMatch(date(row(offer)), /Promote/, "it waits for the date");
   assert.match(date(row(null, "listed")), /^Created 13 Aug ’25$/);
   assert.match(date(row(offer, "listed")), /^Created 13 Aug ’25 Promote$/);
