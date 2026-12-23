@@ -79,6 +79,8 @@ function walletTrades() {
   const closed = new Map<string, NonNullable<PnlAsset["last_closed_trade"]>>();
   const lines = new Map<string, Line>();
   const purchases = new Map<string, bigint>();
+  /** The cost of the coins that were away when a trade ended: they bring it into the next one as they come back. */
+  const leftOut = new Map<string, bigint>();
   const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
     if (cost !== null) purchases.set(id, (purchases.get(id) ?? 0n) + cost);
     const line = lines.get(id) ?? { prices: [], bought };
@@ -102,7 +104,7 @@ function walletTrades() {
     sold.delete(id);
     lines.delete(id);
     const invested = purchases.get(id);
-    purchases.delete(id);
+    endPurchases(coin);
     if (realized === null || invested === undefined) closed.delete(id);
     else closed.set(id, { ...lineOf(line), invested_usd: usd(invested), realized_usd: usd(realized) });
   };
@@ -120,12 +122,17 @@ function walletTrades() {
     if (coin.tracked === 0n) {
       sold.delete(id);
       lines.delete(id);
-      purchases.delete(id);
+      endPurchases(coin);
       return;
     }
-    // Coins that come back bring their cost: a trade never spent less than its coins cost.
-    const spent = purchases.get(id) ?? 0n;
-    purchases.set(id, spent > coin.basis ? spent : coin.basis);
+    const wasLeftOut = leftOut.get(id) ?? 0n;
+    const stillLeftOut = wasLeftOut < coin.away.basis ? wasLeftOut : coin.away.basis;
+    leftOut.set(id, stillLeftOut);
+    purchases.set(id, (purchases.get(id) ?? 0n) + wasLeftOut - stillLeftOut);
+  }
+  function endPurchases(coin: CoinLedgerState) {
+    purchases.delete(coin.asset_id);
+    leftOut.set(coin.asset_id, coin.away.basis);
   }
   return { onBuy, onSale, onTransfer, amounts };
 }

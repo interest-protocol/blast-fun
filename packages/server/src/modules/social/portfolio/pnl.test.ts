@@ -340,6 +340,11 @@ test("bought coins that leave and come back keep their acquisition cost", () => 
     const closed = lifetimePnl({ rows: [...order, row("trade_sell", "11", "60")], truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
     assert.deepEqual([closed.last_closed_trade?.invested_usd, closed.last_closed_trade?.realized_usd], ["53.00", "7.00"]);
   }
+  // Coins that come back in parts, with a sale in between, bring their whole cost.
+  const parts = [row("trade_buy", "100", "100"), row("pnl_transfer_out", "100", null), row("pnl_transfer_in", "50", null),
+    row("trade_sell", "25", "40"), row("pnl_transfer_in", "50", null), row("trade_sell", "75", "120")];
+  const closed = lifetimePnl({ rows: parts, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
+  assert.deepEqual([closed.last_closed_trade?.invested_usd, closed.last_closed_trade?.realized_usd], ["100.00", "60.00"]);
 });
 
 test("coins somebody sent during the week are no profit of it", async () => {

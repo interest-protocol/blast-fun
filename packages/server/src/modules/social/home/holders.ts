@@ -307,7 +307,9 @@ assertChainReadThroughViews(CURVE_HOLDER_LEDGER_SQL);
  * $1 wallets, $2 the coin, $3 the market bound's checkpoint, $4 the earlier bound's time, $5 the trade kinds, $6 the
  * sale (null for none), $7 the presale bound's checkpoint: the wallets whose balance and ledger may disagree, a trade
  * of the coin past the market bound or a claim of the sale past either bound (balances follow the market pipeline, a
- * claim in the ledger the presale one: a claim between them is in one and not the other). A row's time is its checkpoint's, so each wallet reads only the `(actor, timestamp_ms)` range since then.
+ * claim in the ledger the presale one: a claim between them is in one and not the other), or a holder reward of the
+ * coin past the market bound, which would pass for coins somebody sent. A row's time is its checkpoint's, so each
+ * wallet reads only the `(actor, timestamp_ms)` range since then.
  */
 export const MOVED_PAST_BOUND_SQL = `
   SELECT w.address AS actor FROM unnest((SELECT $1::text[])) AS w(address)
@@ -315,7 +317,10 @@ export const MOVED_PAST_BOUND_SQL = `
     SELECT 1 FROM chain_read_v1.activity a
     WHERE a.actor = w.address AND a.timestamp_ms >= $4::bigint
       AND ((a.coin_type = $2::text AND a.kind = ANY($5::text[]) AND a.checkpoint > $3::bigint)
-        OR (a.presale_id = $6::text AND a.kind = 'presale_claim' AND a.checkpoint > LEAST($7::bigint, $3::bigint))))`;
+        OR (a.presale_id = $6::text AND a.kind = 'presale_claim' AND a.checkpoint > LEAST($7::bigint, $3::bigint))))
+  OR EXISTS (
+    SELECT 1 FROM chain_read_v1.vault_reward_payouts p JOIN chain_read_v1.vaults v USING (vault_id)
+    WHERE p.beneficiary = w.address AND p.checkpoint > $3::bigint AND v.meme_type = $2::text AND p.meme_amount > 0)`;
 assertChainReadThroughViews(MOVED_PAST_BOUND_SQL);
 const BALANCE_TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 

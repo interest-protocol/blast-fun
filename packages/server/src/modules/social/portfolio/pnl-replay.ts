@@ -33,12 +33,14 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   let realized = 0n;
   let now = 0;
   let budget = MAX_MARKS;
+  // The PnL withholds a coin whose balance history is missing, so the line leaves it out too.
+  const covered = (id: string) => !ledger.uncoveredAssets?.has(id);
   function cut(coins: ReadonlyMap<string, CoinLedgerState>) {
     const point: Cut = { at: times[cuts.length]!, marks: [], realized };
     for (const [id, state] of coins) {
       const item = metadata.get(id);
       // An unpriced or unknown-cost coin is left out of the line; the card's ≈ already says so.
-      if (!state.tracked || state.unknown || !item || (coin && item.coin_type !== coin) || budget === 0) continue;
+      if (!state.tracked || state.unknown || !covered(id) || !item || (coin && item.coin_type !== coin) || budget === 0) continue;
       budget--;
       point.marks.push({ id, coin: item.coin_type, at: point.at, atoms: state.tracked.toString(), decimals: item.decimals, basis: state.basis });
     }
@@ -56,7 +58,7 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
       if ((bought || (cost !== null && cost > 0n)) && atoms > 0n && included(id)) trades.push({ at: now, id, side: "buy", usd: cost });
     },
     onSale(state, _cost, gain) {
-      if (gain !== null && included(state.asset_id)) realized += gain;
+      if (gain !== null && covered(state.asset_id) && included(state.asset_id)) realized += gain;
     },
     onProceeds(id, atoms, proceeds) {
       if (included(id)) trades.push({ at: now, id, side: "sell", usd: proceeds });

@@ -681,6 +681,10 @@ test("a holder reward costs nothing, and coins somebody sent stay out of the ent
     const figures = (await read("&received=1")).map(({ basis_usd, basis_complete, average_entry_usd, received_atoms }) => [basis_usd, basis_complete, average_entry_usd, received_atoms]);
     assert.deepEqual(figures, [["4.00", true, "0.032", tokens(10)], [null, true, null, tokens(10)]]);
     assert.ok((await read("")).every((holder) => !("received_atoms" in holder)), "only a caller that asks gets the field");
+    // A reward the balances may hold and the ledger does not is no gift: the figures wait until the reads agree.
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES ('round',2,'vault',$1,$2,0,9000000,1,1,$3,'Paid',NULL)`, [keeper, tokens(25), now]);
+    const [late] = await read("&received=1");
+    assert.deepEqual([late!.basis_usd, late!.basis_complete, late!.received_atoms], [null, false, undefined]);
   }));
 
 test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
