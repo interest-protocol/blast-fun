@@ -138,7 +138,8 @@ test("Swap refinements stay on the dialog and its coin picker", () => {
   }
   const inline = render([{ kind: "trade", key: "usdc" }], { inline: true });
   assert.match(inline, /swapDialog/, "inline swaps use the same spacing and typography as the Blast swap sheet");
-  assert.doesNotMatch(text(inline), /Price impact|Max slippage|Network fee Paid by Blast/);
+  assert.match(text(inline), /You get at least — Blast fee — Network fee Paid by Blast Details/, "what the swap costs shows without opening anything");
+  assert.match(inline, /<button[^>]*aria-expanded="false"[^>]*>(?:(?!<\/button>).)*Details/, "the rest waits under Details");
   const walletPaid = render([{ kind: "trade", key: "usdc" }], { wallet: { ...READY, fee: "wallet" } });
   assert.doesNotMatch(walletPaid, /Network fee covered/);
   assert.match(text(walletPaid), /Paid from your SUI/);

@@ -128,7 +128,7 @@ test("quote marks preserve meme symbols that contain the quote symbol", () => {
     { key: "balance-quote", label: "Your SUI balance", value: "100 SUI" },
     { key: "amount-out", label: "You receive", value: "20 SUICAT" },
   ] } };
-  const rendered = render(state, { asset: collision });
+  const rendered = render(state, { asset: collision, estimate: { receive: "20 SUICAT", minimum: "19 SUICAT", detail: "Curve fees 0.1 SUI", minimumAtomic: 19000000n } });
   assert.equal(main(rendered.html).words, "Trade updated. Confirm buy");
   assert.doesNotMatch(rendered.text, /Your quote balance|20 SUICAT/);
   assert.match(rendered.text, /\bSUI\b/);
