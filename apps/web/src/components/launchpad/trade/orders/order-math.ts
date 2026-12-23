@@ -146,15 +146,18 @@ export function orderPayChoice(ownType: string, picked: WalletCoinView | null, r
 }
 
 /**
- * The placed toast's line: after a swap, both sides of it first (`Paid 25 SUI → 50.12 USDC.`); when the
- * order kept part of the swap's SUI for gas (`placed`, what went into the order), that too.
+ * The placed toast's line: after a swap, both sides of it first (`Paid 25 SUI → 50.12 USDC.`); then, when not all of it
+ * went into the order (`placed`), where the rest is: SUI pays the gas, and what one order cannot hold stays in the wallet.
  */
-export function placedSub(pay: Readonly<{ symbol: string; decimals: number }>, paidAtoms: bigint, swapped: bigint | null, market: Pick<OrderMarket, "quoteSymbol" | "quoteDecimals">, placed: bigint | null = swapped): string {
+export function placedSub(pay: Readonly<{ symbol: string; decimals: number }>, paidAtoms: bigint, swapped: bigint | null, market: Pick<OrderMarket, "quoteType" | "quoteSymbol" | "quoteDecimals">, placed: bigint | null = swapped, keeper = 0n): string {
   if (swapped === null) return "It shows under Your orders.";
   const paid = routedPaidText({ atoms: paidAtoms, decimals: pay.decimals, symbol: pay.symbol }, { atoms: swapped, decimals: market.quoteDecimals, symbol: market.quoteSymbol });
   if (placed === null || placed >= swapped) return `Paid ${paid}. It shows under Your orders.`;
   const quote = (atoms: bigint) => amountWithSymbol(atoms, market.quoteDecimals, market.quoteSymbol);
-  return `Paid ${paid}; ${quote(placed)} went into the order, ${quote(swapped - placed)} kept for gas. It shows under Your orders.`;
+  const left = swappedOrderAmount(market, swapped, keeper) - placed;
+  const gas = swapped - placed - left;
+  const rest = [...(gas > 0n ? [`${quote(gas)} kept for gas`] : []), ...(left > 0n ? [`${quote(left)} stays in your wallet`] : [])];
+  return `Paid ${paid}; ${[`${quote(placed)} went into the order`, ...rest].join(", ")}. It shows under Your orders.`;
 }
 
 const paysSui = (market: Pick<OrderMarket, "quoteType">) => sameCoinType(market.quoteType, SUI_COIN_TYPE);
@@ -242,7 +245,7 @@ export function minimumPay(market: OrderMarket, side: OrderSide, funds: OrderFun
 }
 
 /** The least above `amount` that `places`, with room for the price to move; null when ten times as much would not. */
-export function leastPay(amount: bigint, decimals: number, places: (amount: bigint) => boolean): bigint | null {
+function leastPay(amount: bigint, decimals: number, places: (amount: bigint) => boolean): bigint | null {
   let [short, enough] = [amount, amount * 10n];
   if (!places(enough)) return null;
   while (enough - short > 1n) {
@@ -340,17 +343,21 @@ function minimumBlock(market: OrderMarket, draft: LimitDraft, funds: OrderFunds)
   if (enough) return null;
   const least = minimumPay(market, side, funds);
   if (least === null || funds.spendable === null) return missing("amount", `Enter at least $${LIMIT_MIN_USD}`);
-  // The offer sits a little above $5; a wallet between the two may still place with all it has.
-  const places = (amount: bigint) => limitPlaces(market, side, amount, funds) === true;
-  const offer = least > funds.spendable ? neatMost(funds.spendable, places) : least;
-  return places(offer) ? minimumOffer(offer, funds) : shortOfMinimum(market, side, funds);
+  return minimumOffer(least, funds, (amount) => limitPlaces(market, side, amount, funds) === true) ?? shortOfMinimum(market, side, funds);
 }
 
-const minimumOffer = (offer: bigint, { pay }: OrderFunds): OrderBlock => ({ reason: `Use ${exactAmount(offer, pay)} ($${LIMIT_MIN_USD} minimum)`, field: "amount", fix: offer });
+/** One press for an amount that places the order. `least` sits a little above $5: a wallet between the two may still place with all it has. Null when it cannot. */
+function minimumOffer(least: bigint, { pay, spendable }: OrderFunds, places: (amount: bigint) => boolean): OrderBlock | null {
+  const offer = spendable !== null && least > spendable ? neatMost(spendable, places) : least;
+  return places(offer) ? { reason: `Use ${exactAmount(offer, pay)} ($${LIMIT_MIN_USD} minimum)`, field: "amount", fix: offer } : null;
+}
 
-/** After a swap that would have brought a limit order under $5: `least` is what the swap's own price asks for. */
-export const swapShortBlock = (least: bigint, funds: OrderFunds): OrderBlock =>
-  funds.spendable !== null && least > funds.spendable ? wrong("amount", `Not enough ${funds.pay.symbol} for the $${LIMIT_MIN_USD} minimum and gas`) : minimumOffer(least, funds);
+/** After a swap of `paid` that would have brought a limit order under $5. `places`: whether an amount would do at the price that swap was quoted. */
+export function swapShortBlock(paid: bigint, funds: OrderFunds, places: (amount: bigint) => boolean): OrderBlock | null {
+  const least = leastPay(paid, funds.pay.decimals, places);
+  if (least === null) return null;
+  return minimumOffer(least, funds, places) ?? wrong("amount", `Not enough ${funds.pay.symbol} for the $${LIMIT_MIN_USD} minimum and gas`);
+}
 
 /** An amount to the last digit: the button fills in what it says. */
 const exactAmount = (atoms: bigint, { symbol, decimals }: OrderFunds["pay"]) => `${atomsGrouped(atoms, decimals)}\u00a0${symbol}`;

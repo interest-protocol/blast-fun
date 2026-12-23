@@ -89,7 +89,7 @@ function useDca(toWallet: boolean): DcaTicket {
     limitLabel: "Skip buys above a market cap",
     limit: { ...cap, on, onToggle: setOn },
     recipient,
-    recipientMissing: recipient !== undefined && !/^0x[0-9a-f]{64}$/i.test(recipient),
+    recipientMissing: recipient !== undefined && !/^0x(?!0+$)[0-9a-f]{64}$/i.test(recipient),
     onRecipient: setRecipient,
   };
 }
@@ -117,10 +117,10 @@ function limitPlan({ target, stop }: LimitTicket, sell: boolean, amount: number)
   };
   const at = ({ cap }: TargetField) => `to about ${capText(cap)}`;
   if (stop?.on) return {
-    does: "Try to sell, whichever comes first",
+    does: "Try to sell when market cap",
     ways: [
-      { key: "target", when: `If market cap rises ${at(target)}`, gets: gets(target.cap) },
-      { key: "stop", when: `Or drops ${at(stop)} (stop loss)`, gets: gets(stop.cap) },
+      { key: "target", when: `rises ${at(target)}`, gets: gets(target.cap) },
+      { key: "stop", when: `or drops ${at(stop)}`, gets: gets(stop.cap) },
     ],
   };
   return { before: `If market cap ${sell ? "rises" : "drops"} ${target.percent}% ${at(target)},`, does: <>{sell ? "try to sell for" : "try to buy"} {gets(target.cap)}</> };

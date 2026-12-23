@@ -102,19 +102,23 @@ function usePress(act: Act | null, asPressed: boolean) {
   function take({ nativeEvent: click }: MouseEvent<HTMLButtonElement>): readonly Press[] {
     // Only a finger or a mouse counts its clicks.
     const source = click.detail > 0 ? "number" : "string";
-    const pointerId = click instanceof window.PointerEvent ? click.pointerId : null;
+    const { pointerId, pointerType } = click instanceof window.PointerEvent ? click : { pointerId: null, pointerType: "" };
     // A finger or mouse clicks once it has lifted: one still down, or let go somewhere else, did not click.
     const candidates = presses.current.filter(({ id, down }) => typeof id === source && (source === "string" || !down));
     const own = candidates.filter(({ id }) => id === pointerId);
-    const behind = own.length > 0 ? own : candidates;
+    // A click that names its finger or mouse ends that one's press, or one too old to be remembered: never another's.
+    const named = source === "number" && pointerType !== "";
+    const behind = own.length > 0 || named ? own : candidates;
     const clicked = behind.find(({ down }) => !down);
     keep((press) => press !== clicked);
     return behind;
   }
 
   return {
-    onAnyClick({ currentTarget, nativeEvent }: MouseEvent<HTMLButtonElement>) {
-      clicks = { earlier: clicks.now, now: { at: nativeEvent.timeStamp, words: wordsOf(currentTarget), off: act === null } };
+    onAnyClick(event: MouseEvent<HTMLButtonElement>) {
+      clicks = { earlier: clicks.now, now: { at: event.nativeEvent.timeStamp, words: wordsOf(event.currentTarget), off: act === null } };
+      // It goes no further than here, so its press is over too.
+      if (act === null) take(event);
     },
     /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
     onUnavailablePress() {},

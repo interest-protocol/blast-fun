@@ -154,18 +154,22 @@ export function chartSpan(from: number, to: number, now: number, trades: readonl
   return { from: from - around, to: Math.min(to + around, Math.max(now, to)) };
 }
 
-/** Trades from `first` to `last` (as listed) drawn as one mark, at its place on the chart in percent. */
-export type TradeMark = Readonly<{ first: number; last: number; x: number; y: number }>;
+/** Where on the chart, in percent of it. */
+type Place = Readonly<{ x: number; y: number }>;
 
-/** How far apart two marks must be, in percent of the chart's width, for each to be seen. */
-const APART = 5;
+/** Trades from `first` to `last` (as listed) drawn as one mark. */
+export type TradeMark = Place & Readonly<{ first: number; last: number }>;
 
-/** Trades a minute apart land on one spot of a chart of hours: they are one mark there, in the middle of them. */
-export function tradeMarks(places: readonly Readonly<{ x: number; y: number }>[]): TradeMark[] {
+/** How far apart two marks must be for each to be seen, in percent of the chart: it is about half as tall as it is wide. */
+const APART = { x: 5, y: 10 };
+const overlap = (a: Place, b: Place) => Math.abs(a.x - b.x) < APART.x && Math.abs(a.y - b.y) < APART.y;
+
+/** Trades a minute apart at about one price land on one spot of a chart of hours: they are one mark there, in the middle of them. */
+export function tradeMarks(places: readonly Place[]): TradeMark[] {
   const groups: { first: number; last: number }[] = [];
-  places.forEach(({ x }, i) => {
+  places.forEach((place, i) => {
     const group = groups.at(-1);
-    if (group && x - places[group.first]!.x < APART) group.last = i;
+    if (group && overlap(places[group.first]!, place)) group.last = i;
     else groups.push({ first: i, last: i });
   });
   const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;

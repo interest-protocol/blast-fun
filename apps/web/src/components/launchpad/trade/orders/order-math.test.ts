@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ORDER_CALLS, unexpectedCommand } from "./aftermath-orders.ts";
-import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, keeperSui, leastPay, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
+import { capAt, capAway, capTexts, dcaBlock, dcaFunded, dcaMost, dcaRequest, keeperSui, limitBlock, limitFunded, limitReceive, limitRequest, minimumPay, orderPayChoice, orderSpendable, parseCap, percentAway, placedSub, rateAt, swapEstimate, swapFloor, swappedOrderAmount, swappedSpend, swapShortBlock, typedAmountBlock, wholeNumber, type OrderFunds, type OrderMarket } from "./order-math.ts";
 import { parseTradeAmount } from "../amount.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/pay-route.ts";
@@ -211,11 +211,16 @@ test("a swap refused for too little names the amount that would do", () => {
   const usdc = { symbol: "USDC", decimals: 6, price: 1 };
   const held = funds(null, { pay: usdc, swapping: true, balance: 90_000_000n, spendable: 90_000_000n });
   // 5 USDC falls short; from 5.2468 on it does not.
-  const least = leastPay(5_000_000n, 6, (amount) => amount >= 5_246_800n)!;
-  assert.equal(least, 5_280_000n, "half a percent over, in three figures");
-  assert.deepEqual([swapShortBlock(least, held).reason, swapShortBlock(least, held).fix], ["Use 5.28\u00a0USDC ($5 minimum)", least]);
-  assert.equal(swapShortBlock(least, { ...held, balance: 5_100_000n, spendable: 5_100_000n }).reason, "Not enough USDC for the $5 minimum and gas");
-  assert.equal(leastPay(5_000_000n, 6, () => false), null);
+  const places = (amount: bigint) => amount >= 5_246_800n;
+  const offer = (spendable: bigint) => {
+    const block = swapShortBlock(5_000_000n, { ...held, balance: spendable, spendable }, places);
+    return [block?.reason, block?.fix];
+  };
+  assert.deepEqual(offer(90_000_000n), ["Use 5.28\u00a0USDC ($5 minimum)", 5_280_000n], "half a percent over, in three figures");
+  // Astra, 2026-12-23: a wallet with enough was told it had not, as the padded 5.28 was more than it held.
+  assert.deepEqual(offer(5_260_123n), ["Use 5.26\u00a0USDC ($5 minimum)", 5_260_000n], "all it has still does");
+  assert.deepEqual(offer(5_100_000n), ["Not enough USDC for the $5 minimum and gas", undefined]);
+  assert.equal(swapShortBlock(5_000_000n, held, () => false), null, "no amount would do: nothing to offer");
 });
 
 test("a DCA limit too small to hold blocks the order; it never leaves the request without it", () => {
@@ -286,7 +291,6 @@ test("an order pays with the person's pick, else the routed default, else its ow
 });
 
 test("a placed order's toast states the swap that funded it", () => {
-  const usdcMarket = { quoteSymbol: "USDC", quoteDecimals: 6 };
   const paid = routedPaidText({ atoms: 25n * SUI, decimals: 9, symbol: "SUI" }, { atoms: 50_120_000n, decimals: 6, symbol: "USDC" });
   assert.equal(placedSub({ symbol: "SUI", decimals: 9 }, 25n * SUI, 50_120_000n, usdcMarket), `Paid ${paid}. It shows under Your orders.`);
   assert.match(paid, /SUI → 50\.12\u00a0USDC$/);
@@ -323,14 +327,22 @@ test("a coin without a price cannot be swapped into an order that needs one", ()
   assert.equal(dcaBlock(usdcMarket, { ...dca, amount: 5_000_000n }, deep), null, "a DCA into another quote coin has nothing to check");
 });
 
-test("the placed toast says what went into the order and what stayed for gas after a swap into SUI", () => {
+test("the placed toast says what of a swap went into the order, what pays the gas and what stays in the wallet", () => {
   const swapped = 12n * SUI;
-  const placed = swapped - 80_000_000n;
-  const paid = routedPaidText({ atoms: 25_000_000n, decimals: 6, symbol: "USDC" }, { atoms: swapped, decimals: 9, symbol: "SUI" });
+  const gas = 80_000_000n;
+  const usdc = { symbol: "USDC", decimals: 6 };
+  const sui = (atoms: bigint) => amountWithSymbol(atoms, 9, "SUI");
+  const paid = routedPaidText({ atoms: 25_000_000n, ...usdc }, { atoms: swapped, decimals: 9, symbol: "SUI" });
   assert.equal(
-    placedSub({ symbol: "USDC", decimals: 6 }, 25_000_000n, swapped, market, placed),
-    `Paid ${paid}; ${amountWithSymbol(placed, 9, "SUI")} went into the order, ${amountWithSymbol(80_000_000n, 9, "SUI")} kept for gas. It shows under Your orders.`,
+    placedSub(usdc, 25_000_000n, swapped, market, swapped - gas, 50_000_000n),
+    `Paid ${paid}; ${sui(swapped - gas)} went into the order, ${sui(gas)} kept for gas. It shows under Your orders.`,
   );
+  // Astra, 2026-12-23: what the swap brought beyond the most an order can hold was called gas.
+  assert.equal(
+    placedSub(usdc, 25_000_000n, swapped, market, 11n * SUI, 50_000_000n),
+    `Paid ${paid}; ${sui(11n * SUI)} went into the order, ${sui(gas)} kept for gas, ${sui(SUI - gas)} stays in your wallet. It shows under Your orders.`,
+  );
+  assert.match(placedSub({ symbol: "SUI", decimals: 9 }, SUI, 3_700_000_000n, usdcMarket, 3_689_350_000n, 50_000_000n), /3,689\.35.USDC went into the order, 10\.65.USDC stays in your wallet\. It/, "no gas is paid in USDC");
 });
 
 test("a DCA sends each trade to the chosen Sui address, otherwise uses Aftermath's owner default", () => {

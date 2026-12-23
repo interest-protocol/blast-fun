@@ -13,7 +13,7 @@ const down = (pointerId = 1, at = 0): Sent => ["pointerdown", pointer(pointerId,
 const up = (pointerId = 1, at = 0): Sent[] => [["pointerup", pointer(pointerId, at)], ["click", { ...pointer(pointerId, at), detail: 1 }]];
 /** A second finger put down beside the first is not primary, and never clicks. */
 const second = ([type, init]: Sent): Sent => [type, { ...init, isPrimary: false }];
-const anonymous = (events: Sent[]): Sent[] => events.map(([type, init]) => type === "click" ? [type, { ...init, pointerId: -1 }] : [type, init]);
+const anonymous = (events: Sent[]): Sent[] => events.map(([type, init]) => type === "click" ? [type, { ...init, pointerId: -1, pointerType: "" }] : [type, init]);
 const SHIFT: Sent[] = [["keydown", { key: "Shift" }], ["keyup", { key: "Shift" }]];
 const SPACE_DOWN: Sent = ["keydown", { key: " " }];
 const SPACE_UP: Sent[] = [["keyup", { key: " " }], ["click"]];
@@ -224,6 +224,25 @@ test("a press on a fix never places the order it uncovers, though another press 
   assert.deepEqual(view.ran, []);
 });
 
+// Astra, 2026-12-23: a finger's click came late, borrowed the mouse's press, and an order went.
+test("a click so late that its press is forgotten never borrows another pointer's", async (t) => {
+  for (const mouse of [1, 0]) {
+    const view = await mount(t);
+    const [lift, click] = up(2) as [Sent, Sent];
+    await view.draw({ asPressed: true, block: { reason: "Use 2,530 PIP ($5 minimum)", fix: () => view.ran.push("fix") } });
+    await view.send(down(2), lift);
+    await view.settle(550);
+    await view.draw({ asPressed: true });
+    const [mouseUp, mouseClick] = up(mouse, 600) as [Sent, Sent];
+    await view.send(down(mouse, 600), mouseUp, click);
+    assert.deepEqual(view.ran, []);
+    view.pause();
+    await view.send(mouseClick);
+    assert.deepEqual(view.ran, ["trade"], "the mouse's own click still counts");
+    t.mock.timers.reset();
+  }
+});
+
 test("a held Enter presses once", async (t) => {
   const view = await mount(t);
   await view.draw({});
@@ -242,13 +261,14 @@ test("no ordinary press is lost", async (t) => {
     "a tap after a touch on a reason that scrolled away": [{ block: { reason: "Not enough SUI", tone: "wrong" } }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3, 400), ...up(3, 450)]],
     "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
     "an impatient second tap": [{ waiting: true }, [down(2), ...up(2)], [down(3), ...up(3)]],
+    "an impatient second tap, in a browser whose click names no pointer": [{ waiting: true, asPressed: true }, [down(2), ...anonymous(up(2))], [down(3, 190), ...anonymous(up(3, 190))]],
     "Space": [{}, [SPACE_DOWN], SPACE_UP],
   };
   for (const [name, [before, begins, ends]] of Object.entries(presses)) {
     await view.draw(before);
     await view.send(...begins);
     await view.settle();
-    await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
+    await view.draw({ asPressed: before.asPressed, verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
     await view.send(...ends);
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
     view.pause();

@@ -148,10 +148,10 @@ function PriceLabels({ target, buy, figure, geometry }: Readonly<{ target: numbe
 /** "2", or "2–4" for trades that share a mark. */
 const tradeNumbers = ({ first, last }: TradeMark) => (first === last ? String(first + 1) : `${first + 1}–${last + 1}`);
 
-/** The mark of the trade told below the chart, wide enough for its numbers. */
-function FocusMark({ mark, label }: Readonly<{ mark: TradeMark; label: string }>) {
+/** The mark of the trade told below the chart, where that trade was, wide enough for its numbers. */
+function FocusMark({ x, y, label }: Readonly<{ x: number; y: number; label: string }>) {
   const width = Math.max(22, 10 + 7 * label.length);
-  return <svg x={mark.x + "%"} y={mark.y + "%"} overflow="visible">
+  return <svg x={x + "%"} y={y + "%"} overflow="visible">
     <rect x={-width / 2} y="-11" width={width} height="22" rx="11" fill="currentColor" stroke="var(--card)" strokeWidth="2.5" />
     <text dy=".35em" textAnchor="middle" fill="var(--card)" fontSize="11" fontWeight="700">{label}</text>
   </svg>;
@@ -162,7 +162,8 @@ function Plot(props: PlotProps) {
   const geometry = chartGeometry(props);
   if (!geometry) return null;
   const { targetY, marketY, lastPrice, start, last, marks, x, y, line, guide } = geometry;
-  const placed = tradeMarks(marks.map((mark) => ({ x: x(mark.at), y: y(mark.value) })));
+  const places = marks.map((mark) => ({ x: x(mark.at), y: y(mark.value) }));
+  const placed = tradeMarks(places);
   const focus = placed.find(({ first, last }) => first <= selected && selected <= last);
   function selectAt(svg: SVGSVGElement, clientX: number) {
     if (!fills.length) return;
@@ -186,7 +187,7 @@ function Plot(props: PlotProps) {
         </svg>
         {lastPrice && target && <circle cx={x(lastPrice.at) + "%"} cy={marketY + "%"} r="5" fill="var(--info)" />}
         {placed.map((mark) => mark !== focus && <circle key={mark.first} cx={mark.x + "%"} cy={mark.y + "%"} r="6" fill="currentColor" stroke="var(--card)" strokeWidth="2.5" />)}
-        {focus && <FocusMark mark={focus} label={order.limit ? "✓" : tradeNumbers(focus)} />}
+        {focus && <FocusMark {...places[selected]!} label={order.limit ? "✓" : tradeNumbers(focus)} />}
       </svg>
       <PriceLabels target={target} buy={order.buy} figure={figure} geometry={geometry} />
     </div>
