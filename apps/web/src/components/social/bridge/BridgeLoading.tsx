@@ -6,7 +6,7 @@ import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast
 
 import { FlipButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 
-import { AmountPresets } from "../coins/AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import coinStyles from "../coins/coins.module.css";
 
 import styles from "./bridge.module.css";

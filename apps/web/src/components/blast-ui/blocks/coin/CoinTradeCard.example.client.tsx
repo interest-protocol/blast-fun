@@ -4,13 +4,13 @@ import { useState } from "react";
 
 import { CoinQuote, type QuoteFacts } from "#web/components/blast-ui/blocks/coin/CoinQuote.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
+import { AmountPresets } from "./AmountPresets.tsx";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel, type TradeSide } from "./CoinTradeCard.tsx";
 import styles from "./coin-trade-card.module.css";
 
@@ -26,7 +26,6 @@ const QSUI: Coin = { key: "qsui", round: false, symbol: "QSUI", name: "Quantum S
 const MODES = ["market", "limit", "dca"] as const;
 const NAMES = { market: "Market", limit: "Limit", dca: "DCA" } as const;
 const HINTS = { market: "Now", limit: "At your target", dca: "Over time" } as const;
-const PRESETS = [{ value: "25", label: "25%" }, { value: "50", label: "50%" }, { value: "75", label: "75%" }, { value: "100", label: "Max" }];
 
 const FILLED: QuoteFacts = {
   minimum: { text: "61,170 JOEY", exact: "61,170.204551 JOEY" },
@@ -91,7 +90,7 @@ export function CoinTradeCardExample({ story }: Readonly<{ story: Story }>) {
             amount={<TextField line id="story-amount" value={amount} placeholder="0" inputMode="decimal" autoComplete="off" aria-invalid={story === "over"} {...decimalFieldProps(setAmount)} />}
             coin={setup.payFixed ? <TradeCoin coin={setup.pay} /> : <Picker coin={setup.pay} />}
             usd={filled ? "$1.00" : null}
-            presets={<Presets surface="toolbar" aria-label="Amount presets" options={PRESETS} onPick={() => undefined} />} />
+            presets={<AmountPresets onPick={() => undefined} />} />
           <TradePanel kind="receive" label="You get" balance={<GetBalance story={story} setup={setup} />}
             value={setup.out} muted={!filled}
             coin={setup.getFixed ? <TradeCoin coin={setup.get} /> : <Picker coin={setup.get} />}

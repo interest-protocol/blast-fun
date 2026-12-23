@@ -84,6 +84,7 @@ import blocksAirdropAirdropProgress from "#web/components/blast-ui/blocks/airdro
 import blocksAirdropAirdropSummary from "#web/components/blast-ui/blocks/airdrop/AirdropSummary.example.tsx";
 import blocksAirdropWalletRows from "#web/components/blast-ui/blocks/airdrop/WalletRows.example.tsx";
 import blocksCoinAllocationDonut from "#web/components/blast-ui/blocks/coin/AllocationDonut.example.tsx";
+import blocksCoinAmountPresets from "#web/components/blast-ui/blocks/coin/AmountPresets.example.tsx";
 import blocksCoinAmountUnit from "#web/components/blast-ui/blocks/coin/AmountUnit.example.tsx";
 import blocksCoinBondSummary from "#web/components/blast-ui/blocks/coin/BondSummary.example.tsx";
 import blocksCoinBoostForm from "#web/components/blast-ui/blocks/coin/BoostForm.example.tsx";
@@ -333,6 +334,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksAirdropAirdropSummary, { component: "AirdropSummary", path: "src/components/blast-ui/blocks/airdrop/AirdropSummary.tsx", layer: 3 }),
   ...withSource(blocksAirdropWalletRows, { component: "WalletRows", path: "src/components/blast-ui/blocks/airdrop/WalletRows.tsx", layer: 3 }),
   ...withSource(blocksCoinAllocationDonut, { component: "AllocationDonut", path: "src/components/blast-ui/blocks/coin/AllocationDonut.tsx", layer: 3 }),
+  ...withSource(blocksCoinAmountPresets, { component: "AmountPresets", path: "src/components/blast-ui/blocks/coin/AmountPresets.tsx", layer: 3 }),
   ...withSource(blocksCoinAmountUnit, { component: "AmountUnit", path: "src/components/blast-ui/blocks/coin/AmountUnit.tsx", layer: 3 }),
   ...withSource(blocksCoinBondSummary, { component: "BondSummary", path: "src/components/blast-ui/blocks/coin/BondSummary.tsx", layer: 3 }),
   ...withSource(blocksCoinBoostForm, { component: "BoostForm", path: "src/components/blast-ui/blocks/coin/BoostForm.tsx", layer: 3 }),

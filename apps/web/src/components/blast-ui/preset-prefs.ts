@@ -3,7 +3,8 @@ import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contra
 import { isQuickAmount } from "./blocks/home/quick-preset.ts";
 
 /**
- * The ⚡ Preset: what one quick buy spends, and the slippage it accepts. The header carries it on
+ * The ⚡ Preset: what one quick buy spends, the slippage it accepts, and the shares of a balance every
+ * trade form offers. The header carries it on
  * every page (Jose, 2026-12-11: one tap, not four), so it is the shell's state and not Home's, and
  * it lives in its own cookie. Before 2026-12-11 it rode in Home's prefs cookie; a reader with only
  * that one keeps their figures through `presetPrefsFrom`, which reads the old shape once.
@@ -22,6 +23,14 @@ const PRESET_FIELDS = ["amount", "pay", "amounts", "slippageBps"] as const;
 
 export type QuickPay = "sui" | "usdc";
 
+/** The trader's own shares of a balance: three different whole percents from 1 to 99. Max always follows them. */
+export type QuickPercents = readonly [number, number, number];
+
+/** One pick of a trade form's row: a percent of the balance ("25"), or all of it. */
+export type AmountPick = `${number}` | "max";
+export const percentPick = (percent: number): AmountPick => `${percent}`;
+export const amountPicks = (percents: QuickPercents): readonly AmountPick[] => [...percents.map(percentPick), "max"];
+
 export type PresetPrefs = Readonly<{
   /** The one quick-buy amount every ⚡ spends, as typed (`"1"`, `"2.5"`), in `pay`. */
   amount: string;
@@ -30,7 +39,10 @@ export type PresetPrefs = Readonly<{
   amounts: Readonly<Record<QuickPay, string>>;
   /** The ⚡ buys' max slippage, in basis points. */
   slippageBps: number;
+  percents: QuickPercents;
 }>;
+
+export const DEFAULT_PERCENTS: QuickPercents = Object.freeze([25, 50, 75] as const);
 
 /** The board's own figures: a first tap small enough not to think about, in either coin. */
 export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "2", usdc: "5" });
@@ -43,14 +55,21 @@ export const PRESET_DEFAULT_PREFS: PresetPrefs = Object.freeze({
   pay: "sui",
   amounts: DEFAULT_QUICK_AMOUNT,
   slippageBps: 100,
+  percents: DEFAULT_PERCENTS,
 });
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
   return choices.includes(value as T) ? value as T : fallback;
 }
 
+export const isQuickPercent = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 99;
+
+export function areQuickPercents(value: unknown): value is QuickPercents {
+  return Array.isArray(value) && value.length === 3 && value.every(isQuickPercent) && new Set(value).size === 3;
+}
+
 /**
- * The preset held in a record that carries its four fields, whatever else it holds: the preset
+ * The preset held in a record that carries its fields, whatever else it holds: the preset
  * cookie, or Home's older one. Every field is validated, so a hand-edited cookie cannot set an
  * amount a buy would reject or a slippage above the most a quote accepts.
  */
@@ -67,6 +86,7 @@ export function presetPrefsFrom(raw: Record<string, unknown>): PresetPrefs {
     slippageBps: typeof raw.slippageBps === "number" && raw.slippageBps > SOCIAL_TRADE_MAX_SLIPPAGE_BPS
       ? SOCIAL_TRADE_MAX_SLIPPAGE_BPS
       : pick(raw.slippageBps, SLIPPAGE_CHOICES, PRESET_DEFAULT_PREFS.slippageBps),
+    percents: areQuickPercents(raw.percents) ? raw.percents : DEFAULT_PERCENTS,
   };
 }
 
@@ -117,7 +137,7 @@ export function legacyCookieLineWithoutPreset(home: string | null | undefined, s
 
 /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
 export function withPresetQuick(prefs: PresetPrefs, next: Readonly<{ amount: string; pay: QuickPay; slippageBps: number }>): PresetPrefs {
-  return { amount: next.amount, pay: next.pay, slippageBps: next.slippageBps, amounts: { ...prefs.amounts, [next.pay]: next.amount } };
+  return { ...prefs, amount: next.amount, pay: next.pay, slippageBps: next.slippageBps, amounts: { ...prefs.amounts, [next.pay]: next.amount } };
 }
 
 /** Switches the pay coin and brings back that coin's own amount. */
@@ -126,7 +146,7 @@ export function withPresetPay(prefs: PresetPrefs, pay: QuickPay): PresetPrefs {
 }
 
 function presetPrefsValue(prefs: PresetPrefs): string {
-  return encodeURIComponent(JSON.stringify({ amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps }));
+  return encodeURIComponent(JSON.stringify({ amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, percents: prefs.percents }));
 }
 
 const DEFAULT_PRESET_VALUE = presetPrefsValue(PRESET_DEFAULT_PREFS);

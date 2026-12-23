@@ -25,8 +25,9 @@ import { PublicError } from "#web/lib/errors.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
-import { AmountPresets } from "../coins/AmountPresets.tsx";
-import { typedPreset, type SellPreset } from "../trade/trade-ticket.ts";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
+import { typedPreset } from "../trade/trade-ticket.ts";
 import coinStyles from "../coins/coins.module.css";
 
 import { BRIDGE_CHAINS, type BridgeChain } from "./bridge-config.ts";
@@ -1007,10 +1008,10 @@ function SendPresets({ amount, balance, busy, onAmount, token }: Readonly<{
   token: SourceToken;
 }>) {
   if (balance === undefined) return <AmountPresets />;
-  const figure = (preset: SellPreset) => presetField(balance, token, preset);
+  const figure = (preset: AmountPick) => presetField(balance, token, preset);
   return <AmountPresets
     disabled={busy || figure("max") === "0"}
-    selected={typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, figure)}
+    selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, token.decimals).atoms, figure, percents)}
     onPick={(preset) => onAmount(figure(preset))}
   />;
 }
