@@ -25,6 +25,8 @@ export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPic
   purchase: boolean; inField?: boolean;
 }>) {
   const [opened, setOpen] = useState(false);
+  // Opened with one finger while another pressed the action: what is being paid can no longer be picked.
+  if (busy && opened) setOpen(false);
   const title = useId();
   const { amountsHidden } = useShellPrefs();
   const listHoldings = useSwapPickerHoldings(true);

@@ -141,6 +141,7 @@ const UP = () => [mouse("pointerup"), mouse("click", 1)];
 const SPACE_UP = () => [key("keyup", " "), mouse("click")];
 
 const PERCENT = '[aria-label^="Percent"]';
+const PAY_COIN = '[aria-label^="Pay with"]';
 
 test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
   const { field, type, ticket } = await openTicket(t, { tab: "Limit", side: "buy" });
@@ -519,9 +520,10 @@ test("a press on the $5 minimum fills it in and sends nothing; the next one plac
 
 type Connect = ReturnType<typeof orderDesk>["connect"];
 
-/** An order paid with 10 SUI in a coin priced in dollars: the swap is quoted at `quoted` and lands, then `orderSent` is asked for the order. */
-async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string, onSwapped: (connect: Connect) => void, orderSent: () => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]")) {
+/** An order paid with 10 SUI in a coin priced in dollars: the swap is quoted to bring `brings` and lands, then `orderSent` is asked for the order. */
+async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string, onSwapped: (connect: Connect) => void, orderSent: () => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]")) {
   const toasts: string[] = [];
+  const quoted: string[] = [];
   const orderKind = await dcaKind(ME);
   const { asked, signed, address, connect, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
@@ -532,7 +534,10 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string,
   let readsWhenSent = 0;
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
-    if (path.includes("router/trade-route")) return Response.json({ coinOut: { amount: quoted } });
+    if (path.includes("router/trade-route")) {
+      quoted.push(JSON.parse(String(init!.body)).coinInAmount);
+      return Response.json({ coinOut: { amount: brings } });
+    }
     if (path.includes("router/v1/transactions/trade")) return Response.json({ txKind: swapKind });
     // The list of balances, which only a change of balances reads again; one coin's own is also read as the ticket turns to it.
     if (path.includes("/me/wallet") && !path.includes("identity=1") && !path.includes("balance_coin=")) listReads += 1;
@@ -562,7 +567,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", quoted: string,
     connect(next.address);
     await view.rereadAccount();
   };
-  return { asked, signed, toasts, switchTo, view, alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
+  return { asked, signed, quoted, toasts, switchTo, view, alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
 }
 
 /** The swap lands: what is left of the ticket whatever came of the DCA after it. */
@@ -594,12 +599,13 @@ test("a refused swap is held against that amount only until the trader changes i
 
 // Astra, 2026-12-23: 25% was picked while the button was held, so 10 SUI was asked for with 99.98 SUI on the ticket.
 test("the ticket goes back to the amount its press ordered, whatever was picked while the button was down", async (t) => {
-  const { view, alert } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+  const { quoted, view, alert } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
     await ticket.send(DOWN());
     await act(async () => [...ticket.ticket.querySelectorAll("button")].find((button) => button.textContent === "25%")!.click());
     assert.equal(ticket.field("amount").value, "99.98");
     await ticket.send(...UP());
   });
+  assert.deepEqual(quoted, ["10000000000n"]);
   assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
   assert.match(alert, /too little for this order. Nothing was sent/);
 });
@@ -609,12 +615,25 @@ test("a refused swap is never held against another wallet", async (t) => {
   const { view, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
   await switchTo({ address: OTHER, usd: "100000000", sui: "0" });
   assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null], `it pays 10 ${usd.symbol} of its own`);
+  await switchTo(inSui(ME));
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", `Not enough ${usd.symbol}`, null], `nor against the same wallet once the 10 are ${usd.symbol}`);
+});
+
+// Astra, 2026-12-23: opened while the button was held, it still changed the coin while the wallet was asked for SUI.
+test("a coin picker left open closes as the wallet is asked", async (t) => {
+  const { quoted, view } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+    await ticket.send(DOWN());
+    await ticket.press(PAY_COIN);
+    assert.equal(ticket.field(PAY_COIN).getAttribute("aria-expanded"), "true");
+    await ticket.send(...UP());
+  });
+  assert.deepEqual([quoted, view.field(PAY_COIN).getAttribute("aria-expanded")], [["10000000000n"], "false"]);
 });
 
 test("a refused swap is never held against another wallet that pays the same amount of the same coin", async (t) => {
   const { view, alert, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
     // A coin that was picked is kept from one wallet to the next.
-    await ticket.press('[aria-label^="Pay with"]');
+    await ticket.press(PAY_COIN);
     const option = await waitFor(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.querySelector("b")?.textContent === sui.symbol), "the picker lists SUI");
     await act(async () => option.click());
     await ticket.type("amount", "10");
