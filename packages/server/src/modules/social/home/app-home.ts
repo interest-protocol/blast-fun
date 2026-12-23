@@ -4,6 +4,7 @@ import {
   APP_HOME_BONDING_MIN_BPS,
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
+  appHomeLaneRows,
   compareBondingProgress,
   compareNewProgress,
   type AppHome,
@@ -123,11 +124,12 @@ export function appHomeColumns(
   const fresh = early.filter((candidate) => !bondingTypes.has(candidate.facts.coin_type));
   const sales = raisingSales(bases.all);
   const inBonding = (sale: Candidate) => (sale.progressBps ?? 0) >= APP_HOME_BONDING_MIN_BPS;
+  const isSale = (row: Candidate) => isPresaleNotTrading(row.facts);
   return {
-    new: [...fresh.filter(matches("new", bases.new)), ...sales.filter((sale) => !inBonding(sale) && matches("new", bases.all)(sale))]
-      .sort(compareNewProgress).slice(0, APP_HOME_COLUMN_ROWS),
-    graduating: [...bonding.filter(matches("graduating", bases.graduating)), ...sales.filter((sale) => inBonding(sale) && matches("graduating", bases.all)(sale))]
-      .sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS),
+    new: appHomeLaneRows([...fresh.filter(matches("new", bases.new)), ...sales.filter((sale) => !inBonding(sale) && matches("new", bases.all)(sale))]
+      .sort(compareNewProgress), isSale),
+    graduating: appHomeLaneRows([...bonding.filter(matches("graduating", bases.graduating)), ...sales.filter((sale) => inBonding(sale) && matches("graduating", bases.all)(sale))]
+      .sort(compareBondingProgress), isSale),
     graduated,
   };
 }

@@ -24,8 +24,8 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * A presale raising now is a lane row too (Jose, 2026-12-17): open and
  * started, or past its end with its target reached, waiting for its pool. Its
  * `progress_bps` is its fill (raised over target, at most 10000), so it sits
- * in `new` under the cut and in `graduating` from it; its `sale` carries the
- * raise and `curve` is null. An upcoming, pending, failed or cancelled sale is
+ * in `new` under the cut and in `graduating` from it, always on its lane
+ * (`APP_HOME_SALE_SEATS`); its `sale` carries the raise and `curve` is null. An upcoming, pending, failed or cancelled sale is
  * on no lane; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
@@ -79,6 +79,16 @@ export function compareNewProgress(a: NewPosition, b: NewPosition): number {
 export function compareBondingProgress(a: BondingPosition, b: BondingPosition): number {
   return (b.progressBps ?? -1) - (a.progressBps ?? -1)
     || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
+}
+
+/** Seats New and Bonding keep for presales. Only Home lists them, and one that nobody has backed yet ranks last. */
+export const APP_HOME_SALE_SEATS = 5;
+
+/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. Shared by the read, hints, and browser. */
+export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean): Row[] {
+  const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
+  const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
+  return ranked.filter((row) => shown.has(row));
 }
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
