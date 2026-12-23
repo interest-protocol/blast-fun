@@ -305,18 +305,18 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
 }
 
 /**
- * A filling curve's buys and sells in the window, tiny ones too, from the sides its base already read. Undefined for
- * any other coin (`dex_swaps` has its split), with a trade kind hidden, on rows cached before `all_n`, and without a
+ * A filling curve's own buys and sells in the window, tiny ones too, from the sides its base already read. Undefined for
+ * any other coin (`dex_swaps` has its split), with a trade kind hidden, on rows cached before `curve_n`, and without a
  * trade: the base picks its coins and their sides in two reads, so no rows is no proof of a quiet window.
  */
 export function curveTradesOf(facts: Candidate["facts"], { sides, kinds }: Pick<HomeDiscoverBase, "sides" | "kinds">): AppHomeCoin["curve_trades"] {
   if (!isFillingCurve(facts) || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) return undefined;
   const id = facts.presale_id ?? facts.coin_type;
   const counts = { trade_buy: 0, trade_sell: 0 };
-  for (const { sale, kind, all_n } of sides) {
+  for (const { sale, kind, curve_n } of sides) {
     if (sale !== id || (kind !== "trade_buy" && kind !== "trade_sell")) continue;
-    if (all_n === undefined) return undefined;
-    counts[kind] += Number(all_n);
+    if (curve_n === undefined) return undefined;
+    counts[kind] += Number(curve_n);
   }
   return counts.trade_buy + counts.trade_sell > 0 ? { buys: counts.trade_buy, sells: counts.trade_sell } : undefined;
 }

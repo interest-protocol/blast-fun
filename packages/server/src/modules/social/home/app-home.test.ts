@@ -116,7 +116,7 @@ test("a graduated coin whose cached curve row still reads live (cache skew) is i
 });
 
 test("a filling curve's row counts its buys and sells, tiny ones too, and says nothing it cannot count", () => {
-  const side = (sale: string, kind: string, all_n: string | undefined) => ({ sale, kind, n: "0", all_n });
+  const side = (sale: string, kind: string, curve_n: string | undefined) => ({ sale, kind, n: "0", curve_n });
   const kinds = ["trade_buy", "trade_sell"];
   const sides = [side("a", "trade_buy", "20"), side("a", "trade_buy", "7"), side("a", "trade_sell", "9"), side("a", "burn", "4"), side("b", "trade_buy", "1")];
   const read = (coin: Candidate, rows: unknown[] = sides, shown = kinds) => curveTradesOf(coin.facts, { sides: rows, kinds: shown } as never);
