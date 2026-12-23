@@ -13,7 +13,6 @@
     "test:scripts": "node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts' 'apps/db-backup/*.test.mjs'",
     "test:backend": "npm run test:scripts && npm test -w @blast/backend-api",
     "test:packages": "npm test -w @blast/core -w @blast/server -w @blast/workers",
-    "test:other": "npm run test:backend && npm run test:packages",
     "test:partner-live": "npm run test:partner-live --workspaces --if-present",
     "test:integration": "BLAST_INTEGRATION_OWNED_ONLY=1 npm run test:integration --workspaces --if-present",
     "gate": "npm run lint && npm run typecheck && npm test && npm run test:partner-live && npm run test:integration",
