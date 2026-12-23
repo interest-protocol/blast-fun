@@ -18,8 +18,8 @@ import styles from "./BuyMode.module.css";
 export function BuyModeFace({ coin }: Readonly<{ coin: BuyModeCoin | undefined }>) {
   const register = use(BuyModeFaces);
   const paid = usePaidCoin(coin?.key ?? "");
-  // Another coin starts clean. So does this one when its Boosted tag goes: a press meant for the tag must not land on the coin.
-  return coin && register ? <Face coin={coin} key={`${coin.key},${paid}`} register={register} /> : null;
+  // Its Boosted tag is one of its terms: a press meant for a tag that just went must not land on the coin.
+  return coin && register ? <Face coin={{ ...coin, terms: `${coin.terms},${paid}` }} key={coin.key} register={register} /> : null;
 }
 
 /** A scroll carries a coin along: its place in the page stays the same. */
