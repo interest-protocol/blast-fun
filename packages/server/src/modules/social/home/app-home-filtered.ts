@@ -5,7 +5,6 @@ import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market
 import {
   APP_HOME_BONDING_MIN_BPS,
   APP_HOME_COLUMN_ROWS,
-  APP_HOME_COLUMNS,
   appHomeLaneRows,
   compareBondingProgress,
   compareNewProgress,
@@ -35,7 +34,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 
 /** Facts the bases do not carry as the rows show them, read only for the filters that ask. */
 type Observations = Readonly<{
-  holders?: Partial<Record<AppHomeColumn, ReadonlyMap<string, number>>>;
+  holders?: ReadonlyMap<string, number>;
   lastTrades?: ReadonlyMap<string, number>;
   presaleCaps?: ReadonlyMap<string, number>;
 }>;
@@ -77,19 +76,20 @@ export function filteredHomeColumns(
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
   const matches = (column: AppHomeColumn, { bounds }: ColumnBase) => (candidate: Candidate) => matchesAppHomeLaneFilter(filters[column], {
     marketCapUsd: presaleCaps?.get(keyOf(candidate)) ?? candidate.marketCapUsd,
-    holders: holders?.[column]?.get(candidate.coinType) ?? null,
+    holders: holders?.get(candidate.coinType) ?? null,
     volumeUsd: candidate.inputs.volume,
     verified: isKnownDeployer(candidate.facts),
     launchedMs: candidate.launchedMs,
     progressBps: candidate.progressBps ?? null,
     lastTradeMs: lastTrades?.get(candidate.coinType) ?? null,
   }, bounds.clockMs);
-  // The bases are cached apart, so a coin that just graduated can still read as a filling curve.
+  // The bases are cached apart, so a coin that just graduated can still read as a filling curve or a raising sale.
   const graduated = bases.all.candidates.filter(({ facts }) => isGraduated(facts));
   const moved = new Set(graduated.map(({ coinType }) => coinType));
-  const curves = bases.curves.candidates.filter((candidate) => candidate.progressBps != null && !moved.has(candidate.coinType));
+  const unmoved = ({ coinType }: Candidate) => !moved.has(coinType);
+  const curves = bases.curves.candidates.filter((candidate) => candidate.progressBps != null && unmoved(candidate));
   const inBonding = (candidate: Candidate) => (candidate.progressBps ?? 0) >= APP_HOME_BONDING_MIN_BPS || candidate.facts.curve_lifecycle === "migration_ready";
-  const sales = raisingSales(bases.sales);
+  const sales = raisingSales(bases.sales).filter(unmoved);
   const isSale = ({ facts }: Candidate) => isPresaleNotTrading(facts);
   const lane = (column: "new" | "graduating", of: (candidate: Candidate) => boolean) => [
     ...curves.filter(of).filter(matches(column, bases.curves)),
@@ -148,8 +148,8 @@ async function readValues(db: ReadableDatabase, sql: string, coins: readonly str
   return new Map(rows.map(({ coin_type, value }) => [coin_type, Number(value)]));
 }
 
-const readHolders = (db: ReadableDatabase, coins: readonly string[], { marketCheckpoint, clockMs }: HomeBounds) =>
-  readValues(db, HOLDERS_SQL, coins, [marketCheckpoint, clockMs]);
+const readHolders = (db: ReadableDatabase, coins: readonly string[], { marketCheckpoint, marketClockMs, clockMs }: HomeBounds) =>
+  readValues(db, HOLDERS_SQL, coins, [marketCheckpoint, marketClockMs ?? clockMs]);
 
 function readLastTrades(db: ReadableDatabase, coins: readonly string[], { bounds, kinds }: HomeDiscoverBase, seconds: number) {
   const tradeKinds = TRADE_KINDS.filter((kind) => kinds.includes(kind));
@@ -159,17 +159,25 @@ function readLastTrades(db: ReadableDatabase, coins: readonly string[], { bounds
   return readValues(db, withSwaps ? LAST_TRADES_SQL : LAST_TAPE_TRADES_SQL, coins, [clockMs - seconds * 1_000, clockMs, marketCheckpoint, tradeKinds]);
 }
 
+/** No more terms reads at once than the rows of one lane ask for. */
+const TERMS_AT_ONCE = APP_HOME_COLUMN_ROWS;
+
 /** A coin that graduated from a presale can have its supply only in the sale's terms, as its row does. */
 async function readPresaleCaps(graduated: readonly Candidate[], { terms, nowMs, signal }: HomeReadContext): Promise<ReadonlyMap<string, number>> {
   const missing = graduated.filter(({ facts }) => facts.presale_id !== null && facts.total_supply === null && facts.supply === null && settledPriceOf(facts, nowMs) !== null);
   if (!terms || missing.length === 0) return new Map();
-  const supplies = await readSupplies(terms, missing.map(({ facts }) => facts.presale_id!), signal);
-  return new Map(missing.flatMap(({ facts }) => {
-    const id = facts.presale_id!;
-    const supply = supplyOf(supplies.get(id)?.supply.total ?? null, facts.escrowed)?.circulating ?? null;
-    const cap = fdvOf(settledPriceOf(facts, nowMs)?.price ?? null, supply, facts.sale_decimals);
-    return cap === null ? [] : [[id, Number(cap)] as const];
-  }));
+  const caps = new Map<string, number>();
+  for (let from = 0; from < missing.length; from += TERMS_AT_ONCE) {
+    const coins = missing.slice(from, from + TERMS_AT_ONCE);
+    const supplies = await readSupplies(terms, coins.map(({ facts }) => facts.presale_id!), signal);
+    for (const { facts } of coins) {
+      const id = facts.presale_id!;
+      const supply = supplyOf(supplies.get(id)?.supply.total ?? null, facts.escrowed)?.circulating ?? null;
+      const cap = fdvOf(settledPriceOf(facts, nowMs)?.price ?? null, supply, facts.sale_decimals);
+      if (cap !== null) caps.set(id, Number(cap));
+    }
+  }
+  return caps;
 }
 
 /** The filtered board's columns, and each Graduated coin's newest trade when the board is filtered by it. */
@@ -179,18 +187,17 @@ export async function readFilteredHomeColumns(
   const graduated = bases.all.candidates.filter(({ facts }) => isGraduated(facts));
   const filter = filters.graduated;
   const seconds = filter?.trade_seconds;
-  const byHolders = APP_HOME_COLUMNS.filter((column) => filters[column]?.min_holders !== undefined);
-  // One read for New and Bonding: their curves come from the same base.
-  const curveHolders = byHolders.some((column) => column !== "graduated")
-    ? readStep("app_home", "filter_holders", () => readHolders(db, typesOf(bases.curves.candidates), bases.curves.bounds), { window }) : undefined;
+  const byHolders = (column: AppHomeColumn) => filters[column]?.min_holders !== undefined;
+  const counted = [...(byHolders("new") || byHolders("graduating") ? bases.curves.candidates : []), ...(byHolders("graduated") ? graduated : [])];
+  // The newer base's bounds, as the rows' own counts are read (`readAppHome`), so a row never shows fewer than the filter asks.
+  const newest = bases.curves.bounds.marketCheckpoint >= bases.all.bounds.marketCheckpoint ? bases.curves.bounds : bases.all.bounds;
   const [holders, lastTrades, presaleCaps] = await Promise.all([
-    Promise.all(byHolders.map(async (column) => [column, await (column === "graduated"
-      ? readStep("app_home", "filter_holders", () => readHolders(db, typesOf(graduated), bases.all.bounds), { window })
-      : curveHolders!)] as const)),
+    counted.length === 0 ? undefined
+      : readStep("app_home", "filter_holders", () => readHolders(db, typesOf(counted), newest), { window }),
     seconds === undefined ? undefined
       : readStep("app_home", "filter_last_trades", async () => readLastTrades(db, typesOf(graduated), bases.all, seconds), { window }),
     filter?.min_cap === undefined && filter?.max_cap === undefined ? undefined
       : readStep("app_home", "filter_presale_caps", () => readPresaleCaps(graduated, context), { window }),
   ]);
-  return { columns: filteredHomeColumns(bases, window, filters, { holders: Object.fromEntries(holders), lastTrades, presaleCaps }), lastTrades };
+  return { columns: filteredHomeColumns(bases, window, filters, { holders, lastTrades, presaleCaps }), lastTrades };
 }

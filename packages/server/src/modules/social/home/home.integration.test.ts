@@ -345,6 +345,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       appHomeFiltered: createReadCache<AppHome>(10_000, 64, readNow),
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),
       discoverBase: createReadCache<HomeDiscoverBase>(10_000, 6, readNow),
+      fillingCurves: createReadCache<HomeDiscoverBase>(10_000, 2, readNow, { ms: 20_000, label: "test.filling-curves" }),
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
       marketRows: createReadCache<MarketSnapshot>(10_000, 512, readNow),
       portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, readNow),
@@ -3592,6 +3593,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
   withFixture(async ({ replica, appHomeInstance, forget }) => {
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
+    let queued: Promise<readonly Response[]> | undefined;
     let hold = false;
     let fail = false;
     const read = appHomeInstance(() => {
@@ -3614,22 +3616,61 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
       await Promise.race([entered.promise, running.then(() => assert.fail("the cold load never reached the replica"))]);
       // Block only assembly, not the shared bases other requests need. Now exercise a fleet-only hit.
       forget();
-      const busy = await read(`${filtered("30")}&live_metrics=1`);
+      // Eight wait for the slot; the one past them is told to retry, and the first in line builds once it frees.
+      const waiting = Array.from({ length: 9 }, (_, index) => read(`${filtered(String(30 + index))}&live_metrics=1`));
+      const busy = await Promise.race(waiting);
       assert.equal(busy.status, 503);
       assert.match(busy.headers.get("cache-control") ?? "", /no-store/);
+      queued = Promise.all(waiting);
       assert.equal((await read(filtered("10.00"))).status, 200, "a shared hit does not need a slot");
       assert.equal((await read("?window=24h")).status, 200, "ordinary Home never takes a filtered slot");
     } finally {
       resume.resolve();
-      await running;
+      await Promise.all([running, queued]);
     }
     assert.equal((await running).status, 200);
+    const statuses = (await queued!).map((response) => response.status);
+    assert.ok(statuses.includes(200) && statuses.every((status) => status === 200 || status === 503), `a queued build runs once the slot frees: ${statuses.join()}`);
     fail = true;
     assert.ok((await read(filtered("40"))).status >= 500);
     fail = false;
     assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
     assert.equal((await read(`${filtered("30")}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
+
+test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {
+  let elapsed = 0;
+  return withFixture(async ({ replica, appHomeInstance }) => {
+    const slow = Promise.withResolvers<void>();
+    let refreshing = false;
+    let hold = false;
+    const read = appHomeInstance(() => ({
+      async read(sql, ...rest) {
+        if (hold && sql.includes("lp.lifecycle='migration_ready' OR lp.graduation_target > 0")) {
+          refreshing = true;
+          await slow.promise;
+          throw new Error("fixture curves failure");
+        }
+        return replica.read(sql, ...rest);
+      },
+    }));
+    const holders = async (min: number) => {
+      const response = await read(`?window=24h&live_metrics=1&new_min_holders=${min}`);
+      assert.equal(response.status, 200);
+      return appHomeSchema.parse(await response.json()).columns.new.length;
+    };
+    const first = await holders(1);
+    hold = true;
+    elapsed = 11_000;
+    try {
+      assert.ok(await holders(2) <= first);
+      assert.ok(refreshing, "the curves refresh behind the answer");
+    } finally {
+      slow.resolve();
+    }
+    assert.ok(await holders(3) <= first);
+  }, { cached: true, elapsedMs: () => elapsed });
+});
 
 test("App Home builds of every window together send no more replica reads at once than their limit", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {

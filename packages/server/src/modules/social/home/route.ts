@@ -108,6 +108,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     discover?: ReadCache<HomeCoinsPage>;
     /** One window read shared by every sort, filter and page of that window. */
     discoverBase?: ReadCache<HomeDiscoverBase>;
+    /** Every filling curve, the largest base: read only while a board is filtered, and served stale while it refreshes. */
+    fillingCurves?: ReadCache<HomeDiscoverBase>;
     /** The app Home's answer per window. */
     appHome?: ReadCache<AppHome>;
     appHomeFiltered?: ReadCache<AppHome>;
@@ -219,9 +221,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const loadBase: ReadLoad<HomeDiscoverBase> = (baseReadAt) => readStep("home_discover", "base",
       () => readHomeDiscoverBase(db, window, stage, ctxRead, shared && { shared, now, readAt: baseReadAt }),
       { window });
-    if (!caches?.discoverBase) return loadBase(readAt);
+    const cache = stage === FILLING_CURVES_BASE ? caches?.fillingCurves : caches?.discoverBase;
+    if (!cache) return loadBase(readAt);
     let built = false;
-    const value = await caches.discoverBase.read(homeDiscoverBaseKey(window, stage, ctxRead), (baseReadAt) => {
+    const value = await cache.read(homeDiscoverBaseKey(window, stage, ctxRead), (baseReadAt) => {
       built = true;
       return loadBase(baseReadAt);
     }, (_, baseReadAt) => readAt(baseReadAt));
