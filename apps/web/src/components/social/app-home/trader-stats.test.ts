@@ -209,9 +209,9 @@ test("trader stats: the read's last-known stats fill a quiet row, and a frame's 
   }));
   assert.ok(frame);
   const changed = { ...frame, holdersAtMs: NOW, dev: { bps: null, sold: null } };
-  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, undefined);
-  const successor = { ...curve, traderStatsAsOfMs: NOW };
-  assert.equal(traderHealthOf(changed, "24h", NOW, false, successor).devBps, 450);
+  assert.equal(traderHealthOf(changed, "24h", NOW, false, { ...curve, traderStatsAsOfMs: NOW - 1 }).devBps, 450, "a frame without a Dev keeps the read's on screen");
+  const moved = traderHealthOf({ ...changed, dev: { bps: 460, sold: null } }, "24h", NOW, false, curve);
+  assert.deepEqual([moved.devBps, moved.devSold], [460, false], "a moved fee cap's frame has the share, the read has the sale");
   const live = coinStatsOf({}, { window: "24h", health: traderHealthOf(frame, "24h", NOW, false, curve) });
   assert.deepEqual(shown(live), { net: "−$20", top10: "22%", dev: "Dev sold" }, "on its curve, the frame wins every figure");
 

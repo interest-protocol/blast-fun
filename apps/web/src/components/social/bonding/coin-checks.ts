@@ -17,7 +17,8 @@ import { THIN_POOL_USD, type CheckStats } from "./coin-risk.ts";
  * The frame's `health` block is laid over the polled read's figures rather than passed to
  * `traderHealthOf` as a lane stat, because that function takes Home's `LiveStat` and a coin page's
  * frame is not one. Only the answered fields are laid over: the relay sends `null` for a figure it
- * does not have, and `null` is not zero -- it must never overwrite a share the read did answer.
+ * does not have, and `null` is not zero -- it must never overwrite a share the read did answer. The frames of a coin
+ * whose launcher is no longer its Dev carry no Dev: the read's stands, or a trade would blank it until the next read.
  *
  * Where both have a share the frame wins, because the frame is already the newer of the two
  * wherever it is non-null (`statsAfterRead` drops a frame older than the read before this sees it).
@@ -36,11 +37,6 @@ export function frameHealth(stats: LiveCoinStats | null, read: TraderHealth = {}
     delete fallback.top10OutsideCoverage;
   }
   if (health.devBps !== null || health.devSold !== null) delete fallback.noDev;
-  else {
-    // A newer frame can invalidate the launcher's figures on a cap transfer.
-    delete fallback.devBps;
-    delete fallback.devSold;
-  }
   return {
     ...fallback,
     ...(health.devSold !== null && { devSold: health.devSold }),
@@ -184,19 +180,25 @@ function devSelling(health: TraderHealth): Readonly<{ text: string; say: string;
  * the worse of the two. Before either source gives what the dev bought, it reads "sold" with no
  * band, never a guess. No launcher, no row: a sale's coin or an ecosystem coin says nothing here.
  */
-export function devCheck(health: TraderHealth): CoinStat | undefined {
+export function devCheck(health: TraderHealth, who: "dev" | "launcher" = "dev"): CoinStat | undefined {
   if (health.noDev) return undefined;
   const selling = devSelling(health);
   // A sale with no share to place (the supply is unknown) is still a fact; it has no band to set.
-  if (health.devBps == null) return selling?.sold ? { text: "Has sold", value: 0, sold: true, unbanded: true, say: "The dev has sold" } : undefined;
+  if (health.devBps == null) return selling?.sold ? { text: "Has sold", value: 0, sold: true, unbanded: true, say: `The ${who} has sold` } : undefined;
   const held = checkShareText(health.devBps);
   return {
     text: selling ? `Holds ${held} \u00b7 ${selling.text}` : `Holds ${held}`,
     value: health.devBps,
     ...(selling?.sold && { sold: true as const }),
     ...(selling?.percent !== undefined && { sellPercent: selling.percent }),
-    say: `The dev holds ${held}${selling?.say ?? ""}`,
+    say: `The ${who} holds ${held}${selling?.say ?? ""}`,
   };
+}
+
+/** The launcher's own row, written as the dev's: only once another wallet is the dev, so one wallet never has two rows. */
+function launcherCheck(read: NonNullable<HomeCoin["trader_stats"]>["launcher"]): CoinStat | undefined {
+  if (!read) return undefined;
+  return devCheck({ devBps: read.bps, devSold: read.sold, devBoughtBps: read.bought_bps?.toString(), devSoldBps: read.sold_bps?.toString() }, "launcher");
 }
 
 /**
@@ -348,7 +350,10 @@ function unread(health: TraderHealth): boolean {
  */
 export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders, liquidityUsd, dev, statsRetry }: CheckSource): CheckStats {
   const merged = frameHealth(streamed, { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameOnlyShares(latest) });
-  const read = { ...merged, ...devTradesOf(latest, devHealth, merged) };
+  const launcher = coin.trader_stats?.launcher;
+  // A frame's totals are the launcher's. With another wallet as the dev they are never the dev's.
+  const trades = launcher ? { devBoughtBps: null, devSoldBps: null } : devTradesOf(latest, devHealth, merged);
+  const read = { ...merged, ...trades };
   // A frame that measured a share has holder data even when the row's list came back empty.
   const unheld = coin.top_holders.holders.length === 0 && !read.top10OutsideCoverage && !((read.top10Bps ?? 0) > 0);
   const health = unheld ? { ...read, top10Bps: null, top10Missing: true as const } : read;
@@ -362,6 +367,7 @@ export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders
     trades: noTradesStat([coin], latest?.tradedSinceMs),
     ...(curve && { curve }),
     dev: devCheck(health),
+    launcher: launcherCheck(launcher),
     largest: largestStat(coin.top_holders, coin.trader_stats?.top10_excludes_services === true, dev),
     top25: top25Stat(health),
     ...(((statsRetry && unread(health)) || devAccountPending(coin.top_holders, dev)) && { unread: true as const }),

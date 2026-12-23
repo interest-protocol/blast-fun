@@ -765,7 +765,7 @@ test("the trade address explains every matching wallet icon on buys and sells", 
   const history = { ...state, view: { ...state.view!, rows: [tagged, { ...row, kind: "venue_buy" as const, position: "1:0:0:0" }] } };
   for (const compact of [true, false]) {
     const html = render({ compact, activity: history }, row.actor);
-    assert.match(html, /Dev\. This wallet launched the coin\./);
+    assert.match(html, /Dev\. This wallet owns the coin’s creator fees now\./);
     assert.match(html, /Whale\. A trade met Blast’s large-trade size/);
     assert.match(html, /Sniper\. This wallet’s first buy came soon after public trading opened/);
     assert.match(html, /data-wallet-label="deployer".*data-wallet-label="whale".*data-wallet-label="sniper"/);

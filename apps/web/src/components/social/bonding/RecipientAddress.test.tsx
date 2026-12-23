@@ -19,7 +19,7 @@ test("a confirmed recipient name copies the original wallet and cannot follow a 
   const writeText = async (value: string) => { copies.push(value); };
   Object.defineProperty(window.navigator, "clipboard", { value: { writeText }, configurable: true });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  const show = (address: string) => act(async () => root.render(withQueryClient(client, <RecipientAddress address={address} dev />)));
+  const show = (address: string) => act(async () => root.render(withQueryClient(client, <RecipientAddress address={address} label="Dev" />)));
   client.setQueryData([...queryKeys.suiName(wallet), "confirmed"], "nova.sui");
   client.setQueryData(queryKeys.suiName(other), "reverse-only.sui");
   await show(wallet);

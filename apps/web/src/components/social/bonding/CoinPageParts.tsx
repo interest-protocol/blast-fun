@@ -220,7 +220,7 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
         <thead><tr><th>Destination</th><th>Supply</th><th>Funds raised</th></tr></thead>
         <tbody>{allocations.map(({ id, name, address, tokens, quote: share, vested }) =>
           <tr key={id}><th scope="row">{address
-            ? <RecipientAddress address={address} dev={name === "Dev"} />
+            ? <RecipientAddress address={address} label={name === "Dev" || name === "Launcher" ? name : undefined} />
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
       {curve.incomplete && <p>Some launch terms are unavailable.</p>}

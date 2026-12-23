@@ -39,7 +39,7 @@ function previewCurve({ launch, economics, plan }: CurveRead) {
   return curveRisk({
     plan, economics, virtual: inputs.virtualQuote, target: inputs.graduationTarget, raised: inputs.quoteReserve,
     burns: burnFigures(null, inputs, inputs, false), quote: launch.quoteType, quoteDecimals: decimals,
-    amount: n => decimals === null ? "—" : formatAmountShort(n, decimals), launcher: null,
+    amount: n => decimals === null ? "—" : formatAmountShort(n, decimals), dev: null, launcher: null,
   });
 }
 

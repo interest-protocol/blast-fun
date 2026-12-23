@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { riskCardText } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import { checkLabel, checkNote, coinChecks, coinRiskModel, dockVerdictState, judgedChecks, levelReason, SUPPLY_NOTE } from "./coin-risk.ts";
+import { checkLabel, checkNote, coinChecks, coinRiskModel, dockVerdictState, judgedChecks, levelReason, riskFacts, SUPPLY_NOTE } from "./coin-risk.ts";
 
 const share: CoinShareModel = {
   coinType: "0x1::nova::NOVA", iconUrl: null, symbol: "NOVA", name: "Nova", quote: null, stage: "bonding",
@@ -83,15 +83,37 @@ describe("coinChecks", () => {
   });
 });
 
+const DEV_NOTE = "The wallet that owns this coin\u2019s creator fees now";
+
+// Jose, 2026-12-23: "use both in both components and label them correctly".
+describe("a coin whose launcher passed the creator fees on", () => {
+  const dev = { text: "Holds 1.6% · hasn’t sold", value: 163, say: "" };
+  const launcher = { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true as const, say: "" };
+  it("shows both wallets, says which is which, and the launcher's sale still sets the level", () => {
+    const checks = coinChecks({ top10: share10(1_000), dev, launcher });
+    assert.deepEqual(checks?.rows.map(({ key, state }) => [key, state]), [["top10", "ok"], ["dev", "ok"], ["launcher", "risk"]]);
+    assert.equal(levelReason(checks, "risk"), "launcher sold 100% of buy");
+    assert.deepEqual(riskFacts(checks).slice(1).map(({ label, note }) => [label, note]), [
+      ["Dev", DEV_NOTE], ["Launcher", "The wallet that launched this coin. It no longer owns the creator fees"],
+    ]);
+    const card = coinRiskModel({ share, ...judgedChecks({ top10: share10(1_000), dev, launcher }, "ok"), ...none });
+    assert.deepEqual(card?.checks.map(({ label, value }) => [label, value]), [["Launcher holds", "0% · sold"], ["Dev holds", "1.6%"]]);
+  });
+  it("is not Low while nobody knows how much the launcher sold", () => {
+    const few = { text: "Only 3", value: 3, say: "", unbanded: true as const };
+    assert.equal(judgedChecks({ dev, launcher: { ...launcher, sellPercent: undefined }, holders: few }, "ok").level, null);
+  });
+});
+
 describe("the share card's Dev cell", () => {
   it("reads the holding, with sold only when the dev sold", () => {
     const model = (text: string, value: number) => coinRiskModel({ share, ...judgedChecks({ top10: share10(1_000), dev: { text, value, say: "" } }, "ok"), ...none });
-    assert.deepEqual(model("Holds 34.8% · sold", 3_480)?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }]);
-    assert.deepEqual(model("Holds 5.1% · hasn’t sold", 510)?.checks, [{ label: "Dev holds", value: "5.1%", state: "watch" }]);
+    assert.deepEqual(model("Holds 34.8% · sold", 3_480)?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk", note: DEV_NOTE }]);
+    assert.deepEqual(model("Holds 5.1% · hasn’t sold", 510)?.checks, [{ label: "Dev holds", value: "5.1%", state: "watch", note: DEV_NOTE }]);
   });
   it("keeps \"sold\" and leaves the percent to the coin page row", () => {
     const model = coinRiskModel({ share, ...judgedChecks({ top10: share10(1_000), dev: { text: "Holds 0% · sold 100% of buy", value: 0, sellPercent: 100, sold: true, say: "" } }, "ok"), ...none });
-    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "0% · sold", state: "risk" }]);
+    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "0% · sold", state: "risk", note: DEV_NOTE }]);
   });
   it("gives a sale with no share to place no band", () => {
     assert.equal(coinChecks({ dev: { text: "Has sold", value: 0, sold: true, unbanded: true, say: "" } })?.worst, undefined);
@@ -139,7 +161,7 @@ describe("coinRiskModel", () => {
     const model = coinRiskModel({ share, ...judgedChecks(stats, "watch"), bundle: { label: "Bundle", value: "Yes · 12%", state: "watch" }, holders: 1284, liquidity: null, burned: "12.4M NOVA" });
     assert.equal(model?.state, "risk");
     assert.deepEqual(model?.top10, { bps: 4_100, text: "41%", state: "risk" });
-    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk" }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
+    assert.deepEqual(model?.checks, [{ label: "Dev holds", value: "34.8% · sold", state: "risk", note: DEV_NOTE }, { label: "Bundle", value: "Yes · 12%", state: "watch" }]);
     assert.deepEqual(model?.facts.map(fact => fact.label), ["Holders", "Market cap", "Burned"]);
     assert.equal(model?.facts[0]?.value, "1,284");
   });
