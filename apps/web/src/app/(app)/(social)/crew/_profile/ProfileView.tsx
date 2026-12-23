@@ -28,20 +28,28 @@ import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
 const noToken = async () => null;
 
+type SavedDetails = Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "links" | "cover_url" | "hide_x">;
+
+/** A profile with the owner's details over it: their X account shows here as others see it. */
+function withDetails(profile: ProfileScreenProfile, { hide_x, ...details }: SavedDetails | ProfilePreview, xHandle: string | null): ProfileScreenProfile {
+  const next = { ...profile, ...details };
+  return hide_x === undefined ? next : { ...next, x_handle: hide_x ? null : xHandle };
+}
+
 /**
  * The owner's saved details over the server's profile, and over those a
  * save's details shown before the server answers (taken back on a refusal).
  */
-function useEditedProfile(profile: ProfileScreenProfile, own: boolean): {
+function useEditedProfile(profile: ProfileScreenProfile, own: boolean, xHandle: string | null): {
   confirmed: ProfileScreenProfile;
   shown: ProfileScreenProfile;
-  setEdited: (edited: Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "links" | "cover_url">) => void;
+  setEdited: (edited: SavedDetails) => void;
   setPreview: (preview: ProfilePreview | null) => void;
 } {
-  const [edited, setEdited] = useState<Pick<SocialProfileEdit, "display_name" | "avatar_url" | "bio" | "links" | "cover_url"> | null>(null);
+  const [edited, setEdited] = useState<SavedDetails | null>(null);
   const [preview, setPreview] = useState<ProfilePreview | null>(null);
-  const confirmed = edited && own ? { ...profile, ...edited } : profile;
-  const shown = preview && own ? { ...confirmed, ...preview } : confirmed;
+  const confirmed = edited && own ? withDetails(profile, edited, xHandle) : profile;
+  const shown = preview && own ? withDetails(confirmed, preview, xHandle) : confirmed;
   return { confirmed, shown, setEdited, setPreview };
 }
 
@@ -74,7 +82,8 @@ export function ProfileView({
   const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editField, setEditField] = useState<ProfileEditField>("name");
-  const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
+  const xHandle = account.account?.x_handle ?? null;
+  const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own, xHandle);
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
   const share = (sheet: boolean) => shareProfile(profile.callsign, shown.display_name, sheet);
   // Do not flash the visitor layout while the browser restores the owner's session.
@@ -102,6 +111,7 @@ export function ProfileView({
       key={profile.callsign}
       api={api}
       avatarUrl={shown.avatar_url}
+      coverUrl={shown.cover_url}
       callsign={profile.callsign}
       field={editField}
       onClose={() => setEditing(false)}
@@ -111,10 +121,10 @@ export function ProfileView({
         setEditing(true);
       }}
       onSaved={(edit) => {
-        setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, links: edit.links, cover_url: edit.cover_url });
-        // A preview that asked before the save asks again; a first read still out would be reused, so it is dropped.
+        setEdited({ display_name: edit.display_name, avatar_url: edit.avatar_url, bio: edit.bio, links: edit.links, cover_url: edit.cover_url, hide_x: edit.hide_x });
+        // A preview that asked before the save starts over, so an X account hidden since never stays on it.
         const seen = { queryKey: queryKeys.profiles.read(profile.callsign, "preview") };
-        void client.cancelQueries(seen).then(() => client.invalidateQueries(seen));
+        void client.cancelQueries(seen).then(() => client.resetQueries(seen));
         const callsignChanged = edit.callsign && edit.callsign !== profile.callsign;
         // Refresh the shell only for details carried by `me`.
         if (callsignChanged || edit.display_name !== confirmed.display_name || edit.avatar_url !== confirmed.avatar_url) {
@@ -126,6 +136,7 @@ export function ProfileView({
         }
       }}
       open={editing}
+      xHandle={xHandle}
     />
   </>;
 }

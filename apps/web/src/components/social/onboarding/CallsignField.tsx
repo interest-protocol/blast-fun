@@ -8,25 +8,20 @@ import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { CALLSIGN_MAX_LENGTH, callsignMessage, type CallsignCheck, type CallsignMessage } from "./onboarding-flow";
 import styles from "./Onboarding.module.css";
 
-/** What the line says: nothing about the call sign you already have, and what happens to its links once it changes. */
-function fieldMessage(check: CallsignCheck, changed: boolean): CallsignMessage {
-  if (!changed) return { text: "", tone: "muted" };
-  const message = callsignMessage(check);
-  return message.tone === "ok" ? { ...message, text: "Available. Your old links still work." } : message;
-}
+const UNCHANGED: CallsignMessage = { text: "", tone: "muted" };
 
 export function CallsignField({ value, check, changed, disabled = false, onChange }: Readonly<{
   value: string;
   check: CallsignCheck;
-  /** Whether it differs from the saved call sign. */
+  /** Whether it differs from the saved handle. */
   changed: boolean;
   disabled?: boolean;
   onChange: (value: string) => void;
 }>) {
-  const message = fieldMessage(check, changed);
+  const message = changed ? callsignMessage(check) : UNCHANGED;
   return (
     <div className={styles.field}>
-      <label htmlFor="blast-callsign">Call sign</label>
+      <label htmlFor="blast-callsign">Handle</label>
       <FieldBox element="div">
         <span aria-hidden="true" className={styles.pre}>@</span>
         <FieldBoxInput aria-describedby="blast-callsign-message" aria-invalid={message.tone === "bad" || undefined}
