@@ -375,6 +375,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     name,
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
+    presaleId: coin.presale_id,
     href: coinPagePath(coin.coin_type),
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,

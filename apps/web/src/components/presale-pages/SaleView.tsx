@@ -1608,7 +1608,7 @@ export function SaleView({
       {/* The way back and the recent coins share the row above both columns; the buy box starts beside the name. */}
       <div className={cx("sale-top")}>
         <SaleBackBar listed={false} />
-        <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
+        <RecentCoins raising coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
       </div>
       <div className={cx("sale-main")}>
         <SaleHead detail={detail} now={now} />

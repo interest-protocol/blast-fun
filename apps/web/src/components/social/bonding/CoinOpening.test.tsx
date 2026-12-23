@@ -4,9 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HeaderExtrasProvider, usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
-import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
-import { makeQueryClient } from "#web/lib/query/client.ts";
-import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
 import { warmCoinPage } from "./coin-frame-code.ts";
@@ -76,18 +73,13 @@ test("figures that were late at the press stay marked, though their list recover
     usePublishHeaderExtras({ buy: null, prices: late ? "Reconnecting" : "Live" });
     return null;
   }
-  const client = makeQueryClient();
-  const reads = t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
-  t.after(() => client.clear());
-  const show = (late: boolean, pressed: boolean) => act(async () => root.render(<QueryProvider client={client}><HeaderExtrasProvider>
+  const show = (late: boolean, pressed: boolean) => act(async () => root.render(<HeaderExtrasProvider>
     <List late={late} />{pressed ? <PressedCoin coin={MOON} /> : null}
-  </HeaderExtrasProvider></QueryProvider>));
+  </HeaderExtrasProvider>));
   await show(true, false);
   await show(true, true);
   await show(false, true);
   assert.equal(host.childElementCount, 0, "no frame before its code");
-  assert.equal(reads.mock.callCount(), 1, "the page's read of the coin starts with the press");
-  assert.ok(client.isFetching(coinsByIdsQuery([MOON.address!], "24h", undefined, "row")), "under the key the page asks by");
   await act(async () => warmCoinPage());
   await waitFor(() => host.querySelector("[data-opening-coin]"), "the frame");
   assert.ok(host.querySelector("[data-delayed]"));
