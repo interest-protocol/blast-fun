@@ -26,7 +26,7 @@ const order = {
 const refused = (reason: string) => Response.json({ status: "refused", reason });
 
 /** The open name form of a signed-in buyer. `calls` lists each order, and the id each check asked about; a `read` of null is a server error. */
-async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null; usdcAtoms?: () => string }>) {
+async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null | Promise<CoinNameRead>; usdcAtoms?: () => string }>) {
   const calls: string[] = [];
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -37,7 +37,7 @@ async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response 
     if (url.includes("/api/launchpad/coin-names/")) {
       const asked = decodeURIComponent(url.split("/").at(-1)!);
       reads.push(asked);
-      const read = answers.read ? answers.read(asked) : { offer, name: null };
+      const read = answers.read ? await answers.read(asked) : { offer, name: null };
       return read ? Response.json(read) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
     }
     if (init?.method !== "POST") return Response.json({ promotions: [], offer: null });
@@ -75,7 +75,7 @@ async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response 
   return {
     calls, reads, blocked, press, pressBlocked, field, open, sold,
     /** The page reads this coin or name again, as it does by itself after a while. */
-    readAgain: (asked: string) => act(() => client.invalidateQueries({ queryKey: ["coin-name", asked] })),
+    readAgain: (asked: string) => client.invalidateQueries({ queryKey: ["coin-name", asked] }),
     close: async () => {
       await act(() => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
       await waitFor(() => document.querySelector("input") === null || null, "the form to close");
@@ -135,13 +135,21 @@ test("a name's payment without an answer stays in reach, and is only ever checke
 });
 
 test("a name form whose sale closed stays off until a read says otherwise", async (t) => {
-  let answer: () => CoinNameRead | null = () => ({ offer, name: null });
+  let answer: () => CoinNameRead | null | Promise<CoinNameRead> = () => ({ offer, name: null });
   const { calls, reads, press, pressBlocked, blocked, type, close, open, sold, readAgain } = await nameForm(t, {
     buy: () => refused("closed"),
     read: (asked) => asked === key ? answer() : { offer, name: null },
   });
   t.after(() => onlineManager.setOnline(true));
+  // A read that began before the refusal still brings the old offer.
+  const older = Promise.withResolvers<CoinNameRead>();
+  answer = () => older.promise;
+  const asked = reads.length;
+  void readAgain(key);
+  await waitFor(() => reads.length > asked || null, "the older read");
   await press("Pay 50 USDC");
+  await blocked("Names aren’t on sale");
+  await act(() => older.resolve({ offer, name: null }));
   await blocked("Names aren’t on sale");
   onlineManager.setOnline(false);
   await pressBlocked("Names aren’t on sale");

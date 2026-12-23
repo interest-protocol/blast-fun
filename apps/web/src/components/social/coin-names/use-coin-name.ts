@@ -174,7 +174,8 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
       toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", href: currentTransactionUrl(digest) });
     }
     if ("error" in outcome && blockedBy(outcome) === "sale") {
-      // The server knows better than the last read, and the next read may know better than this answer.
+      // The server knows better than the last read or one under way; the next read may know better than this answer.
+      void queries.cancelQueries({ queryKey: ["coin-name", coinKey], exact: true });
       queries.setQueryData<CoinNameRead>(["coin-name", coinKey], (shown) => shown && { ...shown, offer: null });
       return setPhase(READY);
     }
