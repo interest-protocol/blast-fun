@@ -332,16 +332,26 @@ async function checkSwitch(page, id) {
 
 const titleTop = page => page.locator('[data-page-head]').evaluate(node => getComputedStyle(node).paddingTop);
 
-/** In a header the way back follows the helmet, on the line of the money's button, over neither of them. */
-const wayBack = page => page.locator('header').first().evaluate(header => {
-  const box = node => node.getBoundingClientRect(), middle = ({ top, height }) => top + height / 2;
-  const [home, back] = [...header.querySelectorAll('a')], money = header.querySelector('[data-header-balance], [data-header-account] button');
-  const order = [home, back, money].map(box);
-  const apart = order.every((each, at) => !at || each.left >= order[at - 1].right);
-  const level = order.every(each => Math.abs(middle(each) - middle(order[0])) < 1);
-  const right = home.ariaLabel === 'Blast home' && back.ariaLabel.startsWith('Back to ');
-  return right && apart && level ? '' : 'The helmet, the way back and the money are not one clear row ' + JSON.stringify(order);
-});
+/**
+ * In a header the helmet, the way back, a warning and the money are one row on one line, none over another, each at
+ * least as big as a finger (44px) on a phone. Each size is a width and the reader's text size, both in px.
+ */
+const wayBack = (least, ...sizes) => async page => {
+  for (const [width, text] of sizes) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = await page.locator('header').first().evaluate((header, size) => {
+      document.documentElement.style.fontSize = size + 'px';
+      return [...header.querySelectorAll('a, button')].filter(node => node.offsetWidth).map(node => {
+        const { left, right, top, width: wide, height } = node.getBoundingClientRect();
+        return { name: node.ariaLabel, left, right, middle: top + height / 2, small: Math.min(wide, height) };
+      });
+    }, text);
+    const named = row[0].name === 'Blast home' && row[1].name.startsWith('Back to ');
+    const clear = row.every((each, at) => each.small >= least && (!at || (each.left >= row[at - 1].right && Math.abs(each.middle - row[0].middle) < 1)));
+    if (!named || !clear) return 'The header is not one clear row at ' + width + 'px, text ' + text + 'px: ' + JSON.stringify(row);
+  }
+  return '';
+};
 
 /** Boxes that only a browser can measure, by the frame that shows them. Each answers what is wrong, or nothing. */
 const layoutChecks = {
@@ -362,8 +372,8 @@ const layoutChecks = {
   // An icon button sizes every picture as a glyph, 16px in an 18px circle.
   'iconbutton-face': page => page.locator('.av').evaluate(face => face.firstElementChild.getBoundingClientRect().width >= face.getBoundingClientRect().width - .5
     ? '' : 'A face inside an icon button does not fill its circle'),
-  'return-coin-long': wayBack,
-  'return-phone-full': wayBack,
+  'return-coin-long': wayBack(32, [1440, 16], [1024, 16]),
+  'return-phone-full': wayBack(44, [390, 16], [320, 16], [320, 18]),
   'return-title': async page => await titleTop(page) === '0px' ? '' : 'The title keeps its own space under a Back row',
   'return-title-screen': async page => await titleTop(page) === '0px' ? '' : 'The title of a wrapped screen keeps its own space under a Back row',
 };

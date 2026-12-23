@@ -82,7 +82,8 @@
 .end { display: flex; flex: none; align-items: center; gap: .25rem; margin-inline-start: auto; }
 /* Keep the balance, skeleton, sign-in and retry in the same slot. */
 .account {
-  --header-money-inline: 9.5rem;
+  /* Large text on the smallest phone keeps room for the way back and a warning beside it. */
+  --header-money-inline: min(9.5rem, 47.5vw);
   --header-action-height: max(44px, 2.75rem);
   --wallet-skeleton-fill: var(--board-tint-10);
   display: flex;
