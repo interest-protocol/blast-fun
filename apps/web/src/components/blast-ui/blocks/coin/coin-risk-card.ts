@@ -17,7 +17,7 @@ export const HIGH_HOLDER_BPS = 1_001;
 export const FEW_HOLDERS = 10;
 
 /** `note` says what a figure leaves out, where the label has no room for it. */
-export type CoinRiskFact = Readonly<{ label: string; value: string; state?: RiskState; note?: string; decrease?: boolean }>;
+export type CoinRiskFact = Readonly<{ label: string; value: string; state?: RiskState; note?: string }>;
 
 export const RISK_RANK: Readonly<Record<RiskState, number>> = { ok: 0, watch: 1, risk: 2, extreme: 3 };
 

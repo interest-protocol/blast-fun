@@ -9,10 +9,12 @@ import { blastWalletSigner } from "#web/components/social/commit/commit-signers.
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/social/coins/signers.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { createMainnetClient, signExactly } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
+import { atomsGrouped } from "@blast/core/web/format.ts";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -50,6 +52,8 @@ const clearable = (run: AirdropRun | null, running: boolean, sender: string | nu
 export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
+  const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const active = useActiveWallet();
   const sender = active.wallet?.address ? normalizeSuiAddress(active.wallet.address) : null;
   const signing = useAirdropSigner();
@@ -103,6 +107,7 @@ export function useAirdrop(concurrency: number) {
     setRunning(true);
     setError(null);
     const owner = prepared.sender;
+    const sameViewer = captureViewer();
     const outcome = await withAirdropLock(owner, async () => {
       // Another tab may have sent batches since this one loaded: start from what is kept now. A different
       // kept airdrop means this tab is stale (another tab finished this one, or started another): send nothing.
@@ -131,7 +136,15 @@ export function useAirdrop(concurrency: number) {
     setRunning(false);
     // Every wallet paid: the list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.
-    if (paidInFull(outcome)) draft.rows.reset();
+    if (paidInFull(outcome) && sameViewer()) {
+      draft.rows.reset();
+      const paid = runRecipients(outcome);
+      toast(`Airdrop sent to ${paid.length} wallet${paid.length === 1 ? "" : "s"}`, {
+        id: `airdrop:${outcome.id}`,
+        sub: `${atomsGrouped(totalAtoms(paid), outcome.decimals)} ${outcome.symbol}`,
+        transaction: { digest: outcome.batches.at(-1)?.digest ?? null, status: "confirmed" },
+      });
+    }
     void refreshWalletCoinBalance(queries, owner, prepared.coinType);
   }
 

@@ -44,8 +44,6 @@ export type SellJob = Readonly<{
 export type SellOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
   | Readonly<{ kind: "failed"; message: string }>
-  | Readonly<{ kind: "confirmed" }>
-  | Readonly<{ kind: "reverted"; message: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;

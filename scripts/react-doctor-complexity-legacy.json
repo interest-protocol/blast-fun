@@ -1,9 +1,1 @@
-{
-  "src/components/social/bridge/BridgeForm.tsx": {
-    "BridgeForm": {
-      "cyclomatic": 16,
-      "cognitive": 15,
-      "nesting": 1
-    }
-  }
-}
+{}

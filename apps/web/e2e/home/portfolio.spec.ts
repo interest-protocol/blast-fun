@@ -421,7 +421,7 @@ test("desktop: Buy and Sell keep the same geometry while a Portfolio trade is pe
       assert.ok(await action.locator(".k-spin").isVisible());
       if (width === 1440 && action === sell) {
         await wallet.approve();
-        await expectTradeReceipt(page, /Sold AUG/, request);
+        await expectTradeReceipt(page, /Sold .*AUG/, request);
       } else {
         await wallet.reject();
       }
@@ -452,8 +452,8 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal(body.amount_in, String(150_000n * 10n ** 9n), "half of the 300,000 AUG held, in atoms");
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  await home.page.locator(".k-toast").filter({ hasText: /Sold AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
-  await expectTradeReceipt(home.page, /Sold AUG/, request);
+  await home.page.locator("[data-sonner-toast]").filter({ hasText: /Sold .*AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
+  await expectTradeReceipt(home.page, /Sold .*AUG/, request);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
@@ -468,10 +468,10 @@ test("desktop: a sale from the drawer lands its toast above the drawer and its s
     await sellPreset(home.page, 25).click();
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
-    await home.page.locator(".k-toast").filter({ hasText: /Sold AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
+    await home.page.locator("[data-sonner-toast]").filter({ hasText: /Sold .*AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
     if (process.env.E2E_SHOTS) await home.page.screenshot({ path: `${process.env.E2E_SHOTS}/${width}-6-drawer-sale-toast.png` });
     // The receipt is the trader's result: it paints over the scrim, clear of the drawer, and its link takes a click.
-    const toast = await expectTradeReceipt(home.page, /Sold AUG/, request);
+    const toast = await expectTradeReceipt(home.page, /Sold .*AUG/, request);
     await sheet(home.page).waitFor({ state: "visible" });
     const placement = await toast.evaluate((card) => {
       const box = card.getBoundingClientRect();
@@ -645,7 +645,7 @@ for (const side of ["buy", "sell"] as const) {
       }
       const request = await wallet.next(15_000);
       await wallet.approve();
-      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought AUG/ : /Sold AUG/, request);
+      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought AUG/ : /Sold .*AUG/, request);
       assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
       await assertEventually(() => waiting, "the balance is on its way");
       assert.equal(await sell.isEnabled(), true, "Sell stays through the refresh");
@@ -776,7 +776,7 @@ test("desktop: board Quick Sell uses active holdings and the selected payout", a
   assert.equal(body.slippage_bps, 300);
   const request = await wallet.next(15_000);
   await wallet.approve();
-  await expectTradeReceipt(page, /Sold AUG/, request);
+  await expectTradeReceipt(page, /Sold .*AUG/, request);
 });
 
 test("desktop: a 0.01 USDC quick buy and a Portfolio sell use the same currency", async (t) => {
@@ -800,7 +800,7 @@ test("desktop: a 0.01 USDC quick buy and a Portfolio sell use the same currency"
   const request = await wallet.next(15_000);
   assert.equal(quotes[1]!.postDataJSON().out_coin, USDC_COIN_TYPE);
   await wallet.approve();
-  await expectTradeReceipt(page, /Sold AUG/, request);
+  await expectTradeReceipt(page, /Sold .*AUG/, request);
 });
 
 test("desktop: USDC stays selected on a SUI curve and a missing route stops both actions", async (t) => {
@@ -906,8 +906,8 @@ test("desktop: a curve sale shows the coin and opens the signed transaction", as
   await home.page.getByRole("menuitem", { name: /^Sell 25% of Paper Moon/ }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  const toast = await expectTradeReceipt(home.page, /Sold MOON/, request);
-  const view = toast.getByRole("link", { name: "View transaction in explorer" });
+  const toast = await expectTradeReceipt(home.page, /Sold .*MOON/, request);
+  const view = toast.getByRole("link", { name: "View transaction" });
   const href = await view.getAttribute("href");
   assert.ok(href);
   await home.context.route(href, (route) => route.fulfill({ contentType: "text/html", body: "<title>Explorer fixture</title>" }));
@@ -955,7 +955,7 @@ test("desktop: a refused signature shows the error toast and keeps the row", asy
   await sellPreset(home.page, 25).click();
   await home.wallet.next(15_000);
   await home.wallet.reject();
-  // The kit toast is a sonner custom toast (no data-type): its error tone is the alert glyph.
+  // It is a sonner custom toast (no data-type): its error tone is the alert glyph.
   await waitForToast(home.page, /didn.t confirm it/i);
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
   await row.waitFor();

@@ -5,7 +5,6 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { usePhoneTicker } from "./app-home/use-phone-ticker.tsx";
 import { usePathname } from "next/navigation";
 
-import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { PendingPhoneFrame } from "#web/components/blast-ui/AppShell.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -46,8 +45,6 @@ function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch"
   const { tap, runner } = useQuickBuy(quickBuys);
   const portfolio = usePortfolio({ quick, quickBuys, tap, balances, board: null, trading });
   return <>
-    {/* Home owns its dock on the board. Elsewhere keep switch failures above the wallet picker. */}
-    <KitToaster />
     <PhoneFrame current={current} ticker={strip && <ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
     <QuickBuySheet />
     <WalletHost frame="phone" portfolio={portfolio.phone} />

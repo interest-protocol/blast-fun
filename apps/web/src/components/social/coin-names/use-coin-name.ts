@@ -9,7 +9,6 @@ import type { CoinNameForm, CoinNameAvailability } from "#web/components/blast-u
 import { coinNameProblem } from "#web/components/blast-ui/blocks/coin/coin-name-text.ts";
 import { useBoundaryClock } from "#web/components/blast-ui/use-boundary-clock.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
@@ -176,7 +175,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     }
     if ("error" in outcome && outcome.earlier) {
       const { name: earlier, digest } = outcome.earlier;
-      toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", href: currentTransactionUrl(digest) });
+      toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", transaction: { digest: digest, status: "confirmed" } });
     }
     if ("error" in outcome && blockedBy(outcome) === "sale") {
       // The server knows better than the last read or one under way; the next read may know better than this answer.
@@ -186,6 +185,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     }
     if ("error" in outcome) return setPhase({ ...READY, failure: outcome, paying: outcome.unanswered ? terms : undefined });
     const { bought } = outcome;
+    toast(`You own ${bought.name}`, { sub: `blast.fun/coin/${bought.name}`, transaction: { digest: bought.digest, status: "confirmed" } });
     setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
   }
 

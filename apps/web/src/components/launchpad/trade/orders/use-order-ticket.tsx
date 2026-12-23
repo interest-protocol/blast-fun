@@ -4,7 +4,6 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import type { DcaTicket, LimitTicket, OrderChoice, OrderTicket, OrderTicketAction, SpanField, TargetField } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
@@ -318,7 +317,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     setPhase({ kind: "failed", message, short, declined });
     const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
     if (held) {
-      const kept = { sub: `You now have ${held} in your wallet.`, href: currentTransactionUrl(swapDigest), link: "View swap" };
+      const kept = { sub: `You now have ${held} in your wallet.`, link: "View swap", transaction: { digest: swapDigest, status: "confirmed" } } as const;
       if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
       else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
     } else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
@@ -372,7 +371,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     reread();
     // Aftermath lists a new order a few seconds after it lands; read once more then.
     setTimeout(reread, 6_000);
-    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), href: currentTransactionUrl(placed.digest) });
+    toast(placedTitle(mode, side), { sub: placedSub(pay, paidAtoms, swapped, market, order.request.allocateCoinAmount, keeper), transaction: { digest: placed.digest, status: "confirmed" } });
   } catch (error) {
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
     fail(orderFailure(error, swapped !== null), {

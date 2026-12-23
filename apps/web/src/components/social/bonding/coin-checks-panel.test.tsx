@@ -230,7 +230,7 @@ test("Top 10's label states that service wallets are left out only when the read
   assert.equal(row(ruled, "Top 10 excl. service wallets"), "Top 10 excl. service wallets22%Top 10 holders own 22%, service wallets left out");
   assert.match(ruled.querySelector('[data-check="top10"] dt [aria-label]')?.getAttribute("aria-label") ?? "", /leaving out Blast, burn, router, exchange, bridge, gas station/);
   const outside = panel({ ...CLEAN, top10Bps: 2_200, top10ExcludesServices: true }, { ...largest(900), excludesServices: true });
-  assert.equal(outside.querySelector('[data-check="largest"] dt')?.textContent, "Largest excl. service wallets");
+  assert.equal(outside.querySelector('[data-check="largest"] dt')?.textContent, "Largest excl. services");
   assert.equal(panel(CLEAN, largest(900)).querySelector('[data-check="largest"] dt')?.textContent, "Largest holder");
   assert.equal(row(panel({ ...CLEAN, top10Bps: 2_200 }), "Top 10"), "Top 1022%Top 10 holders own 22%");
 });
@@ -266,7 +266,7 @@ test("the graduation split and Extreme risk render without a holder response", (
 
 test("a wallet payout that sets Medium is visible before expanding the price estimate", () => {
   const warning = { label: "Funds to wallets", value: "5%", state: "watch" } as const;
-  const gap = { label: "Est. price change", value: "−28.99%", decrease: true };
+  const gap = { label: "Est. price change", value: "−28.99%", state: "watch" } as const;
   const curve = {
     warning, gap, burns: [], facts: [warning, gap], virtual: "4.24M", raised: "8.42M", target: "20M",
     quote: "ONE", incomplete: false, allocations: [],
@@ -275,23 +275,23 @@ test("a wallet payout that sets Medium is visible before expanding the price est
   assert.equal(verdict(doc), "Medium risk");
   const summary = doc.querySelector("details:not([open]) > summary")!;
   assert.match(summary.textContent!, /Funds to wallets.*5%.*Est. price change.*−28.99%/);
-  assert.equal(summary.querySelector("[data-decrease] strong")?.textContent, "−28.99%");
+  assert.equal(summary.querySelector('[data-state="watch"]:last-child strong')?.textContent, "−28.99%");
 });
 
-test("the market cap estimate is separate from the extreme payout and a graded price drop", () => {
+test("the summary shows the price change in its own band, and the market caps only inside", () => {
   const warning = { label: "Supply to one wallet", value: "69%", state: "extreme" } as const;
-  const change = { label: "Est. market cap change", value: "−1.72%", decrease: true };
   const curve = {
-    warning, caps: { end: "$20K", open: "$19.7K", change }, burns: [], facts: [warning], virtual: "600",
+    warning, gap: { label: "Est. price change", value: "−10%" }, caps: { end: "$19K", open: "$15K" }, burns: [], facts: [warning], virtual: "600",
     raised: "144", target: "1,700", quote: "SUI", incomplete: false, allocations: [],
   };
-  const summary = (stats: CheckStats) => new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />))
-    .window.document.querySelector("details > summary")!;
+  const panelOf = (stats: CheckStats) => new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document.querySelector("details")!;
+  const summary = (stats: CheckStats) => panelOf(stats).querySelector("summary")!;
+  assert.match(panelOf({ curve }).textContent!, /market cap.*\$19K.*\$15K/i);
   const split = summary({ curve });
   assert.equal(split.querySelector('[data-state="extreme"] strong')?.textContent, "69%");
-  assert.equal(split.querySelector("[data-cap-estimate][data-decrease] strong")?.textContent, "−1.72%");
-  const gap = { label: "Est. price change", value: "−60%", state: "risk", decrease: true } as const;
+  assert.match(split.textContent!, /Est\. price change −10%/);
+  assert.doesNotMatch(split.textContent!, /market cap|\$1[59]K/i);
+  const gap = { label: "Est. price change", value: "−60%", state: "risk" } as const;
   const severe = summary({ curve: { ...curve, gap } });
-  assert.equal(severe.querySelector("[data-cap-estimate]"), null);
   assert.equal(severe.querySelector('[data-state="risk"] strong')?.textContent, "−60%");
 });
