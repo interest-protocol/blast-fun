@@ -221,7 +221,7 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
   client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
   assert.ok(page.curve.state === "available");
-  const author = ["coin-launch-author", { address: event.actor, timestampMs: page.curve.data.launch.createdAtMs }];
+  const author = ["coin-dev-profile", event.actor];
   assert.doesNotMatch(header("claim", 1n), /@moon/, "the X handle waits for the dev's profile");
   client.setQueryData(author, null);
   const unnamed = header("claim", 1n);
@@ -231,15 +231,16 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
   const other = `0x${"ab".repeat(32)}`;
   assert.doesNotMatch(header("claim", 1n, other), /@moon/);
-  client.setQueryData(["coin-launch-author", { address: other, timestampMs: page.curve.data.launch.createdAtMs }], null);
+  client.setQueryData(["coin-dev-profile", other], null);
   assert.match(header("claim", 1n, other), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
   client.clear();
 });
 
 for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
   const coin = [...BLAST_V1_COINS, ...INDEXED_POOL_COINS].find((item) => item.symbol === symbol)!;
-  const row = (offer: PromotionRead["offer"], home?: "listed" | "missing") => {
+  const row = (offer: PromotionRead["offer"], home?: "listed" | "missing", author: { callsign: string; avatarUrl: null } | "pending" | null = null) => {
     const client = createTestQueryClient();
+    if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev], author);
     client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
     if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
@@ -257,6 +258,9 @@ for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promo
   assert.match(date(row(null, "listed")), /^Created 13 Aug ’25$/);
   assert.match(date(row(offer, "listed")), /^Created 13 Aug ’25 Promote$/);
   assert.match(date(row(offer, "missing")), /^headerExtra Promote$/);
+  if (!dev) return;
+  assert.doesNotMatch(date(row(offer, "listed", "pending")), /Promote/, "it waits for the dev's profile");
+  assert.match(row(offer, "listed", { callsign: "nova", avatarUrl: null })[1]!, /^Dev @nova/, "the dev's Blast profile shows, whenever the wallet was linked");
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
