@@ -50,6 +50,17 @@ function Payment({ fee, held }: Readonly<{ fee: bigint | null; held: bigint | nu
   );
 }
 
+/** What the draft itself still waits for, first thing first; null once it can publish. */
+function draftWait(state: CreateState, issues: readonly CreateIssue[]): Pick<PublishAction, "block" | "waiting" | "working"> | null {
+  // The empty draft that stands in while the saved one loads has nothing to fix yet.
+  if (state.phase !== "ready") return { waiting: true };
+  // Before anything that reloads the page or leaves this step.
+  if (state.logoPreview !== null || state.coverPreview !== null || state.allowlistUploading) return { working: "Uploading…" };
+  if (!state.publish.available) return { block: { reason: "Publishing is off. Check again", tone: "wrong", fix: () => location.reload() } };
+  const [first] = issues;
+  return first ? { block: { reason: fixLabel(state.draft, first), goTo: () => review(issues) } } : null;
+}
+
 /**
  * What the one button says and does: the first thing Publish waits for, the
  * step that comes before it (signing in, adding funds), or the publish
@@ -63,17 +74,13 @@ function usePublishAction({ state, issues, onPublish }: Props, funds: ReturnType
   const fee = shownPresaleFee(state);
   // The button names the fee: on a phone it is pinned over the lines that do.
   const publish = { verb: fee === null ? "Publish" : `Publish for ${presaleFeeText(fee)}`, onPress: onPublish ?? (() => undefined) };
-  const [first] = issues;
+  const wait = draftWait(state, issues);
 
   if (viewer.sessionPending) return { ...publish, waiting: true };
   if (!viewer.signedIn) return { verb: "Sign in", onPress: () => run("openSignIn") };
   if (state.publishLocked) return { verb: "View progress", onPress: () => createStore.set({ reviewOpen: true }) };
-  // The empty draft that stands in while the saved one loads has nothing to fix yet.
-  if (state.phase !== "ready" || !onPublish) return { ...publish, waiting: true };
-  // Before anything that reloads the page or leaves this step.
-  if (state.logoPreview !== null || state.coverPreview !== null || state.allowlistUploading) return { ...publish, working: "Uploading…" };
-  if (!state.publish.available) return { ...publish, block: { reason: "Publishing is off. Check again", tone: "wrong", fix: () => location.reload() } };
-  if (first) return { ...publish, block: { reason: fixLabel(state.draft, first), goTo: () => review(issues) } };
+  if (!onPublish) return { ...publish, waiting: true };
+  if (wait) return { ...publish, ...wait };
   if (wallet.isPending || funds.checking) return { ...publish, waiting: true };
   if (wallet.isError || !state.selfAddress) return { ...publish, block: { reason: "Your wallet didn’t load. Try again", tone: "wrong", fix: () => void wallet.refetch() } };
   if (funds.short !== null) {
