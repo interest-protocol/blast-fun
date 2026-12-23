@@ -160,6 +160,12 @@ export const HOME_PROMOTED_PARAM = "promoted";
  * loaded before the field shipped rejects a field it does not know, so only a client that sends this receives it.
  */
 export const HOME_PAST_LINE_PARAM = "past_line";
+/**
+ * With `HOME_LIVE_METRICS_PARAM` and `HOME_MOBILE_MARKET_PARAM`, opts a Discover or by-ids read into
+ * `HomeCoin.curve_liquidity`. A tab loaded before the field shipped rejects a field it does not know, so only a client
+ * that sends this receives it.
+ */
+export const HOME_CURVE_LIQUIDITY_PARAM = "curve_liquidity";
 
 /** Keep the original response shape for clients that did not request mobile market figures. */
 export function withHomeMobileMarket(path: string, liveInputs = false): string {

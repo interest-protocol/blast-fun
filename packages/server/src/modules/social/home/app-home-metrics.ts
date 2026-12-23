@@ -5,9 +5,9 @@ import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 
-import type { FactsRow } from "./coins.ts";
+import type { FactsRow, HomeReadContext } from "./coins.ts";
 import { readDexVolumes } from "./dex-volume.ts";
-import { liquidityOf } from "./pool-liquidity.ts";
+import { liquidityOf, readTrackedLiquidity, trackedLiquidityOf } from "./pool-liquidity.ts";
 import type { HomeBounds } from "./sql.ts";
 
 // One bounded batch for the displayed rows. Match the exact pool, and never jump past the
@@ -67,11 +67,11 @@ function holderFields(row: Observation, checkpoint: number, asOfMs: number) {
 
 /** Optional sources time out independently. No coverage means no observation, never an invented zero. */
 export async function readAppHomeMetrics(
-  db: ReadableDatabase, coins: readonly FactsRow[], bounds: HomeBounds, kinds: readonly string[],
+  db: ReadableDatabase, coins: readonly FactsRow[], bounds: HomeBounds, kinds: readonly string[], trackedPoolMarket?: HomeReadContext["trackedPoolMarket"],
 ) {
   const { marketCheckpoint, marketClockMs } = bounds;
   if (!coins.length || marketClockMs === undefined) return undefined;
-  const [observations, volumes] = await Promise.all([
+  const [observations, volumes, tracked] = await Promise.all([
     optionalWithinBudget("app_home_observations", async () => {
       const { rows } = await db.read<Observation>(OBSERVATIONS_SQL, [
         coins.map((c) => c.coin_type), coins.map((c) => c.pool_id), coins.map((c) => c.venue),
@@ -80,10 +80,11 @@ export async function readAppHomeMetrics(
       return new Map(rows.map((row) => [row.coin_type, row]));
     }, 1_000, undefined),
     optionalWithinBudget("app_home_volume_5m", () => readDexVolumes(db, coins, "5m", bounds, kinds), 1_000, undefined),
+    readTrackedLiquidity(coins, trackedPoolMarket),
   ]);
   return (coin: AppHomeCoin) => {
     const row = observations?.get(coin.coin_type);
-    const pool = row && liquidityOf(coin, row, marketClockMs);
+    const pool = (row && liquidityOf(coin, row, marketClockMs)) ?? trackedLiquidityOf(tracked?.[coin.coin_type], coin.pool_key);
     const recent = volumes?.get(coin.coin_type);
     return {
       ...(row && holderFields(row, marketCheckpoint, marketClockMs)),

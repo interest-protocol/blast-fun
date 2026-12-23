@@ -2955,11 +2955,19 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     // A tracked coin with no publish time read stays undated; a Blast launch keeps its own launch.
     assert.equal(launchedOf(bySymbol.get("MANIFEST")!.coinType), null);
     assert.equal(page.coins.find((coin) => coin.symbol === "ORBIT")?.launched_ms, now - 2 * DAY);
+    // A tracked coin's own pool gives its liquidity; another pool's never does.
+    const priced = await ok<HomeCoinsPage>(await discover("?limit=50&mobile_market=1&live_metrics=1"), "home-coins-page");
+    const liquidityOf = (coinType: string) => priced.coins.find((coin) => coin.coin_type === coinType)?.pool_liquidity;
+    assert.deepEqual(liquidityOf(one.coinType), { chain: "sui", pool_key: one.poolKey, usd: "25.00", reserves_as_of_ms: 7 });
+    assert.equal(liquidityOf(helmet.coinType), undefined);
     // Only tracked pool coins are ever asked for.
     const tracked = new Set<string>(INDEXED_POOL_COINS.map((coin) => coin.coinType));
     assert.ok(asked.length > 0 && asked.every((coinType) => tracked.has(coinType)));
   }, {
-    trackedPoolMarket: async () => ({ [one.coinType]: { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000" } }),
+    trackedPoolMarket: async () => ({
+      [one.coinType]: { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000", liquidity: { poolKey: one.poolKey, usd: "25.00", asOfMs: 7 } },
+      [helmet.coinType]: { liquidity: { poolKey: one.poolKey, usd: "25.00", asOfMs: 7 } },
+    }),
     trackedPoolLaunches: async (coinTypes) => {
       asked.push(...coinTypes);
       return new Map(coinTypes.flatMap((coinType) => (published.has(coinType) ? [[coinType, published.get(coinType)!] as const] : [])));
@@ -3102,6 +3110,11 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
       .coins.find((coin) => coin.symbol === "SEVENTY");
     // A filling curve: jules's 4 of the 1,000 live supply (the curve's own balance is no holder), a launcher holding none who never sold, its $5 buy.
     const seventyRow = await statsAt("limit=50");
+    // Its liquidity is the 5,600 USDC buyers paid in, never the curve's virtual reserve, and only for a read that asks.
+    // A tab open before the field shipped asks without `curve_liquidity=1`: it must not get a field it rejects.
+    assert.equal((await statsAt("limit=50&mobile_market=1&live_metrics=1"))?.curve_liquidity, undefined);
+    const seventyMoney = await statsAt("limit=50&mobile_market=1&live_metrics=1&curve_liquidity=1");
+    assert.deepEqual([seventyMoney?.curve_liquidity, seventyMoney?.pool_liquidity], [{ usd: "5600.00" }, undefined]);
     assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms, top10_excludes_services: true }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
       activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
@@ -3924,7 +3937,7 @@ test("Recorded high uses the exact coin's historical USD caps and discloses gaps
   }));
 
 test("Home live metrics value the standalone JOEY vault by exact coin type", { skip }, () =>
-  withFixture(async ({ admin, coins, now }) => {
+  withFixture(async ({ admin, coins, discover, now }) => {
     const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
     await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals)
@@ -3947,6 +3960,10 @@ test("Home live metrics value the standalone JOEY vault by exact coin type", { s
     assert.deepEqual(row?.pool_liquidity, { chain: "sui", pool_key: `cetus:${hex("c001")}`, usd: "8", reserves_as_of_ms: reservesAt });
     await admin.query("UPDATE blast_infra_fixture.pool_reserves SET checkpoint = 999999 WHERE coin_type = $1", [joey]);
     assert.equal((await read())?.pool_liquidity, undefined);
+    // Trending's shared base may be older than a pool's only reserve row: a coin that just traded keeps its figure.
+    const listed = async (query: string) => (await ok<HomeCoinsPage>(await discover(query), "home-coins-page")).coins.find((coin) => coin.coin_type === joey);
+    assert.equal((await listed("?limit=50&mobile_market=1&live_metrics=1"))?.pool_liquidity?.usd, "8");
+    assert.ok(!("pool_liquidity" in (await listed("?limit=50&mobile_market=1"))!), "only a read that asks gets it");
   }));
 
 test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>

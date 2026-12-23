@@ -343,7 +343,7 @@ export async function readAppHome(
   );
   const [metrics, assembled, details, heat, creators, madeFor, pros, pastLines] = await Promise.all([
     // First, so its budget is not spent behind the board's other reads when they take turns (`limitedReads`).
-    options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
+    options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible, context.trackedPoolMarket) : undefined,
     Promise.all([...bySource].map(async ([source, lanes]) => {
       const step = `assemble_${[...new Set(lanes.map(({ column }) => column))].join("_")}${source === bases.sales ? "_sales" : ""}`;
       const coins = await assemble(source, lanes.map(({ candidate }) => candidate), step);
