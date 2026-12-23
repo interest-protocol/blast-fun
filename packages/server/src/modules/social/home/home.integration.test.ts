@@ -2625,7 +2625,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
   }));
 
 test("App Home: New and Bonding rank by fill, and rows carry links and the latest trade", { skip }, () =>
-  withFixture(async ({ admin, appHome, discover, now }) => {
+  withFixture(async ({ admin, appHome, coins, discover, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
     const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null }: { lifecycle?: string; description?: string | null } = {}) => {
@@ -2674,18 +2674,18 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
       ],
     });
-    // Trading minutes from nine days back: D95's four (one without a price), D90's 25, and one each for D99, whose day
+    // Trading minutes from nine days back: D95's four (one without a price), D90's 25 and 24 more without a price, and one each for D99, whose day
     // holds no price, and T50, whose day holds two.
     const pastFrom = Math.floor((now - 9 * DAY) / MINUTE) * MINUTE;
     await admin.query(`INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES
       ($1, $4::bigint, 0.00002), ($1, $4::bigint + 60000, 0), ($1, $4::bigint + 7200000, 0.00003), ($1, $4::bigint + 86400000, 0.00004),
       ($2, $4::bigint, 0.00002), ($3, $4::bigint, 0.00002)`, [`blast_curve:${hex("e950")}`, `blast_curve:${hex("e990")}`, `blast_curve:${hex("e450")}`, pastFrom]);
-    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) SELECT $1, $2::bigint + n * 60000, 1 FROM generate_series(0, 24) n",
+    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) SELECT $1, $2::bigint + n * 60000, CASE WHEN n < 25 THEN 1 ELSE 0 END FROM generate_series(0, 48) n",
       [`blast_curve:${hex("e900")}`, pastFrom]);
     // On the half hours the day line keeps.
     const bucket = (ago: number) => Math.floor((now - ago) / (30 * MINUTE)) * 30 * MINUTE;
-    await seedChainRead(admin, { price_history: [2 * HOUR, HOUR].map((ago) => (
-      { coin_type: traded, resolution: "5m" as const, bucket_ms: bucket(ago), usd_price: "0.00001", as_of_ms: bucket(ago), source: "pool" as const })) });
+    await seedChainRead(admin, { price_history: [traded, coinOf(P.quiet, "QUIET")].flatMap((coin_type) => [2 * HOUR, HOUR].map((ago) => (
+      { coin_type, resolution: "5m" as const, bucket_ms: bucket(ago), usd_price: "0.00001", as_of_ms: bucket(ago), source: "pool" as const }))) });
     const orbit = coinOf(P.orbit, "ORBIT");
     await seedChainRead(admin, {
       coin_holder_history: [
@@ -2745,11 +2745,23 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
     assert.equal(row("T50").last_trade_ms, now - MINUTE);
     assert.equal(page.columns.new[1]?.last_trade_ms, now - 10 * MINUTE);
     // Where the day has no line to draw, the row brings its last trading minutes, in its quote coin.
-    assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, closes_bps: [5_000, 7_500, 10_000] });
-    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes");
-    assert.deepEqual(row("D99").past_line, { from_ms: pastFrom, closes_bps: [10_000] }, "it traded today, but its day holds no price");
+    assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, to_ms: pastFrom + DAY, closes_bps: [5_000, 7_500, 10_000] });
+    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, to_ms: pastFrom + 48 * MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes with a price, dated by the newest of all");
+    assert.deepEqual(row("D99").past_line, { from_ms: pastFrom, to_ms: pastFrom, closes_bps: [10_000] }, "it traded today, but its day holds no price");
     assert.deepEqual([row("T50").spark.length, row("T50").past_line], [2, undefined], "it traded today and its day has a line");
     assert.equal(row("D85").past_line, undefined, "nobody ever traded it");
+    // Trending's rows, read by id: the same line, only for a client that asks, never from the other's cached answer.
+    // QUIET last traded 30 hours ago; someone claimed it ten minutes ago, which is no trade.
+    await seedChainRead(admin, { activity: [activity("presale_claim", W.anon, QUIET, now - 10 * MINUTE, { checkpoint: 49_300, coin_amount: "1000000000" })] });
+    const quietAt = Math.floor((now - 30 * HOUR) / MINUTE) * MINUTE;
+    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES ($1, $2, 0.5)", [`cetus:${hex("9001")}`, quietAt]);
+    const lines = async (flag: string) => {
+      const ids = [coinsByPercent.get(95)!, coinsByPercent.get(85)!, traded, P.quiet].map((coin) => `presale=${encodeURIComponent(coin)}`).join("&");
+      return (await ok<HomeCoinsByIds>(await coins(`?${ids}&window=1h${flag}`), "home-coins-page")).coins.map((coin) => coin.past_line);
+    };
+    assert.deepEqual(await lines(""), [undefined, undefined, undefined, undefined]);
+    const claimed = { from_ms: quietAt, to_ms: quietAt, closes_bps: [10_000] };
+    assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined, claimed], "quiet, never traded, traded a minute ago, only claimed");
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
     for (const window of ["5m", "6h", "24h"]) {
