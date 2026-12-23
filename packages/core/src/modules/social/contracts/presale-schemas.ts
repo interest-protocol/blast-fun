@@ -434,6 +434,9 @@ export const socialPresaleDetailSchema = z
       .strictObject({
         wallet: z.string().regex(SUI_OBJECT_ID_PATTERN),
         account: z.union([z.null(), socialPresalePersonSchema]),
+        named_at_creation: z.boolean().optional().meta({
+          description: "Whether `account` already named the wallet when the sale was created. Partner v1 names the creator only then.",
+        }),
       })
       .nullable()
       .meta({

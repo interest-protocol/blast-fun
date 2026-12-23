@@ -21,6 +21,10 @@
  * - each market summary, in discovery and wallet-launch metrics, the pool and coin reads and each
  *   market wallet-launch row: `fdv_usd` (the website's total-supply valuation).
  *
+ * The detail's `creator.account` keeps its v1 meaning: the account that named the wallet when the sale was
+ * created. The website names a creator who linked the wallet later too (`creator.named_at_creation` is false,
+ * and v1 does not publish that field), so v1 answers null for that one.
+ *
  * One published field also keeps its v1 form: each detail activity row's `amounts.usd` is rounded
  * to cents (`FeedItemUsd`), while the first-party feed carries it unrounded so dust prices stay real.
  *
@@ -40,6 +44,7 @@ export const V1_UNPUBLISHED = Object.freeze({
   activity: Object.freeze(["coin_type", "verified_team"]),
   terms: Object.freeze(["launch_fdv_quote", "trading_fee_ppm", "public_buy", "eligible_uncapped_from_ms"]),
   cover: Object.freeze(["source"]),
+  creator: Object.freeze(["named_at_creation"]),
   price: Object.freeze(["price_as_of_ms", "opens"]),
   market: Object.freeze(["fdv_usd"]),
   discovery: Object.freeze(["legacyMarket", "legacyFdvUsd", "openingRounds", "verifiedTeam", "featured"]),
@@ -83,12 +88,19 @@ function v1Activity(item: unknown): unknown {
   return { ...item, ...presale, ...amounts };
 }
 
-/** The detail: its sale, its terms and its activity less what v1 does not publish. */
+/** The creator as v1 promises it: named only when the account already named the wallet at the sale's creation. */
+function v1Creator(creator: unknown): unknown {
+  if (!isObject(creator)) return creator;
+  const published = without(creator, V1_UNPUBLISHED.creator) as Json;
+  return creator.named_at_creation === false ? { ...published, account: null } : published;
+}
+
+/** The detail: its sale, its creator, its terms and its activity less what v1 does not publish. */
 export function v1PresaleDetail(body: unknown): unknown {
   if (!isObject(body)) return body;
   const terms = isObject(body.terms) ? without(body.terms, V1_UNPUBLISHED.terms) : body.terms;
   const activity = Array.isArray(body.activity) ? body.activity.map(v1Activity) : null;
-  return { ...body, presale: v1Sale(without(body.presale, V1_UNPUBLISHED.identity)), terms, ...(activity ? { activity } : {}) };
+  return { ...body, presale: v1Sale(without(body.presale, V1_UNPUBLISHED.identity)), terms, ...("creator" in body ? { creator: v1Creator(body.creator) } : {}), ...(activity ? { activity } : {}) };
 }
 
 /** Keep the published v1 price history shape. OHLCV answers pass through. */

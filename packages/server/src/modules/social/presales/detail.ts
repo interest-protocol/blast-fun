@@ -405,8 +405,8 @@ export async function readPresaleDetail(
   // Commitments open at the later of the share (`opened`) and the sale's start: a scheduled sale is shared before it.
   const startMs = Math.max(Number(row.opened_ms ?? 0), Number(row.start_ms));
   const [creator, quotePrice, momentum, backers, theses, activity, vesting, terms, buyerVesting] = await Promise.all([
-    step("creator", () => db.read<PersonColumns & { wallet: string }>(
-      `SELECT p.creator AS wallet, ${PERSON_COLUMNS}
+    step("creator", () => db.read<PersonColumns & { wallet: string; named_at_creation: boolean }>(
+      `SELECT p.creator AS wallet, ${PERSON_COLUMNS}, (${namedPositionSql("p.creator", "p.created_at_ms")}) IS NOT NULL AS named_at_creation
        FROM ${SHOWN_PRESALES} p
        ${identityJoinSql(`(SELECT dev.account_id FROM (${coinDevsOfSql("ARRAY[p.creator]")}) dev)`)}
        WHERE p.presale_id = $1 AND p.creator IS NOT NULL`,
@@ -473,7 +473,7 @@ export async function readPresaleDetail(
   });
   const top10 = backers.slice(0, 10).reduce((sum, backer) => sum + BigInt(backer.commitment), 0n);
   return {
-    creator: creator.rows[0] ? { wallet: creator.rows[0].wallet, account: personOf(creator.rows[0]) } : null,
+    creator: creator.rows[0] ? { wallet: creator.rows[0].wallet, account: personOf(creator.rows[0]), named_at_creation: creator.rows[0].named_at_creation } : null,
     presale: {
       ...summary,
       sale_token: row.sale_token,

@@ -24,6 +24,7 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import { SOCIAL_PUBLIC_CACHE_CONTROL, createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { qsRaised, quoteOf } from "@blast/core/lib/format.ts";
 import { PRESALE_STORY_ACCOUNTS, PRESALE_STORY_WALLETS, seedPresaleStory, type PresaleStory } from "../../../../../core/test/fixtures/modules/social/presales/presale-story.ts";
+import { v1PresaleDetail } from "@blast/server/modules/partner-api/v1/presales.ts";
 import { createSocialPresaleRoutes } from "@blast/server/modules/social/presales/route.ts";
 import { createPresaleFollowReader } from "@blast/server/modules/social/presales/follow-reader.ts";
 import { readViewerPresales } from "@blast/server/modules/social/presales/viewer.ts";
@@ -330,22 +331,26 @@ test("UI-09: each tab lists its sales in every server order, keyset paged and pu
     assert.deepEqual(names(await ok<SocialPresaleListPage>(await list(), "presale-list-page", SOCIAL_PUBLIC_CACHE_CONTROL)), ["Tidal"]);
   }));
 
-test("a sale names its creator by their public account now, also when it was linked after the creation", { skip }, () =>
+test("a sale names its creator by their public account now, also when it was linked after the creation, which partner v1 does not", { skip }, () =>
   withFixture(async ({ admin, story, presale }) => {
     const read = async () => ok<SocialPresaleDetail>(await presale(story.presaleIds.MRDN), "presale-detail", "no-store");
+    const v1Account = (detail: SocialPresaleDetail) => (v1PresaleDetail(detail) as SocialPresaleDetail).creator?.account ?? null;
     const named = await read();
     assert.equal(named.creator?.wallet, PRESALE_STORY_WALLETS.luca);
+    assert.equal(v1Account(named)?.callsign, "lucaromano", "linked before the creation: v1 names them too");
     assert.equal(named.creator?.account?.callsign, "lucaromano");
     await admin.query("UPDATE social_accounts SET sharing_since = now() WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.luca]);
     await admin.query("UPDATE social_account_wallets SET verified_at = now() WHERE address = $1", [PRESALE_STORY_WALLETS.luca]);
-    assert.equal((await read()).creator?.account?.callsign, "lucaromano", "linked long after the sale was created");
+    const late = await read();
+    assert.equal(late.creator?.account?.callsign, "lucaromano", "linked long after the sale was created");
+    assert.equal(v1Account(late), null, "v1 keeps naming as of the creation");
     await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [story.presaleIds.MRDN, `0x${"f".repeat(64)}`]);
-    assert.deepEqual((await read()).creator, { wallet: `0x${"f".repeat(64)}`, account: null }, "a wallet linked to nobody");
+    assert.deepEqual((await read()).creator, { wallet: `0x${"f".repeat(64)}`, account: null, named_at_creation: false }, "a wallet linked to nobody");
     await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [story.presaleIds.MRDN, PRESALE_STORY_WALLETS.luca]);
     // As closing an account leaves its row (`wallets/unlink.ts`), here with the wallet's link still there.
     await admin.query(`UPDATE social_accounts SET deleted_at = now(), sui_address = NULL, privacy = 'private', sharing_since = NULL, portfolio_public = false
       WHERE account_id = $1`, [PRESALE_STORY_ACCOUNTS.luca]);
-    assert.deepEqual((await read()).creator, { wallet: PRESALE_STORY_WALLETS.luca, account: null }, "a closed account");
+    assert.deepEqual((await read()).creator, { wallet: PRESALE_STORY_WALLETS.luca, account: null, named_at_creation: false }, "a closed account");
   }));
 
 test("UI-10: a sale page reads its figures, momentum, named backers, theses, raise and terms", { skip }, () =>

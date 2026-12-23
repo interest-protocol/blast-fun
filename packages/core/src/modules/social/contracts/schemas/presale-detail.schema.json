@@ -1569,6 +1569,10 @@
               "additionalProperties": false
             }
           ]
+        },
+        "named_at_creation": {
+          "description": "Whether `account` already named the wallet when the sale was created. Partner v1 names the creator only then.",
+          "type": "boolean"
         }
       },
       "required": [
