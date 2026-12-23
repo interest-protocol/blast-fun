@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -61,7 +62,7 @@ function SettlementNote({ state, controls }: Readonly<{ state: MigrationFlowStat
     case "checking":
       return (
         <p className={styles.note} role="status">
-          Reading the launch from Sui to see whether it has migrated…
+          <SkeletonLine label="Reading the launch from Sui to see whether it has migrated" status={false} />
         </p>
       );
     case "still-ready":
@@ -146,7 +147,7 @@ function MigrationAmbiguous({ action, controls }: Readonly<{ action: Extract<Mig
   );
 }
 
-function Phase({ state, signerKinds, controls }: Readonly<{ state: MigrationFlowState; signerKinds: readonly SignerKind[]; controls: Controls }>) {
+function Phase({ state, venue, signerKinds, controls }: Readonly<{ state: MigrationFlowState; venue: string; signerKinds: readonly SignerKind[]; controls: Controls }>) {
   const { action } = state;
   switch (action.phase) {
     case "editing":
@@ -177,12 +178,7 @@ function Phase({ state, signerKinds, controls }: Readonly<{ state: MigrationFlow
     case "connecting":
       return <p className={styles.note} role="status">Connecting your {SIGNER_LABEL[action.signerKind]}…</p>;
     case "preflighting":
-      return (
-        <p className={styles.note} role="status">
-          Checking the deployment, your wallet&apos;s network, the launch, its route and venue objects, and simulating
-          the migration on Sui…
-        </p>
-      );
+      return <ReviewSkeleton venue={venue} />;
     case "blocked":
       return <MigrationBlocked state={state} action={action} controls={controls} />;
     case "review":
@@ -259,7 +255,7 @@ export function MigrationPanel({
         {settlement.status === "completed" ? (
           <Completed completion={settlement} venue={venue} lostRace={state.action.phase === "failed" && state.action.stage === "execution"} />
         ) : (
-          <Phase state={state} signerKinds={signerKinds} controls={controls} />
+          <Phase state={state} venue={venue} signerKinds={signerKinds} controls={controls} />
         )}
       </div>
     </section>
@@ -320,6 +316,60 @@ export function CompleteMigration({
   return <MigrationPanel state={state} venue={venue} signerKinds={signers.kinds} controls={flow} />;
 }
 
+/** The review's facts and its two buttons, the same boxes while they are read and once they are there. */
+function ReviewLayout({ facts, actions }: Readonly<{ facts: readonly Readonly<{ key: string; label: ReactNode; value: ReactNode }>[]; actions: ReactNode }>) {
+  return (
+    <>
+      <dl className={styles.facts}>
+        {facts.map((fact) => (
+          <div key={fact.key} className={styles.fact}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className={styles.actions}>{actions}</div>
+    </>
+  );
+}
+
+/** The facts `migration-adapter` reviews at each venue, at the length of their real values. Never read. */
+const PENDING_FACTS = {
+  cetus: [
+    ["Launch", "Migration ready, read from Sui now"],
+    ["Recorded route", "Cetus CLMM, tick spacing 200, fee rate 10000"],
+    ["Creates", "New Cetus pool COIN / SUI (COIN is coin A)"],
+    ["Liquidity", "The launch's full-range position, burned through Cetus LP Burn"],
+    ["You pay", "Network fee only"],
+  ],
+  bluefin: [
+    ["Launch", "Migration ready, read from Sui now"],
+    ["Recorded route", "Bluefin Spot, tick spacing 200, fee rate 10000"],
+    ["Creates", "New Bluefin pool COIN / SUI"],
+    ["Liquidity", "The launch's full-range position, held by its vault with no withdrawal"],
+    ["Bluefin pool-creation fee", "5 SUI (5000000000 MIST), paid by you to Bluefin"],
+    ["You pay", "5 SUI pool-creation fee plus the network fee"],
+    ["Pool role", "Your wallet becomes the new pool's manager (its reward emissions only)"],
+  ],
+} as const;
+
+function ReviewSkeleton({ venue }: Readonly<{ venue: string }>) {
+  const facts = PENDING_FACTS[venue.toLowerCase().includes("cetus") ? "cetus" : "bluefin"];
+  return (
+    <SkeletonRegion label="Checking the migration on Sui">
+      <div aria-hidden="true" className={styles.reviewPending}>
+        <ReviewLayout
+          facts={facts.map(([label, value]) => ({ key: label, label: <SkeletonText>{label}</SkeletonText>, value: <SkeletonText>{value}</SkeletonText> }))}
+          actions={<>
+            <KitButton className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
+            <KitButton disabled><SkeletonText>Cancel</SkeletonText></KitButton>
+          </>}
+        />
+      </div>
+    </SkeletonRegion>
+  );
+}
+
 function ApprovalReview({ action, controls }: Readonly<{ action: Extract<MigrationFlowState["action"], { phase: "review" }>; controls: Controls }>) {
   return (
     <>
@@ -336,20 +386,15 @@ function ApprovalReview({ action, controls }: Readonly<{ action: Extract<Migrati
         </div>
       ) : null}
 
-      <dl className={styles.facts}>
-        {action.review.facts.map((fact) => (
-          <div key={fact.key} className={styles.fact}>
-            <dt>{fact.label}</dt>
-            <dd>{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className={styles.actions}>
-        <KitButton variant="primary" className={styles.primary} size="xl" onClick={() => controls.approve(action.review.id)}>
-          {action.changes.length > 0 ? "Approve the updated review" : "Approve and sign"}
-        </KitButton>
-        <KitButton onClick={controls.cancel}>Cancel</KitButton>
-      </div>
+      <ReviewLayout
+        facts={action.review.facts}
+        actions={<>
+          <KitButton variant="primary" className={styles.primary} size="xl" onClick={() => controls.approve(action.review.id)}>
+            {action.changes.length > 0 ? "Approve the updated review" : "Approve and sign"}
+          </KitButton>
+          <KitButton onClick={controls.cancel}>Cancel</KitButton>
+        </>}
+      />
     </>
   );
 }

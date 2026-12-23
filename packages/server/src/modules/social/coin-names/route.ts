@@ -55,10 +55,12 @@ function orders(context: SocialRequestContext): <Result>(run: (orders: CoinNameO
   return (run, label) => context.transaction((_social, transaction) => run(transaction.forModule("launchpad-coin-names")), { label });
 }
 
-/** The price list we are selling at, or null while names are closed. Nothing is sold before the coin page can show a name. */
+/**
+ * Always closed on this branch. Its copy of the server only knows the USDC price, and names cost SUI since
+ * 2026-12-23. The server that sells them is released from main.
+ */
 function sellingNow(): CoinNameSettings | null {
-  const config = runtimeConfig();
-  return config.coinNamesRead ? config.coinNames : null;
+  return null;
 }
 
 const refused = (context: SocialRequestContext, reason: CoinNameRefusal) => context.json({ status: "refused", reason });

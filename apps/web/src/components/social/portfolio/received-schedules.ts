@@ -13,13 +13,8 @@ export function schedulesPaying(
   return body.wallet === null ? [] : body.schedules.filter((schedule) => schedule.beneficiary === body.wallet);
 }
 
-export type ScheduleFilter = "receiving" | "created" | "history";
-
-/**
- * Keep outgoing schedules out of the amounts shown as payable to this wallet. History is not a
- * list of schedules: it reads the wallet's vesting events (`VestingHistory`).
- */
-export function scheduleRows(body: Parameters<typeof schedulesPaying>[0], filter: Exclude<ScheduleFilter, "history">) {
+/** Keep outgoing schedules out of the amounts shown as payable to this wallet. */
+export function scheduleRows(body: Parameters<typeof schedulesPaying>[0], filter: "receiving" | "created") {
   if (!body.wallet) return [];
   // A self-grant can appear in both creator and beneficiary reads. Keep one schedule per ID.
   const schedules = [...new Map(body.schedules.map(row => [row.schedule_id, row])).values()];

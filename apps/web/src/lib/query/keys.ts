@@ -20,6 +20,8 @@ export const queryKeys = {
     swap: () => [ROOT, "public", "competitions", "swap"] as const,
     board: (slug: string | null, page: number, period: string) => [ROOT, "public", "competitions", slug, page, period] as const,
   },
+  /** The account ranking, by search and page. */
+  leaderboard: (search: string, page: number) => [ROOT, "public", "leaderboard", search, page] as const,
   workspace: {
     activity: (window: string, rows: number, cursor: string | null) => [ROOT, "public", "workspace-activity", window, rows, cursor] as const,
     feed: (rows: number, cursor: string | null) => [ROOT, "public", "workspace-feed", rows, cursor] as const,

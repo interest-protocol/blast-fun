@@ -5,13 +5,13 @@ import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { TradeList } from "#web/components/blast-ui/blocks/profile/TradeList.tsx";
 import { assetIcons, matchingTrades, TRADE_VIEWS, type TradeView } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
-import { ListSwitch } from "#web/components/blast-ui/DataList.tsx";
+import { ListSwitch, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useTradeFeed } from "#web/components/social/profile/use-trade-feed.ts";
-import { MoreRows } from "./MoreRows.tsx";
+import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
+import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 /** What a trades list shows: a search over coins and one switch, kept while its rows change. */
@@ -26,20 +26,12 @@ export function useTradeFilter(ready: boolean) {
   };
 }
 
-/** A search or a switch that leaves no row, for any of the profile's lists. */
-export function NoMatches({ what }: Readonly<{ what: string }>) {
-  return <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what} />;
-}
-
 export const AMOUNTS_HIDDEN = <EmptyState compact title="Amounts hidden" />;
 
 /** An account that keeps its money to itself: say so, never that there is nothing. */
 export function Withheld({ what }: Readonly<{ what: string }>) {
   return <EmptyState compact title={what + " are private"} />;
 }
-
-/** Older pages are still unread, so nothing found is not nothing there. */
-export const LOOKING_BACK = <EmptyState compact role="status" title="Looking further back…" />;
 
 /** The list's own frame with no trade in it: still reading, or hidden on this device. */
 export function TradesFrame({ pending = false, empty }: Readonly<{ pending?: boolean; empty?: ReactNode }>) {
@@ -65,9 +57,9 @@ function Trades({ wallets, pnl, nowMs }: Props) {
   const loading = pending || (scope.length > 0 && feed.isPending);
   const { view, query, active, search, filter } = useTradeFilter(!loading);
   const shown = matchingTrades(rows, view, query);
-  return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading} search={search} filter={filter}
+  return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading || (!rows.length && !wallets.failed && readsOn(feed))} search={search} filter={filter}
     empty={wallets.failed ? <ActivityError title="Trades could not load" retry={wallets.retry} />
-      : feed.isError && !feed.data ? <ActivityError title="Trades could not load" retry={() => void feed.refetch()} />
-      : active ? <NoMatches what="trades" /> : feed.hasNextPage ? LOOKING_BACK : <EmptyActivity title="No trades yet" />}
+      : feed.isError && !rows.length ? <ActivityError title="Trades could not load" retry={feed.hasNextPage ? undefined : () => readAgain(feed)} />
+      : active ? <NoMatches what="trades" /> : <EmptyActivity title="No trades yet" />}
     end={feed.hasNextPage ? <MoreRows query={feed} /> : undefined} />;
 }

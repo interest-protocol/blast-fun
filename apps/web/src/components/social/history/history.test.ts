@@ -8,9 +8,9 @@ const key = "0x" + "1".repeat(64) + "::one::ONE";
 const coin = { kind: "coin", key, symbol: "ONE", price: "0.00000010", presaleId: null } as const;
 
 test("since visit uses the saved price, preserves direction and distinguishes missing from unchanged", () => {
-  assert.deepEqual(sinceVisit("0.00000050", coin.price), { text: "+400%", direction: "up" });
-  assert.deepEqual(sinceVisit("0.000000075", coin.price), { text: "−25%", direction: "down" });
-  assert.deepEqual(sinceVisit(coin.price, coin.price), { text: "0%", direction: "flat" });
+  assert.deepEqual(sinceVisit("0.00000050", coin.price), { text: "+400%", tone: "up" });
+  assert.deepEqual(sinceVisit("0.000000075", coin.price), { text: "−25%", tone: "down" });
+  assert.deepEqual(sinceVisit(coin.price, coin.price), { text: "0%", tone: null });
   assert.equal(sinceVisit("1", null), null);
   assert.equal(sinceVisit(null, coin.price), null);
   assert.equal(sinceVisit("1", "0"), null);

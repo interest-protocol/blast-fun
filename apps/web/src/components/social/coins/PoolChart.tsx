@@ -3,7 +3,7 @@
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
-import { SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -42,7 +42,7 @@ const unframed = (chart: ReactNode) => chart;
  */
 export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POOL_QUOTE, initialControls, live = false, price, uncovered, frame = unframed }: Readonly<{
   poolKey: string; coinType?: string; symbol: string; decimals: number;
-  quote?: Readonly<{ symbol: string; decimals: number; coinType?: string }>;
+  quote?: PoolQuote;
   initialControls: ChartControls;
   live?: boolean;
   /** The current price the page shows beside the chart, held to the page's own rule; the chart's own price when absent. */
@@ -78,7 +78,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
-  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, query.data !== undefined, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
+  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, quote.coinType, query.data !== undefined, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const checked = useRef(false);

@@ -1,9 +1,11 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import { AvatarBall } from "../../kit/AvatarBall.tsx";
-import { PositionFigures, PositionStamp, type StampFigures, type StampLive } from "./PositionStamp.tsx";
+import { PositionStamp, type StampFigures, type StampLive } from "./PositionStamp.tsx";
 import { ThesisList, ThesisPost } from "./ThesisPost.tsx";
 
 const FACTS = [{ label: "Held", value: "12.4M MANIFEST" }, { label: "Price", value: "$0.0₃347" }, { label: "As of", value: "18 Dec ’26 · 14:05:12" }];
+
+const OWN = "Position on your thesis";
 
 const ROWS: readonly Readonly<{ name: string; verified?: boolean; time: string; text: string; figures: StampFigures; live: StampLive | null; facts?: typeof FACTS }>[] = [
   { name: "mika", verified: true, time: "2h", text: "Fees keep climbing while the price goes nowhere.", figures: { share: "1.2%", value: "$4.3K" }, live: { text: "Still holds", tone: "up" } },
@@ -32,10 +34,17 @@ const examples: KitExample[] = [
     ),
   },
   {
+    // The thesis box, where the figures once ran inside a sentence; the id stays with the state.
     id: "position-figures-inline",
-    title: "The same figures in a sentence: both, no price",
+    title: "The writer's own position in the thesis box: dust in full ink, hidden amounts, private",
     frame: "both",
-    render: () => <><p>Posting as <PositionFigures figures={{ share: "1.2%", value: "$4.3K" }} inline /></p><p>Posting as <PositionFigures figures={{ share: "0.08%", value: null }} inline /></p></>,
+    render: () => (
+      <>
+        <PositionStamp label={OWN} figures={{ share: "<0.01%", value: "$1", muted: false }} live={{ text: "Holds now", tone: "up" }} facts={FACTS} />
+        <PositionStamp label={OWN} figures={{ share: null, value: "••••" }} live={{ text: "Shows your size" }} facts={[]} />
+        <PositionStamp label={OWN} figures={{ words: "Position private" }} live={{ text: "Shows you hold or traded" }} facts={[]} />
+      </>
+    ),
   },
 ];
 

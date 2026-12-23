@@ -4,7 +4,7 @@ import type { PortfolioSummary, PortfolioSummaryState, TodayMove, WalletCoin } f
 export function figureText(value: number | null | undefined, portfolio: PortfolioSummaryState, hidden: boolean): string {
   if (hidden) return HIDDEN_AMOUNT;
   if (value != null) return cents(value);
-  if (portfolio.status === "loading") return "Loading…";
+  if (portfolio.status === "loading") return "Loading";
   return "Unavailable";
 }
 

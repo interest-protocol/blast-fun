@@ -203,8 +203,9 @@ function SearchResultsLoading() {
 
 function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ loading: boolean; hasResults: boolean; openingCoin: boolean }>) {
   if (openingCoin) return <div className={styles.status}><LoadingIndicator label="Opening coin…" /></div>;
-  const message = hasResults ? "Loading results… Previous matches are shown." : "Loading results…";
-  return <>{loading ? hasResults ? <div className={styles.status}><LoadingIndicator label={message} /></div> : <SearchResultsLoading /> : null}</>;
+  if (!loading) return null;
+  if (!hasResults) return <SearchResultsLoading />;
+  return <div className={styles.status}><LoadingIndicator label="Loading results. Previous matches are shown." /></div>;
 }
 
 function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Readonly<{

@@ -1,23 +1,22 @@
 "use client";
 
-import { useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import type { z } from "zod";
+import type { z } from "@blast/core/lib/zod.ts";
 import type { walletLaunchesSchema } from "@blast/core/web/contracts/wallet-research.ts";
-import { ago, NO_VALUE, shortDollars, signPct } from "@blast/core/web/format.ts";
+import { NO_VALUE, shortDollars, signPct } from "@blast/core/web/format.ts";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { coinCopy } from "#web/components/blast-ui/blocks/profile/coin-copy.ts";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { DataList, DataRow } from "#web/components/blast-ui/DataList.tsx";
-import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
+import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useCoinMarkets } from "#web/components/social/coin-home/use-coin-markets.ts";
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { NoMatches, Withheld } from "./ProfileTrades.tsx";
+import { Withheld } from "./ProfileTrades.tsx";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 type Launch = z.infer<typeof walletLaunchesSchema>["launches"][number];
@@ -36,17 +35,14 @@ function LaunchRow({ launch, market, nowMs }: Readonly<{ launch: Launch; market:
   const cap = capOf(market);
   const move = market?.change_24h_bps ?? null;
   const at = Number(launch.at_ms);
-  return <DataRow
-    copy={coinCopy(launch.coin_type, launch.symbol)}
+  return <CoinRow
+    coin={{ type: launch.coin_type, symbol: launch.symbol, icon: market?.icon_url, verified: market?.verified_team === true }}
     href={coinPagePath(launch.coin_type)}
-    mark={<CoinMark showInitial size={40} coin={{ key: launch.coin_type, coinType: launch.coin_type, symbol: launch.symbol, iconUrl: market?.icon_url ?? null }} />}
-    name={launch.symbol}
     note={move === null ? undefined : signPct(move / 100)}
     noteTone={move === null || move === 0 ? null : move > 0 ? "up" : "down"}
-    sub={at > 0 ? ago(at, nowMs) + (ago(at, nowMs) === "now" ? "" : " ago") : undefined}
+    sub={at > 0 ? <RowTime at={at} now={nowMs} /> : undefined}
     tag={graduated(market) ? { text: "Graduated", tone: "up" } : undefined}
     value={cap === null ? NO_VALUE : shortDollars(cap)}
-    verified={market?.verified_team === true}
   />;
 }
 
@@ -68,12 +64,10 @@ export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{
   const launches = unique(reads.flatMap(read => read.data?.launches ?? []));
   const { market } = useCoinMarkets(launches.map(launch => ({ coinType: launch.coin_type, symbol: launch.symbol })), true);
   const now = useNow(nowMs, 30_000);
-  const [query, setQuery] = useState("");
-  useListContent("profile:launches", query, setQuery, { restoreOnMount: true });
+  const { field, matches, clear } = useListSearch("profile:launches", "Launches");
   const pending = wallets.pending || reads.some(read => read.isPending);
   const failed = reads.find(read => read.isError);
-  const term = query.toLowerCase().trim();
-  const shown = launches.filter(launch => launch.symbol.toLowerCase().includes(term));
+  const shown = launches.filter(launch => matches(launch.symbol, launch.coin_type));
   return <DataList
     label="Launches"
     columns={["Coin", "Market cap · 24h"]}
@@ -81,10 +75,10 @@ export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{
     itemKey={launch => launch.coin_type}
     row={launch => <LaunchRow launch={launch} market={market(launch.coin_type)} nowMs={now} />}
     pending={pending}
-    search={{ placeholder: "Search launches", value: query, onChange: pending ? undefined : setQuery }}
+    search={field(!pending)}
     empty={withheld ? <Withheld what="Launches" />
-      : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : void failed?.refetch()} />
-      : launches.length ? <NoMatches what="launches" />
+      : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : failed && readAgain(failed)} />
+      : launches.length ? <NoMatches what="launches" onClear={clear} />
       : <EmptyActivity title="No launches yet" />}
     end={reads.some(read => read.data?.more) ? <span>Latest 50 per wallet</span> : undefined}
     virtual={shown.length > 60}

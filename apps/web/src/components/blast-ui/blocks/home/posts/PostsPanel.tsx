@@ -125,7 +125,6 @@ function PostPlaceholders({ grid, count, label, ref }: Readonly<{
             author={<SkeletonText>Trader name</SkeletonText>}
             time={<SkeletonText>5m</SkeletonText>}
             action={{ text: <SkeletonText>Bought a position</SkeletonText> }}
-            extra={<SkeletonText>Words about this coin and its market</SkeletonText>}
             well={<SkeletonBox className={styles.well} />}
             lead={<SkeletonText>Trade activity</SkeletonText>}
             buy={<SkeletonBox className={styles.buy} />}

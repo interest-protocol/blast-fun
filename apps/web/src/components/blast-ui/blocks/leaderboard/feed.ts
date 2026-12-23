@@ -15,6 +15,8 @@ export const interval = 15 * 60_000;
 export const boardInterval = 60_000;
 export const BOARD_LIMIT = 50;
 export type BoardQuery = Readonly<{ search: string; page: number }>;
+/** What the page opens on. */
+export const FIRST_BOARD: BoardQuery = { search: "", page: 1 };
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(path, { signal });
   if (!res.ok) throw Error("Read failed");

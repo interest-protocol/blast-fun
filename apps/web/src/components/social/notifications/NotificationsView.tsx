@@ -1,6 +1,6 @@
 "use client";
 import { BellIcon } from "#web/components/blast-ui/Icons.tsx";
-import { SkeletonBox, SkeletonRows } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
 import { ContinueSetup } from "../SignInGate.tsx";
@@ -274,10 +274,14 @@ export function NotificationsView(props: NotificationsViewProps) {
       {props.unlocks}
       {mode === "list" ? <NotificationList {...props} /> : null}
       {mode === "loading" ? (
-        <SkeletonRows count={3} label="Loading notifications" rowClassName={styles.alert}>
-          <SkeletonBox className={styles.ico} round />
-          <SkeletonBox className={styles.placeholder} />
-        </SkeletonRows>
+        <>
+          {/* Every list opens with one of these labels, so the rows arrive where they waited. */}
+          <p aria-hidden="true" className={styles.groupLabel}><SkeletonText>Last 7 days</SkeletonText></p>
+          <SkeletonRows count={3} label="Loading notifications" rowClassName={styles.alert}>
+            <SkeletonBox className={styles.ico} round />
+            <SkeletonBox className={styles.placeholder} />
+          </SkeletonRows>
+        </>
       ) : null}
       {mode === "empty" && !props.creatorCaps && !props.unlocks ? (
         <EmptyState compact icon={<BellIcon />} title="No notifications yet" />

@@ -47,7 +47,7 @@ import { PrimaryLink as Link } from "./NavigationLink";
 import { useIdlePreparation, useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
-import type { PortfolioSummaryState } from "./portfolio";
+import { PORTFOLIO_LOADING, type PortfolioSummaryState } from "./portfolio";
 import { nextTheme } from "./prefs";
 import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
@@ -88,7 +88,7 @@ export type AppShellProps = Readonly<{
   signInHref: string;
   /** Ends the session; the page stays and reads as a visitor's. */
   onSignOut?: () => Promise<void>;
-  portfolio: PortfolioSummaryState;
+  portfolio?: PortfolioSummaryState;
   /** Unread notifications: the account bar’s bell badge and accessible count. */
   unreadCount?: number;
   subscribeNotificationArrivals?: SubscribeNotificationArrivals;
@@ -96,6 +96,8 @@ export type AppShellProps = Readonly<{
   notificationsHref?: string | null;
   /** Content above the page (empty by default). */
   banner?: ReactNode;
+  /** Drawn over the page while the next one is on its way: a pressed coin's frame. */
+  cover?: ReactNode;
   /** The right column's cards (≥1220px). On Home they sit under "What's happening"; `null` on Home draws no column at all. */
   aside?: ReactNode;
   /** The collapsed column's own content, below its expand button (Home passes none since the coin rows). */
@@ -524,11 +526,12 @@ function ShellFrame({
   bridge = false,
   signInHref,
   onSignOut,
-  portfolio,
+  portfolio = PORTFOLIO_LOADING,
   unreadCount = 0,
   subscribeNotificationArrivals,
   notificationsHref = null,
   banner,
+  cover,
   aside,
   asideMini,
   asideActions,
@@ -657,6 +660,7 @@ function ShellFrame({
               <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
             </CoinPageWalletContext>
           </div>
+          {cover}
         </main>
 
         <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={prefs.asideCollapsed} mini={asideMini} pathname={pathname}>

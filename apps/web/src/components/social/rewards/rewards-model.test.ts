@@ -61,10 +61,10 @@ const price = (usd: string | null) =>
   ({ price_usd: usd }) as SocialPriceHistory;
 
 test("OA-45: times, quotes and both parts read as the gate's", () => {
-  assert.equal(whenText(NOW - 10_000, NOW), "just now");
-  assert.equal(whenText(NOW - 6 * 60_000, NOW), "6 min ago");
-  assert.equal(whenText(NOW - 18 * 3_600_000, NOW), "18 h ago");
-  assert.equal(whenText(NOW - 2 * 86_400_000, NOW), "2 d ago");
+  assert.equal(whenText(NOW - 10_000, NOW), "now");
+  assert.equal(whenText(NOW - 6 * 60_000, NOW), "6m ago");
+  assert.equal(whenText(NOW - 18 * 3_600_000, NOW), "18h ago");
+  assert.equal(whenText(NOW - 2 * 86_400_000, NOW), "2d ago");
   assert.equal(quoteText(2.1, "USDC"), "$2.10 USDC");
   assert.equal(quoteText(0.4249, "SUI"), "0.42 SUI");
   assert.equal(
@@ -154,9 +154,9 @@ test("OA-46: a coin's line counts rounds, and payouts only when not every round 
     ],
     new Map(),
   );
-  assert.equal(coinSub(kstl!, NOW), "6 h ago · 12 payouts");
-  assert.equal(coinSub(lumn!, NOW), "1 d ago · 7 payouts");
-  assert.equal(coinSub(unknown!, NOW), "2 d ago · 1 payout");
+  assert.equal(coinSub(kstl!, NOW), "6h ago · 12 payouts");
+  assert.equal(coinSub(lumn!, NOW), "1d ago · 7 payouts");
+  assert.equal(coinSub(unknown!, NOW), "2d ago · 1 payout");
 });
 
 test("OA-45: paid and waiting coins are drawn; owed amounts split by delivery", () => {
@@ -217,15 +217,15 @@ test("OA-46: a payout row names who delivered it only when the wallet claimed it
   );
   assert.equal(orphan, undefined);
   assert.equal(sent!.round, 12);
-  assert.equal(payoutSub(sent!, NOW), "6 h ago");
-  assert.equal(payoutSub(self!, NOW), "6 h ago · Claimed by your wallet");
+  assert.equal(payoutSub(sent!, NOW), "6h ago");
+  assert.equal(payoutSub(self!, NOW), "6h ago · Claimed by your wallet");
   assert.equal(
     payoutLabel(sent!, NOW, false, "Suiscan"),
-    "Kestrel, round 12: 1,254 KSTL · 2.1 USDC, 6 h ago. Sent by Blast. Opens the transaction on Suiscan",
+    "Kestrel, round 12: 1,254 KSTL · 2.1 USDC, 6h ago. Sent by Blast. Opens the transaction on Suiscan",
   );
   assert.equal(
     payoutLabel(self!, NOW, true, "SuiVision"),
-    "Kestrel, round 18: ••••, 6 h ago. Claimed by your wallet. Opens the transaction on SuiVision",
+    "Kestrel, round 18: ••••, 6h ago. Claimed by your wallet. Opens the transaction on SuiVision",
   );
   assert.deepEqual(payoutToast(sent!), {
     title: "You received rewards from KSTL",

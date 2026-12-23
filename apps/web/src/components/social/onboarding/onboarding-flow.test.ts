@@ -28,7 +28,7 @@ test("UI-08: the field's states and the design's exact lines", () => {
     }, bad);
   }
   assert.deepEqual(localCallsignCheck("kai_sui"), { status: "checking", callsign: "kai_sui" });
-  assert.deepEqual(callsignMessage(localCallsignCheck("kai_sui")), { text: "Checking…", tone: "muted" });
+  assert.deepEqual(callsignMessage(localCallsignCheck("kai_sui")), { text: "Checking availability", tone: "muted" });
   assert.deepEqual(callsignMessage(checkFromReason("kai_sui", null)), { text: "@kai_sui is available", tone: "ok" });
   assert.deepEqual(callsignMessage(checkFromReason("admin", "reserved")), { text: "@admin is reserved.", tone: "bad" });
   assert.deepEqual(callsignMessage(checkFromReason("mirachen", "taken", "mirachen_sui")), {

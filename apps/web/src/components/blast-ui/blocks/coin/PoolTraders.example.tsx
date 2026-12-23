@@ -14,5 +14,6 @@ const examples: KitExample[] = [
   { id: "coin-pool-traders", title: "Indexed volume", frame: "both", render: () => <PoolTraders rows={rows} /> },
   { id: "coin-pool-swaps", title: "Listed pool swaps", frame: "both", render: () => <PoolTraders rows={swaps} swapCount={4} /> },
   { id: "coin-pool-partial", title: "Recent volume", frame: "both", render: () => <PoolTraders rows={rows} partial /> },
+  { id: "coin-pool-pending", title: "Top traders on their way, in a row's own columns", frame: "both", render: () => <PoolTraders rows={[]} pending /> },
 ];
 export default examples;

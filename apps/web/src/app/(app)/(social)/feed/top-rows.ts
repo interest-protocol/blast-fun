@@ -2,7 +2,7 @@ import { getCache } from "@vercel/functions";
 import type { HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { webConfig } from "#web/lib/server-config.ts";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import { topTenQuery } from "#web/components/social/app-home/home-seeds.ts";
 import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readTrendingFromBackend } from "#web/lib/backend-api/social-reads.ts";
