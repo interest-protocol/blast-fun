@@ -25,7 +25,7 @@ export function walletCommitSigner(address: string): CommitSigner {
     async signTransaction(bytes, press) {
       const { socialDAppKit, suiSigningAccount } = await loadWalletKit();
       const kit = socialDAppKit();
-      const account = await suiSigningAccount(address);
+      const account = await suiSigningAccount(address, null, press);
       press?.throwIfAborted();
       const signed = await kit.signTransaction({ transaction: toBase64(bytes), account });
       // dApp Kit answers the bytes it signed; the flow compares them with what

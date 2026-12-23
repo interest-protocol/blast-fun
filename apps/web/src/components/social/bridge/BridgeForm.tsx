@@ -348,8 +348,11 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
   if (failure && failure.record !== record) setFailure(null);
   const latest = useRef({ solana: solanaAddress, inputs });
   useLayoutEffect(() => { latest.current = { solana: solanaAddress, inputs }; }, [solanaAddress, inputs]);
-  const began = useRef(record);
-  const setFailed = (text: string) => setFailure({ text, record: began.current });
+  const began = useRef({ record, inputs });
+  /** Another account's form may be on screen by now: this press's failure says nothing about that one. */
+  const setFailed = (text: string) => {
+    if (began.current.inputs === latest.current.inputs) setFailure({ text, record: began.current.record });
+  };
   const running = useRef(false);
   // The person's no in the wallet, or a press that may no longer open one: neither is a failure.
   const ended = useRef(false);
@@ -433,7 +436,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
     if (running.current || !press || press.aborted) return;
     running.current = true;
     ended.current = false;
-    began.current = record;
+    began.current = { record, inputs };
     setCancelledFor(null);
     dismissFailed();
     step.mutate({ work, press, ...options });
@@ -683,9 +686,10 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
   // A failure takes the quote’s place, so the next press only clears it. A press that sends shows the quote above it.
   const action: BridgeAction = send.failed !== null && (next.kind === "bridge" || next.kind === "requote") ? { kind: "retry" } : next;
   const balanceFailed = wallet !== null && reads.balance.isError && !reads.balance.isFetching;
-  // A held send's warning leads: a failed price, balance read or network switch must not take its line.
-  const otherError = unconfirmed ? null : networkError ?? quoteError ?? (balanceFailed ? BALANCE_FAILED_TEXT : null);
-  const error = paused ? PAUSED_TEXT : send.failed ?? otherError;
+  const error = formError({
+    unsettled: unconfirmed !== null || solanaSignature !== null, paused, failed: send.failed,
+    other: networkError ?? quoteError ?? (balanceFailed ? BALANCE_FAILED_TEXT : null),
+  });
   const line = cardLine({
     error,
     // The record exists while its own wallet prompt is open too, and then the button leads.
@@ -696,6 +700,12 @@ function formAction({ reads, send, selection, wallet, atoms, paused, signedIn, b
   const balance = reads.balance.isSuccess ? reads.balance.data : undefined;
   const balanceLoading = wallet !== null && balance === undefined && !balanceFailed;
   return { action, balance, balanceFailed, balanceLoading, error, insufficient, message: formMessage(line, reads, selection) };
+}
+
+/** The one failure to show. A send that is not settled leads, so only what the last press did takes its line. */
+function formError({ unsettled, paused, failed, other }: Readonly<{ unsettled: boolean; paused: boolean; failed: string | null; other: string | null }>): string | null {
+  if (unsettled) return failed;
+  return paused ? PAUSED_TEXT : failed ?? other;
 }
 
 /** What the button shows while a step runs. */

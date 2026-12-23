@@ -689,6 +689,21 @@ test("outbound: a balance that falls while the Sui wallet reconnects stops the p
   assert.doesNotMatch(panel.text(), /cancelled|couldn’t/i, "nothing failed");
 });
 
+test("outbound: a reservation that ends while the Sui wallet reconnects is never signed", async (t) => {
+  const { panel } = await outbound(t, { prepare: sponsored });
+  let connected = () => {};
+  const signed = suiWallet(t, () => connected());
+  await panel.type("ws-br-amt", "0.5");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  connected = () => {
+    const later = Date.now() + 61_000;
+    t.mock.method(Date, "now", () => later);
+  };
+  await panel.click(panel.primary());
+  await waitFor(() => /bridge_quote_expired/.test(panel.text()), "the quote expired");
+  assert.deepEqual(signed, []);
+});
+
 test("outbound: a press while the minimum falls asks the wallet for the minimum that was on screen", async (t) => {
   let fallen = false;
   const { panel, signatures } = await outbound(t, { quote: (route) => rates(fallen ? { ...route, minAmountOut: 0.9, minReceivedBaseUnits: "900000000000000000" } : route) });

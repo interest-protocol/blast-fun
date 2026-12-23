@@ -175,19 +175,22 @@ test("Slush 2026-11-21: after a reload, an address the wallet already authorized
 });
 
 for (const [flow, signerOf] of [["a trade", walletCommitSigner], ["a withdrawal", walletSessionSigner]] as const) {
-  test(`${flow} whose press ends while the wallet reconnects is never signed`, async (t) => {
-    const f = walletFixture();
-    t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
-    const press = new AbortController();
-    f.remember([f.primary]);
-    const connect = f.wallet.features["standard:connect"].connect;
-    t.mock.method(f.wallet.features["standard:connect"], "connect", (input?: { silent?: boolean }) => {
-      press.abort();
-      return connect(input);
+  for (const authorized of [true, false]) {
+    test(`${flow} whose press ends while the wallet reconnects ${authorized ? "is never signed" : "opens no connection"}`, async (t) => {
+      const f = walletFixture();
+      t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+      const press = new AbortController();
+      f.remember(authorized ? [f.primary] : []);
+      const connect = f.wallet.features["standard:connect"].connect;
+      t.mock.method(f.wallet.features["standard:connect"], "connect", (input?: { silent?: boolean }) => {
+        press.abort();
+        return connect(input);
+      });
+      await assert.rejects(async () => signerOf(ADDRESS).signTransaction(bytes, press.signal), { name: "AbortError" });
+      assert.deepEqual(f.signed, []);
+      assert.equal(f.connects(), 0);
     });
-    await assert.rejects(async () => signerOf(ADDRESS).signTransaction(bytes, press.signal), { name: "AbortError" });
-    assert.deepEqual(f.signed, []);
-  });
+  }
 }
 
 test("a wallet that prompts on a silent connect and is refused is not asked again", async (t) => {

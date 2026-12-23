@@ -50,8 +50,9 @@ function useEvmNetwork(wallet: EvmWallet | null, sourceId: string | null, connec
     let cancelled = false;
     const beforeRead = revision.current;
     void wallet.provider().then(async (provider) => {
-      if (cancelled || revision.current !== beforeRead) return;
+      if (cancelled) return;
       listen(provider);
+      if (revision.current !== beforeRead) return;
       const id = await readEvmChain(provider);
       if (!cancelled && revision.current === beforeRead) observe(id);
     }).catch(() => {

@@ -328,7 +328,8 @@ export function bridgeAction(input: ActionInput): BridgeAction {
 
 /** What stands between the person and a send, whatever is typed. */
 function walletStep(input: ActionInput): BridgeAction | null {
-  if (input.paused) return { kind: "paused" };
+  // A send that may have gone out is settled first: that asks nothing of Mayan.
+  if (input.paused && !input.evmUnconfirmed && !input.solanaPending) return { kind: "paused" };
   if (!input.signedIn) return { kind: "signIn" };
   if (!input.blastAddress) return { kind: "wait" };
   if (!input.sourceConnected) return { kind: "connect" };

@@ -220,7 +220,7 @@ class BridgeSolanaConnection extends Connection {
 }
 
 /** Privy signs bytes; the SDK hands over web3.js transactions. */
-function solanaSigner(wallet: SolanaWallet, signal: PressSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void, walletStep: WalletStep) {
+export function solanaSigner(wallet: SolanaWallet, signal: PressSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void, walletStep: WalletStep) {
   async function sign(transaction: Transaction): Promise<Transaction>;
   async function sign(transaction: VersionedTransaction): Promise<VersionedTransaction>;
   async function sign(transaction: Transaction | VersionedTransaction): Promise<Transaction | VersionedTransaction> {

@@ -432,12 +432,17 @@ for (const side of ["From", "To"] as const) {
       if (side === "To") await act(async () => flip.click());
       await selectChain(card, side, "Base", "Ethereum");
       await waitFor(() => source.steps.length === 1 && card.primary()?.hasAttribute("aria-busy"), "the switch is pending");
-      await act(async () => card.store.publish(privyWallets([{ ...source.wallet }], () => undefined)));
+      const connected = Promise.withResolvers<void>();
+      const again = { ...source.wallet, getEthereumProvider: async () => { await connected.promise; return source.wallet.getEthereumProvider(); } };
+      await act(async () => card.store.publish(privyWallets([again], () => undefined)));
       assert.equal(card.primary()?.getAttribute("aria-busy"), "true", "the button still waits for the wallet");
       await act(async () => answered.resolve());
       await waitFor(() => card.primary()?.textContent === "Enter an amount", "the switch counts");
+      await act(async () => connected.resolve());
       assert.deepEqual(source.steps, ["switch:1"], "the wallet was asked once");
       assert.equal(source.subscriptions.size, 1);
+      await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
+      assert.equal(card.primary()?.textContent, "Switch to Ethereum", "a change made in the wallet still counts");
     } finally {
       answered.resolve();
       await card.unmount();
