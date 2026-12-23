@@ -758,8 +758,8 @@ A desktop modal (Swap, Wallet): focus-trapped, closes on the scrim and Escape.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `dialog-swap` | Swap dialog | desktop |
-| `dialog-swap-back` | Swap dialog, back | desktop |
+| `dialog-swap` | Desktop dialog | desktop |
+| `dialog-swap-back` | Desktop dialog, back | desktop |
 
 ### KitPopover
 
@@ -793,6 +793,17 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | --- | --- | --- |
 | `skeleton-rows` | A list still reading (desktop) | desktop |
 | `skeleton-rows-more` | Next page on its way (phone lane) | phone |
+
+### KitWindow
+
+[kit/KitWindow.tsx](kit/KitWindow.tsx) · examples [kit/KitWindow.example.tsx](kit/KitWindow.example.tsx) · `/dev/ui#kit/KitWindow`
+
+Takes Base UI `Dialog.Root` props.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `window` | Window | both |
+| `window-step` | Window, a step inside | both |
 
 ### LiveRollText
 

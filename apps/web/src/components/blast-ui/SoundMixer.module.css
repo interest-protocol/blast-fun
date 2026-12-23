@@ -13,13 +13,6 @@
   align-items: center;
   margin: 0 var(--blast-gutter) .75rem;
 }
-.panel :global(.k-head) > button {
-  width: 44px;
-  height: 44px;
-  margin: 0;
-}
-.panel :global(.k-x) { margin-right: -.5rem; }
-.panel :global(.rf-x)::after { inset: 0; }
 .body {
   min-height: 0;
   overflow-y: auto;

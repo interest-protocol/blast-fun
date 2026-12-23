@@ -7,9 +7,9 @@ import { CheckIcon } from "./kit/icons.tsx";
 import { HOME_PALETTES, homePalette } from "./prefs.ts";
 import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
 import { KitButton } from "./kit/KitButton.tsx";
-import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
-import { applyTheme, useIsDark, usePhoneLayout, useShellPrefs } from "./use-shell-prefs";
+import { KitWindow, KitWindowPopup } from "./kit/KitWindow.tsx";
+import { KitDialog, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
+import { applyTheme, useIsDark, useShellPrefs } from "./use-shell-prefs";
 import { bindSpotlight, steps } from "./home-guide.ts";
 import guide from "./HomeGuide.module.css";
 import styles from "./HomeAppearance.module.css";
@@ -98,20 +98,12 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
     applyTheme(HOME_PALETTES.light.includes(id) ? "light" : "dark");
   };
-  const phone = usePhoneLayout();
-  const content = <PaletteOptions current={current} choose={choose} />;
-  const modal = { open: panel === "theme", onOpenChange: (open: boolean) => { if (!open) setPanel(null); } };
   return <HomeAppearanceMenu value={setPanel}>
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
     {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
-    {phone ? <KitSheet {...modal}>
-      <KitSheetPopup className={styles.picker}><KitSheetHeader title="Theme" />{content}</KitSheetPopup>
-    </KitSheet> : <KitDialog {...modal}>
-      <KitDialogPopup solid className={styles.picker}>
-        <KitDialogHeader title="Theme" />
-        {content}
-      </KitDialogPopup>
-    </KitDialog>}
+    <KitWindow open={panel === "theme"} onOpenChange={open => { if (!open) setPanel(null); }}>
+      <KitWindowPopup className={styles.picker} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
+    </KitWindow>
   </HomeAppearanceMenu>;
 }
 

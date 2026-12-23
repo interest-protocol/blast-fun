@@ -9,14 +9,28 @@
   inset: 0;
   z-index: 60;
   pointer-events: none;
+  /* As tall as the keyboard leaves it: a window asks this box, not the screen, how much room there is. */
+  container-type: size;
 }
 
 .viewport > * {
   pointer-events: auto;
 }
 
+/* A phone on its side with the keyboard open: the sheet takes the strip that is left. */
+@container (height < 24rem) {
+  .viewport > :global(.k-sheet.k-sheet) { max-height: calc(100% - 1rem); }
+}
+
 /* The head stays as tall as with Close, whose touch area hangs out the same way. */
 .back { margin-block: -.25rem; }
+
+/* A step with its own way back keeps Close at the other end. */
+[data-blast-ui] :global(.k-head.rf-hd) > .endClose.endClose { justify-self: end; }
+
+/* With a line under the title, the buttons stay on the title's line. */
+[data-blast-ui] :global(.k-head.rf-hd).tall { align-items: start; }
+[data-blast-ui] .tall > div { padding-block-start: 0.5rem; }
 
 /* The board's inline `style="flex: 0 0 auto"` on a sheet title's glyph. */
 .title > svg {
@@ -24,7 +38,7 @@
 }
 
 /* Center against the visual viewport so a landscape keyboard leaves Send in reach. */
-.viewport > .formDialog.formDialog {
+.viewport > .dialog.dialog {
   position: absolute;
   max-height: calc(100% - var(--blast-space-4) * 2);
   overscroll-behavior: contain;

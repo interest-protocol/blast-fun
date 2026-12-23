@@ -9,9 +9,7 @@ import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
-import { KitSheet, KitSheetTrigger, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
-import { KitDialogPopup, KitDialogHeader } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { withCoinSigner } from "#web/components/launchpad/trade/with-coin-signer.tsx";
@@ -55,7 +53,6 @@ function EditAccess({ setup: { config }, target, visible, symbol }: Props) {
 function Editor(props: EditorProps) {
   const { chain, target, address } = props;
   const [open, setOpen] = useState(false);
-  const phone = usePhoneLayout();
   const query = useQuery({
     queryKey: ["coin-edit-fields", chain.network, target.launchId, target.capId, address],
     queryFn: async ({ signal }) => {
@@ -72,18 +69,12 @@ function Editor(props: EditorProps) {
     <EditForm {...props} before={query.data} close={close} /> :
     <div><p role="alert">Couldn’t verify this coin and wallet.</p>
       <KitButton onClick={() => void query.refetch()}>Check again</KitButton></div>;
-  return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger aria-label="Edit coin details" render={<KitButton variant="text" size="lg" />}>
+  return <KitWindow open={open} onOpenChange={setOpen}>
+    <KitWindowTrigger aria-label="Edit coin details" render={<KitButton variant="text" size="lg" />}>
       <PencilIcon />Edit
-    </KitSheetTrigger>
-    {phone ? <KitSheetPopup>
-      <KitSheetHeader title="Edit coin" />
-      {body}
-    </KitSheetPopup> : <KitDialogPopup>
-      <KitDialogHeader title="Edit coin" />
-      {body}
-    </KitDialogPopup>}
-  </KitSheet>;
+    </KitWindowTrigger>
+    <KitWindowPopup title="Edit coin">{body}</KitWindowPopup>
+  </KitWindow>;
 }
 
 type FormProps = EditorProps & { before: CoinFields; close: () => void };

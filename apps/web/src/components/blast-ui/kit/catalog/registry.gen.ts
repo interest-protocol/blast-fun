@@ -63,6 +63,7 @@ import kitKitDialog from "#web/components/blast-ui/kit/KitDialog.example.tsx";
 import kitKitPopover from "#web/components/blast-ui/kit/KitPopover.example.tsx";
 import kitKitSheet from "#web/components/blast-ui/kit/KitSheet.example.tsx";
 import kitKitSkeleton from "#web/components/blast-ui/kit/KitSkeleton.example.tsx";
+import kitKitWindow from "#web/components/blast-ui/kit/KitWindow.example.tsx";
 import kitLiveRollText from "#web/components/blast-ui/kit/LiveRollText.example.tsx";
 import kitMainAction from "#web/components/blast-ui/kit/MainAction.example.tsx";
 import kitMetricButton from "#web/components/blast-ui/kit/MetricButton.example.tsx";
@@ -316,6 +317,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitKitPopover, { component: "KitPopover", path: "src/components/blast-ui/kit/KitPopover.tsx", layer: 2 }),
   ...withSource(kitKitSheet, { component: "KitSheet", path: "src/components/blast-ui/kit/KitSheet.tsx", layer: 2 }),
   ...withSource(kitKitSkeleton, { component: "KitSkeleton", path: "src/components/blast-ui/kit/KitSkeleton.tsx", layer: 2 }),
+  ...withSource(kitKitWindow, { component: "KitWindow", path: "src/components/blast-ui/kit/KitWindow.tsx", layer: 2 }),
   ...withSource(kitLiveRollText, { component: "LiveRollText", path: "src/components/blast-ui/kit/LiveRollText.tsx", layer: 2 }),
   ...withSource(kitMainAction, { component: "MainAction", path: "src/components/blast-ui/kit/MainAction.tsx", layer: 2 }),
   ...withSource(kitMetricButton, { component: "MetricButton", path: "src/components/blast-ui/kit/MetricButton.tsx", layer: 2 }),

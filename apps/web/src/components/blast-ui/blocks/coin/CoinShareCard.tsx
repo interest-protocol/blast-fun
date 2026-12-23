@@ -9,8 +9,7 @@ import { IconButton } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { TextArea } from "../../kit/FormFields.tsx";
 import { ScheduleIcon } from "../../kit/icons.tsx";
-import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
-import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
+import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
@@ -213,8 +212,6 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
  */
 export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string }>) {
   const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const sheet = useShareSheet(model, risk);
   const { shown, card, riskCard, logo, ref } = sheet;
   return <>
@@ -223,14 +220,13 @@ export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ m
         <ShareIcon />
       </IconButton>
     </HoverTip>
-    <KitSheet open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
-      <Popup className={styles.popup}>
-        <Heading title={`Share $${card.symbol}`} />
+    <KitWindow open={shown !== null} onOpenChange={(open) => { if (!open) sheet.close(); }}>
+      <KitWindowPopup title={`Share $${card.symbol}`}>
         {shown?.risk && <Seg aria-label="Card" className={styles.kind} size={phone ? "lg" : "sm"} fit items={CARD_KINDS} value={sheet.kind} onValueChange={sheet.setKind} />}
         {riskCard ? <CoinRiskCard model={riskCard} logo={logo} art={ref} /> : <CoinShareArtwork model={card} note={sheet.note} logo={logo} art={ref} />}
         {!riskCard && <CardNote note={sheet.note} setNote={sheet.setNote} />}
         <CardActions key={sheet.key ?? "closed"} made={sheet.made} target={shown ? card : null} name={sheet.name} />
-      </Popup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   </>;
 }
