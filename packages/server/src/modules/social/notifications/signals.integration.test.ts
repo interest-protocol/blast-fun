@@ -100,8 +100,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       return body as Body;
     };
     const insert = async (values: readonly unknown[]) => (await admin.query<{ id: string }>(
-      `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, presale_id, actor_account_id, entry_id, occurred_at_ms, data)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING notification_id::text AS id`, [KAI, ...values])).rows[0]!.id;
+      `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, presale_id, actor_account_id, entry_id, occurred_at_ms, data, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING notification_id::text AS id`, [KAI, ...values, new Date(NOW)])).rows[0]!.id;
     await run({
       trade: async ({ who, coin = COIN, side = "buy", usd, coins = 1, ago, dev, launcher, quiet }) => {
         slot += 1;
@@ -266,7 +266,8 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     const first = await trade({ who: MIRA, usd: "5", ago: 7 * DAY - 30_000 });
     await trade({ who: MIRA, usd: "5", ago: DAY });
     assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: first });
-    await sql("UPDATE social_notifications SET occurred_at_ms = occurred_at_ms - 60000");
+    const pass = (ms: number) => sql("UPDATE social_notifications SET occurred_at_ms = occurred_at_ms - $1::bigint, created_at = created_at - $1::bigint * interval '1 ms'", [ms]);
+    await pass(60_000);
     assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: first });
     // A coin with nothing in the week before is a new signal, whatever is unread from before that.
     await trade({ who: MIRA, coin: OTHER, usd: "5", ago: 8 * DAY });
@@ -279,12 +280,15 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     const late = await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 3 * HOUR });
     assert.deepEqual(await bell(), { unread_count: 3, newest_unread_id: late });
     // A week on, that older one no longer counts, though it arrived after the other: the next trade makes the signal again.
-    await sql("UPDATE social_notifications SET occurred_at_ms = occurred_at_ms - $1", [7 * DAY - 2.5 * HOUR]);
+    await pass(7 * DAY - 2.5 * HOUR);
     const next = await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 0 });
     assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: next });
-    // One that arrives more than a week late changes nothing.
-    await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "5", ago: 8 * DAY });
+    // What arrives more than a week late changes nothing, a dev's sale included, and hides nothing after it.
+    await trade({ who: DEV, coin: OTHER, side: "sell", usd: "10", ago: 8 * DAY, dev: true });
+    await trade({ who: MIRA, usd: "5", side: "sell", ago: 8 * DAY });
     assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: next });
+    const caught = await trade({ who: MIRA, usd: "5", side: "sell", ago: 2 * DAY });
+    assert.deepEqual(await bell(), { unread_count: 3, newest_unread_id: caught });
   }));
 
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>

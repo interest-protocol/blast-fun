@@ -12,6 +12,7 @@ import { presalePhase, SHOWN_PRESALES } from "@blast/core/modules/social/read-mo
 import { tinyTradeSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
+import { LAUNCH_ROLES } from "../home/launch-roles.ts";
 import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, STILL_NAMED, type NotificationCursor } from "./store.ts";
 
 /**
@@ -53,7 +54,7 @@ function signalRows(scanned: string): string {
     SELECT n.launch_id, c.coin_type, c.name, c.symbol, c.icon_url, c.decimals, roles.dev, roles.launcher
     FROM (SELECT DISTINCT s.launch_id FROM scanned s WHERE s.launch_id IS NOT NULL) n
     CROSS JOIN LATERAL ${LAUNCH_COIN} c
-    LEFT JOIN chain_read_v1.launch_roles roles ON roles.coin_type = c.coin_type
+    LEFT JOIN ${LAUNCH_ROLES} roles ON roles.coin_type = c.coin_type
   ), sales AS MATERIALIZED (
     SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE p.presale_id IN (SELECT s.presale_id FROM scanned s)
   ), named AS MATERIALIZED (
@@ -185,9 +186,10 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
   LEFT JOIN social_account_identities i ON i.account_id = g.actor_account_id
   ) page ORDER BY page.position`;
 
-/** The unread rows above one watermark, the newest first: bounded before anything is joined to them. */
+/** The unread rows above one watermark, the newest first: bounded before anything is joined to them. `news` arrived within the week of its event. */
 const unreadAbove = (coins: boolean) => `(
-      SELECT ${COLUMNS} FROM social_notifications n
+      SELECT ${COLUMNS}, n.occurred_at_ms > extract(epoch FROM n.created_at) * 1000 - ${WINDOW_MS} AS news
+      FROM social_notifications n
       WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS ${coins ? "NOT NULL AND $2::boolean" : "NULL"}
         AND n.notification_id > ${coins ? CURVE_THROUGH : READ_THROUGH}
       ORDER BY n.notification_id DESC LIMIT ${SCAN})`;
@@ -203,15 +205,15 @@ const unreadAbove = (coins: boolean) => `(
  *
  * Rows arrive in the order of their IDs, not quite in that of their trades,
  * since two steps write them. So what a row found is everything that `came`
- * before it, less what was `gone` by then: older than its own week. One
- * already that old when it arrived was never news, and counts for nothing.
+ * before it, less what was `gone` by then: older than its own week. A row
+ * already that old when it arrived rings nothing and counts for nothing.
  */
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
     SELECT n.*, n.occurred_at_ms > $3::bigint - ${WINDOW_MS} AS fresh
     FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n`)},
   sized AS (
     SELECT v.*, CASE WHEN v.news THEN (${SHOWS})::int ELSE 0 END AS shows, CASE WHEN v.news THEN coalesce(v.usd, 0) ELSE 0 END AS dollars
-    FROM (SELECT v.*, v.occurred_at_ms > max(v.occurred_at_ms) OVER (PARTITION BY v.signal ORDER BY v.notification_id) - ${WINDOW_MS} AS news FROM visible v) v
+    FROM visible v
   ), summed AS (
     SELECT v.*, sum(v.shows) OVER came - coalesce(sum(v.shows) OVER gone, 0) AS week_shows,
       sum(v.dollars) OVER came - coalesce(sum(v.dollars) OVER gone, 0) AS week_dollars
@@ -221,9 +223,9 @@ const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
   )
   SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.rang_id)::text AS newest
   FROM (
-    SELECT max(v.notification_id) FILTER (WHERE v.dev_sale
+    SELECT max(v.notification_id) FILTER (WHERE v.news AND (v.dev_sale
       OR (v.week_shows > 0 OR v.week_dollars >= ${SIGNAL_MIN_USD})
-        AND NOT (v.week_shows > v.shows OR v.week_dollars - v.dollars >= ${SIGNAL_MIN_USD})) AS rang_id
+        AND NOT (v.week_shows > v.shows OR v.week_dollars - v.dollars >= ${SIGNAL_MIN_USD}))) AS rang_id
     FROM summed v
     GROUP BY v.signal HAVING ${worth(" FILTER (WHERE v.fresh)")}) g
   ) bell`;
