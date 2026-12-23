@@ -2,7 +2,6 @@
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -19,7 +18,9 @@ import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type
 import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 
-import { DocIcon, ImageIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
 import styles from "./SaleDetails.module.css";
 
@@ -98,34 +99,6 @@ function useCoverChange(onFile: (file: File) => void) {
     }
     onFile(file);
   };
-}
-
-/** The creator's "Change cover" in the header footer, reachable by keyboard. */
-export function CoverButton({ sale, details }: Readonly<{ sale: SocialPresaleSummary; details: SaleDetailsState }>) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const onChange = useCoverChange(async (file) => {
-    setBusy(true);
-    // The button frees itself even when the upload throws.
-    const upload = async () => {
-      const result = await uploadSaleCover(details.api, sale.presale_id, file);
-      if (result.status === "ok") {
-        details.adopt(result.body.metadata);
-      } else {
-        toast(saleDetailsRefusal(result));
-      }
-    };
-    await upload().finally(() => setBusy(false));
-  });
-  return (
-    <>
-      <IconButton aria-label={busy ? "Uploading cover" : "Change cover"} busy={busy} onClick={() => input.current?.click()} size="lg" title="Change cover" tone="raised">
-        <ImageIcon className="k-ico" />
-      </IconButton>
-      <input accept={COVER_TYPES} aria-label="Cover image" className={styles.file} onChange={onChange} ref={input} tabIndex={-1} type="file" />
-    </>
-  );
 }
 
 /** An outbound link the creator stored: never followed by search engines, never given the opener. */
@@ -317,7 +290,7 @@ export function EditDetailsSheet({
         </p>
       ) : null}
       <SheetCta>
-        <KitButton block disabled={bad || saving} loading={saving} loadingLabel="Saving" onClick={() => void save()} size="xl" variant="primary">Save</KitButton>
+        <MainAction block={fieldBlock(EDIT_DETAILS_FIELDS, errors, (key) => `${titleId}-${key}`)} onPress={() => void save()} verb="Save" working={saving ? "Saving…" : null} />
       </SheetCta>
     </Sheet>
   );

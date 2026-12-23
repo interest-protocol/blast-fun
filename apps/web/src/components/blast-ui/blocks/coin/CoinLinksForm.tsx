@@ -1,31 +1,32 @@
 "use client";
 
 import { useId } from "react";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { mainActionForm } from "../../kit/main-action-form.ts";
+import { MainAction } from "../../kit/MainAction.tsx";
 import { FieldGroup, TextField } from "../../kit/FormFields.tsx";
+import { fieldBlock } from "./field-block.ts";
 import styles from "./EditCoin.module.css";
 
-export type CoinLinkField = Readonly<{ key: string; label: string; placeholder: string; pre?: string; maxLength: number }>;
+export type CoinLinkField = Readonly<{ key: string; label: string; placeholder: string; pre?: string; maxLength: number; action: string }>;
 
 /**
  * A coin's project links as its creator edits them: one field per link, a fixed prefix (`@`,
  * `t.me/`) beside the field rather than in it, each field's problem under it, and one Save.
  */
-export function CoinLinksForm({ fields, values, errors, onChange, onSave, saving, canSave, message }: Readonly<{
+export function CoinLinksForm({ fields, values, errors, onChange, onSave, saving, changed, message }: Readonly<{
   fields: readonly CoinLinkField[];
   values: Readonly<Record<string, string>>;
   errors: Readonly<Record<string, string>>;
   onChange: (key: string, value: string) => void;
   onSave: () => void;
   saving: boolean;
-  canSave: boolean;
+  /** Whether a save would change anything. */
+  changed: boolean;
   message: string;
 }>) {
   const id = useId();
-  return <form className={styles.form} onSubmit={(event) => {
-    event.preventDefault();
-    if (canSave && !saving) onSave();
-  }}>
+  const block = fieldBlock(fields, errors, (key) => `${id}-${key}`);
+  return <form className={styles.form} {...mainActionForm}>
     <p className={styles.note}>Leave a field empty to remove that link.</p>
     <fieldset disabled={saving}>
       {fields.map((field) => {
@@ -41,8 +42,7 @@ export function CoinLinksForm({ fields, values, errors, onChange, onSave, saving
       })}
     </fieldset>
     <p role="status" className={styles.note}>{message}</p>
-    <KitButton type="submit" variant="primary" size="xl" block disabled={!canSave} loading={saving} loadingLabel="Saving links">
-      Save links
-    </KitButton>
+    <MainAction type="submit" verb="Save links" working={saving ? "Saving links…" : null}
+      block={changed ? block : block ?? { reason: "No changes yet" }} onPress={onSave} />
   </form>;
 }

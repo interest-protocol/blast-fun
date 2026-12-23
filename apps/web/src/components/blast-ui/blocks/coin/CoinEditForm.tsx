@@ -2,36 +2,47 @@
 
 import { useId } from "react";
 import { LAUNCH_DESCRIPTION_MAX, LAUNCH_NAME_MAX } from "@blast/core/modules/social/launch/model.ts";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { mainActionForm } from "../../kit/main-action-form.ts";
+import { MainAction, type ActionBlock } from "../../kit/MainAction.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
 import { TextArea, TextField } from "../../kit/FormFields.tsx";
-import type { CoinFields } from "./coin-fields.ts";
+import type { CoinFieldProblem, CoinFields } from "./coin-fields.ts";
 import styles from "./EditCoin.module.css";
 
-export function CoinEditForm({ draft, setDraft, symbol, coinType, iconUrl, disabled, status, pending, note, onSave }: Readonly<{
+const INPUTS = { name: "-name", description: "-description", iconUrl: "-logo" } as const;
+
+/** The first field that cannot be saved; a press goes to it. An empty one is only waiting. */
+function editBlock(id: string, draft: CoinFields, problem: CoinFieldProblem | null, changed: boolean): ActionBlock | null {
+  if (problem) return {
+    reason: problem.action, tone: draft[problem.field].trim() ? "wrong" : "fill",
+    goTo: () => document.getElementById(id + INPUTS[problem.field])?.focus(),
+  };
+  return changed ? null : { reason: "No changes yet" };
+}
+
+export function CoinEditForm({ draft, setDraft, symbol, coinType, iconUrl, problem, changed, status, pending, note, onSave }: Readonly<{
   draft: CoinFields;
   setDraft: (next: CoinFields) => void;
   symbol: string;
   coinType: string;
   iconUrl: string;
-  disabled: boolean;
+  problem: CoinFieldProblem | null;
+  /** Whether a save would change anything. */
+  changed: boolean;
   status: string;
   pending: boolean;
   note: string;
   onSave: () => void;
 }>) {
   const id = useId();
-  return <form className={styles.form} onSubmit={event => {
-    event.preventDefault();
-    if (!disabled) onSave();
-  }}>
+  return <form className={styles.form} {...mainActionForm}>
     <div className={styles.identity}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl }} size={44} />
       <div><strong>${symbol}</strong><p>The ticker is permanent.</p></div>
     </div>
     <fieldset disabled={!!status || pending}>
       <label htmlFor={id + "-name"}>Name
-        <TextField id={id + "-name"} value={draft.name} required maxLength={LAUNCH_NAME_MAX} onChange={event => setDraft({ ...draft, name: event.target.value })} />
+        <TextField id={id + "-name"} value={draft.name} aria-required maxLength={LAUNCH_NAME_MAX} onChange={event => setDraft({ ...draft, name: event.target.value })} />
       </label>
       <label htmlFor={id + "-description"}>Description
         <TextArea id={id + "-description"} rows={3} resize="none" maxLength={LAUNCH_DESCRIPTION_MAX} value={draft.description}
@@ -43,8 +54,7 @@ export function CoinEditForm({ draft, setDraft, symbol, coinType, iconUrl, disab
       </label>
     </fieldset>
     <p role="status" className={styles.note}>{note}</p>
-    <KitButton type="submit" variant="primary" size="xl" block disabled={disabled} loading={!!status} loadingLabel={status}>
-      {status || (pending ? "Check transaction" : "Save changes")}
-    </KitButton>
+    <MainAction type="submit" verb={pending ? "Check transaction status" : "Save changes"} working={status ? `${status}…` : null}
+      block={pending ? null : editBlock(id, draft, problem, changed)} onPress={onSave} />
   </form>;
 }

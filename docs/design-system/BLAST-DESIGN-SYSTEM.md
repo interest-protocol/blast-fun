@@ -334,12 +334,13 @@ drawn on the card, and the scrim behind it already blurs the page.
   the account menu or guest settings. More holds Send feedback, Docs,
   How Blast works, X and Telegram alongside Vesting and Airdrop.
   Pin the music toggle and the service dot at the foot of the rail.
-  On phone Home, keep normal service status in Profile. Show active warnings
-  beside the logo and keep their details open through recovery. Keep action
+  Give every phone page the same header: the logo (or the way back) and the
+  portfolio value, nothing between them. Keep normal service status in Profile.
+  Show active warnings beside the logo and keep their details open through recovery. Keep action
   blockers and retry controls where the user acts. The portfolio value and
   daily change open the wallet. Draw that button the same on every phone page,
-  as bare figures with a chevron and no box. Give the market a full-width horizontal row
-  below the header that scrolls away as the Home tabs pin.
+  as bare figures with a chevron and no box. Give the 24h strip a full-width row of its
+  own below the header on every phone page that has one. It scrolls away with the page.
   History lives in the owner's Profile.
   Reuse Home's header, wallet, profile menu, Swap, Search and Theme picker.
   Use the shared phone navigation below the desktop breakpoint.

@@ -43,8 +43,6 @@
 
 /* Creator actions share the solid footer surface. */
 :global([data-blast-ui]) .sale-status { display: inline-flex; flex: none; align-items: center; gap: 0.375rem; white-space: nowrap; font-size: .8125rem; line-height: 1.5; color: var(--ink-2); }
-:global([data-blast-ui]) .sale-creator { display: inline-flex; align-items: center; gap: 0.125rem; min-width: 0; }
-:global([data-blast-ui]) .sale-creator > button { flex-shrink: 1; }
 :global([data-blast-ui]) .links { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 :global([data-blast-ui]) .links a, :global([data-blast-ui]) .links button { min-height: max(max(44px, 2.75rem), 2.75rem); max-width: 100%; padding: .5rem; overflow-wrap: anywhere; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: .8125rem; font-weight: 500; line-height: 1.5; display: inline-flex; align-items: center; gap: .375rem; transition: background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 :global([data-blast-ui]) .links svg { flex: none; width: 0.875rem; height: 0.875rem; }
@@ -106,6 +104,8 @@
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .m-commitbar { transition: none; }
 }
+/* The smallest phones: the button keeps its words on one line. */
+@media (max-width: 374px) { :global([data-blast-ui]) .m-commitbar { gap: .5rem; padding-inline-start: .75rem; } :global([data-blast-ui]) .m-commitbar.m-commitbar :global(.k-btn) { flex: none; } }
 :global([data-blast-ui]) .friends { padding: 1.3125rem; display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .fr-list { display: flex; flex-direction: column; margin: 0px -0.5rem; }
 :global([data-blast-ui]) .fr-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: var(--r-sm); transition: background var(--t1) var(--ease-std); }
@@ -193,7 +193,6 @@
 }
 
 /* Trading keeps evaluation facts visible and one action surface per viewport. */
-:global([data-blast-ui]) .watchlist[aria-pressed="true"] svg { fill: currentColor; }
 
 :global([data-blast-ui]) .discovery-option svg { width: 1rem; height: 1rem; flex: none; }
 :global([data-blast-ui]) .discovery-menu { min-width: 12.5rem; max-width: calc(100vw - 1.5rem); padding: 0.3125rem; border-radius: var(--r-sm); }
@@ -205,7 +204,6 @@
 
 /* Approved detail-page refinement. Home and purchase dialogs keep their own styles; cards keep the shared surface. */
 :global([data-blast-ui]) .sale-page :global(.status) { border-radius: var(--r-inner); }
-:global([data-blast-ui]) .sale-page .sale-creator { margin-top: 0; }
 :global([data-blast-ui]) .sale-page .sale-sec { padding: 1.25rem; margin-top: 0.75rem; gap: 1rem; }
 :global([data-blast-ui]) .sale-page .sl { border: 0; }
 :global([data-blast-ui]) .sale-page .tbl td { border: 0; height: 3.75rem; }
@@ -265,47 +263,18 @@
 :global([data-blast-ui]) .sale-top > :last-child:not(.backbar) { flex: 1 1 0; }
 :global([data-blast-ui]) .sale-top .backbar { flex: none; height: auto; margin: 0; }
 :global([data-blast-ui]) .sale-main { min-width: 0; }
-:global([data-blast-ui]) .sale-head { display: flex; flex-direction: column; gap: 1rem; min-width: 0; margin-bottom: 1.25rem; }
+:global([data-blast-ui]) .sale-head { margin-bottom: 1rem; }
 @media (min-width: 1220px) { :global([data-blast-ui]) .sale-top { margin-right: calc(-1 * (var(--gap) + var(--aside))); } }
 :global([data-blast-ui]) .sale-body { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 
-/* A band of the 3:1 cover (About shows it whole), so the raise and Commit stay in the first view; the 84px mark over its lower-left corner in a ring of the page colour. */
-:global([data-blast-ui]) .sale-cover { position: relative; }
-:global([data-blast-ui]) .sale-cover-art { display: block; width: 100%; aspect-ratio: 5 / 1; border-radius: var(--rd-l); }
-/* With no picture the palette is only a backdrop for the mark. */
-:global([data-blast-ui]) .sale-cover-art[data-cover-empty] { aspect-ratio: 8 / 1; }
-:global([data-blast-ui]) .sale-cover-art img { object-fit: cover; }
-:global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { position: absolute; left: 1.5rem; bottom: -2.25rem; background: var(--bg); box-shadow: 0 0 0 0.375rem var(--bg); }
-:global([data-blast-ui]) .sale-id { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; min-height: 3.25rem; padding-left: 7.75rem; }
-:global([data-blast-ui]) .sale-id-text { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
-/* The badge, stage and trust pills follow the name and wrap under a long one. */
-:global([data-blast-ui]) .sale-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
-:global([data-blast-ui]) .sale-name { margin: 0; font-family: var(--display); font-size: 2.25rem; font-weight: 650; line-height: 1; letter-spacing: -.04em; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .sale-ticker { font-family: var(--font); font-size: 1.125rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 /* Pills: the stage and trust labels (24px, 12/600); the coin page's are 7px tiles. */
 :global([data-blast-ui]) .sale-pills { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 :global([data-blast-ui]) .sale-pills :is(:global(.status), .sale-pill) { height: 1.5rem; padding: 0 0.625rem; gap: 0.3125rem; border-radius: 62.4375rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0; }
 :global([data-blast-ui]) .sale-pill { display: inline-flex; align-items: center; white-space: nowrap; background: var(--chip); color: var(--muted); }
 :global([data-blast-ui]) .sale-pill svg { width: 0.75rem; height: 0.75rem; flex: none; }
 :global([data-blast-ui]) .sale-pill.warn { background: var(--warn-soft); color: var(--warn); }
-/* The creator line under the sale name; its buttons' padding hangs outside, so the icons line up with the name. */
-:global([data-blast-ui]) .sale-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
-:global([data-blast-ui]) .sale-id .sale-meta { margin-inline-start: -0.75rem; }
-:global([data-blast-ui]) .sale-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* One width for Follow and Unfollow, so the row never moves on a tap. */
-:global([data-blast-ui]) .sale-actions :global([data-feel-follow]) { min-inline-size: 5.5rem; }
-/* The loading head and raise keep the sizes of the real ones, so nothing moves when the sale arrives. */
-:global([data-blast-ui]) .sale-cover > .skeleton-mark:global([data-artwork-size]) { background: linear-gradient(var(--chip), var(--chip)), var(--bg); }
-:global([data-blast-ui]) .skeleton-meta > span { display: flex; align-items: center; min-width: 14.5rem; height: 1.75rem; padding-inline: 0.75rem; }
-:global([data-blast-ui]) .skeleton-actions { width: 11.25rem; height: 2.75rem; border-radius: var(--rd-m); }
+/* The loading raise keeps the size of the real one, so nothing moves when the sale arrives. */
 :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 2.75rem; }
-/* The actions end the name's row, and the byline runs under both. */
-@media (min-width: 761px) {
-  :global([data-blast-ui]) .sale-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; row-gap: 0.5rem; }
-  :global([data-blast-ui]) .sale-id-text { display: contents; }
-  :global([data-blast-ui]) .sale-id > .sale-actions { grid-area: 1 / 2; }
-  :global([data-blast-ui]) .sale-id-text > .sale-meta { grid-column: 1 / -1; }
-}
 
 /* The board cards: the card surface, 22px corners, 20px 22px inside. */
 :global([data-blast-ui]) .sale-card { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; margin: 0; padding: 1.25rem 1.375rem; }
@@ -362,7 +331,6 @@
 /* About: the tagline and the creator's links as chips. */
 :global([data-blast-ui]) .sale-about { gap: 0.625rem; }
 /* The copy bylines' icons line up with the heading; their buttons' inline padding hangs outside. */
-:global([data-blast-ui]) .sale-about .sale-meta { margin-inline-start: -0.625rem; }
 :global([data-blast-ui]) .sale-about h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -.02em; }
 :global([data-blast-ui]) .sale-about .sale-tag { max-width: 64ch; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
 :global([data-blast-ui]) .sale-about .links { gap: 0.375rem; }
@@ -441,14 +409,6 @@
   :global([data-blast-ui]) :is(.skeleton-folded, .sale-grid > [aria-labelledby^="tok-"], .sale-grid > [aria-labelledby^="money-"]) { display: none; }
   :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-head { min-height: 4.1875rem; }
   :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 0; }
-  :global([data-blast-ui]) .sale-head { gap: 0.5rem; margin-bottom: 1rem; }
-  :global([data-blast-ui]) .sale-cover-art { aspect-ratio: 4 / 1; }
-  :global([data-blast-ui]) .sale-cover-art[data-cover-empty] { aspect-ratio: 6 / 1; }
-  :global([data-blast-ui]) .sale-cover > :global([data-artwork-size]) { left: 1rem; bottom: -1.75rem; width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; box-shadow: 0 0 0 0.25rem var(--bg); }
-  /* The actions sit beside the mark's lower half, so the name starts right under them. */
-  :global([data-blast-ui]) .sale-id { padding-left: 0; align-items: flex-start; gap: 0.5rem; }
-  :global([data-blast-ui]) .sale-id > .sale-actions { order: -1; flex-basis: 100%; justify-content: flex-end; }
-  :global([data-blast-ui]) .sale-name { font-size: 2rem; line-height: 1.1; }
   :global([data-blast-ui]) .sale-raised > b { font-size: 2.25rem; }
   :global([data-blast-ui]) .sale-grid { grid-template-columns: minmax(0, 1fr); }
   :global([data-blast-ui]) .sale-card { padding: 1.125rem; }
@@ -490,17 +450,6 @@
   :global([data-blast-ui]) .tbl .bk > :is(.wav, [data-person-avatar]) { flex: none; }
   :global([data-blast-ui]) .tbl .backer-expanded { display: table-row; background: var(--raised); }
   :global([data-blast-ui]) .tbl .backer-expanded dl { margin: 0; padding: .25rem .5rem; }
-  :global([data-blast-ui]) .sale-actions .sale-links-menu { flex: none; }
-}
-@media (max-width: 430px) {
-  :global([data-blast-ui]) .sale-actions-compact { flex-wrap: nowrap; gap: .25rem; }
-}
-/* Last, and one type selector stronger, so they win over the components they hide, including global controls. */
-@media (max-width: 760px) {
-  :global(html [data-blast-ui]) .not-phone { display: none; }
-}
-@media (min-width: 761px) {
-  :global(html [data-blast-ui]) .phone-only { display: none; }
 }
 
 :global([data-blast-ui]) .presale-panel:where(.sale-card) { padding: .75rem 0 0; gap: 1.5rem; }

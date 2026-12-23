@@ -233,11 +233,11 @@
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
 
-/* Keep the cap and stage on separate baselines even for coins without a launch.
-   The period belongs to the line: a short window can still carry a neutral day line. */
+/* A launch's cap stands over its stage; an outside coin's stands on the row's own line.
+   A line's period is drawn only where it differs from the column head's. */
 :global([data-blast-ui]) .withStats :global(.tr-cap) {
   display: grid;
-  grid-template-rows: 1.25rem 1rem;
+  grid-template-rows: 1.25rem;
   justify-items: end;
   align-items: center;
 }
@@ -248,7 +248,7 @@
   line-height: 1rem;
   color: var(--muted);
 }
-.stage { grid-row: 2; }
+.stage { grid-row: 2; min-block-size: 1rem; }
 .moved { display: block; }
 :global([data-blast-ui]) .withStats :global(.tr-sp) {
   align-items: center;
@@ -320,7 +320,7 @@
    the list is sorted by one of them, so its arrow is there to see and to undo. */
 @container (740px < width <= 860px) {
   :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) { --t-st: minmax(3.75rem, .75fr); }
-  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) .sideStat { display: none; }
+  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) :is(.sideStat, .old[data-side]) { display: none; }
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
@@ -331,7 +331,7 @@
   :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
 }
 @container (width <= 740px) {
-  :global([data-blast-ui]) .withStats :is(:global(.tr-st), :global(.tr-pr)) { display: none; }
+  :global([data-blast-ui]) .withStats :is(:global(.tr-st), :global(.tr-pr), .old) { display: none; }
   /* A rank-only row's Trades (and below 640 px its Volume) ride the byline in the creator's place. */
   .withStats .narrowActivity { display: inline-flex; flex: none; gap: .5rem; }
   .withStats .narrowTrades { display: inline; }

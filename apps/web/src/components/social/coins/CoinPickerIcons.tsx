@@ -2,17 +2,7 @@ import type { ReactNode } from "react";
 
 export { SwapIcon } from "../../blast-ui/Icons";
 
-/**
- * The coins sheet's line icons from the prototype's `I` table that no other
- * section draws yet (24px, `currentColor`, decorative): the deposit checks
- * (stroke 2.6) and the favourite star. The others come from the
- * profile's and the settings' sets.
- *
- * The star lives here, with the only screens that draw it. In the reference
- * `allCoinsList()` renders `I.star`, which is defined in the Blast-mode
- * bundle (FEATURE-MAP-R3 §22.1 item 18: "a non-Blast build renders an empty
- * pin button"); nothing in the coins surface may depend on Blast mode.
- */
+/** The coins sheet's line icons that no other section draws (24px, `currentColor`, decorative). */
 function Line({ children, strokeWidth = "1.8" }: Readonly<{ children: ReactNode; strokeWidth?: string }>) {
   return (
     <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={strokeWidth} viewBox="0 0 24 24">
@@ -27,9 +17,9 @@ export const KnowCheckIcon = () => (
   </Line>
 );
 
-export const StarIcon = () => (
+export const PinIcon = () => (
   <Line>
-    <path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" />
+    <path d="M12 15.5V21M8.5 4h7M9.5 4v6L6.5 13.5v2h11v-2L14.5 10V4" />
   </Line>
 );
 

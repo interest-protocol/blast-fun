@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, isOff } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 // jsdom has no AnimationEvent constructor; React otherwise uses a vendor event.
@@ -50,7 +50,8 @@ test("creation advances only with real operations and never reports the future p
     const container = scene(progress);
     assert.equal(container.querySelectorAll('[data-complete="true"]').length, completed);
     assert.equal(container.querySelector("a[href]"), null, "no destination is advertised before the flow returns it");
-    assert.equal(container.querySelector<HTMLButtonElement>("button")!.disabled, true);
+    assert.ok(isOff(container.querySelector("button")!));
+    assert.equal(container.querySelector("button")!.textContent, completed === 3 ? "Finalizing coin…" : "Publishing on Sui…");
     assert.equal(container.querySelector(".cr-launch-flight"), null, "no celebration before recorded success");
     assert.equal(container.querySelectorAll("ol > li").length, 4);
     if (progress !== "Save draft") assert.equal(container.querySelector('[aria-current="step"] > span:nth-child(2)')!.textContent, ["Publish $MRDN", "Register the currency", "Create the presale", "Finalize the coin"][completed], "the sheet's labels are the review list's");
@@ -63,7 +64,7 @@ test("creation advances only with real operations and never reports the future p
   assert.equal(resume.querySelector(`#${list.getAttribute("aria-labelledby")}`)?.textContent, "Publishing steps");
   assert.equal(resume.querySelectorAll("ol > li").length, 4);
   assert.equal(resume.querySelectorAll('[data-complete="true"]').length, 0, "a restored checkpoint isn't assumed confirmed before it is checked");
-  assert.equal(resume.querySelector<HTMLButtonElement>("button")!.disabled, false);
+  assert.equal(isOff(resume.querySelector("button")!), false);
 });
 
 test("the open creation scene follows live reduced-motion changes and keeps later stages static", async () => {
@@ -175,7 +176,7 @@ test("an on-chain success with a failed metadata save preserves confirmed steps 
     assert.equal(container.querySelector(".cr-launch-flight"), null);
     const button = container.querySelector<HTMLButtonElement>("button")!;
     assert.equal(button.textContent, "Retry finalization");
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await act(async () => button.click());
     assert.equal(retries, 1);
   } finally {
@@ -197,7 +198,10 @@ test("a refused publish on the paused sheet says what failed; only the note says
   // The scene has no caption and the paused sheet no subtitle: the banner, the note and the button say what happens next.
   assert.equal(paused.querySelector(".cr-launch-scene-label"), null);
   assert.equal(paused.querySelector(".cr-launch-copy p"), null);
-  assert.equal(text.match(/No allowed raise coin is available right now\./g)?.length, 2, "banner and off line, both without the saved words");
+  assert.equal(text.match(/No allowed raise coin is available right now\./g)?.length, 1, "the banner says it in full, the button in a few words");
+  const button = paused.querySelector("button")!;
+  assert.equal(button.textContent, "No raise coin is available");
+  assert.ok(isOff(button));
   createStore.reset();
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -33,6 +33,7 @@ export function VestingCarouselPending() {
     <div className={styles.strip}>
       {[1, 2, 3, 4].map(key => <SkeletonBox key={key} className={styles.placeholder} />)}
     </div>
+    <div className={styles.controls} />
   </SkeletonRegion>;
 }
 
@@ -44,10 +45,13 @@ export function VestingCarousel({ rows, now }: Readonly<{
   const reduced = useReducedMotion();
   const [paused, setPaused] = useState(false);
   const [overflow, setOverflow] = useState(false);
-  useEffect(() => {
+  // Measured before the first paint: the buttons take their column from the tiles.
+  useLayoutEffect(() => {
     const strip = ref.current;
     if (!strip) return;
-    const observer = new ResizeObserver(() => setOverflow(strip.scrollWidth > strip.clientWidth + 1));
+    const measure = () => setOverflow(strip.scrollWidth > strip.clientWidth + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(strip);
     return () => observer.disconnect();
   }, [coins.length]);

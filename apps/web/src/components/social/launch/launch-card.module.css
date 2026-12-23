@@ -152,7 +152,9 @@
 }
 .buy label span { margin-inline-start: .25rem; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
-.buyLabel > span:empty { display: none; }
+/* The name and the balance's line fill the field's 44px together. The line is held while it is empty, so the name never moves. */
+.buyLabel > :first-child { block-size: 1.25rem; }
+.buyLabel > span { min-height: 1.5rem; }
 .buy > span:not(.waitInput) { grid-column: 1 / -1; }
 .progress { text-align: end; font-variant-numeric: tabular-nums; }
 .progress:not(:empty) { margin-top: .375rem; }
@@ -206,6 +208,8 @@
   background: var(--hair) content-box;
 }
 .advanced .rowNote { margin: var(--blast-space-1) 0 var(--blast-space-4); padding-inline: var(--blast-space-3); }
+/* A waiting note wraps like the words it becomes. */
+.advanced .rowNote > span { white-space: normal; }
 .advName { color: var(--ink); font-size: .9375rem; font-weight: 700; }
 .advValue {
   flex: 1;

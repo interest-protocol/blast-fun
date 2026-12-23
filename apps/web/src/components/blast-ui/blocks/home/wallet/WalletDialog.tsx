@@ -10,6 +10,7 @@ import { useHeightSettle } from "../../../feedback-motion.ts";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
+import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
 import styles from "./WalletDialog.module.css";
 
 const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[] = [
@@ -17,8 +18,6 @@ const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[]
   { value: "withdraw", label: "Withdraw", id: "ws-tab-withdraw" },
   { value: "bridge", label: "Bridge", id: "ws-tab-bridge" },
 ];
-
-export const WALLET_TAB_LABEL: Readonly<Record<WalletTab, string>> = { deposit: "Deposit", withdraw: "Withdraw", bridge: "Bridge" };
 
 // The panel is this file's; the box that changes height around it is the kit's dialog.
 const dialogOf = (node: HTMLElement) => node.closest<HTMLElement>(".k-dialog");

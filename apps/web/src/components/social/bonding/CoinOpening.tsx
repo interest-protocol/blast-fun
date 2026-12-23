@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -25,24 +25,31 @@ export function CoinOpening({ coin, late = false }: Readonly<{ coin: OpeningCoin
   const phone = usePhoneLayout();
   useLayoutEffect(() => holdPage(cover.current?.parentElement), [phone]);
   return <div className={styles.cover} data-opening-coin="" ref={cover}>
-    <div className={styles.column} inert>
-      <CoinLoading identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />
-    </div>
+    <div className={styles.column} inert><CoinPicture coin={coin} cover late={late} /></div>
   </div>;
 }
 
+/** The frame itself, with what the pressed row knew. */
+export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean }>) {
+  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />;
+}
+
 /**
- * Takes the covered page out of the keyboard's reach, and gives it back when the coin never opens, with the focus a
- * keyboard press left on its row. Home's own header, tab bar and dock stay in view, so only its lists are taken.
+ * Takes the covered page, its side column and a phone's 24h strip out of the keyboard's reach, and gives them back when
+ * the coin never opens, with the focus a keyboard press left on its row. Home's own header, tab bar and dock stay in
+ * view, so only its lists are taken.
  */
 function holdPage(column: HTMLElement | null | undefined) {
   const page = column?.querySelector<HTMLElement>("[data-home-lists]") ?? column?.querySelector<HTMLElement>("#view");
-  if (!page) return undefined;
+  const shell = column?.parentElement;
+  // Home keeps the shell's waiting strip, hidden, beside its own.
+  const strips = shell?.querySelectorAll<HTMLElement>("[data-shell-strip]") ?? [];
+  const covered = [page, shell?.querySelector<HTMLElement>(":scope > aside"), ...strips].filter((part) => part != null);
   const focused = document.activeElement;
-  page.inert = true;
+  for (const part of covered) part.inert = true;
   return () => {
-    page.inert = false;
-    if (focused instanceof HTMLElement && page.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
+    for (const part of covered) part.inert = false;
+    if (focused instanceof HTMLElement && covered.some((part) => part.contains(focused)) && document.activeElement === document.body) focused.focus({ preventScroll: true });
   };
 }
 
@@ -71,12 +78,14 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   const { marketCap, priceUsd, holders, activity } = coin;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
-    price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : NO_VALUE}
-    cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? NO_VALUE }} change={dayMove(coin)}
-    facts={<HeaderFacts facts={[
-      { label: "Liquidity", value: activity?.liquidity?.text },
+    price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
+    cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? undefined }} change={dayMove(coin)}
+    facts={<HeaderFacts waiting facts={[
+      // A coin still on its curve has no pool, so its page has no such figure.
+      { label: "Liquidity", value: coin.kind === "bonding" || coin.kind === "graduating" ? null : activity?.liquidity?.text },
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
-      { label: "USD high", value: undefined },
+      // A listed coin's page has no high: its chart starts when we began to follow it.
+      { label: "USD high", value: coin.address && indexedPoolCoin(coin.address) ? null : undefined },
     ]} />} />;
 }

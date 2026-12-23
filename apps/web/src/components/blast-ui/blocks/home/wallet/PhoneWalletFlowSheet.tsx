@@ -8,7 +8,8 @@ import type { HomeWallet } from "../../../portfolio.ts";
 import { CheckIcon } from "../../../kit/icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
-import { ActiveWalletLine, WALLET_TAB_LABEL } from "./WalletDialog.tsx";
+import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
+import { ActiveWalletLine } from "./WalletDialog.tsx";
 import styles from "./PhoneWalletFlowSheet.module.css";
 
 // As on the board, a flow sheet opens with focus on its first control that works yet.

@@ -986,7 +986,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.setViewportSize({ width: 320, height: 844 });
-  await home.page.locator("header[data-tape] .mp-d").waitFor();
+  await home.page.locator("header[data-shell-topbar] .mp-d").waitFor();
   assert.equal(await home.page.locator("header [data-header-wallet]:visible").count(), 0);
   await home.page.locator("button[data-header-profile]:enabled").click();
   const picker = home.page.getByRole("menu", { name: "Profile menu", exact: true });
