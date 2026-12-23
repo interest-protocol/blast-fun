@@ -105,23 +105,17 @@ export type PostView = Readonly<{
 
 const ACTION_KINDS = new Set(["presale_commit", "presale_claim", "trade_buy", "trade_sell"]);
 
-/**
- * A Quote amount: a SUI sale's in SUI (R3-40, the gate's `qm`: `25 SUI`);
- * any other sale's in dollars (`$400,000`; an unpriced USDC quote at $1),
- * else in Quote units: `400,000 WAL`.
- */
+/** A Quote amount: a USDC sale's in dollars (`$400,000`; unpriced, at $1), any other sale's in its coin (`qm`: `25 SUI`). */
 function quoteAmount(atoms: string, presale: FeedItemPresale): string | null {
   if (readsInCoin(quoteOf(presale))) return qm(quoteOf(presale), { usd: null, atoms });
   const dollars = quoteUsd(presale, atoms);
-  if (dollars !== null) return dollarsText(dollars);
-  const amount = atomsValue(atoms, presale.quote_decimals);
-  return amount === null ? null : `${Math.round(amount).toLocaleString("en-US")} ${presale.quote_symbol}`;
+  return dollars === null ? null : dollarsText(dollars);
 }
 
 /**
  * The item's amount: a commit to a SUI sale in SUI (R3-40, the gate's
  * `qm(s, p.q)`) unless `inCoin` is off, else its dollars (`dollarsText` of
- * `amounts.usd`, or an unpriced USDC quote at $1), else its Quote amount with the symbol.
+ * `amounts.usd`, or an unpriced USDC quote at $1), else its Quote amount with the symbol, to `qm`'s two places.
  */
 function itemAmount(item: FeedItem, inCoin = true): string | null {
   const coin = item.amounts?.quote_symbol && item.amounts.quote_decimals !== null
@@ -136,8 +130,7 @@ function itemAmount(item: FeedItem, inCoin = true): string | null {
   const quote = { quote_symbol: amounts.quote_symbol ?? "", quote_decimals: amounts.quote_decimals, quote_usd: null };
   const fallback = quoteUsd(quote, atoms);
   if (fallback !== null) return dollarsText(fallback);
-  const amount = atomsValue(atoms, amounts.quote_decimals);
-  return amount !== null && amounts.quote_symbol ? `${Math.round(amount).toLocaleString("en-US")} ${amounts.quote_symbol}` : null;
+  return qm(coin, { usd: null, atoms });
 }
 
 function tokens(item: FeedItem): number | null {
