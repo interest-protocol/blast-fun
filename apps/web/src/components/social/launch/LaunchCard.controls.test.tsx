@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
-import { installTestDom, isOff, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
-const { LaunchCard } = await import("./LaunchCard");
+const { LaunchFixture } = await import("#web/app/dev/ui/screens/launch-form.dev.tsx");
 const { initialLaunchState, issuesOf, launchStore } = await import("./launch-store");
 
 test("link editing keeps a single field frame and pair search reaches the 50th coin", async (t) => {
@@ -26,10 +26,10 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
   launchStore.reset(state);
   const render = () => act(async () => {
     const live = launchStore.get();
-    root.render(<LaunchCard form={{ state: live, issues: issuesOf(live), rules }} onLogo={() => undefined} />);
+    root.render(<LaunchFixture rules={rules} state={live} onLogo={() => undefined} />);
   });
   await render();
-  await act(async () => container.querySelector<HTMLButtonElement>(".description")!.click());
+  await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent!.startsWith("Description & links"))!.click());
   await render();
   assert.ok(launchStore.get().descriptionOpen);
   for (const label of ["X handle", "Telegram", "Website", "Docs URL", "Audit URL"]) {
@@ -106,7 +106,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   const { createRoot } = await import("react-dom/client");
   const { SUI_COIN_TYPE, USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
   const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
-  const { launchPublishAction } = await import("./launch-store");
+  const { useLaunchState } = await import("./launch-store");
   const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
   const { SocialViewerProvider } = await import("../SignInGate");
   const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
@@ -116,6 +116,7 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
     return null;
   }
   const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   const client = createTestQueryClient({ queries: { retryDelay: 0 } });
@@ -146,15 +147,20 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   const token = async () => "token";
   async function show(change: Partial<typeof base> = {}) {
     const state = { ...base, accountId: "creator", draftId: "draft", phase: "ready" as const, checkingWallet: false, networkFees: "wallet" as const, selfAddress: address, ...change };
-    launchStore.reset(state);
+    await act(async () => { launchStore.reset(state); });
     await act(async () => root.render(withQueryClient(client,
       <ShellActionsProvider><Deposit /><SocialViewerProvider signedIn getAccessToken={token}>
-        <LaunchCard form={{ state, issues: issuesOf(state), rules: state.rules! }} onLogo={() => undefined} />
+        <Live />
       </SocialViewerProvider></ShellActionsProvider>,
     )));
     if (!hold) await act(async () => settleQueries(client));
   }
+  function Live() {
+    return <LaunchFixture onLaunch={() => { launches++; }} state={useLaunchState()} />;
+  }
+  const confirm = () => document.querySelector<HTMLButtonElement>("[data-confirm-launch]");
   const button = () => container.querySelector<HTMLButtonElement>("[data-launch]")!;
+  const fact = (label: string) => [...container.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent ?? null;
   const press = async (label: string) => act(async () => {
     [...container.querySelectorAll("button")].find((item) => item.textContent === label)!.click();
   });
@@ -166,8 +172,6 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
     });
   }
   let launches = 0;
-  launchPublishAction.set(() => { launches++; });
-  t.after(() => launchPublishAction.set(null));
   /** Enter in every field, and what a browser makes of it: it presses the form's submit button, or submits a form without one. */
   const enter = () => {
     const form = container.querySelector("form")!;
@@ -187,16 +191,14 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   atoms = "1436236979";
   await show();
   assert.equal(button().textContent, "Add 0.57 SUI");
-  assert.match(container.textContent!, /Add name, ticker and logo/);
-  assert.equal(container.querySelector(".note button [data-ui-chevron]"), null);
-  assert.ok(container.querySelector('.note button > svg[aria-hidden="true"]'));
+  assert.match(fact("Then")!, /^Add name, ticker and logo$/);
   assert.doesNotMatch(container.textContent!, /Recheck balance|Check draft/);
   await press("Add 0.57 SUI");
   assert.equal(launches, 0);
   assert.equal(deposits, 1);
   assert.deepEqual(launchStore.get().draft, base.draft);
   await show({ ...complete, publishing: true, receiptError: "Couldn’t check launch progress. Code: request_failed. Reference: launch-12." });
-  assert.equal(container.querySelector('[role="status"] .err-code')?.textContent?.trim(), "Code: request_failed. Reference: launch-12.");
+  assert.equal(container.querySelector('[role="alert"] .err-code')?.textContent?.trim(), "Code: request_failed. Reference: launch-12.");
   assert.equal(button().textContent, "Retry progress");
   await press("Retry progress");
   assert.equal(launches, 0);
@@ -212,10 +214,10 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(isOff(button()), false, "confirmed publication no longer needs the initial reserve");
   await show(quantum);
   assert.equal(button().textContent, "Add 1.57 SUI");
-  const summary = container.querySelector('[aria-label="Launch payment"]')!;
+  const summary = container.querySelector('[aria-label="Costs and terms"]')!;
   assert.match(summary.textContent!, /Required balance3 SUI \+ gas/);
   assert.doesNotMatch(summary.textContent!, /3\.000002|0\.000002|Blast pays/);
-  assert.ok(button().compareDocumentPosition(container.querySelector(".note button")!) & 4, "requirements follow the primary action");
+  assert.equal(fact("Then"), "Add name, ticker and logo", "what else is missing is a row, never small text by the button");
   assert.equal(reads, 1);
   await fund("3000002000");
   assert.equal(button().textContent, "Add name, ticker and logo");
@@ -228,24 +230,54 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   await act(async () => enter());
   assert.equal(launches, 0, "Enter in a field of a coin that is ready never launches");
   await press("Launch $PIP");
-  assert.equal(launches, 1);
+  assert.equal(launches, 0, "Launch only opens the review");
+  assert.equal(launchStore.get().reviewing, true);
+  assert.match(confirm()!.closest('[role="dialog"]')!.textContent!, /Launch fee3 SUI/);
+  assert.match(confirm()!.closest('[role="dialog"]')!.textContent!, /You signUp to 3 times/, "the post-quantum payment, and what Blast could not do itself");
+  // Held while the draft underneath changes: what is let go is not what was read.
+  const key = (type: string) => act(async () => { confirm()!.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true, cancelable: true })); });
+  await key("keydown");
+  await act(async () => launchStore.set({ rules: { ...rules, creation_fee: "500000001" } }));
+  await key("keyup");
+  await act(async () => confirm()!.click());
+  assert.equal(launches, 0, "a press that began on other terms launches nothing");
+  await act(async () => launchStore.set({ rules: quantum.rules }));
+  const motion = recordAnimations();
+  // The balance falls while the review is open: its button says so and signs nothing.
   await fund("3000001999");
-  assert.equal(button().textContent, "Add 0.01 SUI");
+  assert.equal(confirm()!.textContent, "Add 0.01 SUI");
+  await act(async () => confirm()!.click());
+  assert.equal(launches, 0);
+  assert.equal(launchStore.get().reviewing, false, "the way to a deposit closes the review");
+  assert.equal(deposits, 1, "not over the sheet that is still closing");
+  await act(async () => motion.finishAll());
+  assert.equal(deposits, 2);
   await show(complete);
   await press("Launch $PIP");
-  assert.equal(launches, 2);
+  assert.equal(confirm()!.textContent, "Confirm launch");
+  await act(async () => confirm()!.click());
+  assert.equal(launches, 1, "the confirm is the one press that launches");
+  // Another wallet, or another draft: what was reviewed is gone.
+  for (const change of [{ selfAddress: "0x" + "9".repeat(64) }, { draftId: "other" }]) {
+    await show(complete);
+    await press("Launch $PIP");
+    await act(async () => launchStore.set(change));
+    assert.equal(launchStore.get().reviewing, false, JSON.stringify(change));
+  }
+  assert.equal(launches, 1);
   for (const invalid of [{ ...draft, first_buy: -1 }, { ...draft, symbol: "" }]) {
     await show({ ...complete, draft: invalid });
     await act(async () => button().click());
     assert.equal(launchStore.get().reviewed, true);
-    assert.equal(launches, 2, "a press on an invalid draft only shows its errors");
+    assert.equal(launches, 1, "a press on an invalid draft only shows its errors");
   }
   for (const change of [{ logoPreview: "blob:pending" }, { logoFailed: true }, { sheetOpen: true }, { reopening: true },
     { rules: { ...rules, creation_fee: "" } }]) {
     await show({ ...complete, ...change });
     assert.ok(isOff(button()), JSON.stringify(change));
     await act(async () => button().click());
-    assert.equal(launches, 2);
+    assert.equal(launches, 1);
+    assert.equal(launchStore.get().reviewing, false);
   }
   await show({ ...complete, draft: { ...draft, first_buy: 1.5 } });
   assert.match(button().textContent, /^Add [\d.]+ SUI$/);
@@ -268,7 +300,6 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.match(container.textContent!, /Checking SUI balance/);
   await show();
   assert.equal(button().textContent, "Add name, ticker and logo", "what is missing does not wait for the balance");
-  assert.equal(container.querySelector(".note")?.textContent, "Checking SUI balance", "and the read is still told to a screen reader");
   hold = undefined;
   address = "0x" + "3".repeat(64);
   atoms = "1000000000";
@@ -276,5 +307,5 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   pending.resolve();
   await act(async () => settleQueries(client));
   assert.equal(button().textContent, "Add 2.01 SUI");
-  assert.equal(launches, 2);
+  assert.equal(launches, 1);
 });

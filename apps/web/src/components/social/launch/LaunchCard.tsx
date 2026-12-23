@@ -2,8 +2,6 @@
 import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
-import { PaymentLine, PaymentLines } from "#web/components/blast-ui/blocks/launch/PaymentLines.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from "react";
@@ -11,56 +9,51 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject, type Synth
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
+import { FormSetting, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { LaunchPair } from "#web/components/blast-ui/blocks/launch/LaunchPair.tsx";
 import { FieldBox, FieldBoxIcon, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { PlusIcon, SearchIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { launchPostQuantumTermsSchema } from "@blast/core/web/contracts/launch.ts";
-import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
+import { keepFocusedFieldVisible } from "./launch-reveal";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { AlertCircleIcon, CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
   LAUNCH_LINK_MAX,
-  launchFigures,
-  type LaunchIssue,
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { checksSigner, useLaunchPayment, type LaunchPayment } from "./launch-payment";
-import { legTitle, routedLegText } from "./launch-pay-plan";
+import { checksSigner, type LaunchPayment } from "./launch-payment";
+import { launchBalanceFacts } from "./launch-facts.tsx";
+import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
 import { UploadIcon } from "../create/create-icons";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { cx, createSlots } from "../create/cx";
+import { BannerField } from "../create/BannerField";
 import { CoinMark, CrErr, CrField } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
-import { LaunchRefundNotice } from "./LaunchRecoveryNotice";
-import { useQuoteUsd } from "../prices/use-quote-usd";
+import { LaunchMarketCaps } from "./LaunchMarketCaps.tsx";
 import { Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, type LaunchState } from "./launch-store";
-import { launchBlocks, launchWait, paymentDetail } from "./launch-action";
-import { paymentAmounts, paymentNumber, requiredBalance, valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
+import { paymentNumber } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { CreatorFees, AdvancedSection } from "./LaunchSettings";
+import { AdvancedSection, CreatorFees, LaunchSection } from "./LaunchSettings";
 import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
 
 const links = [
   { path: "tagline", label: "Tagline", maxLength: 80 },
   { path: "site", label: "Website", maxLength: LAUNCH_LINK_MAX },
-  { path: "x_handle", label: "X handle", maxLength: LAUNCH_HANDLE_MAX, normalize: bareXHandle },
-  { path: "telegram", label: "Telegram", maxLength: LAUNCH_HANDLE_MAX, normalize: bareTelegram },
+  { path: "x_handle", label: "X handle", pre: "@", maxLength: LAUNCH_HANDLE_MAX, normalize: bareXHandle },
+  { path: "telegram", label: "Telegram", pre: "t.me/", maxLength: LAUNCH_HANDLE_MAX, normalize: bareTelegram },
   { path: "docs_url", label: "Docs URL", maxLength: LAUNCH_LINK_MAX },
   { path: "audit_url", label: "Audit URL", maxLength: LAUNCH_LINK_MAX },
 ] as const;
@@ -71,7 +64,7 @@ function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boole
   const search = useRef<HTMLInputElement>(null);
   return (
     <Sheet
-      className={clsx(kitSlots.thickGlass, styles.pairSheet)}
+      className={styles.pairSheet}
       initialFocus={() => window.matchMedia("(pointer: coarse)").matches ? null : search.current}
       labelledBy={title}
       onRequestClose={onClose}
@@ -157,20 +150,26 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
   );
 }
 
+/** What the page does with the coin's two pictures. */
+export type LaunchImageActions = Readonly<{
+  onLogo: (file: File) => void;
+  onCover?: (file: File) => void;
+  onCoverRemove?: () => void;
+}>;
+
 export function LaunchCard({
   form,
   onLogo,
-}: Readonly<{
-  form: Form;
-  onLogo: (file: File) => void;
-}>) {
-  const payment = useLaunchPayment(form.state, form.issues);
+  onCover,
+  onCoverRemove,
+  payment,
+}: LaunchImageActions & Readonly<{ form: Form; payment: LaunchPayment }>) {
   const ids = useId();
   const { state, rules } = form;
   const { draft } = state;
   const unit = quoteLabel(draft.quote_type);
-  const figures = launchFigures(draft, rules);
-  const usd = useQuoteUsd(draft.quote_type);
+  const { amountsHidden } = useShellPrefs();
+  const end = useLaunchEnd(form, payment, launchBalanceFacts(payment, amountsHidden), launchVerb(state));
   useEffect(() => {
     const viewport = window.visualViewport;
     viewport?.addEventListener("resize", keepFocusedFieldVisible);
@@ -182,28 +181,28 @@ export function LaunchCard({
     event.preventDefault();
   }
 
+  /** Nothing is signed from here: a launch is read once more, whole, and confirmed there. Saving one that is live needs no second look. */
   function launch() {
-    if (!state.sheetOpen && (payment.eligible || payment.finish)) launchPublishAction.get()?.();
+    if (state.sheetOpen) return;
+    if (payment.finish) launchPublishAction.get()?.();
+    else if (payment.eligible) launchStore.set({ reviewing: true });
   }
 
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
-      <LaunchOverview
-        opening={figures ? valuation(figures.opening, unit, usd) : "—"}
-        graduation={figures ? valuation(figures.terminal, unit, usd) : "—"}
-        required={requiredBalance(payment, true)}
-      />
-      <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
-      <PairRow form={form} key={"pair-" + state.draftId} />
-      <div className={styles.options}>
-        <FirstBuy form={form} id={ids + "-buy"} key={draft.quote_type} unit={unit} />
-        <QuantumRow state={state} />
-      </div>
-      <div className={styles.disclosures}>
-        <CreatorFees form={form} />
-        <AdvancedSection form={form} />
-      </div>
-      <LaunchAction form={form} payment={payment} onLaunch={launch} />
+      <LaunchMarketCaps state={state} rules={rules} />
+      <TransactionForm aria-label="Coin launch" {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
+        inputs={<>
+          <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
+          <PairRow form={form} key={"pair-" + state.draftId} />
+          <FirstBuy form={form} id={ids + "-buy"} key={draft.quote_type} unit={unit} />
+        </>}
+        settings={<>
+          <QuantumRow state={state} />
+          <DescriptionSection form={form} key={state.draftId} onCover={onCover} onCoverRemove={onCoverRemove} />
+          <CreatorFees form={form} />
+          <AdvancedSection form={form} />
+        </>} />
     </form>
   );
 }
@@ -217,16 +216,19 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
     <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
       <div className={styles.buy}>
         <div className={styles.buyLabel}>
-          <label htmlFor={id}>First buy <span>Optional</span></label>
+          <div>
+            <label htmlFor={id}>First buy</label>
+            {/* On the name's own line, so typing an amount moves nothing. */}
+            <span className={styles.progress} id={id + "-progress"} role="status">
+              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of target</span> : "Optional"}
+            </span>
+          </div>
           <span id={id + "-balance"}>
             <FirstBuyBalance accountId={state.accountId} address={state.selfAddress} checkSigner={checksSigner(state)} quote={state.draft.quote_type}><Unit symbol={unit} /></FirstBuyBalance>
           </span>
         </div>
         <Field describedBy={`${id}-balance ${id}-progress`} form={form} id={id} label={`Your first buy in ${unit}`} path="first_buy" suf={<Unit symbol={unit} />} type="money" />
         <CrErr message={shown(form, "first_buy")} path="first_buy" />
-        <span className={styles.progress} id={id + "-progress"} role="status">
-          {progress && <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of target</span>}
-        </span>
       </div>
     </fieldset>
   );
@@ -244,88 +246,87 @@ function logoAction(state: LaunchState) {
 function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; onLogo: (file: File) => void }>) {
   const { state } = form;
   const { draft } = state;
-  const descriptionId = ids + "-description";
   const locked = launchFieldsLocked(state);
   const file = useRef<HTMLInputElement>(null);
   const logo = state.logoPreview ?? state.logoUrl;
   const logoLabel = logoAction(state);
   const logoError = state.logoFailed ? "Upload the logo again." : shown(form, "logo");
-  const descriptionError = shown(form, "description");
   return (
-    <div>
-      <div className={styles.identity}>
-        <fieldset className={styles.settings} disabled={locked}>
-          <div className={clsx(cx("cr-logo-col"), styles.logoCol)}>
-            <BoardAction
-              surface="plain"
-              aria-label={logoLabel}
-              aria-describedby={logoError ? "cr-error-logo" : undefined}
-              aria-invalid={Boolean(logoError) || undefined}
-              aria-busy={Boolean(state.logoPreview)}
-              title={logoLabel}
-              data-empty={!logo || undefined}
-              className={clsx(cx(createSlots.logo), styles.logo)}
-              data-f="logo"
-              disabled={state.saveConflict || Boolean(state.logoPreview)}
-              onClick={() => file.current?.click()}
-            >
-              {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
-              {state.logoPreview && <span className={styles.uploading}><Spinner /></span>}
-              {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
-                <UploadIcon />
-              </span>}
-            </BoardAction>
-            <FileField
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              disabled={state.saveConflict}
-              hidden
-              onChange={(event) => {
-                const picked = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (picked) onLogo(picked);
-              }}
-              ref={file}
-            />
-            <CrErr message={logoError} path="logo" />
-          </div>
-          <div className={styles.names}>
-            <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
-              <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Coin name" type="text" />
-            </CrField>
-            <CrField error={<CrErr message={shown(form, "symbol")} path="symbol" />} htmlFor={`${ids}-sym`} label="Ticker">
-              <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={32} path="symbol" placeholder="TICKER" pre="$" type="sym" />
-            </CrField>
-          </div>
-        </fieldset>
-        <div className={styles.links}>
-          <KitButton aria-controls={descriptionId} aria-expanded={state.descriptionOpen} className={styles.description} size="lg"
-            onClick={() => {
-              launchStore.set({ descriptionOpen: !state.descriptionOpen });
-              if (!state.descriptionOpen) revealControl(descriptionId);
-            }} variant="text">
-            {draft.description || links.some(link => draft[link.path]) ? <CheckIcon aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}Description &amp; links
-          </KitButton>
+    <div className={styles.identity}>
+      <fieldset className={styles.settings} disabled={locked}>
+        <div className={clsx(cx("cr-logo-col"), styles.logoCol)}>
+          <BoardAction
+            surface="plain"
+            aria-label={logoLabel}
+            aria-describedby={logoError ? "cr-error-logo" : undefined}
+            aria-invalid={Boolean(logoError) || undefined}
+            aria-busy={Boolean(state.logoPreview)}
+            title={logoLabel}
+            data-empty={!logo || undefined}
+            className={clsx(cx(createSlots.logo), styles.logo)}
+            data-f="logo"
+            disabled={state.saveConflict || Boolean(state.logoPreview)}
+            onClick={() => file.current?.click()}
+          >
+            {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
+            {state.logoPreview && <span className={styles.uploading}><Spinner /></span>}
+            {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
+              <UploadIcon />
+            </span>}
+          </BoardAction>
+          <FileField
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            disabled={state.saveConflict}
+            hidden
+            onChange={(event) => {
+              const picked = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (picked) onLogo(picked);
+            }}
+            ref={file}
+          />
+          <CrErr message={logoError} path="logo" />
         </div>
-      </div>
-      <Collapse id={descriptionId} open={state.descriptionOpen} data-advanced-panel="">
-        <fieldset className={styles.metadata} disabled={locked}>
-        <CrField label="Description" htmlFor={ids + "-desc"} error={<CrErr message={descriptionError} path="description" />}>
+        <div className={styles.names}>
+          <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
+            <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Coin name" type="text" />
+          </CrField>
+          <CrField error={<CrErr message={shown(form, "symbol")} path="symbol" />} htmlFor={`${ids}-sym`} label="Ticker">
+            <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={32} path="symbol" placeholder="TICKER" pre="$" type="sym" />
+          </CrField>
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+/** What the coin's page says about it: optional, so it opens on a press. */
+function DescriptionSection({ form, onCover, onCoverRemove }: Omit<LaunchImageActions, "onLogo"> & Readonly<{ form: Form }>) {
+  const ids = useId();
+  const { state } = form;
+  const { draft } = state;
+  const descriptionError = shown(form, "description");
+  const wrong = descriptionError || links.some((link) => shown(form, link.path));
+  const written = draft.description || state.cover || state.coverPreview || links.some((link) => draft[link.path]);
+  return (
+    <LaunchSection icon={written ? <CheckIcon strong /> : <PlusIcon />} locked={launchFieldsLocked(state)} name="Description & links" open={state.descriptionOpen} value={written ? "Added" : "Optional"}
+      warning={wrong ? "Check details" : undefined} onToggle={() => launchStore.set({ descriptionOpen: !state.descriptionOpen })}>
+      <CrField label="Description" htmlFor={ids + "-desc"} error={<CrErr message={descriptionError} path="description" />}>
         <TextArea id={ids + "-desc"} aria-label="Description" aria-invalid={Boolean(descriptionError) || undefined}
           aria-describedby={descriptionError ? "cr-error-description" : undefined}
-          className={styles.about} data-f="description" disabled={locked}
+          className={styles.about} data-f="description"
           maxLength={LAUNCH_DESCRIPTION_MAX} placeholder="What’s your coin about?" rows={3}
           onChange={(event) => edit({ description: event.currentTarget.value })} value={draft.description} />
-        </CrField>
-        <div className={styles.fields}>
-          {links.map(link => <CrField key={link.path} label={link.label} htmlFor={ids + link.path}
-            error={<CrErr message={shown(form, link.path)} path={link.path} />}>
-            <Field form={form} id={ids + link.path} label={link.label} maxLength={link.maxLength} path={link.path}
-              normalize={"normalize" in link ? link.normalize : undefined} type="text" />
-          </CrField>)}
-        </div>
-        </fieldset>
-      </Collapse>
-    </div>
+      </CrField>
+      <BannerField busy={state.coverRemoving} disabled={state.saveConflict} key={state.editorEpoch} onPick={onCover} onRemove={onCoverRemove} state={state} />
+      <div className={styles.fields}>
+        {links.map(link => <CrField key={link.path} label={link.label} htmlFor={ids + link.path}
+          error={<CrErr message={shown(form, link.path)} path={link.path} />}>
+          <Field form={form} id={ids + link.path} label={link.label} maxLength={link.maxLength} path={link.path} pre={"pre" in link ? link.pre : undefined}
+            normalize={"normalize" in link ? link.normalize : undefined} type="text" />
+        </CrField>)}
+      </div>
+    </LaunchSection>
   );
 }
 
@@ -341,11 +342,7 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   if (!offer) return null;
   const valid = launchPostQuantumTermsSchema.safeParse(offer).success;
   return (
-    <div className={styles.quantum}>
-      <span className={styles.quantumName}>
-        <CoinPostQuantumMark decorative />
-        <span>Post-quantum<span className="sr-only"> publishing</span></span>
-      </span>
+    <FormSetting label={<span className={styles.quantumName}><CoinPostQuantumMark decorative />Post-quantum<span className="sr-only"> publishing</span></span>}>
       <span className={styles.quantumFee} id={id}>{valid ? <>{state.stored?.payment_state === "paid" ? "Paid " : ""}{paymentNumber(BigInt(offer.fee_mist), 9)} <Unit symbol="SUI" /></> : "Unavailable"}</span>
       <Switch
         aria-describedby={id}
@@ -354,136 +351,6 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
         disabled={state.sheetOpen || state.publishing || (!valid && !quantum)}
         onCheckedChange={(on) => launchStore.set({ selectPostQuantum: on })}
       />
-    </div>
+    </FormSetting>
   );
 }
-
-function AvailableBalance({ payment }: Readonly<{ payment: LaunchPayment }>) {
-  const { amountsHidden } = useShellPrefs();
-  const { costs, available, other } = payment;
-  if (amountsHidden) return <>Hidden</>;
-  const { number, buyAmount } = paymentAmounts(costs);
-  return <>{number(available, 9, "SUI", true)}{costs?.separate && <> + {buyAmount(other, true)}</>}</>;
-}
-
-function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
-  const { costs } = payment;
-  const { number, buyAmount, hasBuy } = paymentAmounts(costs);
-  const quantum = selectedPostQuantum(state);
-  const atSigning = Boolean(quantum || costs?.minimum);
-  const paid = state.stored?.payment_state === "paid";
-  return (
-    <div>
-      <PaymentLines aria-label="Launch payment">
-        <PaymentLine label={quantum && !paid ? "Launch fee" : "Creation fee"}>{number(costs?.fee)}</PaymentLine>
-        <PaymentLine label={atSigning ? "Network gas" : "Gas reserve"}>
-          {atSigning ? "At signing" : number(payment.restoring ? null : costs?.gas)}
-        </PaymentLine>
-        {costs && hasBuy && <PaymentLine label="First buy">{buyAmount(costs.buy)}</PaymentLine>}
-        <PaymentLine label="Required balance" total>
-          {requiredBalance(payment)}
-        </PaymentLine>
-        <PaymentLine label="Available balance">
-          <AvailableBalance payment={payment} />
-        </PaymentLine>
-      </PaymentLines>
-      <RoutedPayments payment={payment} />
-      <UpfrontFeeNote state={state} />
-      {!atSigning && <p className={styles.gas}>{payment.routed?.routes.length ? "Unused gas and swap change stay in your wallet." : "Unused gas stays in your wallet."}</p>}
-    </div>
-  );
-}
-
-/** A payment the Blast wallet's own coin cannot cover, paid by a swap from another coin: both amounts, before Launch. */
-function RoutedPayments({ payment }: Readonly<{ payment: LaunchPayment }>) {
-  if (!payment.routed?.routes.length) return null;
-  return (
-    <PaymentLines aria-label="Paid with other coins" data-routed="">
-      {payment.routed.routes.map((route) => <PaymentLine key={route.leg} label={legTitle(route.leg)}>{routedLegText(route)}</PaymentLine>)}
-    </PaymentLines>
-  );
-}
-
-/** The post-quantum path's fee, paid before publishing and refunded if publishing fails. */
-function UpfrontFeeNote({ state }: Readonly<{ state: LaunchState }>) {
-  const quantum = selectedPostQuantum(state);
-  const stage = state.stored?.payment_state;
-  if (!quantum || stage === "legacy" || stage === "refunded" || stage === "refunding") return null;
-  return <p className={styles.gas}>{stage === "paid" ? "Publishing paid. Resume without paying again." :
-    <>Pay {paymentNumber(BigInt(quantum.fee_mist), 9)} SUI before publishing. If publishing fails, we refund this fee.</>}</p>;
-}
-
-function launchVerb(state: LaunchState) {
-  if (state.stored?.payment_state === "waiting") return "Check payment";
-  if (state.publishing) return "Resume launch";
-  if (state.missingCreatorX) return "Retry launch";
-  return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
-}
-
-type ActionProps = Readonly<{ form: Form; payment: LaunchPayment; onLaunch: () => void }>;
-
-function LaunchAction({ form, payment, onLaunch }: ActionProps) {
-  const { state } = form;
-  const id = useId();
-  const stage = state.stored?.payment_state;
-  if (stage === "refunding" || stage === "refunded") return (
-    <div className={styles.finish}>
-      <p className={styles.note} role="status">{stage === "refunded"
-        ? "Publishing failed. Fee refunded to your wallet. Start a new draft."
-        : "Publishing failed. Your refund is on the way."}</p>
-    </div>
-  );
-  if (payment.wrongWallet) return (
-    <div className={styles.finish}>
-      <MainAction data-launch="" verb="Resume launch" block={{ reason: "Switch to the original launching wallet", tone: "wrong" }} onPress={onLaunch} />
-    </div>
-  );
-  if (state.receiptError && state.publishing) return (
-    <div className={styles.finish}>
-      <p className={styles.note} id={id} role="status"><DiagnosticText message={state.receiptError} /></p>
-      <MainAction aria-describedby={id} data-launch="" verb="Retry progress" onPress={() => launchStore.set({ receiptError: null })} />
-    </div>
-  );
-  if (payment.finish) return (
-    <div className={styles.finish}>
-      <p className={styles.note} id={id}>Your coin is live. Save its cover and links.</p>
-      <MainAction aria-describedby={id} data-launch="" verb="Finish saving" onPress={onLaunch} />
-    </div>
-  );
-  return <PaymentAction form={form} payment={payment} onLaunch={onLaunch} />;
-}
-
-function PaymentAction({ form, payment, onLaunch }: ActionProps) {
-  const { state, issues } = form;
-  const id = useId();
-  const run = useShellActions();
-  const { amountsHidden } = useShellPrefs();
-  const { block, next } = launchBlocks(state, payment, issues, { deposit: () => run("openDeposit"), amountsHidden });
-  const ready = payment.eligible && !state.sheetOpen;
-  const wait = launchWait(state, payment, issues);
-  const detail = paymentDetail(payment, amountsHidden);
-  return (
-    <div className={styles.finish}>
-      <LaunchRefundNotice state={state} />
-      <PaymentSummary state={state} payment={payment} />
-      {detail && <p className={styles.message} id={`${id}-payment`} role="status"><DiagnosticText message={detail} /></p>}
-      <MainAction aria-describedby={detail ? `${id}-payment ${id}` : id} data-launch="" verb={launchVerb(state)} onPress={onLaunch}
-        block={block} waiting={!ready && wait} working={payment.busy ? "Launching…" : null} />
-      <div className={styles.note} id={id} role="status">
-        {state.receipt?.unconfirmed && !state.sheetOpen && (
-          <KitButton size="lg" variant="text" onClick={() => launchStore.set({ receipt: undefined })}>Check launch progress</KitButton>
-        )}
-        {next && <NextBlock block={next} />}
-        {block && (state.checkingWallet || payment.loading) && <span className="sr-only">{wait}</span>}
-        {issues.length === 0 && <span className="sr-only">Launching locks the curve and pool.</span>}
-      </div>
-    </div>
-  );
-}
-
-function NextBlock({ block: { reason, goTo } }: Readonly<{ block: ActionBlock }>) {
-  if (!goTo) return <span>{reason}</span>;
-  return <KitButton icon={<AlertCircleIcon aria-hidden="true" />} onClick={goTo} size="lg" variant="text" wrap>{reason}</KitButton>;
-}
-
-export type { LaunchIssue };

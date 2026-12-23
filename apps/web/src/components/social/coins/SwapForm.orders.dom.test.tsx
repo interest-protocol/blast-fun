@@ -53,7 +53,9 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
   /** What the page's coin list says the wallet holds of the traded coin. */
   listed?: bigint;
   /** A coin from outside Blast: no sale behind it. */
-  outside?: boolean }>;
+  outside?: boolean;
+  /** The wallet the account menu answers with. */
+  account?: () => string | null }>;
 
 /** A Market side that stands still: these tests are about the tickets beside it. */
 function stillController(direction: "buy" | "sell") {
@@ -91,11 +93,11 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, account = () => ME }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000);
-  if (!signers && !coinPage) accountWallet(t, () => ME);
+  if (!signers && !coinPage) accountWallet(t, account);
   const container = document.createElement("div");
   // Sheets open inside the site's own root.
   container.setAttribute("data-blast-ui", "");
@@ -242,6 +244,21 @@ test("a DCA to another wallet names it in full, and that it cannot be reversed",
   assert.equal(row("All proceeds go to"), null, "half an address is nowhere to send money");
   await type("recipient", address);
   assert.deepEqual([row("All proceeds go to"), row("Once sent")], [address, "Cannot be reversed"]);
+});
+
+test("another wallet for a DCA stays when the trader's own is read late, and goes when that one changes", async (t) => {
+  let account: string | null = null;
+  const { ticket, type, press, row, rereadAccount } = await openTicket(t, { tab: "DCA", side: "buy", account: () => account });
+  const address = `0x${"ab".repeat(32)}`;
+  const on = () => ticket.querySelector('[role="switch"][id$="-order-recipient-on"]')!.getAttribute("aria-checked");
+  await press('[role="switch"][id$="-order-recipient-on"]');
+  await type("recipient", address);
+  account = ME;
+  await rereadAccount();
+  assert.deepEqual([on(), row("All proceeds go to")], ["true", address]);
+  account = `0x${"cd".repeat(32)}`;
+  await rereadAccount();
+  assert.deepEqual([on(), row("All proceeds go to")], ["false", null], "a recipient is chosen for one wallet");
 });
 
 /** A wallet that has signed Aftermath's terms, and what Aftermath is asked to create; `answer` is its reply. */

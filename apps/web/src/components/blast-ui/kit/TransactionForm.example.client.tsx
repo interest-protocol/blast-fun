@@ -8,13 +8,13 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { kitSlots } from "./board-slots.ts";
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "./Field.tsx";
 import { PAY_COIN_ICON } from "./icons-coin.tsx";
-import { CoinCaretIcon } from "./icons.tsx";
+import { CoinCaretIcon, PlusIcon } from "./icons.tsx";
 import { FlipButton } from "./IconButton.tsx";
 import { KitButton } from "./KitButton.tsx";
 import type { ActionBlock } from "./MainAction.tsx";
 import { PasteChip } from "./PasteChip.tsx";
 import { Tile } from "./Tile.tsx";
-import { TransactionForm, type TransactionFormProps } from "./TransactionForm.tsx";
+import { FactRows, FormSection, TransactionForm, type TransactionFormProps } from "./TransactionForm.tsx";
 import styles from "./TransactionForm.example.module.css";
 
 const act = () => {};
@@ -118,6 +118,16 @@ export type TransactionFormStory = keyof typeof STORIES;
 
 export function TransactionFormExample({ story }: Readonly<{ story: TransactionFormStory }>) {
   return <div className={styles.card}><TransactionForm {...STORIES[story]} /></div>;
+}
+
+export function FormSectionsExample() {
+  const [open, setOpen] = useState<string | null>("Fees");
+  const section = (label: string) => ({ id: `form-section-${label.split(" ")[0]}`, label, open: open === label, onToggle: () => setOpen(open === label ? null : label) });
+  return <div className={styles.card}>
+    <FormSection {...section("Description & links")} icon={<PlusIcon />} value="Optional"><FactRows rows={[{ label: "Website", value: "None" }]} /></FormSection>
+    <FormSection {...section("Fees")} value="You get 50%"><FactRows rows={[{ label: "Curve trades", value: "You get 35%" }, { label: "Pool trades", value: "You get 50%" }]} /></FormSection>
+    <FormSection {...section("Supply")} value="105%" warning="Reduce supply by 5%"><FactRows rows={[{ label: "Total supply", value: "105%", tone: "down" }]} /></FormSection>
+  </div>;
 }
 
 const LONG_ERROR = "The swap could not be sent because the pool moved more than your max slippage allows. Nothing was sent. Code: slippage_exceeded. Reference: 7f3a-91c2-44de-a001.";

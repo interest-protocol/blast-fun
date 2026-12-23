@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
-import { ReviewStep } from "./LaunchReview";
+import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { initialLaunchState, launchFieldsLocked, type LaunchState } from "./launch-store";
 
 const RULES: LaunchRules = {
@@ -15,7 +15,7 @@ const RULES: LaunchRules = {
   bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
 };
 
-/** Review, as the page holds it for a draft whose coin is already published. */
+/** The page's state for a draft whose coin is already published. */
 function publishing(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
   return {
@@ -29,15 +29,14 @@ function publishing(change: Partial<LaunchState> = {}): LaunchState {
 /**
  * A nested enabled fieldset cannot reopen a field inside a disabled one, so
  * what a publishing draft keeps editable has to sit outside the lock, never
- * inside it. The page does that by locking its settings only; this renders the
- * old review body the same way, as its own check of that rule.
+ * inside it.
  */
-const page = (state: LaunchState) => renderToStaticMarkup(<div><ReviewStep state={state} /></div>);
+const page = (state: LaunchState) => renderToStaticMarkup(<LaunchFixture state={state} />);
 
 /** The fieldset the first-buy input sits in, as the page renders it. */
 function buyFieldset(html: string): string {
   const input = html.indexOf('data-f="first_buy"');
-  assert.ok(input > 0, "the review renders the first-buy field");
+  assert.ok(input > 0, "the form renders the first-buy field");
   const opens = html.slice(0, input).lastIndexOf("<fieldset");
   return html.slice(opens, input);
 }
@@ -59,16 +58,6 @@ test("a publishing draft's settings are locked wherever the creator is, and the 
 
   // A draft that is not launching is open, as it always was.
   assert.equal(launchFieldsLocked(publishing({ publishing: false, step: "coin" })), false);
-});
-
-test("a launch publishing on a paused Cetus shows no Pool warning on Review: there is nothing to fix", () => {
-  const base = publishing();
-  const html = page({ ...base, draft: { ...base.draft, venue: "cetus" } });
-  const poolNote = (markup: string) => markup.match(/id="lc-rv-pool-title">Pool<\/span> <span class="([^"]*)">([^<]*)</)?.slice(1) ?? [];
-  const settled = poolNote(page(base));
-  assert.equal(settled.length, 2, "Review renders the Pool row");
-  assert.deepEqual(poolNote(html), [settled[0], settled[1]!.replace("Bluefin", "Cetus")], "the Pool row reads like any settled pool: no attention, nothing to fix");
-  assert.doesNotMatch(html, /Cetus is taking a break/, "the page note says it once; the Pool row asks for nothing");
 });
 
 test("a publishing draft's note names the one thing that can still change", async () => {

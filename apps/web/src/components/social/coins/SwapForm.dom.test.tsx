@@ -632,6 +632,25 @@ test("a balance that did not load stands on the button, and the press reads only
   assert.deepEqual([trade.mock.callCount(), requestQuote.mock.callCount()], [0, 0]);
 });
 
+test("an amount over the balance is said once, on the button: the price server's refusal of it stays away", async t => {
+  const { container, root, client } = keyboardPage(t);
+  const [inCoin, outCoin] = [FIXTURE_COINS[1]!, FIXTURE_COINS[0]!];
+  const requestQuote = t.mock.fn(async () => ({ status: "refused" as const, code: "invalid_request", httpStatus: 400, retryAfterSeconds: null }));
+  const show = async (typed: string) => {
+    await act(async () => root.render(withQueryClient(client,
+      <SwapForm active inCoin={inCoin} outCoin={outCoin} field={typedAmount(typed, inCoin.decimals)}
+        onField={() => {}} detail={false} onDetail={() => {}} onFlip={() => {}} onPick={() => {}} walletFee="sponsored" hidden={false}
+        trading={{ signedIn: true, onSignIn() {}, listCoins: async () => [], requestQuote, trade: async () => ({ status: "traded" }) }} />,
+    )));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+  };
+  await show("999999999999");
+  assert.equal(container.querySelector("[data-trade]")!.textContent, `Not enough ${inCoin.symbol}`);
+  assert.equal(container.querySelector('[role="alert"]')?.textContent ?? "", "");
+  await show("1");
+  await waitFor(() => /invalid_request/.test(container.querySelector('[role="alert"]')?.textContent ?? ""), "the same refusal of an amount the wallet has");
+});
+
 test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {
   const { container, root, client } = keyboardPage(t);
   const switchAccount = t.mock.fn(async () => true);
