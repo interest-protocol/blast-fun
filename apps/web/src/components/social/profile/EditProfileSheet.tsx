@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { MainAction, type ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { FileField, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -116,20 +117,62 @@ function useInitialReadyFocus(open: boolean, initial: SocialProfileEdit | null, 
   return { nameInput, bioInput, linkInput, initialFocus: () => broughtUp(opensOn.current, field) };
 }
 
+const goTo = (id: string) => () => document.getElementById(id)?.focus();
+
+/** What the call sign still needs, in the button's words. Whether it is free is checked as it is typed. */
+function callsignBlock({ check, value, onChange }: ReturnType<typeof useCallsignInput>): ActionBlock | null {
+  const field = { goTo: goTo("blast-callsign") };
+  switch (check.status) {
+    case "available":
+    case "checking":
+      return null;
+    case "empty":
+      return { reason: "Enter a call sign", ...field };
+    case "unchecked":
+      return { reason: "Couldn’t check the call sign. Try again", fix: () => onChange(value) };
+    case "invalid":
+      return { reason: "Check the call sign", tone: "wrong", ...field };
+    default:
+      return { reason: "Choose another call sign", tone: "wrong", ...field };
+  }
+}
+
+/** The first field down the sheet that cannot be saved, then a draft that changes nothing. */
+function draftBlock({ name, callsign, badBio, badLinks, changed }: Readonly<{
+  name: ReturnType<typeof nameCheck>;
+  /** Null when it cannot be edited here. */
+  callsign: ReturnType<typeof useCallsignInput> | null;
+  badBio: boolean;
+  badLinks: readonly ProfileLinkKind[];
+  changed: boolean;
+}>): ActionBlock | null {
+  if (name.action) return { reason: name.action, tone: name.length > 0 ? "wrong" : "fill", goTo: goTo("edit-profile-name") };
+  const badCallsign = callsign && callsignBlock(callsign);
+  if (badCallsign) return badCallsign;
+  if (badBio) return { reason: "Shorten your thesis", tone: "wrong", goTo: goTo("edit-profile-bio") };
+  const [badLink] = badLinks;
+  if (badLink) return { reason: `Check the ${PROFILE_LINKS[badLink].label} link`, tone: "wrong", goTo: goTo("edit-profile-" + badLink) };
+  return changed ? null : { reason: "No changes yet" };
+}
+
+/** Why there is nothing to edit yet. */
+function loadBlock(loadError: string | null, onReload: (() => void) | undefined): ActionBlock | null {
+  if (!loadError) return null;
+  return onReload ? { reason: "Your profile didn’t load. Try again", fix: onReload } : { reason: "Your profile can’t be edited here", tone: "wrong" };
+}
+
 function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }: ReturnType<typeof profileText>, callsign: string, callsignInput: ReturnType<typeof useCallsignInput>) {
   const check = nameCheck(name, edit?.callsign_editable ? undefined : callsign);
   const nameChanged = edit !== null && name.trim() !== (edit.display_name ?? "");
   const callsignChanged = edit?.callsign_editable === true && callsignInput.changed;
-  const callsignReady = edit?.callsign_editable !== true || callsignInput.ready;
   const bioLength = [...bio].length;
   const badBio = bioLength > PROFILE_BIO_MAX;
   const bioChanged = normalizeProfileBio(bio) !== (edit?.bio ?? "");
   const bad = edit !== null && check.state === "bad";
   const nameMessage = edit ? check.message : "";
   const { bad: badLinks, changes: newLinks } = linkChanges(links, edit?.links);
-  const valid = edit !== null && !bad && !badBio && !badLinks.length && callsignReady;
   const textChanged = nameChanged || callsignChanged || bioChanged || newLinks !== undefined;
-  return { nameChanged, callsignChanged, bioChanged, newLinks, textChanged, bioLength, badBio, badLinks, bad, nameMessage, valid };
+  return { nameChanged, callsignChanged, bioChanged, newLinks, textChanged, bioLength, badBio, badLinks, bad, nameMessage, check };
 }
 
 type TextField = "name" | "bio" | ProfileLinkKind;
@@ -147,6 +190,7 @@ function useEditSheetViewControls({
   initial,
   avatarUrl = null,
   loadError = null,
+  onReload,
   onClose,
   onSave,
   onReopen,
@@ -161,6 +205,8 @@ function useEditSheetViewControls({
   /** The avatar the page shows, drawn while `initial` loads so the picture does not flash the generated one. */
   avatarUrl?: string | null;
   loadError?: string | null;
+  /** Reads the profile again after `loadError`, where that can help. */
+  onReload?: () => void;
   onClose: () => void;
   onSave: (draft: ProfileEditDraft) => Promise<ProfileEditSaveResult>;
   /** Opens the sheet again after a save that closed it at once was refused (its draft and reason kept). */
@@ -196,10 +242,22 @@ function useEditSheetViewControls({
   const { nameInput, bioInput, linkInput, initialFocus } = useInitialReadyFocus(open, initial, field);
 
   const ready = edit !== null;
-  const { nameChanged, callsignChanged, bioChanged, newLinks, textChanged, bioLength, badBio, badLinks, bad, nameMessage, valid } = profileDraftChecks(edit, text, callsign, callsignInput);
+  const { nameChanged, callsignChanged, bioChanged, newLinks, textChanged, bioLength, badBio, badLinks, bad, nameMessage, check } = profileDraftChecks(edit, text, callsign, callsignInput);
   const changed = textChanged || cover !== undefined || picture.kind !== "keep";
   const { preview, canUpload, canUseSource, canRemove } = pictureView(edit, picture, avatarUrl);
-  const canSave = valid && changed && !saving && !preparing;
+  const callsignEditable = edit?.callsign_editable === true;
+  const block = ready
+    ? draftBlock({ name: check, callsign: callsignEditable ? callsignInput : null, badBio, badLinks, changed })
+    : loadBlock(loadError, onReload);
+  const waiting = waitingFor();
+  const canSave = block === null && waiting === null && !saving;
+
+  /** What the button waits for, read out while it keeps its verb. */
+  function waitingFor(): string | null {
+    if (!ready) return "Loading your profile";
+    if (preparing) return "Preparing your picture";
+    return callsignEditable && !callsignInput.ready ? "Checking your call sign" : null;
+  }
 
   function resetFields() {
     setTyped({});
@@ -299,7 +357,7 @@ function useEditSheetViewControls({
     if (!picking) event.currentTarget.querySelector("input")?.click();
   };
 
-  return { open, callsign, loadError, onClose, closed, ...text, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable: edit?.callsign_editable === true };
+  return { open, callsign, loadError, onClose, closed, ...text, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, nameMessage, callsignEditable };
 }
 
 function SheetError({ message }: Readonly<{ message: string | null | undefined }>) {
@@ -307,7 +365,7 @@ function SheetError({ message }: Readonly<{ message: string | null | undefined }
 }
 
 export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>[0]) {
-  const { open, callsign, loadError, onClose, closed, name, bio, links, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, canSave, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
+  const { open, callsign, loadError, onClose, closed, name, bio, links, setText, badLinks, bioLength, badBio, setPicture, message, saving, nameInput, bioInput, linkInput, initialFocus, ready, preview, canUpload, canUseSource, canRemove, bad, block, waiting, choose, save, picking, coverEditor, openPicker, callsignInput, callsignEditable, nameMessage } = useEditSheetViewControls(props);
   return (
     <Sheet className={styles.epSheet} initialFocus={initialFocus} labelledBy="edit-profile-title" onClosed={closed} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
@@ -359,9 +417,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
       </div>
       <ProfileLinkFields bad={badLinks} disabled={!ready || saving} first={linkInput} links={links} onEnter={() => void save()} setText={setText} />
       <SheetError message={message} />
-      <KitButton aria-describedby={badBio ? "edit-profile-bio-hint" : undefined} variant="primary" size="xl" block disabled={!canSave} loading={saving} loadingLabel="Saving profile" onClick={() => void save()}>
-        {saving ? "Saving" : "Save"}
-      </KitButton>
+      <MainAction block={block} onPress={() => void save()} verb="Save" waiting={waiting ?? false} working={saving ? "Saving…" : null} />
     </Sheet>
   );
 }
@@ -440,7 +496,7 @@ export function EditProfileSheet({
 }>) {
   const queries = useAppQueryClient();
   const [edit, setEdit] = useState<SocialProfileEdit | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<Readonly<{ message: string; retry: boolean }> | null>(null);
   /** The sheet reopens after a refusal: keep the draft and its answer instead of reading again. */
   const reopening = useRef(false);
   const isOpen = useRef(open);
@@ -465,29 +521,33 @@ export function EditProfileSheet({
   useEffect(() => {
     isOpen.current = open;
   }, [open]);
+  /** Reads the profile through the shared cache (OA-38). */
+  function load() {
+    const read = ++reading.current;
+    setLoadError(null);
+    queries.fetchQuery({ ...profileEditQuery(api.getAccessToken), staleTime: 0 }).then(
+      (body) => {
+        if (read !== reading.current) return;
+        if (body.callsign && body.callsign !== (edit?.callsign ?? callsign)) {
+          setEdit(null);
+          setLoadError({ message: "Your account changed. Reopen your profile to edit it.", retry: false });
+          return;
+        }
+        setEdit(body);
+      },
+      (error: unknown) => {
+        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile could not load."), retry: true });
+      },
+    );
+  }
+
   useEffect(() => {
     if (!open) return;
     if (reopening.current) {
       reopening.current = false;
       return;
     }
-    const read = ++reading.current;
-    // Read on every opening, through the shared cache (OA-38).
-    queries.fetchQuery({ ...profileEditQuery(api.getAccessToken), staleTime: 0 }).then(
-      (body) => {
-        if (read !== reading.current) return;
-        if (body.callsign && body.callsign !== (edit?.callsign ?? callsign)) {
-          setEdit(null);
-          setLoadError("Your account changed. Reopen your profile to edit it.");
-          return;
-        }
-        setLoadError(null);
-        setEdit(body);
-      },
-      (error: unknown) => {
-        if (read === reading.current) setLoadError(publicErrorMessage(error, "Your profile could not load. Close this and try again."));
-      },
-    );
+    load();
     return () => {
       reading.current += 1;
     };
@@ -575,7 +635,7 @@ export function EditProfileSheet({
     if (!isOpen.current) reopening.current = true;
     onReopen();
   } : undefined;
-  return <EditSheetView avatarUrl={avatarUrl} callsign={edit?.callsign ?? callsign} field={field} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
+  return <EditSheetView avatarUrl={avatarUrl} callsign={edit?.callsign ?? callsign} field={field} getAccessToken={api.getAccessToken} initial={edit} loadError={loadError?.message} onReload={loadError?.retry ? load : undefined} onClose={closeEditor} onReopen={reopen} onSave={save} open={open} />;
 }
 
 function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, picking, choose, ready, canUseSource, canRemove, saving, setPicture }: Pick<ReturnType<typeof useEditSheetViewControls>, "canUpload" | "callsign" | "preview" | "openPicker" | "picking" | "choose" | "ready" | "canUseSource" | "canRemove" | "saving" | "setPicture">) {

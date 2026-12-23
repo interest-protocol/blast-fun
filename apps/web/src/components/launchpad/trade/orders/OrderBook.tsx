@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -33,6 +33,7 @@ import { capText, shortSpan } from "./order-math.ts";
 import { usePageMarket } from "./order-store.ts";
 import { OrderDetail } from "./OrderDetail.tsx";
 import { OrdersFrame } from "./OrdersFrame.tsx";
+import { OrdersLine } from "./OrdersLine.tsx";
 import { ORDER_COLUMNS, ORDER_VIEWS, type OrderView } from "./order-views.ts";
 import styles from "./orders.module.css";
 
@@ -253,39 +254,35 @@ function Orders({ address, coinType, page = false, start = null }: Scope & Reado
   </>;
 }
 
-function AllOrders({ address, coinType }: Scope) {
+/** Opens a wallet's orders, or one coin's past ones: the coin page lists what is open beside its button. */
+function OrdersPanel({ address, coinType, trigger }: Scope & Readonly<{ trigger: ReactElement }>) {
   const [open, setOpen] = useState(false);
-  const label = coinType ? "History" : "All orders";
   return <KitSheet open={open} onOpenChange={setOpen}>
-    <KitSheetTrigger render={<KitButton variant="text" size="sm">{label}</KitButton>}>{label}</KitSheetTrigger>
-    {/* The coin page lists what is open beside this button. */}
+    <KitSheetTrigger render={trigger} />
     {open && <Panel title={coinType ? typeSymbol(coinType) + " orders" : "Orders"}><Orders coinType={coinType} address={address} start={coinType ? "past" : null} /></Panel>}
   </KitSheet>;
 }
 
-/** The portfolio drawer's few newest open orders, over the coins. */
+/** "2 open", or "2+ open" while the limit orders wait for the wallet's signature to be read. */
+function openNote(data: ReturnType<typeof useOpenOrders>["data"], failed: boolean): string | null {
+  if (failed) return data ? "Could not refresh" : "Could not load";
+  if (!data) return null;
+  const count = orderList(data.dca, data.limit ?? [], true).length;
+  if (data.limit) return count + " open";
+  return count ? count + "+ open" : null;
+}
+
+/** The portfolio's one line: how many orders are open. A read that failed is tried again inside. */
 function DrawerOrders({ address }: Readonly<{ address: string }>) {
-  const read = useOpenOrders(address);
-  const orders = orderList(read.data?.dca ?? [], read.data?.limit ?? [], true);
-  const now = useClock();
-  const { open, sheet } = useOrderSheet(address, orders);
-  // Limits that are not signed for yet are not "none": All orders is where they show.
-  const title = orders.length ? "Open orders · " + orders.length : read.isSuccess && read.data.limit !== null ? "No open orders" : "Open orders";
-  return <div className={styles.book}>
-    <div className={styles.note}><strong>{title}</strong><AllOrders address={address} /></div>
-    {read.isError ? <div className={styles.note}>Open orders could not refresh.
-      <KitButton size="sm" variant="text" onClick={() => void read.refetch()}>Try again</KitButton></div> : null}
-    {read.isPending || orders.length ? <DataList action inset label="Open orders" columns={ORDER_COLUMNS.open} pending={read.isPending}
-      items={orders.slice(0, 2)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />} /> : null}
-    {sheet}
-  </div>;
+  const { data, isError } = useOpenOrders(address);
+  return <OrdersPanel address={address} trigger={<OrdersLine note={openNote(data, isError)} />} />;
 }
 
 export default function OrderBook({ coinType, address, drawer }: Partial<Scope> & Readonly<{ drawer?: boolean }>) {
   const { amountsHidden } = useShellPrefs();
   const current = useActiveWallet(!address && !amountsHidden);
   if (amountsHidden) return <small>Amounts hidden</small>;
-  if (coinType && address) return <AllOrders coinType={coinType} address={address} />;
+  if (coinType && address) return <OrdersPanel address={address} coinType={coinType} trigger={<KitButton size="sm" variant="text">History</KitButton>} />;
   const wallet = address ?? current.wallet?.address;
   if (wallet) return drawer ? <DrawerOrders key={wallet} address={wallet} /> : <Orders page key={wallet} address={wallet} />;
   if (current.isPending) return <OrdersFrame />;

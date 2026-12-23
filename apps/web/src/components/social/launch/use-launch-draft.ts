@@ -79,6 +79,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   const frozen = body.publishing || body.published_launch_id !== null;
   if (!canAdoptDraft(body, current, sameDraft, source, frozen)) return false;
   clearFreshDraftHistory(current.accountId, body.draft_id);
+  rememberLastDraft(current.accountId, body);
   const keepTyping = source === "save";
   const { rules, draft } = adoptedLaunchDraft(body, frozen);
   const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
@@ -192,6 +193,44 @@ function keepRecoveredDrafts(list: LaunchDraftList): void {
   launchStore.set({ recoveredDrafts: list.recovered ?? [] });
 }
 
+const lastDraftKey = (owner: string) => `blast:launch:last-draft:v1:${owner}`;
+
+/** The draft this device last had open: most often still the newest one, so it can be read beside the list that says so. */
+function lastDraft(owner: string): string | null {
+  try {
+    const saved = window.localStorage.getItem(lastDraftKey(owner));
+    return saved !== null && CREATE_DRAFT_ID_PATTERN.test(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Null forgets it, as does a launched coin's draft: Launch opens neither next. */
+function rememberLastDraft(owner: string | null, draft: Pick<LaunchDraftResponse, "draft_id" | "published_launch_id"> | null): void {
+  if (owner === null) return;
+  try {
+    if (draft?.published_launch_id === null) window.localStorage.setItem(lastDraftKey(owner), draft.draft_id);
+    else window.localStorage.removeItem(lastDraftKey(owner));
+  } catch {
+    // Without storage the draft is read after the list.
+  }
+}
+
+type EarlyDraft = Readonly<{ draftId: string; answer: Promise<LaunchApiResult<LaunchDraftResponse> | null> }>;
+
+function readLastDraft(options: LaunchApiOptions, owner: string): EarlyDraft | null {
+  const draftId = lastDraft(owner);
+  return draftId === null ? null : { draftId, answer: fetchLaunchDraft(options, draftId).catch(() => null) };
+}
+
+/** The draft to open: the early answer when it is the listed draft, as saved then or since; else its own read. */
+async function readDraft(options: LaunchApiOptions, draftId: string, listed: LaunchDraftList["drafts"][number] | undefined, early: EarlyDraft | null): Promise<LaunchApiResult<LaunchDraftResponse>> {
+  const answer = listed && early?.draftId === draftId ? await early.answer : null;
+  // Another tab can save between the two reads; the list's version is then the newer one.
+  if (listed && answer?.status === "ok" && answer.body.version >= listed.version && answer.body.updated_at_ms >= listed.updated_at_ms) return answer;
+  return fetchLaunchDraft(options, draftId);
+}
+
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
   const epoch = launchStore.get().editorEpoch;
   const inEditor = () => {
@@ -201,16 +240,24 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   const fresh = freshDraftInHistory(owner);
   const selected = fresh !== null && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
   let draftId = selected;
+  let listed: LaunchDraftList["drafts"][number] | undefined;
+  let early: EarlyDraft | null = null;
   if (selected) void listRecoveredDrafts(api, signal, inEditor);
   if (!draftId) {
-    const latest = await fetchLaunchDrafts(api(signal));
+    const list = fetchLaunchDrafts(api(signal));
+    early = readLastDraft(api(signal), owner);
+    const latest = await list;
     if (!inEditor()) return;
     if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
     keepRecoveredDrafts(latest.body);
-    draftId = latest.body.drafts[0]?.draft_id ?? null;
+    listed = latest.body.drafts[0];
+    draftId = listed?.draft_id ?? null;
   }
-  if (!draftId) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
-  const draft = await fetchLaunchDraft(api(signal), draftId);
+  if (!draftId) {
+    rememberLastDraft(owner, null);
+    return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
+  }
+  const draft = await readDraft(api(signal), draftId, listed, early);
   if (!inEditor()) return;
   if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
   else if (draft.status === "refused" && draft.code === "not_found" && selected !== null) {

@@ -1,5 +1,3 @@
-import { Fragment } from "react";
-
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { ExampleTicker } from "./example-phone-stage.tsx";
 import { PhoneTicker } from "./PhoneTicker.tsx";
@@ -19,7 +17,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 108,
     render: () => (
-      <PhoneHeader tickerBelow accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
+      <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$14,251", today: { text: "+<1%", dir: "up" } }} />
     ),
   },
   {
@@ -29,17 +27,17 @@ const examples: KitExample[] = [
     height: 360,
     render: () => (
       <>
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "<$1", today: { text: "−<1%", dir: "down" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "$20", today: { text: "+1%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "$227", hasUnpricedAssets: true, today: { text: "−1%", dir: "down" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "$227", hasUnpricedAssets: true, today: null }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: null, today: null }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "••••", today: null }} />
       </>
     ),
@@ -48,7 +46,7 @@ const examples: KitExample[] = [
     id: "phone-header-down",
     title: "Header, a red day",
     frame: "phone",
-    height: 60,
+    height: 108,
     render: () => (
       <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$1.2M", today: { text: "−1%", dir: "down" } }} />
     ),
@@ -57,21 +55,19 @@ const examples: KitExample[] = [
     id: "phone-header-worst",
     title: "Worst case: a nine-figure wallet, a nine-figure day, no day read yet, the longest full pairs",
     frame: "phone",
-    height: 460,
+    height: 260,
     render: () => (
       <>
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "$1.28B", today: { text: "\u221277%", dir: "down" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
           wallet={{ value: "$999K", today: { text: "+12K%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} wallet={{ value: "$0", today: null }} />
-        {/* The longest pairs shown in full, off Home and on it. */}
-        {[false, true].map((tickerBelow) => <Fragment key={String(tickerBelow)}>
-          <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} tickerBelow={tickerBelow}
-            wallet={{ value: "$888,888", today: { text: "\u221277%", dir: "down" } }} />
-          <PhoneHeader accountState="signed-in" homeHref="#home" ticker={<ExampleTicker />} tickerBelow={tickerBelow}
-            wallet={{ value: "$88,888", hasUnpricedAssets: true, today: { text: "+<1%", dir: "up" } }} />
-        </Fragment>)}
+        <PhoneHeader accountState="signed-in" homeHref="#home" wallet={{ value: "$0", today: null }} />
+        {/* The longest pairs shown in full. */}
+        <PhoneHeader accountState="signed-in" homeHref="#home"
+          wallet={{ value: "$888,888", today: { text: "\u221277%", dir: "down" } }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home"
+          wallet={{ value: "$88,888", hasUnpricedAssets: true, today: { text: "+<1%", dir: "up" } }} />
       </>
     ),
   },
@@ -79,7 +75,7 @@ const examples: KitExample[] = [
     id: "phone-header-switcher",
     title: "Header with a pending balance, a buy, a sell and a nine-figure total",
     frame: "phone",
-    height: 240,
+    height: 340,
     render: () => (
       <>
         {/* Trades and long names must leave the balance in place. */}

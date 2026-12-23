@@ -406,6 +406,14 @@ export function VerifiedBadge({ className }: IconProps) {
   );
 }
 
+/** Coins: the trader's own followed coins. */
+export const CoinsIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <circle cx="9" cy="9" r="5.5" />
+    <path d="M17.6 10.2a5.5 5.5 0 1 1-7.4 7.4" />
+  </LineIcon>
+);
+
 export const PeopleIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="9" cy="8" r="3.2" />

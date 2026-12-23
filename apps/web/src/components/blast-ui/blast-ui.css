@@ -497,8 +497,6 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
 [data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 100%; }
 [data-blast-ui] .coinNamed.sm { gap: 0.25rem; }
-/* The coin page's words beside the name: a pink tint with a pink ring, as approved on the board. */
-[data-blast-ui] .coinVerifiedPill { display: inline-flex; align-items: center; gap: 0.5rem; flex: none; padding: 0.25rem 0.75rem 0.25rem 0.25rem; border-radius: 62.4375rem; background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); color: var(--pink-text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 /* A name beside a `.verified` badge: the name ellipsises, the badge never shrinks, at any name length. Its flex parent needs `min-width: 0`. */
 [data-blast-ui] .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

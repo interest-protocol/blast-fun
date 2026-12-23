@@ -19,6 +19,7 @@ import {
 } from "#web/components/blast-ui/kit/KitButton";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { SearchIcon } from "#web/components/blast-ui/kit/icons";
 import { Pager } from "#web/components/blast-ui/Pager";
@@ -62,7 +63,16 @@ import {
 const surface = "k-card " + fade.surface;
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
-const BASIS = "All time: realized + unrealized across linked wallets";
+/** What the ranking counts. A phone keeps the window on the line and the rest behind a tap. */
+const BASIS = <>
+  <span className={styles.ruleWide}>All time: realized + unrealized across linked wallets</span>
+  <span className={styles.rulePhone}>
+    <KitPopover>
+      <KitPopoverTrigger className={styles.ruleAsk} openOnHover aria-label={`All time. ${SCORE_HELP}`}>All time</KitPopoverTrigger>
+      <KitPopoverNote align="start">{SCORE_HELP}</KitPopoverNote>
+    </KitPopover>
+  </span>
+</>;
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_MAX_LENGTH = 128;
 const PILE = 3;

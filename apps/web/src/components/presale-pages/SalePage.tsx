@@ -7,7 +7,7 @@ import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
 import { CspStyles } from "./csp-style";
 import { useSaleDetailRead, useViewerPresalesRead } from "./presales-client";
-import { SaleView, type SaleCommit, type SaleWatch } from "./SaleView";
+import { SaleView, type SaleCommit } from "./SaleView";
 import { ViewerPositionFeedback } from "./ViewerPositionFeedback";
 import { SaleAside } from "./SaleAside";
 import { SaleTransition } from "./SaleTransition";
@@ -21,12 +21,10 @@ import { SaleTransition } from "./SaleTransition";
 export function SalePage({
   detail: served,
   nowMs,
-  watch,
   commit,
 }: Readonly<{
   detail: SocialPresaleDetail;
   nowMs: number;
-  watch?: SaleWatch;
   commit?: SaleCommit;
 }>) {
   const { detail, timingPending } = useSaleDetailRead(served, nowMs);
@@ -50,7 +48,6 @@ export function SalePage({
           // The failed read's alert above already says it, so the box waits for an answer.
           ended={viewer.status === "error" && !viewer.data ? null : <SaleAside compact detail={detail} nowMs={nowMs} />}
           viewerEntry={entry}
-          watch={watch}
         />
       </SaleTransition>
     </>
