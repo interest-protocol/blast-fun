@@ -57,19 +57,12 @@ type Press = Readonly<{
 
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
-type Click = Readonly<{ at: number; text: string; off: boolean }>;
-const NO_CLICK: Click = { at: -Infinity, text: "", off: true };
 /**
- * The click being handled and the one before it, on any main button of the page: what the first tap of a double
- * tap opens, closes or draws again can leave another main button under the finger.
+ * When a main button was last clicked, whatever that did: what the first tap of a double tap opens, closes or draws
+ * again can leave another main button under the finger, so the whole page keeps one time. An ignored second tap does
+ * not count, or an impatient trader would never get through.
  */
-let clicks = { earlier: NO_CLICK, now: NO_CLICK };
-
-/** Too soon after another click, unless that one was an impatient tap on a button that waited and says the same now, figures included. */
-const isSecondTap = (began: number, { textContent }: HTMLButtonElement) => {
-  const { at, off, text } = clicks.earlier;
-  return began - at < DOUBLE_TAP_MS && !(off && text === textContent);
-};
+let lastClickAt = -Infinity;
 
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
@@ -84,8 +77,7 @@ function usePress(act: Act | null) {
   const keep = (isKept: (press: Press) => boolean) => { presses.current = presses.current.filter(isKept); };
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
-    // Those that ended have had their click by now.
-    keep((press) => press.id !== id && press.down);
+    keep((press) => press.id !== id);
     presses.current = [...presses.current, { id, kind: beganHere ? kind : null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
@@ -100,7 +92,8 @@ function usePress(act: Act | null) {
     // Only a finger or a mouse counts its clicks.
     const source = click.detail > 0 ? "number" : "string";
     const pointerId = click instanceof window.PointerEvent ? click.pointerId : null;
-    const candidates = presses.current.filter(({ id }) => typeof id === source);
+    // A finger or mouse clicks once it has lifted: one still down, or let go somewhere else, did not click.
+    const candidates = presses.current.filter(({ id, down }) => typeof id === source && (source === "string" || !down));
     const own = candidates.filter(({ id }) => id === pointerId);
     const behind = own.length > 0 ? own : candidates;
     const clicked = behind.find(({ down }) => !down);
@@ -109,9 +102,7 @@ function usePress(act: Act | null) {
   }
 
   return {
-    onAnyClick({ currentTarget, nativeEvent }: MouseEvent<HTMLButtonElement>) {
-      clicks = { earlier: clicks.now, now: { at: nativeEvent.timeStamp, text: currentTarget.textContent, off: act === null } };
-    },
+    onOffClick({ nativeEvent }: MouseEvent<HTMLButtonElement>) { lastClickAt = nativeEvent.timeStamp; },
     /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
     onUnavailablePress() {},
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
@@ -141,7 +132,8 @@ function usePress(act: Act | null) {
       const words = wordsOf(event.currentTarget);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || isSecondTap(began, event.currentTarget)) return;
+      if (act === null || began - lastClickAt < DOUBLE_TAP_MS) return;
+      lastClickAt = timeStamp;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
       act.run();
     },
