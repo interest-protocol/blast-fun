@@ -365,6 +365,13 @@ for (const display_name of [null, "Kai   Moreno"]) {
   });
 }
 
+test("double spaces in a saved name can be taken out", async (t) => {
+  const calls = await mount(t, { ...EDIT, display_name: "Kai   Moreno" });
+  await typeName("Kai Moreno");
+  await click(save());
+  assert.deepEqual(calls.saves, [{ name: "Kai Moreno", picture: { kind: "keep" } }]);
+});
+
 const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]');
 
 test("Hide my X is saved with the rest, and turning it back leaves nothing to save", async (t) => {

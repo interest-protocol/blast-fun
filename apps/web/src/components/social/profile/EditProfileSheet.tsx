@@ -167,7 +167,8 @@ function loadBlock(loadError: string | null, onReload: (() => void) | undefined)
 const UNCHANGED_NAME: NameCheck = { state: "ok", length: 0, message: "" };
 
 function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }: ReturnType<typeof profileText>, hideXChoice: boolean | undefined, callsignInput: ReturnType<typeof useCallsignInput>) {
-  const nameChanged = edit !== null && normalizeDisplayName(name) !== normalizeDisplayName(edit.display_name ?? "");
+  const savedName = edit?.display_name ?? "";
+  const nameChanged = edit !== null && name !== savedName && normalizeDisplayName(name) !== savedName;
   // An account may have no name yet, so only a name being changed has to be one that can be saved.
   const check = nameChanged ? nameCheck(name) : UNCHANGED_NAME;
   const callsignChanged = edit !== null && callsignInput.changed;
