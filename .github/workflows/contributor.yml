@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["main","catalog 1/2","catalog 2/2"]' || github.event_name == 'pull_request' && '["quality","catalog 1/2","catalog 2/2","web 1/2","web 2/2","other"]' || '["baseline","catalog 1/2","catalog 2/2","web 1/2","web 2/2","other"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["main","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4"]' || github.event_name == 'pull_request' && '["quality","build","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4","web 1/3","web 2/3","web 3/3","backend","packages"]' || '["baseline","build","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4","web 1/3","web 2/3","web 3/3","backend","packages"]') }}
     # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
     outputs:
       total: ${{ steps.passed.outputs.total }}
@@ -40,6 +40,11 @@ jobs:
       passed-3: ${{ steps.passed.outputs.passed-3 }}
       passed-4: ${{ steps.passed.outputs.passed-4 }}
       passed-5: ${{ steps.passed.outputs.passed-5 }}
+      passed-6: ${{ steps.passed.outputs.passed-6 }}
+      passed-7: ${{ steps.passed.outputs.passed-7 }}
+      passed-8: ${{ steps.passed.outputs.passed-8 }}
+      passed-9: ${{ steps.passed.outputs.passed-9 }}
+      passed-10: ${{ steps.passed.outputs.passed-10 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
