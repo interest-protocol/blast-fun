@@ -86,8 +86,10 @@ export type KitSheetHandle = ReturnType<typeof useKitSheetHandle>;
 type KitSheetPopupProps = Readonly<{
   /** `.menu`: a list of rows edge to edge (8 px padding, no gap). */
   variant?: "menu";
-  /** One keyboard-aware form across rotation. Switching layout preserves the active field and selection. */
-  formLayout?: "sheet" | "wideDialog";
+  /** `KitWindow` only: one popup for both screens. Switching keeps the active field and selection. */
+  layout?: "sheet" | "dialog";
+  /** The dialog at 520 px instead of 420 px. */
+  wide?: boolean;
   className?: string;
   /** The sheet's content after the handle: usually {@link KitSheetHeader}, a body and `.k-actions`. */
   children: ReactNode;
@@ -103,8 +105,8 @@ type KitSheetPopupProps = Readonly<{
  * `sheet-gesture.ts`); a pull past half its height closes it and the kit's
  * own transition carries it out from where the finger left it.
  */
-export function KitSheetPopup({ variant, formLayout, className, children, container: own, ...popup }: KitSheetPopupProps) {
-  const desktop = formLayout === "wideDialog";
+export function KitSheetPopup({ variant, layout, wide, className, children, container: own, ...popup }: KitSheetPopupProps) {
+  const desktop = layout === "dialog";
   const root = usePortalContainer();
   const container = own ?? root;
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
@@ -113,26 +115,26 @@ export function KitSheetPopup({ variant, formLayout, className, children, contai
 
   useEffect(() => {
     // Switching headers removes a focused Close button. Keep focus in the modal.
-    if (formLayout && sheet?.hasAttribute("data-open") && document.activeElement === document.body) {
+    if (layout && sheet?.hasAttribute("data-open") && document.activeElement === document.body) {
       sheet.focus({ preventScroll: true });
     }
-  }, [formLayout, sheet]);
+  }, [layout, sheet]);
 
   useSheetPull({ sheet, scrim, actions, disabled: desktop });
 
   return (
     <Dialog.Portal container={container} ref={focusModal}>
       <Dialog.Backdrop
-        className={clsx("k-scrim fixed", desktop && "strong", scrimStyles.scrim)}
+        className={clsx("k-scrim fixed", scrimStyles.scrim)}
         data-kit=""
         ref={setScrim}
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       />
-      <Dialog.Viewport className={styles.viewport} data-kit="" ref={formLayout ? followVisualViewport : undefined}>
+      <Dialog.Viewport className={styles.viewport} data-kit="" ref={layout ? followVisualViewport : undefined}>
         <Dialog.Popup
           {...popup}
           className={desktop
-            ? dialogClasses({ wide: true, className: clsx(styles.formDialog, className) })
+            ? dialogClasses({ wide, className: clsx(styles.dialog, className) })
             : clsx("k-glass-thick k-sheet", variant, className)}
           ref={setSheet}
           render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
@@ -216,10 +218,14 @@ function holdHeight({ currentTarget: sheet, target }: MouseEvent<HTMLElement>) {
 type KitSheetHeaderProps = Readonly<{
   /** One word: "Deposit", "Filters". */
   title: ReactNode;
+  /** One line under the title. */
+  sub?: ReactNode;
   /** A glyph before the title (`.qb-ttl`), 20 px, as the wallet sheets have. */
   icon?: ReactNode;
   /** The button on the left closes the sheet; `back` draws it as the one way back (a sheet opened from another). */
   back?: boolean;
+  /** A step inside the sheet: the left button returns to the step before it, and Close moves to the right. */
+  onBack?: () => void;
   /** Its accessible name: "Close", or where back goes ("Back to wallet"). */
   closeLabel?: string;
   /** A control on the right (a `k-btn`), e.g. Reset. */
@@ -227,19 +233,21 @@ type KitSheetHeaderProps = Readonly<{
 }>;
 
 /** The phone sheet head (`.k-head.rf-hd`): round close or back, centred title, optional action. */
-export function KitSheetHeader({ title, icon, back = false, closeLabel = back ? "Back" : "Close", end }: KitSheetHeaderProps) {
+export function KitSheetHeader({ title, sub, icon, back = false, onBack, closeLabel = back ? "Back" : "Close", end }: KitSheetHeaderProps) {
+  const close = back
+    ? <Dialog.Close render={<BackButton aria-label={closeLabel} className={styles.back} />} />
+    : <Dialog.Close aria-label={closeLabel} className={clsx("rf-x", onBack && styles.endClose)}><CloseIcon weight="bold" /></Dialog.Close>;
   return (
-    <div className="k-head rf-hd">
-      {back
-        ? <Dialog.Close render={<BackButton aria-label={closeLabel} className={styles.back} />} />
-        : <Dialog.Close aria-label={closeLabel} className="rf-x"><CloseIcon weight="bold" /></Dialog.Close>}
+    <div className={clsx("k-head rf-hd", sub !== undefined && styles.tall)}>
+      {onBack ? <BackButton className={styles.back} onClick={onBack} /> : close}
       <div>
         <Dialog.Title className={clsx("k-title", icon !== undefined && ["qb-ttl", styles.title])}>
           {icon}
           {title}
         </Dialog.Title>
+        {sub}
       </div>
-      {end}
+      {onBack ? close : end}
     </div>
   );
 }

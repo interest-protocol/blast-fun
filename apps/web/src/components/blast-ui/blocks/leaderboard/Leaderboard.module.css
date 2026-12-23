@@ -1096,14 +1096,6 @@
     font-size: 0.75rem;
   }
 }
-[data-blast-ui] :global(.k-dialog).sharePopup {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: min(30.5rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 1.5rem);
-  overflow: auto;
-}
 .tradeCard {
   display: grid;
   min-width: 0;
@@ -1204,9 +1196,6 @@
     clip-path: inset(50%);
   }
 }
-[data-blast-ui] :global(.k-sheet).sharePopup {
-  gap: 1rem;
-}
 [data-blast-ui] .sharePopup .exportActions :global(.k-btn) {
   min-width: 0;
 }
@@ -1223,26 +1212,6 @@
 }
 .page .step {
   min-width: 0;
-}
-[data-blast-ui] .sharePopup {
-  overscroll-behavior: contain;
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-blast-ui] :global(.k-dialog).sharePopup {
-    transition-duration: 120ms, 160ms, 0s;
-  }
-  [data-blast-ui] :global(.k-dialog).sharePopup[aria-hidden="true"] {
-    transform: translate(-50%, -50%) scale(0.98);
-    transition-duration: 100ms, 100ms, 0s;
-    transition-delay: 0s, 0s, 100ms;
-  }
-  [data-blast-ui] :global(.k-sheet).sharePopup {
-    transition-duration: 220ms, 0s;
-  }
-  [data-blast-ui] :global(.k-sheet).sharePopup[aria-hidden="true"] {
-    transition-duration: 160ms, 0s;
-    transition-delay: 0s, 160ms;
-  }
 }
 @media (max-width: 680px) {
   .podiumName {

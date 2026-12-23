@@ -1,5 +1,4 @@
 .art { width: 100%; max-width: 32rem; height: auto; display: block; margin: .75rem auto; border-radius: var(--rd-f); }
-.popup.popup { max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .note { display: grid; gap: .5rem; margin-block: .25rem 1rem; }
 .noteHead { display: flex; justify-content: space-between; font-size: .8125rem; color: var(--muted); }
 .noteHead > :last-child { font-variant-numeric: tabular-nums; }

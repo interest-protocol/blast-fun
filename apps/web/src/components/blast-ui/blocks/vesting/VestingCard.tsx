@@ -15,9 +15,7 @@ import { ScheduleIcon } from "../../kit/icons.tsx";
 import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
 import { saveCardWithFonts } from "../../card-export.ts";
 import { ShareIcon } from "../profile/identity-actions.tsx";
-import { KitSheet, KitSheetPopup, KitSheetHeader } from "../../kit/KitSheet.tsx";
-import { KitDialogPopup, KitDialogHeader } from "../../kit/KitDialog.tsx";
-import { usePhoneLayout } from "../../use-shell-prefs.ts";
+import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { CARD_DEFS, FIELD, LOCKUP } from "../profile/pnl-art.ts";
 import { vestingChartData } from "#web/lib/vesting/vesting-plot.ts";
 import styles from "./VestingCard.module.css";
@@ -150,9 +148,6 @@ async function saveVestingCard(node: SVGSVGElement) {
 }
 
 export function VestingShare(props: Props) {
-  const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   const [open, setOpen] = useState(false);
   const logo = useScheduleLogo(props.schedule, open);
   const [feedback, setFeedback] = useState("");
@@ -176,9 +171,8 @@ export function VestingShare(props: Props) {
   }
   return <>
     <KitButton className={toolbar.action} icon={<ShareIcon />} onClick={() => { setOpen(true); setFeedback(""); setManualCopy(false); }}><span>Share vesting</span></KitButton>
-    <KitSheet open={open} onOpenChange={setOpen}>
-      <Popup className={styles.popup}>
-      <Heading title="Share vesting" />
+    <KitWindow open={open} onOpenChange={setOpen}>
+      <KitWindowPopup title="Share vesting">
       <VestingArtwork {...props} art={ref} logo={logo} />
       <div className={styles.actions}>
         <KitButton variant="primary" size="lg" icon={<CopyIcon />} onClick={() => void share(false)}>Copy link</KitButton>
@@ -186,7 +180,7 @@ export function VestingShare(props: Props) {
       </div>
       <div className={styles.feedback} role="status">{feedback}</div>
       {manualCopy && <div className={styles.url}>{url}</div>}
-      </Popup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   </>;
 }

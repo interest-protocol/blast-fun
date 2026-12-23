@@ -15,8 +15,7 @@ import { SoundOffIcon } from "./blocks/home/desktop/desktop-icons.tsx";
 import { IconButton } from "./kit/IconButton.tsx";
 import { SoundIcon } from "./kit/icons.tsx";
 import { RangeSlider } from "./kit/RangeSlider.tsx";
-import { KitDialogHeader, KitDialogPopup } from "./kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "./kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "./kit/KitWindow.tsx";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | null> }>) {
@@ -125,23 +124,19 @@ export function AudioMenu({ className, profile }: Readonly<{
   >
     <SoundGlyph state={sound} />
   </IconButton>;
-  const body = <div className={styles.body}>
-    <Music control={control} />
-    <Effects />
-  </div>;
-  // Both popups use Dialog.Root. Keep its trigger and open state through hydration and resizing.
-  return <KitSheet open={profile?.open} onOpenChange={profile?.onOpenChange} onOpenChangeComplete={open => {
+  return <KitWindow open={profile?.open} onOpenChange={profile?.onOpenChange} onOpenChangeComplete={open => {
     // The glass popup starts hidden. Retry focus only if the opening frame missed it.
     const button = control.current;
     if (open && button && !button.closest('[role="dialog"]')?.contains(document.activeElement)) {
       button.focus({ preventScroll: true });
     }
   }}>
-    {profile ? null : <KitSheetTrigger ref={speaker} render={trigger} />}
-    {phone ? (
-      <KitSheetPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker}><KitSheetHeader title="Sound" />{body}</KitSheetPopup>
-    ) : (
-      <KitDialogPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker}><KitDialogHeader title="Sound" />{body}</KitDialogPopup>
-    )}
-  </KitSheet>;
+    {profile ? null : <KitWindowTrigger ref={speaker} render={trigger} />}
+    <KitWindowPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker} title="Sound">
+      <div className={styles.body}>
+        <Music control={control} />
+        <Effects />
+      </div>
+    </KitWindowPopup>
+  </KitWindow>;
 }

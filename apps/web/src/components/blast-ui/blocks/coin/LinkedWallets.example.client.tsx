@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { KitSheetTrigger } from "../../kit/KitSheet.tsx";
+import { KitWindowTrigger } from "../../kit/KitWindow.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, LinkedWalletsOverlay, type HoldersView } from "./LinkedWallets.tsx";
 import { LINKED_DAYS, LINKED_READS, LINKED_UNITS, pastFixture } from "./linked-holders.example-data.ts";
 
@@ -13,7 +13,7 @@ export function LinkedCheckFrame({ read }: Readonly<{ read: keyof typeof LINKED_
 
 /** The map behind a plain button. */
 export function LinkedOverlayFrame() {
-  return <LinkedWalletsOverlay read={LINKED_READS.answered} units={LINKED_UNITS} trigger={<KitSheetTrigger render={<KitButton />}>Possibly linked wallets</KitSheetTrigger>} />;
+  return <LinkedWalletsOverlay read={LINKED_READS.answered} units={LINKED_UNITS} trigger={<KitWindowTrigger render={<KitButton />}>Possibly linked wallets</KitWindowTrigger>} />;
 }
 
 /** The Holders tab's switch on Map, with a stand-in list under it. */

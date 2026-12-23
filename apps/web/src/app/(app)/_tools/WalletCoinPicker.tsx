@@ -5,10 +5,8 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { listVestingCoins, resolveVestingCoin, vestingWalletCoins } from "#web/components/vesting/creation-coins.ts";
 
 import { PUBLIC_PREFERRED_COINS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
@@ -38,9 +36,6 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
   const [selecting, setSelecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selection = useRef(0);
-  const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   function close() {
     selection.current += 1;
     setSelecting(false);
@@ -64,9 +59,8 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
     }
   }
   return (
-    <KitSheet open={open} onOpenChange={next => { if (!next) close(); }}>
-      <Popup className={styles.picker}>
-        <Heading title="Select coin" />
+    <KitWindow open={open} onOpenChange={next => { if (!next) close(); }}>
+      <KitWindowPopup className={styles.picker} title="Select coin">
         <div className={clsx(pickerStyles.swapDialog, styles.body)}>
           {balances.isError ? (
             <p role="alert">
@@ -93,7 +87,7 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
           {selecting ? <SkeletonLine label="Resolving coin details" /> : null}
           {error ? <p className={styles.error} role="alert">{error}</p> : null}
         </div>
-      </Popup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   );
 }
