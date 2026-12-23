@@ -7,9 +7,11 @@ import { SIGNAL_CLIPS, type FeelSignal } from "./feel-cues.ts";
 import { backgroundMusicTime } from "./background-music.ts";
 import { documentVisible, FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
-import { followSoundEnabled } from "./feel-sound-pref.ts";
-import { followLevels } from "./sound-levels.ts";
-import { browserAudioContext, fetchSound, SoundPlayer, type SoundPlayerDependencies } from "./sound-player.ts";
+import { followSoundEnabled, soundEnabledNow } from "./feel-sound-pref.ts";
+import { mountNavigationSounds, type NavigationSound } from "./navigation-sound.ts";
+import { DROP_GAIN } from "./sound-clips.ts";
+import { followLevels, pageSoundsNow, soundLevels } from "./sound-levels.ts";
+import { browserAudioContext, fetchSound, SoundPlayer, type Playing, type SoundPlayerDependencies } from "./sound-player.ts";
 import { SOUND_OFF, soundStatus } from "./sound-status.ts";
 import { followCoin, type CoinSoundSource } from "./coin-sounds.ts";
 import { TradeSounds } from "./trade-sound.ts";
@@ -33,6 +35,8 @@ export function mountPresses(target: FeelEventTarget, scope: FeelScope, press: (
 export type FeelAudioHost = Readonly<{
   /** Where the page's presses are heard: `document` in the app. */
   target: FeelEventTarget;
+  /** Where open panels, tabs and the address are read. */
+  document: Document;
   scope: FeelScope;
   player: SoundPlayerDependencies;
   now: () => number;
@@ -48,25 +52,35 @@ export type FeelAudio = Readonly<{
   play: (signal: FeelSignal, options?: FeelPlayOptions) => void;
   /** Plays the open coin's trades until the returned function runs. */
   follow: (source: CoinSoundSource) => () => void;
-  /** Answers a press on the Sound controls with a buy, at the volume now set. */
-  preview: () => void;
-  /** Stops following the switch and closes the audio context. The listeners go with the host's scope. */
+  /** Another page has arrived. */
+  page: () => void;
+  /** Answers a press on the Sound controls, at the volume now set: a buy, or a panel opening. */
+  preview: (what: SoundPreview) => void;
+  /** Stops following the switches and closes the audio context. The listeners go with the host's scope. */
   dispose: () => void;
 }>;
 
+/** Two in a row are not always the same recording. */
+const TABS = ["tab0", "tab1", "tab2"] as const;
+
+export type SoundPreview = "trades" | "pages";
+
 const PREVIEW_LIMIT_MS = 1_500;
+/** The first drop after a reload waits this long for its file; later it is no answer to the press. */
+const DROP_LIMIT_MS = 300;
 
 /**
  * The provider's whole audio path, mounted once: one player, one gate in front
- * of it, the open coin's trades, and the listeners that wake it. It follows the
- * switch synchronously. While it is off no audio context is created or resumed
- * and no sound file is downloaded.
+ * of it, the open coin's trades, and the listeners that wake it. It follows both
+ * switches synchronously. While both are off no audio context is created or
+ * resumed and no sound file is downloaded.
  */
 export function startFeelAudio(host: FeelAudioHost): FeelAudio {
-  let on = false;
+  let on: Readonly<Record<SoundPreview, boolean>> = { trades: false, pages: false };
+  const wanted = () => on.trades || on.pages;
   const report = () => {
     if (!player.running) trades.silence();
-    soundStatus.setState(on ? { state: player.running ? "ready" : "waiting", loaded: player.loaded, failed: player.failed } : SOUND_OFF, true);
+    soundStatus.setState(wanted() ? { state: player.running ? "ready" : "waiting", loaded: player.loaded, failed: player.failed } : SOUND_OFF, true);
   };
   const player = new SoundPlayer({ ...host.player, onState: () => report() });
   const gate = new FeelGate(host.now, host.visible);
@@ -74,30 +88,49 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     get now() { return player.now; },
     play: (clip, options) => player.play(clip, options),
   }, host.music);
-  let previews = 0;
-  const unfollow = [
-    followSoundEnabled((enabled) => {
-      if (on === enabled) return;
-      on = enabled;
-      if (!on) {
-        player.stop();
-        player.rest();
-      }
-      report();
-    }),
-    followLevels(({ volume }) => player.setVolume(volume)),
-  ];
+  let asks = 0;
+  let drop: Playing | null = null;
+  const turn = () => {
+    player.setVolume(soundLevels.get().volume);
+    const before = on;
+    on = { trades: soundEnabledNow(), pages: pageSoundsNow() };
+    if (on.trades === before.trades && on.pages === before.pages) return;
+    if (!on.trades) player.stop();
+    if (!on.pages) drop?.stop();
+    if (!wanted()) player.rest();
+    report();
+  };
+  const unfollow = [followSoundEnabled(turn), followLevels(turn)];
+  /** Says it as soon as sound can come out, unless that takes too long or a newer one has asked. */
+  const soon = (what: SoundPreview, limitMs: number, say: () => void) => {
+    const ask = ++asks;
+    const asked = host.now();
+    void player.wake().then(() => {
+      if (ask === asks && host.now() - asked < limitMs && on[what] && host.visible()) say();
+    });
+  };
+  const navigate = (sound: NavigationSound) => {
+    if (!on.pages || !gate.open) return;
+    if (!player.running || !player.loaded) return soon("pages", DROP_LIMIT_MS, () => drip(sound));
+    drip(sound);
+  };
+  const drip = (sound: NavigationSound) => {
+    // The last thing that moved is the one heard.
+    drop?.stop();
+    drop = player.play(sound === "tab" ? TABS[Math.floor(Math.random() * TABS.length)]! : sound, { gain: DROP_GAIN });
+  };
   const press = () => {
     gate.gesture();
-    if (on && host.visible()) void player.wake();
+    if (wanted() && host.visible()) void player.wake();
   };
   mountPresses(host.target, host.scope, press);
+  const navigation = mountNavigationSounds({ target: host.target, document: host.document, scope: host.scope, now: host.now, on: () => on.pages, play: navigate });
   // The reader pressed something before this chunk arrived: the browser already lets the page play.
   if (host.pressed) press();
   return {
     play: (signal, options) => {
       // A cue that finds no running sound is dropped: a wallet's answer never plays late.
-      if (!on || !player.running || gate.refusal(signal, options) !== null) return;
+      if (!on.trades || !player.running || gate.refusal(signal, options) !== null) return;
       if (options?.id !== undefined) {
         trades.giveWay(options.id);
         if (trades.played(options.id)) return;
@@ -108,24 +141,23 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     follow: (source) => followCoin(source, {
       hear: (trade) => {
         // The reader's own trade sounds once, whichever comes first: its toast, or the market when a keeper filled an order.
-        if (on && player.running && !gate.sounded(trade.digest)) trades.hear(trade, !host.visible());
+        if (on.trades && player.running && !gate.sounded(trade.digest)) trades.hear(trade, !host.visible());
       },
       silence: () => trades.silence(),
       moved: () => trades.moved(),
     }),
-    preview: () => {
+    page: navigation.page,
+    preview: (what) => {
       gate.gesture();
-      if (!on) return;
-      const preview = ++previews;
-      const asked = host.now();
-      void player.wake().then(() => {
-        // The first one waits for its file. One that took too long no longer answers the press.
-        const current = preview === previews && host.now() - asked < PREVIEW_LIMIT_MS;
-        if (current && on && host.visible()) player.play("buy");
+      if (!on[what]) return;
+      soon(what, PREVIEW_LIMIT_MS, () => {
+        if (what === "pages") drip("open");
+        else player.play("buy");
       });
     },
     dispose: () => {
       for (const stop of unfollow) stop();
+      navigation.dispose();
       player.dispose();
       soundStatus.setState(SOUND_OFF, true);
     },
@@ -135,7 +167,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
 /** Loaded once sound is on, or when the reader opens the Sound controls. */
 export function mountPageAudio(scope: FeelScope): FeelAudio {
   return startFeelAudio({
-    target: document, scope, now: () => performance.now(), visible: documentVisible, music: backgroundMusicTime,
+    target: document, document, scope, now: () => performance.now(), visible: documentVisible, music: backgroundMusicTime,
     pressed: navigator.userActivation?.hasBeenActive === true,
     player: { context: browserAudioContext, load: fetchSound },
   });

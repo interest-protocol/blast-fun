@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useSyncExternalStore, type RefObject } f
 import { useStore } from "zustand";
 import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { useFeel } from "#web/components/blast-feel/FeelProvider.tsx";
-import { saveLevels, useSoundLevels } from "#web/components/blast-feel/sound-levels.ts";
+import { saveLevels, usePageSounds, useSoundLevels } from "#web/components/blast-feel/sound-levels.ts";
 import { soundStatus } from "#web/components/blast-feel/sound-status.ts";
 import { SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
@@ -58,12 +58,13 @@ export type SoundState = Readonly<{ on: boolean; waiting: boolean; label: string
 export function useSoundState(): SoundState {
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
   const { soundEnabled } = useFeel();
+  const effects = usePageSounds() || soundEnabled;
   const held = useStore(soundStatus, ({ state }) => state !== "ready");
   useEffect(restoreBackgroundMusic, []);
   // The player itself arrives after the page: until it is there, nothing sounds either.
-  const waiting = (held && soundEnabled) || music === "blocked";
+  const waiting = (held && effects) || music === "blocked";
   if (waiting) return { on: false, waiting, label: "Sound starts with your next click" };
-  const on = soundEnabled || music === "playing" || music === "starting";
+  const on = effects || music === "playing" || music === "starting";
   return { on, waiting, label: on ? "Sound on" : "Sound off" };
 }
 
@@ -75,6 +76,7 @@ function Effects() {
   const { soundEnabled, prepare, preview } = useFeel();
   const choose = useContext(SoundChoice);
   const { volume } = useSoundLevels();
+  const pages = usePageSounds();
   const failed = useStore(soundStatus, (status) => status.failed);
   // Ready before the press that turns sound on, so that press can start it.
   useEffect(() => void prepare(), [prepare]);
@@ -82,14 +84,23 @@ function Effects() {
   const hear = () => {
     if (!moved.current) return;
     moved.current = false;
-    if (soundEnabled) preview();
+    if (soundEnabled) preview("trades");
+    else if (pages) preview("pages");
   };
+  const missing = failed ? <small role="status">Didn’t load. Your next click retries.</small> : null;
   return <div className={styles.effects}>
     <label className={styles.row}>
-      <span>Trades and alerts{failed ? <small role="status">Didn’t load. Your next click retries.</small> : null}</span>
+      <span>Trades and alerts{soundEnabled && missing}</span>
       <Switch aria-label="Trades and alerts" checked={soundEnabled} onCheckedChange={(on) => {
         choose(on);
-        if (on) preview();
+        if (on) preview("trades");
+      }} variant="settings" />
+    </label>
+    <label className={styles.row}>
+      <span>Pages and menus{!soundEnabled && missing}</span>
+      <Switch aria-label="Pages and menus" checked={pages} onCheckedChange={(on) => {
+        saveLevels({ pages: on });
+        if (on) preview("pages");
       }} variant="settings" />
     </label>
     <div className={styles.row}>
