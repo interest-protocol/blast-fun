@@ -337,8 +337,8 @@ function SwapLoading({ state }: Readonly<{ state: ViewState }>) {
     const timer = setTimeout(() => setLate(true), TRADING_CODE_LATE_MS);
     return () => clearTimeout(timer);
   }, []);
-  const controls = late ? unavailableControls(state.pair) : { ...waitingControls(state.pair), locked: true };
-  return <SwapView choosable controls={controls} state={state} />;
+  const controls = late ? unavailableControls(state.pair) : waitingControls(state.pair);
+  return <SwapView choosable controls={{ ...controls, locked: true }} state={state} />;
 }
 
 /** Draw the pair without allowing execution until the route is known. */
