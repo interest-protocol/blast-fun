@@ -1,5 +1,6 @@
 "use client";
 
+import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
@@ -33,6 +34,12 @@ export function warmCoinPage() {
   }, none);
 }
 
+/** The page's own read of its coin (`useHomeCoin`), begun with the press: its figures are here, or on their way, when the page asks. */
+export function readPressedCoin(client: QueryClient, address: string | null | undefined) {
+  const coinType = coinKey(address);
+  if (coinType) void client.prefetchQuery(coinsByIdsQuery([coinType], "24h", undefined, "row"));
+}
+
 /** The pressed coin's frame, once its code is here. Until then the page stays as it is, with the progress line. */
 export function OpeningCoinPage() {
   const coin = useOpeningCoin();
@@ -44,11 +51,7 @@ export function PressedCoin({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const { prices } = useHeaderExtras();
   const [late] = useState(() => priceWarning(prices) !== null);
   const draw = useSyncExternalStore(subscribe, frame, none);
-  // The page's own read of the coin (`useHomeCoin`), begun with the press: its figures are here, or on their way, when the page asks.
   const client = useAppQueryClient();
-  const coinType = coinKey(coin.address);
-  useEffect(() => {
-    if (coinType) void client.prefetchQuery(coinsByIdsQuery([coinType], "24h", undefined, "row"));
-  }, [client, coinType]);
+  useEffect(() => readPressedCoin(client, coin.address), [client, coin.address]);
   return draw ? draw(coin, late) : null;
 }
