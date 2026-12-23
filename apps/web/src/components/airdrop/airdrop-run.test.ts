@@ -4,7 +4,7 @@ import test from "node:test";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
-import { AirdropStopped, newRun, runAirdrop, runDone, type AirdropDeps, type AirdropRun, type ChainStatus } from "./airdrop-run.ts";
+import { AirdropStopped, newRun, runAirdrop, runDone, runList, type AirdropDeps, type AirdropRun, type ChainStatus } from "./airdrop-run.ts";
 
 const SENDER = `0x${"5".repeat(64)}`;
 const PIP = `0x${"7".repeat(64)}::pip::PIP`;
@@ -56,7 +56,7 @@ function fake(options: Partial<{ execute: (digest: string, call: number) => Chai
   return { deps, signed, sent, saved, built };
 }
 
-const START = () => newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", decimals: 0, recipients: wallets(5), batchSize: 2 });
+const START = () => newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "PIP", decimals: 0, recipients: wallets(5), batchSize: 2 });
 
 test("the first batch sets aside what the rest need, then the rest run and every batch is recorded sent", async () => {
   const chain = fake();
@@ -149,4 +149,11 @@ test("an expired transaction is rebuilt only when two reads, after the epoch, bo
   assert.equal(run.batches[0]!.outcome, "success");
   assert.ok(!chain.sent.includes(digest), "recorded from the node, not sent again");
   assert.equal(chain.signed.length, 2, "batch 1 was recorded, not signed again");
+});
+
+test("a kept airdrop shows the wallets and exact amounts Resume pays", () => {
+  const recipients = [{ address: SENDER, atoms: 1_500_000_001n }, { address: PIP.slice(0, 66), atoms: 20n }];
+  const { rows, parsed } = runList(newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "PIP", decimals: 9, recipients, batchSize: 500 }));
+  assert.deepEqual(rows.map(({ address, amount }) => [address, amount]), [[SENDER, "1.500000001"], [PIP.slice(0, 66), "0.00000002"]]);
+  assert.deepEqual(parsed.recipients, recipients);
 });

@@ -75,12 +75,13 @@ Give the amount the actual space left beside its coin and keep the native input 
 
 [AudioMenu.tsx](AudioMenu.tsx) · examples [AudioMenu.example.tsx](AudioMenu.example.tsx) · `/dev/ui#AudioMenu`
 
-Profile and Settings share the same music controls.
+The rail, Profile and Settings share the same sound controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `audio-menu` | Background music | both |
-| `audio-menu-dock` | Desktop music toggle on the rail | desktop |
+| `audio-menu` | Sound menu | both |
+| `sound-glyph` | Sound button: off, on, and waiting for the first click | both |
+| `audio-menu-dock` | Desktop Sound button on the rail | desktop |
 
 ### BlastMenu
 
@@ -1137,7 +1138,7 @@ The Blast agent's vault action for the owner's Main wallet to sign: what moves, 
 
 [blocks/airdrop/AirdropSummary.tsx](blocks/airdrop/AirdropSummary.tsx) · examples [blocks/airdrop/AirdropSummary.example.tsx](blocks/airdrop/AirdropSummary.example.tsx) · `/dev/ui#blocks/airdrop/AirdropSummary`
 
-The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, or the next step while there is none), then one status line, a progress track that fills once sending starts, and the facts.
+The airdrop card, the same rows before, during and after sending so it never changes height: the coin and the headline first (the total, once there is one), then one status line, a progress track that fills once sending starts, and the facts.
 
 | Example | Title | Frame |
 | --- | --- | --- |
