@@ -251,6 +251,8 @@ test("a Solana send that confirms on a check still links its transaction", async
     assert.match(form.text(), /Last Solana send is pending/, "a send from another tab takes the line");
     assert.ok(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-newer']"));
     assert.equal(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-done']"), null);
+    await act(async () => sdk.checkSolanaSubmission(address, new AbortController().signal));
+    assert.doesNotMatch(form.text(), /Solana send|Confirmed on Solana/, "and the older confirmation does not come back");
   } finally {
     await form.unmount();
   }

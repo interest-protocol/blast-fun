@@ -310,7 +310,7 @@ function quoteNeedsReview(fresh: Quote, agreed: Quote | undefined) {
 type FeeReview = Readonly<{ inputs: string; agreed: Quote; ask: BridgeRequest; source: SourceWallet; amount: string }>;
 
 /** Approve, switch and bridge: each re-asks Mayan for a bound quote and checks it before any wallet call. */
-function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, solanaAddress, evmWallet }: Readonly<{
+function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, solanaAddress, solanaSignature, evmWallet }: Readonly<{
   sdk: BridgeSdk;
   selection: Selection;
   keys: SendKeys;
@@ -319,6 +319,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   onPaused: (error: unknown) => void;
   onSent: () => void;
   solanaAddress: string | null;
+  /** The Solana send still pending, from any tab. */
+  solanaSignature: string | null;
   evmWallet: EvmWallet | null;
 }>) {
   const { chain, info, token, to } = selection;
@@ -334,6 +336,8 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
   const [sent, setSent] = useBridgeSubmissions();
   const [transfer, setTransfer] = useState<BridgeTransfer | null>(null);
   const [solanaNotice, setSolanaNotice] = useState<Readonly<{ address: string; text: string; error: boolean; signature?: string }> | null>(null);
+  // A newer send ends the older one's confirmation for good.
+  if (solanaSignature && solanaNotice?.signature && solanaNotice.signature !== solanaSignature) setSolanaNotice(null);
   const evmProvider = evmWallet?.provider ?? null;
   const connected = useRef({ evm: evmProvider, solana: solanaAddress });
   useLayoutEffect(() => { connected.current = { evm: evmProvider, solana: solanaAddress }; }, [evmProvider, solanaAddress]);
@@ -693,10 +697,9 @@ function cancelledLine(cancelled: boolean): CardLine | null {
 }
 
 function solanaLine(notice: Readonly<{ text: string; signature?: string }> | null, signature: string | null): CardLine | null {
-  // Once a send confirms its record is gone, so its notice carries its own signature. A newer send then takes the line.
-  const told = signature && notice?.signature && notice.signature !== signature ? null : notice;
-  const text = told?.text ?? (signature ? "Last Solana send is pending." : null);
-  return text ? { tone: "note", text, signature: told?.signature } : null;
+  const text = notice?.text ?? (signature ? "Last Solana send is pending." : null);
+  // Once it confirms the saved record is gone, so the notice carries its own signature.
+  return text ? { tone: "note", text, signature: notice?.signature } : null;
 }
 
 function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {
@@ -749,7 +752,7 @@ export function useBridgeForm({ sdk, wallets, blastAddress, signedIn, onSignIn, 
   const unconfirmed = useUnconfirmedEvmSend(wallet);
   const { atoms, error: amountError } = parseBridgeAmount(amount, token.decimals);
   const reads = useBridgeReads({ sdk, selection, wallet, blastAddress, atoms: solanaPending ? null : atoms, paused, onPaused, unconfirmedAt: unconfirmed?.at ?? null });
-  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, evmWallet: wallet?.kind === "evm" ? wallet : null });
+  const send = useBridgeSend({ sdk, selection, keys: reads, shown: reads.shown, now, onPaused, onSent: () => setAmount(""), solanaAddress, solanaSignature: signature, evmWallet: wallet?.kind === "evm" ? wallet : null });
   const switchingNetwork = chainChoice?.switching === true;
   const { action, balance, balanceFailed, balanceLoading, error, insufficient, message, pending } = formAction({
     reads, send, selection, wallet, atoms, paused, signedIn, blastAddress, solanaSignature: signature, unconfirmed,

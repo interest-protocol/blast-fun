@@ -178,6 +178,18 @@ function lastTrade({ trades }: Pick<DcaOrder, "trades">): string | null {
   return trades.toSorted((a, b) => b.txnTimestamp - a.txnTimestamp)[0]?.txnDigest ?? null;
 }
 
+const PAST_READS = 3;
+const PAST_RETRY_MS = 5_000;
+
+/** The past entries of orders gone from the open list. The service may list one late, so a read that fails or misses one is asked again. */
+async function pastEntries<Order extends Readonly<{ objectId: string }>>(read: () => Promise<readonly Order[]>, gone: ReadonlySet<string>): Promise<readonly Order[]> {
+  for (let reads = 1; ; reads += 1) {
+    const found = (await read().catch(() => [])).filter((order) => gone.has(order.objectId));
+    if (found.length === gone.size || reads === PAST_READS) return found;
+    await new Promise((resolve) => setTimeout(resolve, PAST_RETRY_MS));
+  }
+}
+
 /**
  * A fill happens while the trader is elsewhere, so the page says it when the
  * next read shows it: a DCA part done, or an order gone from the open list
@@ -187,6 +199,8 @@ function lastTrade({ trades }: Pick<DcaOrder, "trades">): string | null {
 export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; dca: readonly DcaOrder[] }> | null | undefined, address: string | null, coinType: string, units: Units) {
   const toast = useToast();
   const seen = useRef<{ address: string | null; limit: Set<string>; dca: Map<string, number> } | null>(null);
+  const active = useRef(address);
+  useEffect(() => { active.current = address; }, [address]);
   useEffect(() => {
     if (!orders) return;
     const previous = seen.current;
@@ -202,17 +216,18 @@ export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] |
     };
     orders.dca.forEach(sayParts);
     // The last part takes the order off the open list.
-    if ([...previous.dca.keys()].some((id) => !dca.has(id))) {
-      void pastDcaOrders(address).then((past) => past.filter((order) => !dca.has(order.objectId)).forEach(sayParts)).catch(() => undefined);
-    }
-    const gone = new Set(orders.limit === null ? [] : [...previous.limit].filter((id) => !limit.has(id)));
-    if (gone.size === 0) return;
-    void pastLimitOrders(address).then((past) => {
-      for (const order of past.filter((entry) => gone.has(entry.objectId))) {
+    const goneDca = new Set([...previous.dca.keys()].filter((id) => !dca.has(id)));
+    if (goneDca.size > 0) void pastEntries(() => pastDcaOrders(address), goneDca).then((past) => {
+      if (active.current === address) past.forEach(sayParts);
+    });
+    const goneLimit = new Set(orders.limit === null ? [] : [...previous.limit].filter((id) => !limit.has(id)));
+    if (goneLimit.size > 0) void pastEntries(() => pastLimitOrders(address), goneLimit).then((past) => {
+      if (active.current !== address) return;
+      for (const order of past) {
         const side = sideOf(order.allocatedCoin.coin, coinType);
         const word = { Filled: "filled", Expired: "expired", StopLossTriggered: "stopped out", Failed: "failed", Canceled: null, Active: null }[order.status];
         if (word) toast(`Limit ${side} ${word}`, { sub: `$${units.symbol}`, href: currentTransactionUrl(order.finished?.txnDigest), ...(order.status === "Failed" ? { tone: "error" as const } : {}) });
       }
-    }).catch(() => undefined);
+    });
   }, [orders, address, coinType, units.symbol, toast]);
 }
