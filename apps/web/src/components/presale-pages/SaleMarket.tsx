@@ -662,14 +662,14 @@ function PooledSaleChart({ sale, market, pool, extras, content, opening }: Reado
   </CoinPriceCurrencyProvider></ChartCoin>;
 }
 
-function chartedPoolKey(pool: HomeCoinMarket["pool"] | undefined): string | null {
+export function chartedPoolKey(pool: HomeCoinMarket["pool"] | undefined): string | null {
   if (!pool) return null;
   const key = `${pool.venue}:${pool.id}`;
   return MIGRATOR_POOL_KEY.test(key) ? key : null;
 }
 
 /** The chart's price or confirmed absence must cover the pool's latest known change. */
-function usePresalePoolRead(pool: HomeCoinMarket["pool"]) {
+export function usePresalePoolRead(pool: HomeCoinMarket["pool"] | undefined) {
   const read = useChartPriceRead(chartedPoolKey(pool));
   const confirmedAt = read?.provenance.timestampMs;
   // Consecutive checkpoints can share a timestamp. Require proof past the last pool mutation.

@@ -95,7 +95,7 @@ import { RocketIcon, ShieldIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
-import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
+import { chartedPoolKey, SaleMarket, usePresalePoolRead, useSaleMarketReads } from "./SaleMarket";
 import { CoinOpenedAtProvider } from "./coin-opened-at.tsx";
 import { checkStatsOf, type CheckSource } from "#web/components/social/bonding/coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/use-coin-checks.ts";
@@ -204,7 +204,7 @@ function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: Retu
 
 function TradingSaleLinks({ sale, metadata, ...row }: Readonly<{ sale: Sale; metadata: SocialSaleMetadata | null }> & Pick<Parameters<typeof PoolCoinLinks>[0], "links" | "follow" | "children">) {
   const { market } = useSaleMarketReads(sale);
-  return <PoolCoinLinks {...row} poolKey={poolKeyOf(market?.pool)}
+  return <PoolCoinLinks {...row} read={usePresalePoolRead(market?.pool)} priced={chartedPoolKey(market?.pool) !== null}
     units={market && { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }}
     coin={{ coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), name: sale.name, iconUrl: sale.icon_url, quoteSymbol: sale.quote_symbol,
       graduated: true, note: metadata?.tagline, url: presalePreviewUrl({ ...sale, metadata }) }} />;

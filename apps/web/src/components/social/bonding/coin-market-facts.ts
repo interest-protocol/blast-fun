@@ -60,6 +60,6 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
   ];
 }
 
-/** The facts a desktop coin header shows beside the cap; the row under the chart leaves them out. */
-export const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["Liquidity", "24h volume", "Holders"]);
+/** The facts a desktop coin header shows beside the cap and the price; the row under the chart leaves them out. */
+export const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["24h volume", "Holders"]);
 export const withoutHeaderFacts = (facts: readonly MarketFact[], inHeader: boolean) => inHeader ? facts.filter((fact) => !HEADER_FACT_LABELS.has(fact.label)) : facts;

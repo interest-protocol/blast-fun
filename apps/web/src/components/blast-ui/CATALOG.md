@@ -1554,13 +1554,14 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
 
-A coin header's market facts, one wrapping line under the cap: a short muted label beside each figure.
+A coin header's market facts, beside the cap and the price: a short muted label over each figure.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `header-facts-graduated` | Graduated coin: liquidity, volume, holders and ATH | both |
-| `header-facts-bonding` | On the curve: no pool, so no liquidity | both |
-| `header-facts-waiting` | Figures still arriving; ATH unknown on a capped history | both |
+| `header-facts-graduated` | Every figure: volume, holders and the high | both |
+| `header-facts-bonding` | On the curve | both |
+| `header-facts-no-high` | A listed coin: its chart starts late, so no high | both |
+| `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore
 

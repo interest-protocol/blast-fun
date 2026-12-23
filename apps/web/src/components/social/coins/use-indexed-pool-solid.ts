@@ -8,7 +8,7 @@ import type { CoinTradeCue } from "#web/components/launchpad/chart/chart-trade-c
 import { tabMarketStream, type MarketTrade } from "#web/components/launchpad/market-stream-hub.ts";
 
 /** A pool's trade in the page's quote coin; one worth nothing never replaces the last. */
-function quotedCue(trade: CoinTradeCue["trade"], quote: PoolQuote, details: Pick<CoinTradeCue, "receivedAt" | "venue" | "tradeUsd">): CoinTradeCue | null {
+function quotedCue(trade: CoinTradeCue["trade"], quote: PoolQuote, details: Pick<CoinTradeCue, "receivedAt" | "venue" | "pool" | "tradeUsd">): CoinTradeCue | null {
   if (trade.quoteAmount <= 0n) return null;
   return { trade, ...details, decimals: quote.decimals, symbol: quote.symbol, quoteType: quote.coinType };
 }
@@ -23,7 +23,7 @@ export function useIndexedPoolSolid(coin: string, pools: readonly string[], quot
     if (!pools.includes(poolKey) || trade.kind !== "swap") return;
     const { cursor, timestampMs, side, quoteAmount, volumeUsd: tradeUsd } = trade;
     const fresh = !historical && !document.hidden && solidFresh(timestampMs, Date.now());
-    const cue = quotedCue({ cursor, timestampMs, side, quoteAmount }, quote, { receivedAt: fresh ? performance.now() : null, venue: poolKey.split(":")[0], tradeUsd });
+    const cue = quotedCue({ cursor, timestampMs, side, quoteAmount }, quote, { receivedAt: fresh ? performance.now() : null, venue: poolKey.split(":")[0], pool: poolKey, tradeUsd });
     if (cue) retain(cue);
   });
   useEffect(() => {
@@ -46,5 +46,5 @@ export function indexedHistoryCue(row: ActivityRow | null, quote: PoolQuote): Co
   if (!row || (row.kind !== "venue_buy" && row.kind !== "venue_sell") || row.amounts.quote === null) return null;
   const side = row.kind === "venue_buy" ? "buy" : "sell";
   return quotedCue({ cursor: row.position, timestampMs: row.timestampMs, side, quoteAmount: row.amounts.quote }, quote,
-    { receivedAt: null, venue: row.source?.split(":")[0], tradeUsd: row.volumeUsd });
+    { receivedAt: null, venue: row.source?.split(":")[0], pool: row.source, tradeUsd: row.volumeUsd });
 }

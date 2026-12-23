@@ -763,8 +763,8 @@ function CandlePrint({ interval, anchor, hovered, away }: Readonly<{
   const point = useSignal(anchor);
   const reading = useSignal(hovered);
   const offset = useSignal(away);
-  return <ChartLastTrade placement="candle" showAge renderMarker={(at, content) => {
-    const attached = point && at != null && candleBucketStart(interval, at) === point.timestamp;
+  return <ChartLastTrade placement="candle" showAge renderMarker={(at, content, onChart) => {
+    const attached = onChart && point && at != null && candleBucketStart(interval, at) === point.timestamp;
     const hidden = reading !== null || offset !== null || at == null;
     return <div className={styles.print} hidden={hidden} data-attached={attached || undefined}
       style={hydrated ? { "--print-x": attached ? point.x + "px" : "calc(100% - 5rem)",

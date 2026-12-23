@@ -121,6 +121,37 @@ test("the pill names the trade the chart drew: a tiny trade never, a trade under
   assert.equal(pill(), "Buy +1\u00a0USDC", "a dollar is a trade");
 });
 
+test("only a buy that just landed without a recorded value reads its own quote coin's rate", async t => {
+  const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+  const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
+  const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+  const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(decodeURIComponent(String(input)));
+    return new Response(null, { status: 404 });
+  });
+  const root = createRoot(dom.document.createElement("div"));
+  const client = createTestQueryClient();
+  t.after(async () => { await act(() => root.unmount()); client.clear(); });
+  let cursor = 0;
+  const print = (side: "buy" | "sell", live: boolean, tradeUsd?: string) => act(async () => {
+    const trade = { cursor: `10:0:${++cursor}:0`, timestampMs: TRADE_TIME, side, quoteAmount: 2_500_000_000n } as MarketTrade["trade"];
+    root.render(<QueryProvider client={client}><CoinPriceCurrencyProvider quoteType={CREATE_QUOTE_TYPE} quoteSymbol="USDC">
+      <ChartTradeContext value={{ trade, poolKey: null, receivedAt: live ? performance.now() : null, decimals: 9, symbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE, tradeUsd, placement: "candle" }}>
+        <ChartLastTrade placement="candle" />
+      </ChartTradeContext>
+    </CoinPriceCurrencyProvider></QueryProvider>);
+  });
+  const suiReads = () => asked.filter((url) => url.includes("::sui::SUI")).length;
+  await print("buy", false);
+  await print("sell", true);
+  await print("buy", true, "12");
+  assert.equal(suiReads(), 0, "history, a sell and a buy of known value need no rate");
+  await print("buy", true);
+  await waitFor(() => suiReads() === 1, "the landed buy is sized by its own coin's rate", 5_000);
+});
+
 test("a recorded zero is an unknown value, never a trade worth nothing", async () => {
   const { recordedTradeUsd } = await import("./last-trade-usd.ts");
   assert.equal(recordedTradeUsd("0"), null);

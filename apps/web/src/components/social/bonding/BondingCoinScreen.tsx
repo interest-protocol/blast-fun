@@ -1057,9 +1057,9 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     returns={returns} chart={chart} overview={overview} activity={activity} />;
 }
 
-/** A listed coin's last trade, from any of its pools, for the flag on its chart. It is there before the first trade, so that one counts as new. */
-function listedTradeSource(cue: CoinTradeCue | null, quote: PoolQuote) {
-  return { poolKey: null, placement: "candle" as const, ...(cue ?? { trade: null, receivedAt: null, decimals: quote.decimals, symbol: quote.symbol, quoteType: quote.coinType }) };
+/** A listed coin's last trade, from any of its pools, for the flag on the chart of `chartPool`. It is there before the first trade, so that one counts as new. */
+function listedTradeSource(cue: CoinTradeCue | null, quote: PoolQuote, chartPool: VenuePoolKey) {
+  return { poolKey: null, chartPool, placement: "candle" as const, ...(cue ?? { trade: null, receivedAt: null, decimals: quote.decimals, symbol: quote.symbol, quoteType: quote.coinType }) };
 }
 
 function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<typeof useCoinTrade>["lastTrade"], receivedAt: number | null, charted: boolean) {
@@ -1616,7 +1616,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
-    links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} poolKey={poolKey}
+    links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} read={price} priced
       follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} />} />;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
@@ -1641,7 +1641,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
-                  <ChartTradeContext value={listedTradeSource(cue, quote)}><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></ChartTradeContext>
+                  <ChartTradeContext value={listedTradeSource(cue, quote, poolKey)}><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></ChartTradeContext>
                 </SectionBoundary>}
                 overview={<LegacyOverview {...listed} inHeader={inHeader} />}
                 activity={<>

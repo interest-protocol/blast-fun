@@ -86,12 +86,30 @@ test("the order-type row holds the height of a tab with its hint, drawn or not",
   assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], row);
 });
 
-/** The market cap spans the price and the move under it. Shared evenly, its width left a price with no move 46px short of the edge. */
-test("on a phone the market cap widens the price's column, never the move's", () => {
+/** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */
+test("every coin's desktop figures stand in the same five places, sized without their figures", () => {
+  const places: string[] = [];
+  const columns: string[] = [];
+  css.walkRules(/\.headerPrice/, (rule) => {
+    const parent = rule.parent as postcss.AtRule;
+    if (parent.type !== "atrule" || parent.params !== "(min-width: 761px)") return;
+    rule.walkDecls("grid-area", ({ value }) => { if (value.startsWith("1 / ")) places.push(`${/([\w-]+|\[data-market-fact=".*"\])$/.exec(rule.selector)![1]} ${value}`); });
+    if (/\.marketPrice$/.test(rule.selector)) rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+  });
+  assert.deepEqual(places, ["quote 1 / 1", "capPrice 1 / 2", '[data-market-fact="24h volume"] 1 / 3', '[data-market-fact="Holders"] 1 / 4', '[data-market-fact="USD high"] 1 / 5']);
+  assert.equal(columns.length, 1);
+  assert.doesNotMatch(columns[0]!, /auto|content/, "a figure that lands late moves nothing");
+});
+
+/** The price once ended 46px short of the edge on a coin with no move: the move now comes before it. */
+test("on a phone the price ends on the edge with or without a move", () => {
   const columns: string[] = [];
   css.walkRules(/^\.page\[data-coin-page\] \.terminalHeader$/, (rule) => {
     if ((rule.parent as postcss.AtRule).params !== "(max-width: 760px)") return;
     rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
   });
-  assert.deepEqual(columns, ["minmax(0, 1fr) minmax(max-content, 0fr) auto"]);
+  assert.deepEqual(columns, ["minmax(0, 1fr) auto"]);
+  const orders: string[] = [];
+  css.walkRules(/\.headerPrice \.capPrice \.priceChange$/, (rule) => rule.walkDecls("order", ({ value }) => { orders.push(`${(rule.parent as postcss.AtRule).params} ${value}`); }));
+  assert.deepEqual(orders, ["(max-width: 760px) -1"]);
 });

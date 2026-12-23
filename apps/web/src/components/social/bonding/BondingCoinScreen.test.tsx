@@ -54,12 +54,12 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*Liquidity.*24h volume.*Holders.*Chart fixture.*FDV.*\$53\.9K/);
-  // Liquidity, volume and holders ride the desktop header beside the cap; the row under the chart keeps the rest,
+  assert.match(doc.body.textContent!, /Market cap00\.0K.*Price 00\.0K.*24h volume.*Holders.*Chart fixture.*Liquidity.*FDV.*\$53\.9K/);
+  // Volume and holders ride the desktop header beside the cap and the price; the row under the chart keeps the rest,
   // with FDV last: Supply left it for the Tokenomics card.
-  assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^Liquidity.*24h volume.*Holders/);
-  assert.match(overview.textContent!, /^Buyers.*Top.*FDV/);
-  assert.doesNotMatch(overview.textContent!, /Liquidity|24h volume|Holders/);
+  assert.match(doc.querySelector("[data-header-facts]")!.textContent!, /^24h volume.*Holders.*USD high/);
+  assert.match(overview.textContent!, /^Liquidity.*Buyers.*Top.*FDV/);
+  assert.doesNotMatch(overview.textContent!, /24h volume|Holders/);
   assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector('[data-coin-chart-header] button[aria-label$="Copy full coin address"]')?.parentElement;

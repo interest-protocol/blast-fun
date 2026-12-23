@@ -26,7 +26,7 @@ import styles from "./ChartLastTrade.module.css";
 const CUE_DURATION_MS = 1_000 + T3;
 
 /** `usd`: the trade's recorded dollar value, when the source has one. */
-type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string }>;
+type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string; pool?: string }>;
 
 /**
  * An accepted stream trade or the latest trade from activity history: on the newest candle of a coin's chart, or
@@ -34,7 +34,8 @@ type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteA
  */
 export function ChartLastTrade({ placement, showAge = false, renderMarker }: Readonly<{
   placement: TradePlacement;
-  renderMarker?: (timestamp: number | undefined, content: ReactNode) => ReactNode;
+  /** `onChart`: the trade was in the pool whose candles the chart draws, so its own candle can carry it. */
+  renderMarker?: (timestamp: number | undefined, content: ReactNode, onChart: boolean) => ReactNode;
   showAge?: boolean;
 }>) {
   const source = useContext(ChartTradeContext);
@@ -43,21 +44,23 @@ export function ChartLastTrade({ placement, showAge = false, renderMarker }: Rea
   const shown = source?.placement === placement ? source : null;
   const { observed, small } = streamTrade(shown, currency);
   const trade = shown ? latestTrade(history, observed) : null;
-  const ownRate = useOwnQuoteRate(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
+  const cue = shown && trade === observed && shown.receivedAt !== null && !small ? observed : null;
+  const ownRate = useOwnQuoteRate(cue, shown, currency);
   if (!shown) return null;
-  const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
   const largeBuy = isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
   const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} showAge={showAge} />;
-  return renderMarker ? renderMarker(trade?.timestampMs, content) : content;
+  if (!renderMarker) return content;
+  const pool = trade === observed ? shown.pool : trade?.pool;
+  return renderMarker(trade?.timestampMs, content, shown.chartPool === undefined || pool === shown.chartPool);
 }
 
 /**
- * The rate of the trade's own quote coin, for the large-buy cue: only for a trade in another quote coin than the
- * page's (a SUI swap on a USDsui pool) with no recorded value, which the page's rate cannot price. It is the
+ * The rate of the trade's own quote coin, for the large-buy cue: only for a buy that just landed in another quote coin
+ * than the page's (a SUI swap on a USDsui pool) with no recorded value, which the page's rate cannot price. It is the
  * tab's shared stream or its 60 s read.
  */
-function useOwnQuoteRate(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
-  const otherQuote = !!trade && !recordedTradeUsd(recordedUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);
+function useOwnQuoteRate(cue: ChartTradeCue | null, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
+  const otherQuote = cue?.side === "buy" && !recordedTradeUsd(shown?.tradeUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);
   return useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true }).rate;
 }
 
@@ -83,6 +86,7 @@ function latestTrade(history: ReturnType<typeof useLatestActivityTrade>, observe
     quoteAmount: history.amounts.quote!,
     usd: recordedTradeUsd(history.volumeUsd),
     venue: history.kind === "venue_buy" || history.kind === "venue_sell" ? history.source?.split(":")[0] : undefined,
+    pool: history.source,
   };
 }
 
@@ -100,6 +104,18 @@ function isLargeBuy(cue: ChartTradeCue | null, source: Readonly<{ quoteType?: st
   return amount !== null && rate !== null && atLeastPow10(multiplyExact(amount, rate), thresholdPower);
 }
 
+/** The trade as its cue shows it; null with no trade, or one whose size cannot be said. */
+function activityCue(trade: LastTrade | null, source: ChartTradeSource, cue: ChartTradeCue | null, large: boolean): SolidCue | null {
+  const paid = trade && exactAtoms(trade.quoteAmount, source.decimals);
+  if (!paid || paid.n <= BigInt(0) || !source.symbol) return null;
+  const sameTrade = trade.cursor === source.trade?.cursor;
+  return {
+    cursor: trade.cursor, kind: trade.side, amount: compactTradeValue(paid, source.symbol, "\u00a0"), fresh: cue !== null,
+    large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
+    venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
+  };
+}
+
 function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
   trade: LastTrade | null;
   source: ChartTradeSource;
@@ -109,14 +125,7 @@ function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
 }>) {
   const { amountsHidden } = useShellPrefs();
   const status = useTradeNotice(cue, large && !amountsHidden);
-  const paid = trade && exactAtoms(trade.quoteAmount, source.decimals);
-  const amount = paid && paid.n > BigInt(0) && source.symbol ? compactTradeValue(paid, source.symbol, "\u00a0") : null;
-  const sameTrade = trade?.cursor === source.trade?.cursor;
-  const activity: SolidCue | null = trade && amount ? {
-    cursor: trade.cursor, kind: trade.side, amount, fresh: cue !== null,
-    large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
-    venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
-  } : null;
+  const activity = activityCue(trade, source, cue, large);
   const showLabel = showAge && activity !== null;
   // SolidActivity stays mounted before the first event so it can tell a new print from history.
   return <span data-chart-last-trade={source.placement}>

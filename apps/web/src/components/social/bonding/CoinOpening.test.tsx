@@ -19,17 +19,13 @@ const text = (coin: OpeningCoin) => renderToStaticMarkup(<CoinOpening coin={coin
 test("the frame shows the row's own figures under the coin page's labels, and a skeleton for one the row does not know", () => {
   const shown = text(MOON);
   assert.match(shown, /Moonshot \$MOON \$MOON/);
-  assert.match(shown, /Market cap \$9\.4K .*Liquidity 00\.0K .*24h volume \$900 .*Holders 1,234 /);
-  assert.doesNotMatch(shown, /\+5%/, "a launch coin's page has no move beside its cap");
+  assert.match(shown, /Market cap \$9\.4K Price \$0\.0₅94 \+5% 24h 24h volume \$900 Holders 1,234 USD high 00\.0K /);
 });
 
-test("a coin on its curve has no pool, so its frame promises no liquidity", () => {
-  assert.doesNotMatch(text({ ...MOON, kind: "bonding" }), /Liquidity/);
-  assert.match(text({ ...MOON, kind: "graduated" }), /Liquidity 00\.0K/);
-});
-
-test("a row on another window never lends its volume to the day's figure", () => {
-  assert.match(text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } }), /24h volume 00\.0K /);
+test("a row on another window never lends its volume or its move to the day's figures", () => {
+  const shown = text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } });
+  assert.match(shown, /24h volume 00\.0K /);
+  assert.doesNotMatch(shown, /\+5%/);
 });
 
 test("a volume of followed trades is not the coin's own", () => {

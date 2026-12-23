@@ -656,7 +656,8 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     return Response.json({ trades: rows, provenance: provenance(history.checkpoint) });
   });
   await act(async () => root.render(withQueryClient(client,
-    <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<><ChartTrades /><ChartLastTrade placement="candle" showAge /></>} trade={null} legacy={false} /></LiveScreen>,
+    <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<><ChartTrades />
+      <ChartLastTrade placement="candle" showAge renderMarker={(_, content, onChart) => <div data-on-chart={onChart}>{content}</div>} /></>} trade={null} legacy={false} /></LiveScreen>,
   )));
   const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
   await act(async () => {
@@ -666,6 +667,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   });
   const rows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
   const pill = () => container.querySelector("[data-solid-activity]");
+  const onChart = () => container.querySelector("[data-on-chart]")?.getAttribute("data-on-chart");
   const flashes = () => animations.all.filter((animation) => animation.target.parentElement === pill());
   const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   const emit = async (data: unknown) => {
@@ -681,6 +683,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await act(async () => { await settleQueries(client); });
   await waitFor(() => rows().length === 1, "the older pinned trade survives an empty shared window", 2_000);
   assert.match(pill()?.textContent ?? "", /Buy 2\.50\sSUI/);
+  assert.equal(onChart(), "true", "the trade was in the pool whose candles the chart draws");
   const startedReads = poolReads.length;
 
   const older = Array.from({ length: 17 }, (_, index) => ({
@@ -689,6 +692,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await snapshot(42, [shared(42, "2500000"), ...older]);
   assert.equal(rows().length, 19);
   assert.match(pill()?.textContent ?? "", /Sell 2\.50\sDEEP/);
+  assert.equal(onChart(), "false", "a trade in the coin's other pool never points at this pool's candle");
   assert.equal(flashes().length, 0);
   const delayed = shared(43, "2750000", 1);
   await emit({ kind: "swap", swap: delayed });
@@ -928,7 +932,7 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} legacy={legacy} />)));
     const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
     const header = labels("[data-header-facts]");
-    assert.deepEqual(header.filter((label) => label !== "Liquidity"), ["24h volume", "Holders"]);
+    assert.deepEqual(header, ["24h volume", "Holders"]);
     assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
     assert.deepEqual(labels('[aria-label="Market overview"]').filter((label) => header.includes(label)), [], "the row under the chart does not repeat them");
     await act(async () => root.unmount());
@@ -947,7 +951,7 @@ test("a graduated coin's desktop header keeps the holder count's place while it 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...BLAST_V1_COINS[2]!} chart={<p>Chart</p>} trade={null} />)));
-  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["Liquidity", "24h volume", "Holders"]);
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["24h volume", "Holders"]);
 });
 
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {

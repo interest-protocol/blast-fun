@@ -41,6 +41,7 @@ function tradeCue(swap: MarketCoinSwap, fresh: boolean): CoinTradeCue {
     quoteType,
     tradeUsd: swap.usd_value,
     venue: swap.venue,
+    pool: `${swap.venue}:${swap.pool_id}`,
   };
 }
 

@@ -731,16 +731,16 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   const row = () => container.querySelector('[class*="marketPrice"]')!;
   const label = () => row().querySelector("span")?.textContent;
   const lead = () => row().querySelector("strong")?.textContent;
-  const small = () => row().querySelector("[data-cap-price]")?.textContent;
+  const small = () => row().querySelector("[data-cap-price] strong")?.textContent;
   // $0.002 a coin times 999,998,000 coins live (the supply less the pending burn).
   assert.equal(label(), "Market cap");
   assert.equal(lead(), "$2M");
-  assert.equal(small(), "Price $0.002");
+  assert.equal(small(), "$0.002");
   const fdv = () => [...container.querySelectorAll("dt")].find(label => label.textContent === "FDV")?.nextElementSibling?.textContent;
   assert.equal(fdv(), "$2M", "the chart close also prices total supply");
   await priceCurrency(container).choose("quote");
   assert.equal(lead(), "$2M");
-  assert.match(small()!, /^Price 0\.001\s*SUI$/);
+  assert.match(small()!, /^0\.001\s*SUI$/);
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1.5" }));
   assert.equal(lead(), "$3M");
   assert.equal(fdv(), "$3M", "FDV stays in dollars and follows the chart while the unit price is in SUI");

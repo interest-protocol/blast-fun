@@ -21,13 +21,17 @@ export type ChartTradeSource = Readonly<{
   quoteType?: string | null;
   tradeUsd?: string | null;
   venue?: string;
+  /** The pool this trade was in, when the source follows several of the coin's pools. */
+  pool?: string;
+  /** The one pool whose candles the chart draws, when trades come from several. */
+  chartPool?: string;
   placement: TradePlacement;
 }> & (
   | Readonly<{ poolKey: string; trade: ChartTrade | null }>
   | Readonly<{ poolKey: null; trade: ChartTradeCue | null }>
 );
 
-/** A coin's newest trade in any of its pools: it names no pool, so it never moves a candle. */
+/** A coin's newest trade in any of its pools: `poolKey` is null, so it never moves a candle, and `pool` says where it was. */
 export type CoinTradeCue = Omit<ChartTradeSource, "poolKey" | "placement" | "trade"> & Readonly<{ trade: ChartTradeCue }>;
 
 export const ChartTradeContext = createContext<ChartTradeSource | null>(null);

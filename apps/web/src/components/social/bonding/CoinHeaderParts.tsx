@@ -145,7 +145,7 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
  * read its figure is a skeleton. Null once the rate read ends with no rate: the price leads. Left out on
  * a page with no supply, or none in circulation: the price alone.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
- * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
+ * `coinHeader`: group the headline, put the move beside the price it is about, and the holder on its own line. A sale chart also accepts a
  * holder but keeps the price and holder together beside its independent currency controls.
  */
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency, delayed = false }: Readonly<{
@@ -218,9 +218,9 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
     {cap && <>
       <span className={coinHeader ? undefined : "sr-only"}>Price </span>
       <PriceSlot price={price} reserve={reserve} />
-      {!coinHeader && holder}
+      {coinHeader ? move : holder}
     </>}
   </span>;
   if (!coinHeader) return <>{figure}{move}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{move}</div>{detail}{facts}{cap && holder}</>;
+  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}</>;
 }
