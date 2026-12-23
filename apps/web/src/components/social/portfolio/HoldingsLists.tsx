@@ -5,7 +5,7 @@ import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { ClaimButton } from "#web/components/social/claim/ClaimButton.tsx";
@@ -93,11 +93,13 @@ const MANY = 20;
 /** Presales whose coins or refund can be claimed now. */
 export function ReadyPositions({ positions, ...row }: Omit<Parameters<typeof PositionRow>[0], "position"> & Readonly<{ positions: readonly MePresalePosition[] }>) {
   const { field, matches, searching, clear } = useListSearch("claims:presales", "Presales to claim");
-  const many = positions.length > MANY;
+  // A list that was long keeps its search and its place while claims make it shorter.
+  const [long, setLong] = useState(false);
+  if (!long && positions.length > MANY) setLong(true);
   return <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={({ presale }) => presale.presale_id} label="Presales to claim"
     items={positions.filter(({ presale }) => matches(presale.symbol, presale.name, presale.presale_id))}
     empty={<NoMatches what="presales" onClear={clear} />}
-    search={many || searching ? field(true) : undefined} virtual={many}
+    search={long || searching ? field(true) : undefined} virtual={long}
     row={position => <PositionRow {...row} position={position} />} />;
 }
 

@@ -15,7 +15,7 @@ const { default: ProfilePresales } = await import("./ProfilePresales.tsx");
 const WALLET = "0x" + "a".repeat(64);
 const claimPath = Object.assign(async () => assert.fail("nothing is claimed here"), { requiresWallet: true, kinds: [] });
 
-test("Backed never shows every wallet's presales as the active wallet's when that wallet cannot be read", async (t) => {
+for (const [when, overlays] of [["with claims", { claimPath }], ["without claims", {}]] as const) test(`Backed ${when} never shows every wallet's presales as the active wallet's`, async (t) => {
   let walletDown = true;
   const presales: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
@@ -34,7 +34,7 @@ test("Backed never shows every wallet's presales as the active wallet's when tha
   t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
   await act(async () => root.render(
     <QueryProvider client={client}><SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "token"}>
-      <ToastProvider><FeedOverlaysProvider value={{ claimPath }}><ProfilePresales callsign="kai" nowMs={0} /></FeedOverlaysProvider></ToastProvider>
+      <ToastProvider><FeedOverlaysProvider value={overlays}><ProfilePresales callsign="kai" nowMs={0} /></FeedOverlaysProvider></ToastProvider>
     </SocialViewerProvider></QueryProvider>,
   ));
   await waitFor(() => /Your wallet could not load/.test(host.textContent!), "the wallet's failure", 5_000);

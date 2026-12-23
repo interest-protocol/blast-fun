@@ -7,7 +7,8 @@ import { EmptyState } from "../../EmptyState.tsx";
 import { HelmetMark, BoltIcon, DocIcon, PieIcon, UserIcon } from "../../Icons.tsx";
 import { LockIcon } from "../../kit/icons.tsx";
 import { HistoryIcon, SettingsIcon } from "../../kit/icons-overlay.tsx";
-import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
+import { KitButtonLink } from "../../kit/KitButton.tsx";
+import { RetryButton } from "../../kit/RetryButton.tsx";
 import { HOME_PATH, profilePath, type currentProfileTool } from "../../nav.ts";
 import { MailIcon } from "./identity-actions.tsx";
 import { recordArt } from "./pnl-art.ts";
@@ -244,7 +245,6 @@ export function EmptyActivity({ title, children }: Readonly<{ title: string; chi
     action={<KitButtonLink href={HOME_PATH} size="sm">Explore coins</KitButtonLink>}>{children}</EmptyState>;
 }
 
-export function ActivityError({ title, retry, children }: Readonly<{ title: string; retry?: () => void; children?: ReactNode }>) {
-  return <EmptyState role="alert" title={title}
-    action={retry && <KitButton size="sm" onClick={retry}>Try again</KitButton>}>{children}</EmptyState>;
+export function ActivityError({ title, retry, children }: Readonly<{ title: string; retry?: () => unknown; children?: ReactNode }>) {
+  return <EmptyState role="alert" title={title} action={retry && <RetryButton retry={retry} />}>{children}</EmptyState>;
 }

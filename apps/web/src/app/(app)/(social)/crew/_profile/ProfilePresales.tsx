@@ -17,10 +17,11 @@ import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { PositionRow } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { useAmountsHidden, useMePresales, useProfileCalls } from "#web/components/social/profile/use-profile-data.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { FollowingPresales } from "#web/components/social/watchlist/FollowingPresales.tsx";
 
-function ReadError({ title, message, retry }: Readonly<{ title: string; message?: string; retry?: () => void }>) {
+function ReadError({ title, message, retry }: Readonly<{ title: string; message?: string; retry?: () => unknown }>) {
   return <ActivityError title={title} retry={retry}>{message ? <DiagnosticText message={message} /> : null}</ActivityError>;
 }
 
@@ -33,7 +34,9 @@ function useBackingWallet() {
   const [view, setView] = useState("active");
   useListContent("profile:backings", view, setView, { restoreOnMount: true });
   const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
-  const active = claims.wallet;
+  // Known without the claims, which some pages do not have.
+  const wallet = useActiveWallet();
+  const active = wallet.wallet?.address ?? undefined;
   const others = account?.wallets.map(item => item.address).filter(address => address !== active) ?? [];
   // A wallet that is no longer linked falls back to the active one.
   const shown = view === "all" || others.includes(view) ? view : "active";
@@ -42,26 +45,33 @@ function useBackingWallet() {
     {others.map(address => <option key={address} value={address}>{shortAddress(address)} · View only</option>)}
     <option value="all">All wallets · View only</option>
   </SelectField> : null;
-  return { shown, claims, picker };
+  const address = shown === "active" ? active : shown;
+  return {
+    picker,
+    // Only a chosen "All wallets" reads without an address: the server then answers for every linked one.
+    wallet: shown === "all" ? undefined : address,
+    ready: shown !== "active" || active !== undefined,
+    waiting: shown === "active" && wallet.isPending,
+    failed: shown === "active" && !active && wallet.isError,
+    retry: wallet.refetch,
+    claims: shown === "active" ? claims : undefined,
+  };
 }
 
 function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
-  const { shown, claims, picker } = useBackingWallet();
-  const wallet = shown === "active" ? claims.wallet ?? undefined : shown === "all" ? undefined : shown;
-  // Without its wallet, "Active wallet" would read every linked one.
-  const lost = shown === "active" ? claims.retryWallet : null;
-  const me = useMePresales(!claims.walletPending && !lost, true, wallet);
+  const { claims, picker, ...backing } = useBackingWallet();
+  const me = useMePresales(backing.ready, true, backing.wallet);
   const { field, matches, searching, clear } = useListSearch("profile:presales:backed", "Backed presales");
   const hidden = useAmountsHidden();
-  const pending = !lost && (claims.walletPending || me.status === "loading" || me.status === "none");
+  const pending = backing.waiting || (backing.ready && (me.status === "loading" || me.status === "none"));
   const positions = me.status === "ready" ? me.value.positions : [];
   let empty = <EmptyActivity title="No backed presales yet" />;
-  if (lost) empty = <ReadError title="Your wallet could not load" retry={lost} />;
+  if (backing.failed) empty = <ReadError title="Your wallet could not load" retry={backing.retry} />;
   else if (me.status === "error") empty = <ReadError title="Backed presales could not load" message={me.message} retry={me.retry} />;
   else if (searching && positions.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={field(!pending)}
     items={positions.filter(({ presale }) => matches(...wordsOf(presale)))} itemKey={({ presale }) => presale.presale_id}
-    row={position => <PositionRow claims={shown === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} position={position} />} />;
+    row={position => <PositionRow claims={claims} hidden={hidden} nowMs={nowMs} position={position} />} />;
 }
 
 function CreatedRow({ presale }: Readonly<{ presale: ProfilePresale }>) {
@@ -110,7 +120,7 @@ function Record({ callsign }: Readonly<{ callsign: string }>) {
   const all = [...running.map(position => openEntry(position, hidden)), ...past.map(call => callEntry(call, hidden))];
   const failed = [me, calls].filter(read => read.status === "error");
   const pending = [me, calls].some(read => read.status === "loading" || read.status === "none");
-  const retry = () => failed.forEach(read => read.retry());
+  const retry = () => Promise.all(failed.map(read => read.retry()));
   let empty = <EmptyActivity title="No presale record yet" />;
   if (all.length) empty = <NoMatches what="presales" onClear={searching ? clear : undefined} />;
   else if (failed.length) empty = <ReadError title="Presale record could not load" message={failed.find(read => read.status === "error")?.message} retry={retry} />;

@@ -66,7 +66,7 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number, mask
     }
   }
   return { quotes, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
-    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => reads.forEach(read => { if (read.isError) void read.refetch(); }) };
+    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => Promise.all(reads.map(read => read.isError && read.refetch())) };
 }
 
 function belongs(item: Row, tab: Tab) {
@@ -225,7 +225,7 @@ function useBrowsing(user: Owner, likes: boolean) {
   return { visits, result: likes ? reactions : visits };
 }
 
-type NothingProps = Readonly<{ tab: Tab; failed: boolean; failedCoins: boolean; searching: boolean; reread: () => void; retry: () => void; onClear: () => void }>;
+type NothingProps = Readonly<{ tab: Tab; failed: boolean; failedCoins: boolean; searching: boolean; reread: () => unknown; retry: () => unknown; onClear: () => void }>;
 
 function Nothing({ tab, failed, failedCoins, searching, reread, retry, onClear }: NothingProps) {
   if (failed) return <ActivityError title="Couldn’t load history" retry={reread} />;
@@ -252,7 +252,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
   return <DataList
     action={!likes}
     columns={HISTORY_COLUMNS[tab]}
-    empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => void result.refetch()} retry={retry} searching={searching} tab={tab} />}
+    empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => result.refetch()} retry={retry} searching={searching} tab={tab} />}
     end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
     itemKey={item => "id" in item ? item.id : item.visit.key}
     items={result.isError ? [] : rows}

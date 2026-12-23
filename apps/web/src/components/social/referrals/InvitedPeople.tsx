@@ -60,7 +60,7 @@ export function InvitedPeople({ callsign, getAccessToken }: Readonly<{ callsign:
   const pending = invitees.isPending || now === null;
   // A page that failed at the end has its own retry there.
   const stale = invitees.isError && !invitees.isFetchNextPageError && people.length > 0;
-  const reread = () => void invitees.refetch();
+  const reread = () => invitees.refetch();
   let empty = <EmptyState icon={<PeopleIcon />} title="No invites yet" />;
   if (people.length) empty = <NoMatches what="people" onClear={clear} />;
   else if (invitees.isError) empty = <ActivityError title={UNAVAILABLE} retry={reread}>

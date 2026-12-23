@@ -10,6 +10,7 @@ import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, ListSwitch, MissingRows, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MoreButton } from "#web/components/blast-ui/MoreRows.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
@@ -140,17 +141,24 @@ function useOrderSheet(address: string, orders: readonly Order[]) {
 
 const unlisted = (orders: readonly Order[]) => Array.from(new Set(orders.flatMap(row => [row.asset, row.quote]))).filter(type => !known(type));
 
-/** Resolve unlisted tickers only for the current page. Further pages opt in to more metadata reads. */
-function useSearch(rows: readonly Order[], search: string, count: number) {
-  const unknown = unlisted(rows.slice(0, count));
-  const assets = useQueries({ queries: unknown.map(assetQuery) }, useAppQueryClient());
-  const symbols = new Map(unknown.map((type, i) => [type, assets[i]?.data?.symbol]));
+/** Tickers are read for the `depth` first orders only. A search that wants more asks for the next ones, a page of coins at a time. */
+function useSearch(rows: readonly Order[], search: string, depth: number) {
+  const client = useAppQueryClient();
+  const near = unlisted(rows.slice(0, depth));
+  const assets = useQueries({ queries: near.map(assetQuery) }, client);
+  const symbols = new Map(near.map((type, i) => [type, assets[i]?.data?.symbol]));
   const term = search.trim().toLowerCase();
   const found = rows.filter(row => [row.asset, row.quote].some(type =>
     (symbols.get(type) ?? typeSymbol(type)).toLowerCase().includes(term)));
   // An order further down whose ticker is still unread may match too.
-  const unread = term !== "" && unlisted(rows.slice(count)).some(type => !symbols.has(type));
-  return { found, more: found.length > count || unread };
+  const unread = term ? unlisted(rows).filter(type => !symbols.has(type)).slice(0, PAGE) : [];
+  const last = unread.at(-1);
+  return {
+    found, more: found.length > depth || unread.length > 0, reading: term !== "" && assets.some(asset => asset.isLoading),
+    /** Far enough down to hold every ticker read next. */
+    next: Math.max(depth + PAGE, rows.findIndex(row => row.asset === last || row.quote === last) + 1),
+    readNext: () => Promise.all(unread.map(type => client.prefetchQuery(assetQuery(type)))),
+  };
 }
 
 /** Finished and cancelled orders, read once History is opened and again when an open order ends. */
@@ -170,7 +178,7 @@ function usePastOrders(address: string, coinType: string | undefined, enabled: b
     orders: orderList(dca.data ?? [], limits.data ?? [], false, coinType).sort((a, b) => lastTrade(b).at - lastTrade(a).at),
     pending: dca.isPending || limits.isPending,
     failed: failed.length > 0,
-    retry: () => failed.forEach(query => void query.refetch()),
+    retry: () => Promise.all(failed.map(query => query.refetch())),
   };
 }
 
@@ -192,7 +200,7 @@ function useOrderView({ address, coinType }: Scope, chosen: OrderView | null) {
   const past = usePastOrders(address, coinType, view === "past", open.data ? all.length : undefined);
   if (view === "past") return { view, locked: false, ...past };
   return {
-    view, orders: of(view), pending: open.isPending, failed: open.isError, retry: () => void open.refetch(),
+    view, orders: of(view), pending: open.isPending, failed: open.isError, retry: () => open.refetch(),
     locked: view === "Limit" && open.data?.limit === null,
   };
 }
@@ -223,19 +231,19 @@ function Orders({ address, coinType, page = false, start = null }: Scope & Reado
   useListContent(page ? "profile:orders" : null, { view: chosen, query, shown }, set, { restoreOnMount: true });
   const read = useOrderView({ address, coinType }, chosen);
   const { view, orders, pending, failed, retry } = read;
-  const { found, more } = useSearch(orders, query, shown);
+  const { found, more, reading, next, readNext } = useSearch(orders, query, shown);
   const now = useClock();
   const { open, sheet } = useOrderSheet(address, orders);
   const stale = failed && orders.length > 0;
   return <>
-    <DataList action label="Orders" columns={view === "past" ? ORDER_COLUMNS.past : ORDER_COLUMNS.open} pending={pending}
-      empty={<NoOrders {...read} address={address} page={page} onClear={() => change({ query: "" })} />}
+    <DataList action label="Orders" columns={view === "past" ? ORDER_COLUMNS.past : ORDER_COLUMNS.open} pending={pending || (reading && !found.length)}
+      empty={<NoOrders {...read} address={address} page={page} onClear={() => change({ query: "", shown })} />}
       items={found.slice(0, shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />}
       search={coinType ? undefined : { placeholder: "Search orders", value: query, onChange: pending ? undefined : text => change({ query: text, shown }) }}
       filter={<ListSwitch aria-label="Orders shown" items={ORDER_VIEWS} value={view} onValueChange={next => change({ view: next })} />}
-      end={stale || more ? <>
+      end={stale || more || reading ? <>
         {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
-        {more ? <KitButton size="sm" variant="line" onClick={() => change({ shown: shown + PAGE })}>Show more</KitButton> : null}
+        {more || reading ? <MoreButton loading={reading} onMore={() => { change({ shown: next }); return readNext(); }} /> : null}
       </> : undefined} />
     {sheet}
   </>;
@@ -277,5 +285,5 @@ export default function OrderBook({ coinType, address, drawer }: Partial<Scope> 
   const wallet = address ?? current.wallet?.address;
   if (wallet) return drawer ? <DrawerOrders key={wallet} address={wallet} /> : <Orders page key={wallet} address={wallet} />;
   if (current.isPending) return <OrdersFrame />;
-  return <OrdersFrame empty={<ActivityError title="Your wallet could not load" retry={() => void current.refetch()} />} />;
+  return <OrdersFrame empty={<ActivityError title="Your wallet could not load" retry={() => current.refetch()} />} />;
 }

@@ -107,6 +107,20 @@ test("A-03, A-04, P-13: with a claim path a Claims row claims in place; without 
   assert.match(await render({ holdings }), /<a (?=[^>]*aria-label="Claim HLCN refund")(?=[^>]*href="\/presale\/0xh")[^>]*>Claim<\/a>/);
 });
 
+test("a long list of presales to claim keeps its search while claims make it shorter", async () => {
+  const position = (index: number) => ({ presale: { presale_id: "0x" + index, symbol: "COIN" + index, name: "Coin", icon_url: "", status: "trading", venue: "cetus", start_ms: 0, end_ms: 0, fill_pct: 100, quote_symbol: "USDC", quote_decimals: 6, launched_ms: 1, first_unlock_ms: null },
+    committed_usd: "250.00", committed_atoms: "250000000", status: "claimable", claimed_tokens: "0", refunded_usd: null, refunded_atoms: null, value_usd: "0.00", multiple: null, ...NO_COST_BASIS }) as const;
+  const holdings = (count: number) => ({ holdings: { ...HOLDINGS, positions: Array.from({ length: count }, (_, index) => position(index)) } });
+  const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Search presales to claim"]');
+  await render(holdings(20));
+  assert.equal(search() === null, true, "a list that fits needs no search");
+  await rerender!(holdings(21));
+  const field = search();
+  assert.ok(field);
+  await rerender!(holdings(20));
+  assert.equal(search() === field, true, "the same field stays under the pointer");
+});
+
 test("a confirmed presale claim removes its button before indexed holdings refresh", async () => {
   for (const status of ["trading", "cancelled"] as const) {
     const presale = { presale_id: "0xh", symbol: "HLCN", name: "Halcyon", icon_url: "", status, venue: "cetus", start_ms: 0, end_ms: 0, fill_pct: 100, quote_symbol: "USDC", quote_decimals: 6, launched_ms: 1, first_unlock_ms: null } as const;

@@ -73,8 +73,6 @@
 /* The smallest phones keep every action; the address is on the page the row opens. */
 @container data-list (width < 20rem) {
   .row { --list-mark: 2rem; }
-  .list [data-action] :is(.row, .head) { padding-inline-end: calc(var(--list-action) + .5rem); }
-  .action { inset-inline-end: .25rem; }
   [data-blast-ui] .row .copy { display: none; }
   /* A figure is never cut: a shortened amount reads as another amount. */
   .figure { max-inline-size: 60%; }

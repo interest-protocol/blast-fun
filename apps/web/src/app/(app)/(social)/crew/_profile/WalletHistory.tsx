@@ -7,7 +7,7 @@ import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/pr
 import { TradeList } from "#web/components/blast-ui/blocks/profile/TradeList.tsx";
 import { matchingTrades, receiptRows } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
 import { receiptTimeline } from "#web/components/blast-ui/blocks/profile/wallet-research.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { reserveHistoryRead } from "#web/components/social/profile/route-history.ts";
 import { useSaleResults } from "#web/components/social/profile/use-trade-feed.ts";
@@ -141,10 +141,10 @@ type Gap = ReturnType<typeof missing>;
 function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
   if (searching) return <NoMatches what="trades" />;
   if (directHidden) return <ActivityError title="Trades could not load" />;
-  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => void direct.refetch()} />;
+  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => direct.refetch()} />;
   // An older page failed: the end of the list offers it again.
   if (more && !gap) return <ActivityError title="Trades could not load" />;
-  return gap ? <ActivityError title={gap.text} retry={gap.retry && (() => void gap.retry?.())} /> : <EmptyActivity title="No trades yet" />;
+  return gap ? <ActivityError title={gap.text} retry={gap.retry} /> : <EmptyActivity title="No trades yet" />;
 }
 
 /** Under the last row: what is missing from the rows above, and the next page. */
@@ -152,7 +152,7 @@ function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, gap: G
   if (waiting || !(gap || more)) return undefined;
   return <>
     {gap ? <span>{gap.text}</span> : null}
-    {gap?.retry ? <KitButton size="sm" variant="line" onClick={() => void gap.retry?.()}>Try again</KitButton> : null}
+    {gap?.retry ? <RetryButton line retry={gap.retry} /> : null}
     {more ? <MoreRows query={next} onGrow={pin} /> : null}
   </>;
 }

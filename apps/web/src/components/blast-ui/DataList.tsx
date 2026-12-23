@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ago } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
@@ -16,6 +16,7 @@ import { BoardAction } from "./kit/BoardAction.tsx";
 import { CopyControl } from "./kit/CopyControl.tsx";
 import { FieldBox, FieldBoxInput } from "./kit/Field.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
+import { RetryButton } from "./kit/RetryButton.tsx";
 import { Seg, type SegProps } from "./kit/Seg.tsx";
 import toolbar from "./kit/Toolbar.module.css";
 import { IntentLink } from "./NavigationLink.tsx";
@@ -46,7 +47,7 @@ function Rows<T>({ items, itemKey, row, virtual }: Pick<DataListProps<T>, "items
       computeItemKey={(_, item) => itemKey(item)} itemContent={(_, item) => row(item)} />;
   }
   const shown = virtual && !hydrated ? items.slice(0, FIRST_ROWS) : items;
-  return <ul className={styles.rows}>{shown.map(item => <li key={itemKey(item)}>{row(item)}</li>)}</ul>;
+  return <ul className={styles.rows}>{shown.map((item, index) => <li data-item-index={index} key={itemKey(item)}>{row(item)}</li>)}</ul>;
 }
 
 export type DataListProps<T> = Readonly<{
@@ -104,8 +105,8 @@ export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: 
 }
 
 /** Under rows that are there, when some could not be read: `text` says which. */
-export function MissingRows({ text = "Some rows could not load.", retry }: Readonly<{ text?: string; retry: () => void }>) {
-  return <><span role="status">{text}</span><KitButton size="sm" variant="line" onClick={retry}>Try again</KitButton></>;
+export function MissingRows({ text = "Some rows could not load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
+  return <><span role="status">{text}</span><RetryButton line retry={retry} /></>;
 }
 
 /** The one switch beside a list's search. */
@@ -131,35 +132,6 @@ function PendingRows({ label, count }: Readonly<{ label: string; count: number }
   </SkeletonRegion>;
 }
 
-const rowsIn = (list: Element | null) => [...list?.querySelectorAll('[data-slot="data-row"]') ?? []];
-
-/**
- * A press under the rows that brings more of them: the keyboard goes on at the first new row, since the button
- * may leave with the last page. A reader who moved on keeps their place.
- */
-function useNewRowsFocus(count: number) {
-  const pressed = useRef<Readonly<{ button: Element; list: Element; last: Element | undefined; count: number }> | null>(null);
-  useEffect(() => {
-    const from = pressed.current;
-    if (!from?.last || count <= from.count) return;
-    const { button, last, list } = from;
-    pressed.current = null;
-    const frame = window.requestAnimationFrame(() => {
-      if (document.activeElement !== button && document.activeElement !== document.body) return;
-      const rows = rowsIn(list);
-      const target = rows.slice(rows.indexOf(last) + 1).map(row => row.querySelector<HTMLElement>("a, button")).find(Boolean);
-      target?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [count]);
-  return (event: MouseEvent<HTMLElement>) => {
-    const button = (event.target as Element).closest("button");
-    const list = event.currentTarget.parentElement;
-    if (!button || !list || document.activeElement !== button) return;
-    pressed.current = { button, list, last: rowsIn(list).at(-1), count };
-  };
-}
-
 /**
  * The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as much as we can").
  * Search, one switch, two column names, then rows of one height: a mark, a name over one line, a
@@ -169,18 +141,17 @@ function useNewRowsFocus(count: number) {
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false }: DataListProps<T>) {
-  const onEndPress = useNewRowsFocus(items.length);
   return <section aria-label={label} className={styles.list}>
     {search || filter ? <div className={styles.bar}>
       {search ? <Search {...search} /> : null}
       {filter}
     </div> : null}
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-slot="data-list">
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-rows={items.length} data-slot="data-list">
       {inset ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
       {pending ? <PendingRows count={inset ? 1 : 5} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
-      {end ? <div className={styles.end} onClickCapture={onEndPress}>{end}</div> : null}
+      {end ? <div className={styles.end}>{end}</div> : null}
     </div>
   </section>;
 }

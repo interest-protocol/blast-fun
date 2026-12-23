@@ -58,7 +58,7 @@ export function ReferralPayments({ callsign, getAccessToken }: Readonly<{ callsi
     )),
   }, useAppQueryClient());
   const payments = receipts.data?.months.flatMap(paidCoins) ?? [];
-  const reread = () => void receipts.refetch();
+  const reread = () => receipts.refetch();
   let empty = <EmptyState icon={<WalletIcon />} title="No referral payments yet" />;
   if (payments.length) empty = <NoMatches what="payments" onClear={clear} />;
   // Also when an earlier read found none: a failed one cannot say there are still none.

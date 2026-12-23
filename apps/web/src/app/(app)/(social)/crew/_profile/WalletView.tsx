@@ -51,7 +51,7 @@ function WalletByline({ address, callsign }: Readonly<{ address: string; callsig
 /** Always confirm the public mapping again before opening another account's posts. */
 function PublicCalls({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
   const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
-  if (page.isError) return <ActivityError title="Calls could not load" retry={() => void page.refetch()} />;
+  if (page.isError) return <ActivityError title="Calls could not load" retry={() => page.refetch()} />;
   if (!page.isFetchedAfterMount || !page.data) return <ProfileCalls callsign="" loading nowMs={nowMs} />;
   const { callsign } = page.data;
   return callsign ? <ProfileCalls callsign={callsign} key={callsign} nowMs={nowMs} /> : <EmptyState compact title="No public profile behind this wallet" />;

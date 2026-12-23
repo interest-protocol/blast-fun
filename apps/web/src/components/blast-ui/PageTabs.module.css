@@ -1,7 +1,7 @@
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .tabs[role="tablist"] { min-height: 2.75rem; overflow-x: auto; gap: clamp(.75rem, 4vw, 2rem); }
-/* Locked only while the page loads: dimming them for that moment would be a flash. */
-.tabs[role="tablist"] [role="tab"][aria-disabled="true"] { opacity: 1; cursor: default; }
+/* Locked for the moment a page loads: dimming the tabs would be a flash. Without a wallet they stay locked, and look it. */
+.page:has(> .panel [aria-busy="true"]) .tabs[role="tablist"] [role="tab"][aria-disabled="true"] { opacity: 1; cursor: default; }
 /* Short tabs retain enough page height for the selected tab to stay under the pointer. */
 .panel { min-width: 0; min-height: calc(100svh - 9rem); }
 @media (max-width: 760px) {

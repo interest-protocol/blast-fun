@@ -117,7 +117,7 @@ function History({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean 
   let empty = <EmptyState role="status" title="No vesting history yet" />;
   if (searching && events.length) empty = <NoMatches what="events" onClear={clear} />;
   // Also when an earlier read found none; a page that failed at the end has its own retry there.
-  else if (history.isError) empty = <ActivityError title="Vesting history could not load" retry={history.hasNextPage ? undefined : () => void history.refetch()} />;
+  else if (history.isError) empty = <ActivityError title="Vesting history could not load" retry={history.hasNextPage ? undefined : () => history.refetch()} />;
   const stale = history.isError && !history.isFetchNextPageError && events.length > 0;
   return <DataList action columns={VESTING_COLUMNS.history} empty={empty} label={VESTING_LABELS.history} pending={pending} search={field(!pending)}
     items={events.filter(event => matches(historySymbol(event), event.coin_type))} itemKey={event => event.event_id}
@@ -125,7 +125,7 @@ function History({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean 
       <EventRow hidden={hidden} name={name(event, historyEntry(event, wallet).person.address)} nowMs={now ?? 0} row={event} wallet={wallet} />
     </div>}
     end={stale || history.hasNextPage ? <>
-      {stale ? <MissingRows text="New events could not load." retry={() => void history.refetch()} /> : null}
+      {stale ? <MissingRows text="New events could not load." retry={() => history.refetch()} /> : null}
       {history.hasNextPage ? <MoreRows query={history} /> : null}
     </> : undefined}
     virtual />;
@@ -148,7 +148,7 @@ function Schedules({ wallet, hidden, tab }: Readonly<{ wallet: string; hidden: b
   const { field, matches, searching, clear } = useListSearch("vesting:" + tab, VESTING_LABELS[tab]);
   const pending = !read.data && !read.isError;
   let empty = <EmptyState role="status" title={NONE[tab]} />;
-  if (read.isError) empty = <ActivityError title="Vestings could not load" retry={() => void read.refetch()} />;
+  if (read.isError) empty = <ActivityError title="Vestings could not load" retry={() => read.refetch()} />;
   else if (searching && all.length) empty = <NoMatches what="vestings" onClear={clear} />;
   const shown = read.isError ? [] : all.filter(row => matches(scheduleSymbol(row), row.coin_type));
   return <DataList action={receiving} columns={VESTING_COLUMNS[tab]} empty={empty} label={VESTING_LABELS[tab]} pending={pending} search={field(!pending)}
@@ -168,7 +168,7 @@ export function MyVestings({ tab, onTab }: Readonly<{ tab: VestingTab; onTab: (t
   const blocked = (empty: ReactNode) => <VestingFrame empty={empty} tab={tab} />;
   if (viewer.sessionPending) return <VestingFrame tab={tab} />;
   if (!viewer.signedIn) return blocked(<EmptyState title="Sign in to see your vestings" action={<SignInLink />} />);
-  if (identity.isError) return blocked(<ActivityError title="Wallet could not load" retry={() => void identity.refetch()} />);
+  if (identity.isError) return blocked(<ActivityError title="Wallet could not load" retry={() => identity.refetch()} />);
   if (identity.isPending) return <VestingFrame tab={tab} />;
   if (!wallet) return blocked(<EmptyState title="Connect a wallet to see your vestings" />);
   return <PageTabs group="vesting" label="My vestings" names={VESTING_NAMES} onTab={onTab} tab={tab} tabs={VESTING_TABS}>

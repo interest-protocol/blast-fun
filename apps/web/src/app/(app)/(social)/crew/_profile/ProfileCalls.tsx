@@ -54,10 +54,7 @@ function useCalls(callsign: string, enabled: boolean) {
   return {
     all, posts, failed,
     pending: backed.isPending || posts.isPending || (!all.length && !failed && readsOn(posts)),
-    retry: () => {
-      if (backed.isError) void backed.refetch();
-      if (unread) void posts.refetch();
-    },
+    retry: () => Promise.all([backed.isError && backed.refetch(), unread && posts.refetch()]),
   };
 }
 

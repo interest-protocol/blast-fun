@@ -895,6 +895,16 @@ A native range input with the kit's track: ink fill up to the thumb, 44px tall h
 | --- | --- | --- |
 | `range-slider-replay` | Replay position (40%) | both |
 
+### RetryButton
+
+[kit/RetryButton.tsx](kit/RetryButton.tsx) · examples [kit/RetryButton.example.tsx](kit/RetryButton.example.tsx) · `/dev/ui#kit/RetryButton`
+
+"Try again" after a read that failed.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `retry-button` | A read that failed, alone and beside rows: press it to see it wait | both |
+
 ### Seg
 
 [kit/Seg.tsx](kit/Seg.tsx) · examples [kit/Seg.example.tsx](kit/Seg.example.tsx) · `/dev/ui#kit/Seg`
