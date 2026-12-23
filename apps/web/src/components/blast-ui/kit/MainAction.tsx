@@ -36,7 +36,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 /** The kit look of each state; a reason sits on the quiet fill. */
 const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
 
-/** The second tap of a double tap on a fix lands on the action it uncovered. */
+/** The second tap of a double tap lands on whatever the first one uncovered. */
 const DOUBLE_TAP_MS = 500;
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
@@ -64,10 +64,15 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  */
 function usePress(act: Act | null) {
   const presses = useRef<readonly Press[]>([]);
-  const fixedAt = useRef(-Infinity);
+  const acted = useRef<Readonly<{ kind: Act["kind"]; words: string; at: number }> | null>(null);
   const kind = act?.kind ?? null;
 
   const isDown = (id: Press["id"]) => presses.current.some((press) => press.id === id && press.down);
+  /** The second tap of a double tap: too soon after a fix or a reason, or after a press on other words. */
+  const isSecondTap = (began: number, words: string) => {
+    const last = acted.current;
+    return last !== null && began - last.at < DOUBLE_TAP_MS && (last.kind !== "trade" || last.words !== words);
+  };
   const keep = (isKept: (press: Press) => boolean) => { presses.current = presses.current.filter(isKept); };
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
@@ -123,9 +128,9 @@ function usePress(act: Act | null) {
       const words = wordsOf(event.currentTarget);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || began - fixedAt.current < DOUBLE_TAP_MS) return;
+      if (act === null || isSecondTap(began, words)) return;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
-      if (act.kind === "fix") fixedAt.current = timeStamp;
+      acted.current = { kind: act.kind, words, at: timeStamp };
       act.run();
     },
   };

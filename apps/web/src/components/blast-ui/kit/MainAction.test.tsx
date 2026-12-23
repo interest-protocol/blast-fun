@@ -10,6 +10,7 @@ type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "point
 const down = (pointerId = 1, at = 0): Sent => ["pointerdown", { at, pointerId }];
 const up = (pointerId = 1, at = 0): Sent[] => [["pointerup", { at, pointerId }], ["click", { at, pointerId, detail: 1 }]];
 const anonymous = (events: Sent[]): Sent[] => events.map(([type, init]) => type === "click" ? [type, { ...init, pointerId: -1 }] : [type, init]);
+const later = (events: Sent[], at: number): Sent[] => events.map(([type, init]) => [type, { ...init, at }]);
 const SHIFT: Sent[] = [["keydown", { key: "Shift" }], ["keyup", { key: "Shift" }]];
 const SPACE_DOWN: Sent = ["keydown", { key: " " }];
 const SPACE_UP: Sent[] = [["keyup", { key: " " }], ["click"]];
@@ -60,18 +61,27 @@ test("a blocked main button says why and never trades; a press goes to the missi
   assert.deepEqual(view.ran, ["field"]);
 });
 
-test("a fix solves it without trading, and the second tap of a double tap does not trade either", async (t) => {
+test("the second tap of a double tap never trades, whatever the first one did", async (t) => {
   const view = await mount(t);
-  await view.draw({ block: { reason: "Use $5 minimum", fix: () => view.ran.push("fix") } });
-  assert.equal(view.button().getAttribute("aria-disabled"), null);
-  await view.press(1_000);
-  await view.draw({ block: null });
-  await view.press(1_200);
-  assert.deepEqual(view.ran, ["fix"]);
-  await view.send(down(1, 1_400), ...up(1, 1_600));
-  assert.deepEqual(view.ran, ["fix"], "it began too soon, however late it ends");
-  await view.press(1_700);
-  assert.deepEqual(view.ran, ["fix", "trade"]);
+  const run = () => { view.ran.push("first"); };
+  const firsts: Partial<MainActionProps>[] = [
+    { block: { reason: "Use $5 minimum", fix: run } },
+    { block: { reason: "Not enough SUI", tone: "wrong", goTo: run } },
+    { verb: "Retry progress", onPress: run },
+  ];
+  for (const [index, first] of firsts.entries()) {
+    const start = 10_000 * (index + 1);
+    await view.draw(first);
+    assert.equal(view.button().getAttribute("aria-disabled"), null);
+    await view.press(start);
+    await view.draw({});
+    await view.press(start + 200);
+    assert.deepEqual(view.ran, ["first"], JSON.stringify(first));
+    await view.send(down(1, start + 400), ...up(1, start + 600));
+    assert.deepEqual(view.ran, ["first"], "it began too soon, however late it ends");
+    await view.press(start + 700);
+    assert.deepEqual(view.ran.splice(0), ["first", "trade"]);
+  }
 });
 
 test("a press that starts while the button is off or says something else never trades, even when it ends on a ready button", async (t) => {
@@ -140,12 +150,13 @@ test("no ordinary press is lost", async (t) => {
     "an impatient second tap": [{ waiting: true }, [down(2), ...up(2)], [down(3), ...up(3)]],
     "Space": [{}, [SPACE_DOWN], SPACE_UP],
   };
-  for (const [name, [before, begins, ends]] of Object.entries(presses)) {
+  for (const [index, [name, [before, begins, ends]]] of Object.entries(presses).entries()) {
+    const at = index * 1_000;
     await view.draw(before);
-    await view.send(...begins);
+    await view.send(...later(begins, at));
     await view.settle();
     await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
-    await view.send(...ends);
+    await view.send(...later(ends, at));
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
   }
   await view.draw({ waiting: true });

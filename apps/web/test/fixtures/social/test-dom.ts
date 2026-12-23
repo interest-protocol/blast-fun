@@ -276,6 +276,14 @@ export function isOff(button: Element | null): boolean {
   return button.getAttribute("aria-disabled") === "true" || !button.classList.contains("pri");
 }
 
+let pauses = 0;
+/** A click a second after the last one: two in the same moment are a double tap, whose second tap the main button ignores. */
+export function pressLater(button: HTMLElement): void {
+  const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  Object.defineProperty(click, "timeStamp", { value: click.timeStamp + ++pauses * 1_000 });
+  button.dispatchEvent(click);
+}
+
 export function recordClipboardWrites(t: TestContext) {
   const writes: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");

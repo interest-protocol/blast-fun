@@ -9,7 +9,7 @@ import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialTradeQuote } from "@blast/core/web/contracts/trades.ts";
 
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { isOff, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
+import { isOff, pressLater, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { mountSwap, swapDom } from "../../../../test/fixtures/social/coins/coins.test-support.tsx";
 import { CoinSheet, type CoinSheetTrading } from "./CoinSheet";
@@ -456,7 +456,7 @@ async function freshQuoteSwap(t: import("node:test").TestContext, estimate?: Par
   await answer(1, estimate);
   assert.equal(isOff(screen.trade()), false, "the first quote is offered");
   /** A real press: focus lands on the button, then the click (jsdom does not focus on click). */
-  const click = async () => { await screen.act(async () => { screen.trade().focus(); screen.trade().click(); }); };
+  const click = async () => { await screen.act(async () => { screen.trade().focus(); pressLater(screen.trade()); }); };
   return { ...screen, asked, sent, tick, answer, click, holdTrade, finishTrade: () => release!({ status: "traded" }) };
 }
 
