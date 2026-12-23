@@ -20,6 +20,8 @@ export type CopyControlProps = Readonly<{
   done?: string;
   /** Layout only. */
   className?: string;
+  /** With `button`: the value is still being read, so the button holds its place and is off. */
+  disabled?: boolean;
   /**
    * `icon` (default): the 22 px inline control. `button`: the board's deposit copy (`k-btn sm ws-cp`),
    * a small button reading "Copy", then "Copied" with the check and `data-on` for 1.4 s; no toast.
@@ -39,7 +41,7 @@ export type CopyControlProps = Readonly<{
  * The check's hold is a CSS animation, not a timer: each copy bumps `copies`, which remounts
  * the icon and replays it, so there is nothing to clear on unmount.
  */
-export function CopyControl({ value, "aria-label": label, done = "Address copied", className, size = "inline", variant = "icon" }: CopyControlProps) {
+export function CopyControl({ value, "aria-label": label, done = "Address copied", className, disabled, size = "inline", variant = "icon" }: CopyControlProps) {
   const [copies, setCopies] = useState(0);
   async function copy() {
     try {
@@ -51,7 +53,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
 
     setCopies((n) => n + 1);
   }
-  if (variant === "button") return <CopyButton className={className} done={done} held={copies} label={label} onCopy={() => void copy()} onRest={setCopies} />;
+  if (variant === "button") return <CopyButton className={className} disabled={disabled} done={done} held={copies} label={label} onCopy={() => void copy()} onRest={setCopies} />;
   return (
     <button
       aria-label={copies ? done : label}
@@ -81,7 +83,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
  * The button face: its words change, so "Copied" holds on a timer. `held` counts copies since the face last
  * rested (0 = "Copy"); each copy restarts the hold, and the next copy or unmount clears the timer.
  */
-function CopyButton({ held, label, done, className, onCopy, onRest }: Readonly<{ held: number; label: string; done: string; className?: string; onCopy: () => void; onRest: (held: 0) => void }>) {
+function CopyButton({ held, label, done, className, disabled, onCopy, onRest }: Readonly<{ held: number; label: string; done: string; className?: string; disabled?: boolean; onCopy: () => void; onRest: (held: 0) => void }>) {
   const on = held > 0;
   useEffect(() => {
     if (held === 0) return;
@@ -89,7 +91,7 @@ function CopyButton({ held, label, done, className, onCopy, onRest }: Readonly<{
     return () => window.clearTimeout(timer);
   }, [held, onRest]);
   return (
-    <KitButton aria-label={on ? done : label} className={clsx(kitSlots.walletCopy, className)} data-on={on ? "true" : "false"} onClick={onCopy} size="sm">
+    <KitButton aria-label={on ? done : label} className={clsx(kitSlots.walletCopy, className)} data-on={on ? "true" : "false"} disabled={disabled} onClick={onCopy} size="sm">
       {on ? (
         <svg aria-hidden="true" className="ok-in" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24" width="16">
           <path d="m5 12.5 4.5 4.5L19 7.5" />

@@ -7,14 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
-import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import { WalletDeposit, type AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -49,8 +46,9 @@ const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts")
 const noToken = async () => null;
 
 type WalletCreation = "idle" | "created" | "failed";
+type RefreshWallet = () => Promise<Readonly<{ isSuccess: boolean }>>;
 
-function useEmbeddedWalletCreation(wallet: SocialWallet | null, needsWallet: boolean, privy: PrivyCoinSigner | null, refreshWallet: () => void) {
+function useEmbeddedWalletCreation(wallet: SocialWallet | null, needsWallet: boolean, privy: PrivyCoinSigner | null, refreshWallet: RefreshWallet) {
   // Sui is an extended chain in Privy: the embedded wallet is made on first use.
   const [creation, setCreation] = useState<WalletCreation>("idle");
   const createInFlight = useRef(false);
@@ -60,50 +58,78 @@ function useEmbeddedWalletCreation(wallet: SocialWallet | null, needsWallet: boo
 
     void privy.createWallet().then(() => {
       setCreation("created");
-      refreshWallet();
+      void refreshWallet();
     }, () => {
       createInFlight.current = false;
       setCreation("failed");
     });
   }, [wallet, needsWallet, creation, refreshWallet, privy]);
 
-  const retryWallet = () => {
-    if (creation === "failed") setCreation("idle");
-    refreshWallet();
+  // The wallet may have been made though the answer was lost, so it is read again before another is made.
+  const retryWallet = async () => {
+    const { isSuccess } = await refreshWallet();
+    if (isSuccess) setCreation((current) => (current === "failed" ? "idle" : current));
   };
   return { creation, retryWallet };
 }
 
-function DepositPanel({ address, creation, signer, fetching, error, onRetry }: Readonly<{
-  address: string | null;
+/** Past Privy's own 15 seconds to start, whose failure says more. */
+const ADDRESS_WAIT_MS = 20_000;
+
+/** True once `waiting` has lasted too long; `restart` waits as long again. */
+function useOverdue(waiting: boolean): Readonly<{ overdue: boolean; restart: () => void }> {
+  const [attempt, setAttempt] = useState(0);
+  const [overdueAttempt, setOverdueAttempt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setOverdueAttempt(attempt), ADDRESS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, attempt]);
+  return { overdue: waiting && overdueAttempt === attempt, restart: () => setAttempt((count) => count + 1) };
+}
+
+/** Why the wallet has no address, or null while it is still being read or made. */
+function missingAddressCode({ creation, signer, fetching, error, overdue }: Readonly<{
   creation: WalletCreation;
   signer: SocialWallet["signer"] | undefined;
   fetching: boolean;
   error: boolean;
-  onRetry: () => void;
-}>) {
-  const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
-  if (address && qr) {
-    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
+  overdue: boolean;
+}>): string | null {
+  if (!fetching) {
+    if (creation === "failed") return "wallet_creation_failed";
+    if (creation === "created") return "wallet_address_pending";
+    if (error || (signer !== undefined && signer !== "privy")) return "blast_wallet_missing";
   }
-  const code = depositErrorCode(creation, signer, error);
-  if (fetching || code === null) return <SpinnerRow label="Loading your address" />;
-  const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
-  return (
-    <>
-      <p className="ws-line" data-err="true"><DiagnosticText message={message} /></p>
-      <KitButton onClick={onRetry} size="sm" variant="line">Retry</KitButton>
-    </>
-  );
+  return overdue ? "wallet_address_slow" : null;
 }
 
-function depositErrorCode(creation: WalletCreation, signer: SocialWallet["signer"] | undefined, error: boolean) {
-  if (creation === "failed") return "wallet_creation_failed";
-  if (creation === "created") return "wallet_address_pending";
-  if (error || (signer !== undefined && signer !== "privy")) return "blast_wallet_missing";
-  return null;
+type WalletRead = Readonly<{ data: SocialWallet | undefined; isFetching: boolean; isError: boolean }>;
+
+/** Makes the wallet of an account that has none, and says why there is still no address once waiting alone won't bring it. */
+function useMissingAddress(read: WalletRead, needed: boolean, privy: PrivyCoinSigner | null, refreshWallet: RefreshWallet): AddressProblem | null {
+  const wallet = read.data ?? null;
+  const missing = needed && (wallet?.address ?? null) === null;
+  const { creation, retryWallet } = useEmbeddedWalletCreation(wallet, needed, privy, refreshWallet);
+  const { overdue, restart } = useOverdue(missing);
+  if (!missing) return null;
+  const code = missingAddressCode({ creation, signer: wallet?.signer, fetching: read.isFetching, error: read.isError, overdue });
+  if (code === null) return null;
+  return {
+    message: diagnosticMessage(publicErrorCopy(code), { code }),
+    onRetry: () => {
+      restart();
+      void retryWallet();
+    },
+  };
 }
 
+function DepositPanel({ address, problem }: Readonly<{ address: string | null; problem: AddressProblem | null }>) {
+  const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
+  return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} problem={problem} qr={qr} />;
+}
+
+/** Bridge names the wallet from the header's own read; the others read it here. */
 function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
@@ -121,20 +147,24 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   const needsWallet = needsWalletAddress(view, frame);
   const bridgeWallet = useHomeWallet(view === "bridge");
 
-  const read = useQuery({ ...walletQuery(getAccessToken), enabled: needsWallet });
+  // Bridge too: its panel reads the same wallet, and a new account that opens it first would wait forever.
+  const readsWallet = needsWallet || view === "bridge";
+  const read = useQuery({ ...walletQuery(getAccessToken), enabled: readsWallet });
   const { refetch } = read;
   const wallet: SocialWallet | null = read.data ?? null;
   const coins = useMemo(() => (wallet?.coins ? walletCoinViews(wallet) : null), [wallet]);
   const address = wallet?.address ?? null;
   const walletName = useWalletSuiName(needsWallet ? address : undefined);
   const activeWallet = needsWallet ? homeWallet(address, walletName) : bridgeWallet;
-  const refreshWallet = useCallback(() => {
+  const refreshWallet = useCallback(async () => {
     refreshAccount();
     void queries.invalidateQueries({ queryKey: queryKeys.me.walletIdentity(walletScope) });
-    void refetch();
+    // A first read that hangs has no time limit, and reading again would only join it.
+    await queries.cancelQueries({ queryKey: queryKeys.me.wallet(), exact: true });
+    return refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
 
-  const { creation, retryWallet } = useEmbeddedWalletCreation(wallet, needsWallet, privy, refreshWallet);
+  const addressProblem = useMissingAddress(read, readsWallet, privy, refreshWallet);
 
   const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
   const client = useRef<ClientWithCoreApi | null>(null);
@@ -220,14 +250,14 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   const close = () => closeWallet(place);
 
   const panel = (shown: WalletTab) => {
-    if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
+    if (shown === "bridge") return <BridgePanel addressProblem={addressProblem} frame={frame} onDone={close} />;
     // In the drawer nothing else on screen names the sending wallet, so the line carries it — and its
     // full address, so one press copies the exact wallet.
     if (shown === "withdraw") {
       const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
       return <WalletWithdraw from={from} view={withdraw} onDeposit={() => showWallet("deposit")} />;
     }
-    return <DepositPanel address={address} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
+    return <DepositPanel address={address} problem={addressProblem} />;
   };
 
   const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;

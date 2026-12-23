@@ -296,7 +296,9 @@ export function isPausedError(error: unknown): boolean {
 
 /** What the main button says and does, in the order the checks run. */
 export type BridgeAction =
-  | Readonly<{ kind: "paused" | "wait" | "enter" | "balance" | "short" | "quoting" | "refused" | "busy" }>
+  | Readonly<{ kind: "paused" | "enter" | "balance" | "short" | "quoting" | "refused" | "busy" }>
+  /** The account is on its way. `connect`: connecting a wallet comes after it, so the button already says so. */
+  | Readonly<{ kind: "wait"; connect: boolean }>
   | Readonly<{ kind: "signIn" | "connect" | "switch" | "retry" | "approve" | "requote" | "checkSolana" | "checkedWallet" | "bridge" }>;
 
 export type ActionInput = Readonly<{
@@ -331,7 +333,7 @@ function walletStep(input: ActionInput): BridgeAction | null {
   // A send that may have gone out is settled first: that asks nothing of Mayan.
   if (input.paused && !input.evmUnconfirmed && !input.solanaPending) return { kind: "paused" };
   if (!input.signedIn) return { kind: "signIn" };
-  if (!input.blastAddress) return { kind: "wait" };
+  if (!input.blastAddress) return { kind: "wait", connect: !input.sourceConnected };
   if (!input.sourceConnected) return { kind: "connect" };
   // Clearing a held EVM send needs no chain, so it comes before a switch.
   if (input.evmUnconfirmed && !input.busy) return { kind: "checkedWallet" };

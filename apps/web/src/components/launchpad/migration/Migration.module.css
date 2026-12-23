@@ -4,10 +4,15 @@
  * only inside the review's fact list. Launchpad theme tokens, whole pixels.
  */
 
-.migration {
+.migration,
+.step {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  min-width: 0;
+}
+
+.step:empty {
+  display: none;
 }
 
 .intro {
@@ -72,13 +77,7 @@
   line-height: 20px;
 }
 
-/* The review on its way keeps the review's gap, and its long values wrap where the real ones do. */
-.reviewPending {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
+/* A value on its way wraps where the real one does. */
 .reviewPending dd > span {
   white-space: normal;
 }
@@ -87,9 +86,10 @@
   color: var(--lp-muted);
 }
 
+/* Every value ends on the same edge, also the one that takes a line of its own. */
 .fact dd {
   min-width: 0;
-  margin: 0;
+  margin: 0 0 0 auto;
   font-weight: 500;
   overflow-wrap: anywhere;
   text-align: right;
@@ -108,13 +108,8 @@
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
-}
-
-.primary {
-  flex: 1 1 auto;
 }
 
 .link:focus-visible {

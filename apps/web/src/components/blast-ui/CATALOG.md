@@ -331,10 +331,13 @@ The one Blast 404, for every route that can miss: the root layout's catch-all, t
 | Example | Title | Frame |
 | --- | --- | --- |
 | `return-coin` | Coin from Trending | desktop |
+| `return-coin-long` | Worst case: a long page name is cut, never pushing the buttons on the right | desktop |
 | `return-phone` | Phone return to Launches | phone |
+| `return-phone-full` | Worst case: a way back, a service warning and the longest balance | phone |
 | `return-profile` | Connections to profile | both |
 | `return-title` | Above a page title | both |
 | `return-title-screen` | Above a screen that starts with its title | both |
+| `return-button` | Inside a drawer, a sheet or a panel: named, arrow only, off | both |
 
 ### PageHeader
 
@@ -760,6 +763,7 @@ The board's labelled action (`.k-btn`).
 | `kitbutton-launch` | Primary link with hotkey (Launch) | desktop |
 | `kitbutton-line` | Line, extra small, with hotkey (Swap) | desktop |
 | `kitbutton-reload` | Load a page that failed again | both |
+| `kitbutton-text-link` | Text link | both |
 | `kitbutton-variants` | Default, primary, line, text | both |
 | `kitbutton-xl-done` | Extra large with icon (Done) | phone |
 | `kitbutton-busy` | Busy | both |
@@ -2402,7 +2406,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home (or a page's way back) and the wallet button with today's move when signed in, or Sign in for guests.
+The shared mobile 48 px header (`header.bar`), the same on every page: the helmet home, a page's way back (`lead`), and the wallet button with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2709,6 +2713,7 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | Example | Title | Frame |
 | --- | --- | --- |
 | `wallet-dialog-bridge` | Wallet dialog on Bridge (the Bridge panel mounts here) | desktop |
+| `wallet-active-line` | The wallet a panel is for: while it is read, then read, one height | desktop |
 
 ### WalletWithdraw
 

@@ -15,6 +15,9 @@
   pointer-events: auto;
 }
 
+/* The head stays as tall as with Close, whose touch area hangs out the same way. */
+.back { margin-block: -.25rem; }
+
 /* The board's inline `style="flex: 0 0 auto"` on a sheet title's glyph. */
 .title > svg {
   flex: 0 0 auto;

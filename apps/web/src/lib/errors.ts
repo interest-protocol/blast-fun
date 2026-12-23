@@ -97,6 +97,9 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   coin_name_coin_busy: "Too many unpaid tries on this coin. Try again in an hour.",
   coin_name_payment_pending: "Your last name payment is still confirming. Try again in a minute; you won’t pay twice.",
   coin_name_paid_name_taken: "You paid, but someone took the name first. We’ll refund you.",
+  wallet_creation_failed: "Your wallet address isn’t ready. Try again.",
+  wallet_address_pending: "Your wallet address isn’t ready. Try again.",
+  wallet_address_slow: "Your wallet is still loading. Try again or reload.",
   coin_name_price_changed: "The price of a name changed. Check it and press Pay again.",
   coin_name_earlier_paid: "Your earlier name payment went through. Press Pay to buy this one.",
   // Boosts (`contracts/promotions.ts`): the buying route's refusals and the form's own states.

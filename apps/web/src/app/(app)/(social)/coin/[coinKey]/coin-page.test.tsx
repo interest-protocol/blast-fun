@@ -645,8 +645,10 @@ test("the deferred migration slot shows the recorded venue and stays disabled wi
     </AppRouterContext>,
   ));
   const section = dom.querySelector('[aria-label="Complete migration"]');
-  assert.match(section?.textContent ?? "", /Bluefin.*cannot sign a migration/i);
-  assert.ok(section?.querySelector("button:disabled"));
+  assert.match(section?.textContent ?? "", /Bluefin/);
+  const action = section?.querySelector("button");
+  assert.match(action?.textContent ?? "", /Migration isn’t open here yet/);
+  assert.equal(action?.getAttribute("aria-disabled"), "true");
 });
 
 test("a MigrationReady launch on a supported route renders the public Complete migration action for its recorded venue", async () => {

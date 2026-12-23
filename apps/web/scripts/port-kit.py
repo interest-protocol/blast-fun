@@ -47,8 +47,8 @@ def split_sel(s):
 ROOT = '[data-blast-ui]'
 LIGHT = '[data-theme="light"]'
 DROP = re.compile(r'^(body\b|sc-for|\*$|::selection|html\b)')
-# The app has one toast (blast-ui/Toasts.tsx); the boards' own drawing of it is not ported.
-RETIRED = re.compile(r'\.k-toast')
+# The app has one toast (blast-ui/Toasts.tsx) and one way back (blast-ui/PageBack.tsx); the boards' own drawings are not ported.
+RETIRED = re.compile(r'\.(k-toast|sw-back)')
 ELEMENT = re.compile(r'^(a|button|input|:focus-visible)(?![\w-])')
 FONTS = [("'Bricolage Grotesque'", "var(--font-bricolage,'Bricolage Grotesque')"), ("'Geist Mono'", "var(--font-geist-mono,'Geist Mono')"), ("'Geist'", "var(--font-geist,'Geist')")]
 # The boards keep a standalone palette for previews. In the app, both widths and

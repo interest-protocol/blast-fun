@@ -1,6 +1,7 @@
 "use client";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
@@ -10,6 +11,7 @@ import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../.
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "./wallet-tab.ts";
+import styles from "./WalletDialog.module.css";
 
 const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[] = [
   { value: "deposit", label: "Deposit", id: "ws-tab-deposit" },
@@ -28,7 +30,8 @@ export type WalletDialogProps = Readonly<{
   onOpenChange: (open: boolean) => void;
   tab: WalletTab;
   onTab: (tab: WalletTab) => void;
-  activeWallet?: HomeWallet;
+  /** Named above the panel. Null while it is read: its line keeps its place. */
+  activeWallet?: HomeWallet | null;
   /** The picked tab's panel: {@link WalletDeposit}, {@link WalletWithdraw} or the Bridge panel. */
   children: ReactNode;
 }>;
@@ -42,17 +45,26 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
   const finalFocus = useReturnFocus(open);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup className={kitSlots.walletDialog} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
+      <KitDialogPopup className={clsx(kitSlots.walletDialog, tab === "bridge" && styles.bridge)} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
         <KitDialogTitle hidden>{WALLET_TAB_LABEL[tab]}</KitDialogTitle>
         <KitDialogHeader className={kitSlots.walletHeader}>
           <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
         <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
-          {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
+          {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}
           {children}
         </div>
       </KitDialogPopup>
     </KitDialog>
+  );
+}
+
+/** The wallet a panel is for; a press copies its address. As tall before it is read as after. */
+export function ActiveWalletLine({ wallet }: Readonly<{ wallet: HomeWallet | null }>) {
+  return (
+    <div className={styles.wallet}>
+      {wallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={wallet.label} value={wallet.address} /> : null}
+    </div>
   );
 }
 

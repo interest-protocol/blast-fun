@@ -37,7 +37,8 @@ test("the 24h strip is a row of its own after the bar, never between the helmet 
     assert.ok(bar.querySelector(`[data-header-account="${accountState}"]`));
     assert.equal(doc.querySelectorAll("[data-home-live-trade]").length, 1);
     assert.ok(bar.nextElementSibling?.querySelector("[data-home-live-trade]"));
-    assert.deepEqual([...bar.children].map((part) => part.getAttribute("aria-label") ?? part.getAttribute("data-header-account")), ["Blast home", accountState]);
+    assert.deepEqual([...bar.querySelectorAll('[aria-label="Blast home"], [data-header-account]')].map((part) => part.getAttribute("aria-label") ?? part.getAttribute("data-header-account")), ["Blast home", accountState]);
+    assert.equal(bar.textContent!.includes("TARD"), false);
   }
 });
 

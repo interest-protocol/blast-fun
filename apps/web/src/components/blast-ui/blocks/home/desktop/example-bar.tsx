@@ -5,7 +5,7 @@
  * drawer): they hold the open menus, popovers and settings, pass the callbacks a server-rendered
  * example cannot, and replay sample buys and moves.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { headerChange, headerDollars } from "../../../header-figures.ts";
@@ -117,6 +117,8 @@ const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
 };
 
 export type HeaderStart = Readonly<{
+  /** The bar's left track: the helmet and a page's way back. */
+  lead?: ReactNode;
   buy?: DesktopBuy | null;
   /** A market event holding the pill over the buy. */
   hint?: TickerHintView | null;
@@ -140,7 +142,7 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, portfolio and balances, then you. */
-export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, unpriced = false }: HeaderStart) {
+export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready", menuOpen = false, wallets = "paired", open: initialOpen, coins, initialPreset = { pay: "SUI", amount: DEFAULT_AMOUNTS.SUI }, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
@@ -185,7 +187,7 @@ export function HeaderExample({ buy = BOARD_BUY, hint = null, who = "ready", men
   </> : null;
   return (
     <>
-      <DesktopHeader buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
+      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
           profileHref: "#profile",

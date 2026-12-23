@@ -2,7 +2,7 @@ import type { BridgeMainAction, BridgePanelView, BridgeViewActions } from "#web/
 
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
 import { CHAINS, DESTINATIONS } from "../../bridge/bridge-model.ts";
-import { formStep } from "./bridge-view.ts";
+import { formStep, openingToken } from "./bridge-view.ts";
 
 const noop = () => undefined;
 
@@ -39,20 +39,17 @@ const LINES: Readonly<Record<BridgeStarting, string>> = {
 
 const CHAIN: BridgeChain = "base";
 
-/**
- * Base's form, its first coin, before the live panel is ready: the same frame, so nothing moves when
- * it arrives. The amount is empty here and in the panel that replaces it, so both are the short
- * frame and the button stays where it is, whether or not an outside wallet is remembered.
- */
+/** Base's form before the live panel is ready: the same coins and the same short frame, so nothing moves when it arrives. */
 export function bridgeStartingView(state: BridgeStarting, retry: () => void = noop): BridgePanelView {
-  const [native] = CHAINS[CHAIN].tokens;
+  const token = openingToken(CHAINS[CHAIN].tokens);
   return {
     ...formStep({
       into: true,
       chain: CHAIN,
-      pay: { symbol: native.symbol, logo: native.logo, chain: CHAIN },
+      pay: { symbol: token.symbol, logo: token.logo, chain: CHAIN },
       get: { symbol: "SUI", logo: DESTINATIONS[0].logo, chain: "sui" },
       amount: "",
+      typed: false,
       balance: null,
       max: false,
       invalid: false,

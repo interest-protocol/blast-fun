@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { shortBridgeAmount } from "#web/components/blast-ui/blocks/home/bridge/bridge-amount.ts";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
-import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
+import { CHAINS } from "../../bridge/bridge-model.ts";
+import { bridgeTimeline, chainTiles, etaShort, formStep, matchTokens, openingToken, pickStep, PICK_ROWS, recentRow, routeName, statusStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
 test("chain tiles show every supported chain with its logo and current selection", () => {
   const tiles = chainTiles("hyperevm");
@@ -43,6 +44,11 @@ test("recent rows read as the board's states", () => {
   assert.equal(recentRow({ ...base, state: "done", got: "99.8 USDC" }).text, "+99.8 USDC");
   assert.equal(recentRow({ ...base, state: "refunded" }).state, "refund");
   assert.equal(recentRow({ ...base, outbound: true, state: "failed" }).route, "Sui → Base");
+  // Not read yet, or not readable: no claim that it is still on its way, to the eye or to a screen reader.
+  const reading = recentRow({ ...base, state: "reading" });
+  assert.deepEqual([reading.waiting, reading.state, reading.label], [true, "unknown", "Base to Sui, 100 USDC, not checked yet"]);
+  const unread = recentRow({ ...base, state: "unread" });
+  assert.deepEqual([unread.waiting, unread.state, unread.text], [false, "unknown", "Couldn’t check"]);
 });
 
 test("status moves with the clock, then lands with a receipt or a refund", () => {
@@ -55,6 +61,7 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(moving.state, "move");
   assert.equal(moving.progress, 0.25);
   assert.equal(moving.sub, "Bridging · ~0:30 left");
+  assert.deepEqual(moving.receipt, { fee: "0.20 USDC", took: "" }, "the fee does not land with the arrival");
   assert.equal(moving.route?.got, "≈ 99.8 USDC");
   assert.equal(statusStep({ ...input, now: 120_000 }).progress, 0.95);
 
@@ -72,19 +79,44 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
 
   const refunded = statusStep({ ...input, state: "refunded" });
   assert.equal(refunded.title, "Refunded");
-  assert.equal(refunded.receipt, null);
+  // Neither ending claims the estimated fee, and neither takes its line away: the button under it stays.
+  for (const state of ["refunded", "failed"] as const) {
+    assert.deepEqual(statusStep({ ...input, state }).receipt, { fee: "—", took: "" });
+    assert.deepEqual(statusStep({ ...input, state, fee: null }).receipt, statusStep({ ...input, fee: null }).receipt);
+  }
   // An MCTP refund pays USDC, not the 100 USDC or ETH sent: the line names where it went, not the sent amount.
   assert.equal(refunded.sub, "Back as USDC to Blast");
+
+  const reading = statusStep({ ...input, state: "reading" });
+  assert.deepEqual([reading.waiting, reading.progress, reading.route.got], [true, 0, "…"], "its title is a skeleton");
+  const unread = statusStep({ ...input, state: "unread" });
+  assert.deepEqual([unread.state, unread.title, unread.sub, unread.href], ["unknown", "Couldn’t check", "See it on Mayan", input.href]);
+});
+
+const QUOTED: FormInputs = {
+  into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
+  amount: "100", typed: true, balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
+  wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "FAST_MCTP", eta: 35 },
+  line: { text: "", err: false }, action: { verb: "Bridge", onPress() {} }, locked: false, flipOff: false, coinsLocked: false,
+  details: null, detailsOpen: false, recent: [],
+};
+
+test("the room for a rate opens on the first amount, never on what loads or fails while the panel opens", () => {
+  const empty: FormInputs = { ...QUOTED, amount: "", typed: false, out: null, outUsd: null, route: null };
+  // The account, a remembered wallet and its balance land one by one while the panel opens.
+  const failed = { line: { text: "Couldn’t load your balance.", err: true } };
+  for (const landed of [{ wallet: null, balance: null }, { blast: `0x${"ab".repeat(32)}` }, { balance: null }, failed, {}]) assert.equal(formStep({ ...empty, ...landed }).bare, true);
+  for (const change of [{ amount: "1" }, { typed: true }, { quoting: true }]) assert.equal(formStep({ ...empty, ...change }).bare, false);
+});
+
+test("the panel opens on USDC, or on the chain's own coin where it has none", () => {
+  assert.equal(openingToken(CHAINS.base.tokens).symbol, "USDC");
+  const native = CHAINS.base.tokens.filter((token) => token.native);
+  assert.equal(openingToken(native), native[0]);
 });
 
 test("the form shows the quote, route and USD only where the quote states them", () => {
-  const input: FormInputs = {
-    into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
-    amount: "100", balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
-    wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "FAST_MCTP", eta: 35 },
-    line: { text: "", err: false }, action: { verb: "Bridge", onPress() {} }, locked: false, flipOff: false, coinsLocked: false,
-    details: null, detailsOpen: false, recent: [],
-  };
+  const input = QUOTED;
   const step = formStep(input);
   assert.equal(step.pay.usd, "");
   assert.equal(step.get.usd, "≈ $99.80");
@@ -110,6 +142,9 @@ test("history merges both directions by time and keeps a local send until indexe
   assert.deepEqual(bridgeTimeline([older], [], [sent]), [sent, older]);
   assert.deepEqual(bridgeTimeline([older], [arrived], [sent]), [arrived, older]);
   assert.deepEqual(bridgeTimeline([arrived], [older], []), [arrived, older]);
+  // Five at most, but never at the cost of one that is still followed.
+  const newer = ["c", "d", "e", "f", "g"].map((hash) => ({ ...sent, hash, at: "2026-12-22T12:00:00Z" }));
+  assert.deepEqual(bridgeTimeline([sent, older], newer, [], (row) => row === sent), [...newer, sent]);
 });
 
 test("compact values preserve whole digits and never round a spend up or a small value to zero", () => {
