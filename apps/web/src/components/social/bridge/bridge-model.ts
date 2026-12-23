@@ -273,7 +273,6 @@ export function quoteErrorText(error: unknown, chain: ChainInfo, token: SourceTo
 }
 
 export const PAUSED_TEXT = "Paused. You can still deposit on Sui. Code: bridge_paused.";
-export const ACCOUNT_LOADING_TEXT = "Getting your Blast wallet ready…";
 export const QUOTE_FAILED_TEXT = "Couldn’t get a price. Code: bridge_quote_failed.";
 export const BALANCE_FAILED_TEXT = "Couldn’t load your balance. Code: bridge_balance_failed.";
 export const TOKENS_FAILED_TEXT = "Couldn’t load tokens. Code: bridge_tokens_failed.";

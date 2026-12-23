@@ -66,14 +66,14 @@ test("into Sui, the button names the next step or why there is none, in order", 
 
 const READY_OUT: BridgeOutState = {
   signedIn: true, connected: true, signs: true, wrongChain: false, chain: "Solana", unsettled: false, accountReady: true, symbol: "SUI", atoms: 1n, invalid: false,
-  balance: "ready", short: false, quoteIssue: null, ready: true, reviewing: false, repriced: false, working: null,
+  balance: { status: "ready", atoms: 1n }, short: false, quoteIssue: null, ready: true, reviewing: false, repriced: false, working: null,
 };
 
 test("out of Sui, the wallet comes first, then the amount, then its price", () => {
   const { press, read } = reader();
   const paths = {
     signIn: press("sign in"), connect: press("connect"), switchChain: press("switch"), checkLastSend: press("check"), requote: press("requote"), send: press("send"),
-    focusAmount: press("amount"), retryBalance: press("balance"),
+    focusAmount: press("amount"),
   };
   const button = (change: Partial<BridgeOutState>) => bridgeOutButton({ ...READY_OUT, ...change }, paths);
   const blank = { atoms: null, ready: false };
@@ -88,9 +88,10 @@ test("out of Sui, the wallet comes first, then the amount, then its price", () =
     [{ ...blank, invalid: true }, "Check the amount", "amount"],
     [{ short: true, quoteIssue: { retry: false }, ready: false }, "Not enough SUI", "amount"],
     [{ quoteIssue: { retry: false }, ready: false }, "Change the amount or the coin", "amount"],
-    [{ accountReady: false, balance: "loading", ready: false }, "Bridge…", null],
-    [{ balance: "unavailable" }, "Balance didn’t load. Try again", "balance"],
-    [{ balance: "loading" }, "Bridge…", null],
+    [{ accountReady: false, balance: { status: "loading" }, ready: false }, "Bridge…", null],
+    [{ balance: { status: "unavailable", retry: press("balance") } }, "Balance didn’t load. Try again", "balance"],
+    [{ balance: { status: "unavailable", retrying: true, retry: press("balance") } }, "Bridge…", null],
+    [{ balance: { status: "loading" } }, "Bridge…", null],
     [{ ready: false }, "Bridge…", null],
     [{ reviewing: true }, "Bridge…", null],
     [{ working: "Preparing bridge…" }, "Preparing bridge…", null],
@@ -98,7 +99,7 @@ test("out of Sui, the wallet comes first, then the amount, then its price", () =
     [{}, "Bridge", "send"],
   ];
   for (const [change, words, does] of cases) assert.deepEqual(read(button(change)), [words, does], JSON.stringify(change));
-  assert.deepEqual(read(bridgeOutButton({ ...READY_OUT, balance: "unavailable" }, { ...paths, retryBalance: null })), ["Balance didn’t load", null]);
+  assert.deepEqual(read(bridgeOutButton({ ...READY_OUT, balance: { status: "unavailable", retry: null } }, paths)), ["Balance didn’t load", null]);
 });
 
 test("the amount says it is too much only while the button speaks of something else", () => {

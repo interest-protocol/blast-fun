@@ -16,7 +16,7 @@ import { fetchSourceTokens } from "./bridge-catalog.ts";
 import { mayanRpc, type BridgeChain } from "./bridge-config.ts";
 import { assertSendTarget, checkQuote, guardQuote, MAX_SLIPPAGE_BPS, pickRoute, type BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type SourceToken } from "./bridge-model.ts";
-import { abortableProvider, alignEvmChain, explorerDuration, explorerRows, MAYAN_EXPLORER, readEvmChain, wrongEvmChain, type BridgeSdk, type Eip1193, type EvmWallet, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
+import { abortableProvider, alignEvmChain, explorerDuration, explorerRows, MAYAN_EXPLORER, readEvmChain, wrongEvmChain, type BridgeSdk, type Eip1193, type EvmWallet, type PressSignal, type SolanaWallet, type WalletStep } from "./bridge-sdk.ts";
 import { readEvmSubmission, recordingProvider } from "./evm-submission.ts";
 import { verifySolanaExpiry, type SolanaExpiry } from "./solana-expiry.ts";
 import { readSolanaSubmission, rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -49,7 +49,7 @@ export function mayanSdk(): BridgeSdk {
 
   // Returns the hash once the wallet sends. `sendTransaction` would then poll the
   // wallet's own RPC with no time limit, which never ends for some smart-contract wallets.
-  const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: AbortSignal, walletStep: WalletStep, record = (provider: Eip1193) => provider): Promise<string> => {
+  const sendEvm = async (wallet: EvmWallet, chain: BridgeChain, transaction: TransactionRequest, signal: PressSignal, walletStep: WalletStep, record = (provider: Eip1193) => provider): Promise<string> => {
     signal.throwIfAborted();
     const chainId = CHAINS[chain].chainId!;
     const provider = await alignEvmChain(
@@ -219,7 +219,7 @@ class BridgeSolanaConnection extends Connection {
 }
 
 /** Privy signs bytes; the SDK hands over web3.js transactions. */
-function solanaSigner(wallet: SolanaWallet, signal: AbortSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void, walletStep: WalletStep) {
+function solanaSigner(wallet: SolanaWallet, signal: PressSignal, onSigned: (transaction: Transaction | VersionedTransaction) => void, checkQuote: () => void, walletStep: WalletStep) {
   async function sign(transaction: Transaction): Promise<Transaction>;
   async function sign(transaction: VersionedTransaction): Promise<VersionedTransaction>;
   async function sign(transaction: Transaction | VersionedTransaction): Promise<Transaction | VersionedTransaction> {

@@ -24,16 +24,9 @@ import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
 import { BRIDGE_ASSETS } from "./bridge-brands.ts";
+import { BRIDGE_FIELD } from "./bridge-fields.ts";
 import { shortBridgeAmount } from "./bridge-amount.ts";
 import styles from "./BridgeView.module.css";
-
-/** The fields' ids, as the board names them: the host focuses them after a pick or an unready press. */
-export const BRIDGE_FIELD = { query: "ws-br-q", amount: "ws-br-amt", line: "ws-br-line", action: "ws-br-go", details: "ws-br-det" } as const;
-
-/** Focuses one of the Bridge fields once it is on screen. */
-export function focusBridgeField(field: "query" | "amount") {
-  requestAnimationFrame(() => document.getElementById(BRIDGE_FIELD[field])?.focus());
-}
 
 /** A chain's or coin's letter on its brand colours (the board's inline `--k-tile-bg` and `--k-tile-fg`). */
 export type BridgeTile = Readonly<{ letter: string; bg: string; fg: string }>;

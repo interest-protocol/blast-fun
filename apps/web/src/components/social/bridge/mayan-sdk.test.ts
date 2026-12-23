@@ -272,6 +272,32 @@ test("an inbound network change during gas estimation prevents signing and never
   assert.equal(readEvmSubmission(SOURCE), null);
 });
 
+test("a press that ends on the last read before the wallet opens no prompt and holds nothing", async (t) => {
+  await fakeMayan(t, [fresh(FAST)]);
+  const sdk = mayanSdk();
+  const quote = await sdk.quote({ ...SIGNED_OUT, swapper: SOURCE, destination: BLAST });
+  const sent: Sent[] = [];
+  const base = recordingWallet(sent);
+  let ended = false;
+  let estimated = false;
+  const wallet: EvmWallet = {
+    ...base,
+    provider: async () => {
+      const provider = await base.provider();
+      return { request: async (args) => {
+        if (args.method === "eth_estimateGas") estimated = true;
+        if (args.method === "eth_chainId" && estimated) ended = true;
+        return provider.request(args);
+      } };
+    },
+  };
+  const press = { get aborted() { return ended; }, throwIfAborted() { if (ended) throw new Error("ended"); } };
+  await assert.rejects(sdk.send(quote, REQUEST, wallet, () => assert.fail("no signature"), press));
+  assert.equal(ended, true, "the press ended only after the gas estimate");
+  assert.deepEqual(sent, []);
+  assert.equal(readEvmSubmission(SOURCE), null);
+});
+
 test("a quote expiring during wallet setup never opens a signing prompt or saves a send record", async (t) => {
   const start = Date.now();
   const quote = fresh(FAST);

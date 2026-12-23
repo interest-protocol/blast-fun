@@ -1,8 +1,9 @@
 import type { BridgeMainAction } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 
+import type { WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
-import type { BridgeAction, ChainInfo, SourceToken } from "./bridge-model.ts";
+import { BALANCE_FAILED_TEXT, type BridgeAction, type ChainInfo, type SourceToken } from "./bridge-model.ts";
 
 type AmountPaths = Readonly<{ focusAmount: () => void; retryBalance: (() => void) | null }>;
 
@@ -28,6 +29,11 @@ const notEnough = (symbol: string): string => `Not enough ${symbol}`;
 /** What the amount says when it is more than the wallet holds and the button speaks of something else first; null otherwise. */
 export function shortNote(short: boolean, button: BridgeMainAction, symbol: string): string | null {
   return short && button.block?.reason !== notEnough(symbol) ? `${notEnough(symbol)}.` : null;
+}
+
+/** The failed balance read with its code, once it belongs to a known account: the button only offers the retry. */
+export function bridgeOutBalanceNote({ balance, sender }: Readonly<{ balance: WalletCoinBalance; sender: string | null }>): string | null {
+  return sender && balance.status === "unavailable" && !balance.retrying ? BALANCE_FAILED_TEXT : null;
 }
 
 function balanceBlock(retry: (() => void) | null): ActionBlock {
@@ -95,7 +101,7 @@ export type BridgeOutState = Readonly<{
   symbol: string;
   atoms: bigint | null;
   invalid: boolean;
-  balance: "loading" | "unavailable" | "ready";
+  balance: WalletCoinBalance;
   short: boolean;
   /** Why there is no price, and whether asking again can help. */
   quoteIssue: Readonly<{ retry: boolean }> | null;
@@ -107,7 +113,7 @@ export type BridgeOutState = Readonly<{
   working: string | null;
 }>;
 
-type BridgeOutPaths = AmountPaths & Readonly<Record<"signIn" | "connect" | "switchChain" | "checkLastSend" | "requote" | "send", () => void>>;
+type BridgeOutPaths = Readonly<Record<"focusAmount" | "signIn" | "connect" | "switchChain" | "checkLastSend" | "requote" | "send", () => void>>;
 
 /** Out of Sui: first the wallet that receives, then the amount, then its price. */
 export function bridgeOutButton(state: BridgeOutState, paths: BridgeOutPaths): BridgeMainAction {
@@ -128,8 +134,9 @@ export function bridgeOutButton(state: BridgeOutState, paths: BridgeOutPaths): B
   if (amount) return block(amount);
   if (quoteIssue) return block(noPrice(focusAmount));
   if (!state.accountReady) return wait("Loading your account");
-  if (state.balance === "unavailable") return block(balanceBlock(paths.retryBalance));
-  if (state.balance === "loading") return wait("Loading your balance");
+  const { balance } = state;
+  if (balance.status === "unavailable" && !balance.retrying) return block(balanceBlock(balance.retry));
+  if (balance.status !== "ready") return wait("Loading your balance");
   if (!state.ready) return wait("Getting a price");
   return step(state.repriced ? "Bridge at new rate" : "Bridge", paths.send);
 }

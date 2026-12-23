@@ -46,14 +46,14 @@ import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPreset
 import { useBalancesContext } from "../coins/balances.tsx";
 import coinStyles from "../coins/coins.module.css";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
-import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
+import { useWalletCoinBalance, walletCoinBalanceQuery, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate.tsx";
 import { sendSponsored, signExactly } from "../sponsored-transaction.ts";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { sellPresetAtoms, typedPreset } from "../trade/trade-ticket.ts";
 import { useWalletSession } from "../WalletSession.tsx";
 
-import { bridgeOutButton, shortNote } from "./bridge-button.ts";
+import { bridgeOutBalanceNote, bridgeOutButton, shortNote } from "./bridge-button.ts";
 import { BridgeDirection } from "./BridgeDirection.tsx";
 import type { BridgeChainChoice, BridgeFormProps } from "./BridgeForm.tsx";
 import { ChainChoice } from "./ChainChoice.tsx";
@@ -61,7 +61,7 @@ import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeQuoteLoading, BridgeQuoteSummary } from "./BridgeQuoteSummary.tsx";
 import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms } from "./BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
-import { ACCOUNT_LOADING_TEXT, BALANCE_FAILED_TEXT, bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
+import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
 import { alignEvmChain, explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { useBridgeSubmissions, BridgeFooter } from "./RecentBridges.tsx";
@@ -387,6 +387,13 @@ function bridgeOutQuoteIssue(quote: UseQueryResult<OutboundQuote | null>, { read
   return null;
 }
 
+/** What the button shows while a step runs. */
+function outboundWork({ step, switchingTo, checking }: Readonly<{ step: string | null; switchingTo: string | null; checking: boolean }>): string | null {
+  if (step) return `${step}…`;
+  if (switchingTo) return `Switching to ${switchingTo}…`;
+  return checking ? "Checking your last send…" : null;
+}
+
 export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }: BridgeOutFormProps) {
   const { chain } = chainChoice;
   const info = CHAINS[chain];
@@ -419,12 +426,11 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   const { amountError, approval, ask, atoms, balance, balanceLabel, estimated, input, key, minimum, output, quote, quoteIssue, refund, repriced, short, slippageBps, waitingForAmount } = useBridgeOutQuote({
     chain, from, to, amount, sender, recipient, signedIn, sheetOpen, paused: Boolean(step), changed,
   });
-  const evmProvider = wallet?.kind === "evm" ? wallet.provider : null;
   const source = wallets.sources[info.kind];
   // The app too: two apps can hold one address, and only the one on screen may be asked.
   const pressKey = [key, source.current?.id].join("|");
-  const active = useRef({ pressKey, evmProvider, short });
-  useLayoutEffect(() => { active.current = { pressKey, evmProvider, short }; }, [pressKey, evmProvider, short]);
+  const active = useRef(pressKey);
+  useLayoutEffect(() => { active.current = pressKey; }, [pressKey]);
   useLayoutEffect(() => {
     if (!sheetOpen) return;
     const controller = new AbortController();
@@ -458,9 +464,13 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     }
     const scope = captureScope();
     const { signal, release } = bridgeOutAbort([life.current.signal, accountSwitchSignal]);
-    const same = () => !signal.aborted && scope() && active.current.pressKey === pressKey && active.current.evmProvider === evmProvider;
-    // No wallet is asked for more than the latest balance holds.
-    const current = () => same() && !active.current.short;
+    const same = () => !signal.aborted && scope() && active.current === pressKey;
+    const { queryKey: balanceKey } = walletCoinBalanceQuery(sender, input.contract, getAccessToken);
+    // No wallet is asked for more than the latest balance holds, on screen yet or not.
+    const current = () => {
+      const latest = queryClient.getQueryData(balanceKey);
+      return same() && (!latest || latest.atoms >= BigInt(ask.amountIn64));
+    };
     if (!current()) return release();
     work.current = true;
     setNotice(null);
@@ -524,7 +534,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
 
   const connect = () => wallets.connect(info.kind);
   const signs = wallet?.kind !== "solana" || Boolean(wallet.signMessage);
-  const working = step ?? (chainChoice.switching ? `Switching to ${info.label}` : null) ?? (checking ? "Checking your last send" : null);
+  const working = outboundWork({ step, switchingTo: chainChoice.switching ? info.label : null, checking });
   /** Its own state: the check that runs by itself every few seconds never shows on the button. */
   const checkLastSend = () => {
     setChecking(true);
@@ -533,12 +543,10 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
   /** The main button. `focusAmount` is where a press on a missing or wrong amount leads. */
   const mainAction = (focusAmount: () => void): BridgeMainAction => ({ asPressed: true, terms: pressKey, ...bridgeOutButton({
     signedIn, connected: wallet !== null, signs, wrongChain, chain: info.label, unsettled: pending !== null, accountReady: sender !== null,
-    symbol: from, atoms, invalid: atoms !== null ? ask === null : amountError !== undefined, short, quoteIssue, ready: sendInput !== null, reviewing, repriced: Boolean(repriced),
-    balance: balance.status === "unavailable" && balance.retrying ? "loading" : balance.status,
-    working: working && `${working}…`,
+    symbol: from, atoms, invalid: Boolean(amountError) || (atoms !== null && ask === null), short, quoteIssue, ready: sendInput !== null, reviewing, repriced: Boolean(repriced),
+    balance, working,
   }, {
     signIn: onSignIn, connect, switchChain: () => chainChoice.switchNetwork?.(), checkLastSend, focusAmount, send: () => send(),
-    retryBalance: balance.status === "unavailable" ? balance.retry : null,
     requote: () => {
       setChanged(null);
       setNotice(null);
@@ -734,21 +742,13 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   );
 }
 
-/** What the button leaves out while a priced send waits on the account. */
-export function bridgeOutReadyLine({ balance, sender }: BridgeOutView): string | null {
-  if (!sender) return ACCOUNT_LOADING_TEXT;
-  return balance.status === "unavailable" && !balance.retrying ? BALANCE_FAILED_TEXT : null;
-}
-
 function BridgeOutMessage({ form, signedIn }: { form: BridgeOutView; signedIn: boolean }) {
-  const { minimum, notice, pending, refreshingRate, wallet } = form;
+  const { minimum, notice, pending, wallet } = form;
   if (pending) return <PendingBridgeOut form={form} pending={pending} />;
   if (notice && splitDiagnostic(notice).detail) {
     return <p className={styles.message} data-tone="error" role="alert"><DiagnosticText message={notice} /></p>;
   }
-  const sendNote = signedIn && wallet && minimum
-    ? bridgeOutReadyLine(form) ?? (refreshingRate ? "Refreshing rate…" : null)
-    : null;
+  const sendNote = signedIn && wallet && minimum ? bridgeOutBalanceNote(form) : null;
   return (
     <div className={styles.quoteMessage}>
       <BridgeOutRate form={form} />
@@ -770,11 +770,12 @@ function BridgeOutRate({ form }: { form: BridgeOutView }) {
 }
 
 function BridgeOutMoney({ form, minimum }: { form: BridgeOutView; minimum: string }) {
-  const { chain, from, info, notice, refund, slippageBps, to } = form;
+  const { chain, from, info, notice, refreshingRate, refund, slippageBps, to } = form;
   const [native, usdc] = info.tokens;
   return (
     <BridgeQuoteSummary
       notice={notice}
+      refreshing={refreshingRate}
       quote={{
         receive: { amount: minimum, asset: to === "native" ? native : usdc, estimate: estimatesBridgeOutReceipt({ chain, to }) },
         slippageBps,

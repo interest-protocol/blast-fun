@@ -9,7 +9,7 @@ import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { installTestDom, pressDuring, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { CHAINS } from "./bridge-model.ts";
-import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
+import type { BridgeRow, BridgeSdk, EvmWallet, PressSignal, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
 import type { BridgeWallets } from "./BridgeForm.tsx";
 import { recordingProvider } from "./evm-submission.ts";
 import { rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -1025,7 +1025,7 @@ test("replacing an EVM connector during SDK preparation aborts before the wallet
   const calls = newCalls();
   const entered = Promise.withResolvers<void>();
   const proceed = Promise.withResolvers<void>();
-  const signals: AbortSignal[] = [];
+  const signals: PressSignal[] = [];
   const sdk = fakeSdk(calls, [QUOTE]);
   const form = await mount({
     ...sdk,
@@ -1042,7 +1042,7 @@ test("replacing an EVM connector during SDK preparation aborts before the wallet
     await form.type("20");
     await act(async () => form.button().click());
     await entered.promise;
-    await form.rerender(evm());
+    await form.rerender(evm(), "first", true, "Another wallet");
     assert.equal(signals[0]?.aborted, true, "the same address on another connector invalidates the old press");
     await act(async () => proceed.resolve());
     await waitFor(() => !form.button().hasAttribute("aria-busy"), "the old press is released");
@@ -1212,6 +1212,84 @@ test("a balance that falls while a press prepares opens no wallet, and the butto
     await form.press();
     await waitFor(() => form.button().textContent === "Not enough USDC", "the reason");
     assert.equal(calls.sends, 0);
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a balance that falls while the SDK builds the send opens no wallet, and nothing is said to have failed", async () => {
+  const calls = newCalls();
+  const { send } = fakeSdk(calls, [QUOTE]);
+  let built = () => {};
+  const form = await mount(fakeSdk(calls, [QUOTE], {
+    send: async (quote, request, wallet, onSigned, signal) => {
+      built();
+      signal.throwIfAborted();
+      return send(quote, request, wallet, onSigned, signal, (work) => work());
+    },
+  }), calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+    const [balanceKey] = form.client.getQueriesData<bigint>({ queryKey: ["bridge", "balance"] }).find(([, atoms]) => atoms !== undefined)!;
+    built = () => { form.client.setQueryData(balanceKey, 1n); };
+    await form.press();
+    await waitFor(() => form.button().textContent === "Not enough USDC", "the reason");
+    assert.equal(calls.sends, 0);
+    assert.ok(form.container.querySelector("[role=alert]") === null, "no failure");
+    assert.doesNotMatch(form.container.textContent ?? "", /Cancelled/);
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("the same wallet announced again while a press prepares still gets that press", async () => {
+  const calls = newCalls();
+  let quoted: () => Promise<void> = async () => {};
+  const sdk = fakeSdk(calls, [QUOTE]);
+  const form = await mount({ ...sdk, quote: async (input) => { await quoted(); return sdk.quote(input); } }, calls);
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+    let answer = () => {};
+    quoted = () => new Promise<void>((resolve) => { answer = resolve; });
+    await act(async () => form.button().click());
+    await waitFor(() => form.blocked(), "the press preparing");
+    await form.rerender(evm());
+    await act(async () => answer());
+    await waitFor(() => calls.sends === 1, "the wallet is asked");
+  } finally {
+    await form.unmount();
+  }
+});
+
+test("a send held after a failure is told instead of that failure", async (t) => {
+  t.after(() => window.localStorage.clear());
+  const calls = newCalls();
+  let fails = false;
+  const sdk = fakeSdk(calls, [QUOTE]);
+  const form = await mount({ ...sdk, quote: async (input) => { const quote = await sdk.quote(input); if (fails) throw new Error("down"); return quote; } }, calls);
+  const alert = () => form.container.querySelector("[role=alert]")?.textContent ?? "";
+  const holds = (record: string | null) => act(async () => {
+    if (record) window.localStorage.setItem(EVM_RECORD, record);
+    else window.localStorage.removeItem(EVM_RECORD);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: EVM_RECORD }));
+  });
+  try {
+    await form.pickUsdc();
+    await form.type("20");
+    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+    fails = true;
+    await form.press();
+    await waitFor(() => /bridge_quote_failed/.test(alert()), "the failure");
+    await holds(`base:${Date.now()}`);
+    await waitFor(() => form.button().textContent === "I checked, start over", "another tab's send");
+    assert.match(alert(), /bridge_send_unconfirmed/);
+    await holds(null);
+    await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "the other tab's send settled");
+    assert.equal(alert(), "", "the old failure does not come back");
   } finally {
     await form.unmount();
   }

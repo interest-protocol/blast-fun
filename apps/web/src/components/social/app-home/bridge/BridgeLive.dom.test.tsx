@@ -387,6 +387,8 @@ test("inbound: a network that did not change keeps no figure of an earlier amoun
   await waitFor(() => panel.q("#ws-br-line")?.getAttribute("data-err") === "true", "the network error");
   await panel.type("ws-br-amt", "0.02");
   assert.doesNotMatch(panel.text(), /24 SUI/);
+  assert.equal(panel.q(".ws-rtn")?.textContent, "Mayan", "the route of the earlier amount");
+  assert.ok(panel.q(".ws-rte") === null, "its arrival time");
   await waitFor(() => /20 SUI/.test(panel.q(".ws-rows")?.textContent ?? ""), "the figures of the new amount");
 });
 
@@ -558,16 +560,39 @@ test("outbound: another app with the same address is never asked for a press tha
   assert.deepEqual(asked, ["Solflare"]);
 });
 
-test("outbound: a balance that falls while a press prepares asks no wallet, and the button says so", async (t) => {
+/** `asked` runs on every network read, the last step before the wallet is asked to sign. */
+function askedWallet(signatures: string[], asked: () => void): ReturnType<typeof evmWallet> {
+  const wallet = evmWallet("MetaMask", SOURCE, signatures);
+  return { ...wallet, getEthereumProvider: async () => {
+    const provider = await wallet.getEthereumProvider();
+    return { request: async (args) => {
+      if (args.method === "eth_chainId") asked();
+      return provider.request(args);
+    } };
+  } };
+}
+
+test("outbound: the same wallet announced again while a press prepares still gets that press", async (t) => {
   const { panel, signatures } = await outbound(t, {});
+  await panel.type("ws-br-amt", "0.5");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  await act(async () => {
+    panel.primary()!.click();
+    panel.store.publish(wallets(panel.connects, [evmWallet("MetaMask", SOURCE, signatures)]));
+  });
+  await waitFor(() => signatures.length === 1, "the wallet is asked");
+});
+
+test("outbound: a balance that falls right before the wallet is asked stops the press, and the button says so", async (t) => {
+  const { panel, signatures } = await outbound(t, {});
+  let asked = () => {};
+  await act(async () => panel.store.publish(wallets(panel.connects, [askedWallet(signatures, () => asked())])));
   await panel.type("ws-br-amt", "0.5");
   await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
   const balance = panel.client.getQueryCache().getAll().find(({ state }) => (state.data as { atoms?: unknown } | undefined)?.atoms !== undefined);
   assert.ok(balance, "the balance on screen");
-  await act(async () => {
-    panel.primary()!.click();
-    panel.client.setQueryData(balance.queryKey, { ...(balance.state.data as object), atoms: 1n });
-  });
+  asked = () => { panel.client.setQueryData(balance.queryKey, { ...(balance.state.data as object), atoms: 1n }); };
+  await panel.click(panel.primary());
   await waitFor(() => panel.primary()?.textContent === "Not enough SUI", "the reason");
   assert.deepEqual(signatures, []);
 });

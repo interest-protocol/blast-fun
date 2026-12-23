@@ -5,22 +5,22 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 
 import {
   BridgeView,
-  focusBridgeField,
   type BridgeMainAction,
   type BridgePanelView,
   type BridgeRecentRow,
   type BridgeViewActions,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
+import { focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 
 import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
-import { shortNote } from "../../bridge/bridge-button.ts";
+import { bridgeOutBalanceNote, shortNote } from "../../bridge/bridge-button.ts";
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeHistory, useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
-import { bridgeOutReadyLine, PendingBridgeOut, useBridgeOut, useBridgeOutHistory, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
+import { PendingBridgeOut, useBridgeOut, useBridgeOutHistory, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
 import type { BridgeTransfer, BridgeTransferTerms } from "../../bridge/BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
 import { estimatesBridgeInReceipt, quoteFacts } from "../../bridge/bridge-guard.ts";
@@ -489,6 +489,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   const action = form.mainAction(focusAmount);
   // Until the rate for this amount arrives, the figures on hand are the previous amount's.
   const facts = reads.current ? reads.facts : null;
+  const rate = reads.current ? reads.shown : null;
   const quoting = reads.waiting && !facts && !form.error;
   return {
     into: true,
@@ -510,8 +511,8 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     route:
       reads.facts || (reads.waiting && !form.error)
         ? {
-            type: reads.shown?.type ?? null,
-            eta: reads.shown?.etaSeconds ?? null,
+            type: rate?.type ?? null,
+            eta: rate?.etaSeconds ?? null,
           }
         : null,
     line: inboundLine(form, action),
@@ -717,8 +718,6 @@ function outboundLine(form: BridgeOutView, button: BridgeMainAction, signedIn: b
   if (form.amountError) return { text: form.amountError, err: true };
   const short = shortNote(form.short, button, form.from);
   if (short) return { text: short, err: true };
-  if (!signedIn || !form.wallet) return { text: "", err: false };
-  const ready = bridgeOutReadyLine(form);
-  if (ready && form.ask) return { text: ready, err: false };
-  return { text: "", err: false };
+  const unread = signedIn && form.wallet && form.ask ? bridgeOutBalanceNote(form) : null;
+  return { text: unread ?? "", err: false };
 }

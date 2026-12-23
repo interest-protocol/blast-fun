@@ -6,9 +6,9 @@ import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import { PhoneWalletFlowSheet } from "../wallet/PhoneWalletFlowSheet.tsx";
 import { WalletDialog } from "../wallet/WalletDialog.tsx";
 import { BRIDGE_LOGO, chainTile, coinTile, walletTile } from "./bridge-brands.ts";
+import { focusBridgeField } from "./bridge-fields.ts";
 import {
   BridgeView,
-  focusBridgeField,
   type BridgeCoin,
   type BridgeFormStep,
   type BridgeMainAction,
