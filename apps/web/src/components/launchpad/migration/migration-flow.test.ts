@@ -187,6 +187,19 @@ test("nor does it credit another wallet while this wallet's own transaction has 
   assert.deepEqual(done.settlement.status === "completed" && done.settlement.by, "you");
 });
 
+test("a lost transaction that check finds failed leaves the credit to the other wallet at once", async () => {
+  const { run, answer } = await secondAttempt();
+  Object.assign(run.fixture.state, { execution: "unknown", confirmation: "pending", evidence: "missing" });
+  assert.equal((await approve(run)).action.phase, "ambiguous");
+  run.fixture.state.confirmation = "checkpointed";
+  answer.resolve("Migrated");
+  const deadline = Date.now() + 5_000;
+  while (run.flow.getState().settlement.status !== "completed" && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
+  const { settlement } = run.flow.getState();
+  assert.deepEqual(settlement.status === "completed" && settlement.by, "another");
+  assert.equal(run.counts.signatures, 1);
+});
+
 test("a review that found the launch in another state is not contradicted by a check that cannot answer", async () => {
   const run = harness({}, { readLifecycle: () => Promise.reject(new Error("offline")) });
   run.fixture.migrateElsewhere();

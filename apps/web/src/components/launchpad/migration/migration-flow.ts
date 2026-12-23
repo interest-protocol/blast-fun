@@ -132,7 +132,7 @@ export function createMigrationFlow({
     return holding() || now.phase === "signing" || now.phase === "reconciling" || (now.phase === "preflighting" && now.purpose !== "review");
   }
 
-  /** This flow's own unresolved transaction that carries `Migrated`, if one landed. */
+  /** This flow's own unresolved transaction that carries `Migrated`, if one landed. One that ended without it is settled. */
   async function ownMigration(): Promise<MigrationCompletion | null> {
     const deployment = defineBlastDeployment(chain.manifest);
     for (const digest of unresolved) {
@@ -144,6 +144,7 @@ export function createMigrationFlow({
         timeoutMs: OWN_DIGEST_TIMEOUT_MS,
       });
       if (outcome.status === "succeeded") return { by: "you", digest, explorerUrl: outcome.explorerUrl };
+      if (outcome.status === "failed" || outcome.reason === "evidence-missing") unresolved.delete(digest);
     }
     return null;
   }
