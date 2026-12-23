@@ -8,10 +8,8 @@
   height: 10rem;
   margin: -5rem;
   border-radius: 50%;
-  --core: 18%;
-  --edge: 7%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--pink) var(--core), transparent), color-mix(in srgb, var(--pink) var(--edge), transparent) 55%, transparent);
-  mix-blend-mode: multiply;
+  background: radial-gradient(closest-side, var(--mouse-light), var(--mouse-light-edge) 55%, transparent);
+  mix-blend-mode: var(--mouse-light-blend);
   opacity: 0;
   pointer-events: none;
   /* The browser moves it between two mouse events, and nothing runs once it has caught up. */
@@ -20,20 +18,6 @@
 }
 
 .glow[data-on] { opacity: 1; }
-
-:global([data-theme="dark"]) .glow {
-  --core: 26%;
-  --edge: 9%;
-  mix-blend-mode: screen;
-}
-
-@media (prefers-color-scheme: dark) {
-  :global([data-blast-ui]:not([data-theme="light"])) .glow {
-    --core: 26%;
-    --edge: 9%;
-    mix-blend-mode: screen;
-  }
-}
 
 @media (forced-colors: active) {
   .glow { display: none; }
