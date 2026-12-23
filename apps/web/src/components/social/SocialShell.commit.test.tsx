@@ -67,7 +67,7 @@ test("a homepage presale purchase confirms success through the real shell host, 
   assert.match(message, /Contribution confirmed/);
   assert.match(message, /10 TSUI.*ALON/);
   assert.match(message, /href="https:\/\/suiscan.xyz\/mainnet\/tx\/4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"/);
-  assert.equal(toast.duration, 7000);
+  assert.equal(toast.duration, 10_000, "long enough to open the explorer");
   let confirmed = false;
   await host.send(facts, { ...input, pay: 1000, quote: 1000, quoteAtoms: "1000000000000" }, {
     onConfirmed(receipt) {

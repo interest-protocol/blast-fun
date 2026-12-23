@@ -487,10 +487,10 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
 
 /** Check the signed bytes against the explorer selected by the stub profile. */
 export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = SOCIAL_EXPLORERS[0]) {
-  const toast = page.locator(".k-toast").filter({ hasText: text }).filter({ visible: true }).last();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).filter({ visible: true }).last();
   await toast.waitFor({ timeout: 15_000 });
   await toast.locator("[data-coin-mark]").waitFor();
-  const link = toast.getByRole("link", { name: "View transaction in explorer" });
+  const link = toast.getByRole("link", { name: "View transaction" });
   const digest = TransactionDataBuilder.getDigestFromBytes(Buffer.from(signed.bytes, "base64"));
   const expected = explorerTransactionUrl(explorer, digest);
   assert.equal(await link.getAttribute("href"), expected);

@@ -11,7 +11,7 @@ import { tradedToast } from "#web/components/social/trade/trade-result.ts";
 import { tradeOpening } from "#web/components/social/coins/swap-model.ts";
 import { FIXTURE_WALLET_ADDRESS, FIXTURE_COINS, DEFAULT_SWAP_MODE } from "./coins-fixture-model.ts";
 
-/** What the host toasts after a trade (`Traded 100 USDC for 250 SUI`, the route under it), from the fixture's own answer. */
+/** What the host toasts after a trade (`Bought 47,566 KSTL for 100 USDC`, the route under it), from the fixture's own answer. */
 function tradedFixtureToast(toast: ReturnType<typeof useToast>, outcome: TradeOutcome, quote: SocialTradeQuote, coins: readonly WalletCoinView[]) {
   if (outcome.status !== "traded") return;
   const inCoin = coins.find((coin) => coin.coinType === quote.in_coin);
@@ -25,7 +25,7 @@ function tradedFixtureToast(toast: ReturnType<typeof useToast>, outcome: TradeOu
     },
     { in: inCoin, out: outCoin },
   );
-  toast(title, { ...(sub ? { sub } : {}), href: "https://suiscan.xyz/mainnet/tx/4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" });
+  toast(title, { ...(sub ? { sub } : {}), transaction: { digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", status: "confirmed" } });
 }
 
 /**

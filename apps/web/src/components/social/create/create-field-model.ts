@@ -75,7 +75,7 @@ export function coverHint(width: number, height: number): string | null {
   return `This image is ${size}, not about 3:1, so more of it will be cropped.`;
 }
 
-export const LOGO_GUIDE = "512 × 512 px · square PNG, JPG, GIF or WebP, up to 2 MB";
+export const LOGO_GUIDE = "512 × 512 px · square PNG, JPG, GIF or WebP, up\u00a0to\u00a02\u00a0MB";
 
 const OFFERED_UNITS: readonly VestingUnit[] = VESTING_UNITS.filter((unit) => unit !== "seconds" && unit !== "milliseconds");
 

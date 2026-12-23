@@ -15,10 +15,8 @@ import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts"
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useCoinPins } from "./coin-pins";
 import { coinView } from "./coin-model";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
@@ -165,6 +163,22 @@ function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, view
   return surface;
 }
 
+/** One toast per withdrawal, by its digest: sent, then confirmed or failed. */
+function withdrawToast(toast: ShowToast, ask: WithdrawAsk, result: Awaited<ReturnType<typeof runWithdraw>>) {
+  const amount = coinAmt(ask.coin, ask.amount);
+  const id = result.digest ? `withdraw:${result.digest}` : undefined;
+  if (result.status === "failed") {
+    toast(result.message, { id, tone: result.cancelled ? "neutral" : "error", transaction: result.digest ? { digest: result.digest, status: "confirmed" } : undefined });
+    return;
+  }
+  const pending = result.status === "pending";
+  toast(`${pending ? "Sending" : "Sent"} ${amount}`, {
+    id,
+    sub: pending ? diagnosticMessage("Not confirmed yet. Retry checks it and never sends it again.", { code: "execution_unconfirmed" }) : `To ${shortAddress(ask.recipient)}`,
+    transaction: { digest: result.digest, status: pending ? "pending" : "confirmed" },
+  });
+}
+
 export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: Readonly<{ inlineSale?: SocialPresaleDetail["presale"]; inlineTrade?: TradeAction; opening?: CoinOpening; active?: boolean }>) {
   const { hideSmallBalances } = useShellPrefs();
   const pinnedKeys = JSON.stringify(useCoinPins());
@@ -174,7 +188,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const tradeKit = useTradeKit();
   const run = useShellActions();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const balances = useBalancesContext();
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
@@ -332,12 +345,12 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     );
     if (result.status === "pending") {
       rememberDigest(result.digest);
-      toast(`${diagnosticMessage("Withdrawal is still being confirmed. Retry to check it; this will not send it again.", { code: "execution_unconfirmed" })} Transaction: ${result.digest}.`);
+      withdrawToast(toast, ask, result);
       balances.changed();
       return "pending";
     }
     if (result.status === "failed") {
-      toast(result.message, { tone: result.cancelled ? "neutral" : "error" });
+      withdrawToast(toast, ask, result);
       if (result.digest) {
         // It reached Sui: whatever happened, the balances may have changed.
         balances.changed();
@@ -348,12 +361,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       return false;
     }
     releaseAttempt();
-    const href = explorerTransactionUrl(explorer, result.digest);
     if (!signal?.aborted) setOpen(false);
-    toast(`Sent ${coinAmt(ask.coin, ask.amount)}`, {
-      sub: `To ${shortAddress(ask.recipient)}`,
-      ...(href ? { href } : {}),
-    });
+    withdrawToast(toast, ask, result);
     balances.changed();
     void load(signal);
     return true;

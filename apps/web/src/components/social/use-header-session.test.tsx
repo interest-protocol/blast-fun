@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
-import { useHeaderSession, usePendingHeaderAvatar, type HeaderSession } from "./use-header-session";
+import { useHeaderSession, usePendingCallsign, usePendingHeaderAvatar, type HeaderSession } from "./use-header-session";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -108,4 +108,30 @@ test("the pending photo clears on a different principal and cannot reappear on a
   await act(async () => root.render(<Preview key="client-remount" sessionIdentity="wallet" />));
   assert.equal(container.textContent, "");
   assert.deepEqual(errors, []);
+});
+
+test("the callsign the server read is gone once the session is known, and never returns", async (t) => {
+  function Preview({ pending }: { pending: boolean }) {
+    return <span>{usePendingCallsign(signedIn, pending)}</span>;
+  }
+  /** The first page load, then each later answer of the browser. */
+  const load = async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(<Preview pending />);
+    const errors: unknown[] = [];
+    let root: ReturnType<typeof hydrateRoot>;
+    await act(async () => { root = hydrateRoot(container, <Preview pending />, { onRecoverableError: (error) => errors.push(error) }); });
+    t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+    assert.equal(container.textContent, "pilot");
+    return { errors, show: async (pending: boolean, key?: string) => { await act(async () => root.render(<Preview key={key} pending={pending} />)); return container.textContent; } };
+  };
+  const { errors, show } = await load();
+  assert.equal(await show(false), "", "known, or signed out before that");
+  assert.equal(await show(true), "", "a later login is another person's until proven");
+  assert.equal(await show(true, "client-remount"), "");
+  // A remount before the first answer must not bring it back either.
+  const early = await load();
+  assert.equal(await early.show(true, "client-remount"), "");
+  assert.deepEqual([...errors, ...early.errors], []);
 });

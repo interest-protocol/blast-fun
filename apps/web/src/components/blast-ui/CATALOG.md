@@ -475,6 +475,19 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | `ticker-bare` | Bare | both |
 | `ticker-long` | Long | both |
 
+### Toasts
+
+[Toasts.tsx](Toasts.tsx) · examples [Toasts.example.tsx](Toasts.example.tsx) · `/dev/ui#Toasts`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `toast-transaction` | Transaction toast | both |
+| `toast-transaction-pending` | Transaction toast, sent and not confirmed yet | both |
+| `toast-transaction-failed` | Transaction toast, failed on Sui | both |
+| `toast-transaction-long` | Transaction toast, long coin name | both |
+| `toast-plain` | Plain toast | both |
+| `toast-failed-long` | Failed toast, long | both |
+
 ### TransactionLink
 
 [TransactionLink.tsx](TransactionLink.tsx) · examples [TransactionLink.example.tsx](TransactionLink.example.tsx) · `/dev/ui#TransactionLink`
@@ -794,19 +807,6 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | `skeleton-rows` | A list still reading (desktop) | desktop |
 | `skeleton-rows-more` | Next page on its way (phone lane) | phone |
 
-### KitToast
-
-[kit/KitToast.tsx](kit/KitToast.tsx) · examples [kit/KitToast.example.tsx](kit/KitToast.example.tsx) · `/dev/ui#kit/KitToast`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `toast-bought-phone` | Bought toast, phone | phone |
-| `toast-bought-desktop` | Bought toast, desktop | desktop |
-| `toast-remind-phone` | Reminder toast, phone | phone |
-| `toast-failed` | Failed toast | both |
-| `toast-failed-long-desktop` | Failed toast, long, desktop | desktop |
-| `toast-failed-long-phone` | Failed toast, long, phone | phone |
-
 ### LiveRollText
 
 [kit/LiveRollText.tsx](kit/LiveRollText.tsx) · examples [kit/LiveRollText.example.tsx](kit/LiveRollText.example.tsx) · `/dev/ui#kit/LiveRollText`
@@ -1054,6 +1054,8 @@ Text tabs with a sliding underline, keyboard navigation and optional unread dots
 | --- | --- | --- |
 | `underline-tabs-home` | Home lists with unread posts | both |
 | `underline-tabs-hints` | Names a newcomer may not know | both |
+| `underline-links` | Places with a count each | both |
+| `underline-links-loading` | Counts still loading | both |
 
 ### BridgeLiveFrame
 
@@ -3048,7 +3050,7 @@ Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
 | `follow-loading` | Checking status | both |
 | `follow-retry` | Read failed | both |
 | `follow-undo` | Undo unfollow | both |
-| `follow-failed` | Write failed | both |
+| `follow-failed` | Write failed: the button is back as it was, a toast says why | both |
 
 ### ProfileLinks
 

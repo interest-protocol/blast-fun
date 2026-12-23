@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { claimOwnTrade, forgetOwnTrades, takeOwnTrade } from "./own-trades.ts";
+import { claimOwnTrade, dropOwnTrade, forgetOwnTrades, takeOwnTrade } from "./own-trades.ts";
 
 const CAT = "0x2a::cat::CAT";
 const TX = "43:1";
@@ -68,4 +68,11 @@ test("two buys of one coin take one receipt each", () => {
     [true, true, false],
     "the viewer bought twice, so the third report is another trader's",
   );
+});
+
+test("a trade that failed on Sui leaves the next trader's on the tape", () => {
+  forgetOwnTrades();
+  claimOwnTrade("trade:a", CAT, "buy", 0);
+  dropOwnTrade("trade:a");
+  assert.equal(takeOwnTrade(CAT, "buy", TX, 1), false);
 });

@@ -52,7 +52,6 @@ export function quickSellSwap(kit: TradeKit | null, job: SellJob): Promise<Quick
   }, {
     canSubmit: job.isCurrentViewer,
     walletAddress: job.walletAddress,
-    trackPending: true,
     coins: {
       in: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url },
       out: pay === "sui" ? { symbol: "SUI", decimals: 9 } : { symbol: "USDC", decimals: 6 },
@@ -90,7 +89,7 @@ export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launc
 async function quickSwap(
   kit: TradeKit | null,
   request: SocialTradeQuoteRequest,
-  input: Pick<TradeSendInput, "coins" | "trackPending" | "walletAddress"> & Readonly<{ canSubmit: () => boolean }>,
+  input: Pick<TradeSendInput, "coins" | "walletAddress"> & Readonly<{ canSubmit: () => boolean }>,
 ): Promise<QuickSwapOutcome> {
   if (!kit?.signedIn || !input.canSubmit()) return { kind: "fallback" };
   warmTrade(); // Load the sender alongside the quote even for a tap without hover.
@@ -104,7 +103,8 @@ async function quickSwap(
     }
     if (!usableOffer(answer.quote, request)) return failure;
     if (!input.canSubmit()) return { kind: "fallback" };
-    const result = await kit.send({ ...input, quote: answer.quote, receiptToast: "caller" });
+    // One tap has no form to say "check first": a trade Sui does not show yet stays "sent", never "failed", so nobody buys twice.
+    const result = await kit.send({ ...input, quote: answer.quote, receiptToast: "caller", trackPending: true });
     if (result.status === "fee_required") return { kind: "fallback" };
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     return result.status === "pending"

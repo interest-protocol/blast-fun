@@ -91,7 +91,7 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
     sheet: render,
     text: () => container.textContent ?? "",
     amountInput: () => container.querySelector<HTMLInputElement>("input[inputmode=decimal]"),
-    primary: () => container.querySelector<HTMLButtonElement>("button.k-btn.pri"),
+    primary: () => container.querySelector<HTMLButtonElement>('button[id$="-go"]'),
     chain: () => container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!,
     loading: () => container.querySelector("[aria-label='Loading Bridge to Sui']") !== null,
     failureCode: () => container.querySelector("[role=alert] .err-code")?.textContent?.trim() ?? null,
@@ -136,7 +136,7 @@ test("the card renders with no Privy provider above: skeleton until the runtime 
     }], "connect opens Privy's EVM picker");
 
     await act(async () => card.store.publish(sourceWallets(connects, true)));
-    await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is the source");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "the connected wallet is the source");
     assert.deepEqual(errors, [], "nothing failed while rendering");
     assert.equal(card.button("Switch to Sui to Base"), null, "ordinary Bridge has no reverse direction");
     await card.unmount();
@@ -203,7 +203,7 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     assert.match(card.text(), /Balance 1 SUI/);
     const amount = card.amountInput()!;
     const shortfall = dom.document.getElementById(amount.getAttribute("aria-describedby")!);
-    assert.equal(shortfall?.textContent, "Not enough SUI to send.");
+    assert.equal(shortfall?.textContent, "Not enough SUI.", "the button asks for a wallet first, so the amount says it");
     assert.equal(shortfall?.getAttribute("role"), "status");
     assert.equal(card.primary()?.textContent, "Connect Base wallet");
     assert.equal(quotes[0]?.destinationAddress, undefined);
@@ -211,21 +211,23 @@ test("Sui to Base shows a quote before connecting and above the Sui balance, whi
     await card.enterAmount("1");
     assert.doesNotMatch(card.text(), /Not enough SUI/);
     await card.enterAmount("2500");
-    assert.match(card.text(), /Not enough SUI to send\./, "the warning is independent of a settled quote");
+    assert.match(card.text(), /Not enough SUI\./, "the warning is independent of a settled quote");
 
     await act(async () => card.store.publish(sourceWallets([], true)));
-    await waitFor(() => terms.test(card.text()) && card.text().includes("Not enough SUI to send."), "the quote and the send-only balance warning");
+    await waitFor(() => terms.test(card.text()) && card.primary()?.textContent === "Not enough SUI", "the quote, and the shortfall on the button");
     assert.equal(quotes.at(-1)?.destinationAddress, SOURCE);
-    assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
+    assert.doesNotMatch(card.text(), /Not enough SUI\./, "said once");
+    assert.equal(amount.getAttribute("aria-describedby"), card.primary()?.id);
     const quoteCount = quotes.length;
     for (const invalid of ["1e-3", "-0.01"]) {
       await card.enterAmount(invalid);
       assert.equal(card.amountInput()?.value, invalid);
       assert.equal(card.amountInput()?.getAttribute("aria-invalid"), "true");
-      assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
+      assert.equal(card.primary()?.textContent, "Check the amount");
       assert.doesNotMatch(card.text(), terms);
     }
     await act(async () => card.primary()?.click());
+    assert.equal(dom.document.activeElement, amount, "a press leads to the amount");
     assert.equal(quotes.length, quoteCount);
 
     await act(async () => card.store.publish(sourceWallets([], false)));
@@ -310,7 +312,7 @@ for (const side of ["From", "To"] as const) {
         const { label, chainId } = MAYAN_BRIDGE_NETWORKS[id];
         await selectChain(card, side, before, label);
         expected.push(`switch:${chainId}`);
-        await waitFor(() => card.primary()?.textContent === "Bridge" && !card.primary()?.hasAttribute("aria-busy"), `wallet ready on ${label}`);
+        await waitFor(() => card.primary()?.textContent === "Enter an amount" && !card.primary()?.hasAttribute("aria-busy"), `wallet ready on ${label}`);
         assert.deepEqual(source.steps, expected, `only a network switch was requested for ${label}`);
         assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
         before = label;
@@ -342,11 +344,11 @@ for (const chain of ["base", "ethereum", "polygon", "avalanche"] as const) {
       } else {
         await selectChain(card, "To", "Base", label);
       }
-      await waitFor(() => card.primary()?.textContent === "Bridge", "the connected wallet is on the selected network");
+      await waitFor(() => card.primary()?.textContent === "Enter an amount", "the connected wallet is on the selected network");
       assert.deepEqual(source.steps, [`switch:${chainId}`]);
       await card.enterAmount("1");
       await waitFor(() => card.text().includes(`Minimum received0.97025053 ${native}`) &&
-        card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
+        card.primary()?.textContent === "Bridge" && card.primary()?.getAttribute("aria-disabled") !== "true", "the funded quote", 3_000);
       await act(async () => card.primary()?.click());
       await waitFor(() => source.steps.includes("prepare"), "the signed bridge request", 3_000);
       assert.deepEqual(source.steps, [`switch:${chainId}`, `sign:${chainId}`, "prepare"]);
@@ -375,13 +377,13 @@ test("a rejected switch leaves the wallet connected, and a replacement provider 
     assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /MetaMask/);
     reject = false;
     await act(async () => card.primary()?.click());
-    await waitFor(() => card.primary()?.textContent === "Bridge", "the retry switches without reconnecting");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "the retry switches without reconnecting");
     assert.equal(source.subscriptions.size, 1, "the old provider listener was removed");
     await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
     assert.equal(card.primary()?.textContent, "Switch to Ethereum", "an external change immediately blocks Bridge");
     await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.avalanche.chainId));
     await selectChain(card, "From", "Ethereum", "Avalanche");
-    await waitFor(() => card.primary()?.textContent === "Bridge", "already on the selected chain");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "already on the selected chain");
     assert.deepEqual(source.steps, ["switch:1", "switch:1"], "selecting the wallet's current chain does not request a switch");
     assert.deepEqual(source.left, []);
   } finally {
@@ -404,7 +406,7 @@ test("a pending switch cannot block a replacement connector or open a signature"
     await act(async () => card.store.publish(privyWallets([replacement.wallet], () => undefined)));
     await waitFor(() => card.primary()?.textContent === "Switch to Ethereum" && !card.primary()?.hasAttribute("aria-busy"), "replacement wallet can switch");
     await act(async () => card.primary()?.click());
-    await waitFor(() => card.primary()?.textContent === "Bridge", "replacement wallet switched");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "replacement wallet switched");
     await act(async () => previous.resolve());
     assert.match(card.wallet()?.getAttribute("aria-label") ?? "", /Rabby/);
     assert.equal(old.subscriptions.size, 0, "the replaced wallet's provider listener was removed");
@@ -415,6 +417,92 @@ test("a pending switch cannot block a replacement connector or open a signature"
     previous.resolve();
     await card.unmount();
     assert.equal(replacement.subscriptions.size, 0);
+  }
+});
+
+for (const side of ["From", "To"] as const) {
+  test(`the same wallet announced again during a ${side} switch keeps that switch`, async () => {
+    dom.window.localStorage.clear();
+    const answered = Promise.withResolvers<void>();
+    const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId, { beforeSwitch: () => answered.promise });
+    const card = await mount(() => new Promise(() => undefined), true, true);
+    try {
+      await act(async () => card.store.publish(privyWallets([source.wallet], () => undefined)));
+      const flip = await waitFor(() => card.button("Switch to Sui to Base"), "direction switch");
+      if (side === "To") await act(async () => flip.click());
+      await selectChain(card, side, "Base", "Ethereum");
+      await waitFor(() => source.steps.length === 1 && card.primary()?.hasAttribute("aria-busy"), "the switch is pending");
+      const connected = Promise.withResolvers<void>();
+      const again = { ...source.wallet, getEthereumProvider: async () => { await connected.promise; return source.wallet.getEthereumProvider(); } };
+      await act(async () => card.store.publish(privyWallets([again], () => undefined)));
+      assert.equal(card.primary()?.getAttribute("aria-busy"), "true", "the button still waits for the wallet");
+      await act(async () => answered.resolve());
+      await waitFor(() => card.primary()?.textContent === "Enter an amount", "the switch counts");
+      await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
+      await act(async () => connected.resolve());
+      await waitFor(() => card.primary()?.textContent === "Switch to Ethereum", "a change made while the wallet came back counts");
+      await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.ethereum.chainId));
+      assert.equal(card.primary()?.textContent, "Enter an amount");
+      assert.deepEqual(source.steps, ["switch:1"], "the wallet was asked once");
+      assert.equal(source.subscriptions.size, 1);
+      await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
+      assert.equal(card.primary()?.textContent, "Switch to Ethereum", "a change made in the wallet still counts");
+    } finally {
+      answered.resolve();
+      await card.unmount();
+      assert.equal(source.subscriptions.size, 0);
+    }
+  });
+}
+
+test("a network changed back before a switch is confirmed counts", async () => {
+  dom.window.localStorage.clear();
+  const confirmed = Promise.withResolvers<void>();
+  const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId);
+  let switched = false;
+  const first = {
+    ...source.wallet,
+    switchChain: async (next: number) => { await source.wallet.switchChain(next); switched = true; },
+    getEthereumProvider: async (): Promise<Eip1193> => switched ? { request: async () => { await confirmed.promise; return "0x1"; } } : source.wallet.getEthereumProvider(),
+  };
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([first], () => undefined)));
+    await waitFor(() => card.button("From Base. Change chain"), "the chain picker");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => switched && card.primary()?.hasAttribute("aria-busy"), "the switch waits for its confirmation");
+    await act(async () => card.store.publish(privyWallets([{ ...source.wallet }], () => undefined)));
+    await waitFor(() => source.subscriptions.size === 1, "the wallet announced again is listened to");
+    await act(async () => source.setNetwork(MAYAN_BRIDGE_NETWORKS.optimism.chainId));
+    await act(async () => confirmed.resolve());
+    await waitFor(() => !card.primary()?.hasAttribute("aria-busy") && card.primary()?.textContent === "Switch to Ethereum", "the network it is on now");
+  } finally {
+    confirmed.resolve();
+    await card.unmount();
+  }
+});
+
+test("a first provider that comes late never replaces the one a switch confirmed", async () => {
+  dom.window.localStorage.clear();
+  const late = Promise.withResolvers<Eip1193>();
+  const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId);
+  let asked = false;
+  const wallet = { ...source.wallet, getEthereumProvider: () => {
+    if (asked) return source.wallet.getEthereumProvider();
+    asked = true;
+    return late.promise;
+  } };
+  const card = await mount(() => new Promise(() => undefined), true, true);
+  try {
+    await act(async () => card.store.publish(privyWallets([wallet], () => undefined)));
+    await waitFor(() => card.button("From Base. Change chain"), "the chain picker");
+    await selectChain(card, "From", "Base", "Ethereum");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "the switch is confirmed");
+    await act(async () => late.resolve({ request: async () => "0xa", on: () => undefined, removeListener: () => undefined }));
+    assert.equal(card.primary()?.textContent, "Enter an amount");
+    assert.equal(source.subscriptions.size, 1, "the confirmed provider is still listened to");
+  } finally {
+    await card.unmount();
   }
 });
 
@@ -431,7 +519,7 @@ test("closing Bridge during the wallet network read prevents a delayed switch pr
   const card = await mount(() => new Promise(() => undefined), true, true, undefined, true);
   try {
     await act(async () => card.store.publish(privyWallets([wallet], () => undefined)));
-    await waitFor(() => card.primary()?.textContent === "Bridge", "the initial network was read");
+    await waitFor(() => card.primary()?.textContent === "Enter an amount", "the initial network was read");
     await selectChain(card, "From", "Base", "Ethereum");
     await waitFor(() => reads === 2, "the network read is pending");
     await card.sheet(false);
@@ -445,7 +533,7 @@ test("closing Bridge during the wallet network read prevents a delayed switch pr
   }
 });
 
-test("a transaction-only Solana account gets an explanation before the Bridge button", async () => {
+test("a transaction-only Solana account is told on the button to use another wallet", async () => {
   const card = await mount(() => new Promise(() => undefined), true, true);
   const address = "11111111111111111111111111111111";
   const wallet = {
@@ -465,8 +553,7 @@ test("a transaction-only Solana account gets an explanation before the Bridge bu
     await act(async () => card.button("To Base. Change chain")!.click());
     const solana = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((option) => option.textContent === "Solana"), "the Solana chain");
     await act(async () => solana.click());
-    assert.match(card.text(), /Use a Solana wallet that can sign messages\./);
-    assert.equal(card.primary()?.getAttribute("aria-disabled"), "true");
+    assert.equal(card.primary()?.textContent, "Use a wallet that signs messages");
   } finally {
     await card.unmount();
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROFILE_PNL } from "../../../../test/fixtures/social/profile/pnl-fixtures.ts";
-import { canCreatePnlCard, cardSkipNote, skipNote, pnlFigure } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
+import { canCreatePnlCard, cardSkipNote, pricedTotals, skipCount, skipNote, pnlFigure } from "#web/components/blast-ui/blocks/profile/pnl-model.ts";
 import { pnlCardDescription, pnlCardPng, pnlCardSvg } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
 
 const card = { callsign: "nova", figures: PROFILE_PNL.totals };
@@ -24,6 +24,12 @@ test("a total that skips coins keeps its card: the same figure, read as approxim
   assert.equal(cardSkipNote(["WWWWWW", "MMMMM", "A", "B"]), "Skips WWWWWW, MMMMM and 2 more", "30 characters fit");
   assert.equal(cardSkipNote(["WWWWWW", "MMMMMM", "A", "B"]), "Skips 4 coins", "31 do not");
   assert.equal(cardSkipNote(["ABCDEFGHIJKLMNOPQRSTUVWXYZ"]), "Skips 1 coin");
+  // Two coins can share a ticker: it is named once, and both are counted.
+  const coin = PROFILE_PNL.assets[0]!;
+  const unvalued = ["ABC", "ABC", "XYZ"].map((symbol, index) => ({ ...coin, coin_type: `0x${index}::coin::COIN`, symbol, total_usd: null }));
+  const { excluded } = pricedTotals({ assets: [coin, ...unvalued], wallet_sync: PROFILE_PNL.wallet_sync, totals: { realized_usd: null, unrealized_usd: null, total_usd: null } })!;
+  assert.equal(skipCount(excluded), "Skips 3 coins");
+  assert.equal(skipNote(excluded), "Skips ABC and XYZ");
   const svg = pnlCardSvg({ ...card, note: "Skips BCAT, NPCS and 4 more" });
   assert.equal(svg.split(">≈\u00a0−$170.00</text>").length, 2);
   assert.match(svg, /fill="#B5B5BF">Skips BCAT, NPCS and 4 more<\/text>/);

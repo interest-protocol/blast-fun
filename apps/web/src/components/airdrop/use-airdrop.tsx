@@ -9,16 +9,18 @@ import { blastWalletSigner } from "#web/components/social/commit/commit-signers.
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/social/coins/signers.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { createMainnetClient, signExactly } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
+import { atomsGrouped } from "@blast/core/web/format.ts";
+import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { airdropChain, estimateAirdropGas } from "./airdrop-chain.ts";
 import { AIRDROP_BATCH_SIZE, batchesOf, draftIssue, parseRows, sameAmountAtoms, totalAtoms, type RecipientList } from "#web/lib/airdrop/airdrop-model.ts";
-import { AirdropStopped, NOT_SAVED, isSameProgress, newRun, recordPhase, runAirdrop, runDone, runList, runRecipients, type AirdropRun, type BatchPhase, type BatchView } from "./airdrop-run.ts";
+import { AirdropStopped, NOT_SAVED, isSameProgress, newRun, recordPhase, runAirdrop, runDone, runList, runRecipients, runUnit, type AirdropRun, type BatchPhase, type BatchView } from "./airdrop-run.ts";
 import { forgetRun, readSavedRun, saveRun } from "./airdrop-storage.ts";
 import { useAirdropRows, type AirdropRows } from "#web/lib/airdrop/use-airdrop-rows.ts";
 
@@ -41,6 +43,15 @@ function readUnfinished(sender: string) {
 const hasEntries = (rows: readonly { address: string; amount: string }[]) => rows.some((row) => row.address || row.amount);
 
 const paidInFull = (outcome: string | AirdropRun): outcome is AirdropRun => typeof outcome !== "string" && runDone(outcome);
+
+function paidToast(run: AirdropRun): Parameters<ShowToast> {
+  const paid = runRecipients(run);
+  return [`Airdrop sent to ${paid.length} wallet${paid.length === 1 ? "" : "s"}`, {
+    id: `airdrop:${run.id}`,
+    sub: `${atomsGrouped(totalAtoms(paid), run.decimals)} ${runUnit(run)}`,
+    transaction: { digest: run.batches.at(-1)?.digest ?? null, status: "confirmed" },
+  }];
+}
 
 /** Nothing in flight and the run is this wallet's, so it can be cleared for a new one. */
 const clearable = (run: AirdropRun | null, running: boolean, sender: string | null): run is AirdropRun =>
@@ -88,6 +99,8 @@ function useShownRun(sender: string | null, draftRows: AirdropRows["rows"]) {
 export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
+  const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const active = useActiveWallet();
   const sender = active.wallet?.address ? normalizeSuiAddress(active.wallet.address) : null;
   const signing = useAirdropSigner();
@@ -147,6 +160,7 @@ export function useAirdrop(concurrency: number) {
     setRunning(true);
     setError(null);
     const owner = prepared.sender;
+    const sameViewer = captureViewer();
     const outcome = await withAirdropLock(owner, async () => {
       // Another tab may have sent batches since this one loaded: start from what is kept now. A different
       // kept airdrop, or none, means this tab is stale (another tab finished this one, cleared it, or started another): send nothing.
@@ -178,7 +192,10 @@ export function useAirdrop(concurrency: number) {
     setRunning(false);
     // Every wallet paid: their list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.
-    if (list && paidInFull(outcome)) draft.rows.reset(list.rows);
+    if (paidInFull(outcome)) {
+      if (list) draft.rows.reset(list.rows);
+      if (sameViewer()) toast(...paidToast(outcome));
+    }
     void refreshWalletCoinBalance(queries, owner, prepared.coinType);
   }
 
