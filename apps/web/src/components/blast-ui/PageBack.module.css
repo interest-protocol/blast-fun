@@ -11,7 +11,7 @@
   min-block-size: var(--back-size);
   min-inline-size: var(--back-size);
   max-inline-size: 100%;
-  margin-inline-start: -.375rem;
+  margin-inline-start: -.25rem;
   padding-inline-end: .5rem;
   border-radius: var(--rd-m);
   color: var(--ink-2);
