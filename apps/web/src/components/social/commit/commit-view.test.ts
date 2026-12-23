@@ -20,7 +20,6 @@ import {
   quoteCoinOf,
   saleDialogLine,
   saleFacts,
-  saleFooterLinkStyle,
   sourceThroughName,
   viaEntryOf,
   walletCoin,
@@ -252,17 +251,6 @@ test("§11: each lifecycle's line is the reference's words", () => {
   assert.equal(saleDialogLine(sale({ phase: "cancelled" }), now), "The target was missed, so everyone can claim a full refund.");
   // `closed` is this app's phase, which the reference has no state for.
   assert.equal(saleDialogLine(sale({ phase: "closed" }), now), "It closed. Blast is settling it on Sui; claims open once it has.");
-});
-
-test("§11: the footer link is quiet beside a primary action and a full-width button alone — the gate's rule", () => {
-  // Driven in the acceptance gate: a pending sale renders `a.sheet-link` next
-  // to "Notify me", every other state a full-width line button.
-  // `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both state the reverse; the
-  // gate wins (OA-23) and the conflict is in the ticket's record.
-  assert.equal(saleFooterLinkStyle("pending"), "quiet");
-  for (const phase of ["open", "closed", "funded", "trading", "cancelled"] as const) {
-    assert.equal(saleFooterLinkStyle(phase), "button", phase);
-  }
 });
 
 test("§11: the dialog's accessible name is the gate's string, and the via line names the right person", () => {

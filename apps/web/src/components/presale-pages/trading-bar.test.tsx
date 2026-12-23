@@ -49,7 +49,7 @@ test("the trade bar follows the app's supported venues", () => {
   assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), /id="coin-trade"|trading-entry/);
 });
 
-test("R3-34-AC-6: the open bar names its target and commitment action; pending and ended bars retain their actions", () => {
+test("R3-34-AC-6: the open bar names its target and commitment action; an upcoming or ended sale has no bar", () => {
   const html = (key: string) => classes(renderToStaticMarkup(
     <SocialViewerProvider callsign="kaimoreno" signedIn>
       <SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
@@ -59,9 +59,5 @@ test("R3-34-AC-6: the open bar names its target and commitment action; pending a
   assert.equal(bar?.querySelector(".t b.num")?.textContent, "73.68% of target");
   assert.equal(bar?.querySelector(".t span")?.textContent, "Closes in 6h 12m");
   assert.equal(bar?.querySelector('button.k-btn.pri[type="button"]:disabled')?.textContent, "Commit USDC");
-  const upcoming = html("sabl").match(/<div class="m-commitbar onSale">.*?<\/div>/)?.[0] ?? "";
-  assert.match(upcoming, /Opens in 11d 0h/);
-  assert.match(upcoming, /<time[^>]+>14 Oct ’26<\/time>/);
-  assert.match(upcoming, /<button aria-pressed="false"[^>]*>.*?Notify me<\/button>/);
-  for (const key of ["cblt", "hlcn"]) assert.doesNotMatch(html(key), /m-commitbar/, key);
+  for (const key of ["sabl", "cblt", "hlcn"]) assert.doesNotMatch(html(key), /m-commitbar/, key);
 });

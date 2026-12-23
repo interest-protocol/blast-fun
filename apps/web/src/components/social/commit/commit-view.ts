@@ -358,20 +358,3 @@ export function saleDialogLine(detail: CommitSaleRead, nowMs: number): string {
   }
 }
 
-/**
- * The footer link of the sale dialog, and *only* of the sale dialog: a quiet
- * `sheet-link` with a chevron next to a primary action (a pending sale's
- * "Notify me"), and a full-width line button when it stands alone.
- *
- * **This is the reference's rule, and it is the opposite of what
- * `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both say.** Driven in the
- * gate: a pending sale renders `a.sheet-link` and every other state renders
- * a full-width line button. The reference's own comment says why
- * ("next to a primary action it is a quiet link, as in the Blast dialog;
- * alone it is the button"). Recorded in the ticket as a documentation defect,
- * not resolved here: the gate wins (OA-23).
- */
-export function saleFooterLinkStyle(phase: PresalePhase): "quiet" | "button" {
-  return phase === "pending" ? "quiet" : "button";
-}
-

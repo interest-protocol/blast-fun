@@ -12,12 +12,6 @@ function Line({ children, width = 1.8, className }: Readonly<{ children: ReactNo
 type P = Readonly<{ className?: string }>;
 /** The list view: three lines. */
 export const RowsIcon = (p: P) => <Line {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Line>;
-export const BellIcon = (p: P) => (
-  <Line {...p}>
-    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
-    <path d="M10 20a2 2 0 0 0 4 0" />
-  </Line>
-);
 export const LockIcon = (p: P) => (
   <Line {...p}>
     <rect height="9" rx="2.5" width="14" x="5" y="11" />
