@@ -131,7 +131,8 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
 
   const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
   const amountAtoms = parsed.ok ? parsed.atomic : null;
-  const estimate = matches && !refreshing ? curveEstimate(curve, direction, amountAtoms, bps) : null;
+  const settled = matches && !refreshing;
+  const estimate = settled ? curveEstimate(curve, direction, amountAtoms, bps) : null;
   const balance = payBalance(session.balances, read, direction, pair);
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
@@ -139,7 +140,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     pair, direction, signedIn: viewer.signedIn, typed: field.typed,
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
-    estimate, state, moved,
+    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved,
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
@@ -285,6 +286,11 @@ function selectedCurveRead(read: Session["curve"], coinType: string): SelectedCu
 function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
   if (read.status === "ok") return { status: "ok", live: read.curve.launch.lifecycle === "Live" };
   return { status: read.status };
+}
+
+/** The curve, once settled, gives no price for a whole amount and a slippage. */
+function isUnpriced(settled: boolean, atoms: bigint | null, slippageBps: bigint | null, estimate: CurveEstimate | null): boolean {
+  return settled && atoms !== null && slippageBps !== null && estimate === null;
 }
 
 /** The SDK preview for the amount on the last curve read: what you get and the fewest you accept. */

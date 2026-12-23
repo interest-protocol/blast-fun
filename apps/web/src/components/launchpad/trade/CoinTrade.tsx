@@ -31,7 +31,6 @@ import type { ActionController } from "../transaction/controller";
 import { useCurvePayment, type CurvePayPrefill } from "./CurvePayment";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
 import { indicativeEstimate } from "./curve-trade-rail-model";
-import { CurveTradeFill } from "./CurveTradeFill";
 import type { TradeAvailability } from "./server-availability";
 import { TradeRail, type KnownCoin } from "./TradeRail";
 import {
@@ -275,23 +274,12 @@ function useCurveRail(
       problem={
         session.curve.status === "unavailable" ? session.curve.message : null
       }
-      paymentControl={payment.control}
-      paymentNote={payment.note}
-      paymentHeld={payment.held}
-      payAsset={payment.payAsset}
-      payBalance={payment.payBalance}
-      paymentReady={payment.ready}
+      payment={payment}
       estimate={(input, direction) => {
         if (!curve) return null;
         const funding = direction === "buy" ? payment.funding : undefined;
         if (funding === null) return null;
         return indicativeEstimate(curve, funding ? { ...input, amount: atomsGrouped(BigInt(funding), curve.quote.decimals) } : input, direction);
-      }}
-      receipt={(digest) => {
-        const trade = session.completed[digest];
-        return trade && trade !== "unavailable" && curve
-          ? <><CurveTradeFill trade={trade} curve={curve} iconUrl={session.coinIconUrl} />.</>
-          : null;
       }}
     />
   );

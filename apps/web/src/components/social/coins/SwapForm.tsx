@@ -41,7 +41,7 @@ import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
 import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, BALANCE_FAILED, type TradeAmount } from "../trade/trade-ticket.ts";
+import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, BALANCE_FAILED, WAITING, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
@@ -110,12 +110,12 @@ function quoteWithWalletFee(quote: SocialTradeQuote | null, mist: string | null)
 /** A sent trade still confirming: what the running verb on the button waits for. */
 const PENDING_LINE = "Waiting for your wallet. Check it before you trade again.";
 /** The line beside the button while a balance it needs is read. */
-const BALANCE_CHECK_LINE = "Checking your balance…";
+const BALANCE_CHECK_LINE = WAITING.balance;
 
 /** What a button that is off without a reason waits for, read out. */
 function waitWords(sessionPending: boolean | undefined, balancePending: boolean): string {
-  if (sessionPending) return "Restoring your session";
-  return balancePending ? BALANCE_CHECK_LINE : "Finding the best price";
+  if (sessionPending) return WAITING.session;
+  return balancePending ? WAITING.balance : WAITING.price;
 }
 const offeredNow = (quote: SocialTradeQuote) => isOffered(quote, Date.now());
 
