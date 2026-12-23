@@ -9,6 +9,8 @@ import {
 // Four cached window reads fit well inside the lease; a pass that outlives it is not published.
 const LEASE_MS = 3 * HOME_LANES_PUBLISH_MS;
 const READ_BUDGET_MS = 2 * HOME_LANES_PUBLISH_MS;
+/** The windows build one at a time (`createRefreshTurns`), so the day, which Home opens on, asks first. */
+const READ_ORDER = HOME_WINDOWS.toReversed();
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
@@ -70,13 +72,14 @@ export function createHomeLanesPublisher(options: Readonly<{
     const revision = Number(previous) + 1;
     if (!Number.isSafeInteger(revision)) throw new RangeError("Lanes revision exhausted.");
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
+    signal.throwIfAborted(); // stopped while claiming: no read may start, nobody would handle its failure
     // A hung read gives up at the budget (or at stop), so `tick` and `stop` never wait on it. The read is
     // the route's cached one, shared in flight with visitors, so it takes no signal (aborting it would fail
     // their requests); each of its queries ends at the replica pool's statement timeout
     // (`DATABASE_STATEMENT_TIMEOUT_MS`, 8 s by default), well inside the budget.
-    const reads = await untilAborted(Promise.all(HOME_WINDOWS.map((window) => read(window))), signal);
+    const reads = await untilAborted(Promise.all(READ_ORDER.map((window) => read(window))), signal);
     if (!visible()) return "disabled";
-    const byWindow = Object.fromEntries(HOME_WINDOWS.map((window, index) => [window, reads[index]!])) as Record<HomeWindow, AppHome>;
+    const byWindow = Object.fromEntries(READ_ORDER.map((window, index) => [window, reads[index]!])) as Record<HomeWindow, AppHome>;
     const clockMs = Math.min(...reads.map((each) => each.clock_ms));
     const lanes = homeLanesOf(byWindow, clockMs);
     // Validate what crosses to the hints processes: they refuse anything else.

@@ -3744,7 +3744,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
-test("filtered boards stay inside the builds' turns and hold one each, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
+test("filtered boards stay inside the builds' turns and hold two at most, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {
     let gate: PromiseWithResolvers<void> | undefined;
     let held = 0;
@@ -3776,7 +3776,7 @@ test("filtered boards stay inside the builds' turns and hold one each, so an ord
     // The next has the curves and hangs on its rows alone.
     held = 0;
     opened = gate = Promise.withResolvers<void>();
-    const rows = await hang("?window=24h&live_metrics=1&new_verified=1", 1);
+    const rows = await hang("?window=24h&live_metrics=1&new_verified=1", 2);
     gate = undefined;
     try {
       assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
@@ -3784,6 +3784,33 @@ test("filtered boards stay inside the builds' turns and hold one each, so an ord
       opened.resolve();
     }
     assert.equal((await rows.answer).status, 200);
+  }, { cached: true }));
+
+test("a filter that finds nothing cached leaves an ordinary board a turn too", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    const gate = Promise.withResolvers<void>();
+    let held = 0;
+    let hanging = true;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        if (hanging) {
+          held += 1;
+          await gate.promise;
+        }
+        return replica.read(...args);
+      },
+    }), 3);
+    const filter = read("?window=24h&live_metrics=1&new_verified=1");
+    while (held < 2) await sleep(10);
+    await sleep(300);
+    hanging = false;
+    try {
+      assert.equal(held, 2, "its bases, curves and rows hold two turns between them");
+      assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
+    } finally {
+      gate.resolve();
+    }
+    assert.equal((await filter).status, 200);
   }, { cached: true }));
 
 test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {

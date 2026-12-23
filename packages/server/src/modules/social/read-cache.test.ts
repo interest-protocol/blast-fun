@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import test from "node:test";
 import { createReadCache, sharedLoad } from "@blast/server/modules/social/read-cache.ts";
+import { createRefreshTurns } from "@blast/server/modules/social/refresh-turns.ts";
 import { createPublicReadCache } from "@blast/core/lib/public-read-cache.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-runtime.ts";
@@ -150,4 +151,76 @@ test("a load slower than a second runs once for every process, and its answer ex
   wall += 8_600;
   await setTimeout(260); // past the 250 ms local tier
   assert.equal(await read(c), 2, "ten seconds after the read began, the shared answer is gone");
+});
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("background refreshes take turns in the order asked, and a reader with nothing to be served never waits in the line", async () => {
+  let clock = 0;
+  const cache = createReadCache<string>(10, 8, () => clock, { ms: 20, label: "test", turns: createRefreshTurns(60_000) });
+  for (const key of ["24h", "6h", "1h"]) await cache.read(key, async () => `${key} old`);
+  clock = 15;
+  const started: string[] = [];
+  const gates = new Map<string, PromiseWithResolvers<string>>();
+  const inBackground = new Map<string, boolean | undefined>();
+  const load = (key: string) => (_: unknown, background?: boolean) => {
+    started.push(key);
+    inBackground.set(key, background);
+    const gate = Promise.withResolvers<string>();
+    gates.set(key, gate);
+    return gate.promise;
+  };
+  const publisher = (key: string) => cache.read(key, load(key), undefined, { background: true });
+
+  // The publisher's pass: three windows with an old answer, one never read.
+  assert.deepEqual(await Promise.all(["24h", "6h", "1h"].map(publisher)), ["24h old", "6h old", "1h old"], "old answers go out at once");
+  const cold = publisher("5m");
+  await flush();
+  assert.deepEqual(started, ["24h"], "one at a time");
+
+  assert.equal(await cache.read("6h", load("6h")), "6h old", "a reader with an old answer leaves the line as it is");
+  await flush();
+  assert.deepEqual(started, ["24h"]);
+  const visitor = cache.read("5m", load("5m"));
+  await flush();
+  assert.deepEqual(started, ["24h", "5m"], "the publisher's queued load starts for the reader who joins it");
+  gates.get("5m")!.resolve("5m new");
+  assert.deepEqual(await Promise.all([visitor, cold]), ["5m new", "5m new"]);
+  clock = 45;
+  const late = cache.read("1h", load("1h"));
+  const never = cache.read("30d", load("30d"));
+  await flush();
+  assert.deepEqual(started, ["24h", "5m", "1h", "30d"], "past the stale bound a queued refresh starts too, and so does a first read");
+  gates.get("1h")!.resolve("1h new");
+  gates.get("30d")!.resolve("30d new");
+  assert.deepEqual(await Promise.all([late, never]), ["1h new", "30d new"]);
+
+  gates.get("24h")!.reject(new Error("57014"));
+  await flush();
+  assert.deepEqual(started, ["24h", "5m", "1h", "30d", "6h"], "a failed load gives its turn to the next in line");
+  gates.get("6h")!.resolve("6h new");
+  await flush();
+  let age = -1;
+  assert.equal(await cache.read("6h", load("6h"), (ms) => { age = ms; }), "6h new");
+  assert.equal(age, 0, "an answer's age leaves out its time in the line");
+  assert.deepEqual(Object.fromEntries(inBackground), { "24h": true, "5m": false, "1h": false, "30d": false, "6h": true }, "each load knows whether somebody waits for it");
+});
+
+test("a load that hangs loses its turn, and its late end gives no second one away", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const turns = createRefreshTurns(1_000);
+  const order: string[] = [];
+  const [stuck, second, third] = ["stuck", "second", "third"].map((name) => turns.take().granted.then((release) => { order.push(name); return release; }));
+  const releaseStuck = await stuck!;
+  t.mock.timers.tick(999);
+  await flush();
+  assert.deepEqual(order, ["stuck"]);
+  t.mock.timers.tick(1);
+  await second;
+  releaseStuck!();
+  await flush();
+  assert.deepEqual(order, ["stuck", "second"], "the third still waits for the second");
+  (await second!)!();
+  (await third!)!();
+  assert.equal(typeof await turns.take().granted, "function", "an empty line grants at once");
 });
