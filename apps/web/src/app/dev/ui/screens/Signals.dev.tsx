@@ -61,6 +61,16 @@ const none = () => undefined;
 const PRICES: Readonly<Record<string, string>> = { [COINS.FERRO.coin_type]: "0.00118", [COINS.NOVA.coin_type]: "0.00079", [COINS.CUSTARD.coin_type]: "0.0031", [COINS.X69.coin_type]: "0.00042", [LONG.coin_type]: "0.0014" };
 const facts = { now: NOW, priceOf: (type: string) => PRICES[type] ?? null, curveOf: () => null, heldOf: (type: string) => type === COINS.NOVA.coin_type ? "$84" : null, hidden: false };
 
+/** Do now, as the page orders it: the claims, then the dev's sale of a held coin, then the coin many bought. */
+function toDoOf(items: readonly SignalItem[], claims: readonly ToDo[], trades: boolean) {
+  if (!trades) return doNow(claims, null, null);
+  const sale = devSales(items, NOW).find(({ coin: { coin_type } }) => coin_type === COINS.NOVA.coin_type);
+  const crowd = crowdBuy(items, NOW);
+  return doNow(claims,
+    sale ? saleToDo(sale, "$84", facts.priceOf(sale.coin.coin_type)) : null,
+    crowd ? crowdToDo(crowd, facts.priceOf(crowd.coin.coin_type), NOW) : null);
+}
+
 /** One fixed state of Signals. The filters, the people and the search work; the buttons do nothing. */
 export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>) {
   const { items, claims = [], trades = false, mode = "ready", waiting = 0, busy = false, ...first }: State = STATES[state];
@@ -73,9 +83,7 @@ export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>)
   const term = search.trim().toLowerCase();
   const matches = (...words: readonly (string | null | undefined)[]) => words.some(word => word?.toLowerCase().includes(term));
   const groups = signalGroups(itemsOf(items, chosen).filter(item => matches(...signalWords(item))), { kind, limit });
-  const sale = trades ? devSales(items, NOW).find(({ coin: { coin_type } }) => coin_type === COINS.NOVA.coin_type) ?? null : null;
-  const crowd = trades ? crowdBuy(items, NOW) : null;
-  const todo = doNow(claims, sale && saleToDo(sale, "$84", facts.priceOf(sale.coin.coin_type)), crowd && crowdToDo(crowd, facts.priceOf(crowd.coin.coin_type), NOW));
+  const todo = toDoOf(items, claims, trades);
   return <><KitDefs /><SignalsView
     act={({ act, name, mark }) => act.kind === "buy" ? <DoButton buy label="Buy" name={`Buy ${mark.symbol}`} /> : <DoButton busy={busy} label={act.kind === "sell" ? "Sell" : "Claim"} name={`${name}, ${mark.symbol}`} />}
     allClaims={claims.length > 3 ? "/claims" : null}

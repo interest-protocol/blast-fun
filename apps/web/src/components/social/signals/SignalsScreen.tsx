@@ -50,12 +50,54 @@ type Choice = Readonly<{ kind: SignalKind; person: string | null }>;
 const noToken = async () => null;
 const typeKey = (coinType: string) => coinKey(coinType) ?? coinType;
 
-function pageMode(pending: boolean, signedIn: boolean, { status, account }: Pick<UseSocialAccount, "status" | "account">, read: "loading" | "error" | "ready", opened: boolean): SignalsViewProps["mode"] {
-  if (pending || status === "loading") return "loading";
+function pageMode({ sessionPending, signedIn }: ReturnType<typeof useSocialViewer>, { status, account }: Pick<UseSocialAccount, "status" | "account">, read: "loading" | "error" | "ready", opened: boolean): SignalsViewProps["mode"] {
+  if (sessionPending || status === "loading") return "loading";
   if (!signedIn || status === "signed_out") return "visitor";
   if (!account) return status === "ready" ? "no-account" : status === "error" ? "error" : "loading";
   if (read === "error" && !opened) return "error";
   return opened ? "ready" : "loading";
+}
+
+/** What the reader looks at: a kind, a person, a search and how many rows. Each account comes back to its own. */
+function useFilters(visit: string) {
+  const [choice, setChoice] = useState<Choice>({ kind: "all", person: null });
+  useListContent(`${visit}:choice`, choice, setChoice, { restoreOnMount: true });
+  const search = useListSearch(`${visit}:search`, "signals");
+  const [limit, setLimit] = useState(STEP);
+  const choose = (next: Partial<Choice>) => {
+    setLimit(STEP);
+    setChoice(last => ({ ...last, ...next }));
+  };
+  return { choice, choose, search, limit, grow: () => setLimit(limit + STEP) };
+}
+
+/** What the reader picked of the signals the page opened with, and what of it came since. */
+function usePicked(accountId: string | undefined, first: Opened, live: readonly SignalItem[], older: readonly SignalItem[]) {
+  const { choice, ...filters } = useFilters(`signals:${accountId ?? ""}`);
+  const { kind } = choice;
+  const { search, limit } = filters;
+  const people = [...new Map([...first.people, ...signalPeople(older)].map(person => [person.callsign, person])).values()];
+  const person = people.find(({ callsign }) => callsign === choice.person) ?? null;
+  const who = person?.callsign ?? null;
+  // The person and the search first, then what waits: a row that only now has them is news too.
+  const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
+  const { rows, waiting } = steady(pick(first.items), pick(live));
+  const groups = signalGroups(uniqueItems([...rows, ...pick(older)]), { kind, limit });
+  const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
+  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen };
+}
+
+/** What the page opened with. Another wallet's money never stays on it. */
+function openedFor(kept: Opened | null, wallet: string | null): Opened | null {
+  return kept && (kept.wallet === null || kept.wallet === wallet) ? kept : null;
+}
+
+/** Do now for this search: the rows the page opened with and any other claim it knew, and what came `later`. A person's page is about them alone. */
+function toDoFor(who: string | null, { todo, known }: Opened, live: readonly ToDo[], search: ReturnType<typeof useListSearch>, hidden: boolean) {
+  if (who !== null) return { shown: [], later: [] };
+  const others = search.searching ? live.filter(({ key, act }) => act.kind === "claim" && known.has(key)) : [];
+  const shown = uniqueItems([...steady(todo, live).rows, ...others]).filter(({ name, mark }) => search.matches(name, mark.symbol));
+  return { shown: hidden ? shown.map(maskedToDo) : shown, later: live.filter(({ key }) => !known.has(key)) };
 }
 
 /** What more of an opened group is: rows the page already has, else older weeks until one has a wanted row. Null when that was all. */
@@ -229,31 +271,10 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const { pages, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
 
   const [kept, setOpened] = useState<Opened | null>(null);
-  // Another wallet's money never stays on the page.
-  const opened = kept !== null && [null, claims.wallet].includes(kept.wallet) ? kept : null;
+  const opened = openedFor(kept, claims.wallet);
   const first = opened ?? NOTHING;
 
-  const [choice, setChoice] = useState<Choice>({ kind: "all", person: null });
-  // Each account comes back to its own choice.
-  const visit = `signals:${account?.account_id ?? ""}`;
-  useListContent(`${visit}:choice`, choice, setChoice, { restoreOnMount: true });
-  const search = useListSearch(`${visit}:search`, "signals");
-  const [limit, setLimit] = useState(STEP);
-  const choose = (next: Partial<Choice>) => {
-    setLimit(STEP);
-    setChoice(last => ({ ...last, ...next }));
-  };
-
-  const people = [...new Map([...first.people, ...signalPeople(pages.olderItems)].map(person => [person.callsign, person])).values()];
-  const person = people.find(({ callsign }) => callsign === choice.person) ?? null;
-  const who = person?.callsign ?? null;
-  const { kind } = choice;
-  // The person and the search first, then what waits: a row that only now has them is news too.
-  const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
-  const { rows, waiting } = steady(pick(first.items), pick(live));
-  const items = uniqueItems([...rows, ...pick(pages.olderItems)]);
-  const groups = signalGroups(items, { kind, limit });
-  const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
+  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen } = usePicked(account?.account_id, first, live, pages.olderItems);
   useSeenPage(pages.fresh, opened !== null && !unseen);
 
   const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
@@ -265,11 +286,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const show = () => setOpened({ wallet: claims.wallet, items: live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
   // Shown once, whole: the skeletons give way in one step, and what comes later waits.
   if (!opened && settled) show();
-  // A search looks through every claim the page opened with, not only those that fit. A person's page is about them alone.
-  const found = search.searching ? claimRows.filter(({ key }) => first.known.has(key)) : [];
-  const mine = who === null ? uniqueItems([...steady(first.todo, doing.all).rows, ...found]) : [];
-  const todo = mine.filter(({ name, mark }) => search.matches(name, mark.symbol)).map(row => withSale(hidden ? maskedToDo(row) : row, soldBy));
-  const arrived = waitingFor(kind, waiting, who === null ? doing.all.filter(({ key }) => !first.known.has(key)) : []);
+  const { shown: todo, later } = toDoFor(who, first, doing.all, search, hidden);
 
   const { act, bolt, runner } = useRowActions({ claims, market, now });
 
@@ -283,9 +300,9 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       hasOlder={pages.hasMore}
       kind={kind}
       message={pages.message}
-      mode={pageMode(viewer.sessionPending ?? false, viewer.signedIn, { status, account }, pages.status, opened !== null)}
+      mode={pageMode(viewer, { status, account }, pages.status, opened !== null)}
       now={now}
-      older={moreRows && { more: () => { setLimit(limit + STEP); return moreRows(); }, reading: pages.reading }}
+      older={moreRows && { more: () => { grow(); return moreRows(); }, reading: pages.reading }}
       onKind={next => choose({ kind: next })}
       onPerson={next => choose({ person: next })}
       onRetry={account ? pages.retry : refresh}
@@ -296,8 +313,8 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       sections={groups.map(({ group, items: shown, fresh }) => ({ group, fresh, rows: shown.map(item => signalRow(item, facts)) }))}
       signIn={<SignInLink />}
       toClaim={hidden ? null : claimTotal(claimRows) || null}
-      todo={todo}
-      waiting={opened ? arrived : 0}
+      todo={todo.map(row => withSale(row, soldBy))}
+      waiting={opened ? waitingFor(kind, waiting, later) : 0}
       week={who ? personWeek(uniqueItems([...live, ...pages.olderItems]), who, now) : null}
     />
     {runner}

@@ -88,6 +88,15 @@ function Search({ placeholder, value = "", onChange }: NonNullable<DataListProps
   </FieldBox>;
 }
 
+/** Search first, then the one switch. No bar when a list has neither. */
+function Bar({ search, filter }: Pick<DataListProps<never>, "search" | "filter">) {
+  if (!search && !filter) return null;
+  return <div className={styles.bar}>
+    {search ? <Search {...search} /> : null}
+    {filter}
+  </div>;
+}
+
 /** What a row made: "+$1.12M · +1,245%". Beside a long name on a narrow phone the percent speaks alone; the row's sheet has both. */
 export function RowGain({ usd, pct }: Readonly<{ usd: ReactNode; pct?: ReactNode }>) {
   return pct ? <><span className={styles.wide}>{usd}{" · "}</span>{pct}</> : usd;
@@ -153,10 +162,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   return <section aria-label={label} className={styles.list}>
-    {search || filter ? <div className={styles.bar}>
-      {search ? <Search {...search} /> : null}
-      {filter}
-    </div> : null}
+    <Bar filter={filter} search={search} />
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? "" : undefined} data-slot="data-list">
       {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
