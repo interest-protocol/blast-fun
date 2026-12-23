@@ -24,6 +24,8 @@ const LEVELS = {
     ] },
     read: LINKED_READS.answered,
   },
+  checking: { verdict: { state: "checking", checks: [{ label: "Largest holder", value: "4.8%", state: "ok" }] }, read: LINKED_READS.none },
+  unrated: { verdict: { state: "unrated", checks: [] }, read: LINKED_READS.failed },
   // Any level short of High waits for the read, so only High shows without it.
   unavailable: { verdict: { state: "risk", checks: [{ label: "Top 10", value: "46%", state: "risk" }, { label: "Largest holder", value: "18%", state: "risk" }] }, read: LINKED_READS.failed },
 } as const satisfies Record<string, { verdict: CheckVerdictView; read: LinksRead }>;

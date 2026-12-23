@@ -2,6 +2,8 @@
 // exact atomic `bigint`, and atomic values become exact text. No floating
 // point touches an amount.
 
+import type { TradeBlock } from "#web/components/social/trade/trade-ticket.ts";
+
 export const DEFAULT_SLIPPAGE_BPS = 100n;
 
 const U64_MAX = (1n << 64n) - 1n;
@@ -17,6 +19,22 @@ export const AMOUNT_REFUSALS: Readonly<Record<AmountRefusal, string>> = {
   precision: "That amount has more decimal places than this asset allows.",
   overflow: "That amount is larger than Sui can carry.",
 };
+
+/** The same refusals in the main button's words. */
+const AMOUNT_BLOCKS: Readonly<Record<AmountRefusal, string>> = {
+  empty: "Enter an amount",
+  negative: "Enter an amount above zero",
+  zero: "Enter an amount above zero",
+  malformed: "Enter a plain number, like 12.5",
+  grouping: "Remove the comma",
+  precision: "Use fewer decimals",
+  overflow: "Enter a smaller amount",
+};
+
+/** Why an amount blocks the button. Nothing typed yet is not a mistake. */
+export function amountBlock(refusal: AmountRefusal): TradeBlock {
+  return { reason: AMOUNT_BLOCKS[refusal], field: "pay", ...(refusal === "empty" ? {} : { tone: "wrong" }) };
+}
 
 /** The entry a success leaves: the same trade with an empty amount, so a finished amount is never typed into (#1012). */
 export function freshTrade<Input extends Readonly<{ amount: string }>>(input: Input): Input {

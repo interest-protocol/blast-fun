@@ -51,8 +51,14 @@ export function answeredAt(state: Readonly<{ dataUpdatedAt: number; errorUpdated
   return Math.max(state.dataUpdatedAt, state.errorUpdatedAt);
 }
 
-/** `marketPoll`, at the fast pace while the read lacks trader stats (`statsRetrying`): at most about four extra reads. */
+/**
+ * The pace of those re-reads. The server keeps a holder read that finished late, but a public answer is shared for 10 s
+ * and served once more while it is renewed: at 6 s the renewed one is here after about 18 s, at 15 s it took 30 s.
+ */
+const STATS_POLL_MS = 6_000;
+
+/** `marketPoll`, at `STATS_POLL_MS` while the read lacks trader stats (`statsRetrying`): about ten reads in an open tab, most of them cache hits. */
 export function traderStatsPoll(listening: boolean, openedAt: number) {
   const poll = marketPoll(listening);
-  return (query: CoinsQuery) => statsRetrying(query.state.data, answeredAt(query.state), openedAt) ? pollInterval(15_000, query) : poll(query);
+  return (query: CoinsQuery) => statsRetrying(query.state.data, answeredAt(query.state), openedAt) ? pollInterval(STATS_POLL_MS, query) : poll(query);
 }

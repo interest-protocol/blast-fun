@@ -118,7 +118,7 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   // The ecosystem market link follows the detail (#765).
   assert.match(
     text(html),
-    /^Swap You pay Balance 412\.38 SUI SUI 25% 50% 75% Max You get Balance 860 USDC — USDC Enter an amount\. Swap$/,
+    /^Swap You pay Balance 412\.38 SUI SUI 25% 50% 75% Max You get Balance 860 USDC — USDC Enter an amount Enter an amount$/,
   );
   // The Buy/Sell segmented control and the old labels are gone.
   assert.doesNotMatch(html, /role="tablist"|Buy or sell|Trading opens soon/);
@@ -126,7 +126,7 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   assert.match(html, /aria-label="Change receive token \(USDC\)"/);
   assert.match(html, /aria-label="Flip: sell USDC for SUI instead" class="swapFlip" data-flip="" title="Flip"/);
   assert.doesNotMatch(html, /class="[^"]*txSum[^"]*"/, "no quote details before an amount is entered");
-  assert.match(html, /<p[^>]* id="([^"]+-cost)">Enter an amount\.<\/p>.*?<button(?=[^>]* aria-describedby="\1")(?=[^>]* data-trade="")(?=[^>]* disabled="")[^>]*>Swap<\/button>/, "the off button keeps its verb and names its reason line");
+  assert.match(html, /<button(?=[^>]* data-trade="")[^>]*><span[^>]*>Enter an amount<\/span><\/button>/, "the off button says why itself");
   // USDC is selectable on the sell side too (R3-33-AC-10).
   assert.match(render([{ kind: "coin", key: "usdc" }, { kind: "trade", key: "usdc" }]), /aria-label="Change sell token \(USDC\)"/);
 });

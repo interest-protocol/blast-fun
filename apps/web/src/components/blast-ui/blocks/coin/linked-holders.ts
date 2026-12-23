@@ -27,6 +27,8 @@ export type LinksRead = Readonly<{
   links: CoinLinks | null; updatedAt: number | null; pending: boolean; failed: boolean; retry: () => void;
   /** The engine does not cover this coin (a presale coin with no Blast launch): nothing to retry. */
   uncovered?: boolean;
+  /** Asked again after a failure, with no answer yet. */
+  retrying?: boolean;
   /** Fewer than `FEW_HOLDERS` hold the coin now (`withFewHolders`), whatever this read listed a minute ago. */
   fewHolders?: true;
   /** SuiNS names of the linked wallets and the dev the screen resolved (on-chain only), by address. */
@@ -104,7 +106,8 @@ export function linkedCheckState(read: LinksRead): LinkedState | "loading" | "fa
   // A coin the read does not cover never gets this check: the level stands on the rest. A failed
   // read might still answer, so the level waits for it unless another check is already High.
   if (read.uncovered) return "none";
-  if (read.failed) return "failed";
+  // Asking again after a failure is no first load: the word on screen stays until an answer.
+  if (read.failed || read.retrying) return "failed";
   return read.pending ? "loading" : undefined;
 }
 

@@ -144,7 +144,7 @@ export function useCoinLinks(coinType: string, expected: ExpectedDeployment | nu
   const mapped = days?.links ?? read.data;
   const named = useMemo(() => namedWallets(mapped, dev), [mapped, dev]);
   const names = useLinkedNames(named, mapShown);
-  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, uncovered: read.data === null, retry: () => void read.refetch() };
+  return { mainnet: expected?.network === "mainnet", distributions, links: read.data ?? null, days, names, dev, updatedAt: read.dataUpdatedAt || null, pending: read.isPending && (enabled || read.isFetching), failed: read.isError, retrying: read.isPending && read.isFetched, uncovered: read.data === null, retry: () => void read.refetch() };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { tradedToast } from "../trade/trade-result.ts";
 import { IDLE_TRADE_QUOTE, tradeRequestKey, type TradeQuoteSnapshot } from "#web/components/social/trade/trade-quotes.ts";
-import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
+import { CANT_TRADE, EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,7 +11,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, coinQuoteFacts, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, FINDING_PRICE, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, txRows, txSummary, usdText, type SwapWalletFee } from "./swap-model";
+import { canTrade, curveBuyOf, coinQuoteFacts, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, swapWalletFeeOf, txRows, txSummary, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -305,38 +305,36 @@ test("before the wallet read lands nobody is promised to pay the fee: a same-siz
 
 test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", () => {
   assert.deepEqual(cta({}), { label: "Swap", enabled: true, action: "trade", busy: false });
-  // KA-6: every off state keeps the verb; the reason goes on the line above it (DS rule 18).
-  assert.deepEqual(cta({ atoms: null, snapshot: IDLE_TRADE_QUOTE }), { label: "Swap", enabled: false, action: null, busy: false, reason: "Enter an amount." });
+  // DS rule 18: an off button says why itself; `label` stays the verb.
+  assert.deepEqual(cta({ atoms: null, snapshot: IDLE_TRADE_QUOTE }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Enter an amount", field: "pay" } });
   // AC-5: over the balance, and a pair with no route.
-  // Over the balance the button keeps its verb, off, and its reason goes on the line above it (DS rule 18, KA-6).
-  assert.deepEqual(cta({ atoms: 500_000_000_000n }), { label: "Swap", enabled: false, action: null, busy: false, reason: "Not enough SUI for this amount." });
-  assert.deepEqual(cta({ snapshot: answered(quoteOf({ unavailable_reason: "no_pool", amount_out: null })) }), { label: "Swap", enabled: false, action: null, busy: false, reason: "No market for this trade yet. Choose a different token." });
-  assert.equal(cta({ snapshot: answered(quoteOf({ unavailable_reason: "not_tradable" })) }).reason, "This coin isn’t trading yet.");
-  // A failed quote keeps the action's name, off; the error line above says what failed.
-  assert.deepEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", error: { code: "service_unavailable" } } }), { label: "Swap", enabled: false, action: null, busy: false });
+  assert.deepEqual(cta({ atoms: 500_000_000_000n }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } });
+  assert.deepEqual(cta({ snapshot: answered(quoteOf({ unavailable_reason: "no_pool", amount_out: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" } });
+  assert.equal(cta({ snapshot: answered(quoteOf({ unavailable_reason: "not_tradable" })) }).block?.reason, "This coin isn’t trading yet");
+  // A failed quote: the error line above says what failed, with its code.
+  assert.deepEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", error: { code: "service_unavailable" } } }), { label: "Swap", enabled: false, action: null, busy: false, block: CANT_TRADE });
   // AC-6: in flight (the first answer, or a refresh) and stale are off.
-  // The first answer keeps the action's name; the indicator (named FINDING_PRICE) appears after 300 ms.
-  assert.deepEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", loading: true } }), { label: "Swap", enabled: false, action: null, busy: false, quoting: true });
-  assert.notEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", loading: true } }).label, FINDING_PRICE, "the waiting words are the indicator's name, not the button's");
+  // No answer yet is no reason: the verb stays.
+  assert.deepEqual(cta({ snapshot: { ...IDLE_TRADE_QUOTE, key: "k", loading: true } }), { label: "Swap", enabled: false, action: null, busy: false });
   assert.deepEqual(cta({ snapshot: answered(quoteOf(), { loading: true }) }), { label: "Swap", enabled: false, action: null, busy: false });
   // The browser's estimate stays on while the same amount refreshes (the press seals); a new amount still waits.
   const estimate = answered(quoteOf({ quote_id: null, expires_at_ms: null }), { loading: true });
   assert.deepEqual([cta({ snapshot: estimate, estimate: true }).enabled, cta({ snapshot: estimate, estimate: true }).action], [true, "trade"]);
-  assert.equal(cta({ snapshot: { ...estimate, quote: null }, estimate: true }).quoting, true, "a new amount has no answer yet: it waits");
+  assert.deepEqual(cta({ snapshot: { ...estimate, quote: null }, estimate: true }), { label: "Swap", enabled: false, action: null, busy: false }, "a new amount has no answer yet: it waits");
   assert.equal(cta({ nowMs: NOW + 20_000 }).enabled, false, "expired at its expires_at_ms");
   assert.equal(cta({ snapshot: answered(quoteOf({ quote_id: null, expires_at_ms: null })) }).enabled, false, "shown but not offered");
   // The quote route's own refusals.
-  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, reason: "Not enough SUI for this amount." });
-  // The network fee's need is the money sentence's own words; the button is the verb, off.
-  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null, balance_failure: { reason: "gas", coin_type: SUI_COIN_TYPE, required_atoms: "2820419", available_atoms: "0" } })) }), { label: "Swap", enabled: false, action: null, busy: false });
-  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "blast_wallet_missing", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, reason: "Your Blast wallet isn’t ready yet." });
-  assert.deepEqual(cta({ balanceKnown: false }), { label: "Swap", enabled: false, action: null, busy: false, reason: "Your wallet could not load." });
+  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } });
+  // The line above keeps the exact figures of the fee.
+  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null, balance_failure: { reason: "gas", coin_type: SUI_COIN_TYPE, required_atoms: "2820419", available_atoms: "0" } })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI for the network fee", tone: "wrong" } });
+  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "blast_wallet_missing", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Your Blast wallet isn’t ready yet", tone: "wrong" } });
+  assert.deepEqual(cta({ balanceKnown: false }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Your wallet could not load", tone: "wrong" } });
   // AC-9: a visitor's button signs in.
-  assert.deepEqual(cta({ signedIn: false }), { label: "Sign in", enabled: true, action: "sign-in", busy: false, reason: "Sign in to swap." });
-  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "sign_in", quote_id: null })) }), { label: "Sign in", enabled: true, action: "sign-in", busy: false, reason: "Sign in to swap." });
-  // AC-8 and the gate's errors: `Swapping`, then the verb, off, for a moment while the line above says what failed.
+  assert.deepEqual(cta({ signedIn: false }), { label: "Sign in", enabled: true, action: "sign-in", busy: false });
+  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "sign_in", quote_id: null })) }), { label: "Sign in", enabled: true, action: "sign-in", busy: false });
+  // AC-8 and the gate's errors: `Swapping`, then off while the line above says what failed.
   assert.deepEqual(cta({ busy: true }), { label: "Swapping", enabled: false, action: null, busy: true });
-  assert.deepEqual(cta({ failed: true }), { label: "Swap", enabled: false, action: null, busy: false });
+  assert.deepEqual(cta({ failed: true }), { label: "Swap", enabled: false, action: null, busy: false, block: CANT_TRADE });
 });
 
 test("R3-33-AC-8: the toast is `Traded 100 USDC for 250 SUI` with the route under it, from what filled", () => {
@@ -517,9 +515,8 @@ test("trade actions name the focused coin and omit the payment already shown in 
   assert.equal(cta({ ...at(buy, USDC, KSTL), focus: null }).label, "Swap", "no coin in focus: unchanged");
   assert.equal(cta({ ...at(buy, USDC, KSTL) }).label, "Swap");
   assert.equal(cta({ focus: "kstl" }).label, "Swap", "another pair: unchanged");
-  // With no amount or over the balance the action's name stays, off, with its reason.
-  assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: null, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, reason: "Enter an amount." });
-  assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: KSTL.atoms + 1n, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, reason: "Not enough KSTL for this amount." });
+  assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: null, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, block: { reason: "Enter an amount", field: "pay" } });
+  assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: KSTL.atoms + 1n, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, block: { reason: "Not enough KSTL", tone: "wrong", field: "pay" } });
   assert.equal(cta({ ...at(sell, KSTL, USDC), busy: true, focus: "kstl" }).label, "Selling");
   assert.equal(tradeLabel(sell, KSTL, USDC, "kstl"), "Sell 47,604\u00a0KSTL");
 });

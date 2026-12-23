@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
+import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
   actionView, boardLine, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
   type ControlsState, type SwapMarket,
@@ -185,22 +186,20 @@ test("the button: select, enter, not enough, busy, done", () => {
   const repriced = actionView(buy, { ...idle, review: "Price changed. Review the new minimum." });
   assert.deepEqual(repriced.action, { verb: "Buy STONE" });
   assert.match(repriced.line?.text ?? "", /Buy at least 655,290.*Press again to trade/);
-  const empty = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, reason: "Enter an amount." }, cost: "Enter an amount." });
+  const empty = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Enter an amount", field: "pay" } }, cost: null });
   assert.deepEqual(empty, { action: { verb: "Buy STONE", block: { reason: "Enter an amount", field: "pay" } }, line: null });
   assert.equal(canPress(empty.action), false);
-  const short = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, reason: "Not enough SUI for this amount." }, cost: "Not enough SUI for this amount." });
+  const short = actionView(buy, { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, cost: null });
   assert.deepEqual(short, { action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, line: null }, "said once, on the button");
-  const off = (reason?: string, quoteError: string | null = null) => actionView(buy, { ...idle, quoteError, cta: { ...idle.cta, enabled: false, reason } }).action;
-  assert.equal(off("Your wallet could not load.").block?.reason, "Your wallet could not load");
-  assert.equal(off("No market for this trade yet. Choose a different token.").block?.reason, "No market yet. Pick another coin");
-  assert.equal(off("No market for this trade yet. Choose a different token.").block?.field, "get");
+  const off = (block?: TradeBlock, quoteError: string | null = null) => actionView(buy, { ...idle, quoteError, cta: { ...idle.cta, enabled: false, ...(block && { block }) } }).action;
   assert.deepEqual(off(), { verb: "Buy STONE", waiting: true }, "a quote on its way gives no reason");
-  const unread = { ...idle, cta: { ...idle.cta, action: null, enabled: false, reason: "Your wallet could not load." } };
-  assert.deepEqual(actionView(buy, { ...unread, inBalancePending: true }).action, { verb: "Buy STONE", waiting: true }, "a balance on its way is not a failure");
+  const unread = { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Your wallet could not load", tone: "wrong" as const } } };
   const retryBalance = () => undefined;
   assert.deepEqual(actionView(buy, { ...unread, retryBalance }).action.block, { reason: "Balance didn’t load. Try again", fix: retryBalance });
   assert.equal(off(undefined, "Couldn’t get a price. Try again.").block?.reason, "Can’t trade right now", "the line has the details");
-  for (const action of [off("x"), off()]) assert.equal(canPress(action), false);
+  const rereading = actionView(buy, { ...idle, quoteError: "Not enough USDC.", inBalancePending: true, cta: { ...idle.cta, enabled: false } });
+  assert.deepEqual(rereading.action, { verb: "Buy STONE", waiting: true }, "a balance read again may clear the failure");
+  for (const action of [off({ reason: "x" }), off()]) assert.equal(canPress(action), false);
   const busy = actionView(buy, { ...idle, cta: { ...idle.cta, busy: true } }).action;
   assert.deepEqual(busy, { verb: "Buy STONE", working: "Buying…" });
   const bought = actionView(buy, { ...idle, successful: true }).action;

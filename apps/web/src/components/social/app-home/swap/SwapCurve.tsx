@@ -19,7 +19,7 @@ import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad
 import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
-import { AMOUNT_REFUSALS, parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
+import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
@@ -137,7 +137,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
 
   const base = curveControls({
     pair, direction, signedIn: viewer.signedIn, typed: field.typed,
-    refusal: parsed.ok ? null : AMOUNT_REFUSALS[parsed.reason], amountAtoms, balance,
+    refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
     estimate, state, moved,
   });

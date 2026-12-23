@@ -241,7 +241,7 @@ test("a coin read re-reads fast only while it lacks trader stats, for the page's
   assert.equal(statsRetrying(bonding, opened + 1_000, opened), true, "a bonding coin waits too");
   const query = (data: Answer, at: number) => ({ state: { status: "success", data, dataUpdatedAt: at, errorUpdatedAt: 0, dataUpdateCount: 5, errorUpdateCount: 0 } });
   const within = (ms: number, base: number) => ms >= base && ms <= base * 1.2;
-  assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + 1_000)), 15_000));
+  assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + 1_000)), 6_000));
   assert.ok(within(traderStatsPoll(true, opened)(query(bare, opened + STATS_RETRY_MS)), 60_000));
   assert.ok(within(traderStatsPoll(true, opened)(query(read, opened + 1_000)), 60_000));
 });

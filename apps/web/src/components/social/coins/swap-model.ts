@@ -388,7 +388,7 @@ export function coinQuoteFacts(input: Readonly<{
  */
 export function costSentence(input: Readonly<{ inCoin: WalletCoinView; outCoin: WalletCoinView; quote: SocialTradeQuote | null; focus: string | null; atoms: bigint | null }>): string | null {
   const { inCoin, outCoin, quote } = input;
-  // A short wallet: the button is off and the line says `Not enough SUI for this amount.` (the button's reason) instead.
+  // A short wallet: the button says `Not enough SUI` instead.
   if (input.atoms !== null && input.atoms > inCoin.atoms) return null;
   if (quote === null || quote.unavailable_reason !== null || quote.in_coin !== inCoin.coinType || quote.out_coin !== outCoin.coinType) return null;
   const short = quote.offer_refused === "insufficient_balance" ? quote.balance_failure : null;
@@ -446,22 +446,15 @@ export function tradeLabel(quote: SocialTradeQuote, inCoin: WalletCoinView, outC
   }
 }
 
-/** While the first answer for an amount is asked: the indicator's accessible name, never the button's visible words. */
-export const ENTER_AMOUNT_LINE = "Enter an amount.";
-export const FINDING_PRICE = "Finding the best price";
-
 /**
- * The button (§14.1), a short verb (KA-6): `Sign in` for a visitor (the line
- * above says `Sign in to swap.`); in every
- * off state the action's name (`Swap`, `Buy …`, `Sell …`), off, with why on
- * the line above as its `reason` (DS rule 18): `Enter an amount.`, `Not enough
- * ${symbol} for this amount.`, no route, a wallet that did not load or is not
- * ready. After a failure the button is the verb, off, for a moment while the
- * line above says what failed, with its code. `Swapping` (`Buying`,
- * `Selling`) while the trade runs, and the verb on only for a quote that was
- * offered (dry-run from this wallet) and has not expired. When the wallet pays
- * the network fee, the button still says `Swap` and the money sentence names
- * the fee. While a quote is in flight or stale the button is off (R3-33-AC-6).
+ * The button (§14.1), a short verb (KA-6): `Sign in` for a visitor; `Buying…`
+ * while the trade runs; the verb on only for a quote that was offered (dry-run
+ * from this wallet) and has not expired. In every other state it is off, and
+ * its `block` is what the button then says (DS rule 18): `Enter an amount`,
+ * `Not enough SUI`, no route, a wallet that did not load or is not ready.
+ * With no `block` a price or the session is being read, and the verb stays
+ * (R3-33-AC-6). After a failure the line above keeps what failed, with its
+ * code. When the wallet pays the network fee, the money sentence names it.
  */
 export function swapCta(input: Readonly<{
   signedIn: boolean;
@@ -487,11 +480,12 @@ export function swapCta(input: Readonly<{
     label: title,
     quotedLabel: snapshot.quote === null ? title : tradeLabel(snapshot.quote, inCoin, outCoin, input.focus ?? null),
     busyLabel: progressVerb(title),
-    signIn: { label: "Sign in", reason: "Sign in to swap." },
-    emptyReason: ENTER_AMOUNT_LINE,
-    walletReason: "Your Blast wallet isn’t ready yet.",
-    insufficient: (gas) => gas ? {} : { reason: `Not enough ${inCoin.symbol} for this amount.` },
-    unavailable: (reason) => reason === "no_pool" ? "No market for this trade yet. Choose a different token." : `${unavailableText(reason)}.`,
+    insufficient: (gas) => gas
+      ? { reason: "Not enough SUI for the network fee", tone: "wrong" }
+      : { reason: `Not enough ${inCoin.symbol}`, tone: "wrong", field: "pay" },
+    unavailable: (reason) => reason === "no_pool"
+      ? { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" }
+      : { reason: unavailableText(reason), tone: "wrong" },
   });
 }
 
