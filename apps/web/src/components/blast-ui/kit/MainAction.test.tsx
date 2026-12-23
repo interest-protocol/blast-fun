@@ -191,6 +191,21 @@ test("a press that starts while the button is off or says something else never t
   }
 });
 
+test("a press does nothing when the amount or address it would send changed under it", async (t) => {
+  const view = await mount(t);
+  for (const [events, ends] of [[[down()], up()], [[SPACE_DOWN], SPACE_UP]] as const) {
+    view.pause();
+    await view.draw({ terms: "SUI 2 0xb" });
+    await view.send(...events);
+    await view.draw({ terms: "SUI 5 0xb" });
+    await view.send(...ends);
+    assert.deepEqual(view.ran, []);
+  }
+  view.pause();
+  await view.press();
+  assert.deepEqual(view.ran, ["trade"], "the next press sends what it shows");
+});
+
 test("presses that overlap never trade when they began on a waiting button", async (t) => {
   const view = await mount(t);
   const overlaps: Record<string, [waiting: Sent[], ready: Sent[]]> = {
