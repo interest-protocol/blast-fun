@@ -4,6 +4,7 @@ import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { TOP_COINS_MARKET_SQL } from "@blast/server/modules/social/happening/top-coins.ts";
+import { useFixtureClock } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { seedChainRead, type ChainPresaleRow } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 
 export const NOW = 1_790_000_000_000;
@@ -124,6 +125,8 @@ export async function seedTopCoins(admin: Pool, scale: TopCoinsScale = SMALL_SCA
   await admin.query("CREATE INDEX top_coins_activity_time ON blast_infra_fixture.activity (timestamp_ms DESC)");
   await admin.query("CREATE INDEX top_coins_activity_coin ON blast_infra_fixture.activity (coin_type, timestamp_ms DESC)");
   await admin.query("CREATE INDEX top_coins_activity_actor ON blast_infra_fixture.activity (actor, timestamp_ms DESC)");
+  // Prices are read only while the chain tip is under 30 s old, and a slow run takes longer than that.
+  await useFixtureClock(admin, NOW);
   await admin.query("ANALYZE");
 }
 
