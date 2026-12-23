@@ -404,6 +404,8 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
+    // No share to take of a zero balance, nor of one still being read: the amount known until then may be an old one.
+    empty: controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms),
     ...slippageView(state, controls, choosingLocked, action, line),
   };
 
@@ -473,7 +475,7 @@ function payView(pair: SwapPair, controls: SwapControls, typed: string, hidden: 
   return {
     coin: swapCoinOf(pair.pay),
     amount: typed,
-    balance: payBalance(controls.inCoin, controls.inBalanceShown, hidden),
+    balance: payBalance(controls.shownCoin ?? controls.inCoin, controls.inBalanceShown, hidden),
     balancePending: controls.inBalancePending,
     usd: usdFigure(controls.panels.inUsd, amountTyped(typed)),
   };

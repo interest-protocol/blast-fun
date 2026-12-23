@@ -32,6 +32,7 @@ import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { ratioText } from "#web/components/social/coins/swap-model.ts";
 import { amtExact } from "@blast/core/web/exact-amount.ts";
+import { balanceFigure } from "#web/lib/market-format.ts";
 import swapStyles from "#web/components/social/coins/coins.module.css";
 import { parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
@@ -183,7 +184,7 @@ function payingCoin<Input extends TradeInput>(
 
 function balanceDisplay(balance: bigint | null, decimals: number | null) {
   if (balance === null || decimals === null) return { balanceText: null, balanceShort: null };
-  return { balanceText: atomsGrouped(balance, decimals), balanceShort: amtExact({ n: balance, scale: decimals }) };
+  return { balanceText: atomsGrouped(balance, decimals), balanceShort: balanceFigure(balance, decimals) };
 }
 
 /** The coin each field names: a buy pays the quote and gets the traded coin; a sell the other way round. */
@@ -365,7 +366,7 @@ function TradeReceive({ id, asset, unit, received, buying, balances, pending, us
   const held = buying ? balances?.meme : balances?.quote;
   const balance = held === undefined || asset === null
     ? <TradeBalance id={`${id}-receive-balance`} pending={pending} />
-    : <TradeBalance id={`${id}-receive-balance`} figure={<CopyValue label="balance" value={`${atomsGrouped(held, decimals)} ${unit?.symbol ?? ""}`.trim()}>{amtExact({ n: held, scale: decimals })}</CopyValue>} unit={unit?.symbol} />;
+    : <TradeBalance id={`${id}-receive-balance`} figure={<CopyValue label="balance" value={`${atomsGrouped(held, decimals)} ${unit?.symbol ?? ""}`.trim()}>{balanceFigure(held, decimals)}</CopyValue>} unit={unit?.symbol} />;
   return (
     <TradePanel kind="receive" label="You get" value={receivedText} muted={received === null} balance={balance} coin={<FixedCoin coin={unit} />} usd={usd} />
   );
@@ -446,7 +447,7 @@ function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, co
 }>) {
   return <AmountPresets
     selected={(percents) => pickedTradePreset(state.input.amount, amount.balance, amount.decimals, percents)}
-    disabled={!ready || !amount.editable || amount.balance === null} onPick={(preset) => {
+    disabled={!ready || !amount.editable || amount.balance === null} off={() => !amount.balance} onPick={(preset) => {
     if (amount.balance === null || amount.decimals === null) return;
     controller.edit({ ...state.input, amount: tradePresetAmount(preset, amount.balance, amount.decimals) });
   }} />;

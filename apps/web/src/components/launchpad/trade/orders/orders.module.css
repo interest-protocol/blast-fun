@@ -92,5 +92,7 @@
 .extra > div { min-height: 2rem; overflow-wrap: anywhere; }
 .extra b { color: var(--ink); text-align: end; }
 /* The swap before an order: each coin keeps its mark beside its name, and a narrow card breaks between the two. */
-.swapPair { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 .25rem; }
-.swapPair > span { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
+/* Both coins always show: two long names share the line, each cut at its own end. */
+.swapPair { display: flex; justify-content: flex-end; gap: .25rem; }
+.swapPair > span { display: flex; align-items: center; gap: .25rem; min-inline-size: 3rem; }
+.swapPair > span > :last-child { overflow: hidden; text-overflow: ellipsis; }

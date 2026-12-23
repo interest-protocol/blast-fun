@@ -1,0 +1,156 @@
+"use client";
+
+import clsx from "clsx";
+import { useId, useRef, useState, type ReactNode } from "react";
+
+import { NO_VALUE } from "@blast/core/web/format.ts";
+
+import { Collapse } from "../Collapse.tsx";
+import { DiagnosticText } from "../DiagnosticText.tsx";
+import { SkeletonText } from "../Skeleton.tsx";
+import { DisclosureButton } from "./DisclosureButton.tsx";
+import { SmoothHeight, useLeaving, useStateReveal } from "./form-motion.tsx";
+import { MainAction, type MainActionProps } from "./MainAction.tsx";
+import styles from "./TransactionForm.module.css";
+
+/** One fact: its name on the left, its value on the right. */
+export type FormFact = Readonly<{
+  /** One to three words: "Minimum received", "Network fee". */
+  label: string;
+  /** Null while it is not known: a placeholder during a read, else a dash. */
+  value: ReactNode;
+  /** `warn`: read this before the press. `down`: it costs the trader. */
+  tone?: "warn" | "down";
+  /** A wallet address in full, on its own lines under its name. Nothing else is long enough to need it. */
+  wide?: true;
+}>;
+
+export type TransactionFormProps = Readonly<{
+  "aria-label": string;
+  /** What the trader sets: `AmountField`, then `FlipButton` and `AmountOutput` when something comes back. One input or two, they start here. */
+  inputs: ReactNode;
+  /** The form's choices, a `FormSetting` line each. */
+  settings?: ReactNode;
+  /** What the press costs and does. A sentence has no place on a form: a risk is a row too ("Once sent", "Cannot be reversed"). */
+  facts: readonly FormFact[];
+  /** Rows few traders need, behind Details. What can cost the trader money stays in `facts`. */
+  details?: readonly FormFact[];
+  /** Set by a form whose button must open Details to reach a field in it. */
+  detailsOpen?: boolean;
+  onDetailsOpen?: (open: boolean) => void;
+  /** The rows are being read. */
+  waiting?: boolean;
+  /** What the wallet signs cannot change under it: nothing can be set, whatever the button is by then. */
+  locked?: boolean;
+  /** Why the last press failed. Why the form cannot be sent yet belongs in `action.block`. */
+  error?: string | null;
+  /** What came of a press that did not fail: cancelled in the wallet, or a link to the transaction on its way. */
+  notice?: ReactNode;
+  /** The main button, or the link that stands in for it: Sign in. */
+  action: MainActionProps | Readonly<{ link: ReactNode }>;
+  /** Beside the main button while it applies: Undo, Cancel. */
+  second?: ReactNode;
+  /** Wraps the message and the button, so both stay in reach above a phone's keyboard or in a sheet's footer. */
+  dock?: (end: ReactNode) => ReactNode;
+} & Record<`data-${string}`, string | boolean | undefined>>;
+
+/**
+ * The one layout of every form that builds a transaction. Its places never change order: what you set, its
+ * settings, the facts, what went wrong, the button. A trader who knows one form knows them all (Jose, 2026-12-23).
+ * A place that changes height moves there, and what changes in it fades: nothing in a form jumps.
+ */
+export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked = false, error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
+  const id = useId();
+  const message = `${id}-message`;
+  const link = "link" in action ? action.link : null;
+  const button = "link" in action ? null : action;
+  const end = <div>
+    <SmoothHeight><Message error={error} id={message} notice={notice} /></SmoothHeight>
+    <SmoothHeight className={clsx(styles.actions, second && styles.pair)}>
+      <div>{link}{button ? <MainAction data-trade="" {...button} aria-describedby={clsx(button["aria-describedby"], message)} /> : null}</div>
+      {second}
+    </SmoothHeight>
+  </div>;
+  return <section {...props} className={styles.form}>
+    <fieldset className={styles.fields} disabled={locked || Boolean(button?.working)}>
+      <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight>
+      {settings ? <div className={styles.settings}>{settings}</div> : null}
+    </fieldset>
+    <div className={styles.rows}>
+      <SmoothHeight><FactRows aria-label="Trade facts" rows={facts} waiting={waiting} /></SmoothHeight>
+      {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}
+    </div>
+    {dock ? dock(end) : end}
+  </section>;
+}
+
+/** What the last press came to: it rises from the button that was pressed, and fades when the next press clears it. */
+function Message({ id, error, notice }: Readonly<{ id: string; error: string | null; notice: ReactNode }>) {
+  const shown = useRef<HTMLDivElement>(null);
+  const gone = useRef<HTMLDivElement>(null);
+  const told = notice !== null && notice !== undefined && notice !== false;
+  const state = error ?? (typeof notice === "string" ? notice : told ? "notice" : "");
+  useStateReveal(state, shown, 4);
+  const left = useLeaving(state, error ?? notice, error !== null, gone);
+  return <div className={styles.message} id={id}>
+    {state ? <div data-failed={error !== null || undefined} key={error !== null ? "error" : "notice"} ref={shown} role={error !== null ? "alert" : "status"}>{saidWords(error ?? notice)}</div> : null}
+    {left ? <div aria-hidden="true" className={styles.leaving} data-failed={left.failed || undefined} inert key="leaving" ref={gone}>{saidWords(left.shown)}</div> : null}
+  </div>;
+}
+
+/** An error's code and reference take their own quiet line. */
+const saidWords = (said: ReactNode) => (typeof said === "string" ? <DiagnosticText message={said} /> : said);
+
+/**
+ * Facts as rows, alone, for a receipt or a review. A row is one line: a name of one to three words and one
+ * figure. What does not fit is worded shorter, or is two rows (Jose, 2026-12-23).
+ */
+export function FactRows({ rows, waiting = false, ...props }: Readonly<{ "aria-label"?: string; rows: readonly FormFact[]; waiting?: boolean }>) {
+  return <dl {...props} className={styles.facts}>
+    {rows.map(({ label, value, tone, wide }) => <div data-wide={wide} key={label}>
+      <dt>{label}</dt>
+      <FactValue tone={tone} value={value} waiting={waiting} />
+    </div>)}
+  </dl>;
+}
+
+/** A value fades in where its placeholder was. One that only changes, as a live quote does, just changes. */
+function FactValue({ value, tone, waiting }: Pick<FormFact, "value" | "tone"> & Readonly<{ waiting: boolean }>) {
+  const words = useRef<HTMLSpanElement>(null);
+  const known = value !== null && value !== undefined;
+  useStateReveal(known ? "known" : waiting ? "waiting" : "none", words);
+  return <dd data-tone={tone}><span ref={words}>{known ? value : waiting ? <SkeletonText>0.000 SUI</SkeletonText> : <span className={styles.unknown}>{NO_VALUE}</span>}</span></dd>;
+}
+
+function Details({ rows, waiting, open: held, onOpen }: Readonly<{ rows: readonly FormFact[]; waiting: boolean; open?: boolean; onOpen?: (open: boolean) => void }>) {
+  const id = useId();
+  const [own, setOwn] = useState(false);
+  const open = held ?? own;
+  return <>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.toggle} onClick={() => { setOwn(!open); onOpen?.(!open); }} variant="ghost">Details</DisclosureButton>
+    <Collapse id={id} open={open}><FactRows rows={rows} waiting={waiting} /></Collapse>
+  </>;
+}
+
+/** One setting on one line: its name, then its field or its choices. */
+export function FormSetting({ label, htmlFor, children, more, open = false }: Readonly<{
+  label: string;
+  /** The field it names; a row of choices carries its own name. */
+  htmlFor?: string;
+  children: ReactNode;
+  /** What a switch opens under it. It opens in one move, so the settings below slide down with it. */
+  more?: ReactNode;
+  open?: boolean;
+}>) {
+  const line = useRef<HTMLDivElement>(null);
+  const setting = <div ref={line} className={styles.setting}>
+    {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}
+    <div>{children}</div>
+  </div>;
+  if (more === undefined) return setting;
+  const itsSwitch = () => line.current?.querySelector<HTMLElement>("[role='switch']") ?? null;
+  return <div>
+    {setting}
+    <Collapse focusOnClose={itsSwitch} keepMounted={false} open={open}><div className={styles.more}>{more}</div></Collapse>
+  </div>;
+}
