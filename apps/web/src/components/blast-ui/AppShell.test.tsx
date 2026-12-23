@@ -126,7 +126,7 @@ test("balance loading, unavailable and zero states retain the amount control wit
     assert.match(bar, /class="button accountBalance"/);
     assert.doesNotMatch(bar, /Total balance/);
     if (portfolio.status === "loading") {
-      assert.match(bar, /Portfolio value, Loading…/);
+      assert.match(bar, /Portfolio value, Loading\. /);
       assert.match(bar, /data-nav-bal=""><span aria-hidden="true" class="balancePlaceholder"><\/span>/);
     } else {
       const expected = portfolio.status === "unavailable" ? "Unavailable" : "$0.00";

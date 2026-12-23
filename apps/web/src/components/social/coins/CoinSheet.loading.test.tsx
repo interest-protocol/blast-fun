@@ -150,7 +150,7 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     to.blur();
   });
   const withdrawButton = () => [...container.querySelectorAll("button")].find((button) => /Withdraw 10/.test(button.textContent ?? ""));
-  assert.ok(container.querySelector('[aria-label="Looking up SuiNS name…"]'));
+  assert.ok(container.querySelector('[aria-label="Looking up SuiNS name"]'));
   assert.equal(withdrawButton(), undefined, "an unresolved name cannot be submitted");
 
   await act(async () => {

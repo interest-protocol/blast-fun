@@ -69,7 +69,7 @@ export function callsignMessage(check: CallsignCheck): CallsignMessage {
     case "invalid":
       return { text: "Use 3 to 20 characters. Start and end with a letter or number.", tone: "bad" };
     case "checking":
-      return { text: "Checking…", tone: "muted" };
+      return { text: "Checking availability", tone: "muted" };
     case "available":
       return { text: `@${check.callsign} is available`, tone: "ok" };
     case "taken":
