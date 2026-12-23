@@ -10,6 +10,7 @@ import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts"
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/RouteLoading.module.css";
+import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
 import { SaleBackBar, SaleView } from "./SaleView";
@@ -40,7 +41,7 @@ const SKELETON_CARDS = [
   { title: "Terms", rows: 3, folded: false },
 ];
 
-/** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card and the terms. */
+/** The Sale board's frame while the sale reads: the head (mark, name, pills, metadata), the main card and the terms. */
 export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
   if (listed) return <CoinLoading />;
   return (
@@ -56,21 +57,15 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
         {listed === undefined ? <div aria-hidden="true" className={cx("backbar")} data-page-head=""><Text>Back</Text></div> : <SaleBackBar listed={listed} />}
       </div>
       <div className={cx("sale-main")}>
-        <div className={cx("sale-head")}>
-          <div aria-hidden="true" className={cx("sale-cover")}>
-            <span className={clsx(cx("sale-cover-art"), styles.shape)} />
-            <span className={cx("skeleton-mark")} data-artwork-size={84} />
-          </div>
-          <div aria-hidden="true" className={cx("sale-id")}>
-            <div className={cx("sale-id-text")}>
-              <div className={cx("sale-name-row")}>
-                <h1 className={cx("sale-name")}><Text>Presale name</Text> <span className={cx("sale-ticker")}><Text>$Symbol</Text></span></h1>
-                <span className={cx("sale-pills")}>{["Live", "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
-              </div>
-              <span className={cx("sale-meta skeleton-meta")}>{["Created by 0x0000…0000", "Address 0x0000…0000"].map((byline) => <span key={byline}><Text>{byline}</Text></span>)}</span>
+        <div aria-hidden="true" className={clsx(coinStyles.presaleHead, cx("sale-head"))}>
+          <div className={coinStyles.presaleTitle}>
+            <div className={coinStyles.identity} data-compact="">
+              <span className={coinStyles.heroMark}><span className={styles.shape} /></span>
+              <h1><Text>Presale name</Text></h1>
             </div>
-            <span className={cx("sale-actions")}><span className={clsx(cx("skeleton-actions"), styles.shape)} /></span>
+            <span className={cx("sale-pills")}>{["Live", "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
           </div>
+          <div className={coinStyles.headerMetadata}><Text>Coin Promote Dev account</Text></div>
         </div>
         {listed === false ? <div className={cx("sale-body")} data-sale-content="">
           <section aria-hidden="true" className={clsx(cx("card sale-raise"), fade.surface)}>

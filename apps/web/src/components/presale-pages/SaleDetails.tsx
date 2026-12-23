@@ -120,7 +120,7 @@ export function CoverButton({ sale, details }: Readonly<{ sale: SocialPresaleSum
   });
   return (
     <>
-      <IconButton aria-label={busy ? "Uploading cover" : "Change cover"} busy={busy} onClick={() => input.current?.click()} size="lg" title="Change cover" tone="raised">
+      <IconButton aria-label={busy ? "Uploading cover" : "Change cover"} busy={busy} onClick={() => input.current?.click()} size="sm" title="Change cover" hit>
         <ImageIcon className="k-ico" />
       </IconButton>
       <input accept={COVER_TYPES} aria-label="Cover image" className={styles.file} onChange={onChange} ref={input} tabIndex={-1} type="file" />

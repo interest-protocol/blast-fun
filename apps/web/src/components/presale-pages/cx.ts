@@ -29,5 +29,4 @@ export const presaleSlots = {
   overlay: "ovl",
   saleHolderAccount: "sale-holder-account",
   tradingChartLoading: "trading-chart-loading",
-  watchlist: "watchlist",
 } as const;

@@ -102,7 +102,6 @@ test("the shared chart leads, history is open, and participants get an allocatio
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView
     detail={sale}
     nowMs={FIXTURE_NOW}
-    watch={{ on: false, toggle: () => undefined }}
     position={<div role="alert">Your position could not load.</div>}
     tradingClaims={<ButtonBase>Claim 440,000,000 KSTL</ButtonBase>}
     viewerEntry={fixtureViewerEntry("kstl")}
@@ -110,7 +109,7 @@ test("the shared chart leads, history is open, and participants get an allocatio
   assert.match(html, /role="alert">Your position could not load/);
   const doc = JSDOM.fragment(html);
   assert.ok(doc.querySelector("[data-coin-chart-header] [data-coin-identity]"));
-  assert.equal(doc.querySelectorAll("[data-blast-star], [data-feel-follow]").length, 0, "a listed presale uses the coin header's icon, not the open sale's buttons");
+  assert.equal(doc.querySelectorAll("[data-feel-follow]").length, 0, "a listed presale uses the coin header's icon");
   assert.equal(doc.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position could not load."));
   assert.ok(html.indexOf("Your position could not load.") < html.indexOf("Claim 440,000,000"));
@@ -224,11 +223,11 @@ test("the coin's identity carries its essential facts and actions; the supply is
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), history);
   const detail = { ...sale, presale: { ...sale.presale, metadata: { ...sale.presale.metadata!, tagline: "A token description", cover: { url: "https://blob.example/nogas-cover.webp", width: 1536, height: 512 } } } };
-  const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on: false, toggle: () => undefined }} />));
+  const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const profile = html.slice(html.indexOf("data-coin-identity"), html.indexOf('id="coin-details"'));
   assert.doesNotMatch(profile, /<details/);
   for (const label of ["Kestrel", "$KSTL", "Graduated", "Verified", "Dev", "Follow"]) assert.ok(profile.includes(label), label);
-  assert.doesNotMatch(profile, /Add to watchlist|Presale links/);
+  assert.doesNotMatch(profile, /watchlist/i);
   assert.match(profile, /aria-label="Coin [^"]+\. Copy full coin address"/);
   assert.equal(JSDOM.fragment(profile).textContent?.includes(detail.presale.sale_token), false);
   assert.doesNotMatch(profile, /Share on X/);

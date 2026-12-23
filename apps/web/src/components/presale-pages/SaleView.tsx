@@ -7,14 +7,12 @@ import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
-import { isTestQuoteType } from "#web/lib/test-launches.ts";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, DotsIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
-import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
+import { CheckIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
@@ -60,6 +58,7 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
 import { SaleRewards } from "./SaleRewards.tsx";
@@ -93,7 +92,7 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
+import { BellIcon, RocketIcon, ShieldIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -122,9 +121,6 @@ const SALE_CARD = clsx(cx("card sale-card"), fade.surface);
 /** "See all" in the right column asks the page to show the Backers tab with "Following only" on. */
 export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
 
-/** The watchlist hook (a later section): the star shows only when a page passes it. */
-export type SaleWatch = Readonly<{ on: boolean; pending?: boolean; waiting?: boolean; retry?: boolean; toggle: () => void }>;
-
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
 
@@ -135,27 +131,12 @@ export function SaleBackBar({ listed }: Readonly<{ listed: boolean }>) {
   </div>;
 }
 
-/**
- * The trust pills read the operator's flags. The pink "Verified" badge
- * sits beside the sale name.
- */
+/** The trust pills read the operator's flags. The verified mark sits beside the sale name. */
 export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail["presale"], "verified_team" | "audited"> }>) {
   return (
     <>
       {sale.verified_team ? null : <span className={cx("sale-pill warn")}><ShieldIcon />Project team unconfirmed</span>}
       {sale.audited ? <span className={cx("sale-pill")}>Audited</span> : null}
-    </>
-  );
-}
-
-/** The coin's name, ticker and "Verified" badge. */
-function SaleName({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
-  const ticker = `$${sale.symbol.replace(/^\$/, "")}`;
-  const distinct = sale.name.trim().replace(/^\$/, "").toLowerCase() !== ticker.slice(1).toLowerCase();
-  return (
-    <>
-      <h1 className={cx("sale-name")}>{distinct ? sale.name : ticker} <span className={cx("sale-ticker")}>{distinct ? ticker : null}</span></h1>
-      {sale.verified_team ? <span className="coinVerifiedPill"><CoinVerifiedMark decorative size="lg" />{VERIFIED_MARK_LABEL}</span> : null}
     </>
   );
 }
@@ -173,21 +154,12 @@ function SaleCreator({ creator, coinHeader = false }: Readonly<{ creator: Social
   );
 }
 
-function SaleIdentityMeta({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  if (!detail.creator && !detail.presale.sale_token) return null;
-  return <span className={cx("sale-meta")}>
-    <SaleCreator creator={detail.creator} />
-    <CoinTypeTag coinType={detail.presale.sale_token} />
-    <CoinPromoteLink coin={promotedSale(detail.presale)} />
-  </span>;
-}
-
 /** What the Promote card sells for a presale: keyed by its presale id, the key its page reads, from the first day of the raise. */
 function promotedSale(sale: SocialPresaleDetail["presale"]): PromotedCoin {
   return { key: sale.presale_id, symbol: sale.symbol, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, quoteType: sale.quote_type, quoteSymbol: sale.quote_symbol };
 }
 
-function SaleLinksMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null }>) {
+function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null }>) {
   const toast = useToast();
   const url = presalePreviewUrl({ ...sale, metadata });
   async function copy(value: string, message: string) {
@@ -199,14 +171,13 @@ function SaleLinksMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
     }
   }
   return (
-    <span className={cx("sale-links-menu")}>
+    <span>
       <BlastMenu
         className={cx(presaleSlots.discoveryMenu)}
-        label="Presale links"
+        label="Share"
         placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
-        trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="lg" tone="raised"><DotsIcon /></IconButton>} />}
+        trigger={<BlastMenuTrigger aria-label="Share" render={<IconButton aria-label="Share" className={coinStyles.projectLink} size="xs"><ShareIcon /></IconButton>} />}
       >
-        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
         <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
         <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
@@ -215,110 +186,30 @@ function SaleLinksMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail[
   );
 }
 
-function saleWatchLabel(watch: SaleWatch): string {
-  if (watch.retry) return "Retry My coins";
-  return watch.on ? "Unfollow coin" : "Follow coin";
-}
+/** The project's own links, in the order the coin header shows them. */
+const saleLinkRows = (metadata: SocialSaleMetadata | null) => [
+  { label: "Website", url: metadata?.site },
+  { label: "X", url: metadata?.x_handle && `https://x.com/${metadata.x_handle}` },
+  { label: "Telegram", url: metadata?.telegram && `https://t.me/${metadata.telegram}` },
+  { label: "Docs", url: metadata?.docs_url },
+  { label: "Audit", url: metadata?.audit_url },
+].flatMap(({ label, url }) => url ? [{ label, url }] : []);
 
-function saleWatchPendingLabel(watch: SaleWatch): string {
-  return watch.on ? "Following coin" : "Unfollowing coin";
-}
-
-function SaleWatchButton({ watch }: Readonly<{ watch?: SaleWatch }>) {
-  if (!watch) return null;
-  const label = saleWatchLabel(watch);
-  const pendingLabel = saleWatchPendingLabel(watch);
-  return <IconButton
-    aria-label={watch.pending ? pendingLabel : label}
-    busy={watch.pending}
-    aria-pressed={watch.on}
-    data-blast-star=""
-    className={cx(presaleSlots.watchlist)}
-    disabled={watch.waiting}
-    onClick={watch.toggle}
-    size="lg"
-    title={label}
-    tone="raised"
-  >
-    <StarIcon className="k-ico" />
-  </IconButton>;
-}
-
-/**
- * The identity's actions, all quiet icons beside the one primary (Commit): the star follows the coin, then the links menu;
- * a creator also gets the cover and details editing.
- */
-function SaleActions({ sale, watch, details, onEdit }: Readonly<{ sale: SocialPresaleDetail["presale"]; watch?: SaleWatch; details: ReturnType<typeof useSaleDetails>; onEdit: () => void }>) {
-  const { metadata, editable } = details;
-  return (
-    <span className={cx("sale-actions")}>
-      <SaleWatchButton watch={watch} />
-      <SaleLinksMenu metadata={metadata} sale={sale} />
-      {editable ? (
-        <>
-          <CoverButton details={details} sale={sale} />
-          <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={onEdit} size="lg" title="Edit details" tone="raised"><PencilIcon /></IconButton>
-        </>
-      ) : null}
-    </span>
-  );
-}
-
-/**
- * The Sale board's head: a band of the creator's cover (the sale's palette
- * until one loads; About shows it whole) with the coin mark over its
- * lower-left corner, then the name, ticker, stage and trust pills on one
- * line, the meta line and the actions.
- */
-function SaleHead({ detail, watch, now }: Readonly<{ detail: SocialPresaleDetail; watch?: SaleWatch; now: number }>) {
-  const sale = detail.presale;
-  const phase = fundingState(detail, now).phase;
-  const details = useSaleDetails(sale);
-  const [editing, setEditing] = useState(false);
-  const { metadata, editable } = details;
-  return (
-    <>
-      <div className={cx("sale-cover")}>
-        <PresaleCover className={cx("sale-cover-art")} cover={metadata?.cover} eager presaleId={sale.presale_id} />
-        <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={84} />
-      </div>
-      <div className={cx("sale-id")}>
-        <div className={cx("sale-id-text")}>
-          <div className={cx("sale-name-row")}>
-            <SaleName sale={sale} />
-            <span className={cx("sale-pills")}>
-              <span className={cx("status sale-status")} data-tone={phase}>{PHASE_LABEL[phase]}</span>
-              <TrustBadges sale={sale} />
-            </span>
-          </div>
-          <SaleIdentityMeta detail={detail} />
-        </div>
-        <SaleActions details={details} sale={sale} onEdit={() => setEditing(true)} watch={watch} />
-      </div>
-      {editable ? <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} /> : null}
-    </>
-  );
-}
-
+/** The coin header's row for a sale, raising or graduated: Coin, Promote and Dev, then Share, follow, the links and the creator's edits. */
 function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleDetail; details: ReturnType<typeof useSaleDetails> }>) {
   const sale = detail.presale;
   const { metadata, editable } = details;
   const [editing, setEditing] = useState(false);
-  const links = [
-    { label: "Website", url: metadata?.site },
-    { label: "X", url: metadata?.x_handle && `https://x.com/${metadata.x_handle}` },
-    { label: "Telegram", url: metadata?.telegram && `https://t.me/${metadata.telegram}` },
-    { label: "Docs", url: metadata?.docs_url },
-    { label: "Audit", url: metadata?.audit_url },
-  ].flatMap(({ label, url }) => url ? [{ label, url }] : []);
   return <>
-    <span className={coinStyles.stage}>Graduated</span>
     <span className={coinStyles.addresses}>
-      <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
+      {sale.sale_token ? <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span> : null}
       <CoinPromoteLink coin={promotedSale(sale)} />
       <SaleCreator coinHeader creator={detail.creator} />
     </span>
-    <CoinProjectLinks links={links} follow={<FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />}>
+    <CoinProjectLinks links={saleLinkRows(metadata)} follow={<>
+      <SaleShareMenu metadata={metadata} sale={sale} />
+      <FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />
+    </>}>
       {editable && <>
         <CoverButton details={details} sale={sale} />
         <IconButton aria-haspopup="dialog" aria-label="Edit details" onClick={() => setEditing(true)} size="sm" title="Edit details" hit><PencilIcon /></IconButton>
@@ -326,6 +217,33 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
       </>}
     </CoinProjectLinks>
   </>;
+}
+
+/** Any sale's mark, name and ticker, drawn by the coin pages' own header. */
+function SaleIdentity({ sale }: Readonly<{ sale: Sale }>) {
+  return <CoinIdentityHeader
+    coin={{ key: sale.presale_id, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, round: false }}
+    name={sale.name} symbol={sale.symbol.replace(/^\$/, "")} status="" graduated={sale.phase === "trading"} compact metadataInChart
+    mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
+}
+
+/** A raising sale's head: the coin header, with the stage and trust pills beside the name. About shows the cover. */
+function SaleHead({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
+  const sale = detail.presale;
+  const phase = fundingState(detail, now).phase;
+  const details = useSaleDetails(sale);
+  return (
+    <div className={clsx(coinStyles.presaleHead, cx("sale-head"))}>
+      <div className={coinStyles.presaleTitle}>
+        <SaleIdentity sale={sale} />
+        <span className={cx("sale-pills")}>
+          <span className={cx("status sale-status")} data-tone={phase}>{PHASE_LABEL[phase]}</span>
+          <TrustBadges sale={sale} />
+        </span>
+      </div>
+      <div className={coinStyles.headerMetadata}><SaleCoinMetadata detail={detail} details={details} /></div>
+    </div>
+  );
 }
 
 /** The raise's clock as one pair: the date it opens, closes or closed, and how long is left. */
@@ -1506,10 +1424,6 @@ function TradingSale(props: TradingProps) {
   const besideChart = supported && !narrow;
   const ticker = sale.symbol.replace(/^\$/, "");
   const activity = usePoolActivity(sale.sale_token, ticker, sale.presale_id);
-  const identity = <CoinIdentityHeader
-    coin={{ key: sale.presale_id, coinType: sale.sale_token, iconUrl: sale.icon_url, round: false }}
-    name={sale.name} symbol={ticker} status="" graduated compact metadataInChart
-    mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
   return <div className={coinStyles.page} data-coin-page="" data-graduated-presale="" data-timed-page="coin" data-sale-content="">
     <PageBack header />
     <CoinPageWallet />
@@ -1518,7 +1432,7 @@ function TradingSale(props: TradingProps) {
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
-            header={{ identity, claim: besideChart ? null : due, metadata: <SaleCoinMetadata detail={detail} details={details} />,
+            header={{ identity: <SaleIdentity sale={sale} />, claim: besideChart ? null : due, metadata: <><span className={coinStyles.stage}>Graduated</span><SaleCoinMetadata detail={detail} details={details} /></>,
               recentCoins: <RecentCoins tabs coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
@@ -1611,7 +1525,6 @@ export function SaleView({
   detail,
   viewerEntry,
   nowMs,
-  watch,
   commit,
   me,
   tradingClaims,
@@ -1628,7 +1541,6 @@ export function SaleView({
   detail: SocialPresaleDetail;
   viewerEntry: SocialPresaleViewerEntry | null;
   nowMs: number;
-  watch?: SaleWatch;
   commit?: SaleCommit;
   me?: Readonly<{ avatar_url: string | null }> | null;
 }>) {
@@ -1697,15 +1609,13 @@ export function SaleView({
       const focused = event.target.getBoundingClientRect();
       if (boundary.height > 0 && focused.bottom > boundary.top && focused.top < boundary.bottom) event.target.scrollIntoView({ block: "center", behavior: "instant" });
     }}>
-      {/* The way back and the recent coins share the row above both columns; the buy box starts beside the cover. */}
+      {/* The way back and the recent coins share the row above both columns; the buy box starts beside the name. */}
       <div className={cx("sale-top")}>
         <SaleBackBar listed={false} />
         <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
       </div>
       <div className={cx("sale-main")}>
-        <div className={cx("sale-head")}>
-          <SaleHead detail={detail} now={now} watch={isTestQuoteType(sale.quote_type) && !watch?.on && !watch?.pending ? undefined : watch} />
-        </div>
+        <SaleHead detail={detail} now={now} />
         <div className={cx("sale-body")} data-sale-content="">
           {position}
           {board}
