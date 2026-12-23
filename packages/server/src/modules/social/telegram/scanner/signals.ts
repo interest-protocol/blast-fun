@@ -102,9 +102,14 @@ async function previousFor(db: ReadableDatabase, publications: number) {
   return index?.publications === publications ? index.bySigner : undefined;
 }
 
+type SignalsCoin = Pick<
+  ScannerMarket,
+  "type" | "launchId" | "launched" | "marketCheckpoint" | "holders"
+> & { market: Pick<ScannerMarket["market"], "presale_id"> };
+
 export async function scannerSignals(
   db: ReadableDatabase,
-  coin: ScannerMarket,
+  coin: SignalsCoin,
 ): Promise<Signals | undefined> {
   const { market } = coin;
   const [row] = (

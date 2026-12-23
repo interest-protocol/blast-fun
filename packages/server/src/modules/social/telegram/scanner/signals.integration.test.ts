@@ -45,8 +45,8 @@ test("a coin whose fee cap moved: the Dev is the owner now, and the launcher's s
         { coin_type: coinOf(digit!), owner: wallet!, balance: balance!, updated_checkpoint: 40_000 })),
     });
     const read = (digit: string) => scannerSignals(autocommitReader(replica, "social"), {
-      type: coinOf(digit), launchId: hex(digit), launched: String(now - 1_000), marketCheckpoint: 49_000, holders: 1, market: { presale_id: null },
-    } as Parameters<typeof scannerSignals>[1]);
+      type: coinOf(digit), launchId: hex(digit), launched: String(now - 1_000), marketCheckpoint: 49_000, holders: "1", market: { presale_id: null },
+    });
     const moved = await read("1");
     assert.deepEqual(moved && { ...moved }, { quantum: false, previous: 1, graduated: 0, bought: true, sold: false, launcherSold: true, holding: "4%" });
     const unlinked = await read("3");
