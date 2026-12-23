@@ -235,6 +235,11 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     SELECT s.savers, s.gained_1h, s.gained_24h FROM ${PRESALE_SAVERS} s WHERE p.presale_id IS NOT NULL AND p.lifecycle <> 'migrated' AND s.presale_id = p.presale_id OFFSET 0
   ) sv ON TRUE`,
   } : { columns: "", join: "" };
+  // A curve has no presale, and joining the sales' supplies cost a filtered board's thousand curves half their read (2026-12-23).
+  const saleSupply = scope.kind === "discover" && scope.filling ? { total: "NULL", join: "" } : {
+    total: "ps.total_supply",
+    join: "LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token",
+  };
   const recentlyTraded = scope.kind === "discover" && scope.almost ? ", p.recently_traded" : "";
   const earliest = `greatest(${cutoff}, ${trackingStart} - 1)`;
   const projectedAt = `CASE WHEN pr.usd_price IS NOT NULL AND pr.as_of_ms <= ${clock}
@@ -255,7 +260,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target, p.total_commitments::text AS raised,
     p.participants::text AS participants,
     lc.opened_ms::text AS opened_ms, coalesce(lc.migrated_ms, lp.created_at_ms)::text AS launched_ms,
-    lp.pool_id AS launch_id, cs.supply::text AS supply, coalesce(cs.total_supply, ps.total_supply)::text AS total_supply,
+    lp.pool_id AS launch_id, cs.supply::text AS supply, coalesce(cs.total_supply, ${saleSupply.total})::text AS total_supply,
     trim_scale(${price})::text AS price_usd, (${priceTime})::text AS price_as_of_ms,
     ${options.includeLiveInputs ? "(SELECT market_checkpoint::text FROM chain_read_v1.watermark)" : "NULL::text"} AS price_checkpoint,
     trim_scale(open_24h.usd_price)::text AS price_24h_usd, open_24h.as_of_ms::text AS open_24h_as_of_ms,
@@ -277,7 +282,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   ) lc ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON p.presale_id IS NULL AND lp.coin_type = p.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON p.presale_id IS NULL AND cs.coin_type = p.sale_token
-  LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token
+  ${saleSupply.join}
   LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON pr.as_of_ms >= ${trackingStart}
   LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
   LEFT JOIN LATERAL (${rollingPriceAtSql("p.sale_token", cutoff, shorter, trackingStart)}) open_24h ON TRUE
@@ -1337,7 +1342,7 @@ export type HomeDiscoverBase = Readonly<{
  * bounded curves alone (`homeClosestCurveSources`), New its newest launches
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
-const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || stage === "app_new_filtered" || stage === APP_GRADUATING_BASE ? stage : "all");
+const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || stage === FILLING_CURVES_BASE || stage === APP_GRADUATING_BASE ? stage : "all");
 /**
  * The app Home's Graduating column reads its own base: the curves at
  * `APP_HOME_PROGRESS_CUT_BPS` or more and those ready to migrate, fullest
@@ -1345,8 +1350,9 @@ const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "ne
  * `progress`), with Graduating's filters but not its traded-first order.
  */
 export const APP_GRADUATING_BASE = "app_graduating";
-/** Filtered New shares one recent-curve base for every threshold, separate from the newest 100. */
-export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | "app_new_filtered";
+/** Every curve still filling: the one base a filtered app Home picks New and Bonding from, whatever the filters. */
+export const FILLING_CURVES_BASE = "app_filling";
+export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | typeof FILLING_CURVES_BASE;
 /** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
@@ -1376,9 +1382,8 @@ function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context
     // The app Home's Graduating: twice its rows, so the dust test after the facts read can drop some and leave 20.
     ...(baseSetOf(stage) === APP_GRADUATING_BASE ? { progress: { minBps: APP_HOME_PROGRESS_CUT_BPS, limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
-    ...(stage === "new" || stage === "app_new_filtered" ? {
-      launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS, recentCurves: stage === "app_new_filtered" },
-    } : {}),
+    ...(stage === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
+    ...(stage === FILLING_CURVES_BASE ? { filling: true as const } : {}),
     ...(basePresales(stage, context) ? {
       presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).
@@ -1445,7 +1450,7 @@ export async function readHomeDiscoverBase(
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale still needs the line, and a graduated coin's market cap its lower one.
-    .filter((candidate) => ((stage === "new" || stage === "app_new_filtered") && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
+    .filter((candidate) => ((stage === "new" || stage === FILLING_CURVES_BASE) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? ""))
       || !isBlastDust(candidate.facts, candidate.marketCapUsd, isGraduated(candidate.facts) ? HOME_GRADUATED_DUST_USD : HOME_DUST_USD));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),

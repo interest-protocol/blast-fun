@@ -119,6 +119,9 @@ function homeReadCaches() {
     // Each holds a whole window's rows. Discover: Trending's five windows times the few flag sets clients send, a Graduating and
     // a New set beside each (about 30). The app Home: four windows times its three bases (12, some New ones shared with Discover).
     discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 64),
+    // A filtered app Home's own base, about a thousand curves: one window × two visibilities. A new filter takes the last
+    // one at once while one read replaces it; nothing reads it when nobody filters.
+    fillingCurves: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 2, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.filling-curves" }),
     // The app Home: four windows × two visibilities × two metric views. Keep custom caps from evicting them.
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 16, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),

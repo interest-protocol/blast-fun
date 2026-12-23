@@ -345,6 +345,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       appHomeFiltered: createReadCache<AppHome>(10_000, 64, readNow),
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),
       discoverBase: createReadCache<HomeDiscoverBase>(10_000, 6, readNow),
+      fillingCurves: createReadCache<HomeDiscoverBase>(10_000, 2, readNow, { ms: 20_000, label: "test.filling-curves" }),
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
       marketRows: createReadCache<MarketSnapshot>(10_000, 512, readNow),
       portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(10_000, 64, readNow),
@@ -1139,6 +1140,14 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(orbitLive?.dex_swaps, { ...expectedCount(2), sides: { buys: 1, sells: 1 } });
     assert.deepEqual(orbitLive?.volume_5m, { usd: "0.011", usd_complete: true, market_checkpoint: marketCheckpoint, as_of_ms: now });
     assert.equal(migratedOrbit?.volume_5m, undefined);
+    // "Last trade" counts the pool's swaps, which the activity tape does not hold: JOEY's are at the clock, BCAT's was two hours ago.
+    const tradedWithin = async (seconds: number) => {
+      const page = await ok<AppHome>(await appHome(`?window=24h&graduated_trade_seconds=${seconds}`), "app-home");
+      return new Map(page.columns.graduated.map((coin) => [coin.symbol, coin.last_trade_ms]));
+    };
+    const [minute, hours] = [await tradedWithin(60), await tradedWithin(3 * 3_600)];
+    assert.deepEqual([minute.get("JOEY"), minute.has("BCAT")], [now, false]);
+    assert.deepEqual([hours.has("JOEY"), hours.get("BCAT")], [true, now - 2 * HOUR]);
     for (const query of ["?window=24h&dex_sides=1", "?window=24h&dex_swaps=0", "?window=24h&dex_swaps=1&dex_swaps=1", "?window=24h&live_metrics=0", "?window=24h&new_min_cap=-1"]) {
       assert.equal((await appHome(query)).status, 400, query);
     }
@@ -3464,6 +3473,8 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     await launched(coinsByPercent.get(75)!, W.late, `blast_curve:${hex("e750")}`, 2 * DAY);
     // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
     const traded = await curve("e45", "T45", 45, DAY);
+    // A month old, so no recent-launch list holds it, and the widest held: a filter must still find it first.
+    const old = await curve("e04", "OLD44", 44, 30 * DAY);
     await seedChainRead(admin, {
       activity: [
         ...low.map((coin, i) => trade(coin, now - 10 * MINUTE, 49_000 + i)),
@@ -3497,14 +3508,16 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
         { coin_type: orbit, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 41 },
         { coin_type: low[0]!, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 1 },
         { coin_type: low[104]!, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 250 },
+        { coin_type: old, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 431 },
+        { coin_type: coinsByPercent.get(75)!, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 60 },
       ],
     });
     const response = await appHome("?window=1h");
     const page = appHomeSchema.parse(await ok<AppHome>(response, "app-home"));
     assert.equal(page.window, "1h");
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
-    assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), "T45"]);
-    assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500]);
+    assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), "T45", "OLD44"]);
+    assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500, 4_400]);
     assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
     const row = (symbol: string) => page.columns.graduating.find((coin) => coin.symbol === symbol)!;
@@ -3550,8 +3563,23 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     const combined = await read("&live_metrics=1&new_min_cap=1000");
     assert.deepEqual(combined.columns.new.map((coin) => coin.symbol), ["LOW104"]);
     assert.deepEqual(combined.columns.new[0]?.holder_observation, { ...at, holders: 250 });
-    assert.deepEqual(combined.columns.graduating, withHistory.columns.graduating);
+    assert.deepEqual(combined.columns.graduating.map((coin) => coin.symbol), ["READY", ...dormant.map((percent) => `D${percent}`)], "a filtered board splits at 50%");
     assert.deepEqual(combined.columns.graduated, withHistory.columns.graduated);
+    // Every lane picks from all its coins: any age, any place in the ordinary lists, by the count the row shows.
+    const lane = async (column: keyof AppHome["columns"], filter: string) =>
+      (await read(`&live_metrics=1&${column}_${filter}`)).columns[column].map((coin) => coin.symbol);
+    assert.deepEqual(await lane("new", "min_holders=25"), ["OLD44", "LOW104"]);
+    assert.deepEqual(await lane("new", "min_holders=251"), ["OLD44"]);
+    assert.deepEqual(await lane("new", "min_holders=6"), ["OLD44", "LOW104"], "T45 shows 5: its 42 is not committed yet");
+    assert.deepEqual((await lane("new", "min_holders=5")).slice(0, 2), ["T45", "OLD44"]);
+    assert.deepEqual((await lane("new", "age_minutes=3")).filter((symbol) => symbol !== "HALO"), ["LOW0", "LOW1", "LOW2"]);
+    assert.deepEqual(await lane("graduating", "min_holders=60"), ["D75"]);
+    assert.deepEqual(await lane("graduating", "progress_bps=9000"), ["READY", "D99", "D95", "D90"]);
+    assert.deepEqual(await lane("graduated", "min_holders=41"), ["ORBIT"]);
+    assert.deepEqual(await lane("graduated", "min_holders=42"), []);
+    const orbitCap = withHistory.columns.graduated.find((coin) => coin.symbol === "ORBIT")?.market_cap_usd;
+    assert.ok(orbitCap, "the sale's terms value ORBIT");
+    assert.ok((await lane("graduated", `min_cap=${orbitCap}&graduated_max_cap=${orbitCap}`)).includes("ORBIT"));
     assert.equal((await read("&new_min_cap=1000.01")).columns.new.length, 0);
     const filtered = await read("&new_min_cap=1000");
     assert.deepEqual(filtered.columns.new.map((coin) => coin.symbol), ["LOW104"]);
@@ -3565,6 +3593,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
   withFixture(async ({ replica, appHomeInstance, forget }) => {
     const entered = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
+    let queued: Promise<readonly Response[]> | undefined;
     let hold = false;
     let fail = false;
     const read = appHomeInstance(() => {
@@ -3587,22 +3616,61 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
       await Promise.race([entered.promise, running.then(() => assert.fail("the cold load never reached the replica"))]);
       // Block only assembly, not the shared bases other requests need. Now exercise a fleet-only hit.
       forget();
-      const busy = await read(`${filtered("30")}&live_metrics=1`);
+      // Eight wait for the slot; the one past them is told to retry, and the first in line builds once it frees.
+      const waiting = Array.from({ length: 9 }, (_, index) => read(`${filtered(String(30 + index))}&live_metrics=1`));
+      const busy = await Promise.race(waiting);
       assert.equal(busy.status, 503);
       assert.match(busy.headers.get("cache-control") ?? "", /no-store/);
+      queued = Promise.all(waiting);
       assert.equal((await read(filtered("10.00"))).status, 200, "a shared hit does not need a slot");
       assert.equal((await read("?window=24h")).status, 200, "ordinary Home never takes a filtered slot");
     } finally {
       resume.resolve();
-      await running;
+      await Promise.all([running, queued]);
     }
     assert.equal((await running).status, 200);
+    const statuses = (await queued!).map((response) => response.status);
+    assert.ok(statuses.includes(200) && statuses.every((status) => status === 200 || status === 503), `a queued build runs once the slot frees: ${statuses.join()}`);
     fail = true;
     assert.ok((await read(filtered("40"))).status >= 500);
     fail = false;
     assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
-    assert.equal((await read(`${filtered("30")}&live_metrics=1`)).status, 200, "the rejected request is retryable");
+    assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
+
+test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {
+  let elapsed = 0;
+  return withFixture(async ({ replica, appHomeInstance }) => {
+    const slow = Promise.withResolvers<void>();
+    let refreshing = false;
+    let hold = false;
+    const read = appHomeInstance(() => ({
+      async read(sql, ...rest) {
+        if (hold && sql.includes("lp.lifecycle='migration_ready' OR lp.graduation_target > 0")) {
+          refreshing = true;
+          await slow.promise;
+          throw new Error("fixture curves failure");
+        }
+        return replica.read(sql, ...rest);
+      },
+    }));
+    const holders = async (min: number) => {
+      const response = await read(`?window=24h&live_metrics=1&new_min_holders=${min}`);
+      assert.equal(response.status, 200);
+      return appHomeSchema.parse(await response.json()).columns.new.length;
+    };
+    const first = await holders(1);
+    hold = true;
+    elapsed = 11_000;
+    try {
+      assert.ok(await holders(2) <= first);
+      assert.ok(refreshing, "the curves refresh behind the answer");
+    } finally {
+      slow.resolve();
+    }
+    assert.ok(await holders(3) <= first);
+  }, { cached: true, elapsedMs: () => elapsed });
+});
 
 test("App Home builds of every window together send no more replica reads at once than their limit", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {

@@ -12,6 +12,7 @@ import {
   type AppHomeLinks,
   httpsUrlSchema,
 } from "@blast/core/modules/social/contracts/app-home.ts";
+import { appHomeFilterParams, parseAppHomeFilters, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEFAULT_QUERY, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -36,13 +37,16 @@ import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 import { readAppHomeMetrics } from "./app-home-metrics.ts";
 import { pastLineOf, readPastLines } from "./past-lines.ts";
+import { readFilteredHomeColumns } from "./app-home-filtered.ts";
 
-export type AppHomeOptions = Readonly<{ liveMetrics?: boolean; newMinCap?: number }>;
+export type AppHomeOptions = Readonly<{ liveMetrics?: boolean; filters?: AppHomeFilters }>;
 
-/** Count and side projections share a build. History and New's threshold change the build itself. */
+/** Count and side projections share a build. History and the lane filters change the build itself; `filters` is absent when none is on. */
 export function parseAppHomeRequest(params: URLSearchParams): AppHomeOptions & { window: HomeWindow } {
   const flags: readonly string[] = [HOME_DEX_SWAPS_PARAM, HOME_DEX_SIDES_PARAM, "live_metrics"];
-  const unknown = [...params.keys()].find((name) => name !== "window" && name !== "new_min_cap" && !flags.includes(name));
+  const filters = laneFiltersOf(params);
+  const filterParams = appHomeFilterParams(filters);
+  const unknown = [...params.keys()].find((name) => name !== "window" && !filterParams.has(name) && !flags.includes(name));
   if (unknown !== undefined) throw new SocialRouteError("invalid_parameter", { extra: { parameter: unknown } });
   for (const parameter of flags) {
     const values = params.getAll(parameter);
@@ -55,20 +59,26 @@ export function parseAppHomeRequest(params: URLSearchParams): AppHomeOptions & {
   }
   const windows = params.getAll("window");
   const window = windows[0] ?? APP_HOME_DEFAULT_WINDOW;
-  const caps = params.getAll("new_min_cap");
-  if (windows.length > 1 || !isHomeWindow(window) || (caps.length && window !== "24h")) {
+  if (windows.length > 1 || !isHomeWindow(window) || (filterParams.size > 0 && window !== "24h")) {
     throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
   }
-  if (caps.length > 1 || (caps[0] !== undefined && !/^\d{1,22}(\.\d{1,12})?$/.test(caps[0]))) {
-    throw new SocialRouteError("invalid_parameter", { extra: { parameter: "new_min_cap" } });
+  return { window, liveMetrics: params.has("live_metrics"), ...(filterParams.size > 0 && { filters }) };
+}
+
+function laneFiltersOf(params: URLSearchParams): AppHomeFilters {
+  try {
+    return parseAppHomeFilters(params);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw new SocialRouteError("invalid_parameter", { extra: { parameter: error.message } });
   }
-  return { window, liveMetrics: params.has("live_metrics"), ...(caps.length && { newMinCap: Number(caps[0]) }) };
 }
 
 /**
  * The base each column reads: Discover's New (the newest `HOME_NEW_LIMIT`
  * launches of the last `HOME_NEW_SPAN_MS`), the app Home's own Graduating
- * base (`APP_GRADUATING_BASE`), and Discover's whole list.
+ * base (`APP_GRADUATING_BASE`), and Discover's whole list. A filtered board
+ * reads New and Graduating from one base of every filling curve (`FILLING_CURVES_BASE`).
  */
 export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase; sales?: HomeDiscoverBase }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
@@ -109,18 +119,15 @@ export function liveSaleRows(base: ColumnBase | undefined): readonly Candidate[]
 export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase; sales?: ColumnBase }>,
   window: HomeWindow,
-  newMinCap?: number,
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
   // The curve bases are cached apart from the whole list, so for a moment a graduated coin can still read as a
   // filling curve; it is never a curve to fill, wherever Graduated ranks it and whatever key its row carries.
   const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
   const sales = liveSaleRows(bases.sales);
-  // A New market-cap floor has nothing to read on a sale (no price yet), so a floored New leaves sales out.
-  const freshSales = newMinCap === undefined ? sales.filter((candidate) => candidate.progressBps! < APP_HOME_PROGRESS_CUT_BPS) : [];
+  const freshSales = sales.filter((candidate) => candidate.progressBps! < APP_HOME_PROGRESS_CUT_BPS);
   const fresh = [...bases.new.candidates.filter((candidate) =>
     candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS
-      && (newMinCap === undefined || (candidate.marketCapUsd !== null && candidate.marketCapUsd >= newMinCap))
       && filling(candidate)), ...freshSales];
   // The base already holds only these, fullest first; the test keeps the column right whatever the base holds.
   const graduating = [...bases.graduating.candidates
@@ -314,7 +321,9 @@ export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; l
 export async function readAppHome(
   db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, options: AppHomeOptions = {},
 ): Promise<AppHome> {
-  const columns = appHomeColumns(bases, window, options.newMinCap);
+  const { columns, lastTrades } = options.filters
+    ? await readFilteredHomeColumns(db.replica, window, context, { curves: bases.new, all: bases.all, sales: bases.sales }, options.filters)
+    : { columns: appHomeColumns(bases, window) };
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
   const picked = APP_HOME_COLUMNS.flatMap((column) => columns[column]);
@@ -364,6 +373,7 @@ export async function readAppHome(
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       return [{ ...row,
         ...metrics?.(row),
+        ...(column === "graduated" && lastTrades && { last_trade_ms: Math.max(lastTrades.get(coin.coin_type) ?? 0, row.last_trade_ms ?? 0) || null }),
         ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
         // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
         ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),

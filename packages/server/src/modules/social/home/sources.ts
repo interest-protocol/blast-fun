@@ -143,17 +143,29 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
   LIMIT ${progress ? Math.trunc(progress.limit) : HOME_CLOSEST_CURVES})`;
 
 /**
+ * Every bonding curve still filling, whatever its age: what a filtered app Home picks New and Bonding
+ * from, so a filter reaches every coin of the lane (about a thousand on 2026-12-23, 40 new ones in two
+ * weeks). A curve with no target has no progress and is in neither lane. Same columns as `homeCoinSources`.
+ */
+export const HOME_FILLING_CURVE_SOURCES = `(SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+  c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
+  NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,c.tracked_pool_only
+  FROM (${liveCurves(`
+      AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)`)}) c
+  WHERE ${liveCoinSql("c.sale_token")}
+    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
+  ORDER BY c.sale_token,c.created_checkpoint,c.pool_id)`;
+
+/**
  * Discover's New list (`stage=new`): the coins launched after `from` (a
  * bigint SQL expression), newest first, at most `HOME_NEW_LIMIT`. A live
  * curve and a curve coin that migrated count from their curve's creation, a
  * sale from its migration: the `launched_ms` the facts read gives each, so
  * the age filter agrees with this cut. Catalog coins never launched here.
  * Test-SUI markets are cut before the limit, so they never take a place.
- * Filtered App Home needs every recent curve before applying the cap floor.
- * Its shared base excludes DEX pools and sales instead of cutting at 100.
  * Same columns as `homeCoinSources`; the per-coin reads see only these.
  */
-export const homeNewCoinSources = (from: string, recentCurves = false) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,
+export const homeNewCoinSources = (from: string) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,
   n.sale_decimals,n.lifecycle,n.venue,n.pool_id,n.quote_type,n.quote_symbol,n.quote_decimals,
   n.start_ms,n.end_ms,n.raise_target,n.total_commitments,n.participants,n.tracked_pool_only
   FROM (
@@ -186,5 +198,5 @@ export const homeNewCoinSources = (from: string, recentCurves = false) => `(SELE
     AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id)
   ) n
-  ${recentCurves ? "WHERE n.venue = 'blast_curve'" : `ORDER BY n.launched_ms DESC,n.source_id
-  LIMIT ${HOME_NEW_LIMIT}`})`;
+  ORDER BY n.launched_ms DESC,n.source_id
+  LIMIT ${HOME_NEW_LIMIT})`;
