@@ -628,8 +628,8 @@ for (const frame of ["phone", "desktop"] as const) {
         heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
       }
       hold.resolve();
-      await card.getByRole("status").filter({ hasText: "Checking SUI balance" }).waitFor();
-      assert.ok(await action.isDisabled());
+      // What is missing does not wait for the balance, which is still held back here.
+      await action.filter({ hasText: "Add name, ticker and logo" }).waitFor();
       assert.equal(await button(page, /^Check draft/).count(), 0);
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
@@ -640,7 +640,7 @@ for (const frame of ["phone", "desktop"] as const) {
       hold.resolve();
       balance.resolve();
     }
-    await action.filter({ hasText: "Add name, ticker and logo" }).waitFor();
+    await card.getByTitle("Wallet balance").waitFor();
     await page.evaluate(() => document.fonts.ready);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });

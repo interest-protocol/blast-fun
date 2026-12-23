@@ -35,14 +35,14 @@ test("money stands on the button before what the form misses, and each says what
   assert.deepEqual(said({}, short, [], true).words, [["Add funds", "fix"]], "next to a known cost the amount would give a hidden balance away");
   const retry = () => {};
   const unread = said({}, { failed: { status: "unavailable", retry } });
-  assert.deepEqual([unread.block, unread.next], [{ reason: BALANCE_FAILED, tone: "wrong", goTo: retry }, null], "a balance to read again says nothing of the wallet");
+  assert.deepEqual([unread.block, unread.next], [{ reason: BALANCE_FAILED, fix: retry }, null], "a balance to read again says nothing of the wallet");
   assert.deepEqual(said({}, { ...short, routeRetry: retry }).words, [["Try the swap quote again", "fix"]]);
 });
 
-test("while the money is read the button waits, and what is missing stands under it", () => {
+test("what is missing does not wait for the money, and nobody is stuck before the wallet answers", () => {
   for (const [state, payment] of [[{}, { loading: true }], [{ checkingWallet: true }, {}]] as const) {
-    const { block, next } = said(state, payment, [NO_LINK]);
-    assert.deepEqual([block, next?.reason], [null, "Fix the links to launch"]);
+    assert.deepEqual(said(state, payment, [NO_LINK]).words, [["Fix the links to launch", "go"]]);
+    assert.deepEqual(said(state, { ...payment, costs: null }).words, []);
   }
   assert.deepEqual(said({}, { loading: true, short: "Add 0.57 SUI" }, [NO_LINK]).words[0], ["Add 0.57 SUI", "fix"], "one coin already short does not wait for the other");
 });

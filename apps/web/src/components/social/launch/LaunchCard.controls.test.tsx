@@ -267,8 +267,8 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.equal(button().getAttribute("aria-busy"), "true");
   assert.match(container.textContent!, /Checking SUI balance/);
   await show();
-  assert.equal(button().textContent, "Launch", "what is missing never flashes past on the button");
-  assert.equal(container.querySelector(".note button")?.textContent, "Add name, ticker and logo");
+  assert.equal(button().textContent, "Add name, ticker and logo", "what is missing does not wait for the balance");
+  assert.equal(container.querySelector(".note button"), null);
   hold = undefined;
   address = "0x" + "3".repeat(64);
   atoms = "1000000000";

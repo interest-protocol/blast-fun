@@ -20,11 +20,10 @@ export function launchBlocks(state: LaunchState, payment: LaunchPayment, issues:
   // The notice at the top of the page says what a reload throws away.
   if (state.saveConflict) return { block: { reason: "Draft saving is paused", tone: "wrong", goTo: showLaunchNotices }, next: null };
   if (state.staleDraft) return { block: { reason: "Reload to verify your saved draft", fix: () => location.reload() }, next: null };
-  const money = moneyBlock(payment, paths);
-  const [first = null, second = null] = [money, missingBlock(state, issues), stuckBlock(state, payment)].filter((block) => block !== null);
-  // Money comes first, so while it is read the button waits rather than change its reason once the answer lands.
-  if (money === null && (state.checkingWallet || payment.loading)) return { block: null, next: first };
-  return { block: first, next: second };
+  // Nobody is stuck before the wallet has answered.
+  const stuck = state.checkingWallet || payment.loading ? null : stuckBlock(state, payment);
+  const [block = null, next = null] = [moneyBlock(payment, paths), missingBlock(state, issues), stuck].filter((each) => each !== null);
+  return { block, next };
 }
 
 /** Money the wallet is short of, or could not be read. Each has its own way on. */
@@ -32,7 +31,7 @@ function moneyBlock({ costs, short, routeRetry, failed }: LaunchPayment, { depos
   if (!costs) return null;
   if (routeRetry) return { reason: "Try the swap quote again", fix: routeRetry };
   if (short) return { reason: amountsHidden ? "Add funds" : short, fix: deposit };
-  return failed?.retry ? { reason: BALANCE_FAILED, tone: "wrong", goTo: failed.retry } : null;
+  return failed?.retry ? { reason: BALANCE_FAILED, fix: failed.retry } : null;
 }
 
 /** What the form still misses. A press shows every error and brings the first one into view. */
@@ -53,7 +52,7 @@ function firstBuyBlock(visible: readonly LaunchIssue[]): ActionBlock | null {
 /** Nothing on the form solves these. */
 function stuckBlock(state: LaunchState, { costs, failed }: LaunchPayment): ActionBlock | null {
   if (!costs) return { reason: "Launch costs unavailable", tone: "wrong" };
-  if (!failed || failed.retry || state.checkingWallet || state.reopening) return null;
+  if (!failed || failed.retry || state.reopening) return null;
   return { reason: "Verify your selected wallet to launch", tone: "wrong", goTo: showLaunchNotices };
 }
 
