@@ -315,7 +315,7 @@ test("the coin page reads the coin market on Home's public root, keyed by the sa
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket());
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />));
   assert.match(html, /<dt>FDV<\/dt><dd>.*\$412\.7M/);
-  assert.match(html, /<span>Price<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/);
+  assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
   assert.doesNotMatch(html, /\$0\.0137/);
   // Another coin's answer is never drawn.
   client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], fixtureCoinMarket({ coin_type: "0x2::other::OTHER" }));
@@ -785,7 +785,7 @@ test("a sale's move keeps its space only while it is on its way, beside the cap 
   const day = fixtureCoinMarket().windows["24h"];
   const flat = render(false, { windows: { ...fixtureCoinMarket().windows, "24h": { ...day, open_usd: "0", change_usd: null, change_bps: null } } });
   assert.doesNotMatch(chartFoot(flat), /priceChange/);
-  assert.doesNotMatch(flat, /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange"/);
+  assert.doesNotMatch(flat, /<span>Market cap<\/span><strong>(?:—|<span[^>]*>00\.0K<\/span>)<\/strong><span class="priceChange"/);
   assert.match(flat, /<span>Market cap<\/span>/);
 });
 
