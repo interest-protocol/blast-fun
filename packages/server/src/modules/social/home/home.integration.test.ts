@@ -3531,7 +3531,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
       VALUES (gen_random_uuid(), $1, 1, '{"site":"","x_handle":"d90team","telegram":"d90chat"}', $2, $3, now())`, [A.maya, coinsByPercent.get(90), hex("e900")]);
     // Maya launched GONE (graduated), then D95, then D99; priv (a private account) launched D80;
-    // late launched D75 two days before going public, so that launch stays unnamed (naming rule).
+    // late launched D75 two days before going public, and a coin names its dev all the same.
     const launched = async (coinType: string, creator: string, poolKey: string, agoMs: number) => admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
       VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)`, [coinType, creator, poolKey, now - agoMs]);
     const gone = coinOf(hex("e03"), "GONE");
@@ -3599,7 +3599,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual(row("D99").creator, { address: W.mayaA, callsign: "maya", x_handle: "maya", avatar_url: null, x_followers: null, launches: 2, graduated: 1 });
     assert.deepEqual(row("D95").creator, { address: W.mayaA, callsign: "maya", x_handle: "maya", avatar_url: null, x_followers: null, launches: 1, graduated: 1 }, "only launches before this coin count");
     assert.deepEqual(row("D80").creator, { address: W.priv, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a private member's wallet is not named");
-    assert.deepEqual(row("D75").creator, { address: W.late, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a launch from before its member went public stays unnamed");
+    assert.deepEqual(row("D75").creator, { address: W.late, callsign: "late", x_handle: "late", avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a dev who went public after the launch is named");
     assert.equal(row("D85").creator, null, "no indexed creator");
     assert.ok(page.columns.graduating.every((coin) => coin.pro_traders === undefined || coin.pro_traders === 0), "no pro trader holds a fixture curve");
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");

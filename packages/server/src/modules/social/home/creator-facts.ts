@@ -2,7 +2,7 @@ import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsUrlSchema, type AppHomeCreator, type AppHomeMadeFor } from "@blast/core/modules/social/contracts/app-home.ts";
-import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { coinDevsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 
 import { optionalSource, optionalWithinBudget } from "../optional-source.ts";
 import { X_HANDLE, xFollowersEnabled, xFollowersOf, xHandlesOf } from "./x-followers.ts";
@@ -35,9 +35,8 @@ const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
  * - creators from `coins` by key; each distinct creator's coins read once
  *   from the `coins_creator` index, and one window pass gives every coin the
  *   count of that wallet's launches with a pool before it (no per-coin scan);
- * - the name follows the naming rule (`read-model/naming.ts`): the wallet is
- *   named only if its member was public and sharing, and the wallet linked,
- *   by the coin's launch (`named_from_ms <= created_at_ms`), as feeds name it.
+ * - the wallet is named as every dev of a coin is (`coinDevsOfSql`): by its
+ *   public member now, also when the wallet was linked after the launch.
  *
  * `coins.creator` is the wallet the indexer credits with the launch (the
  * deployer, or the claimer once a launch's creator rights are claimed), and
@@ -45,7 +44,7 @@ const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
  */
 const CREATORS_SQL = `SELECT creators.* FROM (
   WITH requested AS MATERIALIZED (
-    SELECT c.coin_type, c.creator, c.created_at_ms FROM chain_read_v1.coins c
+    SELECT c.coin_type, c.creator FROM chain_read_v1.coins c
     WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL AND ${liveCoinSql("c.coin_type")}
   ),
   launched AS MATERIALIZED (
@@ -57,15 +56,14 @@ const CREATORS_SQL = `SELECT creators.* FROM (
     WINDOW earlier AS (PARTITION BY o.creator ORDER BY o.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
   ),
   named AS MATERIALIZED (
-    SELECT n.address, n.account_id, n.named_from_ms
-    FROM (${namedWalletsOfSql("ARRAY(SELECT DISTINCT r.creator FROM requested r)")}) n
+    ${coinDevsOfSql("ARRAY(SELECT DISTINCT r.creator FROM requested r)")}
   )
   SELECT r.coin_type, r.creator,
          coalesce(l.launches, 0)::int AS launches, coalesce(l.graduated, 0)::int AS graduated,
          n.account_id, i.callsign, i.x_handle, i.avatar_url
   FROM requested r
   LEFT JOIN launched l ON l.coin_type = r.coin_type
-  LEFT JOIN named n ON n.address = r.creator AND n.named_from_ms <= r.created_at_ms
+  LEFT JOIN named n ON n.address = r.creator
   LEFT JOIN social_account_identities i ON i.account_id = n.account_id
 ) AS creators`;
 assertChainReadThroughViews(CREATORS_SQL);

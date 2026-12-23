@@ -434,11 +434,14 @@ export const socialPresaleDetailSchema = z
       .strictObject({
         wallet: z.string().regex(SUI_OBJECT_ID_PATTERN),
         account: z.union([z.null(), socialPresalePersonSchema]),
+        named_at_creation: z.boolean().optional().meta({
+          description: "Whether `account` already named the wallet when the sale was created. Partner v1 names the creator only then.",
+        }),
       })
       .nullable()
       .meta({
         description:
-          "Original creating wallet; account respects privacy and sharing at creation.",
+          "Original creating wallet. `account` is the public account the wallet is linked to now, also when it was linked after the creation; it is null for an unlinked wallet or a closed account.",
       }),
     buyer_vesting: buyerVestingTotalsSchema.optional(),
   })

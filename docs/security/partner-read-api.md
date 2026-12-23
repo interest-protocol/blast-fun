@@ -426,6 +426,14 @@ The presale detail `quote_price` description now reflects the existing lookup
 by exact quote type. Only the JSON Schema description changed. V1 keeps the
 same response fields, USD units, observation time, and null handling.
 
+Creator compatibility review (2026-12-23): the shared presale detail now names a
+sale's creator by the account linked to the wallet today, also when it was linked
+after the creation. V1 keeps its published meaning, the account that named the
+wallet at the creation: the adapter answers `creator.account: null` when the shared
+`creator.named_at_creation` is false, and does not publish that field. The published
+v1 schema and its pin are unchanged. The review asked for this adapter before the
+fingerprint update.
+
 ## Automated release gate
 
 The merge queue runs `test:partner-live`. Vercel's build command builds the
