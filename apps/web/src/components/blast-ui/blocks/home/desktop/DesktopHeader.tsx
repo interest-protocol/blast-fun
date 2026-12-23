@@ -104,10 +104,7 @@ export type DesktopHeaderProps = Readonly<{
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
-  /**
-   * The bar's left track, which Home leaves empty: a page with somewhere to go back to draws its
-   * back link here (the coin page). The buy pill stays centred on the bar whatever sits here.
-   */
+  /** The bar's left track: the helmet, then a page's back link. The buy pill stays centred on the bar whatever sits here. */
   lead?: ReactNode;
   /** The portfolio button and wallet switcher. */
   money?: ReactNode;

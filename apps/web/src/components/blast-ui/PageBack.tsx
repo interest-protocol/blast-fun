@@ -1,9 +1,11 @@
 "use client";
 
-import { useSyncExternalStore, type MouseEvent } from "react";
+import clsx from "clsx";
+import { useSyncExternalStore, type ComponentPropsWithRef, type MouseEvent } from "react";
 import { PreviousIcon } from "./Icons.tsx";
 import { RouteLink } from "./NavigationLink.tsx";
 import { HeaderLead } from "./header-extras.tsx";
+import { BoardAction } from "./kit/BoardAction.tsx";
 import { useListOrigin } from "./list-restoration.ts";
 import { previousPage, type Destination } from "./previous-page.ts";
 import styles from "./PageBack.module.css";
@@ -22,13 +24,29 @@ function subscribe(change: () => void) {
 const current = () => window.location.href;
 const server = () => "";
 
+/**
+ * The one way back (Jose, 2026-12-23): the arrow and the page it names, in plain words with no box.
+ * `header` puts it after the helmet and a thin line; a phone's header has room for the arrow only.
+ */
 export function BackLink({ href, label, onClick, header = false }: Destination & Readonly<{
   header?: boolean; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }>) {
-  return <RouteLink href={href} className={styles.link} data-page-return={header ? "header" : "parent"}
-    aria-label={label === "Back" ? label : `Back to ${label}`} onClick={onClick} prefetch={false}>
+  const link = <RouteLink href={href} className={styles.back} data-page-return={header ? "header" : "parent"}
+    aria-label={backTo(label)} onClick={onClick} prefetch={false}>
     <PreviousIcon strokeWidth="2" /><span>{label}</span>
   </RouteLink>;
+  return header ? <span className={styles.header}>{link}</span> : link;
+}
+
+/** The same way back inside a drawer, a sheet or a panel. Without a `label` it is the arrow alone. */
+export function BackButton({ label, className, ...props }: Omit<ComponentPropsWithRef<"button">, "children" | "style"> & Readonly<{ label?: string }>) {
+  return <BoardAction surface="plain" aria-label={backTo(label)} {...props} className={clsx(styles.back, !label && styles.arrow, className)}>
+    <PreviousIcon strokeWidth="2" />{label && <span>{label}</span>}
+  </BoardAction>;
+}
+
+function backTo(label = "Back") {
+  return label === "Back" ? label : `Back to ${label}`;
 }
 
 /** The Back row above a page title, at one distance from both on every page. `label` starts with @ for a page that belongs to that person. */

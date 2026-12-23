@@ -79,6 +79,7 @@
   }
 }
 
+.end { display: flex; flex: none; align-items: center; gap: .25rem; margin-inline-start: auto; }
 /* Keep the balance, skeleton, sign-in and retry in the same slot. */
 .account {
   --header-money-inline: 9.5rem;
@@ -89,7 +90,6 @@
   align-items: center;
   inline-size: var(--header-money-inline);
   min-inline-size: 0;
-  margin-inline-start: auto;
 }
 [data-blast-ui] .bar.bar .account > :last-child {
   block-size: var(--header-action-height);
