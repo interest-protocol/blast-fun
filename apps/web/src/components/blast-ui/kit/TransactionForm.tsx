@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
 
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -58,6 +58,11 @@ export type TransactionFormProps = Readonly<{
   dock?: (end: ReactNode) => ReactNode;
 }> & DataProps;
 
+/** A field that is typed in moves out from under a docked button, by the scroll margin of `.fields input`. */
+function clearDock({ target }: FocusEvent<HTMLElement>): void {
+  if (target instanceof HTMLInputElement) target.scrollIntoView?.({ block: "nearest" });
+}
+
 /**
  * The one layout of every form that builds a transaction. Its places never change order: what you set, its
  * settings, the facts, what went wrong, the button. A trader who knows one form knows them all (Jose, 2026-12-23).
@@ -77,7 +82,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
     </SmoothHeight>
   </div>;
   return <section {...props} className={styles.form} data-transaction-form="">
-    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)}>
+    {inputs || settings ? <fieldset className={styles.fields} disabled={locked ?? Boolean(button?.working)} onFocus={clearDock}>
       {inputs ? <SmoothHeight className={styles.inputs}>{inputs}</SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}
