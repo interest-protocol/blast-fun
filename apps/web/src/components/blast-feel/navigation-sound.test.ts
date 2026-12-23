@@ -7,7 +7,21 @@ import { mountNavigationSounds, type NavigationSound } from "./navigation-sound.
 
 /** Moving around the page sounds by what changed on it: one test per thing a trader does. */
 
-const { document } = installTestDom();
+const { document, window } = installTestDom();
+
+/** jsdom calls every event the page's own; what these tests send is the reader's, and `click()` stays the page's. */
+const byHand = new WeakSet<Event>();
+const heard = new Map<EventListenerOrEventListenerObject, EventListener>();
+const target = {
+  addEventListener: (type: string, listener: EventListener, options: AddEventListenerOptions) => {
+    const hear = (event: Event) => listener(byHand.has(event) ? new Proxy(event, { get: (real, key) => key === "isTrusted" || Reflect.get(real, key) }) : event);
+    heard.set(listener, hear);
+    document.addEventListener(type, hear as never, options as never);
+  },
+  removeEventListener: (type: string, listener: EventListener, options: AddEventListenerOptions) => {
+    document.removeEventListener(type, heard.get(listener) as never, options as never);
+  },
+} as unknown as Document;
 
 function screen(t: TestContext, html: string) {
   const page = document.createElement("main");
@@ -35,7 +49,7 @@ function screen(t: TestContext, html: string) {
     }
   };
   const { page: arrived, dispose } = mountNavigationSounds({
-    target: document as unknown as Document, document: document as unknown as Document, scope,
+    target, document: document as unknown as Document, scope,
     now: () => state.now, on: () => state.on, play: (sound) => sounds.push(sound),
   });
   t.after(() => {
@@ -44,7 +58,11 @@ function screen(t: TestContext, html: string) {
     page.remove();
   });
   const at = (selector: string) => page.querySelector(selector) as unknown as TestElement;
-  const send = (from: TestElement, type: string, init: object = {}) => from.dispatchEvent(testEvent(type, init as never));
+  const send = (from: TestElement, type: string, init: object = {}) => {
+    const event = testEvent(type, init as never);
+    byHand.add(event);
+    from.dispatchEvent(event);
+  };
   /** The page answers with `change` 40 ms after the event; then nothing happens for a second. Returns what sounded. */
   const after = async (from: TestElement, type: string, change: () => void = () => undefined, init: object = {}) => {
     const heard = sounds.length;
@@ -129,6 +147,7 @@ test("typing, a held key, a press that changes nothing, and the page changing by
   list();
   await wait(1_000);
   assert.deepEqual(sounds, [], "a click by the page's own code");
+  assert.deepEqual(await after(at("a"), "keydown", list, { key: "Shift" }), [], "a key that does nothing by itself");
   assert.deepEqual(await after(at("button"), "click"), [], "what opened by itself since the last press");
   state.on = false;
   assert.deepEqual(await after(at("button"), "click", list), [], "off");
@@ -160,6 +179,11 @@ test("a new screen that brings its own tabs sounds like a tab, and the same tabs
   assert.deepEqual(await after(at("#b"), "click", () => draw("b")), ["tab"]);
   assert.deepEqual(await after(at("#b"), "keydown", () => draw("c"), { key: "ArrowRight" }), ["tab"]);
   assert.deepEqual(await after(at("#c"), "click", () => draw("c")), []);
+  const links = (chosen: string) => {
+    page.innerHTML = `<nav aria-label="Competitions">${["now", "past"].map((id) => `<a href="?period=${id}" id="${id}" ${id === chosen ? 'aria-current="page"' : ""}></a>`).join("")}</nav>`;
+  };
+  links("now");
+  assert.deepEqual(await after(at("#past"), "click", () => links("past")), ["tab"]);
 });
 
 test("a fold, a full screen and a segment that is a link sound like the ones we build ourselves", async (t) => {
@@ -197,20 +221,20 @@ test("a second press is on its own: its page sounds right after the segment befo
 });
 
 test("a letter typed or pasted right after the press on the field ends that press", async (t) => {
-  const { at, after, send, sounds, wait } = screen(t, `<input aria-expanded="true">`);
+  const { at, after, send, sounds, wait } = screen(t, `<label><input></label><b></b>`);
   const field = at("input");
   for (const [type, init] of [["keydown", { key: "a" }], ["input", { inputType: "insertFromPaste" }]] as const) {
-    field.setAttribute("aria-expanded", "true");
+    at("b").setAttribute("aria-expanded", "true");
     send(field, "pointerdown");
     send(field, "click");
     await wait(40);
-    await after(field, type, () => field.setAttribute("aria-expanded", "false"), init);
+    await after(field, type, () => at("b").setAttribute("aria-expanded", "false"), init);
   }
   assert.deepEqual(sounds, []);
 });
 
 test("in Blast mode a press on a coin leaves the sound to its trade, whatever shuts or opens with it", async (t) => {
-  const { page, at, after, send, sounds, wait } = screen(t, `<div data-buy-mode-coin="buys"><b></b></div><button></button>`);
+  const { page, at, after, arrived, send, sounds, wait } = screen(t, `<div data-buy-mode-coin="buys"><b></b></div><button></button>`);
   const shut = () => {
     page.insertAdjacentHTML("beforeend", `<div role="menu"></div>`);
     return () => at('[role="menu"]').remove();
@@ -222,19 +246,86 @@ test("in Blast mode a press on a coin leaves the sound to its trade, whatever sh
     for (const type of ["pointerdown", "pointerup", button ? "contextmenu" : "click"]) send(at("b"), type, { button });
     close();
     await wait(1_000);
+    arrived();
   }
   assert.deepEqual(sounds, []);
   assert.deepEqual(await after(at("button"), "click", shut()), ["close"], "a press beside the coins");
 });
 
 test("a press looks through nothing, and the page is watched no longer than the press lasts", async (t) => {
-  const { at, send, wait } = screen(t, "<i></i>".repeat(50));
-  const looked = t.mock.method(document, "querySelectorAll");
+  const { page, at, send, wait } = screen(t, "<button><i></i></button>".repeat(50));
+  const pressed = at("i");
+  const looks = [document, window.Element.prototype].flatMap((from) =>
+    (["querySelector", "querySelectorAll"] as const).map((name) => t.mock.method(from as unknown as Document, name)));
   const watching = t.mock.method(document.defaultView!.MutationObserver.prototype, "observe");
   const ended = t.mock.method(document.defaultView!.MutationObserver.prototype, "disconnect");
-  for (const type of ["pointerdown", "pointerup", "click"]) send(at("i"), type);
+  for (const type of ["pointerdown", "pointerup", "click"]) send(pressed, type);
   await wait(40);
+  page.append(...[...page.children].reverse());
   const before = ended.mock.callCount();
   await wait(1_000);
-  assert.deepEqual([looked.mock.callCount(), watching.mock.callCount() > 0, ended.mock.callCount() - before], [0, true, 1]);
+  assert.deepEqual([looks.map(({ mock }) => mock.callCount()), watching.mock.callCount() > 0, ended.mock.callCount() - before], [[0, 0, 0, 0], true, 1]);
+});
+
+test("what opens by itself soon after a press is silent: on the page, beside a control, or by the page's own click", async (t) => {
+  const { page, at, after, send, sounds, wait } = screen(t, `<p></p><button></button><input><details><summary></summary></details>`);
+  const dialog = () => page.insertAdjacentHTML("beforeend", `<div role="dialog"></div>`);
+  assert.deepEqual(await after(at("p"), "click", dialog), [], "nothing was pressed");
+  assert.deepEqual(await after(at("input"), "click", () => at('[role="dialog"]').remove()), [], "an answer to what was typed before");
+  dialog();
+  send(at("p"), "pointerdown");
+  at('[role="dialog"]').setAttribute("data-closed", "");
+  await wait(20);
+  assert.deepEqual(await after(at("p"), "pointerup"), ["close"], "a press beside a panel shuts it at once");
+  assert.deepEqual(await after(at("button"), "click", () => at("summary").click()), []);
+  assert.equal((at("details") as HTMLDetailsElement).open, true);
+  send(at("p"), "keydown", { key: "p" });
+  at("button").click();
+  at("button").setAttribute("aria-expanded", "true");
+  await wait(1_000);
+  assert.deepEqual(sounds, ["close", "open"], "a key that presses a button for the reader");
+});
+
+test("a link that opens a panel over this page sounds like the panel", async (t) => {
+  const { page, at, after } = screen(t, `<a href="/sign-in">Sign in</a>`);
+  assert.deepEqual(await after(at("a"), "click", () => page.insertAdjacentHTML("beforeend", `<div role="dialog"></div>`)), ["open"]);
+});
+
+test("the browser's Back sounds like a page, also right after a menu", async (t) => {
+  const { at, after, arrived, sounds, wait } = screen(t, MENU);
+  const back = () => window.dispatchEvent(new window.Event("popstate"));
+  await after(at("button"), "click", () => at("button").setAttribute("aria-expanded", "true"));
+  back();
+  arrived();
+  assert.deepEqual(sounds, ["open", "page"]);
+  await wait(1_000);
+  await after(at("button"), "click", () => {
+    at("button").setAttribute("aria-expanded", "false");
+    back();
+  });
+  arrived();
+  assert.deepEqual(sounds, ["open", "page", "close"], "a panel whose own button goes back is one press");
+});
+
+test("what a search finds comes and goes inside its panel without a sound; its panel does not", async (t) => {
+  const { page, at, after } = screen(t, `<div data-base-ui-portal><section role="dialog"><input aria-expanded="true"><button></button><i><b role="listbox"></b></i></section></div>`);
+  const found = () => {
+    at("input").setAttribute("aria-expanded", "false");
+    at("i").replaceChildren();
+  };
+  assert.deepEqual(await after(at("button"), "click", found), []);
+  assert.deepEqual(await after(at("button"), "click", () => at("section").insertAdjacentHTML("beforeend", `<div data-base-ui-portal><p><b role="menu"></b></p></div>`)), ["open"], "a menu over it");
+  assert.deepEqual(await after(at("button"), "click", () => page.replaceChildren()), ["close"]);
+});
+
+test("a fold whose end a key brings forward has made its sound already", async (t) => {
+  const { at, after } = screen(t, `<details open><summary></summary></details><i></i>`);
+  at("summary").addEventListener("click", (event) => event.preventDefault());
+  assert.deepEqual(await after(at("summary"), "click", () => at("summary").setAttribute("aria-expanded", "false")), ["close"]);
+  assert.deepEqual(await after(at("i"), "keydown", () => {
+    at("details").removeAttribute("open");
+    at("summary").removeAttribute("aria-expanded");
+  }, { key: "j" }), []);
+  at("details").setAttribute("open", "");
+  assert.deepEqual(await after(at("summary"), "click", () => at("details").removeAttribute("open")), ["close"], "with no motion");
 });

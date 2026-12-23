@@ -117,7 +117,7 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
   const clock = { now: 10_000, visible: true };
-  const document = { location: { pathname: "/", origin: "https://blast.fun" }, defaultView: { MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } } } } as unknown as Document;
+  const document = { location: { pathname: "/", origin: "https://blast.fun" }, defaultView: { addEventListener() {}, removeEventListener() {}, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } } } } as unknown as Document;
   const audio = startFeelAudio({ target: events.target, document, scope, player, music: () => null, now: () => clock.now, visible: () => clock.visible });
   /** Another tab wrote `blast.sound`. */
   const otherTab = (value: boolean) => {

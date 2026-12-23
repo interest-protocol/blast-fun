@@ -23,8 +23,8 @@ a sell is the same one reversed. An alert and a failure are pieces of it. Moving
 | Another page arrives | A drop of its own |
 
 Moving around sounds by what changed on the page, so a press that changes nothing is silent and no component opts in
-(`navigation-sound.ts`): it is watched for half a second after a press. Typing is silent, and so is anything that opens by
-itself. One press makes one sound at most: a link in a menu gives the page's sound, not the menu's too. In Blast mode a
+(`navigation-sound.ts`): it is watched for half a second after a key or a press on a control, and only for the press itself
+anywhere else. Typing is silent, and so is anything that opens by itself. One press makes one sound at most: a link in a menu gives the page's sound, not the menu's too. In Blast mode a
 press on a coin makes none, because its trade sounds. A newer drop cuts the one before it.
 
 Trades under $1 are silent. Trades that arrive together make one sound, the biggest one's: a sound that has not
