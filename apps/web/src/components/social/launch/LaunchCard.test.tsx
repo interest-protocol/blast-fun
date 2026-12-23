@@ -48,6 +48,8 @@ function ready(change: Partial<LaunchState> = {}): LaunchState {
 const card = (state: LaunchState) =>
   renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+/** What the Launch button says, whatever draws it. */
+const launchName = (html: string) => text(/<button[^>]*data-launch=""[^>]*>(.*?)<\/button>/.exec(html)![1]!).trim();
 /** The element's own opening tag, where its `disabled` would be. */
 const tagAt = (html: string, mark: string) => html.slice(html.indexOf(mark), html.indexOf(">", html.indexOf(mark)) + 1);
 
@@ -285,12 +287,12 @@ test("an unfinished draft names its invalid fields on the button, also while the
   const noWallet = { ...base, selfAddress: null, checkingWallet: false };
   const draft = { ...base.draft, x_handle: "elon/evil" };
   for (const unfinished of [card({ ...noWallet, draft }), card({ ...base, draft })]) {
-    assert.match(unfinished, /<button[^>]*data-launch=""[^>]*><span[^>]*>Fix the links to launch</);
+    assert.equal(launchName(unfinished), "Fix the links to launch");
     assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/, "a press leads to the bad field");
   }
 
   // No wallet is not something the form can fix: the button names it, once the lookup is over.
-  assert.match(card(noWallet), /<button[^>]*data-launch=""[^>]*>.*Verify your selected wallet to launch</);
+  assert.equal(launchName(card(noWallet)), "Verify your selected wallet to launch");
 });
 
 /**
