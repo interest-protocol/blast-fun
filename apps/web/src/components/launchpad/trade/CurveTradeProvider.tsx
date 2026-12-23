@@ -14,6 +14,7 @@ import type { ActionController } from "../transaction/controller";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
+import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
@@ -25,7 +26,7 @@ import { CurveTradeFill } from "./CurveTradeFill";
 import { curveTradeTitle, type CompletedTrade } from "./completed-trade";
 import { explorerTransactionUrl } from "../transaction/explorer";
 import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { claimOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
+import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
@@ -170,6 +171,14 @@ export function CurveTradeProvider({
     captureReceipt(direction, signer) {
       const show = captureToast(signer);
       return ({ digest, explorerUrl, status }) => {
+        if (status === "failed") {
+          const id = tradeToastId(digest);
+          dropOwnTrade(id);
+          // The form says what failed. A toast that still says "sent" says it too.
+          if (hasActiveToast(id)) show("Trade failed on Sui", { id, tone: "error", sub: "No coins were traded.", href: explorerUrl ?? undefined, transaction: { digest, status: "confirmed", side: direction } });
+          else playFeel({ kind: "error" }, { id: digest });
+          return;
+        }
         if (status === "pending" && !showPendingReceipt) return;
         const coin = tradedCoins.get(launchId);
         const words = coin ? tradeWords(direction, status, { ...coin, iconUrl: coinIconUrl }) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };

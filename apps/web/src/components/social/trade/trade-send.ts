@@ -110,23 +110,26 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
   const check = followSent(deps, client, input, result, moved);
+  // Sent, and Sui has not said how it ended: it sounds when it settles, not now.
+  if (result.status === "failed" && check && !callerTells(input)) return { status: "refused", code: result.code, message: result.message };
   if (result.status === "failed") return refuse(result.code, result.message);
   const title = tradeTitle(deps, input, result);
   return settlementResult(result, title, input.trackPending ? check : undefined);
 }
+
+/** A surface that shows its own receipt and rechecks the trade also says how it ended. */
+const callerTells = (input: TradeSendInput) => input.trackPending === true && input.receiptToast === "caller";
 
 /** Hands the shell a check of a trade that was sent and may still settle, one a surface reports as refused included. */
 function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, input: TradeSendInput, result: Exclude<TradeResult, { status: "fee_required" }>, moved: () => void) {
   const digest = result.trade?.digest ?? null;
   const open = result.status === "pending" || (result.status === "failed" && result.undecided === true);
   if (!open || digest === null) return undefined;
-  // A surface that shows its own receipt and rechecks the trade also says how it ended.
-  const callerTells = input.trackPending === true && input.receiptToast === "caller";
   const check = tradeCheck(client, digest, (now) => {
     moved();
-    if (!callerTells) settledToast(deps, input, digest, now, result.status === "pending");
+    if (!callerTells(input)) settledToast(deps, input, digest, now, result.status === "pending");
   });
-  if (!callerTells) deps.follow?.(check);
+  if (!callerTells(input)) deps.follow?.(check);
   return check;
 }
 
@@ -170,6 +173,7 @@ function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest
     }
     dropOwnTrade(shown.id);
     if (announced) deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
+    else deps.play({ kind: "error" });
   } catch { /* Feedback is best effort. */ }
 }
 

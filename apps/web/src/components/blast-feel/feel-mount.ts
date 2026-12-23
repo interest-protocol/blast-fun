@@ -181,8 +181,9 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     play,
     follow: (source) => followCoin(source, {
       hear: (trade) => {
-        // The reader's own trade already sounded with its result, whatever wallet the stream names.
-        if (on.trades && player.running && !gate.sounded(trade.digest)) trades.hear(trade, !host.visible());
+        // The reader's own trade sounds once, whichever comes first: its toast, or the market when a keeper filled an order.
+        if (!on.trades || !player.running || gate.sounded(trade.digest)) return;
+        if (trades.hear(trade, !host.visible())) gate.traded(trade.digest);
       },
       silence: () => trades.silence(),
       moved: () => trades.moved(),

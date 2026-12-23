@@ -40,6 +40,9 @@ test("one result sounds once: by its digest for good, and within 300 ms without 
   assert.equal(gate.admit({ kind: "buy" }, { id: "0xb" }), true);
   assert.equal(gate.admit({ kind: "buy" }, { id: "0xc" }), true, "two buys that confirm together are two results");
   assert.deepEqual([gate.sounded("0xc"), gate.sounded("0xd")], [true, false]);
+  gate.traded("0xd");
+  assert.equal(gate.refusal({ kind: "buy" }, { id: "0xd" }), "repeat", "an order the market already played");
+  assert.equal(gate.sounded("0xd"), false, "another fill of it can still be heard in the market");
   assert.equal(gate.refusal({ kind: "buy" }), "money-event");
   assert.equal(gate.admit({ kind: "error" }), true, "a different result is its own event");
   clock.now += FEEL_MONEY_EVENT_MS;

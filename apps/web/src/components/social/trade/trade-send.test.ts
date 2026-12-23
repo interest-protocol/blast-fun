@@ -372,11 +372,23 @@ test("a swap reported as expired after it was sent is refused, and still followe
   const quote = sellQuote();
   const trade = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }), settled: { ...trade, status: "failed", failure_code: "expired", transaction_bytes: null } });
-  let followed = 0;
-  const result = await sendTrade({ ...h.deps, follow: () => { followed += 1; } }, { quote, coins: COINS_SELL });
+  const client = h.deps.client();
+  let success = false;
+  client.core.getTransaction = (async ({ digest }: { digest: string }) => (
+    { $kind: "Transaction", Transaction: { checkpoint: "100", effects: { status: { success }, transactionDigest: digest } } }
+  )) as unknown as typeof client.core.getTransaction;
+  const followed: Parameters<NonNullable<TradeSendDependencies["follow"]>>[0][] = [];
+  const send = () => sendTrade({ ...h.deps, client: () => client, follow: (check) => void followed.push(check) }, { quote, coins: COINS_SELL });
+  const result = await send();
   assert.ok(result.status === "refused");
   assert.match(result.message, /not confirmed this trade yet/, "a second try could buy twice");
-  assert.equal(followed, 1);
+  assert.deepEqual([followed.length, h.played], [1, []], "nothing sounds before Sui says how it ended");
+  assert.equal(await followed[0]!(), "failed");
+  assert.deepEqual([h.played, h.toasts], [["error"], []]);
+  success = true;
+  await send();
+  assert.equal(await followed[1]!(), "confirmed");
+  assert.deepEqual([h.played.length, h.toasts[0]!.options!.transaction!.side], [1, "sell"], "it went through after all, and its toast sounds");
 });
 
 test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {

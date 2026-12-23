@@ -27,6 +27,7 @@ import { SWAP_SUCCESS_MS } from "../../coins/SwapForm.tsx";
 import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
+import { followTrade, readTradeSettlement } from "../../trade/trade-settlement.ts";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
 import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
@@ -111,6 +112,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
 
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
+  useLateSettlement(session, controller, state);
   const clearAmount = useEffectEvent(onReset);
   useEffect(() => {
     if (!active || state.phase !== "succeeded") return;
@@ -233,6 +235,19 @@ function useQuickBuySigning(controller: Controller, state: State) {
   }, [state, signers, controller]);
   // Cancelling a review returns to editing on the next attempt.
   return { moved: reviewed !== null && state.phase === "editing" && state.attempt === reviewed + 1, clearMoved: () => setReviewed(null) };
+}
+
+/** A swap Sui did not show in time is looked for until it settles; then the controller says how it ended. */
+function useLateSettlement({ chain }: Session, controller: Controller, state: State) {
+  const digest = state.phase === "ambiguous" ? state.digest : null;
+  useEffect(() => {
+    if (digest === null) return;
+    let wanted = true;
+    void followTrade(() => readTradeSettlement(chain.client, digest), () => wanted).then((now) => {
+      if (now !== "pending" && wanted) controller.recheck();
+    });
+    return () => { wanted = false; };
+  }, [chain, controller, digest]);
 }
 
 /** Tells the dialog once per digest that the trade filled. */
