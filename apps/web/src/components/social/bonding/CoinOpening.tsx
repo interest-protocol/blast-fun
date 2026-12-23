@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
@@ -23,7 +23,7 @@ import styles from "./CoinOpening.module.css";
  */
 export function CoinOpening({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const cover = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => holdPage(cover.current?.parentElement?.querySelector<HTMLElement>("#view")), []);
+  useLayoutEffect(() => holdPage(cover.current?.parentElement), []);
   return <div className={styles.cover} data-opening-coin="" ref={cover}>
     <div className={styles.column} inert>
       <CoinLoading identity={<Identity coin={coin} />} price={<Price coin={coin} />} />
@@ -31,9 +31,13 @@ export function CoinOpening({ coin }: Readonly<{ coin: OpeningCoin }>) {
   </div>;
 }
 
-/** Takes the covered page out of the keyboard's reach, and gives it back, focus included, when the coin never opens. */
-function holdPage(page: HTMLElement | null | undefined) {
-  if (!page) return;
+/**
+ * Takes the covered page out of the keyboard's reach, and gives it back when the coin never opens, with the focus a
+ * keyboard press left on its row. Home's own header, tab bar and dock stay in view, so only its lists are taken.
+ */
+function holdPage(column: HTMLElement | null | undefined) {
+  const page = column?.querySelector<HTMLElement>("[data-home-lists]") ?? column?.querySelector<HTMLElement>("#view");
+  if (!page) return undefined;
   const focused = document.activeElement;
   page.inert = true;
   return () => {
@@ -63,8 +67,9 @@ function dayVolumeText(activity: OpeningCoin["activity"]) {
 
 function Price({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const { amountsHidden } = useShellPrefs();
-  // The row's figures are only as live as the list they came from.
-  const delayed = priceWarning(useHeaderExtras().prices) !== null;
+  // The figures are the row's at the press: late ones stay marked, whatever their list does meanwhile.
+  const { prices } = useHeaderExtras();
+  const [delayed] = useState(() => priceWarning(prices) !== null || Object.values(coin.stats ?? {}).some((stat) => stat?.old));
   const { marketCap, priceUsd, holders, activity } = coin;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : NO_VALUE}

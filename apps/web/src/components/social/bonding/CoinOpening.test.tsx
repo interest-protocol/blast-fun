@@ -29,31 +29,38 @@ test("a volume of followed trades is not the coin's own", () => {
   assert.match(text({ ...MOON, activity: { volume: { window: "24h", text: "$900", followed: true } } }), /24h volume — /);
 });
 
-test("the covered page is out of the keyboard's reach, and gets it back with its focus when the coin never opens", async (t) => {
+test("the covered lists are out of the keyboard's reach, and get it back with its focus when the coin never opens", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   t.after(() => act(async () => root.unmount()));
-  function List() {
-    usePublishHeaderExtras({ buy: null, prices: "Reconnecting" });
-    return <button>Moonshot</button>;
+  function List({ late }: { late: boolean }) {
+    usePublishHeaderExtras({ buy: null, prices: late ? "Reconnecting" : "Live" });
+    return <div data-home-lists=""><button>Moonshot</button></div>;
   }
-  const show = (opening: boolean) => act(async () => root.render(<HeaderExtrasProvider>
-    <main><div id="view"><List /></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
+  const show = (opening: boolean, late = true) => act(async () => root.render(<HeaderExtrasProvider>
+    <main><div id="view"><nav>Launch</nav><List late={late} /></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
   </HeaderExtrasProvider>));
   await show(false);
-  const view = host.querySelector<HTMLElement>("#view")!;
+  const view = host.querySelector<HTMLElement>("[data-home-lists]")!;
   const row = host.querySelector("button")!;
   row.focus();
   await show(true);
   assert.equal(view.inert, true);
-  assert.ok(host.querySelector("[data-delayed]"), "figures of a list that lost its live prices say so");
+  assert.equal(host.querySelector<HTMLElement>("nav")!.closest("[inert]"), null, "what stays in view stays in use");
+  await show(true, false);
+  assert.ok(host.querySelector("[data-delayed]"), "late figures stay marked after their list recovers");
   row.blur();
   await show(false);
   assert.equal(view.inert, false);
   assert.ok(document.activeElement === row, "focus is back on the pressed row");
+});
+
+test("a row that calls its figures old opens a frame that does too", () => {
+  assert.match(renderToStaticMarkup(<CoinOpening coin={{ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] }} />), /data-delayed/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinOpening coin={MOON} />), /data-delayed/);
 });
 
 test("only the picture is inert: the cover itself takes a second tap, so the row under it cannot", () => {

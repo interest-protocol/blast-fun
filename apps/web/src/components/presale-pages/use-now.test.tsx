@@ -4,7 +4,7 @@ import test from "node:test";
 import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { useNow } from "./presales-client.ts";
 
-test("a page shown again minutes later reads the real time as it mounts; a fresh one keeps the server's", async (t) => {
+test("a page shown again later reads the real time as it mounts; a fresh one keeps the server's", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -16,7 +16,7 @@ test("a page shown again minutes later reads the real time as it mounts; a fresh
     return null;
   }
   const opened = Date.now();
-  await act(async () => root.render(<><Clock name="fresh" from={opened - 2_000} /><Clock name="replayed" from={opened - 240_000} /></>));
+  await act(async () => root.render(<><Clock name="fresh" from={opened - 2_000} /><Clock name="replayed" from={opened - 20_000} /></>));
   await waitFor(() => shown.replayed! >= opened, "the replayed page's clock");
   assert.equal(shown.fresh, opened - 2_000);
 });

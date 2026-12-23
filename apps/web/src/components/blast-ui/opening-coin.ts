@@ -1,3 +1,4 @@
+import type { CoinStats } from "./blocks/home/coin-stats.ts";
 import type { Move } from "./kit/Delta.tsx";
 
 /**
@@ -18,6 +19,8 @@ export type OpeningCoin = Readonly<{
   priceUsd?: string | null;
   holders?: number | null;
   change?: Move | null;
+  /** Read only for the mark a row puts on figures its live feed stopped renewing. */
+  stats?: CoinStats;
   activity?: Readonly<{
     volume: Readonly<{ window: string; text: string | null; followed?: true }>;
     liquidity?: Readonly<{ text: string }>;

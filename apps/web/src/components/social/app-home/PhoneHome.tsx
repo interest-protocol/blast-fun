@@ -206,7 +206,7 @@ function PhoneScreen({ personalControls, tabMotion, home, children, priceStatus,
   return <div className={styles.screen} data-kit="" data-phone-home="" data-feed-live={feedLive}>
     <KitDefs />
     <PhoneFrame current="home" ticker={ticker} onSwap={onSwap} pill={pill} portfolio={portfolio} priceStatus={priceStatus}>
-      <section className={styles.section} ref={section}>
+      <section className={styles.section} data-home-lists="" ref={section}>
         <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
         <PhoneTabs personal={personalControls}
           filter={filter} motion={tabMotion} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
