@@ -106,7 +106,7 @@
                 "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
               }
             ],
-            "description": "The average dollars paid per whole coin, for the change since; null when unknown."
+            "description": "The average dollars per whole coin, for the change since; null when any trade's dollars or coins are unknown."
           },
           "first_ms": {
             "type": "integer",
@@ -122,7 +122,6 @@
             "type": "boolean"
           },
           "people": {
-            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "object",
@@ -203,7 +202,7 @@
                       "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
                     }
                   ],
-                  "description": "The average dollars paid per whole coin, for the change since; null when unknown."
+                  "description": "The average dollars per whole coin, for the change since; null when any trade's dollars or coins are unknown."
                 },
                 "first_ms": {
                   "type": "integer",
@@ -248,7 +247,6 @@
       }
     },
     "bonding": {
-      "maxItems": 50,
       "type": "array",
       "items": {
         "type": "object",
@@ -510,7 +508,6 @@
       }
     },
     "presales": {
-      "maxItems": 50,
       "type": "array",
       "items": {
         "type": "object",
@@ -736,7 +733,6 @@
             ]
           },
           "people": {
-            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "object",
@@ -817,7 +813,7 @@
                       "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
                     }
                   ],
-                  "description": "The average dollars paid per whole coin, for the change since; null when unknown."
+                  "description": "The average dollars per whole coin, for the change since; null when any trade's dollars or coins are unknown."
                 },
                 "first_ms": {
                   "type": "integer",
@@ -860,7 +856,6 @@
       }
     },
     "payouts": {
-      "maxItems": 50,
       "type": "array",
       "items": {
         "type": "object",
@@ -1034,7 +1029,6 @@
       }
     },
     "moves": {
-      "maxItems": 50,
       "type": "array",
       "items": {
         "type": "object",

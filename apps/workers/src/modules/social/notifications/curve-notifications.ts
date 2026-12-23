@@ -1,5 +1,5 @@
 import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -51,7 +51,7 @@ const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
  */
 const TRADES = `
   SELECT a.activity_id, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.timestamp_ms, a.actor,
-    curve.pool_id AS launch_id, a.coin_type, a.kind, a.usd_value, ${NOT_DUST} AS visible
+    curve.pool_id AS launch_id, a.coin_type, a.kind, trim_scale(${tradeUsdSql("a")}) AS usd_value, ${NOT_DUST} AS visible
   FROM ${CURVE_TRADE}
   WHERE ${IN_RANGE}
     AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;

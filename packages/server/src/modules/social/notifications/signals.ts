@@ -3,8 +3,6 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { NOTIFICATION_UNREAD_CAP, type SocialNotificationUnreadNewest } from "@blast/core/modules/social/contracts/notifications.ts";
 import {
   SIGNAL_MIN_USD,
-  SIGNAL_NOTES_MAX,
-  SIGNAL_PEOPLE_MAX,
   SIGNALS_WINDOW_DAYS,
   type SignalPerson,
   type SignalTrade,
@@ -13,7 +11,7 @@ import {
 import { presalePhase, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
-import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, READ_THROUGH, readNotificationsById, type NotificationCursor } from "./store.ts";
+import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, type NotificationCursor } from "./store.ts";
 
 /**
  * The Signals page's read (contract in `contracts/signals.ts`): an account's
@@ -23,15 +21,16 @@ import { CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, READ_THROUGH, rea
  *
  * The rules of the notification list hold here: a followed person is named
  * only while the naming rule names them, and test markets stay out. The list
- * checks them per row; a window holds up to `PAGE_SCAN` rows, so here each
- * coin, sale and wallet is checked once.
+ * checks them per row; a window holds up to `SCAN` rows, so here each coin,
+ * sale and wallet is checked once.
  */
 
 const WINDOW_MS = SIGNALS_WINDOW_DAYS * 86_400_000;
-/** The most notifications one page groups. A busier week ends sooner and continues on the next page. */
-const PAGE_SCAN = 2_000;
-/** The most unread rows of each watermark the bell groups: every visible tab asks once a minute. */
-const UNREAD_SCAN = 500;
+/**
+ * The most notifications one read groups. A busier week's page ends sooner and
+ * continues on the next one; the bell stops there, however much is unread.
+ */
+const SCAN = 2_000;
 
 const COLUMNS = "n.notification_id, n.kind, n.presale_id, n.launch_id, n.actor_account_id, n.entry_id, n.occurred_at_ms, n.data";
 
@@ -39,12 +38,14 @@ const COLUMNS = "n.notification_id, n.kind, n.presale_id, n.launch_id, n.actor_a
  * `scanned` (rows of `COLUMNS` and `fresh`) to `visible`: the rows the account
  * may see, each with the `signal` it belongs to. A trade belongs to its coin
  * and side, a launch, a near-bond and a bond to their coin, anything about a
- * sale to the sale, and the rest stands alone.
+ * sale to the sale, and the rest stands alone. `person` is the followed
+ * account, or the wallet of a dev without a public one. The dev is known by
+ * the coin, because the step that writes a curve trade first does not say.
  */
 function signalRows(scanned: string): string {
   return `scanned AS MATERIALIZED (${scanned}
   ), launches AS MATERIALIZED (
-    SELECT n.launch_id, c.coin_type, c.name, c.symbol, c.icon_url, c.decimals
+    SELECT n.launch_id, c.coin_type, c.name, c.symbol, c.icon_url, c.decimals, c.launcher, c.creator
     FROM (SELECT DISTINCT s.launch_id FROM scanned s WHERE s.launch_id IS NOT NULL) n
     CROSS JOIN LATERAL ${LAUNCH_COIN} c
   ), sales AS MATERIALIZED (
@@ -61,7 +62,9 @@ function signalRows(scanned: string): string {
     ) owner ON TRUE
     WHERE w.wallet IS NULL OR owner.linked_at IS NOT NULL
   ), visible AS MATERIALIZED (
-    SELECT s.*, t.side, CASE WHEN t.side IS NOT NULL THEN (s.data->>'usd')::numeric END AS usd,
+    SELECT s.*, t.side, coalesce(s.actor_account_id::text, s.data->>'wallet') AS person,
+      coalesce(s.data->>'dev' = 'true', false) OR coalesce(s.data->>'wallet' IN (l.launcher, l.creator), false) AS dev,
+      CASE WHEN s.kind = 'follow' AND s.data->>'usd' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (s.data->>'usd')::numeric END AS usd,
       CASE
         WHEN t.side IS NOT NULL THEN t.side || ':' || s.launch_id
         WHEN s.launch_id IS NOT NULL AND (s.kind IN ('fill', 'graduated') OR s.data->>'action' = 'launch') THEN 'bonding:' || s.launch_id
@@ -72,43 +75,48 @@ function signalRows(scanned: string): string {
     FROM scanned s
     CROSS JOIN LATERAL (SELECT CASE WHEN s.kind = 'follow' AND s.launch_id IS NOT NULL AND s.data->>'action' IS NULL
       THEN CASE WHEN s.data->>'side' = 'sell' THEN 'sell' ELSE 'buy' END END AS side) t
+    LEFT JOIN launches l ON l.launch_id = s.launch_id
     LEFT JOIN named ON named.account_id = s.actor_account_id
       AND named.wallet IS NOT DISTINCT FROM CASE WHEN s.launch_id IS NOT NULL THEN coalesce(s.data->>'wallet', '') END
     WHERE (s.actor_account_id IS NULL OR s.occurred_at_ms >= named.from_ms)
-      AND (s.kind = 'referral_paid' OR s.launch_id IN (SELECT c.launch_id FROM launches c) OR s.presale_id IN (SELECT p.presale_id FROM sales p))
+      AND (s.kind = 'referral_paid' OR l.launch_id IS NOT NULL OR s.presale_id IN (SELECT p.presale_id FROM sales p))
   )`;
 }
 
-/** Whether a signal's rows are worth showing: anything but trades known to total under `SIGNAL_MIN_USD`. */
-const worth = (filter = "") =>
-  `coalesce(bool_or(v.side IS NULL OR v.usd IS NULL)${filter} OR coalesce(sum(v.usd)${filter}, 0) >= ${SIGNAL_MIN_USD}, false)`;
+/** Whether a signal's rows (all, or those of a `FILTER` or `OVER`) are worth showing: anything but trades known to total under `SIGNAL_MIN_USD`. */
+const worth = (rows = "") =>
+  `coalesce(bool_or(v.side IS NULL OR v.usd IS NULL)${rows} OR coalesce(sum(v.usd)${rows}, 0) >= ${SIGNAL_MIN_USD}, false)`;
 
+/** The time of the newest row the account may see, so a hidden one never opens an empty window. */
+const newest = (condition = "") => `(SELECT n.occurred_at_ms FROM ${LISTED_ROWS}${condition}
+        ORDER BY n.occurred_at_ms DESC, n.notification_id DESC LIMIT 1)`;
+
+const COINS = "($4::boolean OR n.launch_id IS NULL)";
 const BEFORE = "($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))";
 
 const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
     SELECT ${COLUMNS}, (n.read_at IS NULL
       AND n.notification_id > CASE WHEN n.launch_id IS NULL THEN ${READ_THROUGH} ELSE ${CURVE_THROUGH} END) AS fresh
     FROM social_notifications n
-    WHERE n.account_id = $1 AND ${BEFORE} AND ($4::boolean OR n.launch_id IS NULL)
-      AND n.occurred_at_ms > (
-        SELECT n.occurred_at_ms FROM social_notifications n
-        WHERE n.account_id = $1 AND ${BEFORE} AND ($4::boolean OR n.launch_id IS NULL)
-        ORDER BY n.occurred_at_ms DESC, n.notification_id DESC LIMIT 1) - ${WINDOW_MS}
+    CROSS JOIN ${newest(` AND ${COINS} AND ${BEFORE}`)} top
+    WHERE n.account_id = $1 AND ${BEFORE} AND ${COINS}
+      AND n.occurred_at_ms <= top.occurred_at_ms AND n.occurred_at_ms > top.occurred_at_ms - ${WINDOW_MS}
     ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
-    LIMIT ${PAGE_SCAN}`)},
+    LIMIT ${SCAN}`)},
   oldest AS (SELECT s.occurred_at_ms, s.notification_id FROM scanned s ORDER BY s.occurred_at_ms, s.notification_id LIMIT 1),
   facts AS (
-    SELECT o.occurred_at_ms AS from_ms, o.notification_id AS from_id, (SELECT max(s.notification_id) FROM scanned s) AS read_through,
-      EXISTS (SELECT 1 FROM social_notifications n WHERE n.account_id = $1 AND ($4::boolean OR n.launch_id IS NULL)
+    SELECT shown.from_ms, shown.read_through, o.occurred_at_ms AS end_ms, o.notification_id AS end_id,
+      EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS}
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
     FROM oldest o
+    CROSS JOIN (SELECT min(v.occurred_at_ms) AS from_ms, max(v.notification_id) AS read_through FROM visible v) shown
   ), signals AS (
-    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id, grouping(v.actor_account_id) = 1 AS whole,
+    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
       count(*)::int AS trades, CASE WHEN bool_and(v.usd IS NOT NULL) THEN sum(v.usd) END AS usd,
-      sum(v.usd) FILTER (WHERE a.coin_amount > 0) * power(10::numeric, max(c.decimals))
-        / sum(a.coin_amount) FILTER (WHERE a.coin_amount > 0 AND v.usd IS NOT NULL) AS price_usd,
+      CASE WHEN bool_and(coalesce(v.usd IS NOT NULL AND a.coin_amount > 0, false))
+        THEN sum(v.usd) * power(10::numeric, max(c.decimals)) / sum(a.coin_amount) END AS price_usd,
       min(v.occurred_at_ms) AS first_ms, max(v.occurred_at_ms) AS last_ms,
-      coalesce(bool_or(v.data->>'dev' = 'true'), false) AS dev,
+      bool_or(v.dev) AS dev,
       ${worth()} AS worth, ${worth(" FILTER (WHERE v.fresh)")} AS new,
       (array_agg(v.notification_id ORDER BY v.occurred_at_ms DESC, v.notification_id DESC))[1] AS newest_id
     FROM visible v
@@ -116,9 +124,9 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
     -- One index probe a trade: the coins it moved, for the average price.
     LEFT JOIN LATERAL (SELECT t.coin_amount FROM chain_read_v1.activity t
       WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
-    GROUP BY GROUPING SETS ((v.signal, v.launch_id, v.presale_id, v.side), (v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id))
+    GROUP BY GROUPING SETS ((v.signal, v.launch_id, v.presale_id, v.side), (v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id))
   )
-  SELECT f.from_ms::text AS from_ms, f.from_id::text AS from_id, f.read_through::text AS read_through, f.older,
+  SELECT f.from_ms::text AS from_ms, f.end_ms::text AS end_ms, f.end_id::text AS end_id, f.read_through::text AS read_through, f.older,
     g.signal, g.launch_id, g.presale_id, g.side, g.whole, g.trades, trim_scale(g.usd)::text AS usd, trim_scale(round(g.price_usd, 18))::text AS price_usd,
     g.first_ms::text AS first_ms, g.last_ms::text AS last_ms, g.dev, g.worth, g.new, g.newest_id::text AS newest_id,
     c.coin_type, c.name, c.symbol, c.icon_url, i.callsign, i.display_name, i.avatar_url, i.verified,
@@ -132,24 +140,26 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
 /** The unread rows above one watermark, the newest first: bounded before anything is joined to them. */
 const unreadAbove = (coins: boolean) => `(
       SELECT ${COLUMNS} FROM social_notifications n
-      WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS ${coins ? "NOT NULL AND $2::boolean" : "NULL"}
+      WHERE n.account_id = $1 AND n.read_at IS NULL AND n.launch_id IS ${coins ? "NOT NULL" : "NULL"}
         AND n.notification_id > ${coins ? CURVE_THROUGH : READ_THROUGH}
-      ORDER BY n.notification_id DESC LIMIT ${UNREAD_SCAN})`;
+      ORDER BY n.notification_id DESC LIMIT ${SCAN})`;
 
 /**
  * The bell: the unread signals of the page's first window, and an ID that
- * moves when a signal becomes unread but not when one that already is grows,
- * so a person's tenth buy of a coin does not ring again.
+ * moves when a signal becomes worth showing but not when one that already is
+ * grows, so a person's tenth buy of a coin does not ring again. With nothing
+ * unread, which is most polls, both index scans end at once and no more runs.
  */
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
     SELECT n.*, true AS fresh
     FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n
-    WHERE n.occurred_at_ms > (
-      SELECT latest.occurred_at_ms FROM social_notifications latest
-      WHERE latest.account_id = $1 AND ($2::boolean OR latest.launch_id IS NULL)
-      ORDER BY latest.occurred_at_ms DESC, latest.notification_id DESC LIMIT 1) - ${WINDOW_MS}`)}
+    WHERE n.occurred_at_ms > ${newest()} - ${WINDOW_MS}`)}
   SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.first_id)::text AS newest
-  FROM (SELECT min(v.notification_id) AS first_id FROM visible v GROUP BY v.signal HAVING ${worth()}) g
+  FROM (
+    SELECT min(r.notification_id) AS first_id
+    FROM (SELECT v.signal, v.notification_id, ${worth(" OVER sofar")} AS worth FROM visible v
+      WINDOW sofar AS (PARTITION BY v.signal ORDER BY v.notification_id)) r
+    WHERE r.worth GROUP BY r.signal) g
   ) bell`;
 
 const CURVES_SQL = `
@@ -160,14 +170,15 @@ const CURVES_SQL = `
   WHERE curve.venue = 'blast_curve' AND curve.pool_key = ANY(SELECT 'blast_curve:' || id FROM unnest($1::text[]) AS id)`;
 
 const SALES_SQL = `
-  SELECT p.presale_id, p.lifecycle, p.start_ms::text AS start_ms, p.end_ms::text AS end_ms,
-    floor(p.total_commitments * 10000 / NULLIF(p.raise_target, 0))::text AS filled_bps
+  SELECT p.presale_id, p.lifecycle, least(p.start_ms, ${Number.MAX_SAFE_INTEGER})::text AS start_ms, least(p.end_ms, ${Number.MAX_SAFE_INTEGER})::text AS end_ms,
+    least(floor(p.total_commitments * 10000 / NULLIF(p.raise_target, 0)), ${Number.MAX_SAFE_INTEGER})::text AS filled_bps
   FROM ${SHOWN_PRESALES} p WHERE p.presale_id = ANY($1::text[])`;
 
 for (const statement of [PAGE_SQL, UNREAD_SQL, CURVES_SQL, SALES_SQL]) assertChainReadThroughViews(statement);
 
 type SignalRow = Readonly<{
-  from_ms: string; from_id: string; read_through: string; older: boolean;
+  /** What the page shows, then the last row it read, where the next page starts. */
+  from_ms: string | null; read_through: string | null; end_ms: string; end_id: string; older: boolean;
   /** Null, with every column after it, when nothing in the window may be shown. */
   signal: string | null;
   launch_id: string | null; presale_id: string | null; side: "buy" | "sell" | null; whole: boolean; trades: number;
@@ -194,7 +205,6 @@ function peopleBySignal(rows: readonly SignalRow[]): ReadonlyMap<string, SignalP
     if (row.whole || row.signal === null || (row.callsign === null && !row.dev)) continue;
     const signal = people.get(row.signal) ?? [];
     people.set(row.signal, signal);
-    if (signal.length === SIGNAL_PEOPLE_MAX) continue;
     signal.push({
       account: row.callsign === null ? null
         : { callsign: row.callsign, display_name: row.display_name, avatar_url: row.avatar_url, verified: row.verified === true },
@@ -217,7 +227,7 @@ export async function readSignals(
   const window = rows[0];
   const people = peopleBySignal(rows);
   const signals = rows.filter((row) => row.signal !== null && row.whole && row.worth);
-  const listed = (list: string) => signals.filter((row) => row.signal!.startsWith(`${list}:`)).slice(0, SIGNAL_NOTES_MAX);
+  const listed = (list: string) => signals.filter((row) => row.signal!.startsWith(`${list}:`));
   const [bonding, presales, payouts, moves] = [listed("bonding"), listed("presale"), listed("payout"), listed("move")];
 
   const [notes, curves, sales] = await settledAll([
@@ -231,8 +241,8 @@ export async function readSignals(
   const notesOf = (list: readonly SignalRow[]) => list.flatMap((row) => notes.get(row.newest_id) ?? []);
 
   return {
-    from_ms: window ? Number(window.from_ms) : null,
-    next_cursor: window?.older ? encodeNotificationCursor({ occurredAtMs: Number(window.from_ms), id: window.from_id }) : null,
+    from_ms: numberOf(window?.from_ms ?? null),
+    next_cursor: window?.older ? encodeNotificationCursor({ occurredAtMs: Number(window.end_ms), id: window.end_id }) : null,
     read_through: window?.read_through ?? null,
     trades: signals.flatMap((row): SignalTrade[] => row.side === null ? [] : [{
       side: row.side,
@@ -267,8 +277,8 @@ export async function readSignals(
 }
 
 /** The unread signals of `accountId` (up to `NOTIFICATION_UNREAD_CAP`) and the first unread row of the newest one. */
-export async function readUnreadSignals(db: ReadableDatabase, accountId: string, coins: boolean): Promise<SocialNotificationUnreadNewest> {
-  const { rows } = await db.read<{ unread: number; newest: string | null }>(UNREAD_SQL, [accountId, coins]);
+export async function readUnreadSignals(db: ReadableDatabase, accountId: string): Promise<SocialNotificationUnreadNewest> {
+  const { rows } = await db.read<{ unread: number; newest: string | null }>(UNREAD_SQL, [accountId]);
   return { unread_count: rows[0]?.unread ?? 0, newest_unread_id: rows[0]?.newest ?? null };
 }
 

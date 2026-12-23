@@ -36,17 +36,13 @@ export const NOTIFICATION_SIGNALS_PARAMETER = "signals";
 export const SIGNALS_WINDOW_DAYS = 7;
 /** Trades worth less than this together are not a signal. Unknown dollars are shown. */
 export const SIGNAL_MIN_USD = SMALL_TRADE_USD;
-/** The people one row names, the largest first. */
-export const SIGNAL_PEOPLE_MAX = 50;
-/** The rows of each other list on one page, the newest first. */
-export const SIGNAL_NOTES_MAX = 50;
 
 const nullable = <Schema extends z.ZodType>(schema: Schema) => z.xor([z.null(), schema]);
 
 const totals = {
   trades: socialCountSchema.min(1),
   usd: nullable(financialDecimalSchema).meta({ description: "The dollars at each trade's own time, or null when any of them is unknown." }),
-  price_usd: nullable(financialDecimalSchema).meta({ description: "The average dollars paid per whole coin, for the change since; null when unknown." }),
+  price_usd: nullable(financialDecimalSchema).meta({ description: "The average dollars per whole coin, for the change since; null when any trade's dollars or coins are unknown." }),
   first_ms: socialCountSchema,
   last_ms: socialCountSchema,
   new: z.boolean(),
@@ -69,7 +65,8 @@ const signalTradeSchema = z.strictObject({
     icon_url: z.string(),
   }),
   ...totals,
-  people: z.array(signalPersonSchema).max(SIGNAL_PEOPLE_MAX),
+  /** The largest first. */
+  people: z.array(signalPersonSchema),
 });
 
 const signalBondingSchema = z.strictObject({
@@ -92,21 +89,21 @@ const signalPresaleSchema = z.strictObject({
   end_ms: nullable(socialCountSchema),
   /** Raised over target; above 10,000 when oversubscribed, null without a target. */
   filled_bps: nullable(socialCountSchema),
-  people: z.array(signalPersonSchema).max(SIGNAL_PEOPLE_MAX),
+  people: z.array(signalPersonSchema),
 });
 
 export const socialSignalsSchema = z
   .strictObject({
-    /** The oldest event the page covers; null when the caller has none. */
+    /** The oldest event on the page; null when the caller has none. */
     from_ms: nullable(socialCountSchema),
     next_cursor: nullable(z.string().min(1).max(256)),
     /** Pass it as `through` to the mark-all-read route: it covers what this page read. */
     read_through: nullable(z.string().regex(NOTIFICATION_ID_PATTERN)),
     trades: z.array(signalTradeSchema),
-    bonding: z.array(signalBondingSchema).max(SIGNAL_NOTES_MAX),
-    presales: z.array(signalPresaleSchema).max(SIGNAL_NOTES_MAX),
-    payouts: z.array(socialNotificationSchema).max(SIGNAL_NOTES_MAX),
-    moves: z.array(socialNotificationSchema).max(SIGNAL_NOTES_MAX),
+    bonding: z.array(signalBondingSchema),
+    presales: z.array(signalPresaleSchema),
+    payouts: z.array(socialNotificationSchema),
+    moves: z.array(socialNotificationSchema),
   })
   .meta({
     title: "The caller's signals",

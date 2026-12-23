@@ -58,7 +58,7 @@ export const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM
 
 /** The shown Blast coin of the row aliased `n`, by its `launch_id`. */
 export const LAUNCH_COIN = `(
-    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url, c.decimals
+    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url, c.decimals, c.launcher, c.creator
     FROM chain_read_v1.pools curve
     JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
     WHERE curve.pool_key = 'blast_curve:' || n.launch_id AND curve.venue = 'blast_curve'
@@ -132,6 +132,16 @@ const MIXED_UNREAD_SQL = `
         AND EXISTS (SELECT 1 FROM ${LAUNCH_COIN} c)
       ORDER BY n.notification_id DESC LIMIT ${NOTIFICATION_UNREAD_CAP})
   ) AS visible`;
+
+/**
+ * The rows of account `$1` its list shows, as `n`: the newest of them, or whether one is left, for the grouped read
+ * (`signals.ts`). Each row is checked on its own, so take only the first.
+ */
+export const LISTED_ROWS = `social_notifications n
+    LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
+    WHERE n.account_id = $1 AND ${STILL_NAMED}
+      AND (n.kind = 'referral_paid' OR EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} p WHERE p.presale_id = n.presale_id)
+        OR EXISTS (SELECT 1 FROM ${LAUNCH_COIN} c))`;
 
 const CURSOR_VERSION = 1;
 const CHECK_LENGTH = 8;

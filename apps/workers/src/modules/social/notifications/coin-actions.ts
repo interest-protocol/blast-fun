@@ -135,12 +135,12 @@ const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
 const TRADE_EVENTS = `
   SELECT 'follow:' || a.activity_id AS source_key, 'follow' AS kind, curve.pool_id AS launch_id, a.coin_type, a.actor,
     a.timestamp_ms AS occurred_at_ms,
-    jsonb_strip_nulls(jsonb_build_object('usd', a.usd_value::text,
+    jsonb_strip_nulls(jsonb_build_object('usd', trim_scale(${tradeUsdSql("a")})::text,
       'side', CASE WHEN a.kind = 'trade_sell' THEN 'sell' ELSE 'buy' END,
       'dex', CASE WHEN a.venue IS DISTINCT FROM 'blast_curve' THEN true END,
       ${devFlag("a.actor")})) AS data,
     'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} AS coin_news,
-    CASE WHEN a.kind = 'trade_sell' AND ${isDev("a.actor")} AND ${tradeUsdSql("a")} >= ${SMALL_TRADE_USD}
+    CASE WHEN a.kind = 'trade_sell' AND ${isDev("a.actor")} AND a.coin_amount > 0 AND ${tradeUsdSql("a")} >= ${SMALL_TRADE_USD}
       THEN a.coin_amount * ${SMALL_TRADE_USD} / ${tradeUsdSql("a")} END AS holder_min
   FROM ${COIN_TRADE}
   LEFT JOIN chain_read_v1.coins c ON c.coin_type = a.coin_type
@@ -196,9 +196,10 @@ const HOLDERS_OF_EVENT = `
  * curve coin by its type). `UNION` makes somebody who follows both one
  * recipient, and the `(account_id, source_key)` key makes a later pass, or a
  * second step's insert of the same event, add nothing. Whoever owns the
- * actor's wallet is never a recipient. The acting `wallet` goes in `data`,
- * which the reads check against the named account (`STILL_NAMED`). Both kinds of follow answer to the
- * one switch, `people_you_follow`, and so do holders.
+ * actor's wallet (`acting`, looked up once per wallet, not per recipient) is
+ * never a recipient. The acting `wallet` goes in `data`, which the reads
+ * check against the named account (`STILL_NAMED`). Both kinds of follow
+ * answer to the one switch, `people_you_follow`, and so do holders.
  *
  * With `holders`, `events` has one more column, `holder_min`: the atoms a
  * wallet must hold for its account to hear of the event as a holder, null when
@@ -211,6 +212,10 @@ function fanOut(events: string, holders = false): string {
     SELECT w.actor, n.account_id, n.named_from_ms
     FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
     CROSS JOIN LATERAL ${walletNamingSql("w.actor")} AS n
+  ), acting AS MATERIALIZED (
+    SELECT w.actor, o.account_id
+    FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
+    CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = w.actor OFFSET 0) AS o
   ), named AS MATERIALIZED (
     SELECT e.source_key, e.kind, e.launch_id, e.coin_type, e.actor, e.occurred_at_ms, e.data, e.entry_id, e.coin_news,
       ${holders ? "e.holder_min, " : ""}w.account_id AS owner_id
@@ -229,7 +234,7 @@ function fanOut(events: string, holders = false): string {
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE COALESCE(pref.people_you_follow, true)
     AND (e.owner_id IS NULL OR r.account_id <> e.owner_id)
-    AND NOT EXISTS (SELECT 1 FROM social_wallet_owners mine WHERE mine.address = e.actor AND mine.account_id = r.account_id)
+    AND NOT EXISTS (SELECT 1 FROM acting mine WHERE mine.actor = e.actor AND mine.account_id = r.account_id)
   ${DEDUPE}`;
 }
 
