@@ -427,7 +427,8 @@ function sparkView(spark: SparkLine, window: HomeTrendingWindow, changeBps: numb
 
 export function currentPoolLiquidity(row: Pick<AppHomeCoin, "pool_liquidity" | "pool_key">): AppHomeCoin["pool_liquidity"] {
   const liquidity = row.pool_liquidity;
-  return liquidity?.pool_key === row.pool_key ? liquidity : undefined;
+  // Trending's read names no pool of its own (`homeRow`): its figure is the row's current pool already.
+  return row.pool_key == null || liquidity?.pool_key === row.pool_key ? liquidity : undefined;
 }
 
 function poolLiquidityView(row: AppHomeCoin) {
@@ -509,10 +510,13 @@ export function neverTraded(row: AppHomeCoin, figures: LiveFigures): boolean {
 export function rowStats(row: AppHomeCoin, figures: LiveFigures): CoinStats {
   const liquidity = poolLiquidityView(row);
   const window = figures.volume.window;
+  // A graduated coin's money left its curve for the pool: what the feed last said of the curve is no longer there.
+  const onCurve = (row.curve?.lifecycle ?? row.lifecycle) !== "migrated";
   return coinStatsOf(row, {
     window,
     trades: windowTrades(row, figures, window),
-    health: figures.health,
+    health: onCurve ? figures.health : { ...figures.health, liquidityUsd: null },
+    curveUsd: onCurve && row.curve_liquidity ? Number(row.curve_liquidity.usd) : null,
     liquidity: liquidity && { ...liquidity, usd: Number(currentPoolLiquidity(row)?.usd ?? 0) },
   });
 }
