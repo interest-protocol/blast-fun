@@ -3635,7 +3635,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.ok((await read(filtered("40"))).status >= 500);
     fail = false;
     assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
-    assert.equal((await read(`${filtered("30")}&live_metrics=1`)).status, 200, "the rejected request is retryable");
+    assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
 test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {
