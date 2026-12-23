@@ -3,6 +3,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { SocialAccountWallet } from "@blast/core/modules/social/contracts/me.ts";
 import type { CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import { mulDiv } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readWalletHoldings, walletHoldingValue, type WalletHolding, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
@@ -79,8 +80,11 @@ function walletTrades() {
   const closed = new Map<string, NonNullable<PnlAsset["last_closed_trade"]>>();
   const lines = new Map<string, Line>();
   const purchases = new Map<string, bigint>();
-  /** The cost of the coins that were away when a trade ended: they bring it into the next one as they come back. */
-  const leftOut = new Map<string, bigint>();
+  /**
+   * The cost of the coins that were away when a trade ended, and of all the coins away now. Coins away are one pool at
+   * its average cost, so each return brings the next trade its share of the first.
+   */
+  const leftOut = new Map<string, Readonly<{ cost: bigint; away: bigint }>>();
   const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
     if (cost !== null) purchases.set(id, (purchases.get(id) ?? 0n) + cost);
     const line = lines.get(id) ?? { prices: [], bought };
@@ -125,14 +129,14 @@ function walletTrades() {
       endPurchases(coin);
       return;
     }
-    const wasLeftOut = leftOut.get(id) ?? 0n;
-    const stillLeftOut = wasLeftOut < coin.away.basis ? wasLeftOut : coin.away.basis;
-    leftOut.set(id, stillLeftOut);
-    purchases.set(id, (purchases.get(id) ?? 0n) + wasLeftOut - stillLeftOut);
+    const { cost, away } = leftOut.get(id) ?? { cost: 0n, away: 0n };
+    const stillLeftOut = coin.away.basis < away ? mulDiv(cost, coin.away.basis, away) : cost;
+    leftOut.set(id, { cost: stillLeftOut, away: coin.away.basis });
+    purchases.set(id, (purchases.get(id) ?? 0n) + cost - stillLeftOut);
   }
   function endPurchases(coin: CoinLedgerState) {
     purchases.delete(coin.asset_id);
-    leftOut.set(coin.asset_id, coin.away.basis);
+    leftOut.set(coin.asset_id, { cost: coin.away.basis, away: coin.away.basis });
   }
   return { onBuy, onSale, onTransfer, amounts };
 }

@@ -345,6 +345,11 @@ test("bought coins that leave and come back keep their acquisition cost", () => 
     row("trade_sell", "25", "40"), row("pnl_transfer_in", "50", null), row("trade_sell", "75", "120")];
   const closed = lifetimePnl({ rows: parts, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
   assert.deepEqual([closed.last_closed_trade?.invested_usd, closed.last_closed_trade?.realized_usd], ["100.00", "60.00"]);
+  // Half of what is away comes back: half of the earlier trade's $100 and half of this trade's own $200.
+  const pooled = [row("trade_buy", "100", "100"), row("pnl_transfer_out", "100", null), row("trade_buy", "100", "400"),
+    row("pnl_transfer_out", "50", null), row("pnl_transfer_in", "75", null), row("trade_sell", "125", "600")];
+  const mixed = lifetimePnl({ rows: pooled, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
+  assert.deepEqual([mixed.last_closed_trade?.invested_usd, mixed.last_closed_trade?.realized_usd], ["450.00", "250.00"]);
 });
 
 test("coins somebody sent during the week are no profit of it", async () => {
