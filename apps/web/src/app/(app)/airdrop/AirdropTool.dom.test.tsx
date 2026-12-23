@@ -142,6 +142,17 @@ test("an airdrop paid after another account signed in clears its list, so it is 
   assert.deepEqual(air.toasts, []);
 });
 
+test("a file that finishes loading after the airdrop is paid cannot bring the paid wallets back", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const finishLoading = await page.upload(`${wallet(2)},7`);
+  await page.press("Send airdrop");
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  await finishLoading();
+  assert.deepEqual(page.shown(), [wallet(2)]);
+  assert.ok(page.button("Undo") === undefined, "Undo would offer the paid wallets");
+});
+
 test("a stale tab neither forgets nor resumes an airdrop another tab went on with", async (t) => {
   const run = keep(1);
   const page = await open(t);
