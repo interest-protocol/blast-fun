@@ -23,8 +23,7 @@ export function useCreatorInbox(accountId: string | null, enabled: boolean, fore
   const session = walletIdentityScope(viewer);
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const active = enabled && !!accountId && viewer.signedIn && !viewer.sessionPending;
-  // The page takes over from its loading screen, which asked a moment ago: that answer is the open's own.
-  const options = { staleTime: foreground ? 5_000 : 300_000, refetchOnWindowFocus: true, retry: false } as const;
+  const options = { staleTime: foreground ? 0 : 300_000, refetchOnWindowFocus: true, retry: false } as const;
   const peek = useQuery({
     ...options,
     queryKey: queryKeys.me.creatorNotices(accountId, session, "peek"),
