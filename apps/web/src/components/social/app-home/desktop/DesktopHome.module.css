@@ -87,19 +87,5 @@
 
 .page .body > :global(.k-card.list:not(.bare)) { border-radius:var(--rd-board); background:var(--home-board-fill, var(--card)); }
 
-/* Behind the fixed dock, above the rows. Leave the dock's glass and hit targets intact. */
-@media (width > 760px) and (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
-  .page::after {
-    content: "";
-    position: fixed;
-    inset: auto 0 0 var(--rail-track);
-    z-index: 24;
-    height: 4.75rem;
-    pointer-events: none;
-    background: var(--bg);
-    mask-image: var(--home-dock-mask);
-  }
-}
-
 .page .body :global(.hp-list) { background:var(--home-board-fill, var(--card)); border-radius:var(--rd-board); }
 .page .body :global(.tr-ctl) { padding-inline:.5rem; gap:.75rem; }

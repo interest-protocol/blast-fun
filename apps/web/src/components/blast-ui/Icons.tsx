@@ -327,14 +327,6 @@ export const LinkIcon = (p: IconProps) => (
     <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   </LineIcon>
 );
-/** A lane's filters (Home board): two sliders. */
-export const SlidersIcon = (p: IconProps) => (
-  <LineIcon {...p}>
-    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-    <circle cx="15" cy="7" r="2" />
-    <circle cx="9" cy="17" r="2" />
-  </LineIcon>
-);
 /** The list layout (Home's List and Grid switch): three lines. */
 export const ListIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></LineIcon>

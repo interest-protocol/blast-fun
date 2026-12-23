@@ -46,7 +46,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
   }, [position]);
 
   return (
-    <div className={clsx("m-sub", styles.pill)}>
+    <div className={clsx("m-sub", styles.pill)} data-second-bar="">
       <RadioGroup
         aria-label="Launch stage"
         className={clsx("mn-lanes", styles.lanes)}

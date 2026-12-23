@@ -68,7 +68,7 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | Each wallet concept has one glyph, one name and one hue ([below](#one-concept-one-icon-one-name)) | 2026-12-18 |
 | Deposit, Withdraw and Bridge open as pages inside the portfolio drawer | 2026-12-09 |
 | Tabs, sort and filters come back as the trader left them, on every device they sign in to. The address bar always wins | 2026-12-04 |
-| Home's content is at most 1536px wide, centred | 2026-12-11 |
+| Home fills the window up to 2560px, then stays centred | 2026-12-11 |
 | A row's hover fill stays 12px clear of what is inside it | 2026-12-17 |
 | The presale publish scene, its rocket and the Back buttons in step flows stay as they are | 2026-11-14 |
 
@@ -247,6 +247,14 @@ where it stands now.
   whitespace before extra borders or shadows. Dense terminal regions can stay
   unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
   and provide solid/high-contrast alternatives.
+- A page is one of two widths, and the shell sets both (`--page-max` in `blast-ui.css`).
+  - Home and a coin's terminal use the whole workspace, up to 160rem.
+  - Every other page is a reading page: one column of at most 67.5rem, centred beside the rail. A form
+    with a single column can be narrower. `lint:ui` refuses a page that sets its own cap.
+  - The header and the dock keep the workspace's edges on every page.
+- The shell draws the page's bottom edge: the page colour rises behind the dock or the tab bar, so no
+  slice of a row shows around them. A page with a second bar above the tab bar marks it `data-second-bar`.
+  No page draws its own fade.
 - Use the existing shared spacing and radius roles. Align each composition's
   content edge and the title, facts and action edges inside a surface. Margins
   adapt to available space.
@@ -910,7 +918,10 @@ Give the independent reviewer the same data, viewport, state and theme before
 and after. Include interaction evidence. Compare rows with and without optional
 data and badges side by side. Report remaining gaps.
 
-Verify at 320px, 407px, 768px, 1054px, and 1414px. At every width:
+Verify at the widths people hold. Phones: 320, 393, 402, 440, and a folding phone at 466 and 626. Tablets:
+744, 834, 1024 and 1194. Laptops: 1280, 1440 and 1728. Wide: 1920, 2560 and 3440.
+`apps/web/e2e/home/widths.spec.ts` opens 12 pages at each of them. It fails on sideways scroll, a button, tab or
+title on two lines, a page wider than its measure, and a last control left under the bottom bars. At every width:
 
 - compare content edges on the affected routes, including every top-level view for a site-wide review;
 - confirm no document overflow, clipped action or blurred pixel-art assets;

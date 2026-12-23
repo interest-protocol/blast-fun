@@ -26,9 +26,9 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--ticket-inset$/, "spacing"],
   [/^--coin-banner$/, "layout"],
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
-  [/^--(pad|px|py|gap|sheet-px|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
+  [/^--(pad|px|py|gap|sheet-px|page-gutter|phone-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|(dock-)?lead|rail-footer-(padding|control-gap|glyph-inset)|amount-inset|address-(inset|outset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
-  [/^--(rail|rail-track|aside|page-max|tool-max|shell-dock-clearance|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter(-end)?)$/, "layout"],
+  [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
   // The height every coin tab shares, a share of the screen.

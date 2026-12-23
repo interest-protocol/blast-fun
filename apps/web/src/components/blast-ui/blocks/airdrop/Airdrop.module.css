@@ -1,5 +1,5 @@
 /* The Airdrop page: the form beside a sticky summary (stacked under 900px, with a dock holding the cost and Send), as Create vesting lays out. */
-.page { max-width: var(--tool-max); margin: 0 auto; padding: 0 0 3.5rem; color: var(--ink); }
+.page { padding: 0 0 3.5rem; color: var(--ink); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 21.25rem; gap: 1.5rem; align-items: start; }
 .fields { display: grid; gap: 1rem; min-width: 0; padding: 0; margin: 0; border: 0; }
 .section { composes: surface from "../../FadeCard.module.css"; display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; }
@@ -52,7 +52,10 @@
 .undo { display: flex; flex-basis: 100%; align-items: center; justify-content: center; gap: 0.25rem; color: var(--muted); font-size: 0.75rem; }
 @media (max-width: 560px) {
   .rowHead, .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
-  .rows[data-amounts] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 6.5rem 2.25rem; }
+  .rows[data-amounts="typed"] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 6.5rem 2.25rem; }
+  /* The one shared amount already sits above the list; the address takes its room. */
+  .rows[data-amounts="same"] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 2.25rem; }
+  .rows[data-amounts="same"] :is(.rowHead, .rowEach) { display: none; }
   .rowIndex { display: none; }
   .rowNote { grid-column: 1 / -1; }
 }

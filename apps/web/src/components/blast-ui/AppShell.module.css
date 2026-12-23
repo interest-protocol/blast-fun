@@ -5,8 +5,9 @@
  */
 
 /* ---------- frame ---------- */
-/* One rail and header. Trading views share the edge of a 160rem workspace.
-   Reading views can keep a narrower measure inside it. */
+/* One rail and header on a 160rem workspace. A page is one of two widths inside it: a reading page
+   (forms, lists, records) stops at 67.5rem and centres; Home and a coin's terminal use the whole workspace.
+   A page with one short column can be narrower still. A new page is a reading page until it says otherwise. */
 .shell {
   --t4: 240ms;
   --rail-track: calc(var(--rail) + .75rem);
@@ -42,7 +43,7 @@
 }
 .shell[data-no-aside] .main { padding-right: var(--page-gutter); }
 
-/* One content edge on every route: the view fills the page column from its left gutter. */
+/* The view fills the page column; the column decides the width. */
 .view { min-width: 0; margin: 0; }
 
 /* React streams the board through a hidden container. Keep the shell until its Launch is revealed. */
@@ -117,10 +118,45 @@
   .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
-/* Keep the leading edge aligned with Home even on pages with a narrower reading measure. */
+/* The page centres in the space beside the rail; the rail and the header stay where Home has them. */
 @media not all and (max-width: 760px) {
-  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2); }
+  .shell { --lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
+}
+
+/*
+ * The page's bottom edge, on every page: the page colour rises behind the dock or the tab bar, so no slice of a row
+ * shows around them. Over the content (3 and under), under a page's own sticky bar (5 and up). It takes the press
+ * too: a Buy hidden behind it would spend.
+ */
+.shell::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 0 var(--rail-track);
+  z-index: 4;
+  height: var(--shell-dock-clearance);
+  background: var(--bg);
+}
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .shell::after { mask-image: var(--home-dock-mask); }
+}
+/* Painted, not masked: Safari on iPhone does not answer that query. */
+@media (max-width: 760px) {
+  .shell::after {
+    inset-inline-start: 0;
+    height: calc(var(--shell-phone-nav-height) + .75rem);
+    background: var(--home-phone-dock-fade);
+    mask-image: none;
+    transition: transform var(--t3) var(--ease-drawer);
+  }
+  /* A second bar over the tab bar (Home's lanes, a profile's sections): solid up to its foot. */
+  .shell:has(:global([data-second-bar]))::after {
+    height: calc(var(--shell-phone-nav-height) + 4.5rem);
+    background: var(--home-phone-lanes-fade);
+  }
+  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .shell::after { transform: translateY(var(--shell-phone-nav-height)); }
+  /* Forced colours drop the gradient; a row under it must still look as covered as it is. */
+  @media (forced-colors: active) { .shell::after, .shell:has(:global([data-second-bar]))::after { background: Canvas; } }
 }
 
 /*
@@ -807,11 +843,10 @@
 }
 :global(html[data-blast-input="keyboard"]) .accountBalance > svg { transition: none; }
 
-/* Coin terminals use the whole space beside the rail for the price chart. */
+/* A coin terminal gives the price chart Home's whole workspace, and stops where the header and the dock stop. */
 @media not all and (max-width: 760px) {
   .shell.shell:has(:global([data-coin-page])) {
-    --lead: 0rem;
-    grid-template-columns: var(--rail-track) minmax(0, 1fr) 0rem;
+    grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
   .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
@@ -889,8 +924,7 @@
   }
 }
 
-/* The rail and the account controls stay put while routes stream in. Secondary
-   pages can cap their reading width independently of the trading workspace. */
+/* The rail and the account controls stay put while routes stream in. */
 @media not all and (max-width: 760px) {
   .shell {
     --home-measure: 160rem;

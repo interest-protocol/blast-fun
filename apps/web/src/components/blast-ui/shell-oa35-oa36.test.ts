@@ -61,15 +61,14 @@ test("Home and the other phone pages share the same header height and navigation
   assert.doesNotMatch(read("../social/app-home/PhoneHome.module.css"), /--shell-header-height\s*:/);
 });
 
-test("tools share the title typography and measure in every palette", () => {
-  has(find(base, "[data-blast-ui]"), "--tool-max: var(--page-max);");
+test("tools share the title typography in every palette and leave their width to the shell", () => {
   const create = read("../social/create/create.module.css");
   assert.doesNotMatch(create, /--page-title-top\s*:/);
   // The step bar pins under the top bar, whatever height that has.
   assert.match(create, /\.cr-steps-bar\s*\{[^}]*position: sticky; top: calc\([^}]*var\(--cr-header-height/);
   for (const page of ["./blocks/airdrop/Airdrop", "./blocks/leaderboard/Leaderboard", "./blocks/vesting/Creation", "../vesting/VestingHub"]) {
     const css = read(page + ".module.css");
-    assert.match(css, /max-width: var\(--tool-max\)/);
+    assert.doesNotMatch(css, /^\.(page|main)\s*\{[^}]*max-(width|inline-size)/m);
     assert.doesNotMatch(css, /data-page-head[^{}]*h1/);
   }
   const header = rules(read("./PageHeader.module.css"));
@@ -78,14 +77,14 @@ test("tools share the title typography and measure in every palette", () => {
 });
 
 test("the desktop track reserves the 64px rail and 12px inset beside the page", () => {
-  has(find(base, "[data-blast-ui]"), "--rail: 64px; --aside: 300px; --gap: 24px; --page-gutter: 40px; --page-max: 1180px;");
+  has(find(base, "[data-blast-ui]"), "--rail: 64px; --aside: 300px; --gap: 24px; --page-gutter: 40px; --page-max: calc(1080px + 2 * var(--page-gutter));");
   has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));
   // Every coin owns its ticket within the same full-width terminal, including graduated sales.
   const terminal = find(shell, ".shell.shell:has(:global([data-coin-page]))", "not all and (max-width: 760px)");
   has(find(shell, ".shell"), "--rail-track: calc(var(--rail) + 12px);");
-  has(terminal, "grid-template-columns: var(--rail-track) minmax(0, 1fr) 0px;");
+  has(terminal, "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
   assert.ok(!shell.some(rule => rule.selector.includes("[data-sale-page]") && rule.body.includes("grid-template-columns")));
   const oldColumns = /\b(344|368|396|420|375\.6)px\b/;
   assert.doesNotMatch(read("./blast-ui.css"), oldColumns);
@@ -98,17 +97,18 @@ test("the desktop track reserves the 64px rail and 12px inset beside the page", 
   assert.doesNotMatch(read("./AppShell.module.css"), /data-shell-aside="settings"/);
 });
 
-test("pages share the Home left edge and gutter beside the rail", () => {
-  const centered = find(shell, ".shell", "not all and (max-width: 760px)");
-  has(centered, "--lead: max(0px, (100% - var(--rail-track) - var(--home-measure)) / 2);");
-  // The rail follows Home even when the page itself has a narrower maximum width.
+test("a page is a centred reading page unless it is a board, and the rail stays put", () => {
+  const desktop = find(shell, ".shell", "not all and (max-width: 760px)");
+  has(desktop, "--lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2);");
+  // Only a coin's terminal takes Home's whole workspace. Home draws its own grid.
+  const media = "not all and (max-width: 760px)";
+  has(find(base, "[data-blast-ui] [data-app-shell]", media), "--page-max: calc(1080px + 2 * var(--page-gutter));");
+  const wide = base.filter((rule) => /--page-max: var\(--home-measure\)/.test(rule.body)).map((rule) => rule.selector);
+  assert.deepEqual(wide, ["[data-blast-ui] [data-app-shell]:has([data-coin-page])"]);
+  has(find(shell, ".rail"), "justify-self: start;");
   has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");
   has(find(shell, ".view"), "min-width: 0; margin: 0;");
-  // Tools and the outer grid must both use the header's workspace width.
-  const workspace = find(base, "[data-blast-ui] [data-app-shell]", "not all and (max-width: 760px)");
-  has(workspace, "--page-max: var(--home-measure);");
-  has(workspace, "--tool-max: var(--page-max);");
   has(find(shell, ".shell[data-no-aside], :global([data-aside=\"collapsed\"]) .shell[data-no-aside]"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);");
   has(find(shell, ".shell[data-no-aside] .main"), "padding-right: var(--page-gutter);");
   // Below 1220 the column goes and the page takes its place.

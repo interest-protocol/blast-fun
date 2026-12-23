@@ -1,5 +1,5 @@
 .page {
-  max-inline-size: calc(var(--page-max) + 2 * var(--page-gutter));
+  max-inline-size: var(--page-max);
   margin-inline: auto;
   padding-inline: var(--page-gutter);
   padding-block-end: env(safe-area-inset-bottom, 0px);
