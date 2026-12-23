@@ -53,8 +53,9 @@ export type SignalsViewProps = Readonly<{
   /** Where the claims that did not fit are. */
   allClaims: string | null;
   sections: readonly SignalsSection[];
-  /** The page opened before the reader's own money was read. You keeps its place: `loading`, then `kept` with what came. */
-  you: "loading" | "kept" | null;
+  /** The page opened before the reader's own money was read. You keeps its place: `loading`, then `kept` with what came, or `failed`. */
+  you: "loading" | "failed" | "kept" | null;
+  onRetryYou: () => unknown;
   act: (todo: ToDo) => ReactNode;
   buy: (row: SignalRow) => ReactNode;
   /** Rows that arrived since the page opened. They wait here, so nothing on screen moves. */
@@ -150,18 +151,25 @@ function DoNow({ todo, toClaim, allClaims, act, pending = false }: Pick<SignalsV
   </div>;
 }
 
-function Group({ section, buy, onOpen, older = false, pending = false, kept = false }: Readonly<{
-  section: SignalsSection; buy: SignalsViewProps["buy"]; onOpen: (group: SignalGroup) => void; /** Older weeks can be read. */ older?: boolean; pending?: boolean; /** Its rows came after the page opened. */ kept?: boolean;
+/** A group without rows says so, and You says when its payouts and orders did not answer. */
+function None({ group, you, onRetryYou }: Pick<SignalsViewProps, "you" | "onRetryYou"> & Readonly<{ group: SignalGroup }>) {
+  if (group === "you" && you === "failed") return <EmptyState action={<RetryButton retry={onRetryYou} />} compact role="alert" title="Your payouts and orders could not load" />;
+  return <EmptyState compact title={NONE[group]} />;
+}
+
+function Group({ section, buy, onOpen, older = false, pending = false, kept }: Readonly<{
+  section: SignalsSection; buy: SignalsViewProps["buy"]; onOpen: (group: SignalGroup) => void; /** Older weeks can be read. */ older?: boolean; pending?: boolean;
+  /** Its place stays when it has no rows, with this in it. */ kept?: ReactNode;
 }>) {
   const { group, rows, fresh } = section;
   const title = SIGNAL_GROUPS[group];
   const first = kept ? PENDING_ROWS : FIRST_ROWS[group];
   return <div data-group={group}>
-    <Heading title={title} fresh={fresh}>
+    <Heading title={title} fresh={pending ? 0 : fresh}>
       {/* Moves has no place in the switch: this is the only way to its older weeks. */}
       {rows.length > first || (group === "moves" && older) ? <KitButton aria-label={`See all ${title.toLowerCase()}`} className={styles.all} onClick={() => onOpen(group)} size="xs" variant="text">See all ›</KitButton> : null}
     </Heading>
-    <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept ? <EmptyState compact title={NONE[group]} /> : undefined} itemKey={keyOf} items={rows.slice(0, first)} kept={kept} label={title} pending={pending}
+    <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={kept} itemKey={keyOf} items={rows.slice(0, first)} kept={kept !== undefined} label={title} pending={pending}
       row={row => <Row buy={buy} group={group} row={row} />} short={PENDING_ROWS} />
   </div>;
 }
@@ -216,7 +224,7 @@ function Search({ value, onChange }: SignalsViewProps["search"]) {
 }
 
 /** Nothing at all yet: the board says so. */
-const isEmpty = ({ kind, sections, todo, search, you }: SignalsViewProps) => you !== "loading" && kind === "all" && search.value.trim() === "" && !todo.length && !sections.some(({ rows }) => rows.length);
+const isEmpty = ({ kind, sections, todo, search, you }: SignalsViewProps) => (you === null || you === "kept") && kind === "all" && search.value.trim() === "" && !todo.length && !sections.some(({ rows }) => rows.length);
 
 /** The people behind the signals. The row keeps its height while they load and when there is nobody yet. */
 function People({ people, person, onPerson, pending }: Pick<SignalsViewProps, "people" | "person" | "onPerson"> & Readonly<{ pending: boolean }>) {
@@ -242,11 +250,11 @@ function Loading({ kind, ...props }: SignalsViewProps) {
 type BoardProps = SignalsViewProps & Readonly<{ onOpen: (group: SignalGroup) => void }>;
 
 /** One kind, opened: You keeps what to do now over it. */
-function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim, allClaims, you }: BoardProps & Readonly<{ group: SignalGroup }>) {
+function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim, allClaims, you, onRetryYou }: BoardProps & Readonly<{ group: SignalGroup }>) {
   const searching = search.value.trim() !== "";
   const section = sections.find(each => each.group === group) ?? { group, rows: [], fresh: 0 };
   const doing = group === "you" && todo.length > 0;
-  const empty = searching ? <NoMatches onClear={search.clear} what="signals" /> : <EmptyState compact title={NONE[group]} />;
+  const empty = searching ? <NoMatches onClear={search.clear} what="signals" /> : <None group={group} onRetryYou={onRetryYou} you={you} />;
   return <>
     {doing ? <div className={styles.opened}><DoNow act={act} allClaims={allClaims} toClaim={toClaim} todo={todo} /></div> : null}
     {group === "moves" ? <Heading title={SIGNAL_GROUPS.moves} /> : null}
@@ -255,7 +263,7 @@ function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim,
 }
 
 function Board(props: BoardProps) {
-  const { kind, sections, todo, search, hasOlder, buy, act, toClaim, allClaims, onOpen, you } = props;
+  const { kind, sections, todo, search, hasOlder, buy, act, toClaim, allClaims, onOpen, you, onRetryYou } = props;
   if (kind !== "all") return <OneKind {...props} group={kind} />;
   const searching = search.value.trim() !== "";
   const empty = isEmpty(props);
@@ -264,7 +272,7 @@ function Board(props: BoardProps) {
   const doing = todo.length > 0;
   const board = doing || shown.length ? <div className={styles.board}>
     {doing ? <DoNow act={act} allClaims={allClaims} toClaim={toClaim} todo={todo} /> : null}
-    {shown.map(section => <Group buy={buy} kept={section.group === "you" && placed === "kept"} key={section.group} older={hasOlder} onOpen={onOpen} pending={section.group === "you" && placed === "loading"} section={section} />)}
+    {shown.map(section => <Group buy={buy} kept={section.group === "you" && placed ? <None group="you" onRetryYou={onRetryYou} you={placed} /> : undefined} key={section.group} older={hasOlder} onOpen={onOpen} pending={section.group === "you" && placed === "loading"} section={section} />)}
   </div> : null;
   if (searching) return board ?? <div className="k-card"><NoMatches onClear={search.clear} what="signals" /></div>;
   return <>

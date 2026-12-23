@@ -34,7 +34,7 @@ import {
 } from "./signals-model.ts";
 import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./SignalsView.tsx";
 import { claimView, claimWord, useClaimsToDo } from "./use-claims-to-do.ts";
-import { useOwnSignals } from "./use-own-signals.ts";
+import { NO_WALLET, useOwnSignals } from "./use-own-signals.ts";
 import { useSeenPage, useSignalPages } from "./use-signal-pages.ts";
 
 /** Rows an opened group shows at first, and more on each press. */
@@ -77,8 +77,7 @@ function useFilters(visit: string) {
 }
 
 /** What the reader picked of the signals the page opened with, and what of it came since. */
-function usePicked(accountId: string | undefined, first: Opened, live: readonly SignalItem[], older: readonly SignalItem[]) {
-  const { choice, ...filters } = useFilters(`signals:${accountId ?? ""}`);
+function picked({ choice, ...filters }: ReturnType<typeof useFilters>, first: Opened, live: readonly SignalItem[], older: readonly SignalItem[]) {
   const { kind } = choice;
   const { search, limit } = filters;
   const people = [...new Map([...first.people, ...signalPeople(older)].map(person => [person.callsign, person])).values()];
@@ -97,13 +96,27 @@ function openedFor(kept: Opened | null, wallet: string | null): Opened | null {
   return kept && (kept.wallet === null || kept.wallet === wallet) ? kept : null;
 }
 
-/** The page as it opened, and `open` to open it on what is there now. What happened to the reader's own money before that is not news: it takes the place kept for it. */
-function useOpened(wallet: string | null, own: ReturnType<typeof useOwnSignals>) {
+type Own = ReturnType<typeof useOwnSignals>;
+
+/** The page with what the reader's own money answered after it opened, which is not news. Null when nothing came. */
+function filled(opened: Opened, wallet: string | null, own: Own): Opened | null {
+  if (opened.you === null || opened.you === "kept" || own.state === "loading") return null;
+  const you = own.state === "ready" ? "kept" : "failed";
+  const items = uniqueItems([...opened.items, ...own.items]);
+  return you === opened.you && items.length === opened.items.length ? null : { ...opened, wallet, items: newestFirst(items), you };
+}
+
+/** The page as it opened, and `open` to open it on what is there now. Under a search nothing fills in: a row would push the one being pressed. */
+function useOpened(wallet: string | null, own: Own, searching: boolean) {
   const [kept, setOpened] = useState<Opened | null>(null);
   const opened = openedFor(kept, wallet);
-  if (opened?.you === "loading" && !own.pending) setOpened({ ...opened, wallet, items: newestFirst([...opened.items, ...own.items]), you: "kept" });
-  const open = (page: Omit<Opened, "wallet" | "you">) => setOpened({ ...page, wallet, you: own.pending ? "loading" : null });
-  return { opened, first: opened ?? NOTHING, open };
+  const next = opened && !searching ? filled(opened, wallet, own) : null;
+  if (next) setOpened(next);
+  const open = (page: Omit<Opened, "wallet" | "you">) => setOpened({ ...page, wallet, you: own.state === "ready" ? null : own.state });
+  const first = opened ?? NOTHING;
+  // A retry waits as the first read did.
+  const you = first.you === "failed" && own.state === "loading" ? "loading" as const : first.you;
+  return { opened, first, open, you, /** Nothing of it waits behind You's skeleton. */ whole: opened !== null && you !== "loading" };
 }
 
 /** Do now for this search: the rows the page opened with and any other of the `claims` it knew, and what came `later`. A person's page is about them alone. */
@@ -210,7 +223,7 @@ function useLiveSignals(account: UseSocialAccount["account"], now: number, hidde
   const { getAccessToken } = useSocialViewer();
   const pages = useSignalPages(account?.account_id ?? null, getAccessToken);
   const { rows: claimRows, claims, pending } = useClaimsToDo(account, now);
-  const own = useOwnSignals(account ? claims : { wallet: null, walletPending: false });
+  const own = useOwnSignals(account ? claims : NO_WALLET);
   const live = newestFirst([...pages.items, ...own.items]);
   const sales = devSales(live, now);
   const held = useHeld(claims.wallet, sales.length > 0, hidden);
@@ -220,8 +233,8 @@ function useLiveSignals(account: UseSocialAccount["account"], now: number, hidde
     pages, own, claims, claimRows, live, held, crowd: crowdBuy(live, now),
     sale: sales.find(({ coin }) => held.holds(coin.coin_type)) ?? null,
     soldBy: new Map(sales.map(({ coin, people }) => [coin.coin_type, roleOf(people)] as const)),
-    /** The page can open: the reads of Do now answered, or had their time. */
-    settled: ready && (waited || !(pending || held.pending)),
+    /** The page can open: the reads of Do now answered, or had their time. With nothing else to show it waits for You: an empty page is another page. */
+    settled: ready && (waited || !(pending || held.pending)) && (own.state !== "loading" || live.length + claimRows.length > 0),
   };
 }
 
@@ -284,9 +297,10 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
 
   const { pages, own, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
 
-  const { opened, first, open } = useOpened(claims.wallet, own);
-  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen } = usePicked(account?.account_id, first, live, pages.olderItems);
-  useSeenPage(pages.fresh, opened !== null && !unseen);
+  const filters = useFilters(`signals:${account?.account_id ?? ""}`);
+  const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.search.searching);
+  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen } = picked(filters, first, live, pages.olderItems);
+  useSeenPage(pages.fresh, whole && !unseen);
 
   const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
   const priceOf = (coinType: string) => market(coinType)?.price_usd ?? null;
@@ -317,6 +331,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       onKind={next => choose({ kind: next })}
       onPerson={next => choose({ person: next })}
       onRetry={account ? pages.retry : refresh}
+      onRetryYou={own.retry}
       onShow={show}
       people={people}
       person={person}
@@ -326,7 +341,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       toClaim={hidden ? null : claimTotal(claimRows) || null}
       todo={todo.map(row => withSale(row, soldBy))}
       waiting={opened ? waitingFor(kind, waiting, later) : 0}
-      you={who ? null : first.you}
+      you={who ? null : you}
       week={who ? personWeek(uniqueItems([...live, ...pages.olderItems]), who, now) : null}
     />
     {runner}

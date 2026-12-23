@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -21,8 +22,8 @@ import { useRates } from "./use-claims-to-do.ts";
 type You = Extract<SignalItem, { own: unknown }>;
 /** Orders shown: the latest are news, the rest is on the Orders page. */
 const ORDERS = 20;
-/** Aftermath answers in about two seconds. Ours: after this long the page goes on without its orders. */
-const ORDERS_MS = 10_000;
+/** Aftermath answers in about two seconds. Ours: after this long You shows what it has. */
+const ANSWER_MS = 10_000;
 
 function rewardItem(payout: RewardPayoutView, rateOf: RateOf): You {
   const rate = rateOf(payout.quoteType);
@@ -65,27 +66,57 @@ function useDoneOrders(address: string | null) {
   const client = useAppQueryClient();
   // The Orders page's own reads and freshness: one answer serves both.
   const past = { enabled: address !== null, staleTime: 15_000, retry: false } as const;
-  const dca = useQuery({ ...past, queryKey: ["order-history", address, "dca"], queryFn: () => pastDcaOrders(address!, AbortSignal.timeout(ORDERS_MS)) }, client);
-  const limits = useQuery({ ...past, queryKey: ["order-history", address, "limit"], queryFn: () => pastLimitOrders(address!, AbortSignal.timeout(ORDERS_MS)) }, client);
+  const dca = useQuery({ ...past, queryKey: ["order-history", address, "dca"], queryFn: () => pastDcaOrders(address!, AbortSignal.timeout(ANSWER_MS)) }, client);
+  const limits = useQuery({ ...past, queryKey: ["order-history", address, "limit"], queryFn: () => pastLimitOrders(address!, AbortSignal.timeout(ANSWER_MS)) }, client);
   const done = orderList(dca.data ?? [], limits.data ?? [], false).filter(({ status }) => status === "Completed" || status === "Filled");
-  return { orders: done.toSorted((a, b) => lastTrade(b).at - lastTrade(a).at).slice(0, ORDERS), pending: address !== null && (dca.isPending || limits.isPending) };
+  const failed = [dca, limits].filter(({ isError, data }) => isError && !data);
+  return {
+    orders: done.toSorted((a, b) => lastTrade(b).at - lastTrade(a).at).slice(0, ORDERS),
+    pending: address !== null && (dca.isPending || limits.isPending),
+    failed: failed.length > 0, retry: () => failed.forEach(({ refetch }) => void refetch()),
+  };
+}
+
+/** Whether a read takes longer than {@link ANSWER_MS}. Another wallet waits anew, and so does `again`. */
+function useLate(pending: boolean, address: string | null) {
+  const [tries, setTries] = useState(0);
+  const [late, setLate] = useState<string | null>(null);
+  const wait = `${address}:${tries}`;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => setLate(wait), ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [pending, wait]);
+  return { late: pending && late === wait, again: () => setTries(tries + 1) };
 }
 
 const known = (type: string): Unit | undefined => createQuoteOf(type) ?? coreCoin(type) ?? undefined;
 
-/** What happened to the reader's own money, beside what the notifications carry: holder rewards and finished orders. */
-export function useOwnSignals({ wallet: address, walletPending }: Readonly<{ wallet: string | null; walletPending: boolean }>) {
+type OwnWallet = Readonly<{ wallet: string | null; walletPending: boolean; walletFailed: boolean; retryWallet: (() => void) | null }>;
+export const NO_WALLET: OwnWallet = { wallet: null, walletPending: false, walletFailed: false, retryWallet: null };
+
+/** What happened to the reader's own money, beside what the notifications carry: holder rewards and finished orders. `failed` has the part that answered. */
+export function useOwnSignals({ wallet: address, walletPending, walletFailed, retryWallet }: OwnWallet) {
   const rewards = useRewards();
-  const { orders, pending: waiting } = useDoneOrders(address);
+  const { orders, ...past } = useDoneOrders(address);
   const types = [...new Set(orders.flatMap(({ asset, quote }) => [asset, quote]))].filter(type => !known(type));
   const assets = useQueries({ queries: types.map(assetQuery) }, useAppQueryClient());
   const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
   const payouts = rewards.view?.latest ?? [];
   const rateOf = useRates(payouts.map(({ quoteType }) => quoteType));
-  const pending = walletPending || rewards.status === "loading" || waiting;
+  const pending = walletPending || rewards.status === "loading" || past.pending;
+  const { late, again } = useLate(pending, address);
+  const failed = late || walletFailed || rewards.status === "error" || past.failed;
+  const state = pending && !late ? "loading" as const : failed ? "failed" as const : "ready" as const;
   return {
-    // All of it or nothing: half of it would push the other half away from where it stands.
-    items: pending ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
-    pending,
+    state,
+    // Not in parts while they load: one would push the other away from where it stands.
+    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
+    retry: () => {
+      again();
+      if (walletFailed) retryWallet?.();
+      if (rewards.status === "error") rewards.retry();
+      past.retry();
+    },
   };
 }

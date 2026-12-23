@@ -131,11 +131,26 @@ test("what the reader earned before the page opened fills the place kept for it,
   const page = await open(t, { "": FIRST }, { rewards: new Promise(() => undefined) });
   const before = await page.shows("Buys", 2);
   assert.equal(page.container.querySelectorAll('[data-group="you"] .k-sk-visual').length, 1);
+  // A payout of the bell waits there too, so nothing is seen yet.
+  const seen = () => page.calls.filter(({ method }) => method === "POST").length;
+  assert.equal(seen(), 0);
   await page.earns();
+  await waitFor(() => seen() === 1, "the page marked as seen");
   assert.match((await page.shows("You", 1))[0]!, /You got paid.*CUSTARD/);
   assert.deepEqual(page.rows("Buys"), before);
   assert.doesNotMatch(page.container.textContent!, /Show \d+ new/);
   assert.equal(page.container.querySelectorAll('[data-group="you"] [data-short="kept"]').length, 1);
+});
+
+test("what the reader earned says when it could not load, and comes with a retry as history", async (t) => {
+  const page = await open(t, { "": FIRST });
+  const retry = await waitFor(() => page.container.querySelector<HTMLElement>('[data-group="you"] [role="alert"] button'), "the retry");
+  const before = await page.shows("Buys", 2);
+  await act(async () => { retry.click(); });
+  await page.earns();
+  assert.match((await page.shows("You", 1))[0]!, /You got paid.*CUSTARD/);
+  assert.deepEqual(page.rows("Buys"), before);
+  assert.doesNotMatch(page.container.textContent!, /Show \d+ new/);
 });
 
 test("a buy the page offers stays in its place and is off once the coin's dev sells", async (t) => {

@@ -46,6 +46,7 @@ const STATES = {
   nobody: { items: [] },
   late: { items: signalItems(BUSY), claims: CLAIMS, trades: true, you: "loading" },
   kept: { items: [...signalItems(BUSY), ...YOURS.slice(0, 1)], claims: CLAIMS, trades: true, you: "kept" },
+  failed: { items: signalItems({ ...BUSY, payouts: [] }), claims: CLAIMS, trades: true, you: "failed" },
   "own-only": { items: YOURS, claims: CLAIMS.slice(0, 2) },
   person: { items: ALL, claims: CLAIMS, trades: true, person: "cussy" },
   buys: { items: ALL, kind: "buys" },
@@ -99,6 +100,7 @@ export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>)
     onKind={setKind}
     onPerson={setPerson}
     onRetry={none}
+    onRetryYou={none}
     onShow={none}
     people={people}
     person={person}
