@@ -788,17 +788,17 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
 }>) {
   const quote = useMarketFigures(coin.coinType)?.quote ?? null;
   const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
-  const orders = useOrderTabs(asset, null, (side) => { if (side !== direction) flip(); });
+  const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); });
   const phone = usePhoneLayout();
-  const card = (body: ReactNode) => <CoinTradeCard id={id} side={direction} sideLocked={locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
+  const card = (body: ReactNode) => <CoinTradeCard id={id} side={orders.side} sideLocked={locked || orders.locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
     className={styles.swapDialog} data-trade-dock={phone || undefined}>{body}</CoinTradeCard>;
   if (!quote || orders.mode === "market" || !orders.market) return card(children);
   const quoteCoin = walletCoinOf(walletCoins, quote.coinType);
   return card(
-    <div id={`${id}-panel-${direction}`} role="tabpanel" aria-labelledby={`${id}-tab-${direction}`}>
-      <InlineOrderTicket key={`${orders.mode}:${direction}`} phone={phone} id={id} mode={orders.mode} side={direction} market={orders.market}
+    <div id={`${id}-panel-${orders.side}`} role="tabpanel" aria-labelledby={`${id}-tab-${orders.side}`}>
+      <InlineOrderTicket key={`${orders.mode}:${orders.side}`} phone={phone} id={id} mode={orders.mode} side={orders.side} market={orders.market} placing={orders.placing}
         balances={walletCoins ? { quote: heldAtoms(walletCoins, quote.coinType), meme: heldAtoms(walletCoins, coin.coinType) } : null}
-        payUnit={<OrderUnit coin={direction === "buy" ? quoteCoin : coin} quote={quote} />} receiveUnit={<OrderUnit coin={direction === "buy" ? coin : quoteCoin} quote={quote} />} />
+        payUnit={<OrderUnit coin={orders.side === "buy" ? quoteCoin : coin} quote={quote} />} iconUrl={coin.iconUrl} />
     </div>,
   );
 }

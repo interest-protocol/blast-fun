@@ -9,11 +9,14 @@ import { atomsValue, dollarsText, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/we
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
+import { venueName } from "@blast/core/lib/format.ts";
+import { routeCoins } from "@blast/core/modules/social/trades/amounts.ts";
 import { atomsUsd, type RouteQuoteCoin } from "@blast/core/modules/social/trades/route-quote.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import { normalizeTradeCoinQuery, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
 
 import { impactText, impactTone, unavailableText } from "../trades/trade-quote-view";
+import { typeSymbol } from "./coin-display.ts";
 import { amountWith, coinQuantity, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
 
 /**
@@ -370,7 +373,30 @@ export function coinQuoteFacts(input: Readonly<{
     rate: live ? txSummary({ inCoin, outCoin, quote: live }).price : null,
     impact: impact.value === NO_VALUE ? null : impact,
     slippage: slippage == null ? null : bpsPercent(slippage),
-    route: live?.route_label ?? null,
+    route: live && quoteRoute(live, inCoin, outCoin),
+  };
+}
+
+/** The coins the trade passes through, and each step with where it trades. A split step lists its venues once. */
+function quoteRoute(quote: SocialTradeQuote, inCoin: WalletCoinView, outCoin: WalletCoinView) {
+  const legs = quote.route.map((hop) => ({ from: hop.in_coin, target: hop.out_coin, amountIn: BigInt(hop.amount_in), venue: venueName(hop.venue) }));
+  const path = routeCoins(legs, inCoin.coinType, outCoin.coinType);
+  // Legs that do not join up still have their name.
+  if (!path || !quote.route_label) return quote.route_label;
+  const coinOf = (coinType: string) => {
+    const known = [inCoin, outCoin].find((coin) => coin.coinType === coinType);
+    return { coinType, symbol: known?.symbol ?? typeSymbol(coinType), iconUrl: known?.iconUrl ?? null };
+  };
+  const steps = new Map<string, { from: string; target: string; venues: Set<string> }>();
+  for (const { from, target, venue } of legs) {
+    const key = `${from}>${target}`;
+    const step = steps.get(key) ?? { from, target, venues: new Set<string>() };
+    steps.set(key, { ...step, venues: step.venues.add(venue) });
+  }
+  return {
+    label: quote.route_label,
+    coins: path.map(coinOf),
+    steps: [...steps.values()].map((step) => ({ from: coinOf(step.from), to: coinOf(step.target), venue: [...step.venues].join(", ") })),
   };
 }
 

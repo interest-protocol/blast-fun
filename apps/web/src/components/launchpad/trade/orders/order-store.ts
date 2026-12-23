@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
+import { sameCoin } from "./aftermath-orders.ts";
 
 /**
  * The coin page's live market cap lives with the chart's supply and currency,
@@ -45,6 +46,12 @@ export function publishSigner(signer: LaunchpadSigner | null): void {
 
 export function useMarketFigures(coinType: string | null | undefined): MarketFigures | null {
   return useSyncExternalStore(subscribe, () => (coinType ? state.markets.get(coinType) ?? null : null), () => null);
+}
+
+/** The coin page's figures for an order priced in the page's own quote coin; null anywhere else. */
+export function usePageMarket(coinType: string, quoteType: string): MarketFigures | null {
+  const live = useMarketFigures(coinType);
+  return live && sameCoin(live.quote.coinType, quoteType) ? live : null;
 }
 
 export function useOrderSigner(): LaunchpadSigner | null {

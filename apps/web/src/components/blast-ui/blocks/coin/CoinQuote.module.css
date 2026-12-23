@@ -44,3 +44,12 @@
 
 /* Max slippage and its choices on one line, inset like the rows. */
 .settings { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); padding: 0 var(--ticket-inset, var(--blast-space-3)) var(--blast-space-2); font-size: .8125rem; color: var(--muted); }
+
+/* The route's coins on one line; its steps open under it across the row's full width. */
+.path { display: inline-flex; align-items: center; gap: .25rem; min-inline-size: 0; white-space: nowrap; }
+.arrow { color: var(--muted); }
+[data-blast-ui] .routeLine.routeLine { --control-height: 1.75rem; max-inline-size: calc(100% + .5rem); margin-inline: auto -.5rem; font-size: .8125rem; font-weight: 500; }
+.facts .steps { grid-column: 1 / -1; }
+.steps ol { display: grid; gap: var(--blast-space-1); margin: 0; padding: 0 0 var(--blast-space-1); list-style: none; }
+.steps li { display: flex; justify-content: space-between; gap: var(--blast-space-2); }
+.steps li > :last-child { color: var(--muted); }

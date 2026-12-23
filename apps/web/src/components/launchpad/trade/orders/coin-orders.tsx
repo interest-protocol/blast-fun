@@ -15,7 +15,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { pastDcaOrders, pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
-import { capAt, capText, moveText, shortSpan, spanText, type OrderMarket, type OrderSide } from "./order-math.ts";
+import { capAt, capText, everySpan, moveText, shortSpan, type OrderMarket, type OrderSide } from "./order-math.ts";
 import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
 
@@ -114,10 +114,7 @@ export function orderRows(orders: OpenOrders, market: OrderMarket, now: number):
 const DAY_MS = 86_400_000;
 const dateText = (at: number, withTime = false) => new Date(at).toLocaleString("en-US", withTime ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
 /** "Every hour", "Every 4 hours". */
-const everyText = (ms: number) => {
-  const span = spanText(ms);
-  return span.startsWith("1 ") ? `Every ${span.slice(2)}` : `Every ${span}`;
-};
+const everyText = (ms: number) => `Every ${everySpan(ms)}`;
 const otherSide = (side: OrderSide): OrderSide => (side === "buy" ? "sell" : "buy");
 
 function limitRow(order: LimitOrder, market: OrderMarket, now: number): OrderRowView {

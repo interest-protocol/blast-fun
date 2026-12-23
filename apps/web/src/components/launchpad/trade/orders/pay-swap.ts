@@ -4,6 +4,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { aftermathPost, sameCoin, SUI_TYPE, SWAP_SLIPPAGE_BPS, type OrderFee } from "./aftermath-orders.ts";
+import { ORDER_NETWORK_FEE_ATOMS } from "./order-math.ts";
 
 /**
  * Paying for an order with a coin other than the order's quote coin (owner
@@ -22,15 +23,27 @@ const GAS_ALLOWANCE = 100_000_000n;
 
 export class PaySwapError extends Error {}
 
-export type PaySwap = Readonly<{ payType: string; payAmount: bigint; quoteType: string; fee: OrderFee | null }>;
+/** The wallet signed and the swap was sent, but what came of it is not known. */
+export class PaySwapUnsureError extends PaySwapError {}
+
+export type PaySwap = Readonly<{
+  payType: string;
+  payAmount: bigint;
+  quoteType: string;
+  fee: OrderFee | null;
+  /** Whether the order can be placed with what arrives: asked about the least the swap allows, before anything is signed. */
+  covers: (received: bigint) => boolean;
+}>;
 
 export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
-  const route = await aftermathPost<unknown>("router/trade-route", {
+  const route = await aftermathPost<SwapRoute>("router/trade-route", {
     coinInType: swap.payType,
     coinOutType: swap.quoteType,
     coinInAmount: swap.payAmount,
     ...(swap.fee ? { externalFee: { recipient: swap.fee.feeRecipient, feePercentage: swap.fee.feeBps / 10_000 } } : {}),
   });
+  // Asked of the quote, not of the simulation: the swap may land anywhere down to the quote less its slippage.
+  if (!swap.covers(leastReceived(route, swap.quoteType))) throw new PaySwapError("The swap would bring too little for this order. Nothing was sent. Enter more.");
   const { txKind } = await aftermathPost<{ txKind: string }>("router/v1/transactions/trade", {
     walletAddress: signer.address, completeRoute: route, slippage: SLIPPAGE, isSponsoredTx: false,
   });
@@ -44,11 +57,26 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   if (problem) throw new PaySwapError(`The swap moved coins Blast did not expect (${problem}). Nothing was signed.`);
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } });
+  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } })
+    .catch(() => { throw new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again."); });
   if (answer.$kind !== "Transaction") throw new PaySwapError("The swap failed on chain. Only the network fee was spent.");
   const received = gained(answer.Transaction.balanceChanges, signer.address, swap.quoteType);
-  if (received <= 0n) throw new PaySwapError("The swap landed but no coin arrived. Check your wallet before trying again.");
+  if (received <= 0n) throw new PaySwapUnsureError("The swap landed but no coin arrived. Check your wallet before trying again.");
   return { received, digest: answer.Transaction.digest };
+}
+
+/** What the router quotes. `coinOut.amount` already leaves out the fee we ask it to take. */
+type SwapRoute = Readonly<{ coinOut?: Readonly<{ amount?: unknown }> }>;
+
+/**
+ * The least the swap may leave in the wallet and still land: its quote less the slippage it is built
+ * with, and less its own network fee when it brings SUI. Exported for tests.
+ */
+export function leastReceived(route: SwapRoute, quoteType: string): bigint {
+  const quoted = route.coinOut?.amount;
+  if (typeof quoted !== "bigint") throw new PaySwapError("The swap quote could not be read. Nothing was signed.");
+  const least = (quoted * BigInt(10_000 - SWAP_SLIPPAGE_BPS)) / 10_000n;
+  return sameCoin(quoteType, SUI_TYPE) ? least - ORDER_NETWORK_FEE_ATOMS : least;
 }
 
 type Change = Readonly<{ coinType: string; address: string; amount: string }>;

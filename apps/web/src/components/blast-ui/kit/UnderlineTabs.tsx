@@ -37,13 +37,15 @@ type Props<T extends string> = Readonly<{
   panelGroup?: string;
   /** Phone labels chosen by CSS before hydration. Accessible names stay the same. */
   shortNames?: Readonly<Partial<Record<T, string>>>;
+  /** What each tab is, in plain words under its name, for names a newcomer may not know. */
+  hints?: Readonly<Record<T, string>>;
 }>;
 
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
-export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames }: Props<T>) {
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, hints }: Props<T>) {
   const local = useTabMotion();
   const underline = useCallback((line: HTMLSpanElement | null) => {
     if (!line || instant) return;
@@ -83,10 +85,11 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
           return (
             <Tabs.Tab id={panelGroup ? `${panelGroup}-${id}` : undefined}
               aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
-              aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
+              aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (hints ? `: ${hints[id]}` : "") + (dot ? ", new" : "")}
               className={styles.tab} key={id} value={id}>
-              <span className={styles.label} data-short-name={shortNames?.[id]}>
+              <span className={clsx(styles.label, hints && styles.hinted)} data-short-name={shortNames?.[id]}>
                 {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
+                {hints && <span className={styles.hint}>{hints[id]}</span>}
                 {dot && <span aria-hidden="true" className={styles.dot} />}
                 {id === tab && <span aria-hidden="true" className={styles.line} ref={underline} />}
               </span>

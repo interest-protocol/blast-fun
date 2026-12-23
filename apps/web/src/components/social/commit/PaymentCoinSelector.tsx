@@ -20,8 +20,8 @@ async function listPaymentCoins(query: string | null, signal: AbortSignal, curso
 }
 
 /** Every presale surface uses Swap's searchable picker, holdings read, and catalog. Opening or searching reads the holdings again: the rows show balances as they are now. */
-export function PaymentCoinSelector({ coins, busy, selected, accepted, onPick, purchase, inField = false }: Readonly<{
-  coins: readonly WalletCoinView[]; busy: boolean; selected: WalletCoinView; accepted: WalletCoinView; onPick: (coin: WalletCoinView) => void;
+export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPick, purchase, inField = false }: Readonly<{
+  id?: string; coins: readonly WalletCoinView[]; busy: boolean; selected: WalletCoinView; accepted: WalletCoinView; onPick: (coin: WalletCoinView) => void;
   purchase: boolean; inField?: boolean;
 }>) {
   const [opened, setOpen] = useState(false);
@@ -29,7 +29,7 @@ export function PaymentCoinSelector({ coins, busy, selected, accepted, onPick, p
   const { amountsHidden } = useShellPrefs();
   const listHoldings = useSwapPickerHoldings(true);
   const choices = [...new Map([...PUBLIC_BASE_COINS, accepted, ...coins, selected].map(coin => [coin.coinType, coin])).values()];
-  const button = { "aria-label": `Pay with ${selected.symbol}`, "aria-haspopup": "dialog", "aria-expanded": opened, disabled: busy, onClick: () => setOpen(true) } as const;
+  const button = { id, "aria-label": `Pay with ${selected.symbol}`, "aria-haspopup": "dialog", "aria-expanded": opened, disabled: busy, onClick: () => setOpen(true) } as const;
   return <>
     {inField
       ? <CoinChip {...button} coin={selected} />

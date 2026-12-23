@@ -125,10 +125,26 @@ export function venueOf(provider: string): string {
 
 const isBaseCoin = (coin: string) => coin === SOCIAL_TRADE_BASE_COINS.sui || coin === SOCIAL_TRADE_BASE_COINS.usdc;
 
+/** The coins a trade passes through, source to target: at each coin, the leg carrying the most. Null when the legs do not join up. */
+export function routeCoins(
+  legs: readonly Pick<RouteLeg, "from" | "target" | "amountIn">[],
+  source: string,
+  target: string,
+): string[] | null {
+  const chain: string[] = [source];
+  let at = source;
+  for (let guard = 0; at !== target && guard <= legs.length; guard += 1) {
+    const next = legs.filter((leg) => leg.from === at).sort((a, b) => (b.amountIn > a.amountIn ? 1 : b.amountIn < a.amountIn ? -1 : 0))[0];
+    if (!next) return null;
+    at = next.target;
+    chain.push(at);
+  }
+  return at === target ? chain : null;
+}
+
 /**
  * The gate's route string (FEATURE-MAP-R3 §14.1): the coins the trade passes
- * through, then where. The coins follow the route's main path (at each coin,
- * the leg carrying the most); a coin without a known symbol (an intermediate
+ * through ({@link routeCoins}), then where. A coin without a known symbol (an intermediate
  * the aggregator chose that Blast does not list) is left out. Where: the
  * venue of each leg touching a Blast sale coin by name, and every other leg
  * (USDC and SUI liquidity) as "Sui pools": `USDC → MRDN · Cetus`,
@@ -140,15 +156,8 @@ export function routeLabel(
   target: string,
   symbols: ReadonlyMap<string, string>,
 ): string | null {
-  const chain: string[] = [source];
-  let at = source;
-  for (let guard = 0; at !== target && guard <= legs.length; guard += 1) {
-    const next = legs.filter((leg) => leg.from === at).sort((a, b) => (b.amountIn > a.amountIn ? 1 : b.amountIn < a.amountIn ? -1 : 0))[0];
-    if (!next) return null;
-    at = next.target;
-    chain.push(at);
-  }
-  if (at !== target) return null;
+  const chain = routeCoins(legs, source, target);
+  if (!chain) return null;
   const named = chain.filter((coin) => symbols.has(coin)).map((coin) => symbols.get(coin)!);
   const saleVenues = new Set<string>();
   let otherLegs = false;

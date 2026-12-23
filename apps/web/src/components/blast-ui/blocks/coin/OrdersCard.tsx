@@ -34,6 +34,9 @@ export type OrderRowView = Readonly<{
 
 export type OrderMode = "limit" | "dca";
 
+/** Rows before "Show all": a long list must not push the rest of the page away. */
+const SHOWN = 3;
+
 /**
  * The coin's open limit and DCA orders, under the position. Each row is one
  * line of what it does (verb, trigger, size) over one line of how it stands;
@@ -53,6 +56,7 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
   initialOpen?: string | null;
   initialConfirming?: boolean;
 }>) {
+  const [all, setAll] = useState(false);
   const count = rows?.length ?? 0;
   const heading = <h2>Your orders{count > 0 && <span className={styles.count}>{count} open</span>}{history}</h2>;
   if (rows === null) {
@@ -64,10 +68,11 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
   return <section data-coin-surface="" className={styles.card} aria-label="Your orders">
     {heading}
     {count === 0 ? <Empty onNew={onNew} limitHidden={limitHidden} onShowLimit={onShowLimit} /> : <ul className={styles.rows}>
-      {rows.map((row) => <li key={row.id}>
+      {(all ? rows : rows.slice(0, SHOWN)).map((row) => <li key={row.id}>
         <OrderRow row={row} onCancel={onCancel} open={initialOpen === row.id} confirming={initialOpen === row.id && initialConfirming} />
       </li>)}
     </ul>}
+    {count > SHOWN && <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${count}`}</KitButton>}
     {limitHidden && count > 0 && <p className={styles.note}>Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></p>}
     {error && <p className={styles.note} role="alert">{error}</p>}
   </section>;

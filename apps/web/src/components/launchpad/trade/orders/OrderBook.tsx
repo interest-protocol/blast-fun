@@ -5,6 +5,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -21,12 +22,16 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { pastDcaOrders, pastLimitOrders } from "./aftermath-orders.ts";
 import { ensureCredential, useOpenOrders, useRefreshOrders } from "./use-orders.ts";
-import { orderTitle, orderPrices, orderList, type Order } from "./order-history.ts";
+import { capScale, orderTitle, orderPrices, orderList, type Order } from "./order-history.ts";
 import { assetQuery, useAsset } from "./order-asset.ts";
+import { capText } from "./order-math.ts";
+import { usePageMarket } from "./order-store.ts";
 import { OrderDetail } from "./OrderDetail.tsx";
 import styles from "./orders.module.css";
 
-
+/** Orders shown at once, the rest a page at a time; fewer open ones, so History stays in reach. */
+const PAGE = 10;
+const OPEN_PAGE = 5;
 const kinds = [{ value: "All", label: "History" }, { value: "DCA", label: "DCA" }, { value: "Limit", label: "Limit" }] as const;
 
 function Panel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
@@ -64,19 +69,31 @@ function useRowAmounts(order: Order) {
   const quoteMetadata = useAsset(quote, !known(quote));
   const symbol = assetMetadata.data?.symbol ?? typeSymbol(asset);
   const quoteSymbol = quoteMetadata.data?.symbol ?? typeSymbol(quote);
+  // The picture its issuer set, as on the coin page; a curated coin's own mark comes from its type.
+  const iconUrl = assetMetadata.data?.iconUrl ?? null;
   const units = known(asset) ?? assetMetadata.data;
   const currency = known(quote) ?? quoteMetadata.data;
   const prices = units && currency && orderPrices(order, units.decimals, currency.decimals);
   const amount = (atoms: bigint, type: string) => {
     const unit = type === asset ? units : currency;
-    return (unit ? compactFigure(String(atoms), unit.decimals) ?? "—" : "—") + " " + (type === asset ? symbol : quoteSymbol);
+    return <CoinAmount amount={(unit && compactFigure(String(atoms), unit.decimals)) ?? "—"} coinType={type}
+      symbol={type === asset ? symbol : quoteSymbol} iconUrl={type === asset ? iconUrl : quoteMetadata.data?.iconUrl} />;
   };
-  return { symbol, quoteSymbol, amount, prices };
+  return { symbol, quoteSymbol, iconUrl, amount, prices };
 }
 
-function rowCaption(order: Order, done: number, compact: boolean, quote: string, target?: number | null) {
+/** An open limit in the measure it was set in: "$28.3K market cap" on the coin's page, else its price. */
+function useLimitText(order: Order, target: number | null | undefined, quoteSymbol: string) {
+  const page = usePageMarket(order.asset, order.quote);
+  if (!target || !order.active) return null;
+  const cap = page && capScale(order, [], page)(target, 0);
+  return cap ? capText(cap) + " market cap" : chartNumber(target) + " " + quoteSymbol;
+}
+
+/** `target`: the limit in words, "$28.3K market cap". */
+function rowCaption(order: Order, done: number, compact: boolean, target: string | null) {
   if (!order.active) return orderDate.format(order.created.timestamp);
-  if (!order.dca) return target ? "At " + chartNumber(target) + " " + quote : order.status;
+  if (!order.dca) return target ? "At " + target : order.status;
   return done + (compact ? "/" : " of ") + order.dca.overview.totalTrades + (order.buy ? " buys" : " sales");
 }
 
@@ -88,15 +105,14 @@ function inputLabel(order: Order) {
 function OrderRow({ order, address, compact }: Readonly<{ order: Order; address: string; compact?: boolean }>) {
   const [open, setOpen] = useState(false);
   const { asset, quote, buy, active, dca } = order;
-  const coin = coreCoin(asset);
-  const { symbol, quoteSymbol, amount, prices } = useRowAmounts(order);
+  const { symbol, quoteSymbol, iconUrl, amount, prices } = useRowAmounts(order);
   const input = buy ? quote : asset;
   const output = buy ? asset : quote;
   const done = dca ? dca.overview.totalTrades - dca.overview.tradesRemaining : 0;
-  const caption = rowCaption(order, done, !!compact, quoteSymbol, prices?.target);
+  const caption = rowCaption(order, done, !!compact, useLimitText(order, prices?.target, quoteSymbol));
   return <KitSheet open={open} onOpenChange={setOpen}>
     <KitSheetTrigger className={styles.row} data-compact={compact || undefined} data-active={active}>
-      <CoinMark coin={{ key: asset, symbol, iconUrl: coin?.logoUrl ?? null }} size={32} showInitial />
+      <CoinMark coin={{ key: asset, coinType: asset, symbol, iconUrl }} size={32} showInitial />
       <span className={styles.name}>
         <strong>{orderTitle(order, symbol, quoteSymbol)}</strong>
         <small><b className={styles.tag}>{order.kind}</b> {caption}</small>
@@ -127,7 +143,7 @@ function useSearch(rows: Order[], search: string, count: number) {
 function History({ address, coinType, version }: Readonly<{ address: string; coinType?: string; version: number }>) {
   const [kind, setKind] = useState<"All" | "DCA" | "Limit">("All");
   const [search, setSearch] = useState("");
-  const [count, setCount] = useState(10);
+  const [count, setCount] = useState(PAGE);
   const client = useAppQueryClient();
   const dca = useQuery({
     queryKey: ["order-history", address, "dca"], queryFn: ({ signal }) => pastDcaOrders(address, signal),
@@ -149,7 +165,7 @@ function History({ address, coinType, version }: Readonly<{ address: string; coi
   const errors = reads.filter(query => query.isError);
   return <>
     <div className={styles.filters}>
-      <Seg aria-label="Order history" items={kinds} value={kind} onValueChange={value => { setKind(value); setCount(10); }} />
+      <Seg aria-label="Order history" items={kinds} value={kind} onValueChange={value => { setKind(value); setCount(PAGE); }} />
       {!coinType && <FieldBox size="md" surface="toolbar" className={styles.search}>
         <FieldBoxInput type="search" aria-label="Find a coin in history" placeholder="Coin" value={search}
           onChange={event => { setSearch(event.target.value); }} />
@@ -159,7 +175,7 @@ function History({ address, coinType, version }: Readonly<{ address: string; coi
       <KitButton variant="text" size="sm" onClick={() => errors.forEach(query => void query.refetch())}>Retry</KitButton></div>}
     {loading && !rows.length ? <SkeletonRows count={3} label="Loading history" /> :
       rows.slice(0, count).map(order => <OrderRow key={order.id} order={order} address={address} />)}
-    {count < history.length && <KitButton variant="text" block onClick={() => setCount(count + 10)}>Show more orders</KitButton>}
+    {count < history.length && <KitButton variant="text" block onClick={() => setCount(count + PAGE)}>Show more orders</KitButton>}
     {!rows.length && !loading && count >= history.length && !errors.length && <div className={styles.empty}>{search ? "No matching orders" : "No past orders"}</div>}
   </>;
 }
@@ -177,6 +193,7 @@ function Shortcut({ address, coinType }: Scope) {
 
 function Orders({ address, coinType, drawer }: Scope) {
   const open = useOpenOrders(address);
+  const [count, setCount] = useState(OPEN_PAGE);
   const rows = orderList(open.data?.dca ?? [], open.data?.limit ?? [], true, coinType);
   const locked = open.data?.limit === null;
   return <div className={styles.book}>
@@ -185,7 +202,8 @@ function Orders({ address, coinType, drawer }: Scope) {
     {open.isError && <div className={styles.note}>Open orders couldn’t refresh.
       <KitButton size="sm" variant="text" onClick={() => void open.refetch()}>Retry</KitButton></div>}
     {open.isPending ? <SkeletonRows count={1} label="Loading open orders" /> :
-      rows.slice(0, drawer ? 2 : undefined).map(order => <OrderRow key={order.id} order={order} address={address} compact={drawer} />)}
+      rows.slice(0, drawer ? 2 : count).map(order => <OrderRow key={order.id} order={order} address={address} compact={drawer} />)}
+    {!drawer && count < rows.length && <KitButton variant="text" block onClick={() => setCount(count + PAGE)}>Show {Math.min(PAGE, rows.length - count)} more</KitButton>}
     {locked && <ShowLimits address={address} />}
     {!locked && !rows.length && open.isSuccess && <small>No open orders</small>}
     {!drawer && <History address={address} coinType={coinType} version={rows.length} />}
