@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomeReadPaths, appHomeSchema, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomeReadPaths, appHomeSchema, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { appHomeFilterFacts, appHomeFilterParams, matchesAppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -30,8 +30,8 @@ export function readsLegacyDevBoard(config: Readonly<{ legacyDevHomeBoard: boole
 }
 
 /**
- * During a rolling deploy, the shared Home API may not know the lane filters. Dev then filters the board
- * it already shows: the publisher's when there is one, else the legacy board.
+ * During a rolling deploy, the shared Home API may not know the lane filters. Dev then filters the boards
+ * it can read: the publisher's, which is on screen, and the legacy one. Neither holds every coin.
  */
 export async function readDevLaunchFilters(
   request: Request,
@@ -64,24 +64,31 @@ export async function readDevLaunchFilters(
   const headers = new Headers(request.headers);
   headers.delete("if-none-match");
   headers.delete("if-modified-since");
-  const readBoard = (path: string) => relay(new Request(new URL(path, url), { headers, signal: request.signal }));
-  let source = await readBoard(legacyBoard ? BOARD_PATHS.legacy : BOARD_PATHS.preferred);
-  if (!legacyBoard && source.status === 400) source = await readBoard(BOARD_PATHS.legacy);
-  if (!source.ok) return source;
+  const readBoard = async (path: string) => {
+    const source = await relay(new Request(new URL(path, url), { headers, signal: request.signal }));
+    const parsed = source.ok ? appHomeSchema.safeParse(await source.clone().json().catch(() => undefined)) : null;
+    return { source, board: parsed?.success && parsed.data.window === read.window ? parsed.data : null };
+  };
+  // The board on screen holds New's fullest coins and the legacy one its newest, so a filter looks through both.
+  const reads = await Promise.all((legacyBoard ? [BOARD_PATHS.legacy] : [BOARD_PATHS.preferred, BOARD_PATHS.legacy]).map(readBoard));
+  const answered = reads.find(({ board }) => board !== null);
+  if (!answered?.board) return reads.find(({ source }) => !source.ok)?.source ?? response;
+  const { board, source } = answered;
+  const { clock_ms: clock } = board;
 
-  const board = appHomeSchema.safeParse(await source.json().catch(() => undefined));
-  if (!board.success || board.data.window !== read.window) return response;
-
-  const { clock_ms: clock } = board.data;
+  const known = new Set(APP_HOME_COLUMNS.flatMap((column) => board.columns[column].map((coin) => coin.coin_type)));
+  const others = reads.flatMap((other) => (other.board && other.board !== board ? [other.board.columns] : []));
   // A legacy board can split New and Bonding elsewhere, so each row takes the lane Home shows it in. The filter
   // runs first: a lane is cut to its size after the coins that do not match are gone.
   const columns = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
-    const matching = (rows: readonly AppHomeCoin[]) => rows.filter((coin) => matchesAppHomeLaneFilter(read.filters[column], appHomeFilterFacts(coin), clock));
-    const { new: fresh, graduating, graduated } = board.data.columns;
-    return [column, liveBoard({ new: matching(fresh), graduating: matching(graduating), graduated: matching(graduated) }, [], new Map(), clock)[column]];
+    const matches = (coin: AppHomeCoin) => matchesAppHomeLaneFilter(read.filters[column], appHomeFilterFacts(coin), clock);
+    const rows = (lane: AppHomeColumn) => [
+      ...board.columns[lane], ...others.flatMap((other) => other[lane].filter((coin) => !known.has(coin.coin_type))),
+    ].filter(matches);
+    return [column, liveBoard({ new: rows("new"), graduating: rows("graduating"), graduated: rows("graduated") }, [], new Map(), clock)[column]];
   }));
 
   const outgoing = new Headers(source.headers);
   for (const name of ["content-encoding", "content-length", "etag", "last-modified", "set-cookie"]) outgoing.delete(name);
-  return Response.json({ ...board.data, columns }, { headers: outgoing });
+  return Response.json({ ...board, columns }, { headers: outgoing });
 }

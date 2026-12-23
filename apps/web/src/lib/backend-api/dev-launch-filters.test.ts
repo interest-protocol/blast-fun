@@ -30,7 +30,7 @@ test("Dev narrows New against the server's published board when the upstream lac
     assert.equal(incoming.headers.has("if-none-match"), false);
     return Response.json(board, { headers: { "cache-control": "public, s-maxage=10", etag: '"original-board"' } });
   }, dev);
-  assert.deepEqual(calls, [input.url, shown], "the filter reads the board on screen");
+  assert.deepEqual(calls, [input.url, shown, plain]);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "public, s-maxage=10");
   assert.equal(response.headers.has("etag"), false);
@@ -65,6 +65,22 @@ for (const column of ["new", "graduating", "graduated"] as const) {
     assert.deepEqual(columns[column].map((row: { coin_type: string }) => row.coin_type), [verified.coin_type]);
   });
 }
+
+test("Dev's age filter finds a barely filled launch that only the legacy board lists, and takes shared coins from the board on screen", async () => {
+  const board = new Board().read("24h");
+  const [young, both] = board.columns.new;
+  Object.assign(young!, { launched_ms: board.clock_ms - 60_000, progress_bps: 0 });
+  Object.assign(both!, { launched_ms: board.clock_ms - 60_000, progress_bps: 3_000 });
+  const screen = structuredClone(board);
+  screen.columns.new = screen.columns.new.filter((row) => row.coin_type !== young!.coin_type);
+  both!.holders = 1;
+  const read = (path: string) => (path === shown ? Response.json(screen) : path === plain ? Response.json(board) : rejected("new_age_minutes"));
+  const input = request("window=24h&dex_swaps=1&live_metrics=1&new_age_minutes=5");
+  const { columns } = await (await readDevLaunchFilters(input, async ({ url }) => read(url), dev)).json();
+  const expected = screen.columns.new.find((row) => row.coin_type === both!.coin_type)!;
+  assert.deepEqual(columns.new.map((row: { coin_type: string; holders: number }) => [row.coin_type, row.holders]),
+    [[expected.coin_type, expected.holders], [young!.coin_type, young!.holders]]);
+});
 
 test("Dev relay preserves native results, invalid queries and production responses", async () => {
   const valid = request("window=24h&new_min_holders=2");
