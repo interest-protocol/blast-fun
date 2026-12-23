@@ -32,7 +32,7 @@ const FIRST: SocialSignals = { ...EMPTY, from_ms: NOW - HOUR, read_through: "90"
 type Answer = Response | (() => Response);
 
 /** The page of an account without a wallet: `pages` answers the signals read by its cursor. */
-async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, signedIn = true) {
+async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards }: Readonly<{ signedIn?: boolean; rewards?: Promise<Response> }> = {}) {
   t.mock.method(Date, "now", () => NOW);
   const calls: { method: string; path: string; body: unknown }[] = [];
   let count = 1;
@@ -47,6 +47,7 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
       if (typeof page === "function") return page();
       return page instanceof Response ? page : Response.json(page);
     }
+    if (url.pathname === "/api/social/me/rewards" && rewards) return rewards;
     if (url.pathname.endsWith("/notifications/read")) count = 0;
     if (url.pathname.startsWith("/api/social/me/notifications")) return Response.json({ unread_count: count });
     return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -88,7 +89,15 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
   const shows = (label: string, count: number) => waitFor(() => rows(label).length === count && rows(label), `${count} rows under ${label}`);
   /** The bell hears of a newer one. */
   const rings = (id: string) => act(async () => { client.setQueryData(queryKeys.me.notifications.arrivals(), { unread_count: 1, newest_unread_id: id }); });
-  return { calls, container, rows, press, shows, rings };
+  /** The reader's rewards answer, with one payout. */
+  const earns = () => act(async () => {
+    client.setQueryData(queryKeys.me.rewards.summary("jose"), {
+      coins: [{ presale_id: "0x9", name: "Custard", symbol: "CUSTARD", icon_url: "", sale_decimals: 6, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, rounds: 1, payouts: 1, received: { meme: "0", quote: "1000000000" }, last_payout_ms: NOW - HOUR, waiting: null }],
+      payouts: [{ presale_id: "0x9", round_id: "0x8", round_number: "0", meme_amount: "0", quote_amount: "1000000000", timestamp_ms: NOW - HOUR, digest: "paid", self_claimed: false }],
+      next_cursor: null,
+    });
+  });
+  return { calls, container, rows, press, shows, rings, earns };
 }
 
 test("the page shows one line a coin, a person's own share, and marks what it showed as seen once", async (t) => {
@@ -116,6 +125,17 @@ test("a new signal waits behind a button: no row moves, and it stays unread, unt
   await page.press("Show 2 new");
   assert.match((await page.shows("Buys", 3))[0]!, /PUFF/);
   assert.deepEqual(read(), ["90", "97"]);
+});
+
+test("what the reader earned before the page opened fills the place kept for it, and is never called new", async (t) => {
+  const page = await open(t, { "": FIRST }, { rewards: new Promise(() => undefined) });
+  const before = await page.shows("Buys", 2);
+  assert.equal(page.container.querySelectorAll('[data-group="you"] .k-sk-visual').length, 1);
+  await page.earns();
+  assert.match((await page.shows("You", 1))[0]!, /You got paid.*CUSTARD/);
+  assert.deepEqual(page.rows("Buys"), before);
+  assert.doesNotMatch(page.container.textContent!, /Show \d+ new/);
+  assert.equal(page.container.querySelectorAll('[data-group="you"] [data-short="kept"]').length, 1);
 });
 
 test("a buy the page offers stays in its place and is off once the coin's dev sells", async (t) => {
@@ -148,7 +168,7 @@ test("a failed read offers a retry", async (t) => {
 });
 
 test("a visitor is asked to sign in and nothing is read", async (t) => {
-  const page = await open(t, { "": FIRST }, false);
+  const page = await open(t, { "": FIRST }, { signedIn: false });
   assert.match(page.container.textContent!, /Sign in to see your signals/);
   assert.equal(page.calls.length, 0);
 });

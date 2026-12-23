@@ -21,6 +21,8 @@ import { useRates } from "./use-claims-to-do.ts";
 type You = Extract<SignalItem, { own: unknown }>;
 /** Orders shown: the latest are news, the rest is on the Orders page. */
 const ORDERS = 20;
+/** Aftermath answers in about two seconds. Ours: after this long the page goes on without its orders. */
+const ORDERS_MS = 10_000;
 
 function rewardItem(payout: RewardPayoutView, rateOf: RateOf): You {
   const rate = rateOf(payout.quoteType);
@@ -63,8 +65,8 @@ function useDoneOrders(address: string | null) {
   const client = useAppQueryClient();
   // The Orders page's own reads and freshness: one answer serves both.
   const past = { enabled: address !== null, staleTime: 15_000, retry: false } as const;
-  const dca = useQuery({ ...past, queryKey: ["order-history", address, "dca"], queryFn: ({ signal }) => pastDcaOrders(address!, signal) }, client);
-  const limits = useQuery({ ...past, queryKey: ["order-history", address, "limit"], queryFn: ({ signal }) => pastLimitOrders(address!, signal) }, client);
+  const dca = useQuery({ ...past, queryKey: ["order-history", address, "dca"], queryFn: () => pastDcaOrders(address!, AbortSignal.timeout(ORDERS_MS)) }, client);
+  const limits = useQuery({ ...past, queryKey: ["order-history", address, "limit"], queryFn: () => pastLimitOrders(address!, AbortSignal.timeout(ORDERS_MS)) }, client);
   const done = orderList(dca.data ?? [], limits.data ?? [], false).filter(({ status }) => status === "Completed" || status === "Filled");
   return { orders: done.toSorted((a, b) => lastTrade(b).at - lastTrade(a).at).slice(0, ORDERS), pending: address !== null && (dca.isPending || limits.isPending) };
 }
@@ -72,16 +74,18 @@ function useDoneOrders(address: string | null) {
 const known = (type: string): Unit | undefined => createQuoteOf(type) ?? coreCoin(type) ?? undefined;
 
 /** What happened to the reader's own money, beside what the notifications carry: holder rewards and finished orders. */
-export function useOwnSignals(address: string | null) {
+export function useOwnSignals({ wallet: address, walletPending }: Readonly<{ wallet: string | null; walletPending: boolean }>) {
   const rewards = useRewards();
-  const { orders, pending } = useDoneOrders(address);
+  const { orders, pending: waiting } = useDoneOrders(address);
   const types = [...new Set(orders.flatMap(({ asset, quote }) => [asset, quote]))].filter(type => !known(type));
   const assets = useQueries({ queries: types.map(assetQuery) }, useAppQueryClient());
   const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
   const payouts = rewards.view?.latest ?? [];
   const rateOf = useRates(payouts.map(({ quoteType }) => quoteType));
+  const pending = walletPending || rewards.status === "loading" || waiting;
   return {
-    items: [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
-    pending: rewards.status === "loading" || pending,
+    // All of it or nothing: half of it would push the other half away from where it stands.
+    items: pending ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
+    pending,
   };
 }

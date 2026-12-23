@@ -39,12 +39,17 @@ import { useSeenPage, useSignalPages } from "./use-signal-pages.ts";
 
 /** Rows an opened group shows at first, and more on each press. */
 const STEP = 40;
-/** The page opens whole. A slow read of the reader's own money holds it this long at most, then waits its turn. */
+/** The page opens with what is worth a press now. A slow read of that holds it this long at most, then waits its turn. */
 const SETTLE_MS = 1_500;
 
 /** What the page showed when it opened: later rows wait for the reader. */
-type Opened = Readonly<{ wallet: string | null; items: readonly SignalItem[]; todo: readonly ToDo[]; known: ReadonlySet<string>; people: readonly SignalFace[] }>;
-const NOTHING: Opened = { wallet: null, items: [], todo: [], known: new Set(), people: [] };
+type Opened = Readonly<{
+  wallet: string | null; items: readonly SignalItem[]; todo: readonly ToDo[]; known: ReadonlySet<string>; people: readonly SignalFace[];
+  /** The page opened before the reader's own money was read: You keeps its place for it. */
+  you: SignalsViewProps["you"];
+}>;
+const NOTHING: Opened = { wallet: null, items: [], todo: [], known: new Set(), people: [], you: null };
+const newestFirst = (items: readonly SignalItem[]) => items.toSorted((a, b) => b.at - a.at);
 type Choice = Readonly<{ kind: SignalKind; person: string | null }>;
 
 const noToken = async () => null;
@@ -90,6 +95,15 @@ function usePicked(accountId: string | undefined, first: Opened, live: readonly 
 /** What the page opened with. Another wallet's money never stays on it. */
 function openedFor(kept: Opened | null, wallet: string | null): Opened | null {
   return kept && (kept.wallet === null || kept.wallet === wallet) ? kept : null;
+}
+
+/** The page as it opened, and `open` to open it on what is there now. What happened to the reader's own money before that is not news: it takes the place kept for it. */
+function useOpened(wallet: string | null, own: ReturnType<typeof useOwnSignals>) {
+  const [kept, setOpened] = useState<Opened | null>(null);
+  const opened = openedFor(kept, wallet);
+  if (opened?.you === "loading" && !own.pending) setOpened({ ...opened, wallet, items: newestFirst([...opened.items, ...own.items]), you: "kept" });
+  const open = (page: Omit<Opened, "wallet" | "you">) => setOpened({ ...page, wallet, you: own.pending ? "loading" : null });
+  return { opened, first: opened ?? NOTHING, open };
 }
 
 /** Do now for this search: the rows the page opened with and any other of the `claims` it knew, and what came `later`. A person's page is about them alone. */
@@ -196,18 +210,18 @@ function useLiveSignals(account: UseSocialAccount["account"], now: number, hidde
   const { getAccessToken } = useSocialViewer();
   const pages = useSignalPages(account?.account_id ?? null, getAccessToken);
   const { rows: claimRows, claims, pending } = useClaimsToDo(account, now);
-  const own = useOwnSignals(account ? claims.wallet : null);
-  const live = [...pages.items, ...own.items].toSorted((a, b) => b.at - a.at);
+  const own = useOwnSignals(account ? claims : { wallet: null, walletPending: false });
+  const live = newestFirst([...pages.items, ...own.items]);
   const sales = devSales(live, now);
   const held = useHeld(claims.wallet, sales.length > 0, hidden);
   const ready = pages.status === "ready";
   const waited = useWaited(ready);
   return {
-    pages, claims, claimRows, live, held, crowd: crowdBuy(live, now),
+    pages, own, claims, claimRows, live, held, crowd: crowdBuy(live, now),
     sale: sales.find(({ coin }) => held.holds(coin.coin_type)) ?? null,
     soldBy: new Map(sales.map(({ coin, people }) => [coin.coin_type, roleOf(people)] as const)),
-    /** The page can open: its slower reads answered, or had their time. */
-    settled: ready && (waited || !(pending || own.pending || held.pending)),
+    /** The page can open: the reads of Do now answered, or had their time. */
+    settled: ready && (waited || !(pending || held.pending)),
   };
 }
 
@@ -268,12 +282,9 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const hidden = useAmountsHidden();
   const now = useChartClock(5_000, true) ?? 0;
 
-  const { pages, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
+  const { pages, own, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
 
-  const [kept, setOpened] = useState<Opened | null>(null);
-  const opened = openedFor(kept, claims.wallet);
-  const first = opened ?? NOTHING;
-
+  const { opened, first, open } = useOpened(claims.wallet, own);
   const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen } = usePicked(account?.account_id, first, live, pages.olderItems);
   useSeenPage(pages.fresh, opened !== null && !unseen);
 
@@ -283,7 +294,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const facts = { now, priceOf, curveOf: (coinType: string) => market(coinType)?.curve, heldOf, person: who, hidden };
 
   const doing = liveToDo(claimRows, sale, crowd, facts);
-  const show = () => setOpened({ wallet: claims.wallet, items: live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
+  const show = () => open({ items: live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
   // Shown once, whole: the skeletons give way in one step, and what comes later waits.
   if (!opened && settled) show();
   const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
@@ -315,6 +326,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       toClaim={hidden ? null : claimTotal(claimRows) || null}
       todo={todo.map(row => withSale(row, soldBy))}
       waiting={opened ? waitingFor(kind, waiting, later) : 0}
+      you={who ? null : first.you}
       week={who ? personWeek(uniqueItems([...live, ...pages.olderItems]), who, now) : null}
     />
     {runner}

@@ -39,11 +39,13 @@ const many = Array.from({ length: 500 }, (_, index): SignalItem => {
   return { group: "buys", key: `buy:${index}`, at: each.last_ms, isNew: index < 3, trade: each };
 });
 
-type State = Readonly<{ items: readonly SignalItem[]; claims?: readonly ToDo[]; trades?: boolean; kind?: SignalKind; person?: string; waiting?: number; mode?: SignalsViewProps["mode"]; busy?: boolean }>;
+type State = Readonly<{ items: readonly SignalItem[]; claims?: readonly ToDo[]; trades?: boolean; kind?: SignalKind; person?: string; waiting?: number; mode?: SignalsViewProps["mode"]; you?: SignalsViewProps["you"]; busy?: boolean }>;
 const STATES = {
   busy: { items: ALL, claims: CLAIMS, trades: true, waiting: 3 },
   one: { items: signalItems({ ...EMPTY, trades: [trade("buy", COINS.CUSTARD, [{ who: "cussy", trades: 4, usd: "15.34", isNew: true }])] }) },
   nobody: { items: [] },
+  late: { items: signalItems(BUSY), claims: CLAIMS, trades: true, you: "loading" },
+  kept: { items: [...signalItems(BUSY), ...YOURS.slice(0, 1)], claims: CLAIMS, trades: true, you: "kept" },
   "own-only": { items: YOURS, claims: CLAIMS.slice(0, 2) },
   person: { items: ALL, claims: CLAIMS, trades: true, person: "cussy" },
   buys: { items: ALL, kind: "buys" },
@@ -73,7 +75,7 @@ function toDoOf(items: readonly SignalItem[], claims: readonly ToDo[], trades: b
 
 /** One fixed state of Signals. The filters, the people and the search work; the buttons do nothing. */
 export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>) {
-  const { items, claims = [], trades = false, mode = "ready", waiting = 0, busy = false, ...first }: State = STATES[state];
+  const { items, claims = [], trades = false, mode = "ready", waiting = 0, busy = false, you = null, ...first }: State = STATES[state];
   const [kind, setKind] = useState<SignalKind>(first.kind ?? "all");
   const [chosen, setPerson] = useState<string | null>(first.person ?? null);
   const [search, setSearch] = useState("");
@@ -106,6 +108,7 @@ export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>)
     toClaim={claimTotal(claims) || null}
     todo={chosen ? [] : todo.filter(({ name, mark }) => matches(name, mark.symbol))}
     waiting={waiting}
+    you={person ? null : you}
     week={person ? personWeek(items, person.callsign, NOW) : null}
   /></>;
 }

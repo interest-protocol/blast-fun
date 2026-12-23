@@ -45,7 +45,8 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   const queryKey = useMemo(() => queryKeys.me.notifications.signals(accountId ?? ""), [accountId]);
   const query = useQuery({
     queryKey,
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchLatestSignals({ getAccessToken, signal })),
+    // Like every read of `queries.ts` it goes on when its screen leaves: the page takes over the one its loading screen began.
+    queryFn: async () => unwrapApiResult(await fetchLatestSignals({ getAccessToken })),
     enabled: accountId !== null,
     refetchOnMount: "always",
     staleTime: Infinity,
