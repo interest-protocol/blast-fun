@@ -31,6 +31,7 @@ export function ServedWalletProvider({ read, signedOut, children }: Readonly<{ r
   const [first] = useState(() => hydrated ? undefined : read);
   const [served, setServed] = useState<ServedWallet | null>(null);
   const [ended, setEnded] = useState(false);
+  const [named, setNamed] = useState<string>();
   useEffect(() => {
     if (!first) return;
     let left = false;
@@ -47,9 +48,12 @@ export function ServedWalletProvider({ read, signedOut, children }: Readonly<{ r
     };
   }, [first]);
 
-  const someoneElse = sessionIdentity ? served !== null && sessionIdentity !== served.did : status !== "loading";
+  // The first person the sign-in service names. From then on the answer is theirs, and only while they stay.
+  const reader = named ?? sessionIdentity;
+  if (reader && !named) setNamed(reader);
+  const someoneElse = reader ? sessionIdentity !== reader || (served !== null && served.did !== reader) : status !== "loading";
   const over = ended || signedOut || someoneElse;
-  // For good: an answer still on its way when the reader signs out stays out as well.
+  // For good: an answer still on its way when the reader signs out or changes stays out as well.
   if (over && !ended) setEnded(true);
   const shown = over ? null : served;
   const confirmed = status === "ready" && sessionIdentity === shown?.did && account?.wallets.some(({ address }) => address === shown?.address);
@@ -64,12 +68,12 @@ export function ServedWalletProvider({ read, signedOut, children }: Readonly<{ r
 
 /**
  * After `useViewerQueryScope` has cleared the last viewer's reads in a layout effect, never before. Only into a query
- * that has not started: the browser's own answer, a refusal included, is the newer one.
+ * with no read running and no answer: the browser's own answer, a refusal included, is the newer one.
  */
 function FirstSummary({ wallet }: Readonly<{ wallet: ServedWallet | null }>) {
   const client = useAppQueryClient();
   useEffect(() => {
-    if (!wallet) return;
+    if (!wallet || Date.now() - wallet.readAtMs >= PORTFOLIO_STALE_MS) return;
     const { queryKey } = portfolioQuery(noToken, undefined, true, wallet.address);
     const own = client.getQueryState(queryKey);
     if (own && (own.fetchStatus !== "idle" || own.status !== "pending")) return;

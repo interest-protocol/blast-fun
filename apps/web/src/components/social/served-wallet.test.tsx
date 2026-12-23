@@ -85,8 +85,13 @@ async function openPage(t: test.TestContext, read: Promise<ReturnType<typeof ser
     Object.assign(auth, { ready: true, authenticated: id !== null, user: id === null ? null : { id, linkedAccounts: [] } });
     await act(async () => root.render(tree()));
   };
+  /** The sign-in service starts over, as it does on a reload of its session. */
+  const restart = async () => {
+    Object.assign(auth, { ready: false, authenticated: false, user: null });
+    await act(async () => root.render(tree()));
+  };
   const cached = () => client.getQueryState(portfolioQuery(async () => null, undefined, true, OWN).queryKey);
-  return { page, seen, reads, answer, cached };
+  return { page, seen, reads, answer, restart, cached };
 }
 
 const OWN_SUI = READY_PORTFOLIO.balances!.sui.atoms;
@@ -125,6 +130,15 @@ test("a balance that arrives after the sign-in service named someone else is nev
   await act(async () => late.resolve(served()));
   assert.ok(!seen.includes(OWN_SUI));
   assert.equal(cached()?.data, undefined);
+});
+
+test("a balance that arrives once the sign-in service has let go of someone else is never shown", async (t) => {
+  const late = Promise.withResolvers<ReturnType<typeof served>>();
+  const { seen, answer, restart } = await openPage(t, late.promise);
+  await answer("did:privy:other");
+  await restart();
+  await act(async () => late.resolve(served()));
+  assert.ok(!seen.includes(OWN_SUI));
 });
 
 test("signing out takes the page's balance away", async (t) => {

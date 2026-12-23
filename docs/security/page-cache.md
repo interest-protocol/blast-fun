@@ -180,8 +180,8 @@ pass or fail line per check and exits with the number of failures:
 
 - U1: a second anonymous request is served from the stored copy, with no nonce;
 - U2: a request with a cookie off the allowlist is never a stored copy and
-  keeps its nonce; the twin address answers 404 to a signed-in visitor, and
-  its `.rsc` payload to everyone;
+  keeps its nonce; the twin address and its `.rsc` payload answer 404 to a
+  signed-in visitor (an anonymous one gets the same public copy as at `/`);
 - U3: two stored answers carry two different gate cookies, and the cookie opens
   the API (a 200 from the feed);
 - U4 (request rule only): a client navigation is never a stored copy;

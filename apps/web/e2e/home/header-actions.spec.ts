@@ -710,7 +710,8 @@ for (const frame of ["desktop", "phone"] as const) {
 }
 
 const token = `Bearer ${ALTERNATE_TOKEN}`;
-const dollars = (label: string) => Number(/\$(\d+)/.exec(label)?.[1]);
+/** "$563\n+<1%" as [563, "+<1%"]. */
+const figures = (label: string) => [Number(/\$([\d,]+)/.exec(label)?.[1]?.replaceAll(",", "")), label.slice(label.search(/[+−]/))] as const;
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame} Home: the balance that came with the page shows before the sign-in service starts, and nothing moves`, {
@@ -745,7 +746,9 @@ for (const frame of ["desktop", "phone"] as const) {
     await drawer.waitFor({ state: "hidden" });
     const settled = await settledFrame(page);
     // The open wallet prices each coin from the board, which the stub rounds: the last dollar may differ.
-    assert.ok(Math.abs(dollars(await balance.innerText()) - dollars(served)) <= 1);
+    const [before, after] = [figures(served), figures(await balance.innerText())];
+    assert.ok(Math.abs(after[0] - before[0]) <= 1, `${served} became ${after[0]}`);
+    assert.equal(after[1], before[1]);
     assertBox(await balance.boundingBox(), box, "Balance");
     assertStable(await framesOf(page), settled, { signedInReload: true });
     assert.deepEqual(summaries, [], "the page's own read is not asked for again");
