@@ -100,6 +100,9 @@ test("a whole coin type finds that coin alone, in its own letter case", () => {
   const asked = coin("COIN", "Coin", { address: type });
   assert.deepEqual(coinMatches([longer, asked], [], type).map((row) => "home" in row && row.home.symbol), ["COIN"]);
   assert.deepEqual(coinMatches([longer], [], type, false), [], "a coin that only starts with it waits for the answer");
+  const sui = coinSearchQuery("0x2::sui::SU");
+  assert.deepEqual(coinMatches([], listedCoins(sui, [], 20), sui, false), [], "a catalog coin waits too");
+  assert.equal(coinMatches([], listedCoins(sui, [], 20), sui).length, 1);
 });
 
 test("an address with letters missing at the end still finds the coin", () => {

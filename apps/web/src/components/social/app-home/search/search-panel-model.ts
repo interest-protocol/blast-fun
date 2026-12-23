@@ -53,17 +53,18 @@ export type CoinMatch = Readonly<{ home: HomeCoinView }> | Readonly<{ found: Sea
  * One list of the coins that match, real ones first (`realCoinsFirst`). The coins route's order stands, by 24-hour
  * volume, and Home's own matches it did not name follow. A found coin with no page is left out.
  */
-export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string, settled = true): CoinMatch[] {
+export function coinMatches(coins: readonly HomeCoinView[], found: readonly SearchCoinListing[], coinQuery: string, answered = true): CoinMatch[] {
   const term = coinQuery.toLowerCase();
-  // A whole coin type names one coin, in its own letter case. `…::qsui::QSU` is a whole type too: once the answer
-  // says it names none, it is text. Until then a coin that only starts with it must not be one press away.
-  const named = coins.filter((coin) => coin.address === coinQuery);
-  const waiting = !settled && exactCoinSearchTerm(coinQuery) !== null;
-  const whole = waiting || named.length > 0 || found.some((listing) => listing.coinType === coinQuery);
-  const homeMatches = whole ? named : homeCoinMatches(coins, term);
+  // A whole coin type names one coin, in its own letter case. `…::qsui::QSU` is a whole type too: once the service
+  // answered that it names none, it is text. Until then a coin that only starts with it must not be one press away.
+  const namedOnHome = coins.filter((coin) => coin.address === coinQuery);
+  const namedFound = found.filter((listing) => listing.coinType === coinQuery);
+  const unanswered = !answered && exactCoinSearchTerm(coinQuery) !== null;
+  const whole = unanswered || namedOnHome.length > 0 || namedFound.length > 0;
+  const homeMatches = whole ? namedOnHome : homeCoinMatches(coins, term);
   const onHome = new Map(coins.map((coin) => [coin.address, coin]));
   const matches = new Map<string, CoinMatch>();
-  for (const listing of found) {
+  for (const listing of whole ? namedFound : found) {
     const home = onHome.get(listing.coinType);
     const href = searchCoinHref(listing);
     if (home) matches.set(listing.coinType, { home: withMarks(home, listing) });
