@@ -407,15 +407,14 @@ test("coin names: an order opened in USDC still becomes its name, and is never h
     );
     assert.ok(old);
     assert.deepEqual(await ask("x69"), { status: "refused", reason: "payment_pending" });
+    const next = await ask("x69army");
+    assert.ok(next.status === "held", "another name is a new order, in SUI");
+    assert.deepEqual([next.order.price_units, next.order.currency], ["1000000000", "SUI"]);
 
     const settled = await run((orders) => settleCoinName(orders, { id: old.id, digest: DIGEST, now }));
     assert.ok(settled.status === "paid");
     assert.equal(settled.order.price_units, "1000000");
     assert.ok(!("currency" in settled.order), "the page that paid in USDC refuses a field it does not know");
-
-    const next = await ask("x69army");
-    assert.ok(next.status === "held");
-    assert.deepEqual([next.order.price_units, next.order.currency], ["1000000000", "SUI"]);
 
     const listed = await (await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { name: string; price_units: string; currency: string }[] };
     assert.deepEqual(

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { urlAs } from "../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../core/test/fixtures/modules/database/template.ts";
@@ -112,6 +112,7 @@ test("a coin name is paid for: its order becomes sponsored bytes, then a paid na
   const id = claim.order.order_id;
   const answer = await s.sponsor.sponsorCoinName({ ...s.request, intent: "coin_name", reservationId: id });
   assert.equal(answer.reservation_id, id);
+  assert.match(JSON.stringify(bcs.TransactionData.parse(fromBase64(answer.transaction_bytes))), /::sui::SUI/, "the bytes to sign pay in SUI");
   assert.deepEqual(await s.reservations(), [{ id, intent: "coin_name", state: "reserved" }]);
   assert.deepEqual(await s.attempts(), []);
 

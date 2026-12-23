@@ -146,6 +146,21 @@ website, then set
 `NEXT_PUBLIC_BLAST_COIN_NAMES=1` on the web app. Nothing is sold while the
 read switch is off.
 
+### Releasing the change from USDC to SUI
+
+An API server from before the change reads every order as USDC, so an open SUI
+order must never meet one. Release in this order:
+
+1. Migration 0233, while the old servers still run. What they write is USDC, and
+   the column says so.
+2. The API, on every server. No page asks for SUI yet, so names are closed for a
+   while. Name links keep opening.
+3. The web page that asks for SUI, once no old API server is left.
+
+After the first sale in SUI, do not roll the API back past this change: it would
+show a refund of 1 SUI as 1,000 USDC. If it has to be, set
+`BLAST_COIN_NAMES_PAUSED=1` first.
+
 ### Before the next dev-to-main release
 
 Production recorded the Mayan bridge-out change as main's

@@ -175,7 +175,7 @@ export const coinNameSale = z.strictObject({
 export type CoinNameSale = z.infer<typeof coinNameSale>;
 
 const onSale = {
-  /** Null while names are closed. A backend from before names cost SUI sends none, and its names read as closed. */
+  /** Null while names are closed. Absent from a name's own link, which needs no price, and from a backend before names cost SUI. */
   sale: coinNameSale.nullable().default(null),
   /** Always null. A page opened before names cost SUI reads its USDC price here, so it sees names as closed. */
   offer: z.null().catch(null),
@@ -202,3 +202,5 @@ export const coinNameRead = z.strictObject({
     .nullable(),
 });
 export type CoinNameRead = z.infer<typeof coinNameRead>;
+/** The same answer as the backend writes it. */
+export type CoinNameAnswer = z.input<typeof coinNameRead>;

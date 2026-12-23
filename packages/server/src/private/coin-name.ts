@@ -1,7 +1,7 @@
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
-import { COIN_NAME_READ_PATH, coinNameSchema, type CoinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { COIN_NAME_READ_PATH, coinNameSchema, type CoinNameAnswer, type CoinNameRead } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { promotionCoinKeySchema } from "@blast/core/modules/social/contracts/promotions.ts";
 import { coinNamesRead, runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { readLiveCoinName } from "@blast/server/modules/social/coin-names/orders.ts";
@@ -61,15 +61,17 @@ async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
 }
 
 /** The handler's read. Tests replace the shared cache or the database, never the lifetime between them. */
-export async function sharedCoinName(key: Key, share?: Share, load = loadCoinName, price: LoadPrice = loadPrice): Promise<CoinNameRead> {
-  if (!coinNamesRead()) return { sale: null, offer: null, name: null };
+export async function sharedCoinName(key: Key, share?: Share, load = loadCoinName, price: LoadPrice = loadPrice): Promise<CoinNameAnswer> {
+  if (!coinNamesRead()) return { offer: null, name: null };
   const cache = share ?? publicReadCache("market");
+  // A name's own link needs no price. A page from before names cost SUI reads
+  // this answer exactly, so with a field it does not know the link would not open.
+  if ("name" in key) {
+    const { name } = await cache(`coin-name:n:${key.name}`, () => load(key), LINK_SHARE_MS);
+    return { offer: null, name };
+  }
   const [{ name }, sale] = await Promise.all([
-    cache(
-      "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
-      () => load(key),
-      "name" in key ? LINK_SHARE_MS : NAME_SHARE_MS,
-    ),
+    cache(`coin-name:c:${key.coinKey}`, () => load(key), NAME_SHARE_MS),
     saleNow(cache, price),
   ]);
   return { sale, offer: null, name };
@@ -81,7 +83,7 @@ export async function sharedCoinName(key: Key, share?: Share, load = loadCoinNam
  * A `/coin/<name>` link costs one cached read while rendering; a coin page
  * reads its own name once from the browser, shared at the edge.
  */
-export function coinNameReadHandler(read: (key: Key) => Promise<CoinNameRead> = (key) => sharedCoinName(key)) {
+export function coinNameReadHandler(read: (key: Key) => Promise<CoinNameAnswer> = (key) => sharedCoinName(key)) {
   return async (request: Request): Promise<Response> => {
     const headers = { "Cache-Control": "private, no-store" };
     const key = coinNameKey(routeSegments(COIN_NAME_READ_PATH, new URL(request.url).pathname)?.key ?? "");

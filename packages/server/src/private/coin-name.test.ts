@@ -25,12 +25,12 @@ function handler(loads: string[] = [], price: Parameters<typeof sharedCoinName>[
 }
 const get = (key: string) => new Request(`https://blast.test/api/launchpad/coin-names/${encodeURIComponent(key)}`);
 
-test("a name and a coin key are read through the shared cache", async () => {
+test("a name and a coin key are read through the shared cache, and a name's link carries no price", async () => {
   const loads: string[] = [];
-  for (const key of ["X69", COIN]) {
+  for (const [key, answer] of [["X69", { offer: null, name: LIVE }], [COIN, { sale: null, offer: null, name: LIVE }]] as const) {
     const response = await handler(loads)(get(key));
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { sale: null, offer: null, name: LIVE });
+    assert.deepEqual(await response.json(), answer);
   }
   assert.deepEqual(loads, ["x69", COIN]);
 });
@@ -40,7 +40,7 @@ test("the read switch off answers no name without loading one", async () => {
   const loads: string[] = [];
   const response = await handler(loads)(get("x69"));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { sale: null, offer: null, name: null });
+  assert.deepEqual(await response.json(), { offer: null, name: null });
   assert.deepEqual(loads, []);
 });
 
@@ -51,7 +51,7 @@ test("a key that is neither a coin nor a name is refused", async () => {
 test("a name is on sale at the admin website's price in SUI, and to a page that still reads USDC it is closed", async () => {
   installRuntimeConfig({ BLAST_COIN_NAME_TREASURY: `0x${"7".repeat(64)}` });
   const offered = async (price: Parameters<typeof sharedCoinName>[3]) => {
-    const response = await handler([], price)(get("x69"));
+    const response = await handler([], price)(get(COIN));
     assert.equal(response.status, 200);
     return await response.json() as unknown;
   };
