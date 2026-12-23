@@ -2708,6 +2708,7 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | Example | Title | Frame |
 | --- | --- | --- |
 | `wallet-dialog-bridge` | Wallet dialog on Bridge (the Bridge panel mounts here) | desktop |
+| `wallet-active-line` | The wallet a panel is for: while it is read, then read, one height | desktop |
 
 ### WalletWithdraw
 
