@@ -210,7 +210,14 @@ async function verifyPortfolio(call: SocialCall, curvePnl = false): Promise<void
       assert.equal(pnl.assets[0].presale_id, null);
     }
     assert.equal((await call(path, "GET", undefined, "browser", false)).status, 401, path);
-    assert.equal((await call(path, "GET", undefined, "ssr-read")).status, 404, path);
+    // A page render reads the header's balance with the reader's own sign-in, and nothing else of the wallet.
+    const rendered = await call(path, "GET", undefined, "ssr-read");
+    assert.equal(rendered.status, path === "me/portfolio" ? 200 : 404, path);
+    if (rendered.ok) {
+      assert.equal(rendered.headers.get("cache-control"), "private, no-store");
+    }
+    const anonymous = await call(path, "GET", undefined, "ssr-read", false);
+    assert.equal(anonymous.status, path === "me/portfolio" ? 401 : 404, path);
   }
   // Every live account's portfolio is public (0211): anyone reads it, shared at the edge.
   for (const suffix of ["portfolio", "pnl"]) {

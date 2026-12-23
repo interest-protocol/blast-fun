@@ -18,6 +18,7 @@ import {
   socialViewerProps,
 } from "./social-account-client";
 
+import { ServedWalletProvider, type ServedWallet } from "./served-wallet";
 import { SocialViewerProvider, type LeaveWallet } from "./SignInGate";
 import {
   SocialAccountContext,
@@ -42,8 +43,11 @@ type AccountScope = Readonly<{
   candidate?: SwitchCandidate;
 }>;
 
-/** `walletCount`: what the server's read of this browser's session expects, only to hold room for them. */
-type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed; walletCount?: number }>;
+/**
+ * `walletCount`: what the server's read of this browser's session expects, only to hold room for them.
+ * `servedWallet`: the balance the server streams after the page, only to show it (`ServedWalletProvider`).
+ */
+type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed; walletCount?: number; servedWallet?: Promise<ServedWallet | null> }>;
 
 /**
  * The social layer of a launch page, inside the Privy session (the presale
@@ -55,7 +59,7 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  * every `useSocialAccount` below it. New accounts get saved random identities
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
-export function SocialSession({ children, initialSelection = null, accountSeed, walletCount }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
+export function SocialSession({ children, initialSelection = null, accountSeed, walletCount, servedWallet }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
   useEffect(watchSession, []);
   const inherited = useAppQueryClient();
   const [scope, setScope] = useState<AccountScope>({ client: inherited, selection: initialSelection, generation: 0 });
@@ -81,7 +85,7 @@ export function SocialSession({ children, initialSelection = null, accountSeed, 
   return (
     <QueryProvider client={scope.client}>
       <WalletSessionProvider key={scope.generation} initialSelection={scope.selection} activateVerified={activateVerified}>
-        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined} walletCount={scope.generation === 0 ? walletCount : undefined}>{children}</SocialSessionViewer>
+        <SocialSessionViewer candidate={scope.candidate} accountSeed={scope.generation === 0 ? accountSeed : undefined} walletCount={scope.generation === 0 ? walletCount : undefined} servedWallet={scope.generation === 0 ? servedWallet : undefined}>{children}</SocialSessionViewer>
       </WalletSessionProvider>
     </QueryProvider>
   );
@@ -155,7 +159,7 @@ function delayAccount(account: ReturnType<typeof useSessionAccount>, signingOut:
   };
 }
 
-function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: SessionContent & { candidate?: SwitchCandidate }) {
+function SocialSessionViewer({ children, accountSeed, candidate, walletCount, servedWallet }: SessionContent & { candidate?: SwitchCandidate }) {
   const privy = useActivePrivySession();
   useRestorePrivyWallet(privy.ready && privy.authenticated ? privy.user?.wallet : undefined);
   const wallet = useWalletSession();
@@ -201,11 +205,14 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: 
   const { end, keepAccount, selection } = wallet;
   const { logout: privyLogout } = privy;
   const [signingOut, setSigningOut] = useState(false);
+  // Never cleared: a sign-out that resolves at once begins and ends in one render, and `signingOut` alone would not show it.
+  const [signedOutOnce, setSignedOutOnce] = useState(false);
   const signOutInFlight = useRef<Promise<void> | null>(null);
   const logout = useCallback(() => {
     if (signOutInFlight.current) return signOutInFlight.current;
     if (sessionChanged()) return Promise.reject(new Error("Session changed. Reload Blast."));
     setSigningOut(true);
+    setSignedOutOnce(true);
     const attempt = (async () => {
       // Pin the selected login during partial failure. Never fall through to the
       // other credential if only one provider completes sign-out.
@@ -248,7 +255,7 @@ function SocialSessionViewer({ children, accountSeed, candidate, walletCount }: 
         {delayDialog}
         {activityEnabled && <AccountActivity session={activitySession} />}
         <SwitchPreviewProvider account={account} privy={privy} signingOut={signingOut}>
-          {children}
+          <ServedWalletProvider read={servedWallet} signedOut={signedOutOnce}>{children}</ServedWalletProvider>
         </SwitchPreviewProvider>
       </SocialViewerProvider>
     </SocialAccountContext>

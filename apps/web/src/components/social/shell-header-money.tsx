@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { ProfileAnchor } from "#web/components/blast-ui/blocks/home/desktop/profile-anchor.ts";
 import type { KitPopoverTriggerProps } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
@@ -8,7 +8,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { headerToken, headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import { DesktopBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import { DesktopBalance, DesktopServedBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
@@ -18,6 +18,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 
 import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
+import { useServedBalance, useServedPress } from "./use-served-balance";
 import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
@@ -52,6 +53,23 @@ function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay
   return { SUI: balance("sui"), USDC: balance("usdc") };
 }
 
+const payTokens = (balances: Readonly<Record<QuickPay, string>> | null): Readonly<Record<PayCoin, string>> => ({
+  SUI: headerToken(balances?.sui, PAY_DECIMALS.sui),
+  USDC: headerToken(balances?.usdc, PAY_DECIMALS.usdc),
+});
+
+/** The balance that came with the page, until the wallet's own is in. A press on it opens the drawer once that can open. */
+function useServedPill(portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "setOpen" | "state">, loading: boolean, hidden: boolean) {
+  const { desktop, setOpen } = portfolio;
+  const address = portfolio.activeWallet?.address;
+  const served = useServedBalance(portfolio.state, address);
+  const press = useServedPress(!loading, address, useCallback(() => { if (desktop) setOpen(true); }, [desktop, setOpen]));
+  if (!served) return undefined;
+  const header = headerWallet(served.state, hidden);
+  return header.value === null ? undefined
+    : <DesktopServedBalance header={header} onOpen={() => press(served.address)} tokens={hidden ? null : payTokens(served.balances)} />;
+}
+
 /**
  * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
  * open as pages inside it, drawn by a wallet host of their own), with Quick Buy Settings anchored to the profile.
@@ -63,7 +81,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   /** Home's hotkey letters while Home is mounted; elsewhere the pills carry no letter. */
   keys?: Readonly<{ pay?: string; portfolio?: string }>;
   balances: Readonly<Record<QuickPay, string>> | null;
-  portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "state">;
+  portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "setOpen" | "state">;
   onCashSwap: (key: string) => void;
   presetTrigger: KitPopoverTriggerProps;
 }>) {
@@ -74,6 +92,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const switching = useAccountSwitchPending();
   const { desktop, state, activeWallet } = portfolio;
   const loading = switching || accountState === "loading" || accountState === "guest-pending" || (signedIn && state.status === "loading");
+  const served = useServedPill(portfolio, loading, amountsHidden);
   const payBalances = usePayBalanceText(signedIn, balances);
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
@@ -95,11 +114,8 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
       onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}
     />
   );
-  if (loading) return <><DesktopMoneySkeleton switching={switching} />{presetPop}</>;
-  const tokens = amountsHidden ? null : {
-    SUI: headerToken(balances?.sui, PAY_DECIMALS.sui),
-    USDC: headerToken(balances?.usdc, PAY_DECIMALS.usdc),
-  };
+  if (loading) return <><DesktopMoneySkeleton balance={served} switching={switching} />{presetPop}</>;
+  const tokens = amountsHidden ? null : payTokens(balances);
   const drawer = desktop ? { ...desktop, hotkey: keys?.portfolio, onSwap: onCashSwap, ...pages } : null;
   return <>
     <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />

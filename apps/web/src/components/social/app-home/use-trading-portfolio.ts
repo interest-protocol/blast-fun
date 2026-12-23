@@ -17,7 +17,7 @@ import { portfolioQuery, walletIdentityQuery, walletIdentityScope } from "../que
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { viewerSession } from "../viewer-session";
+import { sessionWallet, viewerSession } from "../viewer-session";
 
 const noToken = async () => null;
 
@@ -166,20 +166,13 @@ export function homeWallet(address: string | null | undefined, name: string | nu
   return address ? { address, label: name ?? shortAddress(address) } : undefined;
 }
 
-/** Only overlap reads when the loaded account lists a single candidate for this session. */
-function summaryCandidate(wallets: ReturnType<typeof useWalletResolution>["wallets"], session: ReturnType<typeof viewerSession>) {
-  if (!session) return undefined;
-  const candidates = wallets?.filter(({ kind }) => session === "privy" ? kind === "embedded" : kind !== "embedded");
-  return candidates?.length === 1 ? candidates[0]?.address : undefined;
-}
-
 /** Start the wallet-scoped read alongside identity, but publish only the verified signer's query. */
 function useWalletSummary(enabled: boolean, demandHoldings: boolean, { identity, wallets, pendingPortfolioWallet }: ReturnType<typeof useWalletResolution>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken ?? noToken;
   const { address, pending } = identity;
-  const candidate = pending ? summaryCandidate(wallets, viewerSession(viewer)) : undefined;
+  const candidate = pending ? sessionWallet(wallets, viewerSession(viewer)) : undefined;
   const switching = enabled && viewer.signedIn && viewer.sessionPending && !viewer.signingOut;
   const warm = switching ? pendingPortfolioWallet : candidate;
   useEffect(() => {
