@@ -18,7 +18,8 @@ import { PnlCardButton } from "./PnlCardButton.tsx";
 import { ProfileClaimRow, ProfileRecord, RecordBest } from "./ProfileBoard.tsx";
 import { RecordChart } from "./RecordChart.tsx";
 import { byResult, portfolioReturn, tradeReturn } from "./trade-result.ts";
-import { canCreatePnlCard, cardSkipNote, PNL_PERIODS, pnlFigure, pricedTotals, rowFigure, skipNote, type PnlPeriod } from "./pnl-model.ts";
+import styles from "./ProfileBoard.module.css";
+import { canCreatePnlCard, cardSkipNote, PNL_PERIODS, pnlFigure, pricedTotals, rowFigure, skipCount, skipNote, type PnlPeriod } from "./pnl-model.ts";
 import type { PnlCard } from "./pnl-card.ts";
 
 /**
@@ -128,7 +129,7 @@ function excludedFlag({ excluded, approximate }: ReturnType<typeof recordState>)
   const note = excluded.length === 0 ? "Blast can’t price every trade here yet, so this is close but not exact."
     : "Blast can’t price " + all + " yet, so " + (excluded.length === 1 ? "it’s" : "they’re") + " skipped. The real total may be a little different.";
   return <KitPopover key="skips">
-    <KitPopoverTrigger render={<TagButton />}><span>{skipNote(excluded)}</span></KitPopoverTrigger>
+    <KitPopoverTrigger render={<TagButton />}>{excluded.length > 1 ? <span className={styles.counted}>{skipCount(excluded)}</span> : null}<span>{skipNote(excluded)}</span></KitPopoverTrigger>
     <KitPopoverNote side="bottom" align="start">{note}</KitPopoverNote>
   </KitPopover>;
 }

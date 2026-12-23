@@ -137,6 +137,8 @@
 /* The row may wrap between two figures, never inside one: a split amount is unreadable. */
 .second { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-block-start: .25rem; font-size: 1rem; line-height: 1.5rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; }
 .second > span { white-space: nowrap; }
+/* Several skipped coins are named where the names fit, and counted on a narrow card. */
+.second .counted { display: none; }
 .second b { color: var(--on-art); font-weight: 600; }
 /* A range with no figure says why in the headline's place, at reading size. */
 .recStatus { margin: 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
@@ -163,9 +165,11 @@
   .big { font-size: 2.5rem; line-height: 2.75rem; }
   .big[data-long] { font-size: 2rem; }
   .second { align-content: flex-start; row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
-  /* The tag ends the second line, cut to the room left there (a press reads it whole), and its 22px stay
+  /* The tag ends the second line. A long ticker is cut to the room left there (a press reads it whole), and its 22px stay
      inside the line's 20: the card keeps its loading height. */
   [data-blast-ui] .second > button { flex: 1 1 2.5rem; min-inline-size: 0; max-inline-size: max-content; margin-block: -.0625rem; }
+  .second .counted { display: block; }
+  .second .counted + span { display: none; }
   .second > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aside { grid-area: 3 / 1 / auto / -1; min-inline-size: 0; min-block-size: 2.75rem; display: flex; align-items: center; gap: .5rem; }
   .aside:has(.best) > .bestTitle { display: none; }
