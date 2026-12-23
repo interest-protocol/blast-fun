@@ -70,8 +70,10 @@ function signalRows(scanned: string): string {
   ), visible AS MATERIALIZED (
     SELECT s.*, t.side, coalesce(s.actor_account_id::text, s.data->>'wallet') AS person,
       CASE
-        WHEN s.data ? 'dev' OR s.data->>'wallet' = l.dev THEN 'dev'
-        WHEN s.data ? 'launcher' OR t.side = 'sell' AND s.data->>'wallet' = l.launcher THEN 'launcher'
+        WHEN s.data ? 'dev' THEN 'dev'
+        WHEN s.data ? 'launcher' THEN 'launcher'
+        WHEN s.data->>'wallet' = l.dev THEN 'dev'
+        WHEN t.side = 'sell' AND s.data->>'wallet' = l.launcher THEN 'launcher'
       END AS role,
       coalesce(t.side = 'sell' AND s.data ?| ARRAY['dev', 'launcher'], false) AS dev_sale,
       CASE WHEN s.kind = 'follow' AND s.data->>'usd' ~ '^[0-9]+(\\.[0-9]+)?$' THEN (s.data->>'usd')::numeric END AS usd,
@@ -95,12 +97,13 @@ function signalRows(scanned: string): string {
 
 /** A row that shows its signal whatever the others are worth. */
 const SHOWS = "v.side IS NULL OR v.usd IS NULL";
-/** Whether a signal's rows (all, or those of a `FILTER` or `OVER`) are worth showing: anything but trades known to total under `SIGNAL_MIN_USD`. */
+/** Whether a signal's rows (all, or those of a `FILTER`) are worth showing: anything but trades known to total under `SIGNAL_MIN_USD`. */
 const worth = (rows = "") =>
   `coalesce(bool_or(${SHOWS})${rows} OR coalesce(sum(v.usd)${rows}, 0) >= ${SIGNAL_MIN_USD}, false)`;
 
-/** Where the trade `t` stands on the chain, to order it by. */
+/** Where the trade `t` stands on the chain, to order it by, and the same of a notification of one (`a:<activity ID>`). */
 const PLACE = "ARRAY[t.checkpoint, t.tx_slot, t.event_slot, t.part]::bigint[]";
+const TOLD_PLACE = (row: string) => `string_to_array(substr(${row}.entry_id, 3), ':')::bigint[]`;
 
 const COINS = "($4::boolean OR n.launch_id IS NULL)";
 const BEFORE = "($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))";
@@ -126,30 +129,37 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
       EXISTS (SELECT 1 FROM ${LISTED_ROWS} AND ${COINS}
         AND (n.occurred_at_ms, n.notification_id) < (o.occurred_at_ms, o.notification_id)) AS older
     FROM (SELECT v.occurred_at_ms, v.notification_id FROM visible v ORDER BY v.occurred_at_ms, v.notification_id LIMIT 1) o
-  ), moved AS MATERIALIZED (
-    -- One index probe a trade: the coins it moved, for the average price, and its place on the chain.
-    SELECT v.*, a.coin_amount, a.place
-    FROM visible v
-    LEFT JOIN LATERAL (SELECT t.coin_amount, ${PLACE} AS place FROM chain_read_v1.activity t
-      WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
-  ), sellers AS MATERIALIZED (
-    -- Who each dev's wallet was, and since which sale: a wallet is named from the sale that names it.
-    SELECT v.signal, v.data->>'wallet' AS wallet, v.person, v.actor_account_id, min(v.place) AS place
-    FROM moved v WHERE v.dev_sale GROUP BY v.signal, v.data->>'wallet', v.person, v.actor_account_id
+  ), told AS MATERIALIZED (
+    SELECT v.signal, v.launch_id, v.data->>'wallet' AS wallet, v.person, v.actor_account_id, v.notification_id, v.occurred_at_ms, ${TOLD_PLACE("v")} AS place
+    FROM visible v WHERE v.dev_sale
+  ), runs AS (
+    -- Each coin's first of them on this page, up to its first on the page before.
+    SELECT f.*, n.until_ms, n.until_place
+    FROM (SELECT DISTINCT ON (o.signal) o.signal, o.launch_id, o.notification_id, o.occurred_at_ms AS from_ms, o.place FROM told o ORDER BY o.signal, o.place) f
+    LEFT JOIN (
+      SELECT n.launch_id, min(n.occurred_at_ms) AS until_ms, min(${TOLD_PLACE("n")}) AS until_place
+      FROM social_notifications n
+      WHERE n.account_id = $1 AND (n.occurred_at_ms, n.notification_id) >= ($2::bigint, $3::bigint) AND n.kind = 'follow'
+        AND n.launch_id IN (SELECT o.launch_id FROM told o) AND n.data->>'side' = 'sell' AND n.data ?| ARRAY['dev', 'launcher']
+      GROUP BY n.launch_id) n ON n.launch_id = f.launch_id
   ), counted AS (
-    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id, v.role, v.fresh, v.notification_id, v.occurred_at_ms, v.usd, v.coin_amount
-    FROM moved v
+    -- One index probe a trade: the coins it moved, for the average price.
+    SELECT v.signal, v.launch_id, v.presale_id, v.side, v.person, v.actor_account_id, v.role, v.fresh, v.notification_id, v.occurred_at_ms, v.usd, a.coin_amount
+    FROM visible v
+    LEFT JOIN LATERAL (SELECT t.coin_amount FROM chain_read_v1.activity t
+      WHERE v.side IS NOT NULL AND t.timestamp_ms = v.occurred_at_ms AND t.activity_id = substr(v.entry_id, 3) LIMIT 1) a ON TRUE
     UNION ALL
-    -- What the dev and the launcher sold after the first sale the account was told of, and it was not.
+    -- What the dev and the launcher sold after the first sale the account was told of, and it was not. A wallet has the
+    -- name it had at the last sale told before.
     SELECT f.signal, f.launch_id, NULL, 'sell', coalesce(w.person, t.actor), w.actor_account_id, CASE WHEN t.actor = l.dev THEN 'dev' ELSE 'launcher' END,
       false, f.notification_id, t.timestamp_ms, ${tradeUsdSql("t")}, t.coin_amount
-    FROM (SELECT v.signal, v.launch_id, min(v.occurred_at_ms) AS from_ms, min(v.place) AS place, min(v.notification_id) AS notification_id
-      FROM moved v WHERE v.dev_sale GROUP BY v.signal, v.launch_id) f
+    FROM runs f
     JOIN launches l ON l.launch_id = f.launch_id
     JOIN chain_read_v1.activity t ON t.actor IN (l.dev, l.launcher) AND t.coin_type = l.coin_type AND t.kind = 'trade_sell'
-      AND t.timestamp_ms >= f.from_ms AND ($2::bigint IS NULL OR t.timestamp_ms < $2::bigint) AND ${PLACE} > f.place AND NOT ${tinyTradeSql("t")}
-    LEFT JOIN LATERAL (SELECT s.person, s.actor_account_id FROM sellers s
-      WHERE s.signal = f.signal AND s.wallet = t.actor AND s.place < ${PLACE} ORDER BY s.place DESC LIMIT 1) w ON TRUE
+      AND t.timestamp_ms >= f.from_ms AND (f.until_ms IS NULL OR t.timestamp_ms <= f.until_ms)
+      AND ${PLACE} > f.place AND (f.until_place IS NULL OR ${PLACE} < f.until_place) AND NOT ${tinyTradeSql("t")}
+    LEFT JOIN LATERAL (SELECT o.person, o.actor_account_id FROM told o
+      WHERE o.signal = f.signal AND o.wallet = t.actor AND o.place < ${PLACE} ORDER BY o.place DESC LIMIT 1) w ON TRUE
     WHERE NOT EXISTS (SELECT 1 FROM social_notifications n WHERE n.account_id = $1 AND n.source_key = 'follow:' || t.activity_id)
   ), signals AS (
     SELECT v.signal, v.launch_id, v.presale_id, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
@@ -157,7 +167,7 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
       CASE WHEN bool_and(coalesce(v.usd IS NOT NULL AND v.coin_amount > 0, false))
         THEN sum(v.usd) * power(10::numeric, max(c.decimals)) / sum(v.coin_amount) END AS price_usd,
       min(v.occurred_at_ms) AS first_ms, max(v.occurred_at_ms) AS last_ms,
-      min(v.role) AS role,
+      (array_agg(v.role ORDER BY v.occurred_at_ms DESC, v.notification_id DESC) FILTER (WHERE v.role IS NOT NULL))[1] AS role,
       ${worth()} AS worth, ${worth(" FILTER (WHERE v.fresh)")} AS new,
       (array_agg(v.notification_id ORDER BY v.occurred_at_ms DESC, v.notification_id DESC))[1] AS newest_id
     FROM counted v
@@ -182,30 +192,38 @@ const unreadAbove = (coins: boolean) => `(
         AND n.notification_id > ${coins ? CURVE_THROUGH : READ_THROUGH}
       ORDER BY n.notification_id DESC LIMIT ${SCAN})`;
 
-/** Rows ordered by time and then ID as one number, because a frame that spans days takes one column: IDs stay under this. */
-const ID_ROOM = "1e12";
-const WEEK_BEFORE = `RANGE BETWEEN ${WINDOW_MS} * ${ID_ROOM} PRECEDING AND CURRENT ROW`;
-
 /**
  * The bell: the unread signals of the last `SIGNALS_WINDOW_DAYS`, and the ID of
  * the last row that rang. A row rings when it makes its signal worth showing,
- * so not when the signal already was in the `SIGNALS_WINDOW_DAYS` before the
- * row: a person's tenth buy of a coin is no news. That depends on the rows
- * alone, never on when the bell is read, so a row growing old moves nothing. A
- * dev's sale always rings, since only the ones that matter are notified. With
- * nothing unread, which is most polls, both index scans end at once and no more
- * runs.
+ * so not when what arrived in the `SIGNALS_WINDOW_DAYS` before it already did:
+ * a person's tenth buy of a coin is no news. That depends on the rows alone,
+ * never on when the bell is read, so a row growing old moves nothing. A dev's
+ * sale always rings, since only the ones that matter are notified. With nothing
+ * unread, which is most polls, both index scans end at once and no more runs.
+ *
+ * Rows arrive in the order of their IDs, and two steps write them, so `at_ms`
+ * is the latest event so far. It and the ID make one number, because a frame
+ * that spans days takes one column. What came before a row is the frame less
+ * the row itself: excluding it there would sum the frame again for every row.
  */
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
     SELECT n.*, n.occurred_at_ms > $3::bigint - ${WINDOW_MS} AS fresh
-    FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n`)}
+    FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n`)},
+  arrived AS (
+    SELECT v.*, (${SHOWS})::int AS shows, coalesce(v.usd, 0) AS dollars,
+      max(v.occurred_at_ms) OVER (PARTITION BY v.signal ORDER BY v.notification_id) AS at_ms
+    FROM visible v
+  ), summed AS (
+    SELECT v.*, sum(v.shows) OVER week AS week_shows, sum(v.dollars) OVER week AS week_dollars
+    FROM arrived v
+    WINDOW week AS (PARTITION BY v.signal ORDER BY v.at_ms * 1e12 + v.notification_id RANGE BETWEEN ${WINDOW_MS} * 1e12 PRECEDING AND CURRENT ROW)
+  )
   SELECT least(count(*), ${NOTIFICATION_UNREAD_CAP})::int AS unread, max(g.rang_id)::text AS newest
   FROM (
-    SELECT max(v.notification_id) FILTER (WHERE v.dev_sale OR v.worth AND NOT v.was_worth) AS rang_id
-    FROM (SELECT v.*, ${worth(` OVER (arrival ${WEEK_BEFORE})`)} AS worth,
-        ${worth(` OVER (arrival ${WEEK_BEFORE} EXCLUDE CURRENT ROW)`)} AS was_worth
-      FROM visible v
-      WINDOW arrival AS (PARTITION BY v.signal ORDER BY v.occurred_at_ms * ${ID_ROOM} + v.notification_id)) v
+    SELECT max(v.notification_id) FILTER (WHERE v.dev_sale
+      OR (v.week_shows > 0 OR v.week_dollars >= ${SIGNAL_MIN_USD})
+        AND NOT (v.week_shows > v.shows OR v.week_dollars - v.dollars >= ${SIGNAL_MIN_USD})) AS rang_id
+    FROM summed v
     GROUP BY v.signal HAVING ${worth(" FILTER (WHERE v.fresh)")}) g
   ) bell`;
 

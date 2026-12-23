@@ -227,9 +227,12 @@ test("a dev's sales add up with the quiet ones between, and each one told rings"
   }));
 
 test("a dev's sale counts on one page only, and once when the dev links their wallet between two", { skip }, () =>
-  withFixture(async ({ trade, read, sql }) => {
+  withFixture(async ({ trade, notify, read, sql }) => {
     const sale = { who: DEV, side: "sell", dev: true } as const;
     await trade({ ...sale, usd: "10", ago: 8 * DAY });
+    // Between the two pages: it belongs to the sale before it, wherever the page ends.
+    await trade({ who: DEV, side: "sell", usd: "3", ago: 6 * DAY, quiet: true });
+    await notify({ kind: "fill", key: "fill:z", presale: FIXTURE_PRESALE_ID, ago: 6 * DAY, data: { m: "filled", v: 50 } });
     await trade({ ...sale, usd: "15", ago: DAY });
     await trade({ who: DEV, side: "sell", usd: "6", ago: DAY - 60_000, quiet: true });
     await sql("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', $3)", [DEV.wallet, MIRA.id, new Date(NOW - DAY / 2)]);
@@ -239,7 +242,7 @@ test("a dev's sale counts on one page only, and once when the dev links their wa
     assert.deepEqual([newest.trades[0]!.trades, newest.trades[0]!.usd], [4, "58"]);
     assert.deepEqual(newest.trades[0]!.people.map((person) => [person.account?.callsign, person.trades, person.usd]), [["mirachen", 2, "37"], [undefined, 2, "21"]]);
     const older = await read({ cursor: newest.next_cursor });
-    assert.deepEqual([older.trades[0]!.trades, older.trades[0]!.usd, older.next_cursor], [1, "10", null]);
+    assert.deepEqual([older.trades[0]!.trades, older.trades[0]!.usd, older.next_cursor], [2, "13", null]);
   }));
 
 test("once the fee cap moves, its owner is the dev and the launcher is the launcher, and both their sales count", { skip }, () =>
@@ -248,9 +251,11 @@ test("once the fee cap moves, its owner is the dev and the launcher is the launc
     await sql("UPDATE coins SET metadata = metadata || jsonb_build_object('dev', $1::text) WHERE coin_type = $2", [owner.wallet, COIN.type]);
     await trade({ who: DEV, side: "sell", usd: "10", ago: 3 * HOUR, launcher: true });
     await trade({ who: owner, side: "sell", usd: "15", ago: 2 * HOUR, quiet: true });
+    // Sold as the dev before the cap moved: they are the launcher now.
+    await trade({ who: DEV, side: "sell", usd: "2", ago: 4 * HOUR, dev: true });
     const row = rowOf(await read(), "sell")!;
     assert.deepEqual([row.trades, row.usd, row.people.map((person) => [person.account, person.role, person.usd])],
-      [2, "25", [[null, "dev", "15"], [null, "launcher", "10"]]]);
+      [3, "27", [[null, "dev", "15"], [null, "launcher", "12"]]]);
   }));
 
 test("a row growing too old for the week takes nothing with it: the bell rings for the coin's next trade only once it is news again", { skip }, () =>
@@ -265,6 +270,11 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     assert.deepEqual(await bell(), { unread_count: 1, newest_unread_id: first });
     const again = await trade({ who: MIRA, coin: OTHER, usd: "5", ago: 0 });
     assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: again });
+    // The row that arrives last makes the signal, though its trade is the older of the two.
+    await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 2 * HOUR });
+    assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: again });
+    const late = await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 3 * HOUR });
+    assert.deepEqual(await bell(), { unread_count: 3, newest_unread_id: late });
   }));
 
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>
