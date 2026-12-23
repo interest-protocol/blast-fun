@@ -9,7 +9,7 @@ import { HomeAppearance } from "./Appearance.tsx";
 import { AudioMenu, SoundGlyph, useSoundState } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { IconButton, IconButtonLink } from "./kit/IconButton.tsx";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
@@ -544,7 +544,7 @@ function ShellFrame({
   overlays,
   children,
 }: AppShellProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const pageRef = useShellPageRestoration(pathname);
   const navigated = useHasNavigated(pathname);
   const pushRoute = useRoutePush();
@@ -951,7 +951,7 @@ function ShellAside({
   );
 }
 
-function useShellPageRestoration(pathname: ReturnType<typeof usePathname>) {
+function useShellPageRestoration(pathname: string) {
   // Home already owns a richer snapshot, including filters.
   return useListRestoration("page:" + pathname, null, () => undefined, {
     enabled: !!pathname && !isHomePath(pathname),

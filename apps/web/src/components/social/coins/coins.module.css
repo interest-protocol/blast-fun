@@ -7,6 +7,11 @@
 
 [data-blast-ui] .sheet.sheet:has(> :is([data-coin-screen="fund"], [data-coin-screen="dep"])) { height: auto; }
 
+/* The height is held so nothing jumps; the button of Swap and Withdraw stands on the bottom edge, as Trade's does, and the room goes above it. */
+.sheet > :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow) { flex: 1 0 auto; }
+.sheet > [data-coin-screen="trade"] > :has(> [data-transaction-form]) { flex: 1 0 auto; display: grid; }
+.sheet > [data-coin-screen="wd"] > dl { margin-block-end: auto; }
+
 .screen { display: flex; flex-direction: column; gap: 1.0625rem; min-width: 0; }
 [data-blast-ui] .sheet.sheet:has(> .bridgeScreen) { overflow: hidden; }
 .screen.bridgeScreen { flex: 1; min-block-size: 0; }
@@ -25,10 +30,25 @@
 /* ---------- head: back, title, lead ---------- */
 .head { display: flex; align-items: flex-start; gap: 0.375rem; padding-right: 2.75rem; }
 .headText { min-width: 0; }
-.head h2 { margin: 0; font-family: var(--display); font-size: 1.6875rem; line-height: 1.15; font-weight: 700; letter-spacing: -.025em; text-wrap: balance; }
+/* A long ticker breaks inside itself: it never runs under the controls beside it (rule 25). */
+.headText h2 { overflow-wrap: anywhere; }
 .lead { margin: 0.375rem 0 0; color: var(--muted); font-size: 0.9375rem; text-wrap: pretty; }
 /* Centred on the title's first line, whatever its size: the button is taller, and the row keeps the title's height. */
-.head .back { margin-block: calc((var(--title-line, 1.9375rem) - var(--back-size)) / 2); }
+.head .back { margin-block: calc((var(--title-line, 1.75rem) - var(--back-size)) / 2); }
+@media (max-width: 760px) {
+  /* The kit sheet's head. A step opened from another has Back on the left, so its Close goes right. */
+  .sheet .head { --title-line: 2.25rem; position: relative; justify-content: center; padding-inline: 3rem; text-align: center; }
+  [data-blast-ui] .sheet .head h2 { display: grid; place-content: center; min-height: 2.25rem; font-size: 1.0625rem; line-height: 1.5rem; }
+  .sheet .head .back { position: absolute; top: 0; left: 0; }
+  [data-blast-ui] .sheet:has(.back) > button[aria-label="Close"] { right: var(--sheet-px); left: auto; }
+  /* A coin opened directly has no Back: its mark starts beside the close button. */
+  .sheet .coinTop > :first-child:not(.back) { margin-inline-start: 2.75rem; }
+  /* Firefox before 121 cannot move Close, so Back stands beside it. */
+  @supports not selector(:has(a)) {
+    .sheet .head { padding-inline: 5rem 0; }
+    .sheet .head .back { left: 2.5rem; }
+  }
+}
 
 /* ---------- pick a coin ---------- */
 .coinList { display: flex; flex-direction: column; margin: 0 -0.8125rem; }
@@ -205,7 +225,7 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .tpList { overflow: visible; }
 .srH { padding: 0.75rem 0.8125rem 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
 .tpRow { cursor: pointer; outline: 0; }
-.tpRow[data-disabled] { cursor: default; opacity: 1; background: var(--raised); border-radius: var(--r-sm); }
+.tpRow[data-disabled] { cursor: var(--blast-cursor-arrow, default); opacity: 1; background: var(--raised); border-radius: var(--r-sm); }
 .tpRow[data-disabled] .identityText > :is(b, span) { color: var(--muted); }
 .tpRow[data-disabled]:active { background: var(--raised); }
 .tpRow .t b { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
@@ -242,15 +262,14 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 :global(html[data-blast-input="keyboard"]) .reveal { animation: none; }
 
 /* Keep picker and purchase anchors still while only their contents change. */
-[data-blast-ui] .sheet.sheet:has(.flow) { width: min(28.75rem, 100%); height: min(40rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden; padding: 1.5rem; }
+[data-blast-ui] .sheet.sheet:has(.flow) { width: min(28.75rem, 100%); height: min(40rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden; }
 .flow.reveal { animation: none; }
 /* The .5rem around the content keeps the back button's touch area, which hangs over the title's corner, inside the clip. */
 .flow { flex: 1; min-height: 0; margin: -.5rem; padding: .5rem; overflow: hidden; }
 .flow > .head { flex: none; }
-.flow .head { --title-line: 1.75rem; padding-right: 2.75rem; gap: 0.5rem; }
-.flow .head h2 { font-family: var(--font); font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+.flow .head { padding-right: 2.75rem; gap: 0.5rem; }
 @media (max-width: 760px) {
-  [data-blast-ui] .sheet.sheet:has(.flow) { height: min(40rem, calc(var(--sheet-viewport-height, 100dvh) * .92)); padding: 1.25rem 1.125rem calc(1.125rem + env(safe-area-inset-bottom, 0px)); }
+  [data-blast-ui] .sheet.sheet:has(.flow) { height: min(40rem, calc(var(--sheet-viewport-height, 100dvh) * .92)); }
 }
 
 .identity { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
@@ -269,11 +288,9 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .receivingCoin > svg { width: 1rem; height: 1rem; flex: none; color: var(--muted); }
 @media (hover:hover) and (pointer:fine) { .receivingCoin:enabled:hover { background: var(--raised); } }
 .receivingCoin:enabled:active { background: var(--chip); }
-[data-blast-ui] .sheet.sheet:has(.flow) > button[aria-label="Close"] { top: 1.25rem; right: 1.25rem; width: max(44px, 2.75rem); height: max(44px, 2.75rem); }
 @media (max-width: 760px) {
   /* A phone row is too narrow to indent the coin type under the name and keep it on one line. */
   .coinRow > .pickerType { padding-inline-start: 0; }
-  [data-blast-ui] .sheet.sheet:has(.flow) > button[aria-label="Close"] { top: 1rem; right: 0.875rem; }
 }
 
 .browser { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; flex: 1; }
@@ -286,7 +303,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 [data-blast-ui] .sheet.sheet:has(> [data-coin-screen="pick"]) { overflow: hidden; }
 [data-blast-ui] .sheet.sheet > [data-coin-screen="pick"] { flex: 1; min-height: 0; gap: 1rem; }
 .screen[data-coin-screen="pick"] > :is(.head, .status) { flex: none; }
-.screen[data-coin-screen="pick"] .head h2 { font-family: var(--font); font-size: 1.375rem; font-weight: 650; line-height: 1.3; }
 .screen[data-coin-screen="pick"] .browser { overflow: hidden; }
 .screen[data-coin-screen="pick"] .browserRows { flex: 1; max-height: none; padding: 0.125rem; }
 .screen[data-coin-screen="pick"] .coinList { margin: 0; }
@@ -303,20 +319,9 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 :global(.sale-trade-panel) .reveal { animation: none; }
 
 /* Swap's dialog and picker only (the Swap board): deposit, withdrawal and embedded purchase panels keep their layout. */
-[data-blast-ui] .sheet.sheet:has(> .swapDialog) {
-  --sheet-px: 1.25rem;
-  width: min(28.75rem, 100%);
-  padding: 1.25rem var(--sheet-px);
-  border-radius: 1.625rem;
-}
 /* The header: the title and the shared close on one 36px line, 16px over the first box. */
 .swapDialog.screen { gap: 1rem; }
-.swapDialog .head { align-items: center; min-height: 2.25rem; }
-.swapDialog .head h2 { font-family: var(--font); font-size: 1.375rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.3; }
-/* A long ticker in the title breaks inside itself instead of pushing the close off the sheet (rule 25). */
-.swapDialog .head > h2 { min-width: 0; overflow-wrap: anywhere; }
-.swapDialog.flow .head h2 { font-family: var(--display); font-size: 1.4375rem; font-weight: 700; }
-[data-blast-ui] .sheet.sheet:has(> .swapDialog) > button[aria-label="Close"] { top: 1.375rem; right: 1.375rem; }
+.swapDialog .head { align-items: center; }
 [data-blast-ui] .swapDialog .amtRow input, .swapDialog .amtVal { letter-spacing: -.02em; line-height: 2.625rem; min-height: 2.625rem; }
 .swapDialog .status { max-width: 18.125rem; align-self: center; font-size: 0.8125rem; line-height: 1.5; }
 .swapDialog .tpBody { gap: 1rem; }
@@ -329,8 +334,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   .swapDialog .tpChip:enabled:hover { background: var(--hair-2); box-shadow: none; }
 }
 @media (max-width: 760px) {
-  [data-blast-ui] .sheet.sheet:has(> .swapDialog) { --sheet-px: 1.125rem; padding: 1.5rem var(--sheet-px) calc(1.5rem + env(safe-area-inset-bottom, 0px)); border-radius: 1.625rem 1.625rem 0 0; }
-  [data-blast-ui] .sheet.sheet:has(> .swapDialog) > button[aria-label="Close"] { top: 1.625rem; right: 1.25rem; }
   .swapDialog .tpChip { min-height: 2.5rem; height: 2.5rem; }
 }
 /* On touch the amount keeps its size at rest as well as in focus: the shared 16px touch input rule would shrink it until tapped. */
@@ -340,8 +343,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   .swapFlip::after { content: ""; position: absolute; inset: -4px; }
 }
 @media (max-width: 365px) {
-  [data-blast-ui] .sheet.sheet:has(> .swapDialog) { --sheet-px: 0.875rem; }
-  .swapDialog.flow .head h2 { font-size: 1.25rem; }
   .swapDialog .amtRow { --amount-max-size: 1.75rem; }
 }
 

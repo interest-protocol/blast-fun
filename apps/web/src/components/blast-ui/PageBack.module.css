@@ -37,7 +37,8 @@
 @container (max-width: 9rem) { .header .back span { display: none; } }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .back { --back-size: 2.75rem; }
+  /* A full thumb also when the browser's own text is set small. */
+  .back { --back-size: max(44px, 2.75rem); }
 }
 @media (max-width: 760px) {
   /* The line sits in the helmet's own end padding, so the arrow keeps a full thumb and the balance its room. */

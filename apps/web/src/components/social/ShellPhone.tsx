@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { usePhoneTicker } from "./app-home/use-phone-ticker.tsx";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 
 import { PendingPhoneFrame } from "#web/components/blast-ui/AppShell.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
@@ -20,7 +20,7 @@ import { WalletHost } from "./app-home/wallet";
 /** Reserve the phone slots during hydration. Desktop never subscribes to phone data. */
 export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
   const phone = useOnPhone();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const current = pathname === LAUNCH_PATH ? "launch" : null;
   // A coin page has its own strip of recent coins and its own live trades.
   const strip = !pathname?.startsWith("/coin/");

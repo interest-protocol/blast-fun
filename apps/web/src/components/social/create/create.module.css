@@ -7,7 +7,8 @@
  * class and its plain name (`cx`). Lengths are the boards' px ÷ 16.
  */
 :global([data-blast-ui]) .cr-list-body { min-width: 0; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .cr-list-header { min-width: 0; padding: 2.125rem var(--sheet-px) 1.0625rem; display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .cr-list-header { min-width: 0; padding: 1.5rem var(--sheet-px) 1.0625rem; display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .cr-list-header h2 { margin-bottom: 0.5rem; }
 :global([data-blast-ui]) .cr-list-header p { margin: 0; font-size: 0.875rem; line-height: 1.5; }
 :global([data-blast-ui]) .cr-list-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global([data-blast-ui]) .cr-list-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -16,10 +17,10 @@
 :global([data-blast-ui]) .cr-list-notice { display: flex; flex: none; align-items: flex-start; gap: 0.625rem; margin: 0 var(--sheet-px) 1rem; padding: 0.75rem; border-radius: var(--r-sm); background: var(--raised); font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-list-notice > svg { width: 1.125rem; height: 1.125rem; flex: none; margin-top: 1px; }
 :global([data-blast-ui]) .cr-list-notice p { margin: 0.1875rem 0 0; color: var(--muted); }
-:global([data-blast-ui]) .cr-csv-header { padding: 2.125rem var(--sheet-px) 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .cr-csv-header { padding: 1.5rem var(--sheet-px) 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-csv-header p { margin: 0; }
 :global([data-blast-ui]) .cr-csv-header [tabindex="-1"]:focus { outline: none; box-shadow: none; }
-:global([data-blast-ui]) .cr-csv-header h2 + p { margin-top: 0.5rem; padding-right: 2.5rem; font-size: 0.8125rem; }
+:global([data-blast-ui]) .cr-csv-header h2 + p { margin-top: 0.5rem; font-size: 0.8125rem; }
 :global([data-blast-ui]) .cr-csv-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global([data-blast-ui]) .cr-csv-summary { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; line-height: 1.5; }
 :global([data-blast-ui]) .cr-csv-summary span { color: var(--muted); }
@@ -35,7 +36,7 @@
 :global([data-blast-ui]) .cr-csv-reason { min-width: 0; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-csv-empty { font-family: var(--font); font-style: italic; color: var(--muted); }
 @media (max-width: 600px) {
-  :global([data-blast-ui]) .cr-csv-header { padding-top: 1.75rem; gap: 0.625rem; }
+  :global([data-blast-ui]) .cr-csv-header { padding-top: var(--sheet-top); gap: 0.625rem; }
   :global([data-blast-ui]) .cr-list-errors li { grid-template-columns: 3.75rem minmax(0, 1fr); gap: 0.25rem 0.75rem; }
   :global([data-blast-ui]) .cr-list-errors code, :global([data-blast-ui]) .cr-csv-reason { grid-column: 2; }
 }
@@ -48,7 +49,7 @@
 :global([data-blast-ui]) .cr-list-line { display: block; margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-list-pages { padding: 0.8125rem var(--sheet-px); }
 @media (max-width: 760px) {
-  :global([data-blast-ui]) .cr-list-header { padding-top: 1.75rem; }
+  :global([data-blast-ui]) .cr-list-header { padding-top: var(--sheet-top); }
   :global([data-blast-ui]) .cr-list-table th:first-child { width: 60%; }
 }
 
@@ -415,10 +416,9 @@
 :global([data-blast-ui]) .cr-sheet.cr-sheet { width: min(32.5rem, 100%); padding: 0; gap: 0; overflow: hidden; }
 :global([data-blast-ui]) .cr-sheet.cr-list-sheet { width: min(48.75rem, 100%); }
 :global([data-blast-ui]) .cr-sheet.cr-csv-sheet { width: min(48.75rem, 100%); }
-:global([data-blast-ui]) .cr-cta { position: static; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 0.25rem; }
+:global([data-blast-ui]) .cr-cta { position: static; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .snote { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); }
 /* The creation scene follows confirmed publish steps, inside the existing review sheet. */
-:global([data-blast-ui]) .cr-sheet:has(> .cr-launch) { --sh-pop: 0 0.5rem 1.5rem -0.75rem rgba(15,14,19,.035), 0 1.5rem 4rem -1.25rem rgba(15,14,19,.075); }
 :global([data-blast-ui]) .cr-sheet.cr-sheet:has(> .cr-launch) { overflow-x: hidden; overflow-y: auto; }
 :global([data-blast-ui]) .cr-sheet:has(> .cr-launch) > .cr-cta { position: sticky; bottom: 0; background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem); }
 :global([data-blast-ui]) .cr-launch { position: relative; isolation: isolate; flex: none; overflow-x: clip; padding: 2.375rem var(--sheet-px) 1.5rem; display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }

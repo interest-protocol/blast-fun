@@ -7,6 +7,9 @@ import { HEALTH_POLL_MS, HEALTH_STALE_MS, serviceHealthSchema, type ServiceHealt
 
 export type PriceStatus = "Connecting" | "Live" | "Recovered" | "Reconnecting" | "Syncing" | "Partial" | "Last available";
 
+/** A page's first live prices also wait for their ticket, so until then a page is starting, not late. */
+export const FIRST_JOIN_MS = 5_000;
+
 export function priceWarning(prices?: PriceStatus): string | null {
   switch (prices) {
     case "Last available": return "Showing last available launches";

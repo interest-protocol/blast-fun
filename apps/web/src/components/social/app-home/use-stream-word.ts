@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { FIRST_JOIN_MS, type PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import type { StreamHealth } from "./app-home-live";
 
 // Reconcile even a brief outage. A normal first join, swipe or scroll
@@ -41,11 +41,25 @@ export function homePriceStatus(source: string, ready: boolean, retained: boolea
   return word ?? (ready ? "Live" : "Connecting");
 }
 
+/** A page opening its stream is starting, not late: until it joins, its publisher turns out stopped, or its time is up. */
+function useStarting(phase: "off" | "joining" | "ready", health: StreamHealth): boolean {
+  const [starting, setStarting] = useState(true);
+  if (starting && (phase === "ready" || health === "stale")) setStarting(false);
+  const waiting = starting && phase === "joining";
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setStarting(false), FIRST_JOIN_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+  return starting;
+}
+
 export function useStreamWord(source: string, health: StreamHealth, ready: boolean, refetch: () => void): StreamWord {
   const enabled = source !== "";
   const phase = !enabled ? "off" : ready ? "ready" : "joining";
   const [seen, setSeen] = useState(phase);
   const [notice, setNotice] = useState<StreamWord>(null);
+  const starting = useStarting(phase, health);
   if (phase !== seen) {
     setSeen(phase);
     setNotice(phase === "ready" && notice === "Syncing" ? "Live" : null);
@@ -62,5 +76,6 @@ export function useStreamWord(source: string, health: StreamHealth, ready: boole
   }, [phase, notice]);
   if (!enabled || !notice) return null;
   if (ready) return notice === "Live" ? "Live" : null;
-  return notice === "Syncing" ? (health === "down" ? "Reconnecting" : "Syncing") : null;
+  if (starting || notice !== "Syncing") return null;
+  return health === "down" ? "Reconnecting" : "Syncing";
 }

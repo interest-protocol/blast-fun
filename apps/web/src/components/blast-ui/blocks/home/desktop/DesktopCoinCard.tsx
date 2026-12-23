@@ -80,7 +80,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
   const age = coin.presale?.clock ?? coin.age;
   const paid = usePaidCoin(coin.key);
   const firstBuy: FirstBuyPress | undefined = quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
     : undefined;
   return (
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>

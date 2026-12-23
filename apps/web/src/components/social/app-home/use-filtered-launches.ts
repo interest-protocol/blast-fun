@@ -42,7 +42,7 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
     return [column, Object.fromEntries(Object.entries(filter).filter(([, value]) => Number.isFinite(value)))];
   }));
   const params = appHomeFilterParams(filters);
-  const base = appHomePath(APP_HOME_LAUNCHES_WINDOW, { liveMetrics: true });
+  const base = appHomePath(APP_HOME_LAUNCHES_WINDOW, { dexSides: true, liveMetrics: true });
   const path = params.size > 0 ? `${base}&${params}` : "";
   const settled = useDebouncedValue(path, 250);
   const read = useQuery({ ...filteredLaunchesQuery(path), enabled: !!path && path === settled }, client);

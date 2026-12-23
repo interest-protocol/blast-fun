@@ -2,7 +2,8 @@
 
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
@@ -157,7 +158,7 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
   return {
     signedIn,
     sessionPending,
-    signInHref: signInHref(usePathname()),
+    signInHref: signInHref(usePublicPathname()),
     openSignIn: (event) => {
       if (sessionPending) { event.preventDefault(); return; }
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -173,7 +174,7 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
 export function useOpenSignIn(): () => void {
   const run = useShellActions();
   const router = useRouter();
-  const href = signInHref(usePathname());
+  const href = signInHref(usePublicPathname());
   return useCallback(() => {
     if (!run("openSignIn")) router.push(href);
   }, [run, router, href]);
