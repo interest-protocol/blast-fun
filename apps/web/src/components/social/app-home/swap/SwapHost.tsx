@@ -54,7 +54,7 @@ import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoi
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 // Both trade paths bring the chain client and its cryptography, so neither is part of a page's first
-// load. While a module loads, the form is drawn but takes no input (`loadingControls`).
+// load. While a module loads, the form is drawn and only a coin can be chosen (`SwapLoading`).
 const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
   ({ CurveSwap }) => ({ default: CurveSwap }),
   () => ({ default: TradingUnavailable }),
@@ -75,12 +75,7 @@ type ControlledView = Readonly<{ pair: SwapPair; children: (controls: SwapContro
 
 // Only a failed download reaches this view. The swap remains dismissible with no signer mounted.
 function TradingUnavailable({ pair, children }: ControlledView) {
-  return <>{children({
-    ...waitingControls(pair),
-    warning: "Couldn’t load trading. Reload the page to try again.",
-    cta: { label: "Reload page", enabled: true, busy: false, action: "retry" },
-    press: () => window.location.reload(),
-  })}</>;
+  return <>{children(unavailableControls(pair))}</>;
 }
 
 type SwapOpener = SwapOpen & Readonly<{ fromShortcut?: boolean }>;
@@ -202,7 +197,7 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <Suspense fallback={<SwapView controls={loadingControls(pair)} state={state} />}>
+      <Suspense fallback={<SwapLoading state={state} />}>
         <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
           {(controls) => <SwapView controls={controls} state={state} />}
         </CurveSwap>
@@ -211,7 +206,7 @@ function SwapSession(props: SessionProps) {
   }
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
   return (
-    <Suspense fallback={<SwapView controls={loadingControls(pair)} state={state} />}>
+    <Suspense fallback={<SwapLoading state={state} />}>
       <AggregatorSwap active={active} field={field} onEnd={ended} onField={setField} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </AggregatorSwap>
@@ -319,12 +314,31 @@ function curveLookupResult(lookup: UseQueryResult<string | null>, retrying: bool
   };
 }
 
+/** The trading code did not come: the swap stays dismissible, and the button reloads the page. */
+function unavailableControls(pair: SwapPair): SwapControls {
+  return {
+    ...waitingControls(pair),
+    warning: "Couldn’t load trading. Reload the page to try again.",
+    cta: { label: "Reload page", enabled: true, busy: false, action: "retry" },
+    press: () => window.location.reload(),
+  };
+}
+
+/** How long the trading code may take before the dialog offers a reload: a stalled download never fails by itself. */
+const TRADING_CODE_LATE_MS = 10_000;
+
 /**
  * The trading code is on its way. The dialog mounts again when it is here, and only that code knows
- * the exact balance, so nothing can be typed, picked or set to Max before.
+ * the exact balance, so no amount, share or Flip before. The chosen coin is the session's: it can be picked now.
  */
-function loadingControls(pair: SwapPair): SwapControls {
-  return { ...waitingControls(pair), locked: true };
+function SwapLoading({ state }: Readonly<{ state: ViewState }>) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), TRADING_CODE_LATE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const controls = late ? unavailableControls(state.pair) : { ...waitingControls(state.pair), locked: true };
+  return <SwapView choosable controls={controls} state={state} />;
 }
 
 /** Draw the pair without allowing execution until the route is known. */
@@ -347,10 +361,12 @@ function usePickerSearch({ picking, active, marketFeedback }: ViewState) {
   return { searchResults, pickerFeedbackState };
 }
 
-function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
+/** `choosable`: a locked form whose missing coin can still be chosen. */
+function SwapView({ controls, state, choosable = false }: Readonly<{ controls: SwapControls; state: ViewState; choosable?: boolean }>) {
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking } = state;
   const { amountsHidden } = useShellPrefs();
   const choosingLocked = controls.locked || controls.waiting;
+  const canPick = (side: SwapSide) => !choosingLocked || (choosable && side === "get" && pair.get === null);
 
   const { searchResults, pickerFeedbackState } = usePickerSearch(state);
 
@@ -363,7 +379,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const receive = pairFor("get");
   const picks = quickPicks(pair.pay, trending, held, (coinType) => canPickCoin(coinType, receive));
   const choose = (key: string, side: SwapSide) => {
-    if (choosingLocked || !canPickCoin(key, pairFor(side))) return;
+    if ((choosingLocked && !choosable) || !canPickCoin(key, pairFor(side))) return;
     const coin = pickedCoin(key, pair, { held, recent, markets: available, results: searchResults });
     if (coin === null) return;
     const next = choosePair(pair, side, coin);
@@ -403,7 +419,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       onChoose={choose}
       onFlip={() => { if (!view.flip.off) controls.flip(); }}
       onOpenChange={(open) => { if (!open) onClose(); }}
-      onPick={(side) => { if (!choosingLocked) setPicking({ side, query: "" }); }}
+      onPick={(side) => { if (canPick(side)) setPicking({ side, query: "" }); }}
       onPreset={(pick) => setField(presetField(pick, controls.inCoin, controls.usesExactBalance))}
       onPress={onPress}
       onQuery={(text) => setPicking((current) => current && { ...current, query: text })}

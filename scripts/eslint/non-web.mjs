@@ -60,6 +60,10 @@ const webPatterns = [
   { regex: "^@blast/workers(/|$)", message: "apps/web must not import from apps/workers." },
   { regex: "^(\\.\\.?/)*\\.\\./(apps/)?workers(/|$)", message: "apps/web must not import from apps/workers." },
 ];
+const webSourcePatterns = [
+  ...webPatterns,
+  { regex: "^zod(/|$)", message: "Import it from @blast/core/lib/zod.ts. The web app's own copy of Zod is a second download on every page that uses it." },
+];
 const webAlias = { regex: "^(@/|#web/)", message: "Use your package's alias or @blast/core/<path>.ts; web imports stay in apps/web." };
 
 const backendPatterns = [
@@ -87,10 +91,7 @@ const boundaries = [
     { regex: "^(\\.\\.?/)*\\.\\./(apps/)?web(/|$)", message: "apps/workers must not import from apps/web." },
   ]),
   boundary(["apps/web/**"], webPatterns),
-  boundary(["apps/web/src/**"], [
-    ...webPatterns,
-    { regex: "^zod(/|$)", message: "Import it from @blast/core/lib/zod.ts. The web app's own copy of Zod is a second download on every page that uses it." },
-  ]),
+  boundary(["apps/web/src/**"], webSourcePatterns),
   {
     ...boundary(["packages/server/src/**"], backendImplementation),
     // This integration test exercises the server use case through the backend HTTP handler.
@@ -140,7 +141,7 @@ export const fixedSleepSyntax = [
 const fixedSleeps = {
   files: ["apps/web/**/*.test.tsx"],
   ignores: sleepsAllowed,
-  rules: { "no-restricted-syntax": ["error", ...importSyntax([...runtimePatterns, ...webPatterns]), ...fixedSleepSyntax] },
+  rules: { "no-restricted-syntax": ["error", ...importSyntax([...runtimePatterns, ...webSourcePatterns]), ...fixedSleepSyntax] },
 };
 
 export default defineConfig([
