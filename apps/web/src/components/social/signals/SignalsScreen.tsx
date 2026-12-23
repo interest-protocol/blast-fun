@@ -29,7 +29,7 @@ import { portfolioQuery } from "../queries.ts";
 import { SignInLink, useSocialViewer } from "../SignInGate.tsx";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account.ts";
 import {
-  claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, personWeek, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
+  claimTotal, crowdBuy, crowdToDo, devSales, doNow, itemsOf, personWeek, roleOf, saleToDo, signalGroups, signalPeople, signalRow, signalWords, steady, uniqueItems,
   type SignalFace, type SignalFacts, type SignalItem, type SignalKind, type SignalRow, type ToDo,
 } from "./signals-model.ts";
 import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./SignalsView.tsx";
@@ -77,9 +77,10 @@ function waitingFor(kind: SignalKind, items: readonly SignalItem[], todo: readon
   return items.filter(({ group }) => group === kind).length + (kind === "you" ? todo.length : 0);
 }
 
-/** A buy whose dev sold since the page opened keeps its place, and its button says why it is off. */
-function withDevSales(row: ToDo, soldByDev: ReadonlySet<string>): ToDo {
-  return row.act.kind === "buy" && soldByDev.has(row.mark.coinType!) ? { ...row, act: { kind: "sold" } } : row;
+/** A buy whose dev or launcher sold since the page opened keeps its place, without its one press. */
+function withSale(row: ToDo, soldBy: ReadonlyMap<string, SignalRow["role"]>): ToDo {
+  const by = row.act.kind === "buy" ? soldBy.get(row.mark.coinType!) : undefined;
+  return by ? { ...row, act: { kind: "sold", by } } : row;
 }
 
 /** The reader's own amounts, hidden. What others bought stays. */
@@ -162,7 +163,7 @@ function useLiveSignals(account: UseSocialAccount["account"], now: number, hidde
   return {
     pages, claims, claimRows, live, held, crowd: crowdBuy(live, now),
     sale: sales.find(({ coin }) => held.holds(coin.coin_type)) ?? null,
-    soldByDev: new Set(sales.map(({ coin }) => coin.coin_type)),
+    soldBy: new Map(sales.map(({ coin, people }) => [coin.coin_type, roleOf(people)] as const)),
     /** The page can open: its slower reads answered, or had their time. */
     settled: ready && (waited || !(pending || own.pending || held.pending)),
   };
@@ -196,7 +197,8 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
       }
       case "wallet": return <DoButton label="Set up" name="Set up your wallet to claim" onPress={() => { run("openFund"); }} />;
       case "open": return <DoButton href={href} label="View" name={say("View claim")} />;
-      case "sold": return <DoButton done label="Dev sold" name={say("Dev sold")} />;
+      // The button says why it is off when the words fit; a launcher's sale is on the coin's page.
+      case "sold": return press.by === "Dev" ? <DoButton done label="Dev sold" name={say("Dev sold")} /> : <DoButton href={href} label="View" name={`View ${mark.symbol}`} />;
       case "sell": return <DoButton label="Sell" name={`Sell ${mark.symbol}`} onPress={() => sell(market(mark.coinType!), href)} />;
       case "buy": {
         const buy = buyOf(mark.coinType!);
@@ -224,7 +226,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const hidden = useAmountsHidden();
   const now = useChartClock(5_000, true) ?? 0;
 
-  const { pages, claims, claimRows, live, sale, soldByDev, crowd, held, settled } = useLiveSignals(account, now, hidden);
+  const { pages, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
 
   const [kept, setOpened] = useState<Opened | null>(null);
   // Another wallet's money never stays on the page.
@@ -263,10 +265,10 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const show = () => setOpened({ wallet: claims.wallet, items: live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
   // Shown once, whole: the skeletons give way in one step, and what comes later waits.
   if (!opened && settled) show();
-  // A search looks through every claim, not only those that fit. A person's page is about them alone.
-  const found = search.searching ? claimRows : [];
+  // A search looks through every claim the page opened with, not only those that fit. A person's page is about them alone.
+  const found = search.searching ? claimRows.filter(({ key }) => first.known.has(key)) : [];
   const mine = who === null ? uniqueItems([...steady(first.todo, doing.all).rows, ...found]) : [];
-  const todo = mine.filter(({ name, mark }) => search.matches(name, mark.symbol)).map(row => withDevSales(hidden ? maskedToDo(row) : row, soldByDev));
+  const todo = mine.filter(({ name, mark }) => search.matches(name, mark.symbol)).map(row => withSale(hidden ? maskedToDo(row) : row, soldBy));
   const arrived = waitingFor(kind, waiting, who === null ? doing.all.filter(({ key }) => !first.known.has(key)) : []);
 
   const { act, bolt, runner } = useRowActions({ claims, market, now });

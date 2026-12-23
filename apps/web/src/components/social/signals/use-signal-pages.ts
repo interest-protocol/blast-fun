@@ -66,7 +66,8 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   useEffect(() => {
     const changed = bell !== heard.current;
     heard.current = bell;
-    if (changed && count > 0) void refetch({ cancelRefetch: false });
+    // A read already on its way may have left before this one arrived: it starts again.
+    if (changed && count > 0) void refetch();
   }, [bell, count, refetch]);
 
   const [older, setOlder] = useState<readonly SocialSignals[]>([]);

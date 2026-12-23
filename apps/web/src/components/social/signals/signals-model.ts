@@ -229,7 +229,7 @@ const line = (...parts: readonly (string | null | undefined | false)[]) => parts
 const dollars = (usd: string | number) => Number(usd) < 100_000 ? bxUsd(Number(usd)) : shortDollars(Number(usd));
 
 /** What the people behind a trade are to its coin: its dev before its launcher, when both traded. */
-function roleOf(people: readonly SignalPerson[]): SignalRow["role"] {
+export function roleOf(people: readonly SignalPerson[]): SignalRow["role"] {
   if (people.some(({ role }) => role === "dev")) return "Dev";
   return people.some(({ role }) => role === "launcher") ? "Launcher" : null;
 }
@@ -397,8 +397,8 @@ export type ToDo = Readonly<{
   /** A coin's move instead of a worth. */
   change?: Readonly<{ text: string; tone: Tone }>;
   href: string;
-  /** `open` claims on the page it links to; `wallet` sets one up first; `sold` was a buy until the coin's dev sold. */
-  act: Readonly<{ kind: "claim"; target: ClaimTarget }> | Readonly<{ kind: "open" | "wallet" | "sell" | "buy" | "sold" }>;
+  /** `open` claims on the page it links to; `wallet` sets one up first; `sold` was a buy until the coin's dev or launcher sold. */
+  act: Readonly<{ kind: "claim"; target: ClaimTarget }> | Readonly<{ kind: "sold"; by: SignalRow["role"] }> | Readonly<{ kind: "open" | "wallet" | "sell" | "buy" }>;
 }>;
 
 /** Claims shown before "See all": the page stays a short list. */
