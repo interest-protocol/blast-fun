@@ -85,7 +85,8 @@ test("a sold position stays, untouchable and unchanged, only until its exit ends
   const exit = Promise.withResolvers<void>();
   const prototype = dom.window.HTMLElement.prototype as unknown as { getAnimations?: () => unknown[] };
   const before = prototype.getAnimations;
-  prototype.getAnimations = () => [{ finished: exit.promise, pending: false, playState: "running" }];
+  let asked = 0;
+  prototype.getAnimations = () => (asked += 1, [{ finished: exit.promise, pending: false, playState: "running" }]);
   t.after(() => { prototype.getAnimations = before; });
   t.mock.getter(dom.window.HTMLElement.prototype, "scrollHeight", () => 90);
   const mount = dom.document.createElement("div");
@@ -111,7 +112,8 @@ test("a sold position stays, untouchable and unchanged, only until its exit ends
   assert.ok(card()?.closest("[data-starting-style]"), "a buy opens the place");
   await render(false, "b");
   await waitFor(() => card()?.closest("[data-ending-style]") != null, "the second exit begins");
-  await render(false, "b");
+  asked = 0;
+  await waitFor(() => asked > 0, "the exit is being watched");
   assert.ok(card(), "it waits for the exit");
   exit.resolve();
   await waitFor(() => card() === null, "the exit ends");

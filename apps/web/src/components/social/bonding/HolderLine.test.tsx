@@ -526,6 +526,35 @@ for (const { name, atoms, shown, first } of [
   assert.ok(same(), "one card throughout");
 });
 
+test("selling one wallet's tokens keeps the card while another wallet holds some, however late the index; none in any ends it", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = held("2", { balance: "30", indexed: "10", others: [OTHER] });
+  const { client, container, render } = await mount(true, 10n, "me", { symbol: "JOEY", memeDecimals: 0 });
+  await waitFor(() => /30 JOEY/.test(container.textContent ?? ""), "the card before", 5_000);
+  const open = container.querySelector("[data-coin-position]");
+  const same = () => open !== null && container.querySelector("[data-coin-position]") === open;
+  const query = () => client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "position", `0x${"0".repeat(63)}a`, RAIL_COIN] })!;
+  const readsAgain = () => {
+    const every = query().observers[0]!.options.refetchInterval;
+    return Number(typeof every === "function" ? every(query()) : every) > 0;
+  };
+  // Delayed, then ready but still counting the 10 tokens this wallet sold.
+  for (const late of [{ balance: "20", wallets: [OTHER], wallet_sync: { status: "stale" } }, { balance: "30", indexed: "10", others: [OTHER] }]) {
+    world.pnl = held("2", late);
+    await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+    await render(0n);
+    await act(async () => settleQueries(client));
+    assert.ok(same(), "the other wallet still holds 20");
+    assert.ok(readsAgain(), "the card is not left waiting");
+  }
+  // Both wallets are empty: nothing is left to wait for, even while the index syncs.
+  world.pnl = held(null, { balance: "0", wallets: [], wallet_sync: { status: "syncing" } });
+  await act(async () => { await invalidateAfter(client, { kind: "trade" }); });
+  await render(0n);
+  await waitFor(() => !container.querySelector("[data-coin-position]"), "the card goes", 5_000);
+});
+
 test("a position read that fails once after a sale is asked again while the card keeps its place", async (t) => {
   const before = world.pnl;
   t.after(() => { world.pnl = before; });
