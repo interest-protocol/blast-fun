@@ -282,6 +282,9 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     await sql("UPDATE social_notifications SET occurred_at_ms = occurred_at_ms - $1", [7 * DAY - 2.5 * HOUR]);
     const next = await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "0.60", ago: 0 });
     assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: next });
+    // One that arrives more than a week late changes nothing.
+    await trade({ who: MIRA, coin: OTHER, side: "sell", usd: "5", ago: 8 * DAY });
+    assert.deepEqual(await bell(), { unread_count: 2, newest_unread_id: next });
   }));
 
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>

@@ -203,13 +203,15 @@ const unreadAbove = (coins: boolean) => `(
  *
  * Rows arrive in the order of their IDs, not quite in that of their trades,
  * since two steps write them. So what a row found is everything that `came`
- * before it, less what was `gone` by then: older than its own week.
+ * before it, less what was `gone` by then: older than its own week. One
+ * already that old when it arrived was never news, and counts for nothing.
  */
 const UNREAD_SQL = `SELECT bell.* FROM (WITH ${signalRows(`
     SELECT n.*, n.occurred_at_ms > $3::bigint - ${WINDOW_MS} AS fresh
     FROM (${unreadAbove(false)} UNION ALL ${unreadAbove(true)}) n`)},
   sized AS (
-    SELECT v.*, (${SHOWS})::int AS shows, coalesce(v.usd, 0) AS dollars FROM visible v
+    SELECT v.*, CASE WHEN v.news THEN (${SHOWS})::int ELSE 0 END AS shows, CASE WHEN v.news THEN coalesce(v.usd, 0) ELSE 0 END AS dollars
+    FROM (SELECT v.*, v.occurred_at_ms > max(v.occurred_at_ms) OVER (PARTITION BY v.signal ORDER BY v.notification_id) - ${WINDOW_MS} AS news FROM visible v) v
   ), summed AS (
     SELECT v.*, sum(v.shows) OVER came - coalesce(sum(v.shows) OVER gone, 0) AS week_shows,
       sum(v.dollars) OVER came - coalesce(sum(v.dollars) OVER gone, 0) AS week_dollars
