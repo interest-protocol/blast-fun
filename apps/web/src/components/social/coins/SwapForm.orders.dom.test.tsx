@@ -162,6 +162,8 @@ test("a limit's market cap and percent write each other, and a percent follows t
   assert.equal(field("target").value, "1,400,000");
   await type("target", "1599900");
   assert.equal(row("Buy at $1,599,900"), coin.symbol, "never the $1.6M it is at now");
+  await type("target", "1599999.9999");
+  assert.deepEqual([row("Buy at"), row("Buy brings")], ["$1,599,999.9999", coin.symbol], "a cap too long to share a row has its own");
   await type(PERCENT, "10");
   assert.equal(field("target").value, "1,440,000");
   await act(async () => marketAt(2_000_000));
@@ -186,7 +188,7 @@ test("a quick pick is marked only when the target is exactly there, on that side
 
 test("a DCA says what it will do in its own figures", async (t) => {
   const { type, press, row } = await openTicket(t, { tab: "DCA", side: "buy" });
-  const each = () => row("Each buy")?.replace("\u00a0", " ");
+  const each = () => row("Each buy spends")?.replace("\u00a0", " ");
   assert.deepEqual([each(), row("How often"), row("First buy"), row("Last buy")], [usd.symbol, "Every hour", "Now", "In 4 hours"]);
   await type("amount", "10");
   await type("count", "3");

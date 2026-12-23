@@ -32,9 +32,12 @@
   text-align: end;
 }
 
+/* On a line of its own in a narrow form it keeps to the right, over the choices. */
+[data-blast-ui] .cap + .percent { margin-inline-start: auto; }
+
 /* A setting's own boxes: a count, and a market cap in dollars. */
 [data-blast-ui] .count.count { flex: none; inline-size: 4.5rem; font-weight: 600; }
-[data-blast-ui] .cap.cap { flex: 99 1 5rem; min-inline-size: 0; font-weight: 600; }
+[data-blast-ui] .cap.cap { flex: 99 1 8.5rem; min-inline-size: 0; font-weight: 600; }
 [data-blast-ui] .count.count input, [data-blast-ui] .cap.cap input { font-size: 1rem; }
 
 /* A longer form than Market's: while a field is typed in, the phone's dock could cover it above the keyboard, so it scrolls along. */

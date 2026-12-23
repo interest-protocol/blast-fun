@@ -491,11 +491,20 @@ function limitFacts(side: OrderSide, market: OrderMarket, { limitDraft, funds }:
   const gets = (cap: number | null) => about(limitReceive(market, side, spend, cap), get, side === "buy" ? iconUrl : null);
   const expiry = { label: "If not filled", value: readsAsSpan(expiryMs) ? `Expires in ${spanText(expiryMs)}` : "Expires" };
   return [
-    { label: `${side === "buy" ? "Buy" : "Sell"} at ${capWords(market, target, limitWay(side))}`, value: gets(target) },
-    ...(stopOn ? [{ label: `Stop at ${capWords(market, stop, "below")}`, value: gets(stop) }] : []),
+    ...atCap(side === "buy" ? "Buy" : "Sell", capWords(market, target, limitWay(side)), gets(target)),
+    ...(stopOn ? atCap("Stop", capWords(market, stop, "below"), gets(stop)) : []),
     expiry,
   ];
 }
+
+/** "Sell at $27.4K", "20 SUI". A cap written in full, because it is that close to now, takes the row for itself. */
+function atCap(verb: "Buy" | "Sell" | "Stop", cap: string, gets: ReactNode): FormFact[] {
+  if (cap.length <= LONGEST_CAP) return [{ label: `${verb} at ${cap}`, value: gets }];
+  return [{ label: `${verb} at`, value: cap }, { label: `${verb} brings`, value: gets }];
+}
+
+/** "≈ $1,599,900": what still leaves the row room for a figure and its coin at 264px. */
+const LONGEST_CAP = 12;
 
 const readsAsSpan = (ms: number) => ms > 0 && ms <= LONGEST_SPAN_MS;
 
@@ -518,7 +527,8 @@ function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }
   const bounded = limit !== null && (side === "buy" ? limit > market.cap : limit < market.cap);
   const last = count === null || every === null ? null : `In ${spanText(every * (count - 1))}`;
   return [
-    { label: `Each ${side}`, value: each },
+    // The coin is named: a DCA paid through a swap names two others.
+    ...(side === "buy" ? [{ label: "Buying", value: market.symbol }, { label: "Each buy spends", value: each }] : [{ label: "Each sell", value: each }]),
     { label: "How often", value: every === null ? null : `Every ${everySpan(every)}` },
     // A market cap to stay within can skip the first trade too, so only the start is promised.
     { label: bounded ? "Starts" : `First ${side}`, value: "Now" },
@@ -539,8 +549,9 @@ const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient
 /** "SUI → USDSUI", each coin with its mark. */
 function SwapPair({ pay, market }: Readonly<{ pay: PayCoin; market: OrderMarket }>) {
   return <span className={styles.swapPair}>
-    <span><CoinMark coin={{ key: pay.type, coinType: pay.type, iconUrl: pay.iconUrl ?? null, symbol: pay.symbol }} size={16} />{pay.symbol} →</span>
-    <span><CoinMark coin={{ key: market.quoteType, coinType: market.quoteType, iconUrl: null, symbol: market.quoteSymbol }} size={16} />{market.quoteSymbol}</span>
+    <span><CoinMark coin={{ key: pay.type, coinType: pay.type, iconUrl: pay.iconUrl ?? null, symbol: pay.symbol }} size={16} /><span>{pay.symbol}</span></span>
+    →
+    <span><CoinMark coin={{ key: market.quoteType, coinType: market.quoteType, iconUrl: null, symbol: market.quoteSymbol }} size={16} /><span>{market.quoteSymbol}</span></span>
   </span>;
 }
 
@@ -652,7 +663,7 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
     counts: options(TRADES),
     count: { value: state.trades, onChange: (trades) => setState((current) => ({ ...current, trades })) },
     every: spanField(state.every, (every) => setState((current) => ({ ...current, every }))),
-    limitLabel: side === "buy" ? "Skip buys above a market cap" : "Skip sells below a market cap",
+    limitLabel: side === "buy" ? "Only below a market cap" : "Only above a market cap",
     limit: {
       on: state.capOn,
       onToggle: (capOn) => setState((current) => ({ ...current, capOn })),

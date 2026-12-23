@@ -86,7 +86,7 @@ function useDca(sell: boolean, toWallet: boolean): DcaTicket {
     count: { value: count, onChange: setCount },
     counts: ["3", "5", "10", "24"].map((value) => ({ value, label: value })),
     every,
-    limitLabel: sell ? "Skip sells below a market cap" : "Skip buys above a market cap",
+    limitLabel: sell ? "Only above a market cap" : "Only below a market cap",
     limit: { ...cap, on, onToggle: setOn },
     recipient,
     onRecipient: setRecipient,
@@ -136,7 +136,7 @@ function dcaFacts({ count, every, limit, recipient }: DcaTicket, sell: boolean, 
   const eachSell = amount ? <CoinAmount named amount={short(amount / trades)} symbol="JOEY" /> : "JOEY";
   const eachBuy = amount ? sui(rounded(amount / trades)) : "SUI";
   return [
-    { label: `Each ${side}`, value: sell ? eachSell : eachBuy },
+    ...(sell ? [{ label: "Each sell", value: eachSell }] : [{ label: "Buying", value: "JOEY" }, { label: "Each buy spends", value: eachBuy }]),
     { label: "How often", value: `Every ${spanOf(every, 1).replace(/^1 /, "")}` },
     { label: limit.on ? "Starts" : `First ${side}`, value: "Now" },
     ...(limit.on ? [
