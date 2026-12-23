@@ -1,4 +1,4 @@
-import { KEY_CHIP_PAD, KEY_NAME_INSET, keyChipRows, keyLevelName, registerLevelStudy } from "./level-study.ts";
+import { KEY_CHIP_PAD, KEY_NAME_INSET, keyChipRows, keyLevelName, priceTagRow, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -28,8 +28,9 @@ function chipText(chart: Chart) {
 }
 
 /** Where a key level's chips go, counting the other levels pinned at each edge. */
-function keyLevelChip(y: number, height: number, text: KeyLevelText, yAxis: { convertToPixel: (value: number) => number } | null | undefined) {
-  const rows = yAxis && keyChipRows(text.levels.map(value => yAxis.convertToPixel(value)), height);
+function keyLevelChip(chart: Chart, y: number, height: number, text: KeyLevelText, yAxis: { convertToPixel: (value: number) => number } | null | undefined) {
+  const pixel = (value: number) => yAxis?.convertToPixel(value) ?? 0;
+  const rows = yAxis && keyChipRows(text.levels.map(pixel), height, priceTagRow(chart, pixel, height));
   return keyLevelName(y, height, text, rows?.[text.index]);
 }
 
@@ -127,7 +128,7 @@ export function registerStudies() {
       const y = coordinates[0]?.y;
       const text = overlay.extendData;
       if (y === undefined || !text) return [];
-      const at = keyLevelChip(y, bounding.height, text, yAxis);
+      const at = keyLevelChip(chart, y, bounding.height, text, yAxis);
       const name = { type: "text", attrs: { x: bounding.width - KEY_NAME_INSET, y: at.y, text: at.text, align: "right", baseline: "middle" }, styles: chipText(chart), ignoreEvent: true };
       if (at.pinned) return [name];
       const { color } = chart.getStyles().yAxis.tickText;
@@ -137,7 +138,7 @@ export function registerStudies() {
       const y = coordinates[0]?.y;
       const text = overlay.extendData;
       if (y === undefined || !text) return [];
-      const at = keyLevelChip(y, bounding.height, text, yAxis);
+      const at = keyLevelChip(chart, y, bounding.height, text, yAxis);
       const fromZero = yAxis?.isFromZero() ?? false;
       return [{ type: "text", attrs: { x: fromZero ? 0 : bounding.width, y: at.y, text: at.value, align: fromZero ? "left" : "right", baseline: "middle" },
         styles: { ...chipText(chart), paddingLeft: 3, paddingRight: 3 }, ignoreEvent: true }];
