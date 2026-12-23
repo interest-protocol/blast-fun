@@ -19,7 +19,6 @@ import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type A
 import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -556,12 +555,10 @@ export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: Ap
 
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
- * One sound per batch with any; rank churn and filtered-out coins never glow or sound.
+ * Rank churn and filtered-out coins never glow. Home stays silent: only the coin a trader has open sounds.
  */
 export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes) {
   const last = useRef(arrivals);
-  const { play } = useFeelSound();
-  const chime = useEffectEvent(() => play({ kind: "notification" }));
   useLayoutEffect(() => {
     if (last.current === arrivals) return;
     last.current = arrivals;
@@ -571,7 +568,6 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
     for (const row of document.querySelectorAll<HTMLElement>("[data-list-row][data-stat][data-list-lane]")) {
       rows.set(row.dataset.listLane + ":" + row.dataset.stat, row);
     }
-    let notify = false;
     // A snapshot-only legacy feed cannot prove a launch. Keep its data, skip the cue.
     for (const event of arrivals.items) {
       const { key, column, cue, threshold } = event;
@@ -579,8 +575,7 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
       if (!cue || !claimCue(key, cue, threshold) || !visible.get(column)?.has(key)) continue;
       const row = rows.get(column + ":" + key);
       if (!row) continue;
-      if (playCoinCue(row, cue, threshold) && (cue === "spawn" || cue === "graduation")) notify = true;
+      playCoinCue(row, cue, threshold);
     }
-    if (notify) chime();
   }, [arrivals, lanes]);
 }

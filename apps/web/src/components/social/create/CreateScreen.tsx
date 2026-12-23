@@ -346,7 +346,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
           else setGeneration((value) => value + 1);
         }}
         onPublish={onPublish}
-        signIn={<SignInLink variant="primary" />}
+        signIn={<SignInLink />}
         state={viewState}
       />}
       {listReview ? (

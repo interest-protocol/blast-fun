@@ -14,7 +14,7 @@
 @media (max-width: 760px) { .card { --ticket-inset: 0px; } }
 
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
-.modes { min-block-size: 2.5rem; }
+.modes { min-block-size: 3.25rem; }
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */
 @media (width > 760px) { .modes { padding-inline: var(--blast-space-3); } }
 

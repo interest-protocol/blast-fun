@@ -240,22 +240,26 @@ test("live figures: a newer display price moves the market cap with it, also on 
   assert.equal(live.marketCapUsd, "30000.00");
 });
 
-test("live figures: a coin with no trade in a day shows no move, even from a stream; unknown is never quiet", () => {
+test("live figures: a coin with no trade in a day is quiet, whatever a stream says of its move; unknown is never quiet", () => {
   const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, to_ms: NOW } as unknown as AppHomeCoin["activity"];
   const old = NOW - 2 * 86_400_000;
   const quiet = coin("q", { venue: "blast_curve", activity: day, last_trade_ms: old, change_24h_bps: -130 });
-  assert.equal(liveFigures(quiet).changeBps, null, "the read's drift is hidden");
+  const said = (...input: Parameters<typeof liveFigures>) => {
+    const figures = liveFigures(...input);
+    return [figures.quiet, figures.changeBps];
+  };
+  assert.deepEqual(said(quiet), [true, -130], "the read's drift");
   const streamed = stat({ atMs: NOW + 1, changeBps: -140, windows: { "24h": { volumeUsd: "0.00", changeBps: -150 } } });
-  assert.equal(liveFigures(quiet, { stat: streamed, window: "24h", nowMs: NOW }).changeBps, null, "a market frame is not a trade");
-  assert.equal(liveFigures({ ...quiet, activity: { ...day, window: "1h" } }, { window: "1h", nowMs: NOW }).changeBps, null, "nor is the 1 h move");
+  assert.deepEqual(said(quiet, { stat: streamed, window: "24h", nowMs: NOW }), [true, -150], "a market frame is not a trade");
+  assert.deepEqual(said({ ...quiet, activity: { ...day, window: "1h" } }, { window: "1h", nowMs: NOW }), [true, -130], "nor is the 1 h move");
   const bought = stat({ atMs: NOW + 1, changeBps: -140, windows: { "24h": { volumeUsd: "12.00", changeBps: -150 } }, tapeTrades: { "24h": { buys: 1, sells: 0, atMs: NOW + 1 } } });
-  assert.equal(liveFigures(quiet, { stat: bought, window: "24h", nowMs: NOW + 1 }).changeBps, -150, "a streamed buy ends the quiet day at once, before any read");
+  assert.deepEqual(said(quiet, { stat: bought, window: "24h", nowMs: NOW + 1 }), [undefined, -150], "a streamed buy ends the quiet day at once, before any read");
   const dexQuiet = coin("z", { venue: "cetus", activity: day, last_trade_ms: null, dex_swaps: { count: 0 }, change_24h_bps: -130 });
-  assert.equal(liveFigures(dexQuiet).changeBps, null, "a day's DEX read with no swap");
+  assert.deepEqual(said(dexQuiet), [true, -130], "a day's DEX read with no swap");
   const dexUnknown = coin("d", { venue: "cetus", activity: day, last_trade_ms: old, change_24h_bps: 729 });
-  assert.equal(liveFigures(dexUnknown).changeBps, 729, "no DEX read: its swaps may be missing from the trade time");
+  assert.deepEqual(said(dexUnknown), [undefined, 729], "no DEX read: its swaps may be missing from the trade time");
   const traded = coin("t", { venue: "blast_curve", activity: day, last_trade_ms: NOW - 3_600_000, change_24h_bps: 420 });
-  assert.equal(liveFigures(traded).changeBps, 420);
+  assert.deepEqual(said(traded), [undefined, 420]);
 });
 
 test("ring: fills with progress, gold from 90 %, none once graduated", () => {
@@ -540,7 +544,7 @@ test("a stale positive curve sample cannot make a quiet day look active", () => 
     activity: { ...coin("b").activity, window: "24h", events: 0 } });
   const flow = stat({ dayVolume: { usd: "676.49", complete: true, checkpoint: 33, atMs: NOW - 103_125_258 } });
   const figures = liveFigures(row, { window: "24h", stat: flow, nowMs: NOW });
-  assert.deepEqual([figures.volume.usd, figures.liveTradeWindow, figures.changeBps], [null, null, null]);
+  assert.deepEqual([figures.volume.usd, figures.liveTradeWindow, figures.quiet], [null, null, true]);
 });
 
 test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {

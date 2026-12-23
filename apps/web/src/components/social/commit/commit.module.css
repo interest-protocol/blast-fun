@@ -21,9 +21,6 @@
 .readNotice { display: grid; gap: 0.875rem; padding: 1.25rem; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--raised); }
 .readNotice p { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
 .readNotice button { justify-self: start; }
-.paymentNotice { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: var(--r-sm); background: var(--raised); }
-.paymentNotice p { margin: 0; font-size: 0.8125rem; color: var(--muted); line-height: 1.5; }
-.paymentNotice button { justify-self: start; }
 
 /* ----- the amount ----- */
 
@@ -333,11 +330,6 @@
 .purchase .terms dd { overflow-wrap: anywhere; }
 .purchaseFooter { flex: none; display: flex; flex-direction: column; gap: 0.75rem; padding-top: 0.75rem; background: var(--card); }
 .purchaseFooter p { margin: 0; font-size: 0.875rem; line-height: 1.4; color: var(--ink-2); text-align: center; }
-.compact .purchaseBody { position: relative; flex: none; overflow: visible; padding: 0.25rem; margin: -0.25rem; gap: 0.5rem; scrollbar-gutter: auto; }
-.compact .allocation { padding-block: 0.5rem; gap: var(--s3); }
-.compact .estimate { font-size: 1.375rem; }
-.compact .allocationHeading small, .compact .purchaseFooter p { font-size: 0.75rem; }
-.compact .purchaseFooter { padding-top: 0.5rem; gap: 0.5rem; }
 .disclosure { padding: 0.25rem 0; font-size: 0.875rem; }
 .disclosure summary { display: flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); cursor: pointer; font-weight: 600; list-style: none; }
 .disclosure summary::-webkit-details-marker { display: none; }
@@ -346,7 +338,7 @@
 .disclosure[open] summary { margin-bottom: 0.75rem; }
 .detailsLink { align-self: flex-start; font-size: 0.875rem; font-weight: 500; color: var(--ink-2); padding-block: 0.5rem; text-underline-offset: 0.25rem; }
 @media (hover:hover) and (pointer:fine) { .detailsLink:hover { text-decoration: underline; } }
-.optional { color: var(--muted); padding-top: var(--s4); }
+.optional { color: var(--muted); padding-top: 0.75rem; }
 .optional summary { font-weight: 400; flex-wrap: wrap; }
 .optional summary > span { font-size: 0.875rem; }
 .optional .whybox { margin-top: 0.75rem; }
@@ -387,16 +379,9 @@
   .dialogPanel .facts > div { padding: 0.625rem 0.5rem; }
   .dialogPanel .facts b { font-size: 0.8125rem; }
 }
-.compact .amtInput { font-size: 1.625rem; }
-.compactDetails { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 0 0.75rem; }
-.compactDetails > button { display: flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); text-align: left; font-size: 0.875rem; color: var(--muted); }
-.compactDetails > button:first-child { font-weight: 600; color: var(--ink); }
-.compactDetails > button > span:last-child { margin-left: auto; }
-@media (pointer: coarse) {
-  .compact .currencyChoice select, .compact textarea { font-size: 16px; }
-}
 
 .balance { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.amtTop .balance[data-tone="down"] { color: var(--down); }
 
 :global([data-sale-transition]) :global(.side-box) .disclosure { border: 0; padding-top: 0; }
 :global([data-sale-transition]) :global(.side-box) .note { border-radius: var(--r-button); }

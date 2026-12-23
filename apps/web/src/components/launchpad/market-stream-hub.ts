@@ -37,7 +37,9 @@ import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/m
 export type MarketStreamState = "connecting" | "live" | "stale" | "recovering" | "reconnecting" | "paused" | "unavailable" | "over_budget";
 
 /** A pool trade as its frame carried it. `summary` is the frame's pool summary, not validated here. */
-export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade: PoolTrade; summary: unknown; historical?: true }>;
+export type MarketTrade = Readonly<{ poolKey: string; checkpoint: number; trade: PoolTrade; summary: unknown; historical?: true;
+  /** Historical only because the tab was hidden when it arrived: live for a listener that works there (its sound). */
+  unseen?: true }>;
 
 export type FenceDetail = Readonly<{ lastEvent: number; devHealth?: PoolDevHealth & { readonly asOf: number }; priceMissing?: true; tapeResumed?: true }>;
 
@@ -384,7 +386,8 @@ function upstreamStatus(connection: Connection, state: unknown): boolean {
  * Each chart's frame for `wire`, and the frame trades use; null for an opening round, which is handled
  * here. Trades and lifecycles never read the migration; a candle is checked against each chart's. Throws on a bad frame.
  */
-function parseFrames(wire: Record<string, unknown>, key: string, expected: ExpectedDeployment | null, charts: readonly Subscriber[]) {
+function parseFrames(wire: Record<string, unknown>, key: string, expected: ExpectedDeployment | null, charts: readonly Subscriber[], tradesOnly: boolean) {
+  if (tradesOnly && wire.type !== "trade") return { frames: [], frame: undefined };
   if (wire.type === "opening_round") {
     round(parseChartFrame(wire, key, expected, null));
     return null;
@@ -454,8 +457,8 @@ function discoveryState(connection: Connection): MarketStreamState {
   return "live";
 }
 
-function marketTrade(frame: Extract<ChartFrame, { type: "trade" }>, pool: Pool, historical: boolean): MarketTrade {
-  return { poolKey: frame.poolKey, checkpoint: frame.checkpoint, trade: frame.trade, summary: pool.summary, ...(historical ? { historical: true } : {}) };
+function marketTrade(frame: Extract<ChartFrame, { type: "trade" }>, pool: Pool, historical: boolean, unseen: boolean): MarketTrade {
+  return { poolKey: frame.poolKey, checkpoint: frame.checkpoint, trade: frame.trade, summary: pool.summary, ...(historical ? { historical: true } : {}), ...(unseen ? { unseen: true } : {}) };
 }
 
 /** A frame with nothing to deliver still moves the pool's checkpoint on. */
@@ -566,6 +569,10 @@ export class MarketStreamHub {
   /** A pending reconnect: the backoff, or the end of a refusal. */
   private cancelReconnect: (() => void) | null = null;
   private cancelHidden: (() => void) | null = null;
+  /** Coins whose trades a hidden tab still needs, and who hears them there (`keepWhileHidden`). */
+  private readonly kept = new Map<string, Set<{ trade: CoinTradeListener["trade"] }>>();
+  /** The tab was hidden past its grace while a coin was kept. Showing it starts a fresh socket, as after a pause. */
+  private narrowed = false;
   private cancelStable: (() => void) | null = null;
   private stopVisibility: (() => void) | null = null;
   private stopConnectivity: (() => void) | null = null;
@@ -620,6 +627,61 @@ export class MarketStreamHub {
         this.queueReconcile();
       },
     };
+  }
+
+  /**
+   * Keeps this coin's pools streaming while the tab is hidden, and nothing else: its trades can sound in another
+   * tab. Past the hidden grace they go to `trade` alone, as every screen and observer is paused. It asks for no
+   * pool of its own, and without it a hidden tab pauses as before.
+   */
+  keepWhileHidden(coinType: string, trade: CoinTradeListener["trade"]): () => void {
+    const coin = coinKey(coinType);
+    if (!coin) return () => {};
+    const keeper = { trade };
+    const keepers = this.kept.get(coin) ?? new Set();
+    this.kept.set(coin, keepers.add(keeper));
+    this.keptChanged();
+    return () => {
+      if (!keepers.delete(keeper)) return;
+      if (!keepers.size) this.kept.delete(coin);
+      this.keptChanged();
+    };
+  }
+
+  private keptChanged(): void {
+    // In view, or in the grace after it, every screen streams anyway.
+    if (this.deps.visible() || this.cancelHidden) return;
+    if (!this.awake()) return this.pause();
+    if (this.narrowed) this.queueReconcile();
+    else this.resume();
+  }
+
+  /** Whether the tab may hold a socket: it is in view, or a coin's sound keeps it. */
+  private awake(): boolean {
+    return this.deps.visible() || this.kept.size > 0;
+  }
+
+  /** Every screen pauses, and the socket goes on with the kept coins' pools for their observers alone. */
+  private narrow(): void {
+    this.narrowed = true;
+    this.reconcile();
+  }
+
+  /** The tab is shown again. No screen saw what arrived meanwhile: they all catch up from a new fence. */
+  private widen(): void {
+    // Prices the narrowed socket had not let go of yet are carried first, so they get the same grace.
+    this.connection?.priceValues.carry(this.now());
+    this.connection?.priceValues.shown(this.now());
+    this.pause();
+    this.narrowed = false;
+    this.reconcile();
+  }
+
+  private keptTopics(): Wanted {
+    const keeping = this.subscribers.filter(({ request }) => request.pools.length > 0 && this.kept.has(coinKey(request.coin) ?? ""));
+    const expected = keeping[0]?.request.expected ?? null;
+    const pools = new Set(keeping.flatMap(({ request }) => fitsExpected(request, expected) ? request.pools : []));
+    return { pools: [...pools].slice(0, MARKET_STREAM_BUDGET.maxPoolsPerClient), priceCoins: new Set(), expected };
   }
 
   /** Follows `coinType`'s trades on whatever the tab already streams; it never opens or widens a stream. */
@@ -696,6 +758,10 @@ export class MarketStreamHub {
    * the part that fits, and the rest is `over_budget` until a slot frees.
    */
   private wanted(): Wanted {
+    return this.narrowed ? this.keptTopics() : this.screenTopics();
+  }
+
+  private screenTopics(): Wanted {
     const pools = new Set<string>();
     const priceCoins = new Set<string>();
     const presale = this.subscribers.find(({ request }) => request.presale !== undefined)?.request.presale;
@@ -736,19 +802,26 @@ export class MarketStreamHub {
   /** Whether this connection streams `pool` for the subscriber. */
   private serves(subscriber: Subscriber, pool: string): boolean {
     const connection = this.connection;
-    return connection !== null && connection.pools.has(pool) && fitsExpected(subscriber.request, connection.expected);
+    return !this.narrowed && connection !== null && connection.pools.has(pool) && fitsExpected(subscriber.request, connection.expected);
   }
 
   private reconcile(): void {
     const wanted = this.wanted();
-    if (nothingWanted(wanted)) return this.linger();
+    if (this.idle(wanted)) return this.linger();
     this.cancelLinger?.();
     this.cancelLinger = null;
+    if (nothingWanted(wanted)) return this.pause();
     const current = this.connection;
     if (current && (!current.hello || current.settable) && !this.conflicts(current, wanted)) this.change(current, wanted);
     else if (!current || !sameExpected(current.expected, wanted.expected) || !sameTopics(topics(current), wantedTopics(wanted))) this.redial(wanted);
     this.nameCoins(this.connection!);
     this.publish();
+    if (this.narrowed) this.resume();
+  }
+
+  /** Nothing is wanted, and no screen waits for the hidden tab to be shown again. */
+  private idle(wanted: Wanted): boolean {
+    return nothingWanted(wanted) && !(this.narrowed && this.subscribers.length > 0);
   }
 
   /**
@@ -762,8 +835,7 @@ export class MarketStreamHub {
     this.cancelLinger ??= this.deps.schedule(() => {
       this.cancelLinger = null;
       const connection = this.connection!;
-      const wanted = this.wanted();
-      if (!nothingWanted(wanted)) return;
+      if (!this.idle(this.wanted())) return;
       if (!hasHintDemand()) return this.close();
       // A relay without `set` cannot drop the topics: its hint clients fall back to their own socket.
       if (connection.hello && !connection.settable && !sameTopics(connection.held, NO_TOPICS)) return this.close();
@@ -779,7 +851,7 @@ export class MarketStreamHub {
 
   /** A socket with no topics closes a linger after the tab stops requesting hints. */
   private hintDemandEnded(): void {
-    if (!this.connection || !nothingWanted(this.wanted())) return;
+    if (!this.connection || !this.idle(this.wanted())) return;
     this.cancelLinger?.();
     this.cancelLinger = null;
     this.linger();
@@ -815,13 +887,15 @@ export class MarketStreamHub {
     };
     this.attempts = 0;
     // While a refusal lasts the source answers `refused` at once.
-    this.socket = refused || this.deps.visible() ? "connecting" : "paused";
+    const connects = this.deps.visible() || this.narrowed;
+    this.socket = refused || connects ? "connecting" : "paused";
     this.nameCoins(this.connection);
     // The new socket needs a new hint handshake. The new carrier replaces the old in one step, so hint
     // clients keep waiting for it (even while hidden) rather than open their own socket.
     this.hints = beginMarketHints(() => this.hintDemandEnded());
-    if (this.deps.visible()) this.connect();
-    else this.pause();
+    if (connects) return this.connect();
+    this.pause();
+    this.resume();
   }
 
   /**
@@ -1032,7 +1106,7 @@ export class MarketStreamHub {
     const serves = connection && fitsExpected(request, connection.expected);
     // Between two sockets a new screen starts from the same prices as the others.
     if (serves) this.replayPrices(subscriber, connection);
-    if (serves && connection.source && this.active.has(subscriber) && this.connection === connection) this.replayLists(request, connection);
+    if (serves && connection.source && !this.narrowed && this.active.has(subscriber) && this.connection === connection) this.replayLists(request, connection);
     subscriber.pending = false;
   }
 
@@ -1111,6 +1185,7 @@ export class MarketStreamHub {
 
   private poolState(subscriber: Subscriber, key: string): MarketStreamState {
     const connection = this.connection;
+    if (this.narrowed) return "paused";
     if (!connection || !this.serves(subscriber, key)) return "over_budget";
     return this.servedState(connection, connection.pools.get(key)!);
   }
@@ -1132,6 +1207,7 @@ export class MarketStreamHub {
   private summaryState(subscriber: Subscriber, states: readonly MarketStreamState[]): MarketStreamState {
     const connection = this.connection;
     const { request } = subscriber;
+    if (this.narrowed) return "paused";
     if (!connection || !fitsExpected(request, connection.expected)) return "over_budget";
     const all = [...states];
     if (request.presale && request.presale !== connection.presale ||
@@ -1192,7 +1268,7 @@ export class MarketStreamHub {
     const pools = new Map<string, MarketStreamState>();
     const connection = this.connection;
     if (!connection) return pools;
-    for (const [key, pool] of connection.pools) if (pool.coin === coin) pools.set(key, this.servedState(connection, pool));
+    for (const [key, pool] of connection.pools) if (pool.coin === coin) pools.set(key, this.narrowed ? "paused" : this.servedState(connection, pool));
     return pools;
   }
 
@@ -1233,9 +1309,13 @@ export class MarketStreamHub {
       if (this.socket !== "paused" || this.cancelReconnect) this.pause();
       return;
     }
-    if (this.socket === "paused" && this.deps.visible() && !this.cancelReconnect) {
-      this.retry(connection, Math.round(RECONNECT_MIN_MS * (1 + this.deps.random() / 2)));
-    }
+    this.resume();
+  }
+
+  /** Connects a paused tab that may hold a socket. */
+  private resume(): void {
+    if (!this.connection || this.socket !== "paused" || !this.awake() || this.cancelReconnect) return;
+    this.retry(this.connection, Math.round(RECONNECT_MIN_MS * (1 + this.deps.random() / 2)));
   }
 
   private resumeTradeHints(): void {
@@ -1245,30 +1325,34 @@ export class MarketStreamHub {
   }
 
   private visibility(): void {
-    if (this.deps.visible()) {
-      this.cancelHidden?.();
+    if (this.deps.visible()) return this.shown();
+    if (!this.connection?.source || this.cancelHidden) return;
+    // A socket that watches no pool or price (hints only) has nothing to keep for a quick return.
+    if (!this.connection.pools.size && !this.connection.priceCoins.size && !this.connection.swapCoin) return this.pause();
+    this.cancelHidden = this.deps.schedule(() => {
       this.cancelHidden = null;
-      this.connection?.priceValues.shown(this.now());
-      this.checkPrices();
-      this.resumeTradeHints();
-      if (this.connection?.source && this.connection.rankSnapshot) this.publishRank(this.connection, this.connection.rankSnapshot, true);
-      if (this.connection && !this.connection.source) {
-        this.hints ??= beginMarketHints(() => this.hintDemandEnded());
-        // To a screen in view `paused` means offline: a tab that comes back offline is told again.
-        for (const subscriber of this.subscribers) subscriber.poolStates.clear();
-        // Shown again: connect at once, past any pending backoff or refusal (a refusal still in force answers at once).
-        this.cancelReconnect?.();
-        this.cancelReconnect = null;
-        this.connect();
-      }
-    } else if (this.connection?.source && !this.cancelHidden) {
-      // A socket that watches no pool or price (hints only) has nothing to keep for a quick return.
-      if (!this.connection.pools.size && !this.connection.priceCoins.size && !this.connection.swapCoin) return this.pause();
-      this.cancelHidden = this.deps.schedule(() => {
-        this.cancelHidden = null;
-        this.pause();
-      }, HIDDEN_GRACE_MS);
-    }
+      if (this.awake()) this.narrow();
+      else this.pause();
+    }, HIDDEN_GRACE_MS);
+  }
+
+  private shown(): void {
+    this.cancelHidden?.();
+    this.cancelHidden = null;
+    if (this.narrowed) this.widen();
+    else this.connection?.priceValues.shown(this.now());
+    this.checkPrices();
+    this.resumeTradeHints();
+    const connection = this.connection;
+    if (connection?.source && connection.rankSnapshot) this.publishRank(connection, connection.rankSnapshot, true);
+    if (!connection || connection.source) return;
+    this.hints ??= beginMarketHints(() => this.hintDemandEnded());
+    // To a screen in view `paused` means offline: a tab that comes back offline is told again.
+    for (const subscriber of this.subscribers) subscriber.poolStates.clear();
+    // Shown again: connect at once, past any pending backoff or refusal (a refusal still in force answers at once).
+    this.cancelReconnect?.();
+    this.cancelReconnect = null;
+    this.connect();
   }
 
   private pause(): void {
@@ -1285,6 +1369,7 @@ export class MarketStreamHub {
     this.cancelLinger = null;
     this.drop();
     this.connection = null;
+    this.narrowed = false;
     this.checkPrices();
     this.hints?.stop();
     this.hints = null;
@@ -1389,6 +1474,8 @@ export class MarketStreamHub {
     connection.unavailableLast = false;
     this.publish();
     const current = () => this.connection === connection && connection.source === source;
+    /** For what the screens read. A narrowed tab's screens are paused, even before the relay stops sending. */
+    const reading = () => current() && !this.narrowed;
     // Only a missing hello ends a socket that answers: a pool without its fence is that pool's alone.
     this.cancelHello = this.deps.schedule(() => { if (current()) this.reconnect(true); }, HELLO_DEADLINE_MS);
     let heartbeatTimeoutMs: number | null = null;
@@ -1420,7 +1507,7 @@ export class MarketStreamHub {
       if (!current()) return;
       connection.unavailableLast = false;
       expectHeartbeat();
-      if (!data) return;
+      if (!data || !reading()) return;
       const heartbeat = readObject(data);
       const clock = displayPriceClockSchema.safeParse(heartbeat?.prices);
       if (clock.success) {
@@ -1451,7 +1538,7 @@ export class MarketStreamHub {
       this.publish();
     });
     source.addEventListener("home_rank", ({ data }) => {
-      if (!current() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const frame = homeRankSnapshotSchema.safeParse(readObject(data));
       if (!frame.success) return;
       const { kind, revision } = frame.data;
@@ -1467,7 +1554,7 @@ export class MarketStreamHub {
     // One lane's snapshot parts or delta. A frame out of sequence (one was lost) reopens the socket,
     // whose next `set` sends each lane whole again.
     source.addEventListener("home_lane", ({ data }) => {
-      if (!current() || !connection.homeLanesSupported || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || !connection.homeLanesSupported || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const frame = homeLaneFrameSchema.safeParse(readObject(data));
       if (!frame.success || !connection.held.homeLanes?.includes(frame.data.lane)) return;
       const lane = frame.data.lane;
@@ -1482,7 +1569,7 @@ export class MarketStreamHub {
       }
     });
     source.addEventListener("discovery", (event) => {
-      if (current()) this.discover(connection, event.data ?? "");
+      if (reading()) this.discover(connection, event.data ?? "");
     });
     source.addEventListener("tape", (event) => {
       if (current()) this.tape(connection, event.data ?? "");
@@ -1498,7 +1585,7 @@ export class MarketStreamHub {
       }
     });
     source.addEventListener("coin_tape", ({ data }) => {
-      if (current() && data) this.coinTapeFrame(connection, data);
+      if (reading() && data) this.coinTapeFrame(connection, data);
     });
     source.addEventListener("price_status", ({ data }) => {
       if (!current() || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
@@ -1510,7 +1597,7 @@ export class MarketStreamHub {
       this.publish();
     });
     source.addEventListener("prices", (event) => {
-      if (!current() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       let frame: DisplayPriceFrame;
       try {
         frame = displayPriceFrameSchema.parse(JSON.parse(event.data));
@@ -1551,7 +1638,7 @@ export class MarketStreamHub {
     // A deployment mismatch (or an older relay giving up): the relay ends this socket; reconnect with backoff.
     source.addEventListener("resync", () => { if (current()) this.reconnect(); });
     source.addEventListener("presale", (event) => {
-      if (!current() || (connection.presaleFence === null && !connection.leavingPresale) || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || (connection.presaleFence === null && !connection.leavingPresale) || !event.data || event.data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       let frame: PresaleMarketFrame;
       try {
         frame = presaleMarketFrameSchema.parse(JSON.parse(event.data));
@@ -1744,7 +1831,7 @@ export class MarketStreamHub {
     pool.devHealth = devHealth && { ...devHealth, asOf: checkpoint };
     Object.assign(pool, { fence: checkpoint, covered: lastEvent, seen: checkpoint, lastEvent, cursor: resumed ? cursor : null, tradeCursor: pool.resumeTrade ?? null, tapeResumed: tapeResumed || undefined, replayThrough, priceMissing: status.price_missing === true, relay: "waiting", cancelRefence: null });
     // A bid placed while the stream was away has no frame of its own.
-    if (status.opening_round) safely(() => publishChartRound({ poolKey: key, openingRound: parseOpeningRound(status.opening_round, "opening_round"), provenance }));
+    if (status.opening_round && !this.narrowed) safely(() => publishChartRound({ poolKey: key, openingRound: parseOpeningRound(status.opening_round, "opening_round"), provenance }));
     this.fenced(connection, key, pool);
     return true;
   }
@@ -1807,7 +1894,7 @@ export class MarketStreamHub {
     const charts = subscribers.filter((subscriber) => subscriber.request.migration);
     let parsed: ReturnType<typeof parseFrames>;
     try {
-      parsed = parseFrames(wire, key, connection.expected, charts);
+      parsed = parseFrames(wire, key, connection.expected, charts, this.narrowed);
     } catch {
       return this.refenceLocally(connection, key, pool, checkpoint);
     }
@@ -1823,12 +1910,13 @@ export class MarketStreamHub {
     // A listener may stop its subscription or replace the stream: later listeners then get nothing from this frame.
     const current = (subscriber: Subscriber) => this.connection === connection && connection.source !== null && pool.fence !== null && this.active.has(subscriber);
     const alternate = frame.type === "trade" && frame.trade.coinSwapAlternate === true;
-    const historical = alternate || wire.replayed === true || !this.deps.visible() || connection.upstream !== "ok" ||
-      withinReplay(pool, frame.cursor);
+    const replayed = alternate || wire.replayed === true || connection.upstream !== "ok" || withinReplay(pool, frame.cursor);
+    const hidden = !this.deps.visible();
+    const historical = replayed || hidden;
     for (const [subscriber, chartFrame] of frames) if (current(subscriber)) safely(() => subscriber.request.listener.frame?.(
       historical ? { ...chartFrame, historical: true } : chartFrame, data.length,
     ));
-    this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical);
+    this.deliverMarketTrade(connection, pool, frame, subscribers, current, historical, hidden && !replayed);
   }
 
   private deliverMarketTrade(
@@ -1838,11 +1926,13 @@ export class MarketStreamHub {
     subscribers: readonly Subscriber[],
     current: (subscriber: Subscriber) => boolean,
     historical: boolean,
+    unseen: boolean,
   ): void {
     if (frame.type !== "trade") return;
-    pool.resumeTrade = frame.trade.cursor;
+    // The screens resume their list from the last trade they were given.
+    if (!this.narrowed) pool.resumeTrade = frame.trade.cursor;
     if (frame.trade.coinSwapAlternate) return;
-    const trade = marketTrade(frame, pool, historical);
+    const trade = marketTrade(frame, pool, historical, unseen);
     for (const subscriber of subscribers) if (current(subscriber)) safely(() => subscriber.request.listener.trade?.(trade));
     this.toObservers(connection, pool, trade);
   }
@@ -1944,7 +2034,7 @@ export class MarketStreamHub {
     if (!wire || typeof wire.pool_key !== "string") return;
     const key = wire.pool_key;
     const pool = connection.pools.get(key);
-    if (!pool?.resumeTrade || pool.awaiting) return;
+    if (!pool?.resumeTrade || pool.awaiting || this.narrowed) return;
     try {
       for (const { trade, checkpoint } of parseRecoveredTape(wire, key, connection.expected)) {
         if (compareEventCursors(trade.cursor, pool.resumeTrade) <= 0) continue;
@@ -1972,6 +2062,10 @@ export class MarketStreamHub {
       pool.coin = coinKey((pool.summary as { coin?: unknown } | null)?.coin);
       this.observed();
     }
+    if (this.narrowed) {
+      for (const keeper of [...this.kept.get(pool.coin ?? "") ?? []]) safely(() => keeper.trade(trade));
+      return;
+    }
     for (const observer of [...this.observers]) {
       if (observer.coin === pool.coin && this.observers.has(observer) && current()) safely(() => observer.listener.trade(trade));
     }
@@ -1997,7 +2091,13 @@ export class MarketStreamHub {
     this.cancelReconnect = this.deps.schedule(() => {
       this.cancelReconnect = null;
       if (this.connection !== connection) return;
-      if (!this.deps.visible()) return this.pause();
+      if (!this.awake()) return this.pause();
+      // The socket was lost while the tab is hidden: the grace is over, whatever was left of it.
+      if (!this.deps.visible()) {
+        this.socket = "connecting";
+        this.narrow();
+        if (nothingWanted(this.wanted())) return this.pause();
+      }
       this.connect();
     }, delay);
   }

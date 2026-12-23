@@ -6,6 +6,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { toast as sonner, type ToastT } from "sonner";
 
+import { answerFeel } from "#web/components/blast-feel/feel-play.ts";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
 import { DiagnosticText } from "./DiagnosticText.tsx";
@@ -267,4 +268,22 @@ test("toasts keep recovery copy without codes or request references", () => {
 test("removing diagnostics preserves transaction details after the code", () => {
   showToast("Still confirming. Code: execution_unconfirmed. Reference: ref-1. Transaction: Tx123.");
   assert.match(markup(latest()), /Still confirming\. Transaction: Tx123\./);
+});
+
+test("a trade sounds with the toast that says how it ended, never while it is only sent", () => {
+  const show = toastFromShell();
+  const heard: unknown[] = [];
+  const stop = answerFeel((signal, options) => heard.push([signal.kind, options?.id]));
+  const toasted = (digest: string, status: "pending" | "confirmed", more: object = {}) =>
+    show("Trade", { id: `trade:${digest}`, transaction: { digest, status, side: "buy" }, ...more });
+  toasted("a", "pending");
+  toasted("a", "confirmed");
+  toasted("b", "pending");
+  toasted("b", "confirmed", { tone: "error" });
+  toasted("c", "confirmed", { tone: "neutral" });
+  show("Sent 5 SUI", { transaction: { digest: "d", status: "confirmed" } });
+  show("Couldn’t copy", { tone: "error" });
+  stop();
+  toasted("e", "confirmed");
+  assert.deepEqual(heard, [["buy", "a"], ["error", "b"]]);
 });

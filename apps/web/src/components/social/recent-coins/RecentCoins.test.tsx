@@ -251,6 +251,53 @@ test("History freezes the first quote on mount, then resets it on the next visit
   }
 });
 
+test("a visit to a graduated presale takes its price from the page's own read, and asks for the coin no second time", async t => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const user = { owner: "guest", scope: historyKey(guest)!, getAccessToken: async () => null };
+  const { readVisits, saveHistory } = await import("../history/visits.ts");
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  // SaleMarket's read: by the sale, with the 100 holders its table shows.
+  client.setQueryData<unknown>(coinsByIdsQuery([first.presaleId!], "24h", 100, "row").queryKey, {
+    coins: [{ ...row, price_usd: "7", price_as_of_ms: Date.now() }],
+    missing: [], window: "24h", clock_ms: Date.now(), as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
+  });
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    await saveHistory(user, Promise.resolve({ action: "clear" }));
+    client.clear();
+    window.localStorage.removeItem(user.scope);
+  });
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={guest}>
+    <RecentCoins {...first} />
+  </SocialAccountContext></QueryProvider>));
+  const [visit] = await readVisits(user, new AbortController().signal);
+  assert.equal(visit?.visit.kind === "coin" && visit.visit.price, "7");
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("a visit to a raise asks for no coin: it has no price, and a kept answer would hide the pool when trading starts", async t => {
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const guest = { status: "signed_out", sessionStatus: "signed_out", account: null, refresh: () => undefined } as UseSocialAccount;
+  const user = { owner: "guest", scope: historyKey(guest)!, getAccessToken: async () => null };
+  const { readVisits, saveHistory } = await import("../history/visits.ts");
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    await saveHistory(user, Promise.resolve({ action: "clear" }));
+    client.clear();
+    window.localStorage.removeItem(user.scope);
+  });
+  await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={guest}>
+    <RecentCoins raising {...first} />
+  </SocialAccountContext></QueryProvider>));
+  const [visit] = await readVisits(user, new AbortController().signal);
+  assert.equal(visit?.visit.kind === "coin" && visit.visit.price, null);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
 test("guest cleanup respects queued visits, clears and ordinary missing markets", async t => {
   const { pruneGuestVisits, readVisits, saveHistory } = await import("../history/visits.ts");
   const user = { owner: "guest", scope: "guest-test-recent", getAccessToken: async () => null };

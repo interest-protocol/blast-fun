@@ -37,7 +37,7 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
   if (pending || sessionPending) {
     content = <InvitesFrame />;
   } else if (!signedIn) {
-    content = <EmptyState action={<SignInLink variant="primary" />} framed title="Sign in to see your invites" />;
+    content = <EmptyState action={<SignInLink />} framed title="Sign in to see your invites" />;
   } else if (callsign === null) {
     content = <EmptyState action={<KitButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</KitButtonLink>} framed title="Finish setting up your account" />;
   } else {

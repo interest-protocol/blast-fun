@@ -11,12 +11,14 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import { shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { headerWallet } from "#web/components/blast-ui/header-figures.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import type { PhoneTickerBuy, PhoneTickerMover } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
@@ -76,8 +78,14 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
     ...(sellReturn && { sellReturn }),
-    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type, kind: tradedKind(venue) },
   };
+}
+
+/** Where a trade landed says where its coin is; an order routed through other markets says neither. */
+function tradedKind(venue: HomeTickerTrade["venue"]): OpeningCoin["kind"] {
+  if (venue === "blast_curve") return "bonding";
+  return venue && isMigratorVenue(venue) ? "graduated" : undefined;
 }
 
 /** Coins the quiet ticker names at once: enough to read the market, few enough to read at a glance. */
@@ -90,7 +98,7 @@ export const TICKER_MOVERS_FRESH_MS = 60_000;
 
 /**
  * What the ticker shows while no trade has landed: the board's coins ranked by the move the rows
- * already show, biggest rise first, then the smallest fall, then coins that have not moved in the
+ * already show, biggest rise first, then the smallest fall, then coins nobody traded in the
  * window (in the board's own order). The slot carries the market instead of reporting that nothing
  * happened, and the label names the window, so a figure never claims to be "now".
  *
@@ -99,14 +107,16 @@ export const TICKER_MOVERS_FRESH_MS = 60_000;
 export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVERS): readonly PhoneTickerMover[] {
   const seen = new Set<string>();
   const once = views.filter((view) => !seen.has(view.key) && seen.add(view.key));
-  const moved = once.filter((view) => view.change !== null).sort((a, b) => b.change!.bps - a.change!.bps);
-  const still = once.filter((view) => view.change === null);
+  const ranked = (view: HomeCoinView) => view.change !== null && !view.change.untraded;
+  const moved = once.filter(ranked).sort((a, b) => b.change!.bps - a.change!.bps);
+  const still = once.filter((view) => !ranked(view));
   return [...moved, ...still].slice(0, limit).map((view) => ({
     key: view.key,
     symbol: view.symbol,
     href: view.href,
     logo: view.logo,
     change: view.change,
+    opening: view,
   }));
 }
 
