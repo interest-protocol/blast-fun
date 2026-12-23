@@ -92,8 +92,8 @@ test("a near miss retries the same coin once, exact-in, and the retry counts in 
   assert.equal(requests[1]!.amount_in, exactInRetry(50_301_508_500n, ask, (100_603_017n * 9_980n) / 10_000n).toString(), "the input scaled to reach the ask");
   assert.ok(BigInt(landed.order.quoteAtoms!) >= 100_000_000n);
   // An answer for more than the retry asked never pays, though the wallet holds it.
-  const other: typeof read = async (request) => {
-    const result = await read(request);
+  const other: typeof read = async (request, signal) => {
+    const result = await read(request, signal);
     return request.amount_in === undefined || result.status !== "ok" ? result : { ...result, body: { ...result.body, amount_in: (BigInt(request.amount_in) + 1n).toString() } };
   };
   assert.equal("kind" in await prepareLandingPayment(funding, sui100, 100_000_000n, other, () => STORY_NOW, limits), true);
