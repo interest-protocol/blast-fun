@@ -34,7 +34,7 @@ export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPic
   const button = { id, "aria-label": `Pay with ${selected.symbol}`, "aria-haspopup": "dialog", "aria-expanded": opened, disabled: busy, onClick: () => setOpen(true) } as const;
   function pick(coin: WalletCoinView) {
     // The list can still be pressed while it closes.
-    if (busy) return;
+    if (!opened) return;
     onPick(coin);
     setOpen(false);
   }

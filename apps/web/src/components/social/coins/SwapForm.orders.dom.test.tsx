@@ -629,6 +629,7 @@ test("a refused swap is never held against another wallet", async (t) => {
 test("a coin picker left open closes as the wallet is asked, and picks nothing on its way", async (t) => {
   // The picker's closing motion runs until something ends it.
   recordAnimations();
+  const pressClosing = () => act(async () => [...document.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find((button) => button.textContent === usd.symbol)!.click());
   const { promise: brings, resolve: answer } = Promise.withResolvers<string>();
   const { quoted, signed, view } = await routed(t, "Limit", brings, () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
     await ticket.send(DOWN());
@@ -636,10 +637,10 @@ test("a coin picker left open closes as the wallet is asked, and picks nothing o
     await option(usd.symbol);
     await ticket.send(...UP());
     assert.equal(ticket.field(PAY_COIN).getAttribute("aria-expanded"), "false");
-    const closing = [...document.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find((button) => button.textContent === usd.symbol)!;
-    await act(async () => closing.click());
+    await pressClosing();
     answer("4900000n");
   });
+  await pressClosing();
   assert.deepEqual([quoted, signed.length], [TEN_SUI, 0]);
   assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
 });
