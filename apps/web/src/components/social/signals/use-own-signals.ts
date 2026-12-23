@@ -107,7 +107,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   const assets = useQueries({ queries: types.map(assetQuery) }, client);
   const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
   const payouts = rewards.view?.latest ?? [];
-  const rateOf = useRates(payouts.map(({ quoteType }) => quoteType));
+  const { rateOf } = useRates(payouts.map(({ quoteType }) => quoteType));
   const pending = walletPending || (walletFailed && walletRetrying) || rewards.status === "loading" || past.pending;
   const { late, again } = useLate(pending, address);
   const failed = late || walletFailed || rewards.status === "error" || past.failed;
