@@ -18,9 +18,11 @@ const source = {
   dev: { address: DEV, symbol: "AUG", node: { network: "mainnet", baseUrl: "https://node.test" } as const },
 };
 
-function DevRow({ isError }: Readonly<{ isError: boolean }>) {
-  const snapshot = { isError, data: { pages: [page] } } as unknown as Parameters<typeof useWalletHolding>[4];
-  return <output>{useWalletHolding(source, "dev", "0x2::sui::SUI", true, snapshot, undefined, isError)?.balance?.toString() ?? "none"}</output>;
+function DevRow({ isError, pages = [page] }: Readonly<{ isError: boolean; pages?: (typeof page)[] }>) {
+  const snapshot = { isError, data: { pages } } as unknown as Parameters<typeof useWalletHolding>[4];
+  const dev = useWalletHolding(source, "dev", "0x2::sui::SUI", true, snapshot, undefined, isError);
+  if (dev?.balance === null) return <output>{"waiting" in dev && dev.waiting ? "waiting" : "none"}</output>;
+  return <output>{dev?.balance.toString()}</output>;
 }
 
 // This fails if one failed read of the holder list turns the dev's known balance into a dash, if the
@@ -52,5 +54,21 @@ test("the dev's balance stays through a failed read until it is too old to show"
   assert.equal(container.textContent, "30");
   t.mock.method(Date, "now", () => READ_AT + 121_000);
   await show(true);
+  assert.equal(container.textContent, "none");
+});
+
+test("a balance is waited for only until its first read answers", async (t) => {
+  let fail!: (reason: Error) => void;
+  t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  await act(async () => root.render(<QueryProvider client={client}><DevRow isError={false} pages={[]} /></QueryProvider>));
+  assert.equal(container.textContent, "waiting");
+  await act(async () => { fail(new TypeError("Failed to fetch")); await settleQueries(client); });
   assert.equal(container.textContent, "none");
 });

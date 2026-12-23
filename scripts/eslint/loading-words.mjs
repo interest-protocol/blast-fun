@@ -6,9 +6,9 @@
 const verbs = 'Loading|Fetching|Checking|Searching|Finding|Getting|Reading|Looking|Refreshing|Restoring';
 // In a string the ellipsis tells a wait from a sentence. An error that is being retried ("Couldn’t get
 // a price. Checking again…") starts with the error, so it passes.
-const wait = new RegExp(`^\\s*(?:${verbs})\\b[^.]*(?:…|\\.\\.\\.)\\s*$`);
-// What an element shows needs no ellipsis: the verb alone, or "Loading trades" with no sentence after it.
-const drawnWait = new RegExp(`${wait.source}|^\\s*(?:${verbs})\\s*$|^\\s*(?:Loading|Fetching)\\b(?!.*\\b(?:failed|stopped|paused)\\b)[^.]*$`);
+const wait = new RegExp(`^\\s*(?:${verbs})\\b[^.]*(?:…|\\.\\.\\.)\\s*$`, 'i');
+// What an element shows needs no ellipsis: the verb alone, or "Loading trades" with no second sentence after it.
+const drawnWait = new RegExp(`${wait.source}|^\\s*(?:${verbs})\\s*$|^\\s*(?:Loading|Fetching|Checking|Refreshing|Restoring)\\b(?!.*\\b(?:failed|stopped|paused)\\b)[^.]*\\.?\\s*$`, 'i');
 const spokenLabel = /^(?:Skeleton\w*|PendingPanel|PendingStatus|LoadingIndicator|SpinnerRow)$/;
 const spokenClass = /(?:^|[\s.])(?:sr|sr-only|srOnly|vh)$/;
 
@@ -17,7 +17,10 @@ const propName = ({ name }) => name.type === 'JSXIdentifier' ? name.name : `${na
 function isSpokenProp(attribute, source) {
   const name = propName(attribute);
   if (name.startsWith('aria-') || name === 'loadingLabel') return true;
-  return name === 'label' && spokenLabel.test(source.getText(attribute.parent.name));
+  const part = source.getText(attribute.parent.name);
+  // The step of a press stands beside the ring on its button.
+  if (part === 'MainAction') return name === 'working' || name === 'waiting';
+  return name === 'label' && spokenLabel.test(part);
 }
 
 /** `"sr-only"`, `styles.srOnly`, or either as a plain argument of `clsx()`. A class that depends on something may leave the text in sight. */
@@ -53,12 +56,18 @@ function shownThrough(node) {
   return parent.type === 'JSXExpressionContainer' && /^JSX(?:Element|Fragment)$/.test(parent.parent.type) ? parent : null;
 }
 
+/** Braces that show no words of their own: a comment, or `{busy && <Spinner />}`. */
+function isWordless({ type, right }) {
+  return type === 'JSXEmptyExpression' || type === 'JSXElement' || (type === 'LogicalExpression' && right.type === 'JSXElement');
+}
+
 /** An element's words as one line, with an x where a value goes: "Checking x…". `braces` reads as `text`, for one branch of what it shows. */
-function lineOf({ children }, braces, text) {
+function lineOf({ children }, source, braces, text) {
   return children.map((child) => {
     if (child === braces) return text;
     if (child.type === 'JSXText') return child.value;
-    return child.type === 'JSXExpressionContainer' && child.expression.type !== 'JSXEmptyExpression' ? 'x' : '';
+    if (child.type === 'JSXElement') return isSpokenElement(child, source) ? '' : lineOf(child, source);
+    return child.type === 'JSXExpressionContainer' && !isWordless(child.expression) ? 'x' : '';
   }).join('').replace(/\s+/g, ' ');
 }
 
@@ -74,10 +83,13 @@ export const loadingWords = {
     };
     const checkString = (node, text) => {
       const braces = shownThrough(node);
-      if (braces) check(node, lineOf(braces.parent, braces, text), drawnWait);
+      if (braces) check(node, lineOf(braces.parent, sourceCode, braces, text), drawnWait);
       else check(node, text, wait);
     };
-    const checkElement = (node) => check(node, lineOf(node), drawnWait);
+    // An element with no words of its own leaves the report to the one inside it.
+    const checkElement = (node) => {
+      if (node.children.some((child) => child.type === 'JSXText' && child.value.trim())) check(node, lineOf(node, sourceCode), drawnWait);
+    };
     return {
       Literal(node) { if (typeof node.value === 'string') checkString(node, node.value); },
       TemplateLiteral(node) { checkString(node, node.quasis.map(({ value }) => value.cooked ?? '').join('x')); },

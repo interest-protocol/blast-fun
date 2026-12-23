@@ -71,7 +71,9 @@ export function useWalletHolding(
   const rpc = rpcFresh ? direct.data : null;
   const floor = Math.max(verified, rpcFresh ? direct.data?.at ?? 0 : 0);
   const balance = newestDevBalance(fresh ? indexed : undefined, rpc, floor);
-  return wallet && devPosition(wallet, balance, source.decimals, source.supply);
+  const position = wallet && devPosition(wallet, balance, source.decimals, source.supply);
+  // No balance is a wait only until the first answer. A read that failed, or one too old to show, has none.
+  return position?.balance === null ? { ...position, waiting: snapshot.isLoading || (!!node && direct.isPending) } : position;
 }
 
 async function walletPage(source: WalletSource, coin: string, cursor: string | null, signal: AbortSignal) {

@@ -23,7 +23,13 @@ test('a wait is never written on the screen', () => {
     'const x = <p>{`Fetching ${name}…`}</p>',
     'const x = <p className={busy ? "sr-only" : "note"}>Loading trades</p>',
     'const x = <p className={clsx(busy && "sr-only")}>Loading trades</p>',
+    'const x = <p>Checking balance</p>',
+    'const x = <p>loading trades.</p>',
+    'const x = <p>{busy && <Spinner />}Loading trades…</p>',
+    'const x = <p>Loading <strong>trades…</strong></p>',
+    'const x = <div><strong>Loading trades…</strong></div>',
     'const x = <Button label="Searching…" />',
+    'const x = <Panel working="Checking wallet…" />',
     'const x = { loading: "Finding a route…" }',
   ]) assert.deepEqual(found(code), ['blast-ui/loading-words words'], code);
 });
@@ -41,6 +47,8 @@ test('the spoken name of a wait stays, and so do sentences that only share a ver
     'const x = <p className={clsx("sr-only", styles.status)}>Loading trades</p>',
     'const x = <p>{busy ? "Loading" : "Saving"} failed. Try again.</p>',
     'const x = <p>Loading failed. Try again.</p>',
+    'const x = <p>Loading <strong>failed</strong></p>',
+    'const x = <MainAction verb="Confirm" working="Checking transaction status…" waiting="Checking wallet…" />',
     'const x = <p>Getting started with Blast</p>',
     'const x = { label: "Loading" }',
     'const x = "Couldn’t get a price. Checking again…"',
