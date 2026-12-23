@@ -7,7 +7,7 @@
 .step { display: flex; flex-direction: column; gap: 0.75rem; min-inline-size: 0; }
 
 /* The phone sheet's head has a 4px gap: the title starts where the arrow's touch area ends, not inside it. */
-@media (max-width: 760px) { .back.back { margin-inline-end: -0.25rem; } }
+@media (max-width: 760px) { .back.back { margin-inline-end: -4px; } }
 
 /*
  * From and To: one height, always. The balance, the wallet and the dollar value each keep their line while

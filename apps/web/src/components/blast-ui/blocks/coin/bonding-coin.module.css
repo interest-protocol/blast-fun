@@ -1534,7 +1534,7 @@
 }
 .page[data-coin-page] .checkRows dd { font-size: .9375rem; overflow-wrap: anywhere; }
 /* "Largest excl. services" keeps to one line in half of the narrowest phone. */
-@media (max-width: 359px) { .page[data-coin-page] .checkRows dt { font-size: .75rem; } }
+@media (max-width: 359px) { .page[data-coin-page] .checkRows :is(dt, .top25 > :first-child) { font-size: .75rem; } }
 .page[data-coin-page] .checkRows dd:has(> .checkParts) { overflow-x: clip; }
 .page[data-coin-page] .checkRows [data-state="ok"] dd { color: var(--up); }
 /* Reserve the lines for the sale percentage before the first live frame arrives. */
