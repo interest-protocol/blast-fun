@@ -26,7 +26,7 @@ function SellPosition({ name, control, from, size = "sm" }: Readonly<{ name: str
   const run = useShellActions();
   const { swapCoin, ...sell } = control;
   if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell from={from} name={name} size={size} {...sell} />;
-  return <KitButton size={size} variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
+  return <KitButton aria-label={`Sell ${name}`} size={size} variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
 }
 
 /** The card carries the row's own figure: what this coin made since launch. */

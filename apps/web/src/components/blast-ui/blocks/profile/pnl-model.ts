@@ -1,6 +1,7 @@
 import { atLeastPow10, exactDecimal, fixedExact, groupDigits, groupedExact, numShortExact } from "@blast/core/web/exact-amount.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import type { PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { wholeCents } from "#web/lib/market-format.ts";
 
 /** The periods a trader's PnL is read over, on a profile and on a wallet page alike. */
 export const PNL_PERIODS = [{ value: "1w", label: "1W" }, { value: "1m", label: "1M" }, { value: "all", label: "All" }] as const;
@@ -19,7 +20,7 @@ export function pnlFigure(value: string | null, hidden = false, compact = false)
   const negative = value.startsWith("-");
   const sign = amount.n === 0n ? "" : negative ? "−" : "+";
   const dollars = compact
-    ? atLeastPow10(amount, 0) ? numShortExact(amount) : groupedExact(amount, 2)
+    ? atLeastPow10(amount, 0) ? numShortExact(amount) : wholeCents(groupedExact(amount, 2))
     : groupDigits(fixedExact(amount, 2));
   return { text: `${sign}$${dollars}`, tone: amount.n === 0n ? null : negative ? "down" : "up" };
 }

@@ -72,10 +72,10 @@ test("X69: a cost of $0.0042 rounded to $0.00 still has its cost, entry, gain an
 test("cent rounding cannot distort gains, break-even or losses", () => {
   const small = { ...HELD, basis_usd: "0.02", basis_usd_exact: "0.016" };
   assert.deepEqual(holderLine(small, SUPPLY, "3.4"), {
-    value: "$0.034", basis: "$0.016", entry: "$1.6", pnl: "+$0.018", percent: "+112%", tone: "up",
+    value: "$0.034", basis: "$0.016", entry: "$1.60", pnl: "+$0.018", percent: "+112%", tone: "up",
   });
   assert.deepEqual(holderLine(small, SUPPLY, "1.6"), {
-    value: "$0.016", basis: "$0.016", entry: "$1.6", pnl: "$0", percent: "0.0%", tone: "flat",
+    value: "$0.016", basis: "$0.016", entry: "$1.60", pnl: "$0", percent: "0.0%", tone: "flat",
   });
   const loss = holderLine({ ...small, basis_usd_exact: "0.024" }, SUPPLY, "1.1");
   assert.deepEqual([loss?.basis, loss?.pnl, loss?.percent], ["$0.024", "−$0.013", "−54.1%"]);

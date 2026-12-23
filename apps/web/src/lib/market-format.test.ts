@@ -18,6 +18,10 @@ test("dollar totals keep cents under a dollar and read in cents under one (<$0.0
   assert.equal(readableUsd("1070.151"), "$1.1K");
   assert.equal(readableUsd("1234.56"), "$1.2K");
   assert.equal(readableUsd("12.34"), "$12.34");
+  // Cents keep both places; a whole amount has none.
+  for (const [raw, shown] of [["101.4", "$101.40"], ["101.399", "$101.40"], ["0.3", "$0.30"], ["5", "$5"], ["5.00", "$5"], ["4.999", "$5"], ["999.96", "$999.96"], ["0.0125", "$0.0125"], ["4630000", "$4.63M"], ["1500", "$1.5K"]] as const) {
+    assert.equal(readableUsd(raw), shown);
+  }
   // Billions take a B, as the boards write them (Main board: `$1.84B`), never `$1840M`.
   assert.equal(readableUsd("1840000000"), "$1.84B");
   assert.equal(readableUsd("48200000"), "$48.2M");
