@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { FIRST_JOIN_MS, type PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import type { StreamHealth } from "./app-home-live";
 
 // Reconcile even a brief outage. A normal first join, swipe or scroll
@@ -41,11 +41,19 @@ export function homePriceStatus(source: string, ready: boolean, retained: boolea
   return word ?? (ready ? "Live" : "Connecting");
 }
 
+/** A stopped publisher is late from the start; a page still opening its stream is not. */
+function useJoinPatience(ready: boolean, health: StreamHealth): number {
+  const [joined, setJoined] = useState(false);
+  if (ready && !joined) setJoined(true);
+  return joined || health === "stale" ? 1_500 : FIRST_JOIN_MS;
+}
+
 export function useStreamWord(source: string, health: StreamHealth, ready: boolean, refetch: () => void): StreamWord {
   const enabled = source !== "";
   const phase = !enabled ? "off" : ready ? "ready" : "joining";
   const [seen, setSeen] = useState(phase);
   const [notice, setNotice] = useState<StreamWord>(null);
+  const patience = useJoinPatience(phase === "ready", health);
   if (phase !== seen) {
     setSeen(phase);
     setNotice(phase === "ready" && notice === "Syncing" ? "Live" : null);
@@ -53,13 +61,13 @@ export function useStreamWord(source: string, health: StreamHealth, ready: boole
   useRecoveryRead(source, health, ready, notice === "Syncing", refetch);
   useEffect(() => {
     if (phase === "joining" && !notice) {
-      const timer = window.setTimeout(() => setNotice("Syncing"), 1_500);
+      const timer = window.setTimeout(() => setNotice("Syncing"), patience);
       return () => window.clearTimeout(timer);
     }
     if (notice !== "Live") return;
     const timer = window.setTimeout(() => setNotice(null), 2_000);
     return () => window.clearTimeout(timer);
-  }, [phase, notice]);
+  }, [phase, notice, patience]);
   if (!enabled || !notice) return null;
   if (ready) return notice === "Live" ? "Live" : null;
   return notice === "Syncing" ? (health === "down" ? "Reconnecting" : "Syncing") : null;

@@ -44,6 +44,25 @@ test("a pool subscription taking over a delayed lane keeps the warning until pri
   assert.equal(reads(), 1);
 });
 
+// This fails if a page that is only opening its live prices warns, or a page whose prices stopped later waits as long.
+test("opening Home stays quiet for five seconds, and a later stop warns after one and a half", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { show, host } = mount(t);
+  const pass = (ms: number) => act(async () => t.mock.timers.tick(ms));
+  await show("new", false);
+  await pass(4_999);
+  assert.equal(host.textContent, "", "the first prices are still on their way");
+  await pass(1);
+  assert.equal(host.textContent, "Syncing");
+  await show("new", true);
+  await pass(2_000);
+  await show("new", false);
+  await pass(1_499);
+  assert.equal(host.textContent, "");
+  await pass(1);
+  assert.equal(host.textContent, "Syncing");
+});
+
 function mount(t: TestContext) {
   const host = document.createElement("div");
   const root = createRoot(host);
