@@ -1,0 +1,40 @@
+/* A soft light in the theme's colour. It adds light on dark and tints on light, so the text under it keeps its contrast. */
+.glow {
+  position: fixed;
+  z-index: 1200;
+  top: 0;
+  left: 0;
+  width: 10rem;
+  height: 10rem;
+  margin: -5rem;
+  border-radius: 50%;
+  --core: 18%;
+  --edge: 7%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--pink) var(--core), transparent), color-mix(in srgb, var(--pink) var(--edge), transparent) 55%, transparent);
+  mix-blend-mode: multiply;
+  opacity: 0;
+  pointer-events: none;
+  /* The browser moves it between two mouse events, and nothing runs once it has caught up. */
+  transition: transform 160ms var(--ease-std), opacity var(--t2) ease;
+  will-change: transform;
+}
+
+.glow[data-on] { opacity: 1; }
+
+:global([data-theme="dark"]) .glow {
+  --core: 26%;
+  --edge: 9%;
+  mix-blend-mode: screen;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global([data-blast-ui]:not([data-theme="light"])) .glow {
+    --core: 26%;
+    --edge: 9%;
+    mix-blend-mode: screen;
+  }
+}
+
+@media (forced-colors: active) {
+  .glow { display: none; }
+}
