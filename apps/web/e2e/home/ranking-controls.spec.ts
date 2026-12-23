@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { openHome, waitForDesktopToolbar, stub } from "../lib/home.ts";
+
+for (const view of ["list", "grid"] as const) {
+  test(`desktop ${view}: only the hovered coin stays put while arrivals and trades stay live`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+    const { page } = home;
+    const moon = home.row("MOON");
+    await moon.waitFor();
+    await home.live();
+    await waitForDesktopToolbar(page);
+    assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+    await waitForDesktopToolbar(page);
+    if (view === "grid") {
+      await page.getByRole("radio", { name: "Grid" }).click();
+      await page.locator(".gc:visible").first().waitFor();
+    }
+    const index = () => moon.evaluate(node => {
+      const row = node.closest("[data-list-row]")!;
+      return Array.from(row.parentElement!.children).indexOf(row);
+    });
+    await moon.hover();
+    const start = await index();
+    const before = await moon.boundingBox();
+    assert.ok(before);
+    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+    await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+    if (view === "list") await moon.locator('[data-side="buy"]').first().waitFor();
+    assert.equal(await index(), start);
+    const after = await moon.boundingBox();
+    assert.ok(after && Math.abs(after.y - before.y) < 1 && Math.abs(after.x - before.x) < 1);
+    await page.mouse.move(700, 10);
+    await page.waitForFunction(({ key, expected }) => {
+      const row = Array.from(document.querySelectorAll<HTMLElement>("[data-list-row]")).find(el => el.dataset.listRow === key);
+      return row && Array.from(row.parentElement!.children).indexOf(row) === expected;
+    }, { key: await moon.evaluate(el => el.closest<HTMLElement>("[data-list-row]")!.dataset.listRow), expected: start + 1 });
+  });
+}
+
+test("desktop grid: a taller first row cannot shift the card under the pointer", async (t) => {
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: false });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live();
+  await waitForDesktopToolbar(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const target = page.locator(".gc:visible").nth(5);
+  await target.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await target.hover({ position: { x: 90, y: 30 } });
+  const key = await target.getAttribute("data-list-row");
+  const before = await target.boundingBox();
+  assert.ok(before);
+  await stub.addCoin({ lane: "new", symbol: "SUPERCYCLECOMMUNITYTOKEN2026SUIX", name: "Global Community" });
+  await page.getByRole("link", { name: /Global Community/ }).first().waitFor();
+  await target.evaluate(async el => {
+    await Promise.allSettled(Array.from(el.parentElement!.children).flatMap(row => row.getAnimations().map(anim => anim.finished)));
+  });
+  const after = await target.boundingBox();
+  assert.equal(await target.getAttribute("data-list-row"), key);
+  assert.ok(after && Math.abs(after.y - before.y) < 1 && Math.abs(after.x - before.x) < 1);
+  assert.ok(await target.evaluate(node => node.matches(":hover")));
+});
+
+test("desktop: entering a moving row holds its current visual position", async (t) => {
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: false });
+  const { page } = home;
+  const moon = home.row("MOON");
+  await moon.waitFor();
+  await home.live();
+  await waitForDesktopToolbar(page);
+  await page.mouse.move(700, 10);
+  // Slow the real rank animation so the pointer reliably enters during it.
+  await moon.evaluate(node => {
+    const row = node.closest<HTMLElement>("[data-list-row]")!;
+    const animate = row.animate.bind(row);
+    row.animate = (frames, options) => {
+      const animation = animate(frames, options);
+      animation.currentTime = 50;
+      animation.playbackRate = 0.001;
+      return animation;
+    };
+  });
+  await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+  await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+  const before = await moon.boundingBox();
+  assert.ok(before);
+  assert.ok(await moon.evaluate(node => node.closest("[data-list-row]")!.getAnimations().length > 0));
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLElement>("[data-list-row]:hover")).some(row => !!row.style.translate));
+  await moon.evaluate(node => {
+    for (const animation of node.closest("[data-list-row]")!.getAnimations()) animation.finish();
+  });
+  const after = await moon.boundingBox();
+  assert.ok(after && Math.abs(before.y - after.y) < 1);
+  assert.ok(await moon.evaluate(node => node.matches(":hover")));
+});
+
+test("phone: arrivals go straight into the list without a pause control", async (t) => {
+  const home = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
+  await home.row("MOON").waitFor();
+  await home.live();
+  assert.equal(await home.page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+  await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+  await home.page.getByRole("link", { name: /Comet/ }).first().waitFor();
+});
+
+test("phone: filters contain focus and keep an invalid range editable", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await row("MOON").waitFor();
+  const trigger = page.getByRole("button", { name: /^New filters/i });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  await dialog.locator(":focus").waitFor();
+  for (const key of ["Shift+Tab", "Tab", "Tab"]) {
+    await page.keyboard.press(key);
+    await dialog.locator(":focus").waitFor();
+  }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.matches(".hm-flt"));
+  await trigger.press("Enter");
+  await dialog.locator(":focus").waitFor();
+  const max = dialog.getByLabel("Max", { exact: true });
+  await dialog.getByLabel("Min", { exact: true }).fill("100K");
+  await max.fill("10K");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  assert.equal(await dialog.getByRole("alert").innerText(), "Max must be at least $100K");
+  assert.ok(await max.evaluate(el => el === document.activeElement));
+  await max.fill("200K");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.matches(".hm-flt"));
+});
+
+test("desktop: launch filters align with the toolbar and reject an inverted range", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await row("MOON").waitFor();
+  await waitForDesktopToolbar(page);
+  const toolbar = page.locator(".hm-lhd:visible");
+  const height = await toolbar.locator(".hm-tabs").evaluate(el => el.getBoundingClientRect().height);
+  const filters = toolbar.getByRole("group", { name: "Filter launches" });
+  for (const name of ["Following", "Positions"]) {
+    const button = filters.getByRole("button", { name, exact: true });
+    assert.equal(await button.evaluate(el => el.getBoundingClientRect().height), height);
+  }
+  await page.getByRole("button", { name: "Filters for New" }).click();
+  const dialog = page.getByRole("dialog", { name: "Filters for New" });
+  await dialog.getByLabel("Market cap at least, dollars").fill("100K");
+  const max = dialog.getByLabel("Market cap at most, dollars");
+  await max.fill("10K");
+  assert.equal(await dialog.getByRole("alert").innerText(), "Max must be at least $100K");
+  await max.fill("200K");
+  await dialog.getByRole("alert").waitFor({ state: "detached" });
+});
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Home keeps full launch symbols clear of figures and actions`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, autoTicker: false, reducedMotion: true });
+    const { page } = home;
+    await home.row("MOON").waitFor();
+    await home.live();
+    const tickerFor = (symbol: string) => page.locator(".lr2-l1 > b, .lr-l1 > .lr-tk").filter({ hasText: symbol, visible: true }).first();
+    const short = "LIME";
+    const longest = "SUPERCYCLECOMMUNITYTOKEN2026SUIX";
+    for (const symbol of [short, "MOONWHALES", longest]) {
+      await stub.addCoin({ lane: "new", symbol, name: "Global Community", cap: 123400 });
+      await tickerFor(symbol).waitFor();
+    }
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    for (const width of frame === "phone" ? [407, 390, 320] : [1414, 1210, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const symbol of [short, "MOONWHALES", longest]) {
+        const size = await tickerFor(symbol).evaluate((ticker) => {
+          const row = ticker.closest(".k-row")!;
+          const figures = row.querySelector(".lr-end")!.getBoundingClientRect();
+          const buy = row.closest(".m-qbw")?.querySelector(".m-qb")?.getBoundingClientRect();
+          return {
+            clipped: ticker.scrollHeight > ticker.clientHeight || ticker.scrollWidth > ticker.clientWidth + 1,
+            lines: Math.round(ticker.clientHeight / parseFloat(getComputedStyle(ticker).lineHeight)),
+            overlaps: ticker.getBoundingClientRect().right > figures.left ||
+              !!(buy && buy.left < figures.right && buy.top < figures.bottom && buy.bottom > figures.top),
+          };
+        });
+        assert.ok(!size.clipped && !size.overlaps, `${symbol} at ${width}px must be fully readable`);
+        assert.ok(size.lines <= (symbol === short ? 1 : symbol === longest ? 3 : 2), `${symbol} wraps to ${size.lines} lines at ${width}px`);
+      }
+    }
+  });
+}
+
+test("desktop grid: long symbols stay complete without a lone trailing letter", async (t) => {
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const symbol = "SUPERCYCLECOMMUNITYTOKEN2026SUIX";
+  await stub.addCoin({ lane: "new", symbol, name: "Global Community" });
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const ticker = page.locator(".gc .ticker").filter({ hasText: symbol }).first();
+  await ticker.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const lines = await ticker.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return Array.from(range.getClientRects(), rect => rect.width);
+  });
+  assert.ok(lines.length <= 2 && lines.every(width => width >= lines[0]! / 2), JSON.stringify(lines));
+});
+
+test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await home.row("MOON").waitFor();
+  const { page } = home;
+  await waitForDesktopToolbar(page);
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+  for (const width of [1414, 1054, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    const outside = await page.locator(".hm-lhd:visible").evaluate((toolbar) => {
+      const bounds = toolbar.getBoundingClientRect();
+      return Array.from(toolbar.querySelectorAll("button")).filter(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.width && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1);
+      }).map(button => button.getAttribute("aria-label") ?? button.textContent);
+    });
+    assert.deepEqual(outside, [], `toolbar at ${width}px`);
+    // The stable scrollbar gutter can narrow the root box even before the page scrolls.
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      return root.scrollWidth - Math.round(root.getBoundingClientRect().width);
+    });
+    assert.ok(overflow <= 0, `horizontal overflow of ${overflow}px at ${width}px`);
+  }
+});
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(frame + " spends a live launch exactly once and keeps the Quick Buy target still", async t => {
+    const home = await openHome(t, { frame, reducedMotion: false, autoTicker: false });
+    const { page } = home;
+    await home.row("MOON").waitFor();
+    await home.live({ scope: "home:new" });
+    if (frame === "desktop") {
+      await home.live({ scope: "home:graduating" });
+      await home.live({ scope: "home:graduated" });
+    }
+    await home.live();
+    const bursts = page.locator('.blast-energy[data-cue="spawn"]');
+    assert.equal(await bursts.count(), 0);
+    await page.evaluate(() => {
+      document.addEventListener("blast-spawn", () => {
+        const root = document.documentElement;
+        root.dataset.bursts = String(Number(root.dataset.bursts ?? 0) + 1);
+      }, true);
+    });
+    const buy = home.buyButton("MOON");
+    if (frame === "desktop") {
+      await home.row("MOON").hover();
+      await buy.hover();
+    }
+    const before = await buy.boundingBox();
+    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+    await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+    await page.locator('html[data-bursts="1"]').waitFor({ state: "attached", timeout: 5000 });
+    await bursts.waitFor({ state: "detached" });
+    if (frame === "desktop") {
+      const after = await buy.boundingBox();
+      assert.ok(before && after && Math.abs(before.x - after.x) < 1 && Math.abs(before.y - after.y) < 1);
+      await page.getByRole("radio", { name: "Grid" }).click();
+      await page.locator(".gc:visible").first().waitFor();
+    } else {
+      await page.getByRole("radio", { name: "Show as grid" }).click();
+      await page.locator(".lg-cw:visible").first().waitFor();
+    }
+    const count = () => page.locator("html").getAttribute("data-bursts");
+    assert.equal(await count(), "1");
+    await stub.addCoin({ lane: "new", symbol: "ORBIT", name: "Orbit" });
+    await page.getByRole("link", { name: /Orbit/ }).first().waitFor();
+    await page.locator('html[data-bursts="2"]').waitFor({ state: "attached", timeout: 5000 });
+    if (frame === "desktop") await page.getByRole("radio", { name: "List" }).click();
+    else await page.getByRole("radio", { name: "Show as list" }).click();
+    await home.row("MOON").waitFor();
+    assert.equal(await count(), "2");
+  });
+}

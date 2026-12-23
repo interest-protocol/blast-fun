@@ -1,0 +1,52 @@
+/* One surface, including its heading. Short cards reach the canvas sooner. */
+.surface, .heading {
+  --fade-start: 3rem;
+  --fade-end: min(100%, 35rem);
+  --card-fade: linear-gradient(var(--card) var(--fade-start), var(--bg) var(--fade-end));
+}
+[data-blast-ui] .surface:global(.k-card),
+[data-blast-ui] .surface:global(.card),
+[data-blast-ui] .surface:global([data-coin-surface]),
+[data-blast-ui] .surface:global(.hp-list) {
+  background-color: var(--bg);
+  background-image: var(--card-fade);
+  box-shadow: none;
+}
+/* A card that holds its main button keeps one fill: on a faded card the button floats on the page. */
+[data-blast-ui] .surface.solid { --card-fade: none; background: var(--card); }
+
+/* The foreground stays at full contrast. Only the paint behind it follows the scroll. */
+.heading { isolation: isolate; }
+.heading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--card);
+}
+@supports (animation-timeline: view()) and (animation-range: exit-crossing 0% exit-crossing 1rem) {
+  .surface {
+    view-timeline-name: --fade-card;
+    view-timeline-inset: var(--card-pin, 0px) 0px;
+  }
+  .heading::before {
+    animation: card-light linear both;
+    animation-timeline: --fade-card;
+    animation-range: exit-crossing 0% exit-crossing calc(var(--fade-end) - var(--fade-start));
+  }
+}
+@keyframes card-light {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  [data-blast-ui] .surface.surface { --card-fade: none; background: var(--card); }
+  .heading::before { animation: none; }
+}
+@media (forced-colors: active) {
+  .surface { outline: 1px solid CanvasText; }
+  .heading { background: Canvas; }
+}

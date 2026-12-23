@@ -104,7 +104,7 @@ test("Search announces its first pending results instead of showing an empty ans
   globalThis.fetch = () => new Promise(() => {});
   const html = await render({ client: pending, initiallyOpen: true, initialQuery: "meridian" });
   cleanup.push(async () => { globalThis.fetch = originalFetch; });
-  assert.match(html, /aria-label="Loading results… Previous matches are shown\."/);
+  assert.match(html, /aria-label="Loading results\. Previous matches are shown\."/);
   assert.match(html, /aria-busy="true"/);
   assert.doesNotMatch(html, /No results/);
   const list = document.querySelector('[role="listbox"]')!;
@@ -118,7 +118,7 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
   const html = await render({ client: client({ "": SUGGESTED }), initialRecents: ["Meridian", "luca"], initiallyOpen: true });
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
-  assert.match(html, /placeholder="Search coins, presales and people"/);
+  assert.match(html, /placeholder="Coins, presales, people"/);
   assert.match(html, /aria-label="Search"/);
   assert.match(html, /role="combobox"/);
   assert.doesNotMatch(html, /<kbd>/); // no 11px key hint: Escape still closes
@@ -130,7 +130,7 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
   const first = /id="([^"]+-row-0)"/.exec(html)?.[1];
   assert.ok(first);
   assert.match(html, new RegExp(`aria-activedescendant="${first}"`));
-  // Rows link where they go; the official account gets the helmet; verified people the rosette.
+  // Rows link where they go; the official account gets the helmet; verified people the check.
   assert.match(html, new RegExp(`href="/presale/${hex(1)}"`));
   assert.match(html, /href="\/@blast"/);
   assert.doesNotMatch(html, /href="\/@kaimoreno"/);
@@ -142,8 +142,8 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
 test("UI-12 (§12): a typed term hides Recent; no match says so; nothing renders while closed", async () => {
   const none: SocialSearchResponse = { query: "zzzz", presales: [], people: [], as_of: AS_OF };
   const html = await render({ client: client({ zzzz: none }), initialQuery: "ZZZZ", initialRecents: ["Meridian"], initiallyOpen: true });
-  assert.equal(text(html), "Search No coins, presales or people match “zzzz”.");
-  assert.doesNotMatch(html, /Coins/);
+  assert.equal(text(html), "Search No coins, presales or people match “zzzz”. Try a shorter name or a ticker. Start over");
+  assert.doesNotMatch(html, />Coins</); // the heading; the placeholder names coins too
   assert.match(html, /value="ZZZZ"/);
   assert.match(html, /aria-label="Clear search"/);
   assert.equal(await render({ client: client({}) }), "");
@@ -256,6 +256,40 @@ test("typing Joey or pasting its full coin type links to the same launch page", 
   }
 });
 
+test("an address with letters missing or wrong is asked once and never shows an error", async () => {
+  const coinType = `${hex(25)}::joey::JOEY`;
+  const coin: SocialTradeCoin = { coin_type: coinType, name: "Joey", symbol: "JOEY", decimals: 9, icon_url: null, usd_price: null, presale_id: null, launch_id: hex(25) };
+  const reads: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input), "https://blast.test");
+    const term = url.searchParams.get("q");
+    if (url.pathname === "/api/social/search") reads.push(url.pathname);
+    if (url.pathname === "/api/social/trades/coins" && term) {
+      reads.push(url.pathname);
+      return Response.json({ coins: term.endsWith("99") ? [] : [coin], next_cursor: null });
+    }
+    return Response.json({});
+  };
+  try {
+    await render({ initiallyOpen: true });
+    for (const [typed, found] of [[coinType.slice(0, -1), 1], [coinType.slice(0, -4), 1], [coinType.slice(0, 65), 1], [`0x${"7".repeat(61)}99`, 0]] as const) {
+      reads.length = 0;
+      await typeSearch(typed);
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
+      assert.deepEqual(reads, ["/api/social/trades/coins"], typed);
+      assert.equal(document.querySelectorAll('[role="option"]').length, found, typed);
+      assert.equal(document.querySelector('[role="dialog"] [role="alert"]'), null, typed);
+    }
+    assert.match(document.querySelector('[role="dialog"]')!.textContent!, /No coin matches this address/);
+    await typeSearch("long words ".repeat(7));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
+    assert.match(document.querySelector('[role="dialog"]')!.textContent!, /No coins, presales or people match/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("retrying a failed coin-type lookup can confirm that the coin is missing", async () => {
   const originalFetch = globalThis.fetch;
   let lookups = 0;
@@ -280,7 +314,7 @@ test("retrying a failed coin-type lookup can confirm that the coin is missing", 
     await act(async () => retry.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
     assert.equal(getSheet().querySelector('[role="alert"]'), null);
-    assert.match(getSheet().textContent!, /No coin matches this type/);
+    assert.match(getSheet().textContent!, /No coin matches this address/);
     assert.equal(getSheet().querySelector('[role="option"]'), null);
   } finally {
     globalThis.fetch = originalFetch;
@@ -298,7 +332,7 @@ test("equivalent edits keep settled matches ready for keyboard selection", async
     const input = document.querySelector<HTMLInputElement>("[role=combobox]")!;
     assert.ok(input.getAttribute("aria-activedescendant"), "normalization does not disable settled matches");
     assert.equal(document.querySelector('[role="listbox"]')!.hasAttribute("inert"), false);
-    assert.equal(document.querySelector('[aria-label="Loading results… Previous matches are shown."]'), null);
+    assert.equal(document.querySelector('[aria-label="Loading results. Previous matches are shown."]'), null);
     assert.deepEqual(reads, []);
   } finally {
     globalThis.fetch = originalFetch;
@@ -319,7 +353,7 @@ test("rapid typing reads only the settled term and unmounting aborts both endpoi
     for (const term of ["n", "ni", "nim"]) await typeSearch(term);
     assert.equal(requests.length, 0, "nothing is read during the typing burst");
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
-    assert.deepEqual(requests.map(({ url }) => url).sort(), ["/api/social/search?q=nim", "/api/social/trades/coins?q=nim&limit=5&include_launch=1"]);
+    assert.deepEqual(requests.map(({ url }) => url).sort(), ["/api/social/search?q=nim", "/api/social/trades/coins?q=nim&limit=20&include_launch=1&sort=volume"]);
     for (const close of cleanup.splice(0)) await close();
     assert.ok(requests.every(({ signal }) => signal.aborted));
   } finally {
@@ -348,8 +382,24 @@ test("composing text waits for the completed word before searching", async () =>
     await typeSearch("東京");
     await act(async () => { input.dispatchEvent(new window.CompositionEvent("compositionend", { bubbles: true, data: "東京" })); });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
-    assert.deepEqual(requests.sort(), ["/api/social/search?q=%E6%9D%B1%E4%BA%AC", "/api/social/trades/coins?q=%E6%9D%B1%E4%BA%AC&limit=5&include_launch=1"]);
+    assert.deepEqual(requests.sort(), ["/api/social/search?q=%E6%9D%B1%E4%BA%AC", "/api/social/trades/coins?q=%E6%9D%B1%E4%BA%AC&limit=20&include_launch=1&sort=volume"]);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("a pasted address shows its wallet profile row, asks no people search and shows no error", async () => {
+  const address = `0x${"3C".repeat(32)}`;
+  let searched = 0;
+  const html = await render({
+    client: { ...client({}), search: async () => { searched += 1; return null; } },
+    initialQuery: address,
+    initiallyOpen: true,
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+  const shown = text(document.querySelector("[role=dialog]")?.outerHTML ?? html);
+  assert.match(shown, /People 0x3c3c…3c3c Wallet profile/);
+  assert.doesNotMatch(shown, /isn’t available|isn't available|No coins match|Try again/);
+  assert.equal(searched, 0);
+  assert.match(document.querySelector("[role=dialog]")!.innerHTML, new RegExp(`href="/wallet/${address.toLowerCase()}"`));
 });

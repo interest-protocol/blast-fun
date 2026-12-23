@@ -1,0 +1,191 @@
+/* The board's inline gutter around the ticker pill. */
+[data-blast-ui] .wrap {
+  padding: 0 1rem;
+}
+
+/* A long line shrinks the handle first, all the way to a letter and an ellipsis: its shrink weight is so large that
+   the symbol's share rounds to nothing until the handle is at its floor. The coin symbol is never cut (design rule
+   25): it stays whole while it fits, and only a symbol too long for the line breaks, into lines of even length
+   (`break-all` gives `balance` a break point between every letter). */
+[data-blast-ui] .wrap :global(.tk-who) {
+  flex-shrink: 1000000000;
+  min-inline-size: 2ch;
+}
+
+[data-blast-ui] .symbol {
+  white-space: normal;
+  word-break: break-all;
+  text-wrap: balance;
+}
+
+/* So the pill grows with a wrapped symbol instead of clipping it. One line is still 36px: the 24px coin tile plus
+   6px above and below, or the 18px text line held by the minimum where the tile is hidden. */
+[data-blast-ui] .wrap :global(.tk) {
+  block-size: auto;
+  min-block-size: 36px;
+  padding-block: 4px;
+}
+
+/* A kept trade (its timer ran out) steps back: its handle and coin symbol turn the muted ink, so the next
+   fresh trade is the loud thing. Its amount keeps its green or red, and tiles keep their tones. Colour, not
+   opacity, so the text keeps 4.5:1 in both themes. Only the incoming line: kit.css hides the leaving one. */
+[data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) > :is(:global(.tk-who), .symbol) {
+  transition: color var(--t2) var(--ease-std);
+}
+
+[data-blast-ui] .kept :global(.tk-in):not(:global(.tk-out)) > :is(:global(.tk-who), .symbol) {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) > :is(:global(.tk-who), .symbol) {
+    transition: none;
+  }
+}
+
+[data-blast-ui] .live .sellAmount {
+  color: var(--c-down, var(--down));
+}
+
+[data-blast-ui] .live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+
+[data-blast-ui] .live > :global(.tk-hit) {
+  justify-self: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Let a phone trade use the compact gap before removing either image. */
+@media (max-width: 25rem) {
+  [data-blast-ui] .wrap :global(.tk-in) {
+    gap: .25rem;
+  }
+
+  /* Give long tickers the space of the optional pictures first. */
+  [data-blast-ui] .wrap :is([data-long-symbol], [data-return]) > :is(:global(.k-av), :global(.k-tile)) {
+    display: none;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  [data-blast-ui] .wrap :global(.tk) {
+    padding-inline-end: 0.25rem;
+  }
+
+  [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) {
+    display: none;
+  }
+}
+
+[data-blast-ui] .live > .pending {
+  width: 100%;
+  justify-content: flex-start;
+  gap: .5rem;
+  overflow: hidden;
+}
+.pending .mark { flex: none; width: 1.375rem; height: 1.375rem; }
+.pending .quote { flex: none; width: 5rem; height: .75rem; margin-inline-end: .5rem; }
+
+/* The quiet slot (no trade yet): the same row and the same height as the pill, so the tabs never move.
+   No block size of its own: `.tk-hit` already holds the slot at 44px, and a size here would load after
+   the kit's rule, win on equal specificity and shorten the row by 8px whenever the slot went quiet. */
+[data-blast-ui] .quiet {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+[data-blast-ui] .quietLabel {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--c-pink-text, var(--pink-text));
+}
+
+/* `overflow-x: auto` makes the block axis scroll too, which would clip a focus ring; the padding and
+   the matching negative margin give the ring its room without moving the row. */
+[data-blast-ui] .movers {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1 1 0;
+  scroll-snap-type: x proximity;
+  margin-block: -0.25rem;
+  margin-inline: 0;
+  padding-block: 0.25rem;
+  /* The row scrolls, so its end fades instead of slicing a name; the same room lets the last coin clear the fade. */
+  padding-inline: 0 1rem;
+  mask-image: linear-gradient(to right, var(--mask-opaque) calc(100% - 1rem), transparent);
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .movers::-webkit-scrollbar { display: none; }
+
+/* A touch target, so 44px like every other control the thumb reaches (design floor 2). */
+[data-blast-ui] .mover {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+}
+
+/* The link still names the full symbol when a long one is cut. */
+[data-blast-ui] .moverSymbol {
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-blast-ui] .move[data-dir="up"] { color: var(--c-up, var(--up)); }
+[data-blast-ui] .move[data-dir="down"] { color: var(--c-down, var(--down)); }
+
+[data-blast-ui] .start {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  font-weight: 600;
+  color: var(--c-pink-text, var(--pink-text));
+}
+
+/* A trader's name can arrive while their fill is still on the tape: the read that says who the
+   wallet is answers in a moment, and the pill lives eight seconds (`tape-names.ts`). The ball is
+   drawn either way, so the row does not gain an element mid-fill; this text does change width,
+   because a callsign is not an address, so it fades rather than snapping under the reader's eye.
+   Reduce Motion gets the swap with no fade. */
+[data-blast-ui] .who {
+  animation: tickerWhoIn 160ms ease-out both;
+}
+
+@keyframes tickerWhoIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .who {
+    animation: none;
+  }
+}
+
+/* Let the next coin peek into view. Only a single oversized quote needs to shrink. */
+[data-blast-ui] .movers > li { flex: none; max-inline-size: 100%; scroll-snap-align: start; }
+[data-blast-ui] .mover .move, .period { flex: none; }
+.period { color: var(--muted); font-weight: 500; }
+@media (width <= 23.5rem) {
+  [data-blast-ui] .quiet { gap: .25rem; }
+  [data-blast-ui] .quiet .mover { font-size: .75rem; }
+  [data-blast-ui] .quiet .mover > :global(.k-tile) { flex-basis: 1rem; width: 1rem; height: 1rem; font-size: .75rem; }
+}

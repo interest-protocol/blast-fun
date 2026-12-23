@@ -1,5 +1,7 @@
 "use client";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
@@ -12,14 +14,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
-import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
+import { SegLinks } from "#web/components/blast-ui/kit/Seg.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { ShellAvatar } from "#web/components/blast-ui/ShellAvatar.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -71,25 +73,53 @@ function useCompetitionRead<T>(
 
 export function CompetitionReadPending() {
   return (
-    <div
-      role="status"
-      aria-label="Loading competitions"
-      aria-busy="true"
-      className={styles.pending}
-    >
-      {[0, 1, 2, 3, 4].map((key) => (
-        <div key={key} className={styles.skeleton}>
-          <SkeletonText>Member name</SkeletonText>
-          <SkeletonText>$12,340.50</SkeletonText>
-        </div>
-      ))}
+    <div className={styles.screen}>
+      <CompetitionsHeader period={null} />
+      <DirectoryPending />
     </div>
   );
 }
+
+function DirectoryPending() {
+  return (
+    <SkeletonRegion label="Loading competitions" className={styles.directory}>
+      <HeroSkeleton />
+      <HeroSkeleton />
+    </SkeletonRegion>
+  );
+}
+
+function HeroSkeleton() {
+  return (
+    <div aria-hidden="true" className={clsx("card", styles.hero)}>
+      <span className={styles.heroMain}>
+        <span className={styles.chips}><SkeletonText>Starts in 3d</SkeletonText></span>
+        <span className={styles.heroName}><SkeletonText>Competition</SkeletonText></span>
+        <span className={styles.heroSub}><SkeletonText>12 Dec – 19 Dec</SkeletonText></span>
+      </span>
+      <span className={styles.stats}>
+        <span className={styles.stat}><span><SkeletonText>Prize pool</SkeletonText></span><b><SkeletonText>10,000</SkeletonText></b></span>
+      </span>
+    </div>
+  );
+}
+
+function MemberRowsSkeleton() {
+  return (
+    <SkeletonRows count={5} label="Loading leaderboard" rowClassName={styles.row}>
+      <span className={styles.rank}><SkeletonText>12</SkeletonText></span>
+      <SkeletonBox className={styles.avatarSkeleton} round />
+      <span className={styles.name}><SkeletonText>Member name</SkeletonText></span>
+      <span className={styles.volume}><SkeletonText>$12,340</SkeletonText></span>
+      <span className={styles.toggleSkeleton} />
+    </SkeletonRows>
+  );
+}
+
 function ReadError({ retry, pending, title = "Competitions couldn’t load" }: Readonly<{ retry: () => void; pending: boolean; title?: string }>) {
   return (
     <EmptyState
-      action={<Button loading={pending} loadingLabel="Retrying competitions" onClick={retry} size="sm">Try again</Button>}
+      action={<KitButton loading={pending} loadingLabel="Retrying competitions" onClick={retry} size="xs">Try again</KitButton>}
       framed
       role="alert"
       title={title}
@@ -120,9 +150,9 @@ function MemberRow({ member, you = false }: Readonly<{ member: CompetitionMember
           {member.volume_usd === null ? (
             <span className={styles.unpriced}>USD unavailable</span>
           ) : (
-            <InspectValue value={member.volume_usd} label="USD volume">
+            <CopyValue value={member.volume_usd} label="USD volume">
               {wholeUsd(member.volume_usd)}
-            </InspectValue>
+            </CopyValue>
           )}
         </span>
         <DisclosureButton
@@ -143,17 +173,7 @@ function MemberRow({ member, you = false }: Readonly<{ member: CompetitionMember
           </h3>
           {member.addresses.map((address) => (
             <div key={address} className={styles.address}>
-              <InspectValue value={address} label="wallet address">
-                {address.slice(0, 8)}…{address.slice(-6)}
-              </InspectValue>
-              <CopyButton
-                label={`Copy wallet address ${address}`}
-                title="Copy wallet address"
-                onCopy={async () => {
-                  await navigator.clipboard.writeText(address);
-                  return true;
-                }}
-              />
+              <CopyValue value={address} label="wallet address">{address.slice(0, 8)}…{address.slice(-6)}</CopyValue>
             </div>
           ))}
         </div>
@@ -175,8 +195,10 @@ function DirectoryEvents({
   if (competitions.length === 0)
     return <EmptyState
       framed
-      title={period === "past" ? "No past competitions yet" : "No current or upcoming competitions"}
-    />;
+      icon={<HelmetMark />}
+      title={period === "past" ? "No past competitions yet" : "No current or upcoming competitions"}>
+      {period === "past" ? "Final standings appear here when a competition ends." : "Check back here for the next start date."}
+    </EmptyState>;
   return (
     <ul className={styles.directory}>
       {competitions.map((competition) => (
@@ -193,12 +215,13 @@ function CompetitionsHeader({ period }: Readonly<{ period: CompetitionPeriod | n
   return (
     <PageHeader
       actions={
-        <SegmentedLinks
+        <SegLinks
+          aria-label="Competition archive"
+          fit
           items={[
             { href: "/competitions", label: "Current & upcoming", current: period === "current" },
             { href: "/competitions?period=past", label: "Past", current: period === "past" },
           ]}
-          label="Competition archive"
         />
       }
       title="Competitions"
@@ -214,6 +237,7 @@ export function CompetitionDirectoryScreen() {
 
 function CompetitionDirectory({ period }: Readonly<{ period: CompetitionPeriod }>) {
   const [page, setPage] = useState(1);
+  useListContent("competitions:" + period, page, setPage, { restoreOnMount: true });
   const query = useCompetitionRead<CompetitionDirectory>(null, page, period);
   const top = useRef<HTMLDivElement>(null);
   const changePage = (next: number) => {
@@ -239,13 +263,13 @@ function DirectoryResults({ onPage, page, period, query }: Readonly<{
   const count = data?.competitions.length ?? 0;
   const retry = () => void query.refetch();
   if (isError && count === 0) return <ReadError retry={retry} pending={query.isFetching} />;
-  if (!data) return <CompetitionReadPending />;
+  if (!data) return <DirectoryPending />;
   const announcement = isPlaceholderData ? "Loading competitions" : count > 0 ? `Page ${page}, ${count} competitions` : "";
   return (
     <>
-      {isError ? <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} compact role="alert" title="Couldn’t refresh competitions" /> : null}
+      {isError ? <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} compact role="alert" title="Couldn’t refresh competitions" /> : null}
       {isPlaceholderData
-        ? <CompetitionReadPending />
+        ? <DirectoryPending />
         : <DirectoryEvents competitions={data.competitions} nowMs={data.as_of_ms ?? query.dataUpdatedAt} period={period} />}
       <span className="sr" role="status">{announcement}</span>
       <Pager className={styles.pager} hasMore={data.has_more} onPage={onPage} page={page} pending={isPlaceholderData} what="competitions" />
@@ -259,7 +283,7 @@ function MemberResults({
   pending,
   you,
 }: Readonly<{ data: CompetitionBoard; page: number; pending: boolean; you: CompetitionMember | null }>) {
-  if (pending) return <CompetitionReadPending />;
+  if (pending) return <MemberRowsSkeleton />;
   // The viewer's own row closes the board, as the board draws it, unless it is already on this page.
   const own = you !== null && !data.members.some((member) => member.account_id === you.account_id) ? you : null;
   if (data.members.length > 0)
@@ -281,7 +305,7 @@ function MemberResults({
   if (page > 1) message = "No members on this page. Try the previous page.";
   else if (data.as_of_ms < data.competition.starts_at_ms)
     message = "The competition has not started yet.";
-  return <EmptyState title={message} />;
+  return <EmptyState icon={<HelmetMark />} title={message} />;
 }
 
 function Leaderboard({ children, heading }: Readonly<{ children: ReactNode; heading: RefObject<HTMLHeadingElement | null> }>) {
@@ -300,6 +324,7 @@ function Leaderboard({ children, heading }: Readonly<{ children: ReactNode; head
 
 export function CompetitionScreen({ slug }: Readonly<{ slug: string }>) {
   const [page, setPage] = useState(1);
+  useListContent("competition:" + slug, page, setPage, { restoreOnMount: true });
   const query = useCompetitionRead<CompetitionBoard>(slug, page);
   const data = query.data?.competition.slug === slug ? query.data : undefined;
   const live = data ? competitionStatus(data.competition, data.as_of_ms) === "Live" : false;
@@ -340,7 +365,10 @@ export function CompetitionScreen({ slug }: Readonly<{ slug: string }>) {
           <ReadError retry={() => void query.refetch()} pending={query.isFetching} title="Couldn’t load the leaderboard" />
         </Leaderboard>
       ) : (
-        <CompetitionReadPending />
+        <>
+          <HeroSkeleton />
+          <Leaderboard heading={heading}><MemberRowsSkeleton /></Leaderboard>
+        </>
       )}
     </div>
   );

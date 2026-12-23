@@ -1,37 +1,29 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import clsx from "clsx";
-import { useEffect, useId, useRef, useState } from "react";
 
-import { isEnterSubmit } from "#web/lib/ime-enter.ts";
+import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import type { SocialWhyCreated } from "@blast/core/web/contracts/whys.ts";
-import { WHY_MAX_CODE_POINTS, validateWhy, whyLength } from "@blast/core/modules/social/whys/validate.ts";
 
 import { useSocialViewer } from "../SignInGate";
 import { whyPrompt } from "./post-model";
-import { WHY_TEXT_MESSAGES, addWhy, addWhyFailureMessage } from "./why-client";
+import { checkThesis, postLabel } from "./thesis-check.ts";
+import { ThesisCard, ThesisCardTitle, ThesisField } from "./ThesisBox.tsx";
+import { addWhy, addWhyFailureMessage } from "./why-client";
 import styles from "./WhyComposer.module.css";
-
-/** The counter turns to the warning colour past this many code points (the design's `.counter.near`). */
-const NEAR = 250;
 
 const signedOut = async () => null;
 
 /**
- * "Add why" on the viewer's own named item inside its 24 hours (T-021; an
- * OA-13 addition: the canonical UI draws the why box only in the commit
- * dialog, §4, so this is that box on the card). Collapsed it is the one
- * button; open, the design's why box (label, counter, field, inline error)
- * with Cancel and Post. The shared rules (`validateWhy`) refuse a link or an
- * over-long text as it is typed; the server's refusal shows in the same
- * place. Enter posts (a why is one line); Escape closes and returns focus to
- * "Add why". A posted why replaces the box at once.
+ * "Add thesis" on the viewer's own trade or commitment inside its 24 hours. Collapsed it is the one button; open, the
+ * thesis box. Enter posts; Escape closes and returns focus to the button. A posted thesis replaces the box at once.
  */
 export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   entryId: string;
@@ -58,7 +50,6 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   const opener = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const reopenFocus = useRef(false);
-  const id = useId();
 
   useEffect(() => {
     if (open) field.current?.focus();
@@ -70,18 +61,13 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
 
   if (!open) {
     return (
-      <ButtonBase className={clsx(actionClasses.smallQuiet, styles.add)} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={opener}>
-        Add why
-      </ButtonBase>
+      <KitButton className={styles.add} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={opener} size="xs">
+        Add thesis
+      </KitButton>
     );
   }
 
-  const checked = text.trim() === "" ? null : validateWhy(text);
-  const textError = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : null;
-  const error = textError ?? refusal;
-  const length = whyLength(text.normalize("NFC").trim());
-  const canPost = checked?.ok === true && !posting;
-  const hintId = `${id}-hint`;
+  const checked = checkThesis(text);
 
   function close() {
     reopenFocus.current = true;
@@ -91,7 +77,7 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   }
 
   async function post() {
-    if (!checked?.ok || posting) return;
+    if (!checked.text || posting) return;
     setRefusal(null);
     const result = await write.mutateAsync(checked.text).catch(() => ({ status: "error" }) as const);
     if (result.status === "ok") onPosted(result.body);
@@ -99,50 +85,12 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   }
 
   return (
-    <div className={clsx(styles.whybox, error && styles.err)} data-pointer-reveal={open === "pointer" || undefined} data-why-box="">
-      <div className={styles.lbl}>
-        <label htmlFor={`${id}-text`}>
-          <b>{whyPrompt(kind)}</b>
-        </label>
-        <span aria-live="off" className={clsx(styles.counter, length > NEAR && styles.near)}>
-          {length}/{WHY_MAX_CODE_POINTS}
-        </span>
-      </div>
-      <textarea
-        aria-describedby={hintId}
-        aria-invalid={error ? true : undefined}
-        disabled={posting}
-        id={`${id}-text`}
-        maxLength={WHY_MAX_CODE_POINTS * 4}
-        onChange={(event) => {
-          setText(event.target.value);
-          setRefusal(null);
-        }}
-        onKeyDown={(event) => {
-          if (isEnterSubmit(event)) {
-            event.preventDefault();
-            void post();
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            close();
-          }
-        }}
-        placeholder="Add a note"
-        ref={field}
-        rows={2}
-        value={text}
-      />
-      <span aria-live="polite" className={styles.hint} id={hintId}>
-        {error}
-      </span>
-      <div className={styles.actions}>
-        <ButtonBase look="smallQuiet" onClick={close}>
-          Cancel
-        </ButtonBase>
-        <ButtonBase look="smallPrimary" disabled={!canPost} onClick={() => void post()}>
-          {posting ? "Posting…" : "Post"}
-        </ButtonBase>
-      </div>
-    </div>
+    <form className={styles.box} aria-label="Post a thesis" data-pointer-reveal={open === "pointer" || undefined} data-why-box="" {...mainActionForm}>
+      <ThesisCard head={<><ThesisCardTitle>{whyPrompt(kind)}</ThesisCardTitle><IconButton size="xs" aria-label="Cancel" onClick={close}><CloseIcon /></IconButton></>}>
+        <ThesisField text={text} onText={(next) => { setText(next); setRefusal(null); }} label={whyPrompt(kind)} placeholder="Add a note"
+          disabled={posting} failure={refusal} fieldRef={field} onSubmit={() => void post()} onEscape={close}
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void post()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+      </ThesisCard>
+    </form>
   );
 }

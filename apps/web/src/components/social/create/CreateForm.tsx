@@ -7,7 +7,9 @@ import { splitShades } from "./create-colors.ts";
 
 import { quoteDisplaySymbol } from "./quote-coins";
 
-import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
@@ -16,34 +18,36 @@ import { cetusPaused } from "#web/lib/cetus-paused.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, type ChangeEvent, type ReactNode } from "react";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
+import { paymentAmounts } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
+import { OverviewFigures } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
-import { fieldNumber, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
+import { fieldNumber, NO_VALUE, ppmPct, shortAddress, usd, utc } from "@blast/core/web/format.ts";
 import { CREATE_TAGLINE_MAX, CREATE_DECIMALS, CREATE_LIFT_HOURS, CREATE_LP_DAYS, CREATE_MAX_FEE_RECIPIENTS, CREATE_MAX_RECIPIENTS, CREATE_MAX_WALLETS, CREATE_START_MAX_AHEAD_MS, createMaxSupply, type CreateBuyerVesting, type CreateDraft, type CreateFeeRecipient, type CreateIssue, type CreateRecipient } from "@blast/core/web/contracts/create.ts";
 import { allowlistFitsQuote, draftQuote, draftTerms, emptyFeeRecipient, emptyRecipient, liftSlots, pctText, sumBps, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
-import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
-import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, type CreateState } from "./create-store";
+import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { draftMoney, draftShort, draftTarget, quoteAffix } from "./create-money";
-import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "./fields";
-import { COVER_GUIDE, coverHint, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
-import { QuoteMark } from "./QuotePicker";
+import { draftMoney, draftShort, draftTarget, premiumText, quoteAffix } from "./create-money";
+import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, SplitSummary, useFold, type Fold } from "./fields";
+import { parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
+import { QuoteMark } from "./QuoteMark";
 import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvailable } from "./quote-coins";
 import { goToStep, review } from "./create-navigation";
 
+import { BannerField } from "./BannerField";
 import { AllowlistCard, type AllowlistActions } from "./AllowlistCard";
+import { Readiness } from "./Readiness";
 
 const DAY = 86_400_000;
 const LIFT_LABELS: Readonly<Record<number, string>> = { 1: "Last hour", 6: "Last 6 hours", 24: "Last day" };
@@ -88,7 +92,7 @@ function Field(props: Readonly<{
   normalize?: (value: string) => string;
   /** The input's id, for a visible `<label htmlFor>` naming it. */
   id?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "md" | "lg";
   describedBy?: string;
 }>) {
   const { form, path, normalize } = props;
@@ -141,38 +145,19 @@ function Card({ id, title, aside, children, className, fold, value }: Readonly<{
       </FoldSection>
     );
   }
-  const heading = `cr-${id}-title`;
+  // The step bar already names it.
   return (
-    <section aria-labelledby={heading} className={cx("card cr-card cr-g", className)} data-sec={id} id={`cr-${id}`} tabIndex={-1}>
-      {aside ? (
-        <div className={cx("cr-card-head")}>
-          <h2 id={heading}>{title}</h2>
-          <span>{aside}</span>
-        </div>
-      ) : <h2 id={heading}>{title}</h2>}
+    <section aria-label={title} className={cx("card cr-card cr-g", className)} data-sec={id} id={`cr-${id}`} tabIndex={-1}>
       {children}
     </section>
   );
 }
 
-/**
- * A disclosure the page opens itself when it sends the creator to a field
- * inside (a fix) or the field shows an error; the creator can still fold it.
- */
-function useDisclosure(form: Form, inside: (path: string) => boolean, initial: boolean) {
-  const [choice, setChoice] = useState<Readonly<{ open: boolean | null; closedAt: number }>>({ open: null, closedAt: 0 });
-  const flash = form.state.flash;
-  const flashNonce = flash && inside(flash.path) ? flash.nonce : 0;
-  const erring = form.issues.some((issue) => inside(issue.path) && form.shown(issue.path) !== "");
-  const open = flashNonce > choice.closedAt || (choice.open ?? (initial || erring));
-  return { open, toggle: () => setChoice({ open: !open, closedAt: flashNonce }) };
-}
-
 /** A folded card's row: open while a field inside (named by its issue's section and path) shows an error or a fix lands in it. */
-function useCardFold(form: Form, inside: (section: string, path: string) => boolean): Fold {
+function useCardFold(form: Form, inside: (section: string, path: string) => boolean, initial = false): Fold {
   const flash = form.state.flash;
   const errors = form.issues.filter((issue) => inside(issue.section, issue.path) && form.shown(issue.path) !== "").map((issue) => issue.path).join(" ");
-  return useFold(errors, flash && inside(flash.section, flash.path) ? flash.nonce : 0);
+  return useFold(errors, flash && inside(flash.section, flash.path) ? flash.nonce : 0, initial);
 }
 
 const inBuyerVesting = (path: string) => path.startsWith("buyer_vesting");
@@ -193,7 +178,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
     if (file) onLogo(file);
   };
   const fileInput = useRef<HTMLInputElement>(null);
-  const advanced = useDisclosure(form, (path) => path === "decimals", false);
+  const advanced = useCardFold(form, (_section, path) => path === "decimals");
   const symbolOk = draft.symbol !== "" && !form.issues.some((issue) => issue.path === "symbol");
   return (
     <>
@@ -206,7 +191,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
               <UploadIcon />
             </span>
           </ButtonBase>
-          <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={fileInput} />
+          <FileField accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={pick} ref={fileInput} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
         </div>
@@ -227,105 +212,22 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
           <CrSeg label="Supply after launch" onChange={(burnable) => edit({ burnable })} options={[[false, "Fixed"], [true, "Burn only"]]} value={draft.burnable} />
         </CrField>
       </div>
-      <div className={cx("cr-disclosure-group")}>
-        <DisclosureButton aria-controls={`${ids}-advanced`} aria-expanded={advanced.open} className={cx(createSlots.disclosure)} onClick={advanced.toggle}>
-          <span>Advanced <span className={cx("cr-disclosure-note")}>· {draft.decimals} decimals</span></span>
-        </DisclosureButton>
-        <Collapse id={`${ids}-advanced`} open={advanced.open}>
-          <div className={cx("cr-collapse-body")}>
-            <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} label="Decimals">
-              <CrSeg label="Coin decimals" onChange={(decimals) => edit({ decimals })} options={CREATE_DECIMALS.map((decimals) => [decimals, String(decimals)] as const)} value={draft.decimals} />
-            </CrField>
-          </div>
-        </Collapse>
-      </div>
     </Card>
+    <FoldList>
+      <Card fold={advanced} id="decimals" title="Advanced" value={`${draft.decimals} decimals`}>
+        <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} label="Decimals">
+          <CrSeg label="Coin decimals" onChange={(decimals) => edit({ decimals })} options={CREATE_DECIMALS.map((decimals) => [decimals, String(decimals)] as const)} value={draft.decimals} />
+        </CrField>
+      </Card>
+    </FoldList>
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</Button>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("raise")} variant="primary">Continue to raise</KitButton>
     </div>
     </>
   );
 }
 
 // ---------- Details ----------
-
-function inspectCoverHint(file: File, onHint: (hint: string | null) => void) {
-  const url = URL.createObjectURL(file);
-  const image = new Image();
-  let active = true;
-  image.onload = () => { if (active) onHint(coverHint(image.naturalWidth, image.naturalHeight)); };
-  image.onerror = () => { if (active) onHint(null); };
-  image.src = url;
-  return () => {
-    active = false;
-    image.onload = null;
-    image.onerror = null;
-    image.removeAttribute("src");
-    URL.revokeObjectURL(url);
-  };
-}
-
-/**
- * R3-25: the cover (FEATURE-MAP-R3 §20), at the 3:1 it is stored and shown
- * at, with the centre safe area that phones keep when they crop it. The
- * picked file uploads at once; a picked image that is small or far from 3:1
- * gets a note that never blocks the upload. After a reload the note comes
- * from the size of the upload the stored cover was made from (`cover.source`;
- * none for covers stored before it was recorded).
- */
-function CoverField({ form, onCover, onCoverRemove }: Readonly<{ form: Form; onCover?: (file: File) => void; onCoverRemove?: () => void }>) {
-  const phone = usePhoneLayout();
-  const cover = form.state.coverPreview ?? form.state.cover?.url ?? null;
-  const [hint, setHint] = useState<string | null>(null);
-  // Until a cover is picked or removed here, the note is the stored cover's.
-  const [picked, setPicked] = useState(false);
-  const source = form.state.cover?.source ?? null;
-  const note = picked ? hint : source ? coverHint(source.width, source.height) : null;
-  const inspection = useRef<(() => void) | null>(null);
-  useEffect(() => () => inspection.current?.(), []);
-  const pick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    inspection.current?.();
-    inspection.current = null;
-    setPicked(true);
-    setHint(null);
-    onCover?.(file);
-    if (file.size <= SALE_COVER_MAX_BYTES) inspection.current = inspectCoverHint(file, setHint);
-  };
-  const fileInput = useRef<HTMLInputElement>(null);
-  return (
-    <div className={cx("cr-cover")}>
-      <div className={cx("cr-cover-head")}>
-        <span className={cx("cr-label")}>Cover</span>
-        <span className={cx("cr-cover-actions")}>
-          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} data-cr-upload="" onClick={() => fileInput.current?.click()} size="sm">
-            {cover ? "Replace" : "Upload"}
-          </Button>
-          {cover ? (
-            <Button disabled={!form.state.cover} onClick={() => { inspection.current?.(); inspection.current = null; setPicked(true); setHint(null); onCoverRemove?.(); }} size="sm">
-              Remove
-            </Button>
-          ) : null}
-        </span>
-        <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={fileInput} />
-      </div>
-      {phone ? <PhoneCoverGuide /> : null}
-      <div className={cx("cr-cover-frame", cover && "has-cover")}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the stored cover, or the picked file while it uploads */}
-        {cover ? <img alt="Cover preview" height={512} src={cover} width={1_536} /> : null}
-        <span aria-hidden="true" className={cx("cr-safe")} />
-        <span aria-hidden="true" className={cx("cr-safe-label")}>Safe area</span>
-      </div>
-      {!phone ? <span className={cx("cr-cover-guide")}>
-        <span><b>{`${COVER_GUIDE.width} × ${COVER_GUIDE.height} px`}</b>{` (3:1), at least ${COVER_GUIDE.minWidth} × ${COVER_GUIDE.minHeight} · JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB`}</span>
-        <span>Keep logos and text inside the safe area.</span>
-      </span> : null}
-      {cover && note ? <span className={cx("cr-cover-hint")} role="status">{note}</span> : null}
-    </div>
-  );
-}
 
 const LINK_PATHS = new Set(["site", "x_handle", "telegram", "docs_url", "audit_url"]);
 
@@ -338,27 +240,24 @@ function LinksField({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
   const { draft } = form.state;
   const filled = [draft.site, draft.x_handle, draft.telegram, draft.docs_url, draft.audit_url].some((value) => value.trim());
-  const disclosure = useDisclosure(form, (path) => LINK_PATHS.has(path), filled);
+  const fold = useCardFold(form, (_section, path) => LINK_PATHS.has(path), filled);
   const link = (path: string, label: string, input: ReactNode, className?: string) => (
     <CrField className={className} error={<CrErr message={form.shown(path)} path={path} />} htmlFor={`${ids}-${path}`} label={label}>
       {input}
     </CrField>
   );
   return (
-    <div className={cx("cr-disclosure-group cr-g")} data-sec="links" id="cr-links" tabIndex={-1}>
-      <DisclosureButton aria-controls={`${ids}-links`} aria-expanded={disclosure.open} className={cx(createSlots.disclosure)} onClick={disclosure.toggle}>
-        <span>Links <span className={cx("cr-disclosure-note")}>· Optional</span></span>
-      </DisclosureButton>
-      <Collapse id={`${ids}-links`} open={disclosure.open}>
-        <div className={cx("cr-collapse-body cr-grid")}>
+    <FoldList>
+      <Card fold={fold} id="links" title="Links" value="Optional">
+        <div className={cx("cr-grid")}>
           {link("site", "Website", <Field size="lg" form={form} id={`${ids}-site`} label="Website" maxLength={120} path="site" placeholder="meridian.finance" type="text" />)}
           {link("x_handle", "X", <Field size="lg" form={form} id={`${ids}-x_handle`} label="X handle" maxLength={120} normalize={bareXHandle} path="x_handle" placeholder="handle" pre="@" type="text" />)}
           {link("telegram", "Telegram", <Field size="lg" form={form} id={`${ids}-telegram`} label="Telegram" maxLength={120} normalize={bareTelegram} path="telegram" placeholder="meridianfx" pre="t.me/" type="text" />)}
           {link("docs_url", "Docs", <Field size="lg" form={form} id={`${ids}-docs_url`} label="Docs" maxLength={120} path="docs_url" placeholder="docs.meridian.finance" type="text" />)}
           {link("audit_url", "Audit report", <Field size="lg" form={form} id={`${ids}-audit_url`} label="Audit report" maxLength={160} path="audit_url" placeholder="Link to the PDF or page" type="text" />, "cr-span")}
         </div>
-      </Collapse>
-    </div>
+      </Card>
+    </FoldList>
   );
 }
 
@@ -368,8 +267,8 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
   const bad = form.shown("tagline") !== "";
   return (
     <>
-    <section aria-label="Cover and details" className={cx("card cr-card cr-details cr-g")} data-sec="details" id="cr-details" tabIndex={-1}>
-      <CoverField form={form} onCover={onCover} onCoverRemove={onCoverRemove} />
+    <section aria-label="Banner and details" className={cx("card cr-card cr-details cr-g")} data-sec="details" id="cr-details" tabIndex={-1}>
+      <BannerField onPick={onCover} onRemove={onCoverRemove} state={form.state} />
       <div className={cx("cr-field")}>
         <label className={cx("cr-label")} htmlFor={`${ids}-tag`}>Short description</label>
         <TextArea
@@ -397,11 +296,12 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
         </span>
         <CrErr message={form.shown("tagline")} path="tagline" />
       </div>
-      <LinksField form={form} />
     </section>
+    <LinksField form={form} />
+    <Readiness issues={form.issues} state={form.state} />
     <div className={cx("cr-actions cr-sticky-action")}>
-      <Button onClick={() => goToStep("raise")}>Back</Button>
-      <Button loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</Button>
+      <KitButton onClick={() => goToStep("raise")}>Back</KitButton>
+      <KitButton loading={form.state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => review(form.issues)} variant="primary">Continue to review</KitButton>
     </div>
     </>
   );
@@ -446,6 +346,22 @@ function targetAffix(draft: CreateDraft): Readonly<{ pre: string } | { suf: Reac
 function poolFeeHelp(tiers: readonly (readonly [number, number])[]): string {
   if (tiers.length === 0) return "No supported pool fee is available for this raise coin.";
   return "What traders pay on each swap.";
+}
+
+/** What backers pay for the whole coin, what the pool opens at, and what the presale costs to create. A figure the draft can't make yet is a dash. */
+function RaiseOverview({ form }: Readonly<{ form: Form }>) {
+  const { draft, fees } = form.state;
+  const terms = draftTerms(draft, fees);
+  return (
+    <OverviewFigures
+      figures={[
+        ["Entry MCap", terms.price ? draftShort(draft, terms.price * draft.supply) : NO_VALUE],
+        ["Launch MCap", terms.price && terms.launch ? <>{draftShort(draft, terms.fdv)} <span className={cx("muted")}>{premiumText(terms.premium)}</span></> : NO_VALUE],
+        ["Presale fee", paymentAmounts(null, false).number(shownPresaleFee(form.state))],
+      ]}
+      label="Presale overview"
+    />
+  );
 }
 
 function RaiseCard({ form }: Readonly<{ form: Form }>) {
@@ -647,10 +563,9 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
   );
 }
 
-/** The launch figures: the presale price, the pool's opening price and premium, the value at launch, the liquidity. */
+/** What the pool opens with. The figures on top of the step state the market caps. */
 export function LaunchFacts({ draft, fees }: Readonly<{ draft: CreateDraft; fees: CreateState["fees"] }>) {
   const terms = draftTerms(draft, fees);
-  // The Summary states the prices and the value at launch; this card keeps only the pool's make-up.
   return (
     <dl className={cx("cr-kv")}>
       <div>
@@ -670,7 +585,7 @@ function LaunchCard({ form }: Readonly<{ form: Form }>) {
     <Card fold={fold} id="launch" title="Launch" value={`${draft.launch_when_filled ? "At target" : "At scheduled end"}, ${draft.lp_days}-day window`}>
       <div className={cx("cr-grid")}>
         <CrField help={<TimingHelp whenFilled={draft.launch_when_filled} atTarget="Stops at the target; the pool can launch once it fills." atEnd="Launches at the scheduled end, even if it fills earlier." />} label="Launch timing">
-          <CrSeg label="Launch timing" onChange={(launch_when_filled) => edit({ launch_when_filled })} options={[[true, "When target is reached"], [false, "At scheduled end"]]} value={draft.launch_when_filled} />
+          <CrSeg label="Launch timing" onChange={(launch_when_filled) => edit({ launch_when_filled })} options={[[true, "At target"], [false, "At scheduled end"]]} value={draft.launch_when_filled} />
         </CrField>
         <CrField help="Launch the pool within this, or anyone can cancel and refund everyone." label="Launch window">
           <CrSeg label="Launch window" onChange={(lp_days) => edit({ lp_days })} options={CREATE_LP_DAYS.map((days) => [days, `${days} days`] as const)} value={draft.lp_days} />
@@ -835,7 +750,7 @@ function Recipients({ form, list, lead, colors }: Readonly<{ form: Form; list: R
               {fees ? <span className={cx("cr-fee-total")}>{totalFeeShare(row.bps, form)}</span> : null}
               {!fees && "vest" in row ? <RecipientVesting form={form} path={`${list}.${index}.vest`} row={row} scope={scope} /> : null}
               {self ? null : (
-                <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)} title="Remove">
+                <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)} title="Remove" tone="muted">
                   <CloseIcon strokeWidth="2" />
                 </IconButton>
               )}
@@ -861,7 +776,7 @@ function AddRecipient({ form, list, max }: Readonly<{ form: Form; list: Recipien
   };
   return (
     <div className={cx("cr-add")}>
-      <Button disabled={count >= max} onClick={add} size="sm">Add recipient</Button>
+      <KitButton disabled={count >= max} onClick={add} size="xs">Add recipient</KitButton>
       <span>Up to {max} recipients</span>
     </div>
   );
@@ -1035,7 +950,7 @@ export function CreateForm({
     >
       {state.step === "token" ? <TokenStep form={form} onLogo={onLogo} /> : null}
       <AllocationStep active={showRaise} key={`${state.ownerId}:${state.draftId}`}>
-        {showRaise ? <RaiseCard form={form} /> : null}
+        {showRaise ? <><RaiseOverview form={form} /><RaiseCard form={form} /></> : null}
         <FoldList>
           {showRaise ? <>
             <RaiseAdvancedCard form={form} />
@@ -1047,6 +962,12 @@ export function CreateForm({
           <RaiseSplitCard form={form} />
           <FeesCard form={form} />
         </FoldList>
+        {showRaise ? (
+          <div className={cx("cr-actions cr-sticky-action")}>
+            <KitButton onClick={() => goToStep("token")}>Back</KitButton>
+            <KitButton loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} variant="primary">Continue to details</KitButton>
+          </div>
+        ) : null}
       </AllocationStep>
       {state.step === "details" ? <DetailsStep form={form} onCover={onCover} onCoverRemove={onCoverRemove} /> : null}
     </fieldset>
@@ -1069,7 +990,9 @@ function RaiseCoinField({ form }: Readonly<{ form: Form }>) {
         <DisclosureButton
           aria-haspopup="dialog"
           aria-label={quoteProblem ? "Choose an available raise coin" : `Raised in ${quoteSymbol(draft)}. Change`}
-          className={cx(createSlots.quote)}
+          variant="field"
+          aria-describedby="cr-error-quote_type"
+          aria-invalid={form.shown("quote_type") !== "" || undefined}
           data-cr-quote=""
           data-f="quote_type"
           disabled={quotes.length === 0}

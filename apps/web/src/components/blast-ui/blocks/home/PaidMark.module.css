@@ -1,0 +1,26 @@
+[data-blast-ui] .mark {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 0;
+  min-inline-size: 1.5rem;
+  font-size: .75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  block-size: 1.5rem;
+  color: var(--warn);
+  border: none;
+  border-radius: var(--rd-s);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+[data-blast-ui] .mark:is(:hover, [data-popup-open]) { background: var(--gold-14); }
+[data-blast-ui] .mark:focus-visible { outline: .125rem solid var(--ink); }
+/* A finger gets 44 px of height. The controls on the line below come later, so they stay on top of it. */
+@media (pointer: coarse) {
+  [data-blast-ui] .mark::after { content: ""; position: absolute; inset: -.625rem 0; }
+}

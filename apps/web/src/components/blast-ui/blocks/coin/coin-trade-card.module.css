@@ -1,0 +1,142 @@
+/*
+ * The coin page's one trade card: side tabs, order-type row, the pair, costs, action. Every coin
+ * renders it, whatever trades the coin underneath, so these are the only rules for its parts.
+ */
+.card {
+  --ticket-inset: var(--blast-space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A phone's sheet has one left edge: the words and figures start where the title, the switch and Buy start. */
+@media (max-width: 760px) { .card { --ticket-inset: 0px; } }
+
+/* A laptop's card is 240px inside: "Edit" leaves its pencil out there, so the percents stand apart beside the dollars. */
+@media (width > 760px) and (not (pointer: coarse)) { .card { --pick-edit: 2rem; --pick-pencil: none; } }
+
+/* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
+.modes { min-block-size: 3.25rem; }
+/* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */
+@media (width > 760px) { .modes { padding-inline: var(--blast-space-3); } }
+
+/* What you pay over what you get. Space parts them; neither side is a box. */
+.swapPair { display: flex; flex-direction: column; gap: var(--blast-space-6); }
+
+/* A side: its label and balance, the amount and its coin, then its dollars, on the cost rows' left edge. */
+.amt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--blast-space-1);
+  min-width: 0;
+  padding-inline: var(--ticket-inset, var(--blast-space-3));
+}
+.amt label, .lbl { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
+
+/* The label and the balance at either end, 13px muted; the line keeps the balance's height before it lands. */
+.amtTop { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-block-size: 1.5rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.amtTop > label, .amtTop > .lbl { flex-shrink: 0; }
+.amtTop > :last-child:not(:first-child) { flex: 1; min-width: 0; text-align: right; }
+/* An inspectable balance keeps the line's height, so a coin with one lines up with a coin without. */
+.amtTop [data-copy-value] { padding-block: 0; }
+
+/* The amount and its coin on one row, at the coin picker's 44px. */
+.amtRow { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; min-block-size: 2.75rem; }
+/* The curve's payment picker arrives with the wallet. Leave its field space while the unit is unknown. */
+[data-trade-panel="pay"] .amtRow > [data-amount-fit]:only-child { max-inline-size: calc(100% - 6.75rem); }
+[data-blast-ui] .amt .amtRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--amount-font-size, 2.125rem);
+  font-weight: 600;
+  line-height: 2.75rem;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+.amtRow > button { padding-inline: 0.5rem; }
+
+.amtVal {
+  display: block;
+  font-size: var(--amount-font-size, 2.125rem);
+  font-weight: 600;
+  line-height: 2.75rem;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.amtVal.zero { color: var(--muted); }
+/* The last answer, faint, while the current amount is asked. */
+.amtVal.pending, .amtFoot .pending { color: var(--faint); }
+
+/* The dollar line and, on the pay side, the shares of the balance. It keeps its height with no dollar value. */
+.amtFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The dollars claim one width, so a new figure never moves the percents. One too long for it sends them to the next line. */
+.amtFoot > span { flex: 1 0 4rem; min-width: max-content; }
+
+/* The balance beside its label: the figure on one line, held to its ticker. */
+.balance { min-width: 0; text-align: right; }
+.balance[data-tone="down"] { color: var(--down); }
+.balFigure { white-space: nowrap; }
+
+/* A fixed coin: the picker's 44px height and 26px face without the press, on the box's right edge. */
+.fixedCoin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  margin-inline-start: auto;
+  padding-inline: 0.5rem 0;
+  font-weight: 600;
+}
+.fixedCoin :global([data-coin-mark][data-coin-size="28"]) { width: 1.625rem; height: 1.625rem; }
+.tokSymbol { max-width: 5.25rem; font-size: 0.9375rem; }
+
+/* On a phone the action docks to the trade sheet's bottom edge, the same dock every sheet uses. */
+.dock { composes: dock from "../../Sheet.module.css"; }
+/*
+ * Buy is always in reach (Jose, 2026-12-22): off a phone the action sticks to the bottom of the trade sheet or the coin
+ * page while the form scrolls behind it, and rests in its own place once the form fits. Its padding covers what
+ * scrolls below and beside the button; its margins give that room back, so the card keeps its height.
+ */
+.action {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  margin: -.5rem calc(var(--sheet-px, 1.5rem) * -1) -.75rem;
+  padding: .5rem var(--sheet-px, 1.5rem) .75rem;
+  background: linear-gradient(transparent, var(--card) .5rem);
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .action { background: var(--card); }
+}
+
+/* On touch the amount keeps its size at rest as well as in focus, and the balance answers a 44px target. */
+@media (pointer: coarse) {
+  [data-blast-ui] .amtRow.amtRow input { font-size: max(1rem, var(--amount-font-size, 2.125rem)); }
+  .amtTop [data-copy-value]::after { top: min(0px, calc(100% - 38px)); bottom: -6px; }
+}
+@media (max-width: 365px) {
+  .amtRow { --amount-max-size: 1.75rem; }
+}
+
+/* Any slippage: the steps with Edit at their end, or the field that takes their place. Both are one line, one height. */
+.steps { display: flex; align-items: center; justify-content: flex-end; gap: var(--blast-space-2); min-block-size: 2.25rem; }
+[data-blast-ui] .edit.edit { --ic: .75rem; gap: .125rem; padding-inline: 0; font-size: inherit; }
+[data-blast-ui] .edit.edit::before { display: none; }
+[data-blast-ui] .edit.edit[data-own] { color: var(--ink); }
+[data-blast-ui] .slippage.slippage { --h: 2.25rem; inline-size: 5.25rem; margin-inline-start: auto; font-weight: 600; }
+.slippage input { text-align: end; }
+/* A finger's field is 44px, so the steps hold that height before it. */
+@media (max-width: 760px), (pointer: coarse) {
+  .steps { min-block-size: 2.75rem; }
+  [data-blast-ui] .slippage.slippage { --h: 2.75rem; }
+}

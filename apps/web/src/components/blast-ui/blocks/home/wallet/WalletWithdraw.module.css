@@ -1,0 +1,26 @@
+/* The query, loading rows and empty message share a single reserved list area. */
+.results {
+  block-size: min(21.25rem, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+[data-blast-ui] .results :global(.ws-cl) {
+  max-block-size: none;
+  margin-inline: 0;
+  overflow: visible;
+}
+
+/*
+ * The same rule as the bridge: nothing between the amount and the button moves. The resolved name keeps
+ * its row before one is known, and the sentence keeps two lines, which is what a long .sui name takes.
+ */
+/* The sending wallet, on the amount's left edge. */
+.from { justify-self: start; align-self: start; }
+.resolved.resolved { min-block-size: 1.25rem; }
+.line.line { min-block-size: 2.5rem; }
+
+/* Sent: Done keeps a full tap target beside View transaction, or takes its own row on a 320px phone. */
+.sent { flex-wrap: wrap; }
+.sent.sent > button { min-inline-size: 6.5rem; }

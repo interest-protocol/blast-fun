@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { DatabaseError } from "pg";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -184,7 +185,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString() }),
-      limiter: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: webPool, subjectPepper: PEPPER }),
       accounts: new PostgresSocialAccounts(() => webPool),
       primary: () => webPool,
     });
@@ -752,37 +753,6 @@ test("profile links are saved as handles, one at a time, and read only when aske
   });
 });
 
-test("Hide my X takes the handle out of the public identity and keeps the verified mark, for both kinds of account", { skip }, async () => {
-  await withFixture(async ({ admin, get, editGet, editPut }) => {
-    const accounts = new PostgresSocialAccounts(() => admin);
-    const EDIT = "/api/social/me/profile";
-    const read = async (path: string, authorization: string) =>
-      (await ok<SocialProfileEdit>(await editGet(path, { authorization }), "profile-edit-response", "private, no-store")).hide_x;
-    for (const [callsign, did] of [["kai", "did:privy:feed-story-kai"], ["quinn", "did:privy:quinn"]] as const) {
-      const authorization = bearer(did);
-      const save = async (body: unknown) => ok<SocialProfileEdit>(await editPut(body, { authorization }), "profile-edit-response", "private, no-store");
-      const shown = async () => {
-        const profile = await ok<SocialProfile>(await get(`/api/social/profiles/${callsign}`), "profile-response");
-        return [profile.x_handle, profile.verified];
-      };
-      assert.deepEqual(await shown(), [`${callsign}_x`, true]);
-      assert.equal(await read(`${EDIT}?include_hide_x=1`, authorization), false);
-      // Older pages refuse a field they do not know.
-      assert.equal((await save({ hide_x: true })).hide_x, undefined);
-      assert.equal(await read(EDIT, authorization), undefined);
-      assert.deepEqual(await shown(), [null, true]);
-      const own = await accounts.resolve(did);
-      assert.deepEqual([own?.x_handle, own?.verified], [`${callsign}_x`, true], "the owner still reads their own X");
-      await save({ bio: "Sui builder" });
-      assert.equal(await read(`${EDIT}?include_hide_x=1`, authorization), true, "a save that leaves it out keeps it");
-      for (const bad of [null, "true", 1]) await refused(await editPut({ hide_x: bad }, { authorization }), 400, "invalid_request");
-      assert.deepEqual(await shown(), [null, true]);
-      await save({ hide_x: false });
-      assert.deepEqual(await shown(), [`${callsign}_x`, true]);
-    }
-  });
-});
-
 test("UI-06 (OA-14): the edit sheet changes the display name, bio and picture", { skip }, async () => {
   await withFixture(async ({ admin, get, editGet, editPut, picture, profileApi, stored }) => {
     // Blocked terms are cached per process for 30 s: the term exists before the first check.
@@ -1043,45 +1013,9 @@ test("social callsigns can change without moving the account; previous names rem
     await assert.rejects(admin.query(
       "INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES (gen_random_uuid(), 'did:privy:alias-takeover', 'kai_new')",
     ), (error: unknown) => error instanceof DatabaseError && error.constraint === "social_accounts_callsign_taken");
-  });
-});
-
-test("a Season Zero member takes a handle of their own: every name stays theirs, and the profile keeps the original", { skip }, async () => {
-  await withFixture(async ({ admin, get, editGet, editPut, follow }) => {
-    // The original name is always free for its owner, even once a blocked term covers it.
-    await admin.query("INSERT INTO social_blocked_terms (term, added_by) VALUES ('quinn', 'test')");
-    const quinn = { authorization: bearer("did:privy:quinn") };
-    const rename = async (callsign: string) =>
-      (await ok<SocialProfileEdit>(await editPut({ callsign }, quinn), "profile-edit-response", "private, no-store")).callsign;
-    const own = async () => (await admin.query<{ account_id: string; callsign: string | null }>(
-      "SELECT a.account_id, a.callsign FROM social_accounts a JOIN mission_control_profiles p USING (profile_id) WHERE p.callsign = 'quinn'",
-    )).rows[0]!;
-    const before = await own();
-    assert.equal(before.callsign, null);
-    // Pages from before this change offer no field to a member.
-    assert.equal((await ok<SocialProfileEdit>(await editGet("/api/social/me/profile", quinn), "profile-edit-response", "private, no-store")).callsign_editable, false);
-
-    await refused(await editPut({ callsign: "kai" }, quinn), 409, "callsign_taken");
-    assert.equal(await rename("pilot_new"), "pilot_new");
-    assert.equal(await rename("pilot_two"), "pilot_two");
-    assert.deepEqual(await own(), { account_id: before.account_id, callsign: "pilot_two" }, "the account and the original name stay");
-    for (const callsign of ["quinn", "pilot_new", "pilot_two"]) {
-      assert.equal((await ok<SocialProfile>(await get(`/api/social/profiles/${callsign}`), "profile-response")).callsign, "pilot_two", callsign);
-      const blocked = callsign === "quinn";
-      await refused(await editPut({ callsign }, { authorization: KAI }), blocked ? 422 : 409, blocked ? "blocked_term" : "callsign_taken");
-    }
-    assert.equal((await follow("quinn", NOVA)).status, 204);
-    const found = await admin.query("SELECT DISTINCT callsign FROM social_account_search WHERE haystack LIKE '%quinn%' OR haystack LIKE '%pilot%'");
-    assert.deepEqual(found.rows, [{ callsign: "pilot_two" }]);
-
-    await refused(await editPut({ callsign: "quinn_three" }, quinn), 422, "blocked_term");
-    assert.equal(await rename("quinn"), "quinn");
-    assert.deepEqual(await own(), before, "going back leaves no handle of their own");
-    for (const callsign of ["quinn", "pilot_new", "pilot_two"]) {
-      assert.equal((await ok<SocialProfile>(await get(`/api/social/profiles/${callsign}`), "profile-response")).callsign, "quinn", callsign);
-    }
-    await assert.rejects(admin.query("UPDATE social_accounts SET callsign = 'pilot_two' WHERE callsign = 'kai'"),
-      (error: unknown) => error instanceof DatabaseError && error.constraint === "social_accounts_callsign_taken");
+    const member = await ok<SocialProfileEdit>(await editGet("/api/social/me/profile", { authorization: bearer("did:privy:quinn") }), "profile-edit-response", "private, no-store");
+    assert.equal(member.callsign_editable, false);
+    await refused(await editPut({ callsign: "quinn_new" }, { authorization: bearer("did:privy:quinn") }), 400, "invalid_request");
   });
 });
 

@@ -7,6 +7,7 @@ import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
+import { FollowingList } from "./FollowingPresales";
 import { WatchlistCardView } from "./WatchlistCard";
 import { cachedWatchlistCalls } from "./watchlist-cache.ts";
 import { fetchWatchlistKeys } from "./watchlist-client.ts";
@@ -270,13 +271,17 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
 
   const rows: WatchlistRow[] = [open, pending, rowOfSummary(summary(4, { name: "Cobalt", phase: "funded" }))];
   const html = renderToStaticMarkup(<WatchlistCardView items={rows} nowMs={NOW} status="ready" total={3} />);
-  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Watchlist 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
-  assert.match(html, /aria-label="Notify me for Sable"/);
+  const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /Following 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
+  assert.doesNotMatch(html, /<button|Notify/);
   assert.equal((html.match(/href="\/presale\//g) ?? []).length, 3);
   // Empty and visitor states keep the short status, without a count. Errors retain retry.
-  assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Watchlist<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"><p[^>]*>No saved presales<\/p>/);
-  assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No saved presales/);
+  assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Following<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"[^>]*><p[^>]*>No followed presales<\/p>/);
+  assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No followed presales/);
+  // The title says it; no sentence repeating what a watchlist is for (Jose, 2026-12-18).
+  const empty = renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="ready" total={0} />);
+  assert.match(empty, /No followed presales.*Browse launches/);
+  assert.doesNotMatch(empty, /Save a presale/);
   assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="error" total={0} />), /couldn’t load.*Try again/);
 });
 
@@ -288,13 +293,12 @@ test("the boards' watchlist: a presale now trading is a coin row (ticker, price,
   const unpriced = rowOfSummary(summary(8, { name: "Quiet", phase: "trading", price_usd: null, multiple: null }));
   const changes = new Map([[id(6), 1820], [id(7), -305]]);
   const html = renderToStaticMarkup(<WatchlistCardView changes={changes} items={[pending, open, unpriced, coin, falling]} nowMs={NOW} status="ready" total={5} />);
-  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Watchlist 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Quiet Trading/);
+  const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(text, /Following 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Quiet Trading/);
   assert.match(html, /<span class="up">\+18\.2%<\/span>/);
   assert.match(html, /<span class="down">−3\.05%<\/span>/);
   assert.match(html, /aria-label="HIPPO, \$0\.0₅812, \+18\.2% today"/);
   assert.doesNotMatch(text, /×/, "the multiple since the presale is not drawn under a coin's price");
-  assert.match(html, /aria-label="Notify me for Sable"[^>]*data-ui-size="xs"/);
   // Only the coin rows' changes are read.
   assert.deepEqual(watchedCoinIds([pending, open, unpriced, coin, falling]), [id(6), id(7)]);
 });
@@ -314,4 +318,64 @@ test("a coin row's 24h change: up, down, none (left out, never the multiple or a
   const reading = shown(new Map());
   assert.match(reading, /<span class="v"><b>\$0\.0951<\/b><span aria-hidden="true" class="text">\+0\.00%<\/span><\/span>/);
   assert.match(reading, /aria-label="CETUS, \$0\.0951"/);
+});
+
+test("another tab requests a fresh read without displacing an optimistic change", async () => {
+  const { calls, release } = scripted([]);
+  release();
+  const server = [id(1)];
+  const reads: boolean[] = [];
+  let broadcasts = 0;
+  const store = new WatchlistStore(options, {
+    ...calls,
+    keys: async (_options, fresh) => {
+      reads.push(Boolean(fresh));
+      return { status: "ok", body: { keys: server.slice() }, httpStatus: 200 };
+    },
+  });
+  store.setSavedHandler(() => { broadcasts++; });
+  store.refresh();
+  assert.deepEqual(reads, [], "unopened lists stay lazy");
+  await store.loadIds();
+  const save = store.toggle(summary(2), true);
+  server.unshift(id(3), id(2));
+  store.refresh();
+  store.refresh();
+  assert.deepEqual(reads, [false]);
+  assert.deepEqual([...store.getSnapshot().ids], [id(2), id(1)]);
+  assert.equal(await save, "on");
+  assert.deepEqual(reads, [false, true]);
+  assert.deepEqual([...store.getSnapshot().ids], server);
+  assert.equal(broadcasts, 1, "a refresh never echoes");
+});
+
+test("a stale viewer read never publishes keys, a failed save never broadcasts", async () => {
+  const { calls, release } = scripted([id(1)], [{ status: "error" }]);
+  let same = true;
+  const store = new WatchlistStore(options, calls, () => () => same);
+  store.setSavedHandler(() => assert.fail("no saved change"));
+  const read = store.loadIds();
+  same = false;
+  release();
+  await read;
+  assert.equal(store.has(id(1)), false);
+  const next = new WatchlistStore(options, calls);
+  next.setSavedHandler(() => assert.fail("no saved change"));
+  await next.loadIds();
+  assert.equal(await next.toggle(summary(2), true), "failed");
+  assert.deepEqual([...next.getSnapshot().ids], [id(1)]);
+});
+
+test("profile Following is the one shared list, with an empty state that leads to a presale", () => {
+  const empty = renderToStaticMarkup(<FollowingList items={[]} status="ready" nowMs={NOW} />);
+  assert.match(empty, /No followed presales yet/);
+  assert.match(empty, /href="\/"/);
+  assert.doesNotMatch(empty, /data-aside-card|compactEmpty|<h3/);
+  const pending = rowOfSummary(summary(2, { name: "Sable", phase: "pending" }));
+  const coin = rowOfSummary(summary(3, { name: "Kite", phase: "trading", price_usd: "0.12" }));
+  const rows = renderToStaticMarkup(<FollowingList items={[pending, coin]} status="ready" nowMs={NOW}
+    changes={new Map([[coin.presale_id, 571]])} />);
+  assert.match(rows, /Coin.*Price · Status.*KITE.*\+5.71%.*SABLE/i);
+  assert.equal((rows.match(/data-slot="data-row"/g) ?? []).length, 2);
+  assert.doesNotMatch(rows, /data-aside-card|listCard|<h3/);
 });

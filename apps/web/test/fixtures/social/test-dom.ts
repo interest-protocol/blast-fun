@@ -1,5 +1,5 @@
 /** Tests use jsdom's DOM, selectors and event dispatch; layout and Web Animations stay deterministic. */
-import { after } from "node:test";
+import { after, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { JSDOM, type DOMWindow } from "jsdom";
 
@@ -10,6 +10,15 @@ export let TestElement: typeof HTMLElement;
 export let TestNode: typeof Node;
 let browser: DOMWindow;
 
+/*
+ * The budget reads this, not `performance.now`, because a test is free to freeze that one so the code
+ * under test sees a fixed time. `t.mock.method` swaps the property, not the function behind it, so a
+ * frozen clock changes what the component reads and leaves this budget on real time. Without it a
+ * frozen-clock test waits for a deadline that never arrives, and a failure there hangs the run instead
+ * of naming itself. Import this module before freezing the clock, or it binds the frozen one.
+ */
+const clock = performance.now.bind(performance);
+
 /**
  * Wait for a condition, never a fixed time: check it, flush React inside `act`,
  * and check again until it returns a truthy value (which is returned) without
@@ -18,11 +27,11 @@ let browser: DOMWindow;
  */
 export async function waitFor<T>(condition: () => T, description: string, timeoutMs = 30_000): Promise<Exclude<T, false | null | undefined>> {
   const { act } = await import("react");
-  const deadline = performance.now() + timeoutMs;
+  const deadline = clock() + timeoutMs;
   for (;;) {
     const check = attempt(condition);
     if (check.value) return check.value as Exclude<T, false | null | undefined>;
-    if (performance.now() >= deadline) throw timedOut(description, timeoutMs, check.error);
+    if (clock() >= deadline) throw timedOut(description, timeoutMs, check.error);
     await act(async () => delay(10));
   }
 }
@@ -58,11 +67,17 @@ export function testEvent(type: string, init: EventInit & Record<string, unknown
   return event;
 }
 
-/** A browser edit changes the native value before React sees its input event. */
+/**
+ * A browser edit changes the native value before React sees its input event.
+ * Assigning `element.value` instead goes through the setter React installed on
+ * the node, which updates the value React tracks, so React sees no change and
+ * holds `onChange` back. The setter comes from the field's own prototype, so a
+ * test with a jsdom window of its own works the same.
+ */
 export function setInputValue(element: HTMLElement, value: string): void {
-  if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) throw new TypeError("Expected a text field");
-  const prototype = element instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-  Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")?.set;
+  if (!setter) throw new TypeError("Expected a text field");
+  setter.call(element, value);
 }
 
 /** One `element.animate()` call, as `recordAnimations` keeps it: it runs until the test finishes or something cancels it. */
@@ -196,9 +211,9 @@ export function installNoopCanvas(dom: Pick<TestDom, "window">, measure: (text: 
   dom.window.HTMLCanvasElement.prototype.getContext = (() => context2d) as never;
 }
 
-export function installTestDom(): TestDom {
+export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   const { window } = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
-    url: "http://127.0.0.1/",
+    url,
     pretendToBeVisual: true,
   });
   after(() => window.close());
@@ -233,6 +248,8 @@ export function installTestDom(): TestDom {
   window.HTMLElement.prototype.focus = function(options?: FocusOptions) {
     if (this.closest("[inert]") === null) focus.call(this, options);
   };
+  spreadEvents(window);
+  window.addEventListener("click", ({ timeStamp }) => { lastClickAt = timeStamp; }, true);
   trackListeners(window);
   trackListeners(window.document);
   const globals: Record<string, unknown> = {
@@ -253,4 +270,59 @@ export function installTestDom(): TestDom {
   // No live socket unless a test installs a fake one (`installLiveSocket`): Node's WebSocket would reach the network.
   if (!Reflect.deleteProperty(globalThis, "WebSocket")) throw new Error("the global WebSocket could not be removed");
   return { window, document: window.document } as TestDom;
+}
+
+/** Whether a press on the main button would not run its action: it is off, or it says what is in the way. */
+export function isOff(button: Element | null): boolean {
+  if (button === null) throw new Error("no button to read");
+  return button.getAttribute("aria-disabled") === "true" || !button.classList.contains("pri");
+}
+
+let lastEventAt = 0;
+/**
+ * Every event happens a second after the last, so two presses in a test are never taken for a double tap, however
+ * fast the machine. Only `timeStamp` moves: timers and `performance.now()` keep their own time.
+ */
+function spreadEvents(window: DOMWindow): void {
+  const times = new WeakMap<Event, number>();
+  Object.defineProperty(window.Event.prototype, "timeStamp", {
+    configurable: true,
+    get(this: Event) {
+      if (!times.has(this)) times.set(this, lastEventAt += 1_000);
+      return times.get(this);
+    },
+  });
+}
+
+let lastClickAt = 0;
+/** The second tap of a double tap: a click 200 ms after the last one. */
+export function secondTap(button: HTMLElement): void {
+  const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  Object.defineProperty(click, "timeStamp", { value: lastClickAt + 200 });
+  button.dispatchEvent(click);
+}
+
+/** One mouse press on `button`, with `change` between the moment it goes down and the moment it lifts. */
+export async function pressDuring(button: HTMLElement, change: () => Promise<void>): Promise<void> {
+  const { act } = await import("react");
+  const send = (type: "pointerdown" | "pointerup" | "click") => act(async () => {
+    button.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", detail: type === "click" ? 1 : 0 }));
+  });
+  await send("pointerdown");
+  await change();
+  await send("pointerup");
+  await send("click");
+}
+
+export function recordClipboardWrites(t: TestContext) {
+  const writes: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: async (value: string) => { writes.push(value); } },
+  });
+  t.after(() => {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  return writes;
 }

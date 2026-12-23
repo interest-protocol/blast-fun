@@ -1,98 +1,73 @@
 "use client";
 
-import { actionClasses, uiSlots } from "#web/components/blast-ui/control-classes.ts";
-import { AudioMenu } from "./AudioMenu.tsx";
-import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
-import clsx from "clsx";
-import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
-import { useRouter } from "next/navigation";
-import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
-import * as React from "react";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { BoardAction } from "./kit/BoardAction.tsx";
+import { DesktopNotifications } from "#web/components/blast-ui/controls.ts";
+import { DockSkeleton } from "./DockSkeleton.tsx";
+import dockStyles from "./HomeDock.module.css";
+import { HomeAppearance } from "./Appearance.tsx";
+import { AudioMenu, SoundGlyph, useSoundState } from "./AudioMenu.tsx";
+import { IconButtonLink } from "./kit/IconButton.tsx";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
-import type {} from "react/canary";
 
-import { AccountMenu } from "./AccountMenu";
-import { ServiceStatus } from "./ServiceStatus";
-import { RailLinks } from "./RailLinks";
+import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
+import { PhoneTicker } from "./blocks/home/phone/PhoneTicker.tsx";
+import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
+import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
+import { DesktopHealth } from "./service-notices.ts";
+import { ServiceStatusButton } from "./ServiceStatus";
 import styles from "./AppShell.module.css";
-import { BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
-import { CreateMenu } from "./CreateMenu";
+import type { BlastMenuPlacement } from "./menu-placement.ts";
+import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { MoreNavigation } from "./MoreNavigation";
-import {
-  BellIcon,
-  PencilIcon,
-  CurveIcon,
-  HelmetMark,
-  HomeIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
-  PieIcon,
-  PlusIcon,
-  SearchIcon,
-  SwapIcon,
-  TicketIcon,
-} from "./Icons";
-import type { CreateMenuPayload } from "./menu-placement.ts";
+import { BellIcon, DotsIcon, HomeIcon, MapIcon, PencilIcon, SearchIcon, SwapIcon } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, PORTFOLIO_PATH, PRESALES_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
-import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
+import { LeaderboardIcon } from "./kit/icons.tsx";
+import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
-import { CoinPageWalletContext } from "./CoinPageWallet";
-import { AccountBalance } from "./AccountBalance";
-import type { PortfolioSummaryState } from "./portfolio";
-import { nextTheme } from "./prefs";
-import { ShellActionsProvider, useShellActions } from "./shell-actions";
+import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
-import { ShellAvatar } from "./ShellAvatar";
 import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.ts";
-import { ToastProvider, useToast } from "./Toasts";
+import { ToastProvider } from "./Toasts";
+import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
-import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
+import { useListRestoration } from "./list-restoration.ts";
+import { useHeaderExtras } from "./header-extras.tsx";
+import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
+import { DocsIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
 
-/**
- * The canonical UI's app shell (FEATURE-MAP §1; the 2026-10-27 Rail, Topbar
- * and Mobile boards): the left rail (collapsible, remembered per device), the
- * top bar, the page column, the sticky right column (Home's collapses to a
- * 44px button), and on phones the docked tab bar. It hosts the account menu, the toasts and the shell actions that
- * later sections fill (`shell-actions.tsx`). Layout and preferences are pure
- * CSS on the page root's attributes (`prefs.ts`), so the first paint is
- * already right; React only keeps the ARIA state in step.
- */
+/** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
 export type AppShellProps = Readonly<{
   /** The session is signed in (the account below may still be loading). */
   signedIn: boolean;
   /** The signed-in account; null for a visitor or while it loads. */
   viewer: ShellViewer | null;
   renderAvatar?: RenderAvatar;
-  accountMenuItems?: (closeMenu: () => void) => ReactNode;
   /** The session or account is still being read: reserve its controls without offering Sign in. */
   viewerLoading?: boolean;
-  viewerError?: boolean;
-  onRetryAccount?: () => void;
-  onRetryPortfolio?: () => void;
-  onSoundToggle?: (enabled: boolean) => void;
-  /** Where "Sign in" goes without a sign-in sheet: `/sign-in?next=…`. */
-  signInHref: string;
-  /** Ends the session; the page stays and reads as a visitor's. */
-  onSignOut?: () => Promise<void>;
-  portfolio: PortfolioSummaryState;
   /** Unread notifications: the account bar’s bell badge and accessible count. */
   unreadCount?: number;
   subscribeNotificationArrivals?: SubscribeNotificationArrivals;
-  /** The notifications page; until it exists the item runs the `openNotifications` action. */
-  notificationsHref?: string | null;
+  notificationsHref: string;
   /** Content above the page (empty by default). */
   banner?: ReactNode;
-  /** The right column's cards (≥1220px). On Home they sit under "What's happening"; `null` on Home draws no column at all. */
+  /** Drawn over the page while the next one is on its way: a pressed coin's frame. */
+  cover?: ReactNode;
+  /** The right column's cards (≥1220px), on the pages that have one. */
   aside?: ReactNode;
-  /** The collapsed column's own content, below its expand button (Home passes none since the coin rows). */
-  asideMini?: ReactNode;
-  /** Home's column header controls before the collapse button (R3-77: the "Choose cards" menu). */
-  asideActions?: ReactNode;
-  /** Whether this is Home (its right column has a header and collapses); by default from the path. */
+  /** Whether this is Home; by default from the path. */
   home?: boolean;
+  /** Home uses the board header even while its server data is streaming. */
+  homeHeader?: boolean;
+  /**
+   * The desktop header on every app page from 761px up.
+   */
+  desktopHeader?: ReactNode;
+  /** Application pages share Home’s phone controls. */
+  phoneChrome: ReactNode;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
   /**
@@ -111,53 +86,11 @@ function useHasNavigated(pathname: string | null): boolean {
   return navigated;
 }
 
-const PageTransition = React.ViewTransition ?? React.Fragment;
-
-function pageTransitionName(pathname: string | null, home: boolean) {
-  if (home) return "blast-home";
-  const asset = pathname?.match(/^\/(coin|presale)\/([^/]+)\/?$/);
-  return asset && (asset[1] === "coin" || isPresaleId(asset[2]!)) ? "blast-asset" : "blast-page";
-}
-
-/** Peer portfolio sections keep their mounted summary and list controls. */
-function pageIdentity(pathname: string | null): string {
-  const path = pathname ?? "";
-  return portfolioTabAt(path) === null ? path : PORTFOLIO_PATH;
-}
-
 /** A page's first surface: the right column's first card lines up with it. */
-const SURFACE = "[data-surface], .card, .seg";
-
-/** Only a drawn element can be measured: a step a page keeps mounted but hides reports an empty box at the page's origin. */
-function drawn(node: Element | null | undefined): node is HTMLElement {
-  if (!(node instanceof HTMLElement)) return false;
-  const box = node.getBoundingClientRect();
-  return box.width > 0 || box.height > 0;
-}
-
-/**
- * The page's first drawn surface, the one the column's first card lines up
- * with. A hidden one is skipped: Create and Launch keep a visited step mounted
- * and hidden, and measuring that would put the column at the top of the page,
- * under the step bar.
- */
-function firstSurface(head: Element | null | undefined): HTMLElement | null {
-  for (let node = head?.nextElementSibling; node; node = node.nextElementSibling) {
-    if (drawn(node) && node.matches(SURFACE)) return node;
-    // A block of the page can be a box-less or hidden wrapper, so look inside it either way.
-    for (const surface of node.querySelectorAll<HTMLElement>(SURFACE)) if (drawn(surface)) return surface;
-    if (drawn(node)) return node;
-  }
-  return null;
-}
+const SURFACE = "[data-surface], .card";
 
 function isEditable(target: EventTarget | null): target is HTMLElement {
   return target instanceof HTMLElement;
-}
-
-/** Whether a modal layer (a later section's sheet) is open; shortcuts then stay quiet. */
-function dialogOpen(): boolean {
-  return document.querySelector('dialog[open], [aria-modal="true"]') !== null;
 }
 
 export function AppShell({ renderAvatar, ...props }: AppShellProps) {
@@ -174,392 +107,306 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
   );
 }
 
-/** Portfolio and Settings carry their own wallet actions, so the shell shows no balance or Fund there (Topbar board). */
-function pageHasWalletActions(pathname: string | null): boolean {
-  return /^\/(?:portfolio|settings)(?:\/|$)/.test(pathname ?? "");
-}
-
+/** Only routes with content in the parallel @rail slot reserve a desktop column. */
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/presale" || pathname === BONDING_PATH || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || (home && aside === null);
+  if (home) return true;
+  if (!pathname || pathname.startsWith("/dev/")) return aside == null;
+  return pathname !== "/invites" && !pathname.startsWith("/presale/");
 }
 
-function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
-  if (hidden) return null;
-  return <ShellAside {...props} />;
+/** The fallback phone header hands a focused control to the board's matching one. */
+function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return null;
+  const name = focused.getAttribute("aria-label");
+  const selector = focused.hasAttribute("data-header-launch")
+    ? "[data-header-launch]"
+    : name ? '[aria-label="' + CSS.escape(name) + '"]' : null;
+  return selector ? board.querySelector<HTMLElement>(selector) : null;
+}
+
+/** Same first paint while a page hydrates or Home streams its board. */
+export function PendingPhoneFrame({ current, strip = true, onSearch, onSwap }: Readonly<{
+  current: "home" | "launch" | null;
+  /** Holds the 24h strip's row while it loads. A page without one passes false. */
+  strip?: boolean;
+  onSearch: () => void;
+  onSwap: () => void;
+}>) {
+  return <>
+    <PhoneHeader accountState="loading" homeHref={HOME_PATH} ticker={strip && <PhoneTicker buy={null} pending />} wallet={null} />
+    <div className={styles.homeFallbackTabs}>
+      <PhoneTabBar current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
+    </div>
+  </>;
+}
+
+/** The Home controls occupy their final slots while the board streams in. */
+function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
+  guest: boolean;
+  onSearch: () => void;
+  onSwap: () => void;
+}>) {
+  const fallback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const header = fallback.current;
+    const shell = header?.parentElement;
+    if (!header || !shell) return;
+
+    const needsHomeMarker = !CSS.supports("selector(:has(*))");
+    const sync = () => {
+      const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")]
+        .find((board) => (board.hasAttribute("data-desktop-home") ? board : board.querySelector("[data-header-launch]"))?.getClientRects().length);
+      if (!shown) {
+        delete shell.dataset.homeBoard;
+        return;
+      }
+      const focus = shell.dataset.homeBoard ? null : homeHeaderFocusTarget(header, shown);
+      shell.dataset.homeBoard = "ready";
+      focus?.focus({ preventScroll: true });
+      if (!needsHomeMarker) handoff.disconnect();
+    };
+    const handoff = new MutationObserver(sync);
+    handoff.observe(shell, { attributeFilter: ["hidden"], childList: true, subtree: true });
+    sync();
+    return () => {
+      handoff.disconnect();
+      delete shell.dataset.homeBoard;
+    };
+  }, []);
+  return (
+    <div className={styles.homeHeaderFallback} ref={fallback}>
+      <div className={dockStyles.dock}>
+        <Link href={LAUNCH_PATH} data-header-launch="" aria-label="Launch" className={dockStyles.launch}><span aria-hidden="true">+</span> Launch</Link>
+        {!guest && <DockSkeleton />}
+      </div>
+      <div className={styles.homeHeaderPhone} data-kit="">
+        <PendingPhoneFrame current="home" onSearch={onSearch} onSwap={onSwap} />
+      </div>
+    </div>
+  );
+}
+
+function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly<{
+  onFeedback: () => void;
+  moreRef: RefObject<HTMLButtonElement | null>;
+  current: ShellNavKey | null; onSearch: () => void; onSwap: () => void;
+}>) {
+  const keys = useHeaderExtras().railKeys;
+  return <>
+    <div className={styles.places}>
+      <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
+        <SwapIcon />
+      </BoardAction>
+      <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
+      <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
+        <SearchIcon />
+      </BoardAction>
+    </div>
+    <RailUtilities />
+  </>;
+}
+
+function RailUtilities() {
+  const { soundKey, railKeys } = useHeaderExtras();
+  const status = useContext(DesktopHealth);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useShellAction("openServiceStatus", () => { trigger.current?.focus({ preventScroll: true }); trigger.current?.click(); });
+  const sound = useSoundState();
+  const speaker = useRef<HTMLButtonElement>(null);
+  const [soundOpen, setSoundOpen] = useState(false);
+  useShellAction("openSound", () => setSoundOpen(true));
+  return <div className={styles.utilities}>
+    <BoardAction ref={speaker} surface="navigation" className={styles.navItem} aria-label="Sound" aria-description={sound.label}
+      aria-haspopup="dialog" aria-expanded={soundOpen} aria-keyshortcuts={soundKey && keyShortcuts(soundKey)}
+      data-sound-on={sound.on || undefined} title={sound.label} onClick={() => setSoundOpen(true)}>
+      <SoundGlyph state={sound} />
+    </BoardAction>
+    <AudioMenu profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger: speaker }} />
+    {status && <ServiceStatusButton trigger={trigger} status={status} hotkey={railKeys?.service} />}
+  </div>;
+}
+
+function RailMore({ current, trigger, onFeedback }: Readonly<{
+  current: ShellNavKey | null;
+  trigger: RefObject<HTMLButtonElement | null>;
+  onFeedback: () => void;
+}>) {
+  const { railKeys } = useHeaderExtras();
+  useShellAction("openMore", () => {
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.click();
+  });
+  return (
+    <BlastMenu
+      anchored
+      className={styles.moreMenu}
+      label="More"
+      placement={moreMenuPlacement}
+      trigger={<BlastMenuTrigger render={<BoardAction ref={trigger} surface="navigation" />} data-more-navigation="" aria-keyshortcuts={railKeys && keyShortcuts(railKeys.more)} aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
+    >
+      {MORE_TOOLS.map(({ href, Icon, item, label }) => (
+        <BlastMenuLinkItem closeOnClick aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
+          <Icon />
+          {label}
+        </BlastMenuLinkItem>
+      ))}
+      <BlastMenuItem className={styles.mitem} aria-haspopup="dialog" onClick={onFeedback}>
+        <PencilIcon />Send feedback
+      </BlastMenuItem>
+      {[
+        { href: SITE_DOCS_URL, label: "Docs", Icon: DocsIcon },
+        { href: SITE_MAP_URL, label: "How Blast works", Icon: MapIcon },
+        { href: SITE_X_URL, label: "X", Icon: XIcon },
+        { href: SITE_TELEGRAM_URL, label: "Telegram", Icon: TelegramIcon },
+      ].map(({ href, label, Icon }) => (
+        <BlastMenuLinkItem closeOnClick className={styles.mitem} key={href} render={<Link href={href} target="_blank" rel="noopener noreferrer" />}>
+          <Icon /> {label}<span className="sr-only">, opens in a new tab</span>
+        </BlastMenuLinkItem>
+      ))}
+    </BlastMenu>
+  );
+}
+
+function moreMenuPlacement(): BlastMenuPlacement {
+  return { side: "right", align: "start", sideOffset: 12, alignOffset: -6, avoid: "shift", originX: "0px" };
+}
+
+function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
+  return {
+    onSearch: () => { if (!home || !run("openHomeSearch")) run("openSearch"); },
+    onSwap: () => { if (!run("openHomeSwap")) run("openTrade"); },
+  };
+}
+
+function activeNavItem(missing: boolean, override: AppShellProps["currentItem"], pathname: string | null, viewer: AppShellProps["viewer"]) {
+  if (missing) return null;
+  return override !== undefined ? override : shellNavKeyFor(pathname, viewer?.callsign ?? null);
+}
+
+function shellRouteAttributes(home: boolean, homeHeader: boolean, noAside: boolean) {
+  return {
+    "data-home": home || undefined,
+    "data-home-header": homeHeader || undefined,
+    "data-no-aside": noAside || undefined,
+  };
 }
 
 function ShellFrame({
-  accountMenuItems,
   signedIn,
   viewer,
   viewerLoading = false,
-  viewerError = false,
-  onRetryAccount,
-  onRetryPortfolio,
-  onSoundToggle,
-  signInHref,
-  onSignOut,
-  portfolio,
   unreadCount = 0,
   subscribeNotificationArrivals,
-  notificationsHref = null,
+  notificationsHref,
   banner,
+  cover,
   aside,
-  asideMini,
-  asideActions,
   home: homeOverride,
+  homeHeader = false,
+  phoneChrome,
+  desktopHeader,
   currentItem,
   overlays,
   children,
 }: AppShellProps) {
   const pathname = usePublicPathname();
-  const topbar = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const header = topbar.current;
-    if (!header) return;
-    const measure = () => header.parentElement?.style.setProperty("--shell-topbar-height", `${header.getBoundingClientRect().height}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
+  const pageRef = useShellPageRestoration(pathname);
   const navigated = useHasNavigated(pathname);
-  const router = useRouter();
-  const prefs = useShellPrefs();
   const run = useShellActions();
-  const toast = useToast();
-  // Detached menu triggers share their shell handles.
-  const accountMenu = useMenuHandle<undefined>();
-  const createMenu = useMenuHandle<CreateMenuPayload>();
+  useToastAfterReload();
   const home = homeOverride ?? isHomePath(pathname);
-  const transitionName = pageTransitionName(pathname, home);
-  const transitionProps = "ViewTransition" in React ? { name: transitionName, default: "blast-route", update: "none" } : {};
   const noAside = pageHidesAside(pathname, home, aside);
   const [missingPage, setMissingPage] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const current = missingPage ? null : currentItem !== undefined ? currentItem : shellNavKeyFor(pathname, viewer?.callsign ?? null);
-  const ownProfile = viewer?.callsign ? profilePath(viewer.callsign) : signInHref;
+  const current = activeNavItem(missingPage, currentItem, pathname, viewer);
 
-  // Search shortcut: `/`.
+  // Desktop Home handles its own remappable search shortcut.
+  const homeKeys = useHeaderExtras().railKeys;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const action = shortcutFor(event, isEditable(event.target) ? event.target : null, dialogOpen());
+      if (homeKeys) return;
+      const action = shortcutFor(event, isEditable(event.target) ? event.target : null, shortcutBlocked(event.target));
       if (!action) return;
       event.preventDefault();
       run(action);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [run]);
+  }, [homeKeys, run]);
 
-  const logOut = () => {
-    if (!onSignOut) return;
-    void onSignOut().catch(() => toast("Sign-out did not finish. You are still signed in. Try again."));
-  };
-
-  const runOr = (name: ShellActionName) => () => {
-    run(name);
-  };
-
-  const signIn = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (run("openSignIn")) event.preventDefault();
-  };
-
-  const account = signedIn && !viewerLoading ? viewer : null;
-  const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, onFund: runOr("openFund") };
+  const { onSearch, onSwap } = shellActionHandlers(run, home);
 
   return (
-    <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
+    <HomeAppearance>
+    <DesktopNotifications value={
+      <NotificationsIconLink
+        hotkey={homeKeys?.notifications}
+        count={unreadCount}
+        subscribeArrivals={subscribeNotificationArrivals}
+        current={current === "alerts"}
+        href={notificationsHref}
+      />
+    }>
+      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} {...shellRouteAttributes(home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
-          <RailHeader mini={prefs.railMini} />
-          <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-          <button aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")} type="button">
-            <SwapIcon />
-            <span>Swap</span>
-          </button>
-          <LaunchDestinations current={current} />
-          <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
-          <BlastMenuTrigger
-            aria-label="Create"
-            className={clsx(styles.navItem, styles.railCreate)}
-            data-create-action=""
-            handle={createMenu}
-            payload="rail"
-          >
-            <PlusIcon />
-            <span>Create</span>
-          </BlastMenuTrigger>
-          <div className={styles.railSpacer} />
-          <div className={styles.railFooter}>
-            <Button aria-haspopup="dialog" className={styles.navItem} onClick={() => setFeedbackOpen(true)} variant="nav">
-              <PencilIcon />
-              <span>Send feedback</span>
-            </Button>
-            <RailLinks />
-            <ServiceStatus />
-          </div>
+          <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={onSearch} onSwap={onSwap} />
         </nav>
 
-        <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
-          <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
-            <BrandMark />
-            <b>blast</b>
-          </Link>
-          <span className={styles.topbarTools}>
-            <ServiceStatus mobile />
-            <IconButton aria-keyshortcuts="/" aria-label="Search" className={styles.topbarTool} onClick={runOr("openSearch")} size="chip" title="Search (/)">
-              <SearchIcon />
-            </IconButton>
-            <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />
-          </span>
-          {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={viewerError} loading={viewerLoading} signedIn={signedIn} />}
-          <NotificationsIconLink
-            count={unreadCount}
-            subscribeArrivals={subscribeNotificationArrivals}
-            current={current === "alerts"}
-            href={notificationsHref}
-            onAction={runOr("openNotifications")}
-          />
-          <BlastMenuTrigger
-            aria-label="Create"
-            className={clsx(uiSlots.iconButton, styles.createAction)}
-            data-create-action=""
-            handle={createMenu}
-            title="Create"
-          >
-            <PlusIcon />
-          </BlastMenuTrigger>
-          <TopbarAccount
-            handle={accountMenu}
-            loading={viewerLoading}
-            signedIn={signedIn}
-            error={viewerError}
-            onRetry={onRetryAccount}
-            onSignIn={signIn}
-            profileCurrent={current === "profile"}
-            signInHref={signInHref}
-            viewer={account}
-          />
-        </header>
+        {homeHeader && <StreamingHomeHeader guest={!signedIn && !viewerLoading} onSearch={onSearch} onSwap={onSwap} />}
+        {desktopHeader && <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div>}
+        {!homeHeader && <div className={styles.phoneChrome} data-kit="">{phoneChrome}</div>}
 
         <main className={styles.main} data-shell-column="" id="main">
           {banner}
-          <PageTransition {...transitionProps} key={pageIdentity(pathname)}>
-            <div className={styles.view} id="view">
-              <CoinPageWalletContext value={<ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" />}>
-                <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
-              </CoinPageWalletContext>
-            </div>
-          </PageTransition>
+          <div className={styles.view} id="view" key={pathname} ref={pageRef}>
+            <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
+          </div>
+          {cover}
         </main>
 
-        <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={prefs.asideCollapsed} mini={asideMini} pathname={pathname}>
-          {aside}
-        </PageAside>
-
-        <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
-          <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-          <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={runOr("openTrade")} type="button">
-            <SwapIcon />
-            Swap
-          </button>
-          <LaunchDestinations current={current} mobile />
-          <MoreNavigation createMenu={createMenu} key={pathname} onFeedback={() => setFeedbackOpen(true)} />
-        </nav>
+        {noAside ? null : <ShellAside pathname={pathname}>{aside}</ShellAside>}
       </div>
-      <AccountMenu
-        handle={accountMenu}
-        onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
-        onLogOut={logOut}
-        onProfile={() => router.push(ownProfile)}
-        onSettings={() => router.push(SETTINGS_PATH)}
-        onInvites={() => router.push(INVITES_PATH)}
-        theme={prefs.theme}
-        viewer={account}
-      >
-        {accountMenuItems?.(() => accountMenu.close())}
-      </AccountMenu>
-      <CreateMenu handle={createMenu} />
-      <FeedbackSheet open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+    </DesktopNotifications>
+      <FeedbackSheet finalFocus={moreRef} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       {overlays}
-    </>
+    </HomeAppearance>
   );
 }
 
-function LaunchDestinations({ current, mobile = false }: Readonly<{ current: ShellNavKey | null; mobile?: boolean }>) {
-  const Item = mobile ? TabItem : RailItem;
+function RailItem({ item, label, href, icon, current, hotkey }: Readonly<{ hotkey?: string; item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
-    <>
-      <Item current={current} href={BONDING_PATH} icon={<CurveIcon />} item="bonding" label="Bonding" />
-      <Item current={current} href={PRESALES_PATH} icon={<TicketIcon />} item="presales" label="Presales" />
-    </>
-  );
-}
-
-type WalletSize = Extract<ControlSize, "chip" | "sm">;
-
-function ShellWallet({ pathname, hidden, portfolio, onRetry, onFund, size, available = true, pending = false }: Readonly<{
-  available?: boolean; pending?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; onFund: () => void; size: WalletSize;
-}>) {
-  if ((!available && !pending) || pageHasWalletActions(pathname)) return null;
-  if (size === "sm" && !pathname?.startsWith("/coin/")) return null;
-  const controls = <>
-    <AccountBalance hidden={hidden} onRetry={onRetry} portfolio={portfolio} size={size} />
-    <FundButton onFund={onFund} size={size} />
-  </>;
-  return size === "sm" ? <span className={styles.pageWallet} inert={pending || undefined}>{controls}</span> : controls;
-}
-
-/** The bar's Fund: neutral like the rest of the chrome, so each page keeps its own one pink action (2026-11-14). */
-function FundButton({ onFund, size }: Readonly<{ onFund: () => void; size: WalletSize }>) {
-  return (
-    <Button className={styles.deposit} onClick={onFund} size={size} variant="secondary">
-      Fund
-    </Button>
-  );
-}
-
-/** The brand mark: the Blast helmet, decorative beside the wordmark (owner, 2026-10-29: always the helmet, never the bolt). */
-function BrandMark() {
-  return <HelmetMark className={styles.mark} />;
-}
-
-function AccountMessage({ error, loading, signedIn }: Readonly<{ error: boolean; loading: boolean; signedIn: boolean }>) {
-  if (loading) return null;
-  return error || signedIn ? <p className={styles.accountMessage} role="status">Your account could not load.</p> : null;
-}
-
-function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
-  handle: MenuHandle<undefined>;
-  loading: boolean;
-  signedIn: boolean;
-  error: boolean;
-  onRetry?: () => void;
-  onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
-  signInHref: string;
-  profileCurrent: boolean;
-  viewer: ShellViewer | null;
-}>) {
-  if (loading) return <div aria-hidden="true" className={styles.accountPlaceholder} />;
-  if (!viewer) {
-    if (error || signedIn) return <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
-    return (
-      <Link className={clsx(actionClasses.ink, styles.topbarSignin)} href={signInHref} onClick={onSignIn} prefetch={false}>
-        Sign in
-      </Link>
-    );
-  }
-  return (
-    <BlastMenuTrigger
-      aria-label="Account menu"
-      className={styles.topbarAvatar}
-      data-current={profileCurrent || undefined}
-      handle={handle}
-      title="Account menu"
-    >
-      <ShellAvatar size={32} viewer={viewer} />
-    </BlastMenuTrigger>
-  );
-}
-
-function RailHeader({ mini }: Readonly<{ mini: boolean }>) {
-  return (
-    <div className={styles.railTop}>
-      <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
-        <BrandMark />
-        <b>blast</b>
-      </Link>
-      <IconButton
-        aria-expanded={!mini}
-        aria-label={mini ? "Expand sidebar" : "Collapse sidebar"}
-        className={styles.railToggle}
-        onClick={() => setShellPref("railMini", !mini)}
-        size="chip"
-        title={mini ? "Expand" : "Collapse"}
-      >
-        <PanelLeftIcon />
-      </IconButton>
-    </div>
-  );
-}
-
-function RailItem({
-  item,
-  label,
-  href,
-  icon,
-  current,
-  onAction,
-  prefetch,
-}: Readonly<{
-  item: ShellNavKey;
-  label: string;
-  href: string | null;
-  icon: ReactNode;
-  current: ShellNavKey | null;
-  onAction?: () => void;
-  prefetch?: boolean;
-}>) {
-  const content = (
-    <>
+    <Link aria-current={current === item ? "page" : undefined} aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-label={label} title={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
       {icon}
-      <span>{label}</span>
-    </>
-  );
-  if (href === null) {
-    return (
-      <button className={styles.navItem} onClick={onAction} type="button">
-        {content}
-      </button>
-    );
-  }
-  return (
-    <Link
-      aria-current={current === item ? "page" : undefined}
-      className={styles.navItem}
-      href={href}
-      prefetch={prefetch}
-    >
-      {content}
     </Link>
   );
 }
 
 function NotificationsIconLink({
+  hotkey,
   href,
   count,
   current,
-  onAction,
   subscribeArrivals,
-}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; subscribeArrivals?: SubscribeNotificationArrivals }>) {
+}: Readonly<{ hotkey?: string; href: string; count: number; current: boolean; subscribeArrivals?: SubscribeNotificationArrivals }>) {
   const halo = useRef<HTMLSpanElement>(null);
   const badgeRef = useRef<HTMLElement>(null);
   useNotificationFeedback(subscribeArrivals, halo, badgeRef);
-  const label = count > 0 ? `Notifications, ${count} unread` : "Notifications";
-  const dot = <NotificationBadge count={count} ref={badgeRef} />;
-  const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
-  if (href === null) {
-    return (
-      <IconButton aria-label={label} className={styles.nb} onClick={onAction} size="chip" title="Notifications">
-        <BellIcon />
-        {pulse}
-        {dot}
-      </IconButton>
-    );
-  }
   return (
     <IconButtonLink
       aria-current={current ? "page" : undefined}
-      aria-label={label}
-      className={styles.nb}
+      aria-label={count > 0 ? `Signals, ${count} unread` : "Signals"}
+      aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
       href={href}
-      size="chip"
-      title="Notifications"
+      size="sm"
+      title="Signals"
     >
       <BellIcon />
-      {pulse}
-      {dot}
+      <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />
+      <NotificationBadge count={count} ref={badgeRef} />
     </IconButtonLink>
   );
 }
@@ -571,66 +418,35 @@ function NotificationBadge({ count, ref }: Readonly<{ count: number; ref: React.
   return <em aria-hidden="true" className={styles.badgeDot} data-empty={count === 0 ? "" : undefined} ref={ref}>{lastCount > 99 ? "99+" : lastCount}</em>;
 }
 
-function TabItem({
-  item,
-  label,
-  href,
-  icon,
-  current,
-  prefetch,
-}: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null; prefetch?: boolean }>) {
-  return (
-    <Link aria-current={current === item ? "page" : undefined} href={href} prefetch={prefetch}>
-      {icon}
-      {label}
-    </Link>
-  );
-}
-
 /**
- * The right column (FEATURE-MAP §1.6): sticky so a tall column scrolls with
- * the page until its end, then sticks (`top = min(0, viewport − height)`),
- * with its first card level with the page's first surface. On Home it has
- * the "Trending coins" header and folds to a 44px expand button.
+ * The right column: sticky under the header, so a tall column scrolls with the page until its end,
+ * then sticks (`top = min(header, viewport − height)`), with its first card level with the page's
+ * first surface.
  */
-function ShellAside({
-  home,
-  collapsed,
-  mini,
-  actions,
-  pathname,
-  children,
-}: Readonly<{
-  home: boolean;
-  collapsed: boolean;
-  mini?: ReactNode;
-  actions?: ReactNode;
-  pathname: string | null;
-  children: ReactNode;
-}>) {
+function ShellAside({ pathname, children }: Readonly<{ pathname: string | null; children: ReactNode }>) {
   const asideRef = useRef<HTMLElement>(null);
-  const fullRef = useRef<HTMLDivElement>(null);
-  const miniButton = useRef<HTMLButtonElement>(null);
-  const fullButton = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const aside = asideRef.current;
     if (!aside) return;
     const place = () => {
       if (getComputedStyle(aside).display === "none") return;
-      const shell = aside.parentElement;
+      const mainTop = document.getElementById("main")?.getBoundingClientRect().top ?? 0;
       const head = document.getElementById("view")?.querySelector<HTMLElement>("[data-page-head]");
-      const surface = firstSurface(head);
-      const card = fullRef.current?.querySelector<HTMLElement>("[data-aside-card], .card");
-      const headerHeight = shell?.querySelector("[data-shell-topbar]")?.getBoundingClientRect().height ?? 0;
-      if (!head?.closest("[data-sale-page]") && !collapsed && shell && surface && card) {
+      const next = head?.nextElementSibling;
+      const surface = next?.matches(SURFACE) ? next : (next?.querySelector(SURFACE) ?? next);
+      const card = aside.querySelector<HTMLElement>("[data-aside-card], .card");
+      if (!head?.closest("[data-sale-page]") && surface && card) {
         const cardOffset = card.getBoundingClientRect().top - aside.getBoundingClientRect().top;
-        const pageOffset = surface.getBoundingClientRect().top - (document.getElementById("main")?.getBoundingClientRect().top ?? 0);
+        const pageOffset = surface.getBoundingClientRect().top - mainTop;
         aside.style.marginTop = `${Math.max(0, pageOffset - cardOffset)}px`;
       } else {
         aside.style.marginTop = "";
       }
-      aside.style.top = `${collapsed ? headerHeight : Math.min(headerHeight, window.innerHeight - aside.offsetHeight)}px`;
+      // The page starts under the header's own row, which holds its height before the header mounts.
+      const headerHeight = mainTop - (aside.parentElement?.getBoundingClientRect().top ?? 0);
+      aside.style.top = `${Math.min(headerHeight, window.innerHeight - aside.offsetHeight)}px`;
+      aside.dataset.placed = "";
     };
     place();
     const observer = new ResizeObserver(place);
@@ -645,66 +461,18 @@ function ShellAside({
       window.removeEventListener("resize", place);
       aside.removeEventListener("animationend", place);
     };
-  }, [collapsed, pathname]);
-
-  const toggle = (from: "full" | "mini") => {
-    const source = from === "full" ? fullButton.current : miniButton.current;
-    const focused = document.activeElement === source;
-    setShellPref("asideCollapsed", !collapsed);
-    // Focus moves to the button in the other layer once it shows.
-    const target = from === "full" ? miniButton.current : fullButton.current;
-    const root = source?.closest("[data-blast-ui]");
-    const moveFocus = () => {
-      if (!focused || !target?.isConnected || root?.getAttribute("data-aside") !== (from === "full" ? "collapsed" : "open")) return;
-      if (document.activeElement !== source && document.activeElement !== document.body) return;
-      if (getComputedStyle(target).visibility === "hidden") window.requestAnimationFrame(moveFocus);
-      else target.focus({ preventScroll: true });
-    };
-    window.requestAnimationFrame(moveFocus);
-  };
+  }, [pathname]);
 
   return (
-    <aside aria-label={pathname === "/create" || pathname === "/dev/social/create" ? "Presale preview and publishing" : pathname === "/launch" ? "Launch preview and launching" : home ? "Trending coins" : "What's happening"} className={styles.aside} data-shell-column="" id="aside" ref={asideRef}>
-      <div className={clsx(styles.asideLayer, styles.asideFull)} key={pageIdentity(pathname)} ref={fullRef}>
-        {home ? (
-          <div className={styles.asideHead}>
-            <h2>Trending coins</h2>
-            <span className={styles.asideActs}>
-              {actions}
-              <button
-                aria-controls="aside"
-                aria-expanded={!collapsed}
-                aria-label="Collapse trending coins"
-                className="icon-btn"
-                onClick={() => toggle("full")}
-                ref={fullButton}
-                title="Collapse"
-                type="button"
-              >
-                <PanelRightIcon />
-              </button>
-            </span>
-          </div>
-        ) : null}
-        {children}
-      </div>
-      {home ? (
-        <div className={clsx(styles.asideLayer, styles.asideMini)}>
-          <button
-            aria-controls="aside"
-            aria-expanded={!collapsed}
-            aria-label="Expand trending coins"
-            className={clsx("icon-btn", styles.asideExpand)}
-            onClick={() => toggle("mini")}
-            ref={miniButton}
-            title="Expand"
-            type="button"
-          >
-            <PanelRightIcon />
-          </button>
-          {mini}
-        </div>
-      ) : null}
+    <aside aria-label="What's happening" className={styles.aside} data-shell-column="" id="aside" ref={asideRef}>
+      <div className={styles.asideCards} key={pathname}>{children}</div>
     </aside>
   );
+}
+
+function useShellPageRestoration(pathname: string) {
+  // Home already owns a richer snapshot, including filters.
+  return useListRestoration("page:" + pathname, null, () => undefined, {
+    enabled: !!pathname && !isHomePath(pathname),
+  });
 }

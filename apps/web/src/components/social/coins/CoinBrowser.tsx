@@ -1,9 +1,10 @@
 "use client";
 
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -50,18 +51,18 @@ export function CoinBrowser({ coins, mode, load, state, onState, children, owned
     <FieldGroup className={styles.tpSearch}><span aria-hidden="true"><SearchIcon /></span><TextField aria-label="Search your coins" autoComplete="off" maxLength={200} onChange={event => onState({ search: event.target.value, page: 1 })} placeholder="Search name, ticker or coin type" type="search" value={state.search} /></FieldGroup>
     <div className={styles.browserMeta}><span role="status">{!result ? <SkeletonLine label="Finding coins" status={false} /> : `${total} ${total === 1 ? "coin" : "coins"}`}</span></div>
     <div aria-busy={!result || undefined} className={styles.browserRows} ref={rows}>
-      <CoinBrowserRows result={result} search={state.search} hideSmall={owned && hideSmallBalances} retry={() => setRetry(value => value + 1)}>{children}</CoinBrowserRows>
+      <CoinBrowserRows clear={() => onState({ search: "", page: 1 })} result={result} search={state.search} hideSmall={owned && hideSmallBalances} retry={() => setRetry(value => value + 1)}>{children}</CoinBrowserRows>
     </div>
     <Pager onPage={next => { onState({ ...state, page: next }); rows.current?.scrollTo({ top: 0, behavior: "instant" }); }} page={page} pages={pages} pending={!result} what="coins" />
   </div>;
 }
 
-function CoinBrowserRows({ result, search, hideSmall, retry, children }: Readonly<{ result?: { error?: string; result?: HoldingsPage }; search: string; hideSmall: boolean; retry: () => void; children: (coins: readonly WalletCoinView[]) => ReactNode }>) {
-  if (result?.error) return <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title={result.error} />;
+function CoinBrowserRows({ result, search, hideSmall, retry, children, clear }: Readonly<{ clear: () => void; result?: { error?: string; result?: HoldingsPage }; search: string; hideSmall: boolean; retry: () => void; children: (coins: readonly WalletCoinView[]) => ReactNode }>) {
+  if (result?.error) return <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} role="alert" title={result.error} />;
   if (!result?.result) return <CoinRowsLoading label="Loading your coins" />;
   if (result.result.coins.length) return children(result.result.coins);
-  if (search) return <EmptyState role="status" title="No matching coins">{hideSmall ? "Try another search or show small balances in Portfolio." : "Try another search."}</EmptyState>;
+  if (search) return <EmptyState icon={<SearchIcon />} action={<KitButton onClick={clear}>Clear search</KitButton>} role="status" title="No matching coins">{hideSmall ? "Try another search or show small balances in Portfolio." : "Try another search."}</EmptyState>;
   return hideSmall
-    ? <EmptyState title="No visible coins">Show small balances in Portfolio to see every coin.</EmptyState>
-    : <EmptyState title="No coins yet">Deposit to get started.</EmptyState>;
+    ? <EmptyState icon={<WalletIcon />} title="No visible coins">Show small balances in Portfolio to see every coin.</EmptyState>
+    : <EmptyState icon={<WalletIcon />} title="No coins yet">Deposit to get started.</EmptyState>;
 }

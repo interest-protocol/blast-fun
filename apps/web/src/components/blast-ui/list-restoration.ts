@@ -1,5 +1,6 @@
 "use client";
 
+import { isOverviewReturn } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 type Position = Readonly<{ top: number; left: number; row: string | null; offset: number; focus: string | null }>;
@@ -76,11 +77,20 @@ export function rememberListOrigin(href: string): void {
   stageListOrigin(href);
 }
 
+function homeTab(tab: unknown) {
+  if (tab === "launches") return "Launches";
+  if (tab === "trending") return "Trending";
+  if (tab === "posts") return "Theses";
+  return undefined;
+}
+
 function stageListOrigin(href: string): void {
   try {
     window.sessionStorage.setItem("blast:list-origin", JSON.stringify({
       from: window.location.href,
+      fromLength: window.history.length,
       fromEntry: window.navigation?.currentEntry?.key,
+      tab: savedList<{ tab?: string }>("home")?.value.tab,
       to: new URL(href, window.location.href).href,
       at: Date.now(),
     }));
@@ -101,8 +111,14 @@ function scroller(root: HTMLElement): HTMLElement {
 
 const restorableRow = "[data-list-row]:not([data-visual-copy] *)";
 
+// A coin can occupy several lanes at once. Keep the public coin key intact
+// for row motion, but distinguish anchors when restoring browser history.
+function anchorOf(row: HTMLElement) {
+  return row.dataset.listLane ? JSON.stringify([row.dataset.listLane, row.dataset.listRow]) : row.dataset.listRow;
+}
+
 function rowAt(root: HTMLElement, key: string | null): HTMLElement | undefined {
-  return Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => row.dataset.listRow === key);
+  return Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => anchorOf(row) === key);
 }
 
 function positionOf(root: HTMLElement, target?: Element | null): Position {
@@ -111,7 +127,7 @@ function positionOf(root: HTMLElement, target?: Element | null): Position {
   const focused = document.activeElement;
   const origin = target && root.contains(target) ? target : focused && root.contains(focused) ? focused : null;
   const row = origin?.closest<HTMLElement>(restorableRow) ?? Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => row.getBoundingClientRect().bottom > edge);
-  return { top: scroll.scrollTop, left: scroll.scrollLeft, row: row?.dataset.listRow ?? null, offset: (row?.getBoundingClientRect().top ?? edge) - edge,
+  return { top: scroll.scrollTop, left: scroll.scrollLeft, row: row ? anchorOf(row) ?? null : null, offset: (row?.getBoundingClientRect().top ?? edge) - edge,
     focus: target?.closest("a[href]")?.getAttribute("href") ?? (focused?.matches("a[href]") && root.contains(focused) ? focused.getAttribute("href") : null) };
 }
 
@@ -122,7 +138,7 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
   const edge = documentScroll ? 0 : scroll.getBoundingClientRect().top;
   const end = documentScroll ? window.innerHeight : edge + scroll.clientHeight;
   for (const row of root.querySelectorAll<HTMLElement>(restorableRow)) {
-    const key = row.dataset.listRow;
+    const key = anchorOf(row);
     if (!key || !surviving.has(key)) continue;
     const rect = row.getBoundingClientRect();
     if (rect.bottom <= edge || rect.top >= end) continue;
@@ -134,25 +150,16 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
   }
 }
 
-/** Update a list entry that already has a detail page in its forward history. */
-export function updateSavedList<T>(identity: string, value: T, root: HTMLElement | null): void {
-  const state = window.history.state;
-  const previous = state?.[STATE_KEY]?.[identity];
-  if (!previous || !root) return;
-  window.history.replaceState({
-    ...state,
-    [STATE_KEY]: { ...state[STATE_KEY], [identity]: { value, position: positionOf(root) } },
-  }, "");
-}
-
 function restorePosition(root: HTMLElement, position: Position): void {
   const scroll = scroller(root);
   const row = rowAt(root, position.row);
   const edge = scroll === document.scrollingElement ? 0 : scroll.getBoundingClientRect().top;
   scroll.scrollTop = row ? scroll.scrollTop + row.getBoundingClientRect().top - edge - position.offset : position.top;
   scroll.scrollLeft = position.left;
-  const focus = row && [row, ...row.querySelectorAll<HTMLElement>("a[href]")].find(link => link.matches("a[href]") && link.getAttribute("href") === position.focus);
-  focus?.focus({ preventScroll: true });
+  const focus = position.focus && [row ?? root, ...(row ?? root).querySelectorAll<HTMLElement>("a[href]")].find(
+    link => link.matches("a[href]") && link.getAttribute("href") === position.focus && !link.closest("[inert]"),
+  );
+  if (focus) focus.focus({ preventScroll: true });
 }
 
 /** Restore content first, then anchor once its local loading has settled. No timed scroll retries. */
@@ -160,7 +167,7 @@ export function useListRestoration<T>(
   identity: string,
   value: T | (() => T),
   restore: (value: T) => void,
-  { restoreOnMount = "always" }: Readonly<{ restoreOnMount?: "always" | "history-traversal" }> = {},
+  { restoreOnMount = "always", enabled = true }: Readonly<{ restoreOnMount?: "always" | "history-traversal"; enabled?: boolean }> = {},
 ) {
   const root = useRef<HTMLDivElement>(null);
   const current = useRef({ value, restore });
@@ -169,7 +176,7 @@ export function useListRestoration<T>(
   useLayoutEffect(() => { saveChanges.current?.(); }, [value]);
   useLayoutEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || !enabled) return;
     const historyOnly = restoreOnMount === "history-traversal";
     let observer: MutationObserver | undefined;
     let frame = 0;
@@ -230,7 +237,12 @@ export function useListRestoration<T>(
       window.dispatchEvent(new window.Event("blast:capture-content"));
       writeEntry(target);
     };
-    const restoreEntry = () => {
+    const restoreEntry = (event?: Event) => {
+      if (event && isOverviewReturn(event)) {
+        observer?.disconnect();
+        window.cancelAnimationFrame(frame);
+        return;
+      }
       keepEntryCurrent = false;
       waitingForPosition = false;
       window.clearTimeout(scrollTimer);
@@ -263,7 +275,7 @@ export function useListRestoration<T>(
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target instanceof Element ? event.target : null;
       const link = target?.closest<HTMLAnchorElement>("a[href]");
-      if (link && link.origin === window.location.origin && link.target !== "_blank") {
+      if (link && !link.hasAttribute("data-page-return") && link.origin === window.location.origin && link.target !== "_blank") {
         capture(target);
         stageListOrigin(link.href);
       }
@@ -298,8 +310,18 @@ export function useListRestoration<T>(
       window.removeEventListener("blast:capture-lists", pagehide);
       window.removeEventListener(traversalEvent, restoreEntry);
     };
-  }, [identity, restoreOnMount]);
+  }, [identity, restoreOnMount, enabled]);
   return root;
+}
+
+/** On Back, mount as many rows as the user left before measuring the list.
+ * Read only the pending traversal. A reload or a fresh Home link starts at page one. */
+export function initialListContent<T>(identity: string, fallback: T): T {
+  const entry = traversedEntry;
+  if (!entry?.snapshot || typeof window === "undefined" || entry.href !== window.location.href ||
+      entry.entry !== window.navigation?.currentEntry?.key) return fallback;
+  const content = entry.snapshot.content as Record<string, T> | undefined;
+  return content?.[identity] ?? fallback;
 }
 
 /** Ordered items belong to the same history entry as its controls and scroll anchor. */
@@ -313,24 +335,37 @@ export function saveListContent<T>(identity: string, value: T): void {
   window.history.replaceState({ ...state, blastListContent: { ...state.blastListContent, [identity]: value } }, "");
 }
 
+/** Keep this above any keyed market that can remount during a router refresh. */
+export type ListVisit<T> = { current: { identity: string; entry: string; pathname: string; value: T } | null };
+export function useListVisit<T>(): ListVisit<T> {
+  return useRef<ListVisit<T>["current"]>(null);
+}
+
 export function useListContent<T>(
-  identity: string,
+  identity: string | null,
   value: T,
   restore: (value: T) => void,
-  { restoreOnMount = false } = {},
+  { restoreOnMount = false, visit: visitRef }: { restoreOnMount?: boolean; visit?: ListVisit<T> } = {},
 ): void {
+  const initial = useRef(value);
   const current = useRef({ value, restore });
   useLayoutEffect(() => { current.current = { value, restore }; });
   useLayoutEffect(() => {
+    if (identity === null) {
+      if (visitRef) visitRef.current = null;
+      return;
+    }
     const capture = () => {
       saveListContent(identity, current.current.value);
     };
     const back = () => {
+      if (visitRef) visitRef.current = null;
       restoreTraversedLists();
       const saved = savedListContent<T>(identity);
       if (saved !== undefined) current.current.restore(saved);
+      else if (visitRef) current.current.restore(initial.current);
     };
-    if (restoreTraversedLists() || restoreOnMount) back();
+    if (restoreTraversedLists() || (restoreOnMount && !visitRef)) back();
     window.addEventListener("blast:capture-content", capture);
     window.addEventListener(LIST_TRAVERSAL_EVENT, back);
     window.addEventListener("popstate", back);
@@ -339,7 +374,24 @@ export function useListContent<T>(
       window.removeEventListener(LIST_TRAVERSAL_EVENT, back);
       window.removeEventListener("popstate", back);
     };
-  }, [identity, restoreOnMount]);
+  }, [identity, restoreOnMount, visitRef]);
+
+  // A refresh can replace history.state and remount a market in the same commit.
+  // Never reuse a choice for a new history entry, even if its URL is identical.
+  useLayoutEffect(() => {
+    if (!visitRef || identity === null) return;
+    // After Back, a new link can replace a forward entry without increasing history.length.
+    // On older browsers only recover at the original URL. Chart changes explicitly carry the choice.
+    const entry = window.navigation?.currentEntry?.key ?? window.history.length + ":" + window.location.href;
+    const pathname = window.location.pathname;
+    const previous = visitRef.current;
+    const same = previous?.identity === identity && previous.entry === entry && previous.pathname === pathname;
+    const saved = savedListContent<T>(identity);
+    const choice = saved !== undefined ? saved : same ? previous.value : initial.current;
+    visitRef.current = { identity, entry, pathname, value: choice };
+    if (same && saved === undefined && choice !== initial.current) saveListContent(identity, choice);
+    if (choice !== current.current.value) current.current.restore(choice);
+  });
 }
 
 /** The destination entry keeps its own contextual Back link, including browsers without Navigation API. */
@@ -348,9 +400,16 @@ const originSnapshot = (): string | null => {
   return typeof origin === "string" ? origin : null;
 };
 const serverOrigin = () => null;
-export function listOriginHistoryState(): Readonly<{ blastOrigin: string | null; blastOriginEntry?: string }> {
+export function listOriginHistoryState(): Readonly<{ blastOrigin: string | null; blastOriginEntry?: string; blastOriginLength?: number; blastHomeTab?: string }> {
   const entry = window.history.state?.blastOriginEntry;
-  return { blastOrigin: originSnapshot(), blastOriginEntry: typeof entry === "string" ? entry : undefined };
+  const label = window.history.state?.blastHomeTab;
+  const length = window.history.state?.blastOriginLength;
+  return {
+    blastOrigin: originSnapshot(),
+    blastOriginEntry: typeof entry === "string" ? entry : undefined,
+    ...(typeof label === "string" ? { blastHomeTab: label } : {}),
+    ...(typeof length === "number" ? { blastOriginLength: length } : {}),
+  };
 }
 
 function writeListOrigin(state: ReturnType<typeof listOriginHistoryState>): void {
@@ -406,7 +465,12 @@ export function useListOrigin(route: string): string | null {
       window.sessionStorage.removeItem("blast:list-origin");
       const from = new URL(pending.from);
       if (from.origin !== window.location.origin) return;
-      writeListOrigin({ blastOrigin: from.href, blastOriginEntry: typeof pending.fromEntry === "string" ? pending.fromEntry : undefined });
+      writeListOrigin({
+        blastOrigin: from.href,
+        blastHomeTab: homeTab(pending.tab),
+        blastOriginLength: Number.isSafeInteger(pending.fromLength) ? pending.fromLength : undefined,
+        blastOriginEntry: typeof pending.fromEntry === "string" ? pending.fromEntry : undefined,
+      });
     } catch { /* A direct visit or unavailable storage uses the default Back link. */ }
   }, [route]);
   return origin;

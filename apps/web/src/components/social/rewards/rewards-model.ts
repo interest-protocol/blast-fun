@@ -1,4 +1,5 @@
-import { atomsGrouped, atomsValue, HIDDEN_AMOUNT, qty, usd } from "@blast/core/web/format.ts";
+import { addExact, exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
+import { ago, atomsGrouped, atomsValue, HIDDEN_AMOUNT, qty, usd } from "@blast/core/web/format.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import type {
   RewardAmounts,
@@ -37,6 +38,8 @@ export type RewardCoinView = Readonly<{
   symbol: string;
   iconUrl: string | null;
   quoteSymbol: string;
+  /** The quote coin's type, for its logo beside an amount. */
+  quoteType?: string;
   /** Published rounds, or null when the web records none (then only payouts are counted). */
   rounds: number | null;
   payouts: number;
@@ -45,6 +48,7 @@ export type RewardCoinView = Readonly<{
   usd: number | null;
   lastMs: number;
   /** Unpaid, by why it waits (the reward relay's record): `next` is queued for automatic delivery; `unpayable` is set aside after delivery failures. */
+  currentUsd?: SocialRewardCoin["current_usd"];
   waiting: Readonly<Record<WaitKind, RewardAmountsView | null>>;
 }>;
 
@@ -56,6 +60,7 @@ export type RewardPayoutView = Readonly<{
   symbol: string;
   iconUrl: string | null;
   quoteSymbol: string;
+  quoteType?: string;
   round: number;
   amounts: RewardAmountsView;
   atMs: number;
@@ -70,6 +75,7 @@ type CoinMeta = Readonly<{
   iconUrl: string | null;
   saleDecimals: number;
   quoteSymbol: string;
+  quoteType: string;
   quoteDecimals: number;
   vaultId?: string;
 }>;
@@ -86,6 +92,7 @@ function metaOf(coin: SocialRewardCoin): CoinMeta {
     iconUrl: coin.icon_url || null,
     saleDecimals: coin.sale_decimals,
     quoteSymbol: coin.quote_symbol,
+    quoteType: coin.quote_type,
     quoteDecimals: coin.quote_decimals,
     ...(coin.presale_id === null ? { vaultId: coin.vault_id } : {}),
   };
@@ -155,10 +162,12 @@ export function rewardCoins(
       symbol: meta.symbol,
       iconUrl: meta.iconUrl,
       quoteSymbol: meta.quoteSymbol,
+      quoteType: meta.quoteType,
       rounds: coin.rounds,
       payouts: coin.payouts,
       received,
-      usd:
+      currentUsd: coin.current_usd,
+      usd: coin.current_usd ? (coin.current_usd.received === null ? null : Number(coin.current_usd.received)) :
         (received.coin > 0 && coinPx === null) ||
         (received.quote > 0 && quotePx === null)
           ? null
@@ -189,6 +198,7 @@ export function rewardPayouts(
         symbol: coin.symbol,
         iconUrl: coin.iconUrl,
         quoteSymbol: coin.quoteSymbol,
+        quoteType: coin.quoteType,
         round: Number(payout.round_number) + 1,
         amounts: {
           coin: units(payout.meme_amount, coin.saleDecimals),
@@ -214,7 +224,7 @@ export function rewardsView(
     latest: rewardPayouts(page.payouts, rewardCoinMeta(page.coins)),
   };
 }
-export type RewardsView = ReturnType<typeof rewardsView>;
+export type RewardsView = ReturnType<typeof rewardsView> & { waitingComplete?: boolean };
 
 /* ---------------- strings ---------------- */
 
@@ -260,6 +270,20 @@ export function exactAmountsText(amounts: RewardAmountsView, symbol: string, quo
 }
 
 /** What came in, across coins (the gate's `rwGrandTxt`): `≈ $76.73`, `≈ $72.46 + LUMN`, or every coin's amounts when no dollar figure is known. */
+/** Keep relay delivery and wallet action separate. Never total a partially priced group. */
+export function waitingTotal(coins: readonly RewardCoinView[], kind: WaitKind) {
+  const waiting = coins.filter(coin => coin.waiting[kind]);
+  if (!waiting.length) return null;
+  let sum = { n: 0n, scale: 0 };
+  for (const coin of waiting) {
+    const value = exactDecimal(coin.currentUsd?.[kind]);
+    if (value === null) return null;
+    sum = addExact(sum, value);
+  }
+  const text = fixedExact(sum, 2);
+  return sum.n > 0n && text === "0.00" ? "<$0.01" : "$" + groupDigits(text);
+}
+
 export function grandText(coins: readonly RewardCoinView[]): string {
   const known = coins.filter((coin) => coin.usd !== null);
   const unknown = coins.filter((coin) => coin.usd === null);
@@ -275,13 +299,10 @@ export function grandText(coins: readonly RewardCoinView[]): string {
 export const anyUsd = (coins: readonly RewardCoinView[]) =>
   coins.some((coin) => coin.usd !== null);
 
-/** How long ago (the gate's `rwWhen`): `just now`, `6 min ago`, `18 h ago`, `2 d ago`. */
+/** How long ago, as every list says it: `now`, `6m ago`, `18h ago`, `2d ago`. */
 export function whenText(atMs: number, nowMs: number): string {
-  const seconds = Math.max(0, (nowMs - atMs) / 1000);
-  if (seconds < 45) return "just now";
-  if (seconds < 3_600) return `${Math.round(seconds / 60)} min ago`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3_600)} h ago`;
-  return `${Math.round(seconds / 86_400)} d ago`;
+  const age = ago(atMs, nowMs);
+  return age === "now" ? age : age + " ago";
 }
 
 /** Whether a share waits that the relay sends with the next payout (the gate's `why: 'next'`). */
@@ -322,14 +343,12 @@ export function payoutLabel(
   return `${payout.name}, round ${payout.round}: ${masked(exactAmountsText(payout.amounts, payout.symbol, payout.quoteSymbol), hidden)}, ${whenText(payout.atMs, nowMs)}. ${payout.selfClaimed ? "Claimed by your wallet" : "Sent by Blast"}. Opens the transaction on ${explorer}`;
 }
 
-/** A collapsed coin's line (the gate's `rwCoinHTML`): `Last 6 h ago · 12 rounds`, `· 7 payouts` when not every round paid. */
+/** A collapsed coin's line: `6h ago · 12 payouts`. Rounds show when the coin opens. */
 export function coinSub(coin: RewardCoinView, nowMs: number): string {
   if (coin.payouts === 0) return "Awaiting first payout";
   const payouts = `${coin.payouts} ${coin.payouts === 1 ? "payout" : "payouts"}`;
-  if (coin.rounds === null)
-    return `Last ${whenText(coin.lastMs, nowMs)} · ${payouts}`;
-  const rounds = `${coin.rounds} ${coin.rounds === 1 ? "round" : "rounds"}`;
-  return `Last ${whenText(coin.lastMs, nowMs)} · ${payouts}${coin.payouts !== coin.rounds ? ` · ${rounds}` : ""}`;
+  // One short line: when, then how many. Rounds show when the coin opens.
+  return `${whenText(coin.lastMs, nowMs)} · ${payouts}`;
 }
 
 /** A collapsed coin's value: dollars when known, else its coin amount; and the coin amount under it. */
@@ -338,9 +357,11 @@ export function coinValue(
   hidden: boolean,
 ): Readonly<{ top: string; bottom: string }> {
   const amount = masked(amountsText(coin.received, coin.symbol, coin.quoteSymbol), hidden);
+  // Dollars only (USDC, no coin side) already read as dollars on top: no second line saying the same.
+  const dollarsOnly = coin.received.coin === 0 && coin.quoteSymbol === "USDC";
   return {
     top: amount,
-    bottom: coin.usd !== null ? masked(`≈ ${coin.usd > 0 && coin.usd < 0.01 ? "<$0.01" : usd(coin.usd, 2)}`, hidden) : "",
+    bottom: coin.usd !== null && !dollarsOnly ? masked(`≈ ${coin.usd > 0 && coin.usd < 0.01 ? "<$0.01" : usd(coin.usd, 2)}`, hidden) : "",
   };
 }
 
@@ -349,10 +370,6 @@ export function coinTotalText(coin: RewardCoinView, hidden: boolean): string {
   return `Received ${masked(amountsText(coin.received, coin.symbol, coin.quoteSymbol), hidden)}`;
 }
 
-/** "Show 10 more" while rows are left. */
-export function moreText(left: number): string {
-  return `Load more payouts (${Math.min(left, RW_MORE)})`;
-}
 
 /** The toast when a payout arrives (the gate's `rwReceive`). */
 export function payoutToast(

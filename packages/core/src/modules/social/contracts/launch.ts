@@ -80,6 +80,7 @@ export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
 /** Asks for `coin_published`; a client whose response schema predates the field must not receive it. */
 export const LAUNCH_COIN_PUBLISHED_CAPABILITY = "coin_published";
 export const LAUNCH_CATALOG_QUOTES_CAPABILITY = "catalog_quotes";
+export const LAUNCH_PROGRESS_CAPABILITY = "launch_progress";
 export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
 /** Asks for `launch_fee`, and for `rules.creation_fee` to include it; an older strict client must not receive the field. */
 export const LAUNCH_FEE_CAPABILITY = "launch_fee";
@@ -304,12 +305,24 @@ export const launchPostQuantumDeliverySchema = z.strictObject({
 });
 export type LaunchPostQuantumDelivery = Readonly<z.infer<typeof launchPostQuantumDeliverySchema>>;
 
+// Only the owning account can request these references. A digest is not proof of payment.
+const progressStep = z.strictObject({
+  digest: z.string().min(1).max(64),
+  package: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  corePackage: z.string().regex(SUI_OBJECT_ID_PATTERN).optional(),
+});
+
 export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: true, symbol: true }).extend({
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
   creation_stamp: launchCreationStampSchema.optional(),
   can_request_edit: z.literal(true).optional(),
   /** The coin already exists on chain: the draft can only finish its launch, never be reset or abandoned. */
   coin_published: z.literal(true).optional(),
+  launch_progress: z.strictObject({
+    creator: z.string().regex(SUI_OBJECT_ID_PATTERN),
+    publish_coin: progressStep.optional(),
+    create_launch: progressStep.optional(),
+  }).optional(),
   post_quantum: launchPostQuantumTermsSchema.optional(),
   payment_state: z.enum(["legacy", "waiting", "paid", "refunding", "refunded"]).optional(),
   launch_fee: launchFeeSchema.optional(),

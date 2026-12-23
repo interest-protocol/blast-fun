@@ -2,7 +2,7 @@ import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
 
 import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, qm, qp, qs, qty, quoteOf, readsInCoin, timeLeft, usd, venueName, personName } from "@blast/core/web/format.ts";
+import { atomsValue, qm, qs, qty, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
@@ -64,7 +64,7 @@ export type CommitSaleRead = Readonly<{
     min_commitment_atoms: string | null;
     wallet_cap_atoms: string | null;
   }>;
-  terms: Readonly<{ eligible_uncapped_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; supply: Readonly<{ total: string }> }> | null;
+  terms: Readonly<{ eligible_uncapped_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; launch_price_usd?: string | null; launch_price_quote?: string | null; supply: Readonly<{ total: string }> }> | null;
   vesting: Readonly<{ start_ms: number; cliff_end_ms: number; end_ms: number }> | null;
 }>;
 
@@ -295,29 +295,35 @@ function buyerVestingFact(buyer: NonNullable<CommitSaleRead["terms"]>["buyer_ves
   return { label: "Buyer vesting", value: `Over ${vestingDurationText(Number(buyer.duration_ms))}`, note: `From your claim${buyer.cliff_ms !== "0" ? ` · ${vestingDurationText(Number(buyer.cliff_ms))} cliff` : ""}` };
 }
 
-/** The three fact tiles of §11, with the reference's own words and formats. */
+/**
+ * The three fact tiles of §11: backers' entry market cap, the launch market
+ * cap, then buyer vesting. Market caps, never per-token prices (owner ruling,
+ * 2026-12-17: those numbers are too small to grasp).
+ */
 export function saleFacts(detail: CommitSaleRead): readonly SaleFact[] {
-  const quote = quoteOf(detail.presale);
-  const price = decimal(detail.terms?.presale_price_usd ?? null);
   const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
-  // R3-40: a SUI sale's price and FDV read in SUI (`qp`, `qs`), the FDV exact from the price and the supply's atoms.
-  const coinPrice = exactDecimal(detail.terms?.presale_price_quote ?? null);
-  const total = detail.terms?.supply.total ?? null;
-  const coinFdv = coinPrice === null || total === null || !/^(0|[1-9][0-9]*)$/.test(total)
-    ? null
-    : qs({ symbol: quote.symbol, decimals: coinPrice.scale + detail.presale.sale_decimals }, { usd: null, atoms: (coinPrice.n * BigInt(total)).toString() });
-  const coin = readsInCoin(quote);
-  const priceText = coin ? qp(quote, { usd: null, quote: detail.terms?.presale_price_quote ?? null }) : price === null ? null : usd(price, 6);
-  const fdvText = coin ? coinFdv : price === null || supply === null ? null : short(price * supply);
+  const entry = saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null);
+  const launch = saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null);
   return [
-    { label: "Presale price", value: priceText ?? "—", note: `per ${detail.presale.symbol}` },
-    {
-      label: "FDV at presale",
-      value: fdvText ?? "—",
-      note: supply === null ? null : `${qty(supply)} supply`,
-    },
+    { label: "Backers’ entry MCap", value: entry ?? "—", note: supply === null ? null : `${qty(supply)} supply` },
+    { label: "Launch MCap", value: launch ?? "—", note: "at the pool’s opening price" },
     buyerVestingFact(detail.terms?.buyer_vesting),
   ];
+}
+
+/** A per-token price times the total supply, compact: in dollars for a USDC sale, in the coin for any other (R3-40, `qs`), exact from the atoms. */
+function saleMcap(detail: CommitSaleRead, priceUsd: string | null, priceQuote: string | null): string | null {
+  const quote = quoteOf(detail.presale);
+  const total = detail.terms?.supply.total ?? null;
+  if (readsInCoin(quote)) {
+    const coinPrice = exactDecimal(priceQuote);
+    return coinPrice === null || total === null || !/^(0|[1-9][0-9]*)$/.test(total)
+      ? null
+      : qs({ symbol: quote.symbol, decimals: coinPrice.scale + detail.presale.sale_decimals }, { usd: null, atoms: (coinPrice.n * BigInt(total)).toString() });
+  }
+  const price = decimal(priceUsd);
+  const supply = atomsValue(total, detail.presale.sale_decimals);
+  return price === null || supply === null ? null : short(price * supply);
 }
 
 /**
@@ -350,22 +356,5 @@ export function saleDialogLine(detail: CommitSaleRead, nowMs: number): string {
     default:
       return `Closes in ${timeLeft(Math.max(0, sale.end_ms - nowMs))}.`;
   }
-}
-
-/**
- * The footer link of the sale dialog, and *only* of the sale dialog: a quiet
- * `sheet-link` with a chevron next to a primary action (a pending sale's
- * "Notify me"), and a full-width line button when it stands alone.
- *
- * **This is the reference's rule, and it is the opposite of what
- * `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both say.** Driven in the
- * gate: a pending sale renders `a.sheet-link` and every other state renders
- * `a.btn.btn-line.btn-lg.btn-block`. The reference's own comment says why
- * ("next to a primary action it is a quiet link, as in the Blast dialog;
- * alone it is the button"). Recorded in the ticket as a documentation defect,
- * not resolved here: the gate wins (OA-23).
- */
-export function saleFooterLinkStyle(phase: PresalePhase): "quiet" | "button" {
-  return phase === "pending" ? "quiet" : "button";
 }
 

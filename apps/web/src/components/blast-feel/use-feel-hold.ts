@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { FEEL_CHARGING_CLASS, flashBar, flyBall, shakeBall } from "./feel-ball.ts";
@@ -21,7 +22,7 @@ import { motionAllowed } from "./feel-sound-pref.ts";
  *    plays `error`, shakes the ball where it stands for 220 ms, removes it and
  *    hands its own words to `onRefused` (the surface toasts them). Nothing is
  *    sent;
- * 2. **the flight**: `fire`, then the ball arcs into the sale's bar
+ * 2. **the flight**: the ball arcs into the sale's bar
  *    (`bar`, at the raise's own fill) and the bar flashes. Under reduced
  *    motion there is no ball at all and the commit goes at once;
  * 3. **the commit** (`onBlast`). The ball is not the success signal: the
@@ -167,10 +168,10 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
             bar = now.bar?.(button) ?? null;
             return bar ? barLandingPoint(bar.getBoundingClientRect(), now.fill ?? 0, 1) : null;
           },
-          shake: () => shakeBall(host, rect, release.level),
-          fly: (landing) => flyBall(host, rect, landing, release.level),
+          shake: () => behindModal(button) ? Promise.resolve() : shakeBall(host, rect, release.level),
+          fly: (landing) => behindModal(button) ? Promise.resolve() : flyBall(host, rect, landing, release.level),
           flash: () => {
-            if (bar) flashBar(bar);
+            if (bar && !behindModal(bar)) flashBar(bar);
           },
           commit: (amountUsd) => latest.current.onBlast(amountUsd),
           refused: (message) => latest.current.onRefused?.(message),
@@ -200,7 +201,6 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
           scope: timers,
           events: button.ownerDocument.defaultView ?? button.ownerDocument,
           clicks: button.ownerDocument,
-          play,
           availableUsd: () => {
             const available = latest.current.availableUsd;
             return typeof available === "function" ? available() : available;
@@ -224,7 +224,7 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
         contains: (node) => node instanceof Node && button.contains(node),
       });
     },
-    [play, provided, released, scopeRef],
+    [provided, released, scopeRef],
   );
   const onContextMenu = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if ((gestureRef.current?.gesture.phase ?? "idle") !== "idle") event.preventDefault();

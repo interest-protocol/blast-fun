@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { VestingAttempt } from "@blast/core/modules/vesting/model.ts";
-import { executeReviewedVesting, VestingReviewRequiredError, VestingSubmissionPendingError } from "./execute-reviewed.ts";
+import { executeReviewedVesting, VestingReviewRequiredError, VestingSubmissionPendingError, WalletRejectedError } from "./execute-reviewed.ts";
 
 const attempt: VestingAttempt = {
   request_id: "attempt",
@@ -21,6 +21,7 @@ function fixture(
     sponsored?: boolean;
     lostResponse?: boolean;
     reject?: boolean;
+    signFailure?: boolean;
     expires?: boolean;
     wrongDigest?: boolean;
     refusal?: string;
@@ -41,6 +42,7 @@ function fixture(
       calls.push("sign");
       assert.deepEqual(bytes, new Uint8Array([1, 2, 3]));
       if (options.reject) throw new Error("Wallet rejected");
+      if (options.signFailure) throw new Error("Wallet signer unavailable.");
       if (options.expires) reviewed.expires_at_ms = 1;
       return "signature";
     },
@@ -105,11 +107,19 @@ test("lost sponsor response reconciles the original digest without submitting tw
   );
   assert.deepEqual(f.calls, ["refresh", "sign", "sponsor", "refresh"]);
 });
-test("wallet refusal sends nothing", async () => {
+test("wallet refusal sends nothing and reads as a cancel, not a review to redo", async () => {
   const f = fixture({ reject: true });
   await assert.rejects(
     executeReviewedVesting(f.reviewed, f.dependencies),
-    (error: unknown) => error instanceof VestingReviewRequiredError && /Wallet rejected/.test(error.message),
+    (error: unknown) => error instanceof WalletRejectedError && !(error instanceof VestingReviewRequiredError),
+  );
+  assert.deepEqual(f.calls, ["refresh", "sign", "refresh"]);
+});
+test("a wallet that fails to sign is a failure, never a cancel", async () => {
+  const f = fixture({ signFailure: true });
+  await assert.rejects(
+    executeReviewedVesting(f.reviewed, f.dependencies),
+    (error: unknown) => error instanceof VestingReviewRequiredError && /signer unavailable/.test(error.message),
   );
   assert.deepEqual(f.calls, ["refresh", "sign", "refresh"]);
 });

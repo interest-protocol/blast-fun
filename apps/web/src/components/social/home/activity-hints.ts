@@ -148,6 +148,25 @@ function selectedActivity(hint: Extract<Hint, { type: "activity" }>): Selected {
     ...(hint.usd ? { usd: hint.usd } : {}),
     ...(hint.timestamp_ms ? { timestampMs: hint.timestamp_ms } : {}),
     ...(hint.venue ? { venue: hint.venue } : {}),
+    ...(hint.fees ? { fees: hint.fees } : {}),
+  } };
+}
+
+function selectedProvisional(hint: Extract<Hint, { type: "activity_provisional" }>): Selected {
+  const checkpoint = Number(hint.activity_id.split(":", 1)[0]);
+  if (!Number.isSafeInteger(checkpoint)) return {};
+  return { trade: {
+    coinType: hint.coin_type,
+    checkpoint,
+    cursor: hint.activity_id,
+    kind: hint.kind,
+    quoteAtoms: hint.quote_atoms,
+    quoteType: hint.quote_type,
+    venue: hint.venue,
+    provisional: true,
+    ...(hint.actor ? { actor: hint.actor } : {}),
+    ...(hint.usd ? { usd: hint.usd } : {}),
+    ...(hint.timestamp_ms ? { timestampMs: hint.timestamp_ms } : {}),
   } };
 }
 
@@ -155,6 +174,8 @@ function selectedBy(hint: Hint | null): Selected {
   switch (hint?.type) {
     case "activity":
       return selectedActivity(hint);
+    case "activity_provisional":
+      return selectedProvisional(hint);
     case "presale_lifecycle":
       return { presaleId: hint.presale_id, lifecycle: hint.state };
     case "metadata":
@@ -318,6 +339,9 @@ export class ActivityHints {
       case "metadata":
         if (this.#phase !== "hello") this.#hint(message);
         return;
+      case "activity_provisional":
+        if (this.#phase === "live") this.#provisional(message);
+        return;
       default:
         return;
     }
@@ -369,6 +393,27 @@ export class ActivityHints {
     this.#look("hint", this.#phase === "live" ? selected : {
       ...selected, commitment: undefined, trade: selected.trade && { ...selected.trade, timestampMs: undefined },
     });
+  }
+
+  /**
+   * A trade seen executed, before its checkpoint committed: raw hint listeners only (Home's cue). No surface
+   * looks, because no read has the row yet; the committed `activity` hint that follows does, and it is not a
+   * repeat of this one. Repeats of the provisional frame itself are dropped by its own key.
+   */
+  #provisional(frame: Readonly<Record<string, unknown>>): void {
+    if (typeof frame.activity_id !== "string") return;
+    const key = `p:${frame.activity_id}`;
+    if (this.#seen.has(key)) return;
+    const selected = selectedBy(hintOf(frame));
+    if (!selected.trade) return;
+    this.#seen.add(key);
+    if (this.#seen.size > REMEMBERED) this.#seen.delete(this.#seen.values().next().value as string);
+    this.#metric({ event: "hint", kind: "activity_provisional" });
+    if (!this.#deps.visible()) return;
+    const hint: FreshnessHint = Object.freeze({ atMs: this.#deps.now(), cause: "hint", ...selected });
+    for (const listener of this.#hintListeners) {
+      try { listener(hint); } catch { /* A cue's failure never costs a surface its look. */ }
+    }
   }
 
   /** Tells every surface to look, through its coalescer. */

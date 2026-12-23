@@ -1,0 +1,21 @@
+"use client";
+
+import { createContext, type ReactNode } from "react";
+
+export type Panel = "theme" | "guide";
+export const PaletteName = createContext<string | null>(null);
+export const HomeAppearanceMenu = createContext<((panel: Panel) => void) | null>(null);
+
+type Display = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  focus: boolean;
+  top: boolean;
+  setFocus: (focus: boolean) => void;
+  setTop: (open: boolean) => void;
+};
+export type DisplaySettings = Pick<Display, "open" | "setOpen" | "focus" | "setFocus">;
+export const HomeDisplay = createContext<Display | null>(null);
+
+/** The desktop bell shares the shell’s notification stream. */
+export const DesktopNotifications = createContext<ReactNode>(null);

@@ -40,10 +40,10 @@ function rig(overrides: Partial<HeldReleaseDeps> = {}) {
   return { deps, log };
 }
 
-test("R3-13: a release quotes, fires, flies, flashes the bar, then commits — and the hold itself never plays land", async () => {
+test("R3-13: a release quotes, flies, flashes the bar, then commits — and the hold itself never plays land", async () => {
   const { deps, log } = rig();
   assert.equal(await runHeldRelease(deps), "committed");
-  assert.deepEqual(log, ["quote:500", "play:fire", "landing", "fly", "flash", "commit:500"]);
+  assert.deepEqual(log, ["quote:500", "landing", "fly", "flash", "commit:500"]);
   assert.equal(log.includes("play:land"), false, "the ball is not the success signal: the commit host plays land on the route's answer");
 });
 
@@ -66,13 +66,13 @@ test("R3-13-AC-6: a commit that fails after the ball lands plays error and shows
     },
   });
   assert.equal(await runHeldRelease(deps), "failed");
-  assert.deepEqual(log, ["quote:500", "play:fire", "landing", "fly", "flash", "commit", "play:error", `refused:${FEEL_HOLD_FAILED}`]);
+  assert.deepEqual(log, ["quote:500", "landing", "fly", "flash", "commit", "play:error", `refused:${FEEL_HOLD_FAILED}`]);
 });
 
 test("R3-13-AC-7: under reduced motion no ball is made — no landing, no flight, no flash, no shake — and the commit goes on release with the same sounds", async () => {
   const sent = rig({ motion: false });
   assert.equal(await runHeldRelease(sent.deps), "committed");
-  assert.deepEqual(sent.log, ["quote:500", "play:fire", "commit:500"]);
+  assert.deepEqual(sent.log, ["quote:500", "commit:500"]);
   const refused = rig({ motion: false, quote: async () => "Not enough to cover it" });
   await runHeldRelease(refused.deps);
   assert.deepEqual(refused.log, ["play:error", "refused:Not enough to cover it"]);
@@ -86,7 +86,7 @@ test("R3-13: with no bar on screen there is no flight, and the commit goes at on
     },
   });
   await runHeldRelease(noBar.deps);
-  assert.deepEqual(noBar.log, ["quote:500", "play:fire", "landing", "commit:500"]);
+  assert.deepEqual(noBar.log, ["quote:500", "landing", "commit:500"]);
   const broken = rig({
     quote: async () => {
       throw new Error("offline");

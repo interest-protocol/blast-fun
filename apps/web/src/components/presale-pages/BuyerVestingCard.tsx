@@ -1,41 +1,52 @@
 "use client";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { diagnosticFor } from "#web/lib/errors.ts";
 
+import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
 
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
+import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
 
 const ZERO_ATOMS = 0n;
 
-/** Always present (the Sale board's Buyer vesting card): configured timing and actual escrow balances have separate meanings. */
+type BuyerTerms = NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"];
+
+function timingNote(terms: BuyerTerms): string {
+  if (terms === undefined) return "";
+  return terms === null ? "Tokens paid in full at claim" : "Starts when each buyer claims";
+}
+
+/**
+ * The Sale board's Buyer vesting card: configured timing and actual escrow balances have separate meanings. A cancelled
+ * sale has no claim to start a schedule, so only balances that already exist remain.
+ */
 export function BuyerVestingCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const client = useAppQueryClient();
   const query = useQuery({ ...presaleDetailQuery(detail.presale.presale_id), enabled: false }, client);
-  const terms = detail.terms?.buyer_vesting;
+  const cancelled = detail.presale.phase === "cancelled";
+  const terms = cancelled ? null : detail.terms?.buyer_vesting;
   const totals = detail.buyer_vesting;
   const pending = query.isFetching && (terms === undefined || totals === undefined);
   return (
-    <section aria-labelledby={`bvest-${detail.presale.presale_id.slice(-6)}`} className={cx("card sale-card")}>
-      <div className={cx("sec-title")}><h2 id={`bvest-${detail.presale.presale_id.slice(-6)}`}>Buyer vesting</h2><span>{terms ? "Starts when each buyer claims" : terms === null ? "Tokens paid in full at claim" : ""}</span></div>
+    <section aria-labelledby={`bvest-${detail.presale.presale_id.slice(-6)}`} className={clsx(cx("card sale-card"), fade.surface)}>
+      <div className={cx("sec-title")}><h2 id={`bvest-${detail.presale.presale_id.slice(-6)}`}>Buyer vesting</h2>{cancelled ? null : <span>{timingNote(terms)}</span>}</div>
       {pending ? <p aria-busy="true" aria-label="Loading buyer vesting" role="status"><SkeletonText>Buyer schedule and balances</SkeletonText></p> : null}
       <BuyerTiming terms={terms} pending={pending} />
       <BuyerBalances detail={detail} pending={pending} />
-      {query.isError ? <p className={cx("plain")} role="alert"><DiagnosticText message={diagnosticFor(`Couldn’t refresh buyer vesting.${totals ? " Showing the last known balances." : " Try again in a moment."}`, query.error)} /></p> : null}
-      {(query.isError || !pending && (terms === undefined || terms !== null && !totals)) ? <Button className={cx("row-retry")} onClick={() => void query.refetch()} size="sm">Try again</Button> : null}
+      {query.isError ? <p className={cx("plain")} role="alert">Couldn’t refresh buyer vesting.{totals ? " Showing the last indexed balances." : " Try again in a moment."}</p> : null}
+      {(query.isError || !pending && (terms === undefined || terms !== null && !totals)) ? <KitButton className={cx("row-retry")} onClick={() => void query.refetch()} size="xs">Try again</KitButton> : null}
     </section>
   );
 }
 
-function BuyerTiming({ terms, pending }: Readonly<{ terms: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; pending: boolean }>) {
+function BuyerTiming({ terms, pending }: Readonly<{ terms: BuyerTerms; pending: boolean }>) {
   if (terms === undefined) return pending ? null : <p className={cx("plain")} role="status">The buyer schedule is unavailable.</p>;
   if (terms === null) return null;
   return <>

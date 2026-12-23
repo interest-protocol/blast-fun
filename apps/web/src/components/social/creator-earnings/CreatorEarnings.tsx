@@ -1,13 +1,14 @@
 "use client";
 
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { AmountUnit } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
+import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 
 import Link from "next/link";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CreatorEarningsSkeleton } from "./CreatorEarningsSkeleton";
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Tooltip, TooltipSurface } from "#web/components/blast-ui/Tooltip.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
@@ -21,52 +22,34 @@ import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import type { CreatorEarningsRead } from "./use-creator-earnings";
 import { earningAmount } from "./earning-amount";
+import { allocationTarget, creatorTarget, PAY_COIN_TYPES } from "./earning-claims";
 import styles from "./CreatorEarnings.module.css";
-
-function collectionReceipt(row: CreatorEarning): string {
-  return `${row.received.meme}:${row.received.quote}`;
-}
-
-function creatorTarget(row: CreatorEarning, kind: "collect_fees" | "claim_residuals"): ClaimTarget {
-  return {
-    key: `${kind}:${row.vault_id}`,
-    kind,
-    presaleId: row.presale_id,
-    vaultId: row.vault_id,
-    ...(kind === "collect_fees" ? { collection: { received: collectionReceipt(row) } } : {}),
-    done: {
-      title: kind === "collect_fees" ? "Creator fees collected" : "Launch leftovers claimed",
-      sub: `${row.name} · now in your wallet`,
-    },
-  };
-}
+import { useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
 
 function Amounts({
   amounts,
   row,
   hidden,
   estimated = false,
-  exact = false,
 }: Readonly<{
   amounts: { meme: string; quote: string };
   row: CreatorEarning;
   hidden: boolean;
   estimated?: boolean;
-  exact?: boolean;
 }>) {
   return (
     <span className={styles.amounts}>
       <span className="num">
         <span className={styles.quantity}>
-          {hidden ? "••••" : earningAmount(amounts.meme, estimated, exact)}
-        </span>{" "}
-        <span className={styles.symbol}>{row.symbol}</span>
+          {hidden ? "••••" : earningAmount(amounts.meme, estimated)}
+        </span>
+        <AmountUnit unit={{ id: row.presale_id, symbol: row.symbol, iconUrl: row.icon_url || null }} />
       </span>
       <span className="num">
         <span className={styles.quantity}>
-          {hidden ? "••••" : earningAmount(amounts.quote, estimated, exact)}
-        </span>{" "}
-        <span className={styles.symbol}>{row.quote_symbol}</span>
+          {hidden ? "••••" : earningAmount(amounts.quote, estimated)}
+        </span>
+        <AmountUnit unit={{ id: row.quote_symbol, symbol: row.quote_symbol, coinType: PAY_COIN_TYPES[row.quote_symbol] }} />
       </span>
     </span>
   );
@@ -145,33 +128,11 @@ function TradingFeeHelp({ symbol }: Readonly<{ symbol: string }>) {
   );
 }
 
-function DetailsToggle({
-  expanded,
-  detailsId,
-  label,
-  onClick,
-}: Readonly<{ expanded: boolean; detailsId: string; label: string; onClick: () => void }>) {
-  return (
-    <DisclosureButton variant="ghost" size="sm"
-      aria-controls={detailsId}
-      aria-expanded={expanded}
-      aria-label={label}
-      className={styles.disclosure}
-      onClick={onClick}
-      type="button"
-    >
-      Details
-    </DisclosureButton>
-  );
-}
-
 function Earning({
   row,
   claims,
   hidden,
 }: Readonly<{ row: CreatorEarning; claims: Claims; hidden: boolean }>) {
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
   return (
     <div className={styles.earning}>
       <Link className={styles.name} href={presalePath(row.presale_id)}>
@@ -200,69 +161,24 @@ function Earning({
           }
         >
           <EarningsAction
-            ariaLabel={`Collect ${row.symbol} trading fees`}
+            ariaLabel={`Claim ${row.symbol} trading fees`}
             claims={claims}
             disabled={!row.collect || row.collection_status !== "ready"}
-            label="Collect"
+            label="Claim"
             target={creatorTarget(row, "collect_fees")}
           />
         </EarningRow>
-        <EarningRow
-          label="Launch leftovers"
-          amount={
-            row.residuals ? (
-              <Amounts amounts={row.residuals} row={row} hidden={hidden} />
-            ) : (
-              <span className={styles.localState}>Nothing to claim</span>
-            )
-          }
-        >
-          {row.residuals ? (
+        {row.residuals ? (
+          <EarningRow label="Launch leftovers" amount={<Amounts amounts={row.residuals} row={row} hidden={hidden} />}>
             <EarningsAction
               ariaLabel={`Claim ${row.symbol} launch leftovers`}
               claims={claims}
               label="Claim"
               target={creatorTarget(row, "claim_residuals")}
             />
-          ) : null}
-        </EarningRow>
+          </EarningRow>
+        ) : null}
       </div>
-      <DetailsToggle
-        detailsId={detailsId}
-        expanded={expanded}
-        label={`${row.symbol} earnings details`}
-        onClick={() => setExpanded(!expanded)}
-      />
-      <Collapse id={detailsId} open={expanded}><div className={styles.details}>
-        <dl>
-          <div className={styles.feeShare}>
-            <dt>Fee share</dt>
-            <dd className="num">{row.fee_share_bps / 100}%</dd>
-          </div>
-          <div>
-            <dt>Collected</dt>
-            <dd>
-              <Amounts amounts={row.received} row={row} hidden={hidden} exact />
-            </dd>
-          </div>
-          {row.collect ? (
-            <div className={styles.precision}>
-              <dt>Fee estimate · full precision</dt>
-              <dd>
-                <Amounts amounts={row.collect} row={row} hidden={hidden} estimated exact />
-              </dd>
-            </div>
-          ) : null}
-          {row.residuals ? (
-            <div className={styles.precision}>
-              <dt>Exact launch leftovers</dt>
-              <dd>
-                <Amounts amounts={row.residuals} row={row} hidden={hidden} exact />
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </div></Collapse>
     </div>
   );
 }
@@ -272,16 +188,7 @@ function Allocation({
   claims,
   hidden,
 }: Readonly<{ row: CreatorVesting; claims: Claims; hidden: boolean }>) {
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
-  const target: ClaimTarget = {
-    key: `vesting:${row.schedule_id}`,
-    kind: "claim_vesting",
-    presaleId: row.presale_id,
-    scheduleId: row.schedule_id,
-    vesting: { claimed: row.claimed, claimable: row.claimable },
-    done: { title: `Claimed your ${row.symbol}`, sub: `${row.name} · now in your wallet` },
-  };
+  const target = allocationTarget(row);
   return (
     <div className={styles.earning}>
       <Link className={styles.allocation} href={presalePath(row.presale_id)}>
@@ -309,34 +216,6 @@ function Allocation({
           )}
         </EarningRow>
       </div>
-      <DetailsToggle
-        detailsId={detailsId}
-        expanded={expanded}
-        label={`${row.symbol} allocation details`}
-        onClick={() => setExpanded(!expanded)}
-      />
-      <Collapse id={detailsId} open={expanded}><div className={styles.details}>
-        <dl>
-          <div>
-            <dt>Unlocked estimate · full precision</dt>
-            <dd className="num">
-              {hidden ? "••••" : earningAmount(row.claimable, true, true)} {row.symbol}
-            </dd>
-          </div>
-          <div>
-            <dt>Claimed</dt>
-            <dd className="num">
-              {hidden ? "••••" : earningAmount(row.claimed, false, true)} {row.symbol}
-            </dd>
-          </div>
-          <div>
-            <dt>Total allocation</dt>
-            <dd className="num">
-              {hidden ? "••••" : earningAmount(row.total, false, true)} {row.symbol}
-            </dd>
-          </div>
-        </dl>
-      </div></Collapse>
     </div>
   );
 }
@@ -382,20 +261,28 @@ function Refresh({ read }: Readonly<{ read: CreatorEarningsRead }>) {
   );
 }
 
+function EarningsHeader({ read, embedded }: Readonly<{ read: CreatorEarningsRead; embedded: boolean }>) {
+  return (
+    <div className={styles.header}>
+      {embedded ? <span /> : <h3>Creator earnings</h3>}
+      <span className="sr-only" role="status">
+        {read.refreshing ? "Updating…" : ""}
+      </span>
+      <Refresh read={read} />
+    </div>
+  );
+}
+
 export function CreatorEarnings({
   read,
   claims,
   hidden,
 }: Readonly<{ read: CreatorEarningsRead; claims: Claims; hidden: boolean }>) {
+  // Inside Claims, the section's header names it, so no card or title of its own.
+  const embedded = useHasClaimsTally();
   return (
-    <section aria-label="Creator earnings" className={styles.section}>
-      <div className={styles.header}>
-        <h3>Creator earnings</h3>
-        <span className="sr-only" role="status">
-          {read.refreshing ? "Updating…" : ""}
-        </span>
-        <Refresh read={read} />
-      </div>
+    <section aria-label="Creator earnings" className={embedded ? styles.embedded : styles.section}>
+      <EarningsHeader embedded={embedded} read={read} />
       {read.status === "loading" ? <CreatorEarningsSkeleton /> : null}
       {read.status === "ready" && read.refreshFailed ? (
         <p className={styles.note} role="alert">
@@ -403,14 +290,14 @@ export function CreatorEarnings({
         </p>
       ) : null}
       {read.status === "error" ? (
-        <EmptyState action={<Button onClick={read.retry}>Try again</Button>} role="alert" title="Creator earnings could not load">
+        <EmptyState action={<KitButton onClick={read.retry}>Try again</KitButton>} role="alert" title="Creator earnings could not load">
           {read.error}
         </EmptyState>
       ) : null}
       {read.status === "ready" ? (
         <>
           {read.earnings.length === 0 && read.vestings.length === 0 ? (
-            <EmptyState title="No creator earnings yet" />
+            <EmptyState icon={<BoltIcon />} title="No creator earnings yet" />
           ) : null}
           {read.earnings.map((row) => (
             <Earning claims={claims} hidden={hidden} key={row.vault_id} row={row} />
@@ -420,14 +307,15 @@ export function CreatorEarnings({
           ))}
           {read.loadingMore ? <CreatorEarningsSkeleton /> : null}
           {read.more ? (
-            <Button
-              aria-busy={read.loadingMore || undefined}
+            <KitButton
+              block
               className={styles.more}
-              disabled={read.loadingMore}
+              loading={read.loadingMore}
+              loadingLabel="Loading more"
               onClick={read.loadMore}
             >
               Load more
-            </Button>
+            </KitButton>
           ) : null}
         </>
       ) : null}

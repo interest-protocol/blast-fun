@@ -2,7 +2,7 @@ import { useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CreateForm } from "#web/components/social/create/CreateForm.tsx";
-import { QuotePicker } from "#web/components/social/create/QuotePicker.tsx";
+import { QuotePicker } from "#web/components/social/create/QuoteSheet.tsx";
 import { AllowlistReview } from "#web/components/social/create/AllowlistReview.tsx";
 import { useAllowlistUpload } from "#web/components/social/create/use-allowlist-upload.ts";
 import { createStore, issuesOf, useCreateState } from "#web/components/social/create/create-store.ts";
@@ -43,7 +43,7 @@ const request: typeof fetch = async (input, init) => {
 };
 
 function reset() {
-  createStore.reset({ phase: "ready", ownerId: "fixture", draftId: crypto.randomUUID(), draft: { ...filledSample(), eligibility: "allowlist", lift: true, lift_access: "anyone", lift_max_wallets: 40000, lift_min: 10, launch_when_filled: true },
+  createStore.reset({ phase: "ready", presaleFeeMist: 10_000_000_000n, ownerId: "fixture", draftId: crypto.randomUUID(), draft: { ...filledSample(), eligibility: "allowlist", lift: true, lift_access: "anyone", lift_max_wallets: 40000, lift_min: 10, launch_when_filled: true },
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], suiPrice: { usd_price: "3.42", as_of_ms: Date.now() },
     cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10000]], [CREATE_SUI_QUOTE_TYPE]: [[200, 10000]] }, bluefinOptions: { status: "ready", min_tick: -443636, max_tick: 443636 } });
 }

@@ -1,17 +1,23 @@
 "use client";
 
-import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { CreatorCapRow } from "#web/components/blast-ui/blocks/profile/CreatorCaps.tsx";
+import { claimCount, type ClaimCount } from "#web/components/blast-ui/blocks/profile/claim-count.ts";
+import { ClaimsSection, ClaimsTallyProvider, useClaimsPartsTotal, useClaimsReport, useHasClaimsTally } from "#web/components/blast-ui/blocks/profile/ClaimsSection.tsx";
+import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from "react";
 
-import type { HolderPayout, PendingCreatorClaim, Share, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
+import type { PendingCreatorClaim, WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { AmountUnit, type AmountUnitCoin } from "#web/components/blast-ui/blocks/coin/AmountUnit.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ClaimButton } from "#web/components/social/claim/ClaimButton.tsx";
 
@@ -19,12 +25,13 @@ import { browserMarketDependencies } from "../../launchpad/blast-infra-browser";
 import { shiftDecimal } from "../../launchpad/coin/coin-format";
 import { describeReason } from "../../launchpad/coin/coin-view";
 import { LIFECYCLE_LABELS, quoteSymbol } from "../../launchpad/discovery/discovery-model";
-import { creatorCapsClaimTarget, launchClaimTarget, type ClaimTarget } from "../claim/claims";
+import { creatorCapsClaimTarget, type ClaimTarget } from "../claim/claims";
 import type { Claims } from "../claim/use-claims";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import styles from "../creator-earnings/CreatorEarnings.module.css";
 import { earningAmount } from "../creator-earnings/earning-amount";
-import { readAccountCreatorClaimsPage, readHolderPayoutsPage, readLaunchFeesPage, readWalletCreatorClaimsPage } from "./launch-rewards-client";
+import { readAccountCreatorClaimsPage, readLaunchFeesPage, readWalletCreatorClaimsPage } from "./launch-rewards-client";
+import { combined, rowClaimTarget, settled } from "./launch-ledgers";
 import own from "./LaunchRewards.module.css";
 import { CreatorRightsSkeleton, LaunchRewardsSkeleton } from "./LaunchRewardsSkeleton";
 import { useWalletPages, type WalletPages } from "./use-wallet-pages";
@@ -44,75 +51,49 @@ function Pair({ meme, quote, row, hidden }: Readonly<{ meme: bigint; quote: bigi
   return (
     <span className={styles.amounts}>
       <span className="num">
-        <span className={styles.quantity}>{amount(meme, row.memeDecimals, hidden)}</span> <span className={styles.symbol}>{row.memeSymbol}</span>
+        <span className={styles.quantity}>{amount(meme, row.memeDecimals, hidden)}</span><AmountUnit unit={row.memeUnit} />
       </span>
       <span className="num">
-        <span className={styles.quantity}>{amount(quote, row.quoteDecimals, hidden)}</span> <span className={styles.symbol}>{row.quoteSymbol}</span>
+        <span className={styles.quantity}>{amount(quote, row.quoteDecimals, hidden)}</span><AmountUnit unit={row.quoteUnit} />
       </span>
     </span>
   );
 }
 
-type Units = Readonly<{ memeSymbol: string; memeDecimals: number | null; quoteSymbol: string; quoteDecimals: number | null }>;
+type Units = Readonly<{ memeSymbol: string; memeDecimals: number | null; quoteSymbol: string; quoteDecimals: number | null; memeUnit: AmountUnitCoin; quoteUnit: AmountUnitCoin }>;
 
-function unitsOf(row: Readonly<{ coin: string; quote: string; memeDecimals: number | null; quoteDecimals: number | null }> & Partial<{ symbol: string | null }>): Units {
-  return { memeSymbol: row.symbol ?? typeName(row.coin), memeDecimals: row.memeDecimals, quoteSymbol: quoteSymbol(row.quote), quoteDecimals: row.quoteDecimals ?? createQuoteOf(row.quote)?.decimals ?? null };
+function unitsOf(row: Readonly<{ coin: string; quote: string; memeDecimals: number | null; quoteDecimals: number | null }> & Partial<{ symbol: string | null; iconUrl: string | null }>): Units {
+  const memeSymbol = row.symbol ?? typeName(row.coin);
+  const quote = quoteSymbol(row.quote);
+  return {
+    memeSymbol, memeDecimals: row.memeDecimals, quoteSymbol: quote, quoteDecimals: row.quoteDecimals ?? createQuoteOf(row.quote)?.decimals ?? null,
+    // Logos stand in for tickers, one width each, so the figures line up.
+    memeUnit: { id: row.coin, symbol: memeSymbol, iconUrl: row.iconUrl ?? null, coinType: row.coin },
+    quoteUnit: { id: row.quote, symbol: quote, coinType: row.quote },
+  };
 }
 
 /** The words for a share's three figures, the same on the coin page's fees. */
 const FIGURES = { accrued: "Earned", claimed: "Claimed", outstanding: "Unclaimed" } as const;
 
-/**
- * A ledger's (or a launch's creator rights') claim: the shared claim button, and under it why a
- * claim did not go through, unless the host's toast is the one place a refusal is said
- * (`inlineRefusal` false).
- */
+/** Creator fee ledger with an inline refusal when the claim fails. */
 function LedgerClaim({
   claims,
   target,
   ariaLabel,
   label = "Claim",
-  inlineRefusal = true,
-}: Readonly<{ claims: Claims; target: ClaimTarget; ariaLabel: string; label?: string; inlineRefusal?: boolean }>) {
+}: Readonly<{ claims: Claims; target: ClaimTarget; ariaLabel: string; label?: string }>) {
   const view = claims.view(target.key, undefined, target.collection?.received);
   return (
     <div className={styles.control}>
       <div aria-live="polite">
         <ClaimButton ariaLabel={ariaLabel} claims={claims} label={label} small target={target} />
       </div>
-      {inlineRefusal && view.state === "failed" ? (
+      {view.state === "failed" ? (
         <p className={styles.refusal} role="alert">
           {view.message}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-/** One ledger's creator share: earned, claimed and unclaimed, in both coins, and its claim when the reader can make it. */
-function Ledger({
-  label,
-  share,
-  row,
-  hidden,
-  claim,
-}: Readonly<{ label: string; share: Readonly<{ meme: Share; quote: Share }>; row: Units; hidden: boolean; claim?: ReactNode }>) {
-  return (
-    <div className={styles.action}>
-      <span className={styles.label}>{label}</span>
-      <div className={styles.value}>
-        <dl className={own.ledger}>
-          {(["accrued", "claimed", "outstanding"] as const).map((figure) => (
-            <div key={figure}>
-              <dt>{FIGURES[figure]}</dt>
-              <dd>
-                <Pair meme={share.meme[figure]} quote={share.quote[figure]} row={row} hidden={hidden} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {claim}
     </div>
   );
 }
@@ -124,80 +105,73 @@ function Ledger({
  */
 type LaunchClaiming = Readonly<{ claims: Claims; wallet: string }> | null;
 
-function ledgerClaim(claiming: LaunchClaiming, row: WalletLaunchReward, share: Readonly<{ meme: Share; quote: Share }>, vault: boolean, units: Units): ReactNode {
-  if (claiming === null || row.entitledBy !== "curve_fee_cap" || (share.meme.outstanding === 0n && share.quote.outstanding === 0n)) return null;
-  const target = launchClaimTarget({ launchId: row.launchId, name: row.name ?? units.memeSymbol }, { vault, claimed: `${share.meme.claimed}:${share.quote.claimed}` });
-  const ledger = vault ? "migration vault" : "bonding curve";
-  return <LedgerClaim claims={claiming.claims} target={target} ariaLabel={`Claim ${units.memeSymbol} creator fees from the ${ledger}`} />;
+function rowClaim(claiming: LaunchClaiming, row: WalletLaunchReward, units: Units): ReactNode {
+  if (claiming === null || row.entitledBy !== "curve_fee_cap" || settled(combined(row))) return null;
+  return <LedgerClaim claims={claiming.claims} target={rowClaimTarget(row, row.name ?? units.memeSymbol)} ariaLabel={`Claim ${units.memeSymbol} creator fees`} />;
 }
 
-function LaunchFee({ row, hidden, claiming }: Readonly<{ row: WalletLaunchReward; hidden: boolean; claiming: LaunchClaiming }>) {
+/**
+ * One launch's creator fees, read in a second: the coin, then Earned, Claimed and Unclaimed across
+ * the row, and one Claim. The curve and pool ledgers are summed; the explorer has the split.
+ * `wallet` names the linked wallet the fees belong to when the reader has several.
+ */
+function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaunchReward; hidden: boolean; claiming: LaunchClaiming; wallet: string | null }>) {
   const units = unitsOf(row);
+  const total = combined(row);
+  const [open, setOpen] = useState(false);
+  const figuresId = useId();
+  const allClaimed = settled(total);
   return (
-    <div className={styles.earning}>
+    <div className={own.fee}>
       <Link className={styles.name} href={coinPagePath(row.coin)}>
-        <CoinMark coin={{ key: row.launchId, iconUrl: row.iconUrl ?? "", round: false, symbol: units.memeSymbol }} size={40} />
+        <CoinMark coin={{ key: row.launchId, coinType: row.coin, iconUrl: row.iconUrl ?? "", round: false, symbol: units.memeSymbol }} size={40} />
         <span>
           <b>{row.name ?? "Unnamed coin"}</b>
-          <span>
-            {units.memeSymbol} · {LIFECYCLE_LABELS[row.lifecycle]}
+          <span className={own.sub}>
+            <span className={wallet ? own.state : undefined}>{LIFECYCLE_LABELS[row.lifecycle]}{wallet ? " · " : null}</span>
+            {wallet ? <><span className="sr-only">wallet </span>{shortId(wallet)}</> : null}
           </span>
         </span>
       </Link>
-      <div className={styles.rows}>
-        <Ledger
-          label={row.vault ? "Bonding curve, until migration" : "Bonding curve"}
-          share={row.curve}
-          row={units}
-          hidden={hidden}
-          claim={ledgerClaim(claiming, row, row.curve, false, units)}
-        />
-        {row.vault ? (
-          <Ledger
-            label="Migration vault, since migration"
-            share={row.vault}
-            row={units}
-            hidden={hidden}
-            claim={ledgerClaim(claiming, row, row.vault, true, units)}
-          />
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function Payout({ payout, hidden }: Readonly<{ payout: HolderPayout; hidden: boolean }>) {
-  const units = unitsOf(payout);
-  return (
-    <div className={styles.earning}>
-      <Link className={styles.name} href={coinPagePath(payout.coin)}>
-        <CoinMark coin={{ key: payout.launchId, iconUrl: "", round: false, symbol: units.memeSymbol }} size={40} />
-        <span>
-          <b>{units.memeSymbol}</b>
-          <span>
-            Round {payout.round.toString()} · <DateStamp at={payout.paidAtMs} label="payout time" />
-          </span>
-        </span>
-      </Link>
-      <div className={styles.rows}>
-        <div className={styles.action}>
-          <span className={styles.label}>Received</span>
-          <div className={styles.value}>
-            <Pair meme={payout.memeAmount} quote={payout.quoteAmount} row={units} hidden={hidden} />
+      {/* On phones Unclaimed leads and Earned and Claimed wait behind a tap; desktop shows all three across the row. */}
+      <dl className={own.figures} data-open={open || undefined} id={figuresId}>
+        {(["accrued", "claimed", "outstanding"] as const).map((figure) => (
+          <div data-figure={figure} key={figure}>
+            <dt>
+              <span className={figure === "outstanding" ? own.wideLabel : undefined}>{FIGURES[figure]}</span>
+              {/* On phones the Unclaimed label is the tap that opens Earned and Claimed under it. */}
+              {figure === "outstanding" ? <DisclosureButton aria-controls={figuresId} aria-expanded={open} className={own.more} onClick={() => setOpen((value) => !value)} size="sm" variant="ghost">
+                {FIGURES.outstanding}<span className="sr-only">, show earned and claimed</span>
+              </DisclosureButton> : null}
+            </dt>
+            <dd>
+              {figure === "outstanding" && allClaimed
+                ? <span className={styles.localState}>All claimed</span>
+                : <Pair meme={total.meme[figure]} quote={total.quote[figure]} row={units} hidden={hidden} />}
+            </dd>
           </div>
-        </div>
+        ))}
+      </dl>
+      <div className={own.feeClaim}>
+        {/* One Claim takes every ledger with fees, before and after bonding, in one transaction. */}
+        {rowClaim(claiming, row, units)}
       </div>
     </div>
   );
 }
 
-/** A wallet's list in its honest state: skeleton, rows, empty after a read, or a retry. */
+/** Whether the reader can claim a launch's fees from here right now: one coin is one thing to claim, whichever ledgers hold them. */
+function claimableLedgers(claiming: LaunchClaiming, row: WalletLaunchReward): number {
+  if (claiming === null || row.entitledBy !== "curve_fee_cap") return 0;
+  return settled(combined(row)) ? 0 : 1;
+}
+
+/** A wallet's list in its honest state: skeleton, rows or a retry. Its section shows one empty state for every wallet. */
 function List<Row>({
   pages,
   subject,
   errorTitle,
   skeleton,
-  empty,
   more,
   retry,
   children,
@@ -206,8 +180,7 @@ function List<Row>({
   subject: string;
   errorTitle?: string;
   /** The pending row's shape, and the read's name for its status label. */
-  skeleton: Readonly<{ label: string; line: string; figures: readonly string[] }>;
-  empty: Readonly<{ title: string; hint: string }>;
+  skeleton: Readonly<{ label: string }>;
   more: () => void;
   retry: () => void;
   children: (row: Row) => ReactNode;
@@ -215,7 +188,7 @@ function List<Row>({
   if (pages.status === "loading") return <LaunchRewardsSkeleton {...skeleton} />;
   if (pages.status === "error") {
     return (
-      <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title={errorTitle ?? `${subject} could not load`}>
+      <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={errorTitle ?? `${subject} could not load`}>
         {errorTitle ? null : <>Nothing changed: {describeReason(pages.failed ?? "unreachable")}. Try again in a moment.</>}
       </EmptyState>
     );
@@ -223,7 +196,6 @@ function List<Row>({
   return (
     <>
       {pages.rows.map(children)}
-      {pages.rows.length === 0 && pages.next === null ? <EmptyState title={empty.title}>{empty.hint}</EmptyState> : null}
       {pages.failed ? (
         <p className={styles.note} role="alert">
           More could not be loaded: {describeReason(pages.failed)}. Try again.
@@ -232,9 +204,9 @@ function List<Row>({
       {/* The busy Load more names the read; its pending row stays silent. */}
       {pages.loadingMore ? <LaunchRewardsSkeleton {...skeleton} silent /> : null}
       {pages.next ? (
-        <Button loading={pages.loadingMore} loadingLabel={`Loading more ${subject.toLowerCase()}`} onClick={more}>
+        <KitButton loading={pages.loadingMore} loadingLabel={`Loading more ${subject.toLowerCase()}`} onClick={more}>
           Load more
-        </Button>
+        </KitButton>
       ) : null}
     </>
   );
@@ -243,59 +215,57 @@ function List<Row>({
 /** Each launchpad list's words: its heading, what it is, its pending shape and its empty state. */
 const LISTS = {
   fees: {
-    title: "Launchpad creator fees",
-    note: "Launch a coin to earn trading fees.",
-    skeleton: { label: "Loading launchpad creator fees", line: "Bonding curve", figures: Object.values(FIGURES) },
-    empty: { title: "No creator fees yet", hint: "" },
+    title: "Launch fees",
+    skeleton: { label: "Loading launch fees" },
+    empty: { title: "No launch fees yet" },
   },
   rights: {
-    title: "Launchpad creator rights",
-    note: "Claim a launch to move its creator fees and metadata to your Blast wallet.",
-    loading: "Loading launchpad creator rights",
-    loadingMore: "Loading more launchpad creator rights",
-  },
-  payouts: {
-    title: "Launchpad holder rewards",
-    note: "Hold eligible graduated coins to earn rewards.",
-    skeleton: { label: "Loading launchpad holder rewards", line: "Received", figures: [] },
-    empty: { title: "No holder rewards yet", hint: "" },
+    title: "Creator caps",
+    note: "Claim both caps to collect trading fees and edit coin details.",
+    loading: "Loading creator caps",
+    loadingMore: "Loading more creator caps",
   },
 } as const;
 
-/** A list's section: its heading (naming the wallet when there are several) and note, then the list. */
-function Frame({ id, list, wallet, children }: Readonly<{ id: string; list: keyof typeof LISTS; wallet: string | null; children: ReactNode }>) {
-  const { title, note } = LISTS[list];
-  return (
-    <section aria-labelledby={id} className={styles.section}>
-      <div className={styles.header}>
-        <h3 id={id}>
-          {title}
-          {wallet ? (
-            <>
-              <span aria-hidden="true"> · {shortId(wallet)}</span>
-              <span className="sr-only">, wallet {wallet}</span>
-            </>
-          ) : null}
-        </h3>
-      </div>
-      <p className={styles.note}>{note}</p>
-      {children}
-    </section>
-  );
+/** A section's one empty state, once every linked wallet's read has answered with no rows. */
+function ListEmpty({ list, rows }: Readonly<{ list: "fees"; rows: ClaimCount }>) {
+  if (rows !== 0) return null;
+  const { title } = LISTS[list].empty;
+  return <EmptyState compact icon={<BoltIcon />} title={title} />;
+}
+
+/** Reports a wallet's list to its section: rows read (for the one empty state) and, for fees, ledgers to claim now. */
+function ReportList({ part, address, rows, ready }: Readonly<{ part: "fees"; address: string; rows: number | undefined; ready: ClaimCount }>) {
+  useClaimsReport(`${part}-rows:${address}`, rows);
+  return <ReportReady address={address} ready={ready} />;
+}
+
+function ReportReady({ address, ready }: Readonly<{ address: string; ready: ClaimCount }>) {
+  useClaimsReport(`fees:${address}`, ready);
+  return null;
+}
+
+/** Whether every page of a list has been read. */
+function isComplete<Row>(pages: WalletPages<Row>): boolean {
+  return pages.status === "ready" && !pages.failed && pages.next === null;
+}
+
+function listRows<Row>(pages: WalletPages<Row>): number | undefined {
+  if (pages.status === "loading") return undefined;
+  // A failed read shows its own retry; it is not "no rows", so it never adds the empty state.
+  if (pages.status === "error") return 1;
+  return pages.rows.length + (pages.next === null ? 0 : 1);
 }
 
 function answeredClaims(claiming: LaunchClaiming, rows: readonly WalletLaunchReward[]): string {
   if (claiming === null) return "";
-  return rows.flatMap((row) => [
-    [false, row.curve] as const,
-    ...(row.vault ? [[true, row.vault] as const] : []),
-  ].map(([vault, share]) => {
-    const target = launchClaimTarget({ launchId: row.launchId, name: row.name ?? typeName(row.coin) }, { vault, claimed: `${share.meme.claimed}:${share.quote.claimed}` });
+  return rows.map((row) => {
+    const target = rowClaimTarget(row, row.name ?? typeName(row.coin));
     return `${target.key}=${claiming.claims.view(target.key, undefined, target.collection?.received).state}`;
-  })).filter((entry) => entry.endsWith("=done") || entry.endsWith("=failed")).join("|");
+  }).filter((entry) => entry.endsWith("=done") || entry.endsWith("=failed")).join("|");
 }
 
-function WalletRewards({
+function WalletFees({
   address,
   heading,
   dependencies,
@@ -316,7 +286,6 @@ function WalletRewards({
   rightsAwaitingFees?: readonly string[];
 }>) {
   const fees = useWalletPages(readLaunchFeesPage, (row) => row.launchId, address, dependencies, active);
-  const payouts = useWalletPages(readHolderPayoutsPage, (row) => row.position, address, dependencies, active);
   const wallet = heading ? address : null;
   const claimsAnswered = answeredClaims(claiming, fees.state.rows);
   const answered = [claimsAnswered, refreshOn].filter(Boolean).join("#");
@@ -328,26 +297,14 @@ function WalletRewards({
     refresh();
   }, [answered]);
   useEffect(() => settling ? watchClaimSettlement(refresh) : undefined, [settling]);
+  const found = fees.state.rows.reduce((sum, row) => sum + claimableLedgers(claiming, row), 0);
+  const ready = fees.state.status === "loading" ? undefined : claimCount(found, isComplete(fees.state));
   return (
     <>
-      <Frame id={`${address}-launch-fees`} list="fees" wallet={wallet}>
-        <List pages={fees.state} subject={LISTS.fees.title} skeleton={LISTS.fees.skeleton} empty={LISTS.fees.empty} more={fees.more} retry={fees.retry}>
-          {(row) => <LaunchFee key={row.launchId} row={row} hidden={hidden} claiming={claiming} />}
-        </List>
-      </Frame>
-      <Frame id={`${address}-launch-payouts`} list="payouts" wallet={wallet}>
-        <List
-          pages={payouts.state}
-          subject={LISTS.payouts.title}
-          errorTitle="Couldn’t load holder rewards"
-          skeleton={LISTS.payouts.skeleton}
-          empty={LISTS.payouts.empty}
-          more={payouts.more}
-          retry={payouts.retry}
-        >
-          {(payout) => <Payout key={payout.position} payout={payout} hidden={hidden} />}
-        </List>
-      </Frame>
+      <ReportList part="fees" address={address} rows={listRows(fees.state)} ready={ready} />
+      <List pages={fees.state} subject={LISTS.fees.title} skeleton={LISTS.fees.skeleton} more={fees.more} retry={fees.retry}>
+        {(row) => <LaunchFee key={row.launchId} row={row} hidden={hidden} claiming={claiming} wallet={wallet} />}
+      </List>
     </>
   );
 }
@@ -355,7 +312,7 @@ function WalletRewards({
 /** Whether the account's creator commitment (LP-16) is known yet, for its pending creator claims. */
 export type CreatorAccountRead =
   | Readonly<{ status: "loading" }>
-  | Readonly<{ status: "ready"; commitment: string }>
+  | Readonly<{ status: "ready"; commitment: string | null; assigned?: RightsList }>
   | Readonly<{ status: "failed"; retry: () => void }>;
 
 /** Whether the Blast wallet (`/me/wallet`) is known yet; a ready null address is an account without one. */
@@ -365,29 +322,13 @@ export type CreatorWalletRead =
   | Readonly<{ status: "failed"; retry: () => void }>;
 
 /** One launch whose creator rights the reader can claim: its identity, and the claim. */
-function CreatorRight({ row, claims }: Readonly<{ row: PendingCreatorClaim; claims: Claims | null }>) {
+function CreatorRight({ row, claims, wallet }: Readonly<{ row: CreatorRow; claims: Claims | null; wallet: string | null }>) {
+  const action = useShellActions();
   const symbol = row.symbol ?? typeName(row.coin);
-  const target = creatorCapsClaimTarget({ launchId: row.launchId, name: row.name ?? symbol });
-  return (
-    <div className={styles.earning}>
-      <Link className={styles.name} href={coinPagePath(row.coin)}>
-        <CoinMark coin={{ key: row.launchId, iconUrl: row.iconUrl ?? "", round: false, symbol }} size={40} />
-        <span>
-          <b>{row.name ?? "Unnamed coin"}</b>
-          <span>
-            {symbol} · {LIFECYCLE_LABELS[row.lifecycle]}
-          </span>
-        </span>
-      </Link>
-      <div className={styles.rows}>
-        <div className={styles.action}>
-          <span className={styles.label}>Creator rights</span>
-          {/* The host's toast says a refusal, once (Portfolio toasts every claim's). */}
-          {claims ? <LedgerClaim claims={claims} target={target} label="Claim rights" ariaLabel={`Claim ${symbol} creator rights`} inlineRefusal={false} /> : null}
-        </div>
-      </div>
-    </div>
-  );
+  const target = creatorCapsClaimTarget({ launchId: row.launchId, name: symbol }, wallet ?? undefined);
+  return <CreatorCapRow row={row} wallet={wallet} action={wallet
+    ? claims && <ClaimButton small claims={claims} target={target} label="Claim caps" ariaLabel={`Claim ${symbol} creator caps`} />
+    : <KitButton size="lg" variant="primary" onClick={() => action("openFund")}>Set up wallet</KitButton>} />;
 }
 
 /** The creator-rights claims of `listed` launches that have answered, as one value that changes when another answers. */
@@ -400,7 +341,8 @@ function answeredRights(claims: Claims | null, listed: readonly string[]): strin
     .join("|");
 }
 
-type RightsList = Readonly<{ state: WalletPages<PendingCreatorClaim>; retry: () => void }>;
+type CreatorRow = Pick<PendingCreatorClaim, "launchId" | "coin" | "iconUrl" | "symbol">;
+type RightsList = Readonly<{ state: WalletPages<CreatorRow>; retry: () => void; refresh: () => void; more: () => void }>;
 
 /** Where the creator-rights reads stand together: the first failure, whether any is pending, paging, and one retry for every failed read. */
 function rightsReads(account: CreatorAccountRead, wallet: CreatorWalletRead, lists: readonly RightsList[]) {
@@ -422,7 +364,7 @@ function rightsReads(account: CreatorAccountRead, wallet: CreatorWalletRead, lis
 /**
  * The launches whose creator rights the reader can still claim (LP-17), from blast-infra's
  * `/v1/creator-claims` for the Blast wallet (`recipient=`) and for the account's commitment
- * (`account=`): the two recipients LP-16 lets this reader claim as, both into the Blast wallet.
+ * (`account=`): plus individually verified X assignments from the private inbox.
  * Another linked wallet's launches are not offered here. While any read is pending and nothing
  * is listed, the section shows a pending row; a failed read (the wallet's, the commitment's or a
  * list's) offers a retry; only when every read answered empty is there no section. Rows keep the
@@ -444,7 +386,10 @@ function useCreatorRightsReads({ wallet, account, dependencies, active, claims }
   const byWallet = useWalletPages(readWalletCreatorClaimsPage, (row) => row.launchId, address ?? "", dependencies, active && address !== null);
   const byAccount = useWalletPages(readAccountCreatorClaimsPage, (row) => row.launchId, commitment ?? "", dependencies, active && commitment !== null);
   // The lists this reader has: an account without a Blast wallet has no wallet list to read.
-  const lists = wallet.status === "ready" && address === null ? [byAccount] : [byAccount, byWallet];
+  const lists: RightsList[] = [];
+  if (commitment !== null) lists.push(byAccount);
+  if (address !== null) lists.push(byWallet);
+  if (account.status === "ready" && account.assigned) lists.push(account.assigned);
   const answeredRows = new Map(lists.flatMap((list) => list.state.rows).map((row) => [row.launchId, row] as const));
 
   // Every launch this section has listed, in the order it arrived and kept after it leaves: rows
@@ -462,10 +407,10 @@ function useCreatorRightsReads({ wallet, account, dependencies, active, claims }
   useEffect(() => settling ? watchClaimSettlement(refresh) : undefined, [settling]);
 
   const { failure, pending, moreFailure, loadingMore, more, retry } = rightsReads(account, wallet, lists);
-  return { rows, answered, completed, failure, pending, moreFailure, loadingMore, more, retry, lists };
+  return { rows: wallet.status === "ready" ? rows : [], address, answered, completed, failure, pending, moreFailure, loadingMore, more, retry, lists };
 }
 
-function useListedRights(answeredRows: ReadonlyMap<string, PendingCreatorClaim>) {
+function useListedRights(answeredRows: ReadonlyMap<string, CreatorRow>) {
   const [listed, setListed] = useState<readonly string[]>([]);
   const listedIds = new Set(listed);
   const added = [...answeredRows.keys()].filter((launchId) => !listedIds.has(launchId));
@@ -474,16 +419,23 @@ function useListedRights(answeredRows: ReadonlyMap<string, PendingCreatorClaim>)
   return { rows, listed };
 }
 
+/** What the section can claim now: nothing yet while a first read is pending, and a 0 only once every page was read. */
+function rightsReady({ rows, failure, pending, moreFailure, more }: ReturnType<typeof useCreatorRightsReads>): ClaimCount {
+  if (rows.length === 0 && pending) return undefined;
+  return claimCount(rows.length, failure === null && moreFailure === null && !more);
+}
+
 function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof useCreatorRightsReads>; claims: Claims | null }>) {
   const { rows, failure, pending, moreFailure, loadingMore, more, retry, lists } = reads;
   // Only every read answering empty means there is nothing to claim.
-  if (rows.length === 0 && failure === null && !pending) return null;
+  if (rows.length === 0 && failure === null && !pending && !more) return null;
   return (
-    <Frame id="launch-creator-rights" list="rights" wallet={null}>
-      {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} />)}
-      {rows.length === 0 && failure === null ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
+    <ClaimsSection id="caps" title={LISTS.rights.title} ready={rightsReady(reads)}>
+      <p className={styles.note}>{LISTS.rights.note}</p>
+      {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} wallet={reads.address} />)}
+      {rows.length === 0 && failure === null && pending ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
       {failure !== null ? (
-        <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title={`${LISTS.rights.title} could not load`}>
+        <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={`${LISTS.rights.title} could not load`}>
           Nothing changed: {describeReason(failure)}. Try again in a moment.
         </EmptyState>
       ) : null}
@@ -495,18 +447,19 @@ function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof us
       {/* The busy Load more names the read; its pending row stays silent. */}
       {loadingMore ? <CreatorRightsSkeleton label={LISTS.rights.loadingMore} silent /> : null}
       {more ? (
-        <Button loading={loadingMore} loadingLabel={LISTS.rights.loadingMore} onClick={() => lists.forEach((list) => list.more())}>
+        <KitButton loading={loadingMore} loadingLabel={LISTS.rights.loadingMore} onClick={() => lists.forEach((list) => list.more())}>
           Load more
-        </Button>
+        </KitButton>
       ) : null}
-    </Frame>
+    </ClaimsSection>
   );
 }
 
 /**
  * The portfolio's launchpad rewards: for each linked wallet, the creator fees of the launches it
  * can claim for — the launch's `CurveFeeCap` as blast-infra follows it, so a cap moved to another
- * wallet moves the launch there — in both ledgers, and the holder rewards it received. Read in the
+ * wallet moves the launch there — both ledgers summed, one collapsed Claims section across every linked wallet. Holder payouts
+ * are Holder rewards' (the same vault payouts), so they are not listed twice. Read in the
  * browser while signed in, through this app's private market routes; never in the server's HTML.
  * `addresses` null is a reader whose wallets are not known yet: both lists show as pending.
  * With `claims` (the shell's claim path), the rows of `claimWallet` — the Blast wallet, which
@@ -524,7 +477,10 @@ export function LaunchRewards({
   claimWallet = null,
   creatorAccount,
   creatorWallet,
+  children,
 }: Readonly<{
+  /** Sections the page shows after launch fees. */
+  children?: ReactNode;
   addresses: readonly string[] | null;
   active: boolean;
   hidden: boolean;
@@ -545,34 +501,45 @@ export function LaunchRewards({
     claims: availableClaims,
   });
   const rights = creatorAccount ? <CreatorRights reads={creatorReads} claims={availableClaims} /> : null;
-  if (addresses === null) {
-    return (
-      <>
-        {rights}
-        {(["fees", "payouts"] as const).map((list) => (
-          <Frame key={list} id={`pending-launch-${list}`} list={list} wallet={null}>
-            <LaunchRewardsSkeleton {...LISTS[list].skeleton} />
-          </Frame>
-        ))}
-      </>
-    );
-  }
-  return (
+  const wallets = addresses ?? [];
+  const pending = addresses === null;
+  const tallied = useHasClaimsTally();
+  const body = (
     <>
+      {pending || wallets.length > 0 ? (
+        <FeesSection pending={pending}>
+          {wallets.map((address) => (
+            <WalletFees
+              key={address}
+              address={address}
+              heading={wallets.length > 1}
+              dependencies={dependencies}
+              active={active}
+              hidden={hidden}
+              claiming={claims?.available && address === claimWallet ? { claims, wallet: address } : null}
+              refreshOn={address === claimWallet ? creatorReads.answered : ""}
+              rightsAwaitingFees={address === claimWallet ? creatorReads.completed : []}
+            />
+          ))}
+        </FeesSection>
+      ) : null}
+      {children}
+      {/* Empty creator caps disappear after the read. Keep every persistent action above them. */}
       {rights}
-      {addresses.map((address) => (
-        <WalletRewards
-          key={address}
-          address={address}
-          heading={addresses.length > 1}
-          dependencies={dependencies}
-          active={active}
-          hidden={hidden}
-          claiming={claims?.available && address === claimWallet ? { claims, wallet: address } : null}
-          refreshOn={address === claimWallet ? creatorReads.answered : ""}
-          rightsAwaitingFees={address === claimWallet ? creatorReads.completed : []}
-        />
-      ))}
     </>
+  );
+  // Alone (outside the Claims page), the sections still sum their wallets for one empty state.
+  return tallied ? body : <ClaimsTallyProvider>{body}</ClaimsTallyProvider>;
+}
+
+/** Launch fees across every linked wallet: one section, one count to claim, one empty state. */
+function FeesSection({ pending, children }: Readonly<{ pending: boolean; children: ReactNode }>) {
+  const ready = useClaimsPartsTotal("fees:");
+  const rows = useClaimsPartsTotal("fees-rows:");
+  return (
+    <ClaimsSection id="fees" title={LISTS.fees.title} ready={pending ? undefined : ready}>
+      {pending ? <LaunchRewardsSkeleton {...LISTS.fees.skeleton} /> : children}
+      <ListEmpty list="fees" rows={pending ? undefined : rows} />
+    </ClaimsSection>
   );
 }

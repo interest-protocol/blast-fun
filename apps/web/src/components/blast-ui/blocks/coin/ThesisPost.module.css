@@ -1,0 +1,428 @@
+/*
+ * The one thesis: avatar, then who and when; what they did (green a buy, red a sell) and what they
+ * say; the well that backs it; then the evidence, the actions and the buy on one last line. The
+ * row is the kit's `.hp` (its press target, focus and open state); inside `ThesisList` rows sit
+ * flat on one matte surface and part on a hairline, as Home's lanes do.
+ */
+
+[data-blast-ui] .main:global(.hp-main) { gap: 0.5rem; }
+.avatar { display: flex; }
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  min-height: 1.25rem;
+}
+
+.who {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name a { color: inherit; text-decoration: none; }
+/* A wallet name is short and never clips; its copy button's 44px touch area reaches past the line. */
+.name:has(> button) { overflow: visible; }
+
+.time {
+  flex: 0 0 auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.time a { color: inherit; text-decoration: none; }
+
+/* Links and controls in the header sit over the row's press target. */
+.top :is(a, button) { position: relative; z-index: 1; }
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+/*
+ * With a stamp the header is two 20px lines, the avatar's height: the name over the time, the size
+ * over what became of it. The name gives way, so the stamp's columns never move.
+ */
+.stamped {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+/* The kit's phone row leaves its foot to the action line; a stamped row ends on its words. */
+[data-blast-ui] .stampedRow.stampedRow { padding-block-end: 0.75rem; }
+
+.stamped > .who {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) 1fr;
+  row-gap: 0;
+}
+
+.stamped > .who > .time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 0.8125rem;
+}
+
+.stamped .tag { height: 1.25rem; }
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 1.375rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--rd-xs);
+  background: var(--chip);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tag.up { background: var(--up-soft); color: var(--up); }
+.tag.down { background: var(--down-soft); color: var(--down); }
+
+/* What they did and what they say sit 4px under the name, not a full gap. */
+[data-blast-ui] .main > .words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: -0.25rem 0 0;
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  letter-spacing: -0.0125rem;
+}
+
+/* Green is a buy, red a sell, on every thesis; anything else stays ink. */
+.action[data-k="up"] { color: var(--up); }
+.action[data-k="down"] { color: var(--down); }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--rd-xs);
+  background: var(--chip);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  letter-spacing: 0;
+}
+
+.badge[data-k="up"] { background: var(--up-soft); color: var(--up); }
+.badge[data-k="down"] { background: var(--down-soft); color: var(--down); }
+
+.body {
+  display: block;
+  max-width: 68ch;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Give authored text room without adding space to trade-only entries. */
+:is([data-desktop-home], [data-phone-home], .profile) .body {
+  margin-block-start: .25rem;
+  line-height: 1.5rem;
+}
+
+/* A feed shows three lines until the thesis is open. */
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+:global(.hp-x) .clamp { display: block; }
+
+/*
+ * The well's figures answer to the well's own width. The query container is this slot, not the
+ * row: a container contains layout, which would shrink the row-wide press target to one column.
+ */
+.wellSlot { container-type: inline-size; min-width: 0; }
+
+/*
+ * On a phone the well and the last line span the avatar column (2.5rem and its .75rem gap), so the
+ * figures stay beside the coin at 320 and the buy keeps its place on the well's edge.
+ */
+@media (max-width: 760px) {
+  .wellSlot,
+  .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
+  /* No well on a stamped row, so its last line starts with the words. */
+  .stampedRow .tail { margin-inline-start: 0; }
+}
+
+/* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */
+.well {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  margin-block-start: .25rem;
+  padding: .75rem;
+  border-radius: var(--rd-l);
+  background: var(--track);
+  color: inherit;
+}
+
+.row {
+  --t-stat: 5.5rem;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: var(--t-stat);
+  align-items: center;
+  gap: .75rem;
+}
+
+/* A feed's figures are short ("$49.5K", "+24.1%"): narrower columns keep them beside the coin on a phone. */
+.compact > .row {
+  --t-stat: 4rem;
+  /* A figure's label and its line: Home's come after the thesis, and a post must not grow then. */
+  min-block-size: 2.25rem;
+  gap: .5rem;
+}
+
+.compact .lead { gap: .5rem; }
+
+.mark { display: flex; flex: 0 0 auto; }
+
+/* The whole well opens the coin; it sits over a row-wide press target. */
+.link {
+  position: relative;
+  z-index: 1;
+  text-decoration: none;
+  transition: background-color var(--t1) var(--ease-std);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.link:focus-visible {
+  outline: .125rem solid var(--focus-color, var(--ink));
+  outline-offset: .125rem;
+}
+
+.link:active { background: var(--hair); }
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover { background: var(--hair); }
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.leadText,
+.stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.leadText > b,
+.stat > b {
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.leadText > small,
+.stat > small {
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+
+.stat { align-items: flex-end; text-align: right; }
+.stat > b { white-space: nowrap; }
+.stat > b.up { color: var(--up); }
+.stat > b.down { color: var(--down); }
+
+/* The last line: the evidence on the left; the actions and the buy on the right, its edge on the well's. */
+.tail {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 1.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+/* On the narrowest rows with counts, the buy drops under the actions and stays on the right edge. */
+/* When the line is short the actions and the buy drop under the evidence together. */
+.footer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.footer > * { flex-shrink: 0; }
+
+/* They hold the left edge, so Buy and then Sell arrive on the right without moving them. */
+.actions {
+  display: flex;
+  align-items: center;
+  margin-inline: -.75rem auto;
+  color: var(--ink);
+}
+
+.actions :global(svg.i) {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+[data-blast-ui] .footer.footer :global(.hp-qb.k-qbuy.ct-bolt) { margin: 0; }
+/* The kit slides a row's buy in from 4px on hover; here it is always shown, so it rests on the well's edge. */
+[data-blast-ui] .footer :global(.k-qbuy):not(:active) { transform: none; }
+
+.rockets {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.icon { width: 1rem; height: 1rem; }
+
+.aside { min-width: 0; text-align: right; }
+
+/* A list: one matte surface; rows flat, parted by hairlines, the corners on the surface. */
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border-radius: var(--rd-l);
+  list-style: none;
+}
+
+.list > li { min-width: 0; }
+
+[data-blast-ui] .list :global(.hp),
+[data-blast-ui] .flat :global(.hp) {
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--hair);
+}
+
+[data-blast-ui] .list > :last-child:global(.hp),
+[data-blast-ui] .list > :last-child :global(.hp),
+[data-blast-ui] .flat :global(.hp):last-of-type { box-shadow: none; }
+
+/* Inside the clipped surface the focus ring draws inward. */
+[data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):focus-visible) { outline-offset: -0.125rem; }
+
+[data-blast-ui] :is(.list, .flat) :global(.hp):has(:global(.hp-open):active) { transform: none; background: var(--chip); }
+
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] :is(.list, .flat) :global(.hp):hover { background: var(--raised); }
+}
+
+/* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
+@container (max-width: 21rem) {
+  .well:not(.compact) > .row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  }
+  .well:not(.compact) .lead { grid-column: 1 / -1; }
+  .well:not(.compact) .stat { align-items: flex-start; text-align: left; }
+}
+
+@container (max-width: 28rem) {
+  .row[data-stats="3"] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .row[data-stats="3"] > .lead { grid-column: 1 / -1; }
+  .row[data-stats="3"] > .stat { align-items: flex-start; text-align: left; }
+}
+
+/* On the narrowest compact wells the ticker and name stand in for the logo, so the figures keep their columns beside them. */
+@container (max-width: 18rem) {
+  .compact .mark { display: none; }
+}
+
+/* A compact well keeps two figures beside the coin down to 16rem, then stacks them in two fixed columns. */
+@container (max-width: 16rem) {
+  .compact > .row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, var(--t-stat)) minmax(0, 1fr);
+  }
+  .compact .lead { grid-column: 1 / -1; }
+  .compact .stat { align-items: flex-start; text-align: left; }
+}
+
+
+/* Small phones: tighter action padding keeps the actions and the buy on one line (targets stay 44px). */
+@media (max-width: 360px) {
+  [data-blast-ui] .actions :global(.hp-act) { min-width: 44px; padding-inline: 0.5rem; justify-content: center; }
+}
+
+/* Profile lists sit directly on the canvas. Keep day margins inside each measured row. */
+[data-blast-ui] .profile .list { background: none; overflow: visible; border-radius: 0; }
+.profile .list > li { display: flow-root; }
+[data-blast-ui] .profile :global(.hp) {
+  padding-inline: .75rem;
+  border-radius: var(--rd-m);
+  background: none;
+  box-shadow: none;
+}
+[data-blast-ui] .profile :global(.hp):focus-within { background: var(--card); }
+@media (hover: hover) {
+  [data-blast-ui] .profile .list :global(.hp):hover { background: var(--card); }
+}
+@media (max-width: 760px) {
+  [data-blast-ui] .profile :global(.hp) { padding-inline: 0; }
+}

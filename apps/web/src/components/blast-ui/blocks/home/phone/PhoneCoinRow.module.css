@@ -1,0 +1,345 @@
+/* The board's inline values on a row: the wrapper anchors the quick buy, and rows that came in
+   with "load more" fade in 28 ms apart. */
+[data-blast-ui] .wrap {
+  position: relative;
+  container: phone-coin / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+  border-radius: var(--rd-m);
+}
+
+[data-blast-ui] .enter[data-enter="1"] {
+  animation-delay: 28ms;
+}
+
+[data-blast-ui] .enter[data-enter="2"] {
+  animation-delay: 56ms;
+}
+
+[data-blast-ui] .enter[data-enter="3"] {
+  animation-delay: 84ms;
+}
+
+[data-blast-ui] .enter[data-enter="4"] {
+  animation-delay: 112ms;
+}
+
+[data-blast-ui] .enter[data-enter="5"] {
+  animation-delay: 140ms;
+}
+
+[data-blast-ui] .enter[data-enter="6"] {
+  animation-delay: 168ms;
+}
+
+[data-blast-ui] .row {
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+[data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
+
+/* Override the kit's 88px absolute Buy inset in either CSS order.
+   Sell and Buy share the original rich row height, including when both appear. */
+[data-blast-ui] .wrap > .row:global(.k-row) {
+  min-height: 4rem;
+  padding-block: .25rem;
+  padding-inline: .5rem;
+  column-gap: .5rem;
+}
+
+/* Reserve Sell's slot even when it's absent. A balance update must never
+   move the market cap or put Buy where the trader just tapped Sell. */
+[data-blast-ui] .wrap .actions {
+  display: grid;
+  grid-template-columns: max(44px, 2.75rem) minmax(0, auto);
+  margin-inline-start: auto;
+  max-inline-size: 54%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .25rem;
+  padding-inline-end: .25rem;
+}
+
+/* Keep the visible controls compact inside separate, full-size touch targets.
+   Positioning Buy also anchors the kit's pending spinner. */
+[data-blast-ui] .sell { display: inline-flex; }
+[data-blast-ui] .wrap .sell :global(.k-btn) { inline-size: 100%; }
+
+/* Reserve both second lines even when metadata or the percentage is missing.
+   Title and cap have the same center, with 1.25rem below each for details. */
+[data-blast-ui] .row :global(.k-row-main) { min-block-size: 2.75rem; }
+[data-blast-ui] .row .figures {
+  min-inline-size: 0;
+  min-block-size: 2.5rem;
+}
+[data-blast-ui] .row .figures > :global(.lr-mc) {
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  font-weight: 550;
+  letter-spacing: -.025em;
+}
+[data-blast-ui] .row .figures > :global(.k-delta) {
+  font-size: .75rem;
+  line-height: 1.25rem;
+}
+[data-blast-ui] .row :global(.k-row-sub) { font-size: .75rem; }
+[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)) {
+  font-size: .875rem;
+  font-weight: var(--market-symbol-weight);
+  letter-spacing: -.02em;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
+}
+
+[data-blast-ui] .rowLink {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* The full symbol remains in the link name and on the coin page. Only the
+   ticker can shrink, so the publication link never occupies a line of its own. */
+[data-blast-ui] .row :is(:global(.lr-l1), :global(.k-row-title)) {
+  gap: .25rem;
+  min-block-size: 1.5rem;
+  overflow: visible;
+}
+
+[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span)) {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+[data-blast-ui] .row :global(.ticker) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-blast-ui] .row :global(.coinPostQuantumLink) {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin-inline: -.25rem;
+}
+
+/* At large text zoom give the controls the full width, across the entire list. */
+@container phone-coin (width < 17rem) {
+  [data-blast-ui] .wrap > .row { flex-basis: 100%; }
+  [data-blast-ui] .wrap .actions {
+    max-inline-size: 100%;
+    flex-basis: 100%;
+    min-inline-size: 0;
+    min-block-size: 3.5rem;
+  }
+}
+@container phone-coin (width < 11rem) {
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; column-gap: .25rem; }
+  [data-blast-ui] .wrap .row .figures { min-inline-size: 0; }
+  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { min-inline-size: 0; }
+  [data-blast-ui] .row :global(.lr-hot) { display: none; }
+}
+
+/* Keep the glyph close to the ticker. Center its hit area inside the row. */
+@media (pointer: coarse) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink)::after {
+    inset-block: 50% auto;
+    transform: translateY(-50%);
+    inset-inline: 0 auto;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* The duplicate First buy shortcut sits directly below the title. Its hit
+   area must never intercept a tap on the ticker or publication link. */
+[data-blast-ui] .row [data-press] button {
+  line-height: 1rem;
+}
+
+[data-blast-ui] .row [data-press] button::after { inset: 0 0 -.75rem; }
+[data-blast-ui] .row :global(.k-row-main):has([data-press]) :global(.coinPostQuantumLink)::after {
+  inset-block: auto 0;
+  transform: none;
+  height: 2rem;
+}
+
+/* Base the age on available room, independent of wallet readiness. */
+.row [data-one-line]:not([data-press]) { container: coin-details / inline-size; }
+@container coin-details (width < 6.5rem) {
+  [data-blast-ui] .row [data-part="age"],
+  [data-blast-ui] .row [data-part="age"] + [data-part]::before { display:none; }
+}
+
+/* An age without its unit is ambiguous. If space is tight, give the
+   shortcut the whole line and keep the age in the coin link's name. */
+@container phone-coin (width < 24rem) {
+  [data-blast-ui] .row [data-press] [data-part="age"],
+  [data-blast-ui] .row [data-press] [data-part="first"]::before { display: none; }
+}
+
+[data-blast-ui] .row .tile {
+  zoom: .88;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+[data-blast-ui] .verified {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  padding: .125rem;
+  border-radius: 50%;
+  background: var(--card-ground);
+  pointer-events: none;
+}
+
+[data-blast-ui] .rowLink:focus-visible {
+  outline: 0.125rem solid var(--focus-color, var(--ink));
+  outline-offset: -0.125rem;
+}
+
+/* Paint behind the entire row without moving targets or linking the trade
+   buttons. The publication link and First buy have their own feedback too. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] .wrap {
+    transition: background-color var(--t1) var(--ease-std);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .wrap:has(> .row > .rowLink:hover) {
+    background-color: var(--chip);
+  }
+}
+
+[data-blast-ui] .wrap:has(> .row > .rowLink:active) {
+  background-color: var(--chip);
+  transition: none;
+}
+
+/* Leave room for the ticker and publication link beside the exact Buy amount. */
+@media (width < 23.5rem) {
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; }
+}
+
+@media (width < 22.5rem) {
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: 0; }
+  [data-blast-ui] .row .tile { zoom: .8; }
+  [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)),
+  [data-blast-ui] .row .figures > :global(.lr-mc) { font-size: .75rem; }
+  [data-blast-ui] .wrap .actions { padding-inline-end: 0; }
+}
+
+.rank {
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  flex: none;
+}
+
+/* The standalone two-line variant has no space for the board's third line. */
+.row .copy, .row [data-signals] { display:none; }
+[data-phone-home] .row .copy, [data-phone-home] .row [data-signals] { display:flex; }
+[data-density="focus"] [data-phone-home] .row [data-signals] { display:none; }
+
+[data-phone-home] .wrap > .row:global(.k-row) {
+  flex:1 1 100%; block-size:var(--launch-height); padding:.25rem;
+  align-items:flex-start; gap:.5rem; border-radius: var(--rd-toolbar);
+}
+[data-phone-home] .wrap .row :global(.k-row-main) {
+  min-width:0; flex:1 1 0; margin-inline-end:7rem; display:block;
+}
+[data-phone-home] .wrap .row .figures:global(.lr-end) {
+  position:absolute; right:.25rem; top:.25rem; display:flex; flex-direction:row; gap:.25rem;
+  align-items:baseline; min-height:0; height:1.125rem; pointer-events:none;
+}
+[data-phone-home] .wrap .actions {
+  position:absolute; bottom:0; right:.25rem; padding:0; z-index:2;
+  grid-template-columns: minmax(44px, 3.9375rem) auto;
+}
+[data-phone-home] .wrap .row .tile {
+  zoom:1; width:2.5rem; height:2.5rem; justify-content:center; align-items:center;
+}
+[data-phone-home] .row .tile :global(.k-tile) { --k-s:2rem; --k-r:20%; width:2rem; height:2rem; }
+[data-phone-home] .row .verified { left:0; right:auto; }
+[data-phone-home] .row .copy {
+  position:relative; z-index:2; flex:0 0 44px;
+  width:44px; height:44px; margin-block:-4px -16px; padding:0 0 12px; color:var(--muted);
+}
+/* Bound both sides of the gap so a long ticker and the actions never share a tap. */
+[data-phone-home] .wrap .actions,
+[data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
+[data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
+@container phone-coin (width < 21rem) {
+  [data-phone-home] .wrap .actions,
+  [data-phone-home] .wrap .row { --trade-width:8.25rem; }
+  /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
+  [data-phone-home] .row .copy { right:1px; }
+}
+@container phone-coin (width < 24rem) {
+  /* Keep the symbol, Copy and Boosted in place before and after wallet verification. */
+  [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)),
+  [data-phone-home] .wrap .row :global(.k-row-main):has(.copy):has([aria-label="Boosted"]) .rank { display:none; }
+}
+/* The reserved Sell column has no control until the trader owns the coin. */
+[data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
+[data-phone-home] .wrap:not([data-sell]) .actions > :global(.k-qbuy) { pointer-events:auto; }
+/* A first buy can execute a trade. Keep the whole copy target beside both lines. */
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-press]):has(.copy) {
+  position:relative;
+  padding-inline-end:48px;
+}
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy) :global(.coinPostQuantumLink) {
+  inline-size:44px;
+  margin-inline:0;
+}
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-press]) .copy {
+  position:absolute;
+  inset:-4px 0 auto auto;
+  margin:0;
+}
+[data-density="focus"] .wrap .actions { bottom:0; }
+[data-density="focus"] .wrap .row .figures:global(.lr-end) { top:.0625rem; }
+@container phone-coin (width < 21rem) {
+  [data-phone-home] .wrap .actions { grid-template-columns:44px auto; }
+  [data-phone-home] .wrap .row :global(.k-row-main) { margin-inline-end:6rem; }
+}
+[data-phone-home] .row .copy svg { width:.8125rem; height:.8125rem; }
+[data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
+  display:flex; align-items:center; justify-content:center; flex:0 0 2rem; width:2rem; height:2rem; margin:0; position:relative;
+}
+[data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
+
+/* Never crop the tail of a long ticker. Let it use the chart line. */
+[data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {
+  height:auto;
+  align-items:flex-start;
+}
+[data-phone-home] .wrap .row :global(.lr-tk)[data-long] :global(.ticker) {
+  font-size:.75rem;
+  line-height:1rem;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+[data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
+
+[data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
+[data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
+[data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
+[data-phone-home] .wrap .tile { transform:translateX(1px); }
+[data-phone-home] .wrap .row .tile :global(.k-tile) { flex-shrink:0; }
+
+[data-phone-home] .tile :global(.lr-ring > .lr-rsvg) { width:125%; height:125%; inset:-12.5%; }

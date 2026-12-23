@@ -63,6 +63,12 @@ test("T-006-AC-3: a visitor's gated control on the home page sends them to /sign
   assert.deepEqual(hrefs(html), ["/sign-in?next=%2F"]);
 });
 
+test("a visitor's sign-in link is the pink button on every page, and returns to the page it was on", () => {
+  const html = at("/claims", <SignInLink />);
+  assert.match(html, /class="k-btn pri\b[^"]*"/);
+  assert.deepEqual(hrefs(html), ["/sign-in?next=%2Fclaims"]);
+});
+
 test("a signed-in viewer gets a button that acts instead of a sign-in link", () => {
   const html = at(
     "/crew/kai",
@@ -77,22 +83,32 @@ test("a signed-in viewer gets a button that acts instead of a sign-in link", () 
   assert.deepEqual(hrefs(visitor), ["/sign-in?next=%2F%40kai"]);
 });
 
-test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the tab bar, and an empty right column", () => {
+test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the shared tab bar, and a full-width profile", () => {
   const html = shellAt("/crew/kai", <SocialShell rail={null}>main content</SocialShell>);
   assert.match(html, /<nav aria-label="Primary"/);
   assert.match(html, /<main[^>]*id="main"[^>]*>.*main content.*<\/main>/s);
-  assert.match(html, /<nav aria-label="Tabs"/);
-  assert.equal(hrefs(html).filter((href) => href === "/sign-in?next=%2F%40kai").length, 1, "the top bar's Sign in");
-  assert.match(html, /<nav aria-label="Tabs"[^>]*>.*href="\/portfolio"[^>]*>.*Portfolio.*<\/nav>/s);
-  assert.match(html, /<a[^>]*href="\/sign-in\?next=%2F%40kai"[^>]*>Sign in<\/a>/);
-  assert.match(html, /<aside aria-label="What&#x27;s happening"[^>]*><div[^>]*><\/div><\/aside>/);
+  assert.match(html, /<nav[^>]*data-shell-tabbar=""[^>]*aria-label="Main"/);
+  // The shared profile menu hydrates in place. Sign-in now opens the same sheet as Home.
+  assert.match(html, /<nav[^>]*data-shell-tabbar=""[^>]*>.*aria-label="Loading profile"[^>]*data-header-profile="".*<\/nav>/s);
+  assert.match(html, /<button[^>]*data-header-sign-in=""[^>]*>Sign in<\/button>/);
+  // A profile takes the whole column (the 2026-12-11 board): no right column, and nothing it was given for one.
+  assert.match(html, /<div class="shell"[^>]*data-no-aside="true"/);
+  assert.ok(!html.includes("What&#x27;s happening"));
   assert.ok(!html.includes("Log out"));
-  // Home draws no right column (the coin-centred Home takes the width); other routes retain their right column.
+  // Home draws no right column either (the coin-centred Home takes the width).
   const home = shellAt("/feed", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(home, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(home, /<div class="shell"[^>]*data-no-aside="true"/);
   assert.ok(!home.includes("What&#x27;s happening") && !home.includes("<p>Rail</p>"));
-  const filled = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  const profile = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  assert.match(profile, /<p>Notice<\/p><div[^>]*id="view"/);
+  assert.ok(!profile.includes("<p>Rail</p>"));
+  // Claims has no rail of its own. A previous page's rail must not take up space.
+  const claims = shellAt("/claims", <SocialShell rail={<p>Rail</p>}>main</SocialShell>);
+  assert.match(claims, /data-no-aside="true"/);
+  assert.doesNotMatch(claims, /<p>Rail<\/p>/);
+  // Invites still uses its right column for the watchlist.
+  const filled = shellAt("/invites", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(filled, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(filled, /<aside aria-label="What&#x27;s happening".*<p>Rail<\/p>/s);
 });
@@ -112,5 +128,5 @@ test("OA-2: a signed-in viewer's shell offers no Sign in (the account menu holds
   assert.doesNotMatch(html, /role="menu"/);
   const visitor = shellAt("/crew/kai", <SocialShell>main</SocialShell>);
   assert.ok(!visitor.includes("Log out"));
-  assert.match(visitor, />Sign in<\/a>/);
+  assert.match(visitor, /<button[^>]*data-header-sign-in=""[^>]*>Sign in<\/button>/);
 });

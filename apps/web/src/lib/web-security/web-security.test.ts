@@ -132,7 +132,7 @@ test("the CSP is byte-identical to the policy without a market origin, in every 
   const nonce = "a".repeat(32);
   // Baseline policy with the approved inline styles in style-src.
   const withoutMarket =
-    "default-src 'self'; script-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'strict-dynamic' https://auth.privy.io https://challenges.cloudflare.com; style-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-QlwpTd7Ve6xx/zCJuRcdEKxpvG41xq7uvysQt5tkwaY='; style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://auth.privy.io https://api.privy.io https://fullnode.mainnet.sui.io:443 https://api-sui.cetus.zone https://explorer-api.walletconnect.com wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org https://*.rpc.privy.systems https://challenges.cloudflare.com; frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; child-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; media-src 'self'; upgrade-insecure-requests";
+    "default-src 'self'; script-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'strict-dynamic' https://auth.privy.io https://challenges.cloudflare.com; style-src 'self' 'nonce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-QlwpTd7Ve6xx/zCJuRcdEKxpvG41xq7uvysQt5tkwaY='; style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://auth.privy.io https://api.privy.io https://fullnode.mainnet.sui.io:443 https://api-sui.cetus.zone https://aftermath.finance https://explorer-api.walletconnect.com wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org https://*.rpc.privy.systems https://challenges.cloudflare.com; frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; child-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; media-src 'self'; upgrade-insecure-requests";
   assert.equal(createContentSecurityPolicy({ nonce }), withoutMarket);
   const { VERCEL: vercel, VERCEL_ENV: vercelEnvironment } = process.env;
   process.env.VERCEL = "1";
@@ -220,6 +220,9 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       ]),
     ),
     {
+      mayan_bridge_out_account_daily: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 86_400 }] },
+      mayan_bridge_out_global_daily: { scope: "global", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
+      social_mayan_bridge_out_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       admin_login_ip: { scope: "ip", version: 1, windows: [{ limit: 5, windowSeconds: 60 }] },
       admin_login_global: { scope: "global", version: 1, windows: [{ limit: 100, windowSeconds: 60 }] },
       telegram: { scope: "admission_or_session", version: 1, windows: [{ limit: 3, windowSeconds: 60 }, { limit: 10, windowSeconds: 3600 }] },
@@ -347,8 +350,6 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       presale_sponsor_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
       presale_sponsor_exec_ip: { scope: "ip", version: 1, windows: [{ limit: 60, windowSeconds: 3_600 }] },
       presale_sponsor_global: { scope: "global", version: 1, windows: [{ limit: 20_000, windowSeconds: 86_400 }] },
-      mayan_bridge_out_account_daily: { scope: "account", version: 1, windows: [{ limit: 10, windowSeconds: 86_400 }] },
-      mayan_bridge_out_global_daily: { scope: "global", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
       presale_sponsor_exec_global: { scope: "global", version: 1, windows: [{ limit: 5_000, windowSeconds: 86_400 }] },
       // Review H1/H2: one account's share of the daily sponsor cap; wrong signatures per reservation.
       presale_sponsor_account_daily: { scope: "account", version: 1, windows: [{ limit: 100, windowSeconds: 86_400 }] },
@@ -373,12 +374,11 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       social_create: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_create_logo: { scope: "account", version: 1, windows: [{ limit: 20, windowSeconds: 600 }] },
       social_watchlist: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
-      social_mayan_bridge_out_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
-      social_transfer: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       social_promotion_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_promotion_settle_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
       social_coin_name_ip: { scope: "ip", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },
       social_coin_name_settle_ip: { scope: "ip", version: 1, windows: [{ limit: 120, windowSeconds: 600 }] },
+      social_transfer: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       social_trade_quote: { scope: "account", version: 1, windows: [{ limit: 120, windowSeconds: 60 }] },
       social_claim: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
       social_commit: { scope: "account", version: 1, windows: [{ limit: 60, windowSeconds: 600 }] },
@@ -421,8 +421,8 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
   );
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
-    31,
-    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), isolated admin login buckets (30), and the reverse Bridge buckets (31) bump the registry version",
+    30,
+    "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), and isolated admin login buckets (30) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.
   assert.equal(rateLimitSubjectKey(DEFAULT_RATE_POLICIES.presale_sponsor_bad_signature, { attemptId: "r-1", ip: "203.0.113.7" }), "attempt:r-1");
@@ -858,6 +858,25 @@ test("a non-ASCII CSRF header is refused instead of crashing timingSafeEqual", (
     headers: { origin: ORIGIN, cookie: `${CSRF_COOKIE_NAME}=${TOKENS[0]}`, [CSRF_HEADER_NAME]: "é".repeat(43) },
   });
   assert.throws(() => assertTrustedMutationRequest(request, ORIGIN), (error) => error instanceof WebSecurityError && error.code === "CSRF_INVALID");
+});
+
+test("same-origin framing opens only what the dev catalog asks for", () => {
+  const nonce = "a".repeat(32);
+  const directive = (csp: string, name: string) => csp.split("; ").find((part) => part.startsWith(`${name} `));
+  const plain = securityHeaders({ nonce });
+  const embed = securityHeaders({ nonce, framing: "embed" });
+  const embedded = securityHeaders({ nonce, framing: "embedded" });
+  for (const name of ["frame-src", "child-src"]) {
+    assert.doesNotMatch(directive(plain["Content-Security-Policy"], name) ?? "", /'self'/);
+    assert.match(directive(embed["Content-Security-Policy"], name) ?? "", /^\S+ 'self' https:\/\/auth\.privy\.io /);
+    assert.doesNotMatch(directive(embedded["Content-Security-Policy"], name) ?? "", /'self'/);
+  }
+  for (const headers of [plain, embed]) {
+    assert.match(headers["Content-Security-Policy"], /frame-ancestors 'none'/);
+    assert.equal(headers["X-Frame-Options"], "DENY");
+  }
+  assert.match(embedded["Content-Security-Policy"], /frame-ancestors 'self'/);
+  assert.equal(embedded["X-Frame-Options"], "SAMEORIGIN");
 });
 
 test("dynamic CSP permits only Next/image's exact style attribute", () => {

@@ -1,11 +1,12 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { SocialViewer } from "#web/components/social/SignInGate.tsx";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 export function vestingAccountKey(viewer: SocialViewer, wallet: string | null) {
   if (!viewer.signedIn) return null;
   // Privy's principal exists before /me resolves. Cookie sessions share the
   // literal "wallet" principal, so distinguish those by their signing address.
-  if (viewer.sessionIdentity && viewer.sessionIdentity !== "wallet")
+  if (viewerSession(viewer) === "privy")
     return `privy:${viewer.sessionIdentity}`;
   return wallet ? `wallet:${wallet}` : null;
 }

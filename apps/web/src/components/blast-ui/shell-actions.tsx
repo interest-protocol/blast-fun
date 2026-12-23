@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { ShellActionName } from "./nav.ts";
 
@@ -13,10 +13,9 @@ export type { ShellActionName } from "./nav.ts";
  * opener with `useShellAction`. With nothing registered:
  *
  * - `openSignIn` falls back to the `/sign-in` page (the control is a link);
- * - `openSearch` (rail Search, top-bar search icon, `/`), `openNotifications`
- *   (the rail and top-bar bell while there is no notifications page),
- *   `openFund` (the header), `openDeposit` (the portfolio card's Deposit, Settings' Deposit), `openWithdraw` (Settings'
- *   Withdraw) and `openCoin` (a coin row of the profile's holdings) do nothing.
+ * - `openSearch` (rail Search, top-bar search icon, `/`),
+ *   `openFund` (creator fees), `openDeposit` (the wallet's and the portfolio card's Deposit, Settings' Deposit), `openWithdraw`
+ *   (the wallet's and Settings' Withdraw), `openBridge` (Bridge beside them) and `openCoin` (a coin row of the profile's holdings) do nothing.
  *
  * An action may take one argument: `openCoin`
  * the coin's key (UI-14), `openTrade` the side and the sale's coin
@@ -38,17 +37,21 @@ const ShellActionsContext = createContext<Registry>(NO_REGISTRY);
 
 /** Provides the registry; the app shell mounts it. */
 export function ShellActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const handlers = useRef(new Map<ShellActionName, ShellActionHandler>());
+  // Newest registration wins; when it leaves, the one before it runs again. Home mounts its phone and desktop
+  // trees together until the width is known, and both register some actions: the one that stays must keep its own.
+  const handlers = useRef(new Map<ShellActionName, ShellActionHandler[]>());
   const registry = useMemo<Registry>(
     () => ({
       register(name, handler) {
-        handlers.current.set(name, handler);
+        handlers.current.set(name, [...(handlers.current.get(name) ?? []), handler]);
         return () => {
-          if (handlers.current.get(name) === handler) handlers.current.delete(name);
+          const rest = (handlers.current.get(name) ?? []).filter((entry) => entry !== handler);
+          if (rest.length) handlers.current.set(name, rest);
+          else handlers.current.delete(name);
         };
       },
       run(name, argument) {
-        const handler = handlers.current.get(name);
+        const handler = handlers.current.get(name)?.at(-1);
         if (!handler) return false;
         handler(argument);
         return true;
@@ -68,7 +71,9 @@ export function useShellActions(): Registry["run"] {
 export function useShellAction(name: ShellActionName, handler: ShellActionHandler): void {
   const { register } = useContext(ShellActionsContext);
   const latest = useRef(handler);
-  useEffect(() => {
+  // A layout effect: every commit's layout effects run before any passive effect, so an action run from a
+  // caller's effect reaches the handler from the same render (sign-in sees the viewer who just signed out).
+  useLayoutEffect(() => {
     latest.current = handler;
   }, [handler]);
   useEffect(() => register(name, (argument) => latest.current(argument)), [name, register]);

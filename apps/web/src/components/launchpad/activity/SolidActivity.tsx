@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import clsx from "clsx";
 import { useLayoutEffect, useRef } from "react";
 
@@ -50,7 +51,7 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
       animation.current = null;
       return;
     }
-    if (order === 0 || !layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
+    if (order === 0 || !layer?.animate || document.hidden || behindModal(layer) || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
 
     const now = performance.now();
     if (limitRestarts && now - lastStart.current < 500) return;
@@ -65,13 +66,19 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
   return fill;
 }
 
+function tradeAmount(cue: SolidCue, hidden: boolean, showSide: boolean) {
+  if (cue.amount === null) return null;
+  if (hidden) return HIDDEN_AMOUNT;
+  if (showSide || cue.kind === "commit") return cue.amount;
+  return (cue.kind === "sell" ? "−" : "+") + cue.amount;
+}
+
 /** The quiet amount stays in place. Only the confirmed foreground event lights the fill. */
-export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean }>) {
+export function SolidActivity({ cue, limitRestarts = false, showSide = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean; showSide?: boolean }>) {
   const fill = useSolidFill(cue, limitRestarts);
   const { amountsHidden } = useShellPrefs();
   if (!cue) return null;
-  const sign = cue.kind === "commit" ? "" : cue.kind === "sell" ? "−" : "+";
-  const amount = cue.amount === null ? null : amountsHidden ? HIDDEN_AMOUNT : sign + cue.amount;
+  const amount = tradeAmount(cue, amountsHidden, showSide);
   const venue = cue.venue && ["bluefin", "cetus", "aftermath"].includes(cue.venue) ? cue.venue : null;
   return (
     <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
@@ -79,8 +86,8 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
       <span className={clsx(styles.amount, "ticker")}>
         {amount === null ? LABEL[cue.kind] : <>
-          <span className="sr-only">{LABEL[cue.kind]} </span>
-          {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
+          <span className={showSide ? undefined : "sr-only"}>{LABEL[cue.kind]} </span>
+          {!showSide && cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
           {amount}
         </>}
       </span>

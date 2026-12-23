@@ -120,6 +120,9 @@ export const socialWatchlistKeySchema = z.union([
   z.string().regex(COIN_TYPE),
 ]);
 
+/** A `204` has no body. */
+export const socialWatchlistNoBodySchema = z.null();
+
 export const socialWatchlistKeysSchema = z
   .strictObject({
     keys: z

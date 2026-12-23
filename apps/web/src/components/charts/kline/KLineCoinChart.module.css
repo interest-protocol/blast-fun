@@ -2,7 +2,7 @@
 .chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; container-type: inline-size; }
 
 /*
- * `--kline-base` is the plot's height in px, set by the chart (price, volume, time axis); `--kline-grow`
+ * `--kline-base` is the plot's height, set by the chart (price, volume, time axis); `--kline-grow`
  * (the coin chart's card, Chart.module.css) is the window's spare height the price pane takes on a
  * large screen. The loading and empty blocks take the same height, so the chart arrives without a jump.
  */
@@ -15,15 +15,16 @@
 .loading, .sized {
   /* The plot, as the chart sizes it in px: price 290 + volume 100 + 1 + axis 25 = 416, which 26rem matches at the default text size (phone: price 403, its volume on the floor, + axis 25 = 428). */
   --kline-plot-height: 26rem;
-  block-size: calc(var(--kline-plot-height) + var(--kline-grow, 0rem));
+  /* `--kline-indicators`: the px the viewer's saved indicator panes add (88 + 1 separator each = 89px, chart-indicators.ts; in rem as `26rem` matches 416px above), so the plot keeps its height when the bars arrive. */
+  block-size: calc(var(--kline-plot-height) + var(--kline-grow, 0rem) + var(--kline-indicators, 0px));
 }
+.loading[data-indicator-panes="1"] { --kline-indicators: 5.5625rem; }
+.loading[data-indicator-panes="2"] { --kline-indicators: 11.125rem; }
 /* A state in the chart's place (empty, error) keeps its height, and grows only for its own content. */
 .sized { block-size: auto; min-block-size: calc(var(--kline-plot-height) + var(--kline-grow, 0rem)); }
 @media (max-width: 760px), (pointer: coarse) {
   .chart, .loading, .sized { --kline-plot-height: 428px; }
 }
-.loadingFrame { display: block; }
-.loadingFrame > .loading { display: block; }
 
 /*
  * The bar under the pointer or finger, on a card over the top of the plot while one is on it:
@@ -49,6 +50,16 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.5rem;
   white-space: nowrap;
+}
+.readout[data-earlier-candles], .readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
+@container (max-width: 720px) {
+  .readout[data-latest-bar]:not([data-no-trades]) .readoutTime { display: none; }
+}
+@container (max-width: 560px) {
+  .readout[data-latest-bar]:not([data-no-trades]) .readoutLine,
+  .readout[data-latest-bar][data-no-trades] .readoutPrices { display: none; }
+  .readout[data-latest-bar] .readoutPrices { flex-wrap: nowrap; gap: .375rem; }
+  .readout[data-latest-bar] .readoutPrices > [data-side] { display: none; }
 }
 .readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
 .readoutTime { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); font-weight: 600; }
@@ -79,6 +90,15 @@
   .readout[data-no-trades] .readoutVolume { display: none; }
 }
 
+/* The last-price tag already carries Last. Leave it clear when the newest candle is the high. */
+@container (max-width: 360px) {
+  .readout[data-history-range] > :nth-child(3):not(:last-child) { display: none; }
+}
+
+@container (max-width: 345px) {
+  .readout[data-latest-bar] .readoutPrices > :is(:nth-child(2), :nth-child(3)) { display: none; }
+}
+
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */
 .latest {
   position: absolute;
@@ -86,4 +106,49 @@
   z-index: 3;
 }
 .latest > * { box-shadow: var(--sh-pop); }
-.latest svg { inline-size: 1rem; block-size: 1rem; }
+
+
+/* The upper edge stays clear of the graduation label and the price axis. */
+.print {
+  --print-x: calc(100% - 5rem);
+  --print-line: 0px;
+  --side: var(--up);
+  --wash: var(--up-soft);
+  position: absolute;
+  inset-block-start: 1.5rem;
+  inset-inline-start: clamp(0px, var(--print-x), 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+.print:has([data-solid-activity="sell"]) { --side: var(--down); --wash: var(--down-soft); }
+.print > [data-chart-last-trade] {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  position: absolute;
+  inset-inline-end: -.625rem;
+  padding: .25rem .5rem;
+  background: linear-gradient(var(--wash), var(--wash)), var(--card);
+  border-radius: var(--rd-m);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* Only a measured candle has a pixel position relative to the plot. */
+.print[data-attached] > [data-chart-last-trade] {
+  inset-inline-end: min(-.625rem, calc(var(--print-x) - 13rem));
+}
+.print [data-chart-last-trade] > span:first-child { position: absolute; clip-path: inset(50%); }
+.print [data-solid-activity] { padding: 0; background: transparent; font-size: inherit; }
+.print :global(.ticker) > span:first-child { color: var(--side); }
+.print[data-attached]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 1.625rem;
+  block-size: var(--print-line);
+  border-inline-start: 1px dashed var(--side);
+  opacity: .65;
+}
+
+:global(dialog) .readout[data-earlier-candles] { display: none; }

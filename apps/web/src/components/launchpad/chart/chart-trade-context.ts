@@ -10,7 +10,7 @@ export type ChartTrade = Pick<MarketTrade["trade"], "cursor" | "timestampMs" | "
 
 export type ChartTradeCue = Pick<ChartTrade, "cursor" | "timestampMs" | "side" | "quoteAmount">;
 
-export type TradePlacement = "chart" | "headline";
+export type TradePlacement = "chart" | "headline" | "candle";
 
 export type ChartTradeSource = Readonly<{
   /** Null for trades known through catch-up or a retained market read. */

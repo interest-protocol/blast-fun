@@ -163,38 +163,40 @@ export const HOME_COIN_ALL_TRADERS_PARAM = "all_traders";
 export function socialHomeHoldersPath(
   coinType: string,
   limit: number = HOME_HOLDERS_DEFAULT,
-  /*
-   * Named rather than a third boolean: the same function on `dev` takes `exits` in this position,
-   * so a positional `true` would mean one thing here and another there with no type error. An
-   * object makes that mistake fail to compile when the two branches are unified.
-   */
-  options: { readonly afterRank?: number; readonly holderWallet?: boolean; readonly averageBuy?: boolean; readonly why?: boolean; readonly exits?: boolean; readonly buys?: boolean; readonly received?: boolean; readonly insights?: boolean; readonly allTraders?: boolean } = {},
+  exits = false,
+  why = false,
+  insights = false,
+  averageBuy = false,
+  holderWallet = false,
+  afterRank?: number,
+  allTraders = false,
+  buys = false,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
-  if (options.exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
-  if (options.buys) params.set(HOME_HOLDER_BUYS_PARAM, "1");
-  if (options.received) params.set(HOME_HOLDER_RECEIVED_PARAM, "1");
-  if (options.insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
-  if (options.why === true) params.set(HOME_HOLDER_WHY_PARAM, "1");
-  if (options.afterRank !== undefined) params.set("after_rank", String(options.afterRank));
-  if (options.holderWallet) params.set(HOME_HOLDER_WALLET_PARAM, "1");
-  if (options.averageBuy) params.set(HOME_HOLDER_AVERAGE_BUY_PARAM, "1");
-  if (options.allTraders) params.set(HOME_COIN_ALL_TRADERS_PARAM, "1");
+  if (exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
+  if (buys) params.set(HOME_HOLDER_BUYS_PARAM, "1");
+  if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
+  if (insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
+  if (averageBuy) params.set(HOME_HOLDER_AVERAGE_BUY_PARAM, "1");
+  if (afterRank !== undefined) params.set("after_rank", String(afterRank));
+  if (holderWallet) params.set(HOME_HOLDER_WALLET_PARAM, "1");
+  if (allTraders) params.set(HOME_COIN_ALL_TRADERS_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
 
-/** `GET /api/social/home/trades` (big trades) or, with `mine`, `GET /api/social/me/home/trades`. */
+/** `GET /api/social/home/trades` for the `big` trades or the `creator`'s, or `GET /api/social/me/home/trades` for `mine`. */
 export function socialHomeChartTradesPath(
   coinType: string,
   fromMs: number,
   toMs: number,
-  mine = false,
+  whose: "big" | "creator" | "mine" = "big",
 ): string {
   const params = new URLSearchParams({
     coin: coinType,
     from_ms: String(fromMs),
     to_ms: String(toMs),
   });
-  return `${mine ? SOCIAL_HOME_MY_TRADES_PATH : SOCIAL_HOME_TRADES_PATH}?${params.toString()}`;
+  if (whose === "creator") params.set(HOME_CREATOR_TRADES_PARAM, "1");
+  return `${whose === "mine" ? SOCIAL_HOME_MY_TRADES_PATH : SOCIAL_HOME_TRADES_PATH}?${params.toString()}`;
 }

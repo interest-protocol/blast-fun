@@ -4,6 +4,7 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { EMPTY_SALE_METADATA, SALE_METADATA_FIELDS, type SocialSaleMetadata } from "@blast/core/modules/social/contracts/sales.ts";
 
@@ -20,7 +21,7 @@ import {
   saveSaleDetails,
   uploadSaleCover,
 } from "./sale-details";
-import { CoverButton, EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
+import { EditDetailsSheet, SaleLinks, type SaleDetailsState } from "./SaleDetails";
 import { SaleView } from "./SaleView";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
@@ -47,45 +48,41 @@ function sale(metadata: SocialSaleMetadata | null, phase?: "cancelled") {
 const render = (metadata: SocialSaleMetadata | null, phase?: "cancelled") =>
   renderToStaticMarkup(<SaleView detail={sale(metadata, phase)} nowMs={FIXTURE_NOW} viewerEntry={null} />);
 
-test("R3-28-AC-1: a cover renders across the head at 3:1, on the server, with its stored size; the tagline is the About card's", () => {
+test("R3-28-AC-1: the About card shows the whole cover, on the server, with its stored size, and the tagline; the head has no cover", () => {
   const html = render(FULL);
-  const cover = html.match(/<div class="[^"]*sale-cover[^"]*"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
-  assert.match(cover, /<img alt="" decoding="async" fetchPriority="high" height="512" loading="eager" referrerPolicy="no-referrer" src="https:\/\/blob\.example\/sale-covers\/m\.webp" width="1536"\/>/);
-  assert.match(text(html), /About Onchain FX for stablecoins on Sui/);
-  assert.match(html, /<p class="[^"]*sale-tag[^"]*">Onchain FX for stablecoins on Sui<\/p>/);
-  const plain = render(null);
-  assert.ok(!/<img alt="" decoding="async" fetchPriority|sale-tag/.test(plain), "no cover image and no About card without details");
-  assert.match(plain, /class="[^"]*sale-cover-art[^"]*" data-cover-palette="[1-4]"/, "the sale's palette holds the cover's place");
+  const document = new JSDOM(html).window.document;
+  const cover = document.querySelector(".sale-about .sale-about-cover img")!;
+  assert.deepEqual([cover.getAttribute("src"), cover.getAttribute("width"), cover.getAttribute("height")], [FULL.cover!.url, "1536", "512"]);
+  assert.equal(document.querySelectorAll(`img[src="${FULL.cover!.url}"]`).length, 1, "the head draws no cover band");
+  assert.equal(document.querySelector(".sale-about p.sale-tag")?.textContent, "Onchain FX for stablecoins on Sui");
+  assert.equal(new JSDOM(render(null)).window.document.querySelector(".sale-about"), null, "no About card without details");
   // The tagline is plain text, never linked or parsed as markup.
   assert.ok(render({ ...EMPTY_SALE_METADATA, tagline: "<b>bold</b> claims" }).includes("&lt;b&gt;bold&lt;/b&gt; claims"));
 });
 
-test("the sale header shows a matching name and ticker once, with its stage, creator, watchlist and links menu", () => {
+test("a raising presale wears the coin header: one matching name, its stage, Dev, Share and one follow icon", () => {
   const detail = sale({ ...EMPTY_SALE_METADATA, tagline: "sat" });
-  const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, name: "sat", symbol: "SAT" } }} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on: true, toggle: () => undefined }} />);
+  const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, name: "$sat", symbol: "SAT" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   const document = new JSDOM(html).window.document;
   const header = document.querySelector(".sale-head")!;
   assert.equal(document.querySelectorAll("h1").length, 1);
-  assert.equal(header.querySelector("h1")?.textContent?.trim(), "$SAT");
+  assert.equal(header.querySelector("[data-coin-identity] h1")?.textContent?.trim(), "$SAT");
   assert.equal(header.querySelector(".sale-status")?.textContent, "Live");
   assert.equal(document.querySelector(".sale-about p")?.textContent, "sat");
   assert.ok(header.compareDocumentPosition(document.querySelector(".sale-raise")!) & 4, "the head comes before the main card");
-  assert.ok(header.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
-  assert.equal(header.querySelector('.sale-actions button[aria-label="On your watchlist"]')?.getAttribute("aria-pressed"), "true");
-  assert.ok(header.querySelector(".sale-actions .follow"));
-  assert.ok(header.querySelector('.sale-creator a[href="/@lucaromano"]'));
+  assert.ok(header.querySelector('button[aria-label="Share"][aria-haspopup="menu"]'));
+  assert.equal(header.querySelectorAll('button[aria-label="Follow $SAT"]').length, 1);
+  assert.equal(document.querySelectorAll("[data-follow-button]").length, 0, "the icon is the only follow control");
+  assert.ok(header.querySelector('a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
 });
 
-test("the watchlist star announces the pending operation and blocks another press", () => {
-  const detail = fixtureDetail("mrdn");
-  for (const [on, label] of [[true, "Adding to watchlist"], [false, "Removing from watchlist"]] as const) {
-    const html = renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on, pending: true, toggle: () => undefined }} />);
-    const document = new JSDOM(html).window.document;
-    const button = document.querySelector<HTMLButtonElement>(`.sale-actions button[aria-label="${label}"]`);
-    assert.equal(button?.getAttribute("aria-busy"), "true");
-    assert.equal(button?.disabled, true);
-  }
+test("a presale raising test money has no follow icon, as on a coin page", () => {
+  const base = fixtureDetail("mrdn");
+  const detail = { ...base, presale: { ...base.presale, quote_type: CREATE_TEST_SUI_QUOTE_TYPE } };
+  const page = JSDOM.fragment(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
+  assert.equal(page.querySelector('.sale-head button[aria-label^="Follow"]'), null);
+  assert.ok(page.querySelector('.sale-head button[aria-label="Share"]'));
 });
 
 test("the presale header copies each full address when its shortened byline is pressed", async (t) => {
@@ -100,15 +97,12 @@ test("the presale header copies each full address when its shortened byline is p
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<SaleView detail={{ ...detail, presale: { ...detail.presale, sale_token: tag } }} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  const address = container.querySelector(".sale-head .sale-meta [data-coin-type-tag]");
-  const coinButton = address?.querySelector('button[aria-label="Address 0xa4b2…33fc. Copy full coin address"]');
-  const creatorButton = address?.previousElementSibling?.querySelector('button[aria-label="Created by Luca Romano. Copy creator wallet address"]');
-  assert.ok(coinButton?.querySelector("span code"));
-  assert.ok(creatorButton);
-  assert.equal(coinButton?.textContent, "Address 0xa4b2…33fc");
-  assert.equal(creatorButton.textContent, "Created by Luca Romano");
-  await act(async () => coinButton.querySelector<HTMLElement>("code")!.click());
-  await act(async () => creatorButton.querySelector<HTMLElement>(":scope > span:last-child")!.click());
+  const head = container.querySelector(".sale-head")!;
+  const coinButton = head.querySelector<HTMLElement>('button[aria-label$="Copy full coin address"]')!;
+  const creatorButton = head.querySelector<HTMLElement>('button[aria-label="Dev Luca Romano. Copy dev wallet address"]')!;
+  assert.ok(coinButton && creatorButton);
+  await act(async () => coinButton.click());
+  await act(async () => creatorButton.click());
   assert.deepEqual(copies, [tag, detail.creator.wallet]);
   assert.ok(coinButton.hasAttribute("data-copied") && creatorButton.hasAttribute("data-copied"));
 });
@@ -119,20 +113,20 @@ test("the head preserves every sale phase, missing descriptions, long content an
     const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase, symbol: "$MRDN" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
     const header = new JSDOM(html).window.document.querySelector(".sale-head")!;
     assert.equal(header.querySelector(".sale-status")?.textContent, label);
-    assert.equal(header.querySelector(".sale-ticker")?.textContent, "$MRDN");
+    assert.equal(header.querySelector("h1 small .ticker")?.textContent, "$MRDN");
     assert.doesNotMatch(header.textContent!, /Oversubscription|Oversubscribed/);
-    assert.ok(header.querySelector('.sale-cover > [data-artwork-size="84"]'), "the coin mark sits over the cover");
-    assert.ok(header.querySelector(".sale-creator"), "creator attribution remains in the identity");
-    assert.equal(header.querySelector(".follow") !== null, phase !== "pending");
+    assert.ok(header.querySelector("[data-coin-identity] [data-coin-mark]"), "the coin mark leads the name");
+    assert.match(header.textContent!, /Dev/, "creator attribution remains in the identity");
+    assert.equal(header.querySelectorAll('button[aria-label="Follow $MRDN"]').length, 1, "a sale can be followed before it opens");
     assert.doesNotMatch(header.textContent!, /LP locked/, "a sale that has not launched has no pool to lock");
   }
   // Graduated launches share the coin identity and keep presale trust details below activity.
   const trading = new JSDOM(renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase: "trading", symbol: "$MRDN" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
   const identity = trading.querySelector("[data-coin-identity]")!;
   assert.match(identity.querySelector("h1")!.textContent!, /\$MRDN/);
-  assert.match(identity.textContent!, /Graduated/);
-  assert.ok(identity.querySelector('[aria-label$="Copy full coin address"]'));
-  assert.match(trading.querySelector(".sale-body .sale-pills")!.textContent!, /LP locked/);
+  assert.match(trading.querySelector("[data-coin-chart-header]")!.textContent!, /Graduated/);
+  assert.ok(trading.querySelector('[aria-label$="Copy full coin address"]'));
+  assert.doesNotMatch(trading.body.textContent!, /LP locked/);
   const tagline = "A long supplied description with unbroken text " + "x".repeat(120);
   const document = new JSDOM(render({ ...EMPTY_SALE_METADATA, tagline })).window.document;
   assert.equal(document.querySelector(".sale-about p")?.textContent, tagline);
@@ -143,11 +137,11 @@ test("the identity closes an elapsed open sale using the existing lifecycle dead
   const html = renderToStaticMarkup(<SaleView detail={{ ...detail, presale: { ...detail.presale, phase: "open", end_ms: FIXTURE_NOW - 1 } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
   const document = new JSDOM(html).window.document;
   assert.equal(document.querySelector(".sale-head .sale-status")?.textContent, "Closed");
-  const closed = document.querySelector('[data-notice="closed"]');
-  assert.equal(closed?.textContent, "Closed 3 Oct ’26");
+  const closed = document.querySelector('[data-raise-fact="Closed"]');
+  assert.equal(closed?.textContent, "Closed3 Oct ’26");
   assert.equal(closed?.querySelector("time")?.dateTime, "2026-10-03T17:59:59.999Z");
-  assert.equal(closed?.querySelector("button")?.getAttribute("aria-label"), "Inspect full presale closing time: 2026-10-03 17:59:59.999 UTC");
-  assert.equal(document.querySelector('[data-notice="settlement"]')?.textContent, "The result settles on chain shortly.");
+  assert.equal(closed?.querySelector("button")?.getAttribute("aria-label"), "Copy full presale closing time: 2026-10-03 17:59:59.999 UTC");
+  assert.equal(document.querySelector(".sale-notice")?.textContent, "The result settles on chain shortly.");
 });
 
 test("R3-28-AC-2: the About card's chips are the stored links and the header keeps the links menu", () => {
@@ -163,7 +157,9 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
     ["https://audits.example/meridian.pdf", "nofollow noopener"],
   ]);
   assert.deepEqual(links.map((link) => link.textContent), ["Website", "X", "Telegram", "Docs", "Audit report"]);
-  assert.ok(document.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
+  const icons = [...document.querySelectorAll('.sale-head a[target="_blank"]')];
+  assert.deepEqual(icons.map((link) => [link.getAttribute("href"), link.getAttribute("rel")]), anchors.map(([href]) => [href, "nofollow noopener noreferrer"]), "the head's icons are the same links, and pass no search credit either");
+  assert.ok(document.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
   // An audit link is never an Audited pill: only R3-23's operator-set flag is (OA-25 Q8).
   const unaudited = sale(FULL);
   const plain = renderToStaticMarkup(<SaleView detail={{ ...unaudited, presale: { ...unaudited.presale, audited: false } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
@@ -172,7 +168,7 @@ test("R3-28-AC-2: the About card's chips are the stored links and the header kee
   // The links menu is available even when the About card has no content.
   const none = new JSDOM(render(null)).window.document;
   assert.equal(none.querySelector(".sale-about"), null);
-  assert.ok(none.querySelector('.sale-actions button[aria-label="Presale links"][aria-haspopup="menu"]'));
+  assert.ok(none.querySelector('.sale-head button[aria-label="Share"][aria-haspopup="menu"]'));
   // Elsewhere SaleLinks keeps the share action beside exactly the stored links.
   const some = renderToStaticMarkup(<SaleLinks metadata={{ ...EMPTY_SALE_METADATA, telegram: "meridianfx" }} sale={sale(null).presale} />);
   assert.deepEqual([...some.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]), [presaleXIntent(sale(null).presale), "https://t.me/meridianfx"]);
@@ -198,14 +194,6 @@ const details = (metadata: SocialSaleMetadata | null): SaleDetailsState => ({
   editable: true,
   api: { getAccessToken: async () => null },
   adopt: () => undefined,
-});
-
-test("R3-28-AC-4: the cover control is a button named Change cover, reachable by keyboard", () => {
-  const html = renderToStaticMarkup(<CoverButton details={details(FULL)} sale={sale(FULL).presale} />);
-  assert.match(html, /<button aria-label="Change cover" [^>]*type="button"[^>]*><svg aria-hidden="true"/);
-  assert.match(html, /<button aria-label="Change cover" [^>]*data-ui-variant="secondary"/);
-  assert.ok(!/tabindex="-1"[^>]*aria-label="Change cover"/.test(html));
-  assert.match(html, /<input accept="image\/png,image\/jpeg,image\/webp"[^>]*tabindex="-1" type="file"\/>/);
 });
 
 test("R3-28: the sheet retains its name, cover row, six fields and Save; no term anywhere", () => {
@@ -292,8 +280,8 @@ test("R3-28-AC-6: a cancelled sale's main card keeps what was committed, with no
   const document = new JSDOM(render(null, "cancelled")).window.document;
   const raise = document.querySelector(".sale-raise")!;
   assert.match(raise.querySelector(".sale-raised")!.textContent!, /^[\d,]+ USDC of [\d,]+ USDC$/);
-  assert.deepEqual([...raise.querySelectorAll(".sale-tiles > span > span")].map((label) => label.textContent), ["Total supply", "Ended", "Backers"]);
+  assert.deepEqual([...raise.querySelectorAll(".sale-facts > span > span")].map((label) => label.textContent), ["Backers", "Total supply"]);
   assert.equal(document.querySelector(".sale-notice")?.textContent, "The target was missed. Everyone can claim a full refund.");
   const live = new JSDOM(render(null)).window.document;
-  assert.deepEqual([...live.querySelectorAll(".sale-raise .sale-tiles > span > span")].map((label) => label.textContent), ["Total supply", "Ends in", "Backers", "Launches on"]);
+  assert.deepEqual([...live.querySelectorAll(".sale-raise .sale-facts > span > span")].map((label) => label.textContent), ["Backers", "Launches on", "Total supply"]);
 });

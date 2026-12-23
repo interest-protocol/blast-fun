@@ -1,0 +1,372 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { normalizeStructTag } = await import("@mysten/sui/utils");
+const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await import("./use-home-board.ts");
+const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
+const { forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesWanted, wantsSellReturn } = await import("../buy-alerts/tape-names.ts");
+const { useKeptTrade } = await import("./use-kept-trade.ts");
+
+type History = ReturnType<typeof useHomeTradeHistory>;
+type Trade = NonNullable<History["latestTrade"]>;
+
+const coin = { presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", symbol: "CAT", name: "Cat" } as unknown as AppHomeCoin;
+/** Every trade here outlives the test, so the ticker's own 8 s timer never decides an assertion. */
+const trade = (over: Partial<Trade>): Trade => ({ id: "43:1:0:0", coin, side: "buy", atMs: 0, actor: null, amount: 12, pay: "SUI", big: false, expiresAt: Date.now() + 60_000, ...over });
+
+/** The viewer's own wallet and another trader's, in the canonical form the account and the hints both carry. */
+const MINE_ADDRESS = `0x${"a".repeat(64)}`;
+const OTHER_ADDRESS = `0x${"b".repeat(64)}`;
+const MINE = new Set([MINE_ADDRESS]);
+
+/** Home as the phone builds it: the tape, plus the copy kept across tab switches. Both are judged the same way. */
+async function mount(own: ReadonlySet<string>) {
+  let home!: ReturnType<typeof useKeptTrade>;
+  function Home({ wallets }: Readonly<{ wallets: ReadonlySet<string> }>) {
+    home = useKeptTrade(useHomeTradeHistory(wallets));
+    return null;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<Home wallets={own} />));
+  return {
+    get latest() { return home.history.latestTrade; },
+    get kept() { return home.kept; },
+    report: (next: Trade) => act(async () => home.history.setTrade((current) => latestHomeTickerTrade(current, next))),
+    /** The account loads: the viewer's wallets reach a Home that has been running without them. */
+    signIn: (wallets: ReadonlySet<string>) => act(async () => root.render(<Home wallets={wallets} />)),
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+
+test("the tape never takes the viewer's own buy", async () => {
+  const home = await mount(MINE);
+  try {
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest, null, "the viewer's own buy is confirmed by its receipt, not the tape");
+  } finally {
+    await home.close();
+  }
+});
+
+test("the viewer's own buy leaves the tape when its trader is reported late", async () => {
+  const home = await mount(MINE);
+  try {
+    await home.report(trade({ actor: null }));
+    assert.equal(home.latest?.amount, 12, "nobody knows whose fill it is yet");
+    await home.report(trade({ actor: MINE_ADDRESS, amount: 10, position: "43:1:3:0" }));
+    assert.equal(home.latest, null, "the correction names the viewer, so it goes");
+  } finally {
+    await home.close();
+  }
+});
+
+
+test("with no account the tape shows every trade", async () => {
+  const home = await mount(new Set());
+  try {
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.actor, MINE_ADDRESS);
+  } finally {
+    await home.close();
+  }
+});
+
+test("the kept copy never holds the viewer's own buy either", async () => {
+  const home = await mount(MINE);
+  try {
+    await home.report(trade({ actor: OTHER_ADDRESS }));
+    await home.report(trade({ id: "44:1:0:0", actor: MINE_ADDRESS, atMs: 1_000 }));
+    assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS], "the phone shows the kept copy, so it is judged too");
+  } finally {
+    await home.close();
+  }
+});
+
+test("the viewer's own buy leaves both copies when the account loads after it", async () => {
+  const home = await mount(new Set());
+  try {
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.actor, MINE_ADDRESS, "no account yet, so the tape has no reason to drop it");
+    await home.signIn(MINE);
+    assert.deepEqual([home.latest, home.kept], [null, null], "the wallets arrive and the viewer's own buy goes");
+  } finally {
+    await home.close();
+  }
+});
+
+test("the account loading leaves another trader's buy alone", async () => {
+  const home = await mount(new Set());
+  try {
+    await home.report(trade({ actor: OTHER_ADDRESS }));
+    await home.signIn(MINE);
+    assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS]);
+  } finally {
+    await home.close();
+  }
+});
+
+/** One SUI fill on the listed coin, as the market stream reports it: no trader named. */
+const SUI_TYPE = `0x${"0".repeat(63)}2::sui::SUI`;
+const cue = (over: Record<string, unknown> = {}) => ({
+  source: "coin_swap", coin_type: normalizeStructTag(coin.coin_type), cursor: "50:1:0:0", side: "buy",
+  timestamp_ms: Date.now(), quote_atoms: "400000000", quote_type: SUI_TYPE, pool_key: `cetus:0x${"c".repeat(64)}`, usd: "2", ...over,
+} as unknown as Parameters<ReturnType<typeof useHomeTrades>["onTrade"]>[0]);
+
+/** Home as a board runs it: the real path from a stream fill to the tape and the row's pop. */
+async function mountLive(own?: ReadonlySet<string>) {
+  let live!: ReturnType<typeof useHomeTrades>;
+  let history!: History;
+  function Board() {
+    history = useHomeTradeHistory(own);
+    live = useHomeTrades([coin], true, history);
+    return null;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<Board />));
+  return {
+    get latest() { return live.state.latestTrade; },
+    get pops() { return live.state.pops.size; },
+    get pop() { return live.state.pops.values().next().value; },
+    trade: (fill: ReturnType<typeof cue>) => act(async () => live.onTrade(fill)),
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+test("a fill the feed never names is kept off the tape by the viewer's own receipt", async () => {
+  forgetOwnTrades();
+  const home = await mountLive();
+  try {
+    claimOwnTrade("quick-buy:cat", coin.coin_type, "buy");
+    await home.trade(cue());
+    assert.equal(home.latest, null, "the receipt is the proof it was the viewer's, so the tape leaves it to the receipt");
+    assert.equal(home.pops, 1, "the trade still happened, so the row still pops");
+    await home.trade(cue({ cursor: "50:1:0:0", actor: OTHER_ADDRESS }));
+    assert.equal(home.latest, null, "a later report of the same fill does not put it back");
+  } finally {
+    forgetOwnTrades();
+    await home.close();
+  }
+});
+
+test("a fill the viewer has no receipt for reaches the tape", async () => {
+  forgetOwnTrades();
+  const home = await mountLive();
+  try {
+    await home.trade(cue());
+    assert.equal(home.latest?.amount, 0.4, "another trader's buy is what the tape is for");
+  } finally {
+    await home.close();
+  }
+});
+
+test("a swap cue names nobody: its cursor is the venue's, and no reader holds a row at it", async () => {
+  forgetOwnTrades();
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const home = await mountLive();
+  try {
+    await home.trade(cue({ actor: OTHER_ADDRESS }));
+    assert.equal(home.latest?.actor, OTHER_ADDRESS, "the fill still reaches the tape, by its address");
+    // A name is read by the fill's own cursor, and only an activity hint's cursor is one the reader
+    // holds a row at. This cue is a swap from the price stream: the indexer writes `activity` for
+    // Blast-launched coins, and an ecosystem coin's swaps go to its own table, so asking here would
+    // be a 404 on every tab for every fill, for ever, with no retry able to fix it. The hint for a
+    // Blast coin's fill arrives on its own and carries the cursor that does resolve.
+    assert.deepEqual(tapeNamesWanted(), [], "so nothing is asked, and the trader keeps a short address");
+  } finally {
+    await home.close();
+    forgetTapeNames();
+  }
+});
+
+test("the viewer's own fill never reaches the tape, so nobody is asked who they are", async () => {
+  forgetOwnTrades();
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const home = await mountLive(MINE);
+  try {
+    await home.trade(cue({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest, null);
+    assert.deepEqual(tapeNamesWanted(), [], "a name is only ever asked for a wallet on screen");
+  } finally {
+    await home.close();
+    forgetTapeNames();
+  }
+});
+
+test("a curve sell requests its exact fill and a late answer cannot dress a newer sale", async (t) => {
+  const { tabActivityHints } = await import("../home/activity-hints.ts");
+  const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
+  t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  const watch = t.mock.method(tabActivityHints()!, "subscribeHints", () => () => {});
+  forgetOwnTrades();
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const home = await mountLive(MINE);
+  try {
+    const receive = watch.mock.calls[0].arguments[0];
+    assert.ok(receive);
+    const sell = (cursor: string, actor = OTHER_ADDRESS) => act(async () => receive({
+      cause: "hint", atMs: Date.now(),
+      trade: {
+        checkpoint: 150, cursor, coinType: coin.coin_type, kind: "trade_sell", venue: "blast_curve",
+        quoteType: SUI_TYPE, quoteAtoms: "300000000", timestampMs: Date.now(), actor,
+      },
+    }));
+    const first = "150:2:3:0";
+    const second = "150:2:4:0";
+    await sell(first);
+    assert.equal(wantsSellReturn(first), true);
+    assert.equal(home.pop?.sellPosition, first);
+    assert.equal(home.pop?.sellReturn, undefined);
+    await sell(second);
+    assert.equal(wantsSellReturn(second), true);
+    const sellReturn = { costAtoms: "100000000", proceedsAtoms: "300000000" };
+    await act(async () => learnTapeName(first, { profile: null, sellReturn }));
+    assert.equal(home.pop?.sellReturn, undefined);
+    assert.equal(home.latest?.position, second);
+    await act(async () => learnTapeName(second, { profile: null, sellReturn }));
+    assert.deepEqual(home.pop?.sellReturn, sellReturn);
+    const own = "150:3:0:0";
+    await sell(own, MINE_ADDRESS);
+    assert.equal(home.latest?.position, second, "own sale stays off the ticker");
+    assert.equal(wantsSellReturn(own), true, "the card still reads its sale");
+    await act(async () => learnTapeName(own, { profile: null, sellReturn }));
+    assert.deepEqual(home.pop?.sellReturn, sellReturn);
+    await act(async () => setTapeNamesEnabled(false));
+    assert.equal(home.pop?.sellReturn, undefined);
+  } finally {
+    await home.close();
+    forgetTapeNames();
+  }
+});
+
+test("the Home header follows a Blast V1 coin off-board without stealing a visible row's flash", async (t) => {
+  const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
+  const { INDEXED_POOL_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
+  const { useHomeMarketTicker } = await import("./use-home-board.ts");
+  const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
+  t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  const hub = tabMarketStream()!;
+  const watch = t.mock.method(hub, "subscribe", () => ({ stop() {} }));
+  const manifest = INDEXED_POOL_COINS.find((c) => c.symbol === "MANIFEST")!.coinType;
+  let board!: ReturnType<typeof useHomeTrades>;
+  function Home({ listed }: Readonly<{ listed: boolean }>) {
+    const history = useHomeTradeHistory(MINE);
+    useHomeMarketTicker(history, true);
+    board = useHomeTrades(listed ? [{ ...coin, coin_type: manifest, symbol: "MANIFEST" }] : [coin], true, history);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  try {
+    await act(async () => root.render(<Home listed={false} />));
+    const request = watch.mock.calls[0].arguments[0];
+    assert.ok(request);
+    assert.ok(request.priceCoins?.includes(manifest));
+    const buy = cue({ coin_type: manifest, actor: OTHER_ADDRESS });
+    await act(async () => request.listener.tradeCue!(buy));
+    assert.equal(board.state.latestTrade?.coin.symbol, "MANIFEST");
+    assert.equal(board.state.pops.size, 0);
+    await act(async () => root.render(<Home listed />));
+    const next = { ...buy, cursor: "51:1:0:0" };
+    await act(async () => {
+      request.listener.tradeCue!(next);
+      board.onTrade(next);
+      board.onTrade(next);
+    });
+    assert.equal(board.state.pops.get(manifest)?.side, "buy");
+    assert.equal(board.state.seq, 1);
+    assert.equal(board.state.latestTrade?.id, next.cursor);
+    await act(async () => request.listener.tradeCue!({ ...buy, cursor: "52:1:0:0", actor: MINE_ADDRESS }));
+    assert.equal(board.state.latestTrade?.id, next.cursor);
+    const cetus = INDEXED_POOL_COINS.find((c) => c.symbol === "CETUS")!.coinType;
+    await act(async () => request.listener.tradeCue!({ ...buy, cursor: "53:1:0:0", quote_type: cetus }));
+    assert.equal(board.state.latestTrade?.pay, "CETUS");
+    assert.equal(board.state.latestTrade?.amount, 0.4);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test("a big coin everybody knows never takes the ticker, though its row still pops", async (t) => {
+  const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
+  const { CORE_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
+  const { useHomeMarketTicker } = await import("./use-home-board.ts");
+  const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
+  t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  const watch = t.mock.method(tabMarketStream()!, "subscribe", () => ({ stop() {} }));
+  const typeOf = (symbol: string) => normalizeStructTag(CORE_COINS.find((c) => c.symbol === symbol)!.coinType);
+  let board!: ReturnType<typeof useHomeTrades>;
+  function Home() {
+    const history = useHomeTradeHistory(MINE);
+    useHomeMarketTicker(history, true);
+    // DEEP as Trending lists it: a row of its own, so its fill has somewhere to pop.
+    board = useHomeTrades([{ ...coin, coin_type: typeOf("DEEP"), symbol: "DEEP", launch_id: null }], true, history);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  try {
+    await act(async () => root.render(<Home />));
+    const watched = watch.mock.calls[0]?.arguments[0]?.priceCoins;
+    assert.ok(watched);
+    assert.deepEqual(["SUI", "DEEP", "WAL"].filter((symbol) => watched.includes(typeOf(symbol))), [], "the tab opens no stream for them");
+    assert.deepEqual(["ONE", "LOFI", "MANIFEST"].filter((symbol) => !watched.includes(typeOf(symbol))), [], "community and V1 coins still reach it");
+    await act(async () => board.onTrade(cue({ coin_type: typeOf("DEEP"), actor: OTHER_ADDRESS })));
+    assert.equal(board.state.pops.size, 1, "the row still shows its trade");
+    assert.equal(board.state.latestTrade, null, "but the ticker waits for a coin worth noticing");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test("a late wallet update leaves newer trades in the live header", async () => {
+  forgetOwnTrades();
+  const home = await mountLive(MINE);
+  try {
+    for (const n of [50, 52, 51, 53, 54, 55, 56, 57, 58, 59, 60, 61]) {
+      await home.trade(cue({ cursor: `${n}:1:0:0` }));
+    }
+    await home.trade(cue({ cursor: "60:1:0:0", actor: OTHER_ADDRESS }));
+    await home.trade(cue({ cursor: "58:1:0:0", actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.id, "61:1:0:0");
+    await home.trade(cue({ cursor: "62:1:0:0", side: "sell" }));
+    assert.equal(home.latest?.side, "sell", "the live header still sees sells");
+  } finally {
+    await home.close();
+  }
+});
+
+test("a late wallet retracts a sibling fill in the live header", async () => {
+  forgetOwnTrades();
+  const home = await mountLive(MINE);
+  try {
+    await home.trade(cue({ cursor: "50:2:0:0" }));
+    await home.trade(cue({ cursor: "51:1:0:0" }));
+    await home.trade(cue({ cursor: "51:1:1:0" }));
+    assert.equal(home.latest?.id, "51:1:1:0");
+    await home.trade(cue({ cursor: "51:1:0:0", actor: MINE_ADDRESS }));
+    assert.equal(home.latest, null);
+  } finally {
+    await home.close();
+  }
+});

@@ -1,5 +1,5 @@
-import { withdrawalSwitchBlock } from "../social/coins/withdraw-attempt.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import {
   SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH,
   SOCIAL_WALLET_HINT_COOKIE,
@@ -22,8 +22,6 @@ export type WalletSigner = Readonly<{
   connect(): Promise<string>;
   /** Signs the challenge text as a Sui personal message; answers the serialized signature. */
   signPersonalMessage(message: string): Promise<string>;
-  /** Persists the provider for future signatures after the address is authenticated. */
-  remember?(): void;
   /** Forgets the connection: sign-in did not finish. */
   disconnect(): Promise<void>;
 }>;
@@ -35,8 +33,24 @@ type Fetch = typeof globalThis.fetch;
 /** Browser storage for the social sign-in kit and the wallet names it has connected. */
 export const WALLET_SIGN_IN_STORAGE_KEY = "blast:social:sign-in:v1";
 export const SLUSH_WEB_WALLET_ID = "com.mystenlabs.suiwallet.web";
+/** The Slush web wallet's button name, which a linked wallet's app may be saved as. */
+export const SLUSH_WEB_NAME = "Slush web";
 
 const SLUSH_IDS = new Set(["com.mystenlabs.suiwallet", SLUSH_WEB_WALLET_ID, "Slush"]);
+
+/** Slush's extension and its web wallet: one app, either of which signs for a Slush address. */
+export function isSlushWalletId(id: string): boolean {
+  return SLUSH_IDS.has(id);
+}
+
+/**
+ * A wallet's name on its button. Slush's extension and its web wallet both call
+ * themselves "Slush", so the web one says so: two identical buttons would not
+ * tell the trader which opens a popup.
+ */
+export function suiWalletDisplayName(id: string, name: string): string {
+  return id === SLUSH_WEB_WALLET_ID ? SLUSH_WEB_NAME : name;
+}
 
 export function rememberedWalletName(address: string): string | null {
   try {
@@ -53,21 +67,10 @@ export function hasWalletSessionHint(cookie: string): boolean {
   return cookie.split(";").some((part) => part.trim() === `${SOCIAL_WALLET_HINT_COOKIE}=1`);
 }
 
-/**
- * A wallet's refusal (closing Slush, rejecting the connection or the
- * signature) is a cancel; anything else is a failure. Wallet Standard
- * wallets reject with varied messages, so the words are matched.
- */
-export function isWalletRejection(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  return /reject|denied|cancel|closed|declin/i.test(text);
-}
-
-async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<Response> {
+async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST"): Promise<Response> {
   return fetchImpl(path, {
     method,
     cache: "no-store",
-    signal,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -81,36 +84,31 @@ async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "PO
  * then sign); any other outcome drops the connection. A 429 anywhere is
  * `rate-limited`.
  */
-export async function signInWithWallet(signer: WalletSigner, fetchImpl: Fetch = gatedFetch, signal?: AbortSignal, keepConnection = false): Promise<WalletSignInResult> {
+export async function signInWithWallet(signer: WalletSigner, fetchImpl: Fetch = gatedFetch): Promise<WalletSignInResult> {
   let address: string;
   try {
     address = await signer.connect();
   } catch (error) {
     return isWalletRejection(error) ? "cancelled" : "failed";
   }
-  const result = await proveWallet(signer, address, fetchImpl, signal);
-  if (result === "signed-in") signer.remember?.();
-  else if (!keepConnection && !signal?.aborted) await signer.disconnect().catch(() => undefined);
+  const result = await proveWallet(signer, address, fetchImpl);
+  if (result !== "signed-in") await signer.disconnect().catch(() => undefined);
   return result;
 }
 
-async function proveWallet(signer: WalletSigner, address: string, fetchImpl: Fetch, signal?: AbortSignal): Promise<WalletSignInResult> {
+async function proveWallet(signer: WalletSigner, address: string, fetchImpl: Fetch): Promise<WalletSignInResult> {
   try {
-    signal?.throwIfAborted();
-    const issued = await post(fetchImpl, SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH, { address }, "POST", signal);
+    const issued = await post(fetchImpl, SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH, { address });
     if (issued.status === 429) return "rate-limited";
     if (issued.status !== 200) return "failed";
     const challenge = socialWalletSignInChallengeSchema.safeParse(await issued.json());
     if (!challenge.success) return "failed";
     let signature: string;
     try {
-      signal?.throwIfAborted();
       signature = await signer.signPersonalMessage(challenge.data.message);
     } catch (error) {
       return isWalletRejection(error) ? "cancelled" : "failed";
     }
-    signal?.throwIfAborted();
-    if (withdrawalSwitchBlock()) return "failed";
     const proved = await post(fetchImpl, SOCIAL_WALLET_SESSION_PATH, {
       challenge_id: challenge.data.challenge_id,
       address,

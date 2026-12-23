@@ -4,8 +4,10 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextTs from "eslint-config-next/typescript";
 import sonarjs from "eslint-plugin-sonarjs";
 import { backendLayout } from "./backend-layout.mjs";
+import { loadingWords } from "./loading-words.mjs";
 import { sharedControls } from "./shared-controls.mjs";
 import { sharedPatterns } from "./shared-patterns.mjs";
+import { ssrStyle } from "./ssr-style.mjs";
 import { uiLanguage } from "./ui-language.mjs";
 import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 
@@ -21,7 +23,7 @@ import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 // cache, removing an entry and watching the run stay green while the uncached run reported
 // it. `scripts/eslint-cache.test.mjs` is what stops the next rule repeating it.
 export const PLUGIN_SOURCES = {
-  "blast-ui": ["shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json"],
+  "blast-ui": ["loading-words.mjs", "shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json", "ssr-style.mjs", "ssr-style-legacy.json"],
   "blast-text": ["ui-language.mjs", "ui-language-legacy.json"],
 };
 const pluginVersion = (plugin) => createHash("sha256")
@@ -53,13 +55,13 @@ const runtimePatterns = [
     message: "Import each Effect module directly, for example effect/Effect or effect/http-api/HttpApi.",
   },
 ];
-const boundary = (files, patterns = [], syntax = []) => {
+const boundary = (files, patterns = []) => {
   const restrictions = [...runtimePatterns, ...patterns];
   return {
     files,
     rules: {
       "no-restricted-imports": ["error", { patterns: restrictions }],
-      "no-restricted-syntax": ["error", ...importSyntax(restrictions), ...syntax],
+      "no-restricted-syntax": ["error", ...importSyntax(restrictions)],
     },
   };
 };
@@ -73,20 +75,9 @@ const webPatterns = [
   { regex: "^@blast/workers(/|$)", message: "apps/web must not import from apps/workers." },
   { regex: "^(\\.\\.?/)*\\.\\./(apps/)?workers(/|$)", message: "apps/web must not import from apps/workers." },
 ];
-const activeWalletPatterns = [
+const webSourcePatterns = [
   ...webPatterns,
-  {
-    regex: "(^|/)(privy-embedded-wallet|privy-sui-wallet|bridge-signers)([.]tsx?)?$",
-    message: "Use useActiveWallet for the wallet selected in the account menu. Embedded signing belongs in the wallet adapters.",
-  },
-];
-const walletAdapterFiles = [
-  "**/*.test.*",
-  "apps/web/src/components/social/AccountSwitchItems.tsx",
-  "apps/web/src/components/social/coins/signers.tsx",
-  "apps/web/src/components/mission-control/privy-sui-wallet.ts",
-  "apps/web/src/components/launchpad/transaction/{LaunchpadWalletBridge.tsx,bridge-signers.ts,signer.ts}",
-  "apps/web/src/components/launchpad/transaction/ActiveSessionSignerProvider.tsx",
+  { regex: "^zod(/|$)", message: "Import it from @blast/core/lib/zod.ts. The web app's own copy of Zod is a second download on every page that uses it." },
 ];
 const webAlias = { regex: "^(@/|#web/)", message: "Use your package's alias or @blast/core/<path>.ts; web imports stay in apps/web." };
 
@@ -124,25 +115,7 @@ const boundaries = [
     ignores: ["**/*.test.*"],
   },
   boundary(["apps/web/**"], webPatterns),
-  {
-    ...boundary(["apps/web/src/{app,components}/**/*.{ts,tsx}"], activeWalletPatterns),
-    ignores: walletAdapterFiles,
-  },
-  {
-    ...boundary(["apps/web/src/components/{social/{trade,commit,create,launch,coins},vesting,launchpad/{trade,theses,migration}}/**/*.{ts,tsx}"], [
-      ...activeWalletPatterns,
-      {
-        regex: "(^|/)auth/privy-session([.]tsx?)?$|^@privy-io/",
-        message: "Use the menu-selected active wallet. Only signer adapters access the raw Privy session.",
-      },
-    ], [
-      {
-        selector: "MemberExpression[property.name='wallets'], ObjectPattern > Property[key.name='wallets']",
-        message: "Linked wallets are account inventory. Use useActiveWallet for a transaction.",
-      },
-    ]),
-    ignores: walletAdapterFiles,
-  },
+  boundary(["apps/web/src/**"], webSourcePatterns),
   {
     ...boundary(["packages/server/src/**"], backendImplementation),
     // This integration test exercises the server use case through the backend HTTP handler.
@@ -228,7 +201,7 @@ const gitThroughHelper = {
 const fixedSleeps = {
   files: ["apps/web/**/*.test.tsx"],
   ignores: sleepsAllowed,
-  rules: { "no-restricted-syntax": ["error", ...importSyntax([...runtimePatterns, ...webPatterns]), ...fixedSleepSyntax] },
+  rules: { "no-restricted-syntax": ["error", ...importSyntax([...runtimePatterns, ...webSourcePatterns]), ...fixedSleepSyntax] },
 };
 
 export default defineConfig([
@@ -263,8 +236,27 @@ export default defineConfig([
   {
     files: ["apps/web/src/**/*.tsx"],
     ignores: ["**/*.test.tsx"],
-    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "shared-controls": sharedControls, "shared-patterns": sharedPatterns } } },
-    rules: { "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error" },
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "loading-words": loadingWords, "shared-controls": sharedControls, "shared-patterns": sharedPatterns, "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/loading-words": "error", "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error", "blast-ui/ssr-style": "error" },
+  },
+  {
+    // A style written as an attribute or as cssText is dropped by the CSP, in a hook as much as in a component.
+    files: ["apps/web/src/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "loading-words": loadingWords, "ssr-style": ssrStyle } } },
+    rules: { "blast-ui/loading-words": "error", "blast-ui/ssr-style": "error" },
+  },
+  {
+    // These still write a wait, and open changes are rewriting them: presale payments (#1491) and the Bridge form.
+    // Take a file off this list with the change that settles it.
+    files: [
+      "apps/web/src/components/social/bridge/BridgeOutForm.tsx",
+      "apps/web/src/components/social/commit/CommitPanel.tsx",
+      "apps/web/src/components/social/commit/payment-status.ts",
+      "apps/web/src/components/social/commit/use-commit-swap.ts",
+      "apps/web/src/components/social/sign-in-gate.ts",
+    ],
+    rules: { "blast-ui/loading-words": "off" },
   },
   {
     // Keep implementation detail out of the interface. An ESLint rule rather than a text
@@ -300,6 +292,7 @@ export default defineConfig([
       // NEXT_PUBLIC_* reads stay literal so Next inlines them in browser bundles.
       "apps/web/src/lib/site.ts",
       "apps/web/src/components/analytics/activity-enabled.ts",
+      "apps/web/src/components/launchpad/trade/orders/order-fee.ts",
       // Core defaults that web and the workers still pass through as `environment = process.env`.
       "packages/core/src/lib/redis.ts",
       "packages/core/src/lib/web-security/gate-cookie.ts",
@@ -340,8 +333,11 @@ export default defineConfig([
   gitThroughHelper,
   globalIgnores([
     "**/.next/**",
+    "**/.next-catalog/**",
     "**/.vercel/**",
     "**/out/**",
     "**/tmp/**",
+    // The design boards' own runtime (bundled React and the board engine), served only to view a board.
+    "docs/design-system/boards/*/support.js",
   ]),
 ]);

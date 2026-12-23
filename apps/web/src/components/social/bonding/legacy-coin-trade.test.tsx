@@ -4,7 +4,7 @@ import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.
 import { SOCIAL_TRADE_QUOTE_PATH, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS, FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { tradableCoinView } from "../coins/swap-model.ts";
@@ -47,7 +47,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
     }
     return Response.json({ ...quote, quote_id: "q1.fixture-mobile-quote" });
   });
-  const send = t.mock.fn(async () => ({ status: "traded" as const, title: "Traded" }));
+  const send = t.mock.fn(async () => ({ status: "traded" as const, title: "Traded", digest: null }));
   const client = createTestQueryClient();
   const container = document.createElement("div");
   container.dataset.blastUi = "";
@@ -65,14 +65,14 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   )));
   const dialog = () => document.querySelector('[role="dialog"]');
   const open = async () => {
-    const button = [...container.querySelectorAll("button")].find((each) => each.textContent === "Trade");
+    const button = [...container.querySelectorAll("button")].find((each) => each.textContent === "Buy");
     assert.ok(button);
     await act(async () => button.click());
     await act(async () => animations.finishAll());
   };
   assert.equal(dialog(), null);
   await open();
-  const input = dialog()?.querySelector("input");
+  const input = dialog()?.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
   assert.ok(input);
   await act(async () => {
     setInputValue(input, "100");
@@ -80,7 +80,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   });
   const buy = await waitFor(() => {
     const button = dialog()?.querySelector<HTMLButtonElement>("[data-trade]");
-    return button && !button.disabled && button;
+    return button && !isOff(button) && button;
   }, "Buy enabled after an estimate", 3_000);
   holdNext = true;
   await act(async () => buy.click());
@@ -95,5 +95,5 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   assert.equal(send.mock.callCount(), 0, "the late quote must not reach signing");
   assert.equal(held?.signal?.aborted, true, "the executable quote request is cancelled");
   await open();
-  assert.equal(dialog()?.querySelector("input")?.value, "100");
+  assert.equal(dialog()?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value, "100");
 });

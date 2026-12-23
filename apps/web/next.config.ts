@@ -1,12 +1,36 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
-const nextConfig: NextConfig = {
+import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
+
+/**
+ * The dev component catalog (`src/app/dev/ui`, Jose 2026-12-03) is named `page.dev.tsx`, so it is a
+ * route only in `next dev`, on non-production Vercel builds (dev.blast.fun, behind its password) and
+ * in the catalog check's own build (`BLAST_CATALOG_BUILD=1`, written to `.next-catalog`). Production
+ * builds, and every other local production build, leave it out. Its pages also 404 themselves
+ * wherever `catalogEnabled` says off.
+ */
+const CATALOG_BUILD = process.env.BLAST_CATALOG_BUILD === "1";
+
+function withDevPages(phase: string): readonly string[] {
+  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || CATALOG_BUILD || (process.env.VERCEL === "1" && !deploymentIdentity(process.env).production);
+  return devBuild ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"];
+}
+
+const nextConfig = (phase: string): NextConfig => ({
+  pageExtensions: [...withDevPages(phase)],
+  ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
+  ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
+    turbopack: { resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" } },
+  } : {}),
   async redirects() {
     return [
       { source: "/mission", destination: "/", permanent: true },
       { source: "/closed", destination: "/", permanent: true },
+      // Presales have no list page: each is a row on Home until it trades (Jose, 2026-12-22).
+      { source: "/presale", destination: "/", permanent: false },
       // The previous site's coin addresses: a coin type opens its coin page, a retired ID gets its not-found page.
       { source: "/token/:key", destination: "/coin/:key", permanent: true },
       { source: "/meme/:key", destination: "/coin/:key", permanent: true },
@@ -21,19 +45,22 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   outputFileTracingIncludes: {
     "/coin/*/share-image": [
-      "../../packages/server/assets/launchpad/coin-share-background.jpg",
-      "./public/blast-ui/coins/{sui,usdc}.svg",
-      "./public/blast-ui/coins/v1-*.jpg",
-      "../../packages/server/assets/mission-control/fonts/Inter-{Bold,ExtraBold,Black}.ttf",
+      "./public/blast-ui/coins/*.{svg,jpg,png,webp}",
+      "../../packages/server/assets/mission-control/fonts/Inter-{Bold,ExtraBold,Black,BlackItalic}.ttf",
     ],
   },
   allowedDevOrigins: ["127.0.0.1"],
   devIndicators: false,
   experimental: {
     cpus: 1,
+    // A cold next start otherwise evaluates every page and image route alongside
+    // the first request. Minimal-mode servers already skip that eager pass.
+    // Drop this override when an isolated Home visit no longer loads unrelated routes.
+    preloadEntriesOnStart: false,
     // A page visited in the last 30 s opens from the router's cache instead of
-    // waiting on the server again (Home and Portfolio back and forth). Live
-    // reads on the pages keep their figures current.
+    // waiting on the server again. Live reads on the pages keep their figures
+    // current. A page that reads all its data in the browser says 5 minutes
+    // itself (`unstable_dynamicStaleTime`: Home, Leaderboard, Notifications, Settings).
     staleTimes: { dynamic: 30 },
   },
   // The Blast SDK's Meme template reads its WASM beside its Node entry, so
@@ -45,6 +72,6 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "pbs.twimg.com" },
     ],
   },
-};
+});
 
 export default nextConfig;

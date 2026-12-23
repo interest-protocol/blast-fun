@@ -18,10 +18,6 @@ import {
 } from "@blast/server/modules/partner-api/v1/response.ts";
 
 type ReadHandler = (request: Request) => Promise<Response>;
-type BondingSnapshotFill = (
-  request: Request,
-  scope: string | undefined,
-) => ((response: Response) => void) | undefined;
 
 function unavailable(code: string, route?: string): Response {
   return publicErrorResponse(
@@ -46,7 +42,6 @@ export function createBackendRelay(
     namespace: string;
     firstParty?: boolean;
     bondingAuditScope?: string;
-    bondingSnapshotFill?: BondingSnapshotFill;
     clientAddress: (request: Request) => string | null;
     fetch?: BackendFetch;
   },
@@ -88,7 +83,6 @@ export function createBackendRelay(
         origin,
       );
       unavailableRoute = "partner.relay_upstream";
-      const fillSnapshot = options.bondingSnapshotFill?.(request, bondingAuditScope);
       const relayed = await callBackend({
         url: target,
         method: request.method,
@@ -99,7 +93,6 @@ export function createBackendRelay(
         redirect: "error",
         fetch: bondingOriginAudit(request, options.fetch, bondingAuditScope !== undefined),
       });
-      fillSnapshot?.(relayed);
       // Partners get the published v1 shape whatever the backend's version; first-party reads
       // keep every field (blast-v2#566).
       unavailableRoute = "partner.relay_projection";
@@ -134,14 +127,12 @@ function relayRequestHeaders(
 function configuredRelay(
   config: RelayConfig,
   firstParty: boolean,
-  bondingSnapshotFill?: BondingSnapshotFill,
   clientAddress: (request: Request) => string | null = (request) => frontendClientAddress(request, config.ingress),
 ): ReadHandler | null {
   if (config.apiOrigin === null || config.gatewaySecret === null || config.quotaNamespace === null) return null;
   return createBackendRelay(config.apiOrigin, config.gatewaySecret, {
     firstParty,
     bondingAuditScope: config.bondingAuditScope,
-    bondingSnapshotFill,
     namespace: config.quotaNamespace,
     clientAddress,
   });
@@ -179,11 +170,10 @@ export function firstPartyCanonicalPath(path: string): string | null {
 export async function backendFirstPartyRead(
   request: Request,
   config?: RelayConfig,
-  bondingSnapshotFill?: BondingSnapshotFill,
 ): Promise<Response> {
   let relay: ReadHandler | null;
   try {
-    relay = configuredRelay(config ?? relayConfig(), true, bondingSnapshotFill);
+    relay = configuredRelay(config ?? relayConfig(), true);
   } catch {
     relay = null;
   }
@@ -199,7 +189,7 @@ export async function backendFirstPartyRead(
 export async function backendSharedPageRead(request: Request): Promise<Response> {
   let relay: ReadHandler | null;
   try {
-    relay = configuredRelay(relayConfig(), true, undefined, () => SHARED_RENDER_ADDRESS);
+    relay = configuredRelay(relayConfig(), true, () => SHARED_RENDER_ADDRESS);
   } catch {
     relay = null;
   }

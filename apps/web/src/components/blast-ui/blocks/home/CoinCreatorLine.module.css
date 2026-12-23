@@ -1,0 +1,77 @@
+/*
+ * The creator line shared by the desktop card, the phone card and the List row: always 22 px tall,
+ * so a line with the wallet's copy button and one without are the same size.
+ */
+.line {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  block-size: 1.375rem;
+  overflow: clip visible;
+  overflow-clip-margin: .25rem;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+.name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/*
+ * A wallet creator's `CopyAddress` (28 px tall) sits in the 22 px line without growing it, and the line
+ * clips only sideways, so its focus ring and hit area are never cut. Its short wallet truncates inside it.
+ */
+.wallet {
+  /* Above a card link's cover (`::after`), and pressable inside the desktop card body, which turns
+     pointer events off (kit `.gc-b`), so the press copies instead of opening the coin. */
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-block: -0.25rem;
+  --address-ink: var(--ink-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wallet > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.fact {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.fact > svg { flex: none; opacity: .85; }
+
+/* The board paints each creator ball with inline colours; the server renders no inline style, so the four tints are rules. */
+/* The kit's `gc-av` shape applies on desktop only, so the line draws the ball itself (the phone card too). */
+.ball {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  overflow: hidden;
+  border-radius: 62.4375rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+}
+.ball[data-tone="violet"] { background: var(--creator-violet); color: var(--creator-violet-ink); }
+.ball[data-tone="cyan"] { background: var(--creator-cyan); color: var(--creator-cyan-ink); }
+.ball[data-tone="gold"] { background: var(--creator-gold); color: var(--creator-gold-ink); }
+.ball[data-tone="pink"] { background: var(--creator-rose); color: var(--creator-rose-ink); }
+.ball.pending { background: var(--board-tint-10); }
+
+.picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

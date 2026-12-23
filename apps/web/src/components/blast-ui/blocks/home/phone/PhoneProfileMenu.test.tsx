@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { ReactNode } from "react";
+
+import type { ShellViewer } from "../../../shell-viewer.ts";
+import { JSDOM } from "jsdom";
+
+// The menu portals into the Blast UI root (`usePortalContainer`), as in the app.
+const dom = new JSDOM("<!doctype html><html><body><div data-blast-ui></div></body></html>", { url: "https://blast.test", pretendToBeVisual: true });
+const { window } = dom;
+Object.assign(globalThis, {
+  window, self: window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element,
+  Node: window.Node, getComputedStyle: window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+});
+window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { PhoneProfileMenu } = await import("./PhoneProfileMenu.tsx");
+const { WalletDisclosure } = await import("../desktop/DesktopHeader.tsx");
+
+async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string; unread?: boolean; notificationsHref?: string; onSignIn?: () => void; wallets?: ReactNode }>) {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<PhoneProfileMenu notificationsHref="/notifications" onQuickBuySettings={() => undefined} open profileHref="/@kai" {...props} />));
+  const menu = window.document.querySelector('[role="menu"][aria-label="Profile menu"]')!;
+  return { menu, root };
+}
+
+function items(menu: Element): Element[] {
+  return [...menu.querySelectorAll('[role="menuitem"]')];
+}
+
+function rows(menu: Element): string[] {
+  return items(menu).map((row) => row.querySelector(".t")?.textContent ?? "");
+}
+
+test("the menu carries Signals, the row the phone header's bell left to it", async () => {
+  const { menu, root } = await open({ unread: true });
+  assert.deepEqual(rows(menu), ["Profile", "Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.equal(menu.querySelector('a[href="/history"]'), null);
+  assert.equal(items(menu)[6]?.getAttribute("href"), "/@kai#settings");
+  const alerts = items(menu)[1]!;
+  assert.equal(alerts.localName, "a", "it links to the notifications page");
+  assert.equal(alerts.getAttribute("href"), "/notifications");
+  assert.equal(alerts.getAttribute("aria-label"), "Signals, unread");
+  assert.ok(alerts.querySelector(".tdot"), "unread shows the board's dot on the row");
+  // With the menu shut the ball keeps the unread dot and says so.
+  const ball = window.document.querySelector("[data-header-profile]")!;
+  assert.equal(ball.getAttribute("aria-label"), "Your profile, unread notifications");
+  assert.ok(ball.querySelector("[class*='alert']"), "the ball carries the dot");
+  await act(async () => root.unmount());
+});
+
+test("every row's glyph is drawn at the row size, so none can fill the menu", async () => {
+  // A kit icon with no width/height is sized by its icon-button rules; in a menu row it
+  // grew to fill the popup and pushed the label off the screen (seen on dev, 2026-12-11).
+  const { menu, root } = await open({ unread: true });
+  const glyphs = items(menu).map((row) => row.querySelector("svg")!);
+  assert.equal(glyphs.length, 8);
+  for (const glyph of glyphs) {
+    assert.equal(glyph.getAttribute("width"), "20", `${glyph.parentElement?.textContent} has an unsized glyph`);
+    assert.equal(glyph.getAttribute("height"), "20");
+  }
+  await act(async () => root.unmount());
+});
+
+test("nothing unread leaves the row and the ball plain; no page means no row", async () => {
+  const read = await open({});
+  const alerts = items(read.menu)[1]!;
+  assert.equal(alerts.getAttribute("aria-label"), "Signals");
+  assert.equal(alerts.querySelector(".tdot"), null);
+  const ball = window.document.querySelector("[data-header-profile]")!;
+  assert.equal(ball.getAttribute("aria-label"), "Your profile");
+  assert.equal(ball.querySelector("[class*='alert']"), null);
+  await act(async () => read.root.unmount());
+
+  const bare = await open({ notificationsHref: undefined });
+  assert.deepEqual(rows(bare.menu), ["Profile", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  await act(async () => bare.root.unmount());
+});
+
+test("guests can reach Sound without signing in or seeing private links", async () => {
+  const { menu, root } = await open({ onSignIn: () => undefined });
+  assert.deepEqual(rows(menu), ["Sign in", "Leaderboard", "Vesting", "Airdrop", "Sound"]);
+  assert.equal(menu.querySelector("a")?.getAttribute("href"), "/leaderboard");
+  await act(async () => root.unmount());
+});
+
+test("Settings stays reachable before a profile URL exists", async () => {
+  const { menu, root } = await open({ profileHref: undefined });
+  assert.deepEqual(rows(menu), ["Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.equal(items(menu)[5]?.getAttribute("href"), "/settings");
+  await act(async () => root.unmount());
+});
+
+test("switching to Settings from Claims keeps one Back step to the overview", async () => {
+  const { showProfileSection } = await import("../../../nav.ts");
+  window.history.replaceState(null, "", "/@kai");
+  showProfileSection("#claims", "profile-link-claims");
+  const entries = window.history.length;
+  showProfileSection("#settings");
+  assert.equal(window.history.length, entries);
+  assert.equal(window.history.state.profileReturn, "profile-link-claims");
+  assert.equal(window.location.hash, "#settings");
+  const back = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  showProfileSection("");
+  await back;
+  assert.equal(window.location.href, "https://blast.test/@kai");
+});
+
+test("the bottom menu describes the signed-in viewer once and hides it on sign-out", async () => {
+  const viewer = { accountId: "kai", callsign: "kai", displayName: "Kai Moreno", avatarUrl: null, verified: true };
+  for (const displayName of ["   ", "kai", "@kai", "Kai Moreno"]) {
+    const { menu, root } = await open({ viewer: { ...viewer, displayName } });
+    const id = menu.getAttribute("aria-describedby");
+    assert.ok(id);
+    const identity = window.document.getElementById(id);
+    assert.ok(identity && menu.contains(identity));
+    assert.equal(identity.querySelector("strong")?.textContent, displayName === viewer.displayName ? displayName : "@kai");
+    assert.equal(identity.textContent?.split("@kai").length, 2);
+    await act(async () => root.unmount());
+  }
+  const guest = await open({ viewer, onSignIn: () => undefined });
+  assert.equal(guest.menu.getAttribute("aria-describedby"), null);
+  assert.doesNotMatch(guest.menu.textContent ?? "", /@kai/);
+  await act(async () => guest.root.unmount());
+});
+
+test("the identity row is the way to the profile, so no Profile row repeats it", async () => {
+  const viewer = { accountId: "kai", callsign: "kai", displayName: "Kai Moreno", avatarUrl: null, verified: false };
+  const { menu, root } = await open({ viewer });
+  const identity = menu.querySelector('[role="menuitem"][aria-label^="Your profile"]')!;
+  assert.equal(identity.getAttribute("href"), "/@kai");
+  assert.equal(identity.getAttribute("aria-label"), "Your profile, Kai Moreno, @kai");
+  assert.deepEqual(rows(menu).slice(1, 6), ["Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop"]);
+  await act(async () => root.unmount());
+});
+
+test("the menu is a sheet: a scrim behind it, and a row that unfolds holds the sheet's height until it folds", async () => {
+  const { menu, root } = await open({ wallets: <WalletDisclosure collapsed count={3} label="@kai" mark={null}>Slush</WalletDisclosure> });
+  assert.ok(menu.classList.contains("k-sheet"));
+  assert.ok(menu.querySelector(":scope > .k-grab"), "the pull handle");
+  assert.ok(window.document.querySelector(".k-scrim"));
+  Object.defineProperty(menu, "offsetHeight", { value: 508 });
+  const held = () => (menu as HTMLElement).style.getPropertyValue("--sheet-hold");
+  const wallets = [...menu.querySelectorAll<HTMLElement>("[aria-expanded]")].find(row => row.textContent?.startsWith("Wallets"))!;
+  await act(async () => wallets.click());
+  assert.equal(held(), "508px");
+  await act(async () => wallets.click());
+  assert.equal(held(), "", "folded: a turned phone gets the whole height");
+  await act(async () => root.unmount());
+});

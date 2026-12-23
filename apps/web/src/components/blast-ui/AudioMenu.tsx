@@ -1,85 +1,142 @@
 "use client";
 
-import clsx from "clsx";
-import { useEffect, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+import { useStore } from "zustand";
+import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
+import { useFeel } from "#web/components/blast-feel/FeelProvider.tsx";
+import { saveLevels, useSoundLevels } from "#web/components/blast-feel/sound-levels.ts";
+import { soundStatus } from "#web/components/blast-feel/sound-status.ts";
+import { SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
+import { KitButton } from "./kit/KitButton.tsx";
+import { Switch } from "./kit/Switch.tsx";
+import styles from "./SoundMixer.module.css";
+import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "#web/components/blast-feel/background-music.ts";
+import { SoundOffIcon } from "./blocks/home/desktop/desktop-icons.tsx";
+import { IconButton } from "./kit/IconButton.tsx";
+import { SoundIcon } from "./kit/icons.tsx";
+import { RangeSlider } from "./kit/RangeSlider.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "./kit/KitWindow.tsx";
+import { usePhoneLayout } from "./use-shell-prefs.ts";
 
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
-
-import styles from "./AppShell.module.css";
-import { backgroundMusic, backgroundMusicStatus, restoreBackgroundMusic, setBackgroundMusic } from "./background-music.ts";
-import { BlastMenu, BlastMenuCheckboxItem, BlastMenuCheckboxItemIndicator, BlastMenuTrigger } from "./BlastMenu.tsx";
-import { IconButton } from "./Button.tsx";
-import { DiagnosticText } from "./DiagnosticText.tsx";
-import { CheckIcon } from "./Icons.tsx";
-import { accountMenuPlacement } from "./menu-placement.ts";
-
-const SPEAKER_ON = (
-  <>
-    <path d="M5 9.5h3.2L12.5 6v12l-4.3-3.5H5z" />
-    <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 7a7 7 0 0 1 0 10" />
-  </>
-);
-
-const SPEAKER_OFF = (
-  <>
-    <path d="M5 9.5h3.2L12.5 6v12l-4.3-3.5H5z" />
-    <path d="m16 10 4 4M20 10l-4 4" />
-  </>
-);
-
-function Speaker({ on }: Readonly<{ on: boolean }>) {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" viewBox="0 0 24 24">
-      {on ? SPEAKER_ON : SPEAKER_OFF}
-    </svg>
-  );
+function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | null> }>) {
+  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
+  const action = music === "failed" ? "Retry" : music === "paused" ? "Resume" : music === "blocked" ? "Play" : null;
+  const title = <strong>Cozy Vinyl Groove</strong>;
+  return <div className={styles.track}>
+    <span aria-hidden="true" className={styles.record} data-playing={music === "playing"} />
+    <div aria-live="polite" className={styles.song}>
+      {action ? (
+        <KitButton
+          aria-label={action}
+          aria-description={backgroundMusicStatus(music) ?? "Cozy Vinyl Groove"}
+          className={styles.recover}
+          data-background-music-toggle=""
+          onClick={() => {
+            control.current?.focus({ preventScroll: true });
+            setBackgroundMusic(true);
+          }}
+          title={backgroundMusicStatus(music)}
+          variant="text"
+        >
+          {title}
+          <span>{music === "failed" ? "Failed · " : null}<u>{action}</u></span>
+        </KitButton>
+      ) : <>
+        {title}
+        {music === "starting" ? (
+          <SkeletonRegion inline label="Loading music"><SkeletonText>Lo-fi · On repeat</SkeletonText></SkeletonRegion>
+        ) : <span>{music === "playing" ? "Lo-fi · On repeat" : "Lo-fi · 3:08"}</span>}
+      </>}
+    </div>
+    <Switch ref={control} aria-label="Background music" checked={music !== "off"} data-background-music-toggle="" onCheckedChange={setBackgroundMusic} variant="settings" />
+  </div>;
 }
 
-/** One entry point for the site's effects and the optional background track. */
-export function AudioMenu({ className, onToggle }: Readonly<{
-  className?: string;
-  onToggle?: (on: boolean) => void;
-}>) {
-  const { soundEnabled, setSoundEnabled } = useFeelSound();
-  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  const musicStatus = backgroundMusicStatus(music);
-  useEffect(restoreBackgroundMusic, []);
+export type SoundState = Readonly<{ on: boolean; waiting: boolean; label: string }>;
 
-  return <>
-    <BlastMenu
-      anchored
-      className={clsx(styles.menu, styles.audioMenu)}
-      label="Audio"
-      placement={accountMenuPlacement}
-      trigger={<BlastMenuTrigger render={<IconButton
-        aria-label="Audio"
-        className={className}
-        title="Audio"
-        size="chip"
-      >
-        <Speaker on={soundEnabled || music === "playing"} />
-      </IconButton>} />}
-    >
-      <BlastMenuCheckboxItem
-        className={styles.mitem}
-        checked={soundEnabled}
-        data-feel-sound=""
-        onCheckedChange={onToggle ?? setSoundEnabled}
-      >
-        <span className={styles.mtext}>Sound effects</span>
-        <BlastMenuCheckboxItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuCheckboxItemIndicator>
-      </BlastMenuCheckboxItem>
-      <BlastMenuCheckboxItem
-        className={styles.mitem}
-        checked={music !== "off"}
-        data-background-music-toggle=""
-        data-feel-sound=""
-        onCheckedChange={setBackgroundMusic}
-      >
-        <span className={styles.mtext}>Background music{musicStatus && <span aria-hidden="true"><DiagnosticText message={musicStatus} /></span>}</span>
-        <BlastMenuCheckboxItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuCheckboxItemIndicator>
-      </BlastMenuCheckboxItem>
-    </BlastMenu>
-    <span aria-live="polite" className="sr-only">{musicStatus && ("Background music. " + musicStatus)}</span>
-  </>;
+/** What a Sound button shows: whether anything sounds, and whether the browser still holds it for the first click. */
+export function useSoundState(): SoundState {
+  const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
+  const { soundEnabled } = useFeel();
+  const held = useStore(soundStatus, ({ state }) => state !== "ready");
+  useEffect(restoreBackgroundMusic, []);
+  // The player itself arrives after the page: until it is there, nothing sounds either.
+  const waiting = (held && soundEnabled) || music === "blocked";
+  if (waiting) return { on: false, waiting, label: "Sound starts with your next click" };
+  const on = soundEnabled || music === "playing" || music === "starting";
+  return { on, waiting, label: on ? "Sound on" : "Sound off" };
+}
+
+export function SoundGlyph({ state }: Readonly<{ state: SoundState }>) {
+  return <span className={styles.glyph} data-waiting={state.waiting || undefined}>{state.on ? <SoundIcon /> : <SoundOffIcon />}</span>;
+}
+
+function Effects() {
+  const { soundEnabled, prepare, preview } = useFeel();
+  const choose = useContext(SoundChoice);
+  const { volume } = useSoundLevels();
+  const failed = useStore(soundStatus, (status) => status.failed);
+  // Ready before the press that turns sound on, so that press can start it.
+  useEffect(() => void prepare(), [prepare]);
+  const moved = useRef(false);
+  const hear = () => {
+    if (!moved.current) return;
+    moved.current = false;
+    if (soundEnabled) preview();
+  };
+  return <div className={styles.effects}>
+    <label className={styles.row}>
+      <span>Trades and alerts{failed ? <small role="status">Didn’t load. Your next click retries.</small> : null}</span>
+      <Switch aria-label="Trades and alerts" checked={soundEnabled} onCheckedChange={(on) => {
+        choose(on);
+        if (on) preview();
+      }} variant="settings" />
+    </label>
+    <div className={styles.row}>
+      <span aria-hidden="true">Volume</span>
+      <RangeSlider aria-label="Volume" aria-valuetext={`${volume}%`} className={styles.volume} value={volume}
+        onChange={(event) => {
+          moved.current = true;
+          saveLevels({ volume: Number(event.currentTarget.value) });
+        }} onPointerUp={hear} onKeyUp={hear} />
+    </div>
+  </div>;
+}
+
+/** The rail, Profile and Settings share the same sound controls. */
+export function AudioMenu({ className, profile }: Readonly<{
+  className?: string;
+  /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */
+  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }>;
+}>) {
+  const sound = useSoundState();
+  const phone = usePhoneLayout();
+  const control = useRef<HTMLButtonElement>(null);
+  const speaker = useRef<HTMLButtonElement>(null);
+  const trigger = <IconButton
+    aria-label={sound.waiting ? "Sound, starts with your next click" : `Sound, ${sound.on ? "on" : "off"}`}
+    className={className}
+    data-sound-trigger=""
+    data-kit=""
+    size={phone ? "lg" : "sm"}
+    title="Sound"
+    tone="plain"
+  >
+    <SoundGlyph state={sound} />
+  </IconButton>;
+  return <KitWindow open={profile?.open} onOpenChange={profile?.onOpenChange} onOpenChangeComplete={open => {
+    // The glass popup starts hidden. Retry focus only if the opening frame missed it.
+    const button = control.current;
+    if (open && button && !button.closest('[role="dialog"]')?.contains(document.activeElement)) {
+      button.focus({ preventScroll: true });
+    }
+  }}>
+    {profile ? null : <KitWindowTrigger ref={speaker} render={trigger} />}
+    <KitWindowPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker} title="Sound">
+      <div className={styles.body}>
+        <Music control={control} />
+        <Effects />
+      </div>
+    </KitWindowPopup>
+  </KitWindow>;
 }

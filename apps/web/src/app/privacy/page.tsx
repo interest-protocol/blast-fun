@@ -61,10 +61,10 @@ export default function PrivacyPage() {
           <li><strong>Wallet and blockchain information.</strong> Public wallet addresses, wallet connection status, signatures used to authenticate or authorize requests, transaction digests, token balances, smart-contract interactions, trading activity, liquidity positions, and other public on-chain data.</li>
           <li><strong>Season Zero identity.</strong> Your Privy account identifier; a verified X account identifier and snapshot of its handle, display name, and profile image; the full Sui wallet address created through Privy or connected through Slush; and provider wallet references.</li>
           <li><strong>Season Zero profile and referral information.</strong> Your callsign, optional display name, fleet and crew assignment, title and card record, disclosure acceptance, the launch code used to join, its code owner, and completed recruits attributed to your codes.</li>
-          <li><strong>Content you submit.</strong> Token names, symbols, descriptions, images, links, creator or profile information, comments, watchlists, and other information you choose to make available through the Services.</li>
+          <li><strong>Content you submit.</strong> Token names, symbols, descriptions, images, links, creator or profile information, comments, the coins and people you follow, and other information you choose to make available through the Services.</li>
           <li><strong>Communications.</strong> Your email address and the contents of messages you send to support or other Blast channels.</li>
           <li><strong>Device, network, and usage information.</strong> IP address, approximate location derived from IP address, browser and device type, operating system, language, referring page, pages or features requested, request time, performance data, and diagnostic or security events.</li>
-          <li><strong>Local preferences and session data.</strong> Interface preferences, watchlists, display and sound settings, wallet session state, and similar data stored through your browser or wallet tools.</li>
+          <li><strong>Local preferences and session data.</strong> Interface preferences, pinned coins, display and sound settings, wallet session state, and similar data stored through your browser or wallet tools.</li>
           <li><strong>Compliance information.</strong> If required by law or to protect the Services, we may collect information reasonably necessary to assess sanctions, fraud, security, or other legal and compliance risks.</li>
         </ul>
         <p>We do not ask for, collect, or have access to your private keys or wallet recovery phrase.</p>
@@ -178,7 +178,7 @@ export default function PrivacyPage() {
         <p>
           Blast and providers supporting wallet connectivity, infrastructure, and security may use local storage,
           session storage, cookies, or similar browser technologies to maintain wallet sessions, remember settings
-          and watchlists, preserve feature state, prevent abuse, diagnose problems, and measure performance.
+          and pinned coins, preserve feature state, prevent abuse, diagnose problems, and measure performance.
         </p>
         <p>
           You can disconnect your wallet, clear site data, or adjust browser and wallet controls. Doing so may sign

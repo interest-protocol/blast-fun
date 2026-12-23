@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
+import type { SocialRewardsPage } from "@blast/core/web/contracts/rewards.ts";
+import type { SocialSignals } from "@blast/core/web/contracts/signals.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
+const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
+const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
+const { walletIdentityScope } = await import("../queries.ts");
+const { SocialViewerProvider } = await import("../SignInGate.tsx");
+const { SocialAccountContext } = await import("../use-social-account.ts");
+const { UnreadNotificationsProvider, useUnreadNotificationsState } = await import("../notifications/use-unread-notifications.tsx");
+const { COINS, EMPTY, HOUR, NOW, note, trade } = await import("./signals.example-data.ts");
+const { SignalsScreen } = await import("./SignalsScreen.tsx");
+
+const ME: SocialMeAccount = {
+  account_id: "me", kind: "new", callsign: "jose", display_name: null, avatar_url: null, x_handle: null, verified: false,
+  onboarding: { shown: true, completed: true }, privacy: "public", sharing_since_ms: null, wallets: [],
+};
+const FERRO = trade("buy", COINS.FERRO, [{ who: "mira", trades: 12, usd: "640", isNew: true }, { who: "cussy", trades: 3, usd: "180" }]);
+const CUSTARD = trade("buy", COINS.CUSTARD, [{ who: "kai", usd: "15", ago: 2 * HOUR }]);
+const FIRST: SocialSignals = { ...EMPTY, from_ms: NOW - HOUR, read_through: "90", trades: [FERRO, CUSTARD] };
+
+/** A holder reward paid an hour ago. */
+const SALE = `0x${"9".repeat(64)}`;
+const EARNED: SocialRewardsPage = {
+  coins: [{ presale_id: SALE, name: "Custard", symbol: "CUSTARD", icon_url: "", sale_decimals: 6, quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, rounds: 1, payouts: 1, received: { meme: "0", quote: "1000000000" }, last_payout_ms: NOW - HOUR, waiting: null }],
+  payouts: [{ presale_id: SALE, round_id: `0x${"8".repeat(64)}`, round_number: "0", meme_amount: "0", quote_amount: "1000000000", digest: "D".repeat(43), timestamp_ms: NOW - HOUR, relayed_by: `0x${"7".repeat(64)}`, self_claimed: false }],
+  next_cursor: null,
+};
+/** An invite payment, which the bell carries. */
+const PAID = note(80, { kind: "funded", title: "We contributed your share", sub: "1.74 USDC", href: "/invites", coin: null });
+
+const WALLET = { address: null, signer: "privy", fee: "sponsored", coins: null, as_of_ms: NOW };
+
+type Answer = Response | (() => Response);
+
+/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. */
+async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response }> = {}) {
+  t.mock.method(Date, "now", () => NOW);
+  const calls: { method: string; path: string; body: unknown }[] = [];
+  let count = 1;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "https://blast.test");
+    const path = url.pathname + url.search;
+    if (url.pathname.startsWith("/api/social/me/signals") || url.pathname.startsWith("/api/social/me/notifications")) {
+      calls.push({ method: init?.method ?? "GET", path, body: init?.body ? JSON.parse(String(init.body)) : null });
+    }
+    if (url.pathname === "/api/social/me/signals") {
+      const page = pages[url.searchParams.get("cursor") ?? ""]!;
+      if (typeof page === "function") return page();
+      return page instanceof Response ? page : Response.json(page);
+    }
+    if (url.pathname === "/api/social/me/rewards" && rewards) return rewards();
+    if (url.pathname === "/api/social/me/wallet" && wallet) return wallet();
+    if (url.pathname.endsWith("/notifications/read")) count = 0;
+    if (url.pathname.startsWith("/api/social/me/notifications")) return Response.json({ unread_count: count });
+    return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+  });
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  window.scrollTo = () => undefined;
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  if (wallet) {
+    const queryKey = queryKeys.me.walletIdentity(walletIdentityScope({ callsign: "jose" }));
+    client.setQueryData(queryKey, WALLET, { updatedAt: NOW - HOUR });
+    await client.prefetchQuery({ queryKey, queryFn: () => Promise.reject(new Error("down")), retry: false });
+  }
+  const claimPath = wallet && Object.assign(async () => ({ status: "confirmed" as const, digest: "" }), { requiresWallet: true });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const token = async () => "token";
+  function Session() {
+    const unread = useUnreadNotificationsState({ accountId: signedIn ? "me" : null, getAccessToken: token });
+    return <UnreadNotificationsProvider value={unread}><SignalsScreen /></UnreadNotificationsProvider>;
+  }
+  const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined, back: () => undefined, forward: () => undefined, refresh: () => undefined } as never;
+  await act(async () => {
+    root.render(withQueryClient(client,
+      <AppRouterContext value={router}><PathnameContext value="/notifications">
+        <SocialViewerProvider callsign={signedIn ? "jose" : null} getAccessToken={token} signedIn={signedIn}>
+          <SocialAccountContext value={signedIn ? { status: "ready", account: ME, refresh: () => undefined } : { status: "signed_out", account: null, refresh: () => undefined }}>
+            <ToastProvider><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><FeedOverlaysProvider value={{ claimPath }}><Session /></FeedOverlaysProvider></PresetPrefsProvider></ToastProvider>
+          </SocialAccountContext>
+        </SocialViewerProvider>
+      </PathnameContext></AppRouterContext>));
+  });
+  t.after(async () => {
+    await act(async () => { root.unmount(); });
+    client.clear();
+    container.remove();
+  });
+  const rows = (label: string) => [...container.querySelector(`section[aria-label="${label}"]`)?.querySelectorAll("[data-item-index]") ?? []].map(row => row.textContent);
+  const press = async (name: string) => {
+    const button = [...container.querySelectorAll<HTMLElement>("button")].find(element => (element.getAttribute("aria-label") ?? element.textContent)?.endsWith(name));
+    assert.ok(button, `${name} is on the page`);
+    await act(async () => { button.click(); });
+  };
+  /** The rows of a group once there are this many. The page opens within 1.5 s, whatever the other reads do. */
+  const shows = (label: string, count: number) => waitFor(() => rows(label).length === count && rows(label), `${count} rows under ${label}`);
+  /** The bell hears of a newer one. */
+  const rings = (id: string) => act(async () => { client.setQueryData(queryKeys.me.notifications.arrivals(), { unread_count: 1, newest_unread_id: id }); });
+  return { calls, container, rows, press, shows, rings };
+}
+
+test("the page shows one line a coin, a person's own share, and marks what it showed as seen once", async (t) => {
+  const page = await open(t, { "": FIRST });
+  assert.match((await page.shows("Buys", 2))[0]!, /FERRO.*15 buys.*\$820/);
+  await page.press("Cussy");
+  assert.match((await page.shows("Buys", 1))[0]!, /FERRO.*3 buys.*\$180/);
+  const writes = page.calls.filter(({ method }) => method === "POST");
+  assert.deepEqual(writes, [{ method: "POST", path: "/api/social/me/notifications/read?curves=1&signals=1", body: { through: "90" } }]);
+});
+
+test("a new signal waits behind a button: no row moves, and it stays unread, until the reader asks", async (t) => {
+  let live = FIRST;
+  const page = await open(t, { "": () => Response.json(live) });
+  const before = await page.shows("Buys", 2);
+  live = { ...FIRST, read_through: "95", trades: [trade("buy", COINS.NOVA, [{ who: "mira", usd: "50", ago: 0, isNew: true }]), ...FIRST.trades] };
+  await page.rings("95");
+  await waitFor(() => page.container.textContent!.includes("Show 1 new"), "the button for what is new");
+  assert.deepEqual(page.rows("Buys"), before);
+  const read = () => page.calls.flatMap(({ method, body }) => method === "POST" ? [(body as { through: string }).through] : []);
+  assert.deepEqual(read(), ["90"]);
+  live = { ...live, read_through: "97", trades: [trade("buy", COINS.PUFF, [{ who: "kai", usd: "40", ago: 0, isNew: true }]), ...live.trades] };
+  await page.rings("97");
+  await waitFor(() => page.container.textContent!.includes("Show 2 new"), "both that wait");
+  await page.press("Show 2 new");
+  assert.match((await page.shows("Buys", 3))[0]!, /PUFF/);
+  assert.deepEqual(read(), ["90", "97"]);
+});
+
+test("what the reader earned before the page opened fills the place kept for it, and is never called new", async (t) => {
+  let answer!: (response: Response) => void;
+  const page = await open(t, { "": { ...FIRST, payouts: [PAID] } }, { rewards: () => new Promise(resolve => { answer = resolve; }) });
+  const before = await page.shows("Buys", 2);
+  assert.equal(page.container.querySelectorAll('[data-group="you"] .k-sk-visual').length, 1);
+  // The payment of the bell waits there too, so nothing is seen yet.
+  const seen = () => page.calls.filter(({ method }) => method === "POST").length;
+  assert.equal(seen(), 0);
+  await act(async () => { answer(Response.json(EARNED)); });
+  assert.match((await page.shows("You", 2)).join(), /You got paid.*CUSTARD/);
+  await waitFor(() => seen() === 1, "the page marked as seen");
+  assert.deepEqual(page.rows("Buys"), before);
+  assert.doesNotMatch(page.container.textContent!, /Show \d+ new/);
+});
+
+test("You says that a part of it could not load, and a retry brings it in as history", async (t) => {
+  let up = false;
+  const page = await open(t, { "": { ...FIRST, payouts: [PAID] } }, { rewards: () => up ? Response.json(EARNED) : Response.json({ error: { code: "bad_request" } }, { status: 400 }) });
+  await page.shows("You", 1);
+  assert.match(page.container.querySelector('[data-group="you"]')!.textContent!, /Some payouts and orders could not load/);
+  up = true;
+  await page.press("Try again");
+  await page.shows("You", 2);
+  assert.doesNotMatch(page.container.textContent!, /could not load|Show \d+ new/);
+});
+
+test("Try again drops a read that hangs and asks anew", async (t) => {
+  // The ten seconds You waits pass at once.
+  const wait = window.setTimeout.bind(window);
+  t.mock.method(window, "setTimeout", (run: () => void, ms?: number) => wait(run, ms === 10_000 ? 1 : ms));
+  let asked = 0;
+  const page = await open(t, { "": FIRST }, { rewards: () => ++asked === 1 ? new Promise(() => undefined) : Response.json(EARNED) });
+  await waitFor(() => page.container.textContent!.includes("Your payouts and orders could not load"), "that You waited long enough");
+  await page.press("Try again");
+  await page.shows("You", 1);
+  assert.equal(asked, 2);
+});
+
+test("Try again asks for a wallet whose last read failed, though an earlier answer is cached", async (t) => {
+  let asked = 0;
+  // The page's own read fails, and so does its one retry.
+  const wallet = () => ++asked > 2 ? Response.json(WALLET) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+  const page = await open(t, { "": FIRST }, { rewards: () => Response.json(EARNED), wallet });
+  await waitFor(() => asked === 2 && page.container.textContent!.includes("Some payouts and orders could not load"), "what is missing");
+  await page.press("Try again");
+  await waitFor(() => !page.container.textContent!.includes("could not load"), "that nothing is missing");
+  await page.shows("You", 1);
+});
+
+test("a search of You that finds nothing says so once the rest answered", async (t) => {
+  let answer!: (response: Response) => void;
+  const page = await open(t, { "": FIRST }, { rewards: () => new Promise(resolve => { answer = resolve; }) });
+  await page.shows("Buys", 2);
+  await act(async () => { [...page.container.querySelectorAll<HTMLElement>('[role="radio"]')].find(({ textContent }) => textContent === "You")!.click(); });
+  const field = page.container.querySelector<HTMLElement>('input[type="search"]')!;
+  await act(async () => { setInputValue(field, "nova"); field.dispatchEvent(testEvent("input", { bubbles: true })); });
+  await act(async () => { answer(Response.json({ ...EARNED, coins: [], payouts: [] })); });
+  await waitFor(() => page.container.textContent!.includes("No matching signals"), "what the search found");
+});
+
+test("a buy the page offers stays in its place and is off once the coin's dev sells", async (t) => {
+  const crowd = trade("buy", COINS.NOVA, [{ who: "mira", usd: "50" }, { who: "cussy", usd: "40" }, { who: "kai", usd: "30" }]);
+  let live: SocialSignals = { ...FIRST, trades: [crowd] };
+  const page = await open(t, { "": () => Response.json(live) });
+  assert.match((await page.shows("Do now", 1))[0]!, /3 people bought.*View/);
+  live = { ...live, trades: [trade("sell", COINS.NOVA, [{ who: "lulu", usd: "900", ago: 0, role: "dev", isNew: true }]), crowd] };
+  await page.rings("95");
+  assert.match(await waitFor(() => page.rows("Do now").find(text => text?.includes("Dev sold")), "why it is off"), /3 people bought/);
+});
+
+test("an opened group reads on through quiet weeks", async (t) => {
+  const older: SocialSignals = { ...EMPTY, trades: [trade("buy", COINS.PUFF, [{ who: "mira", usd: "60", ago: 20 * 24 * HOUR }])] };
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w2" }, w2: { ...EMPTY, next_cursor: "w3" }, w3: older });
+  await page.shows("Buys", 2);
+  await act(async () => { [...page.container.querySelectorAll<HTMLElement>('[role="radio"]')].find(({ textContent }) => textContent === "Buys")!.click(); });
+  await page.press("Show more");
+  assert.match((await page.shows("Buys", 3))[2]!, /PUFF/);
+});
+
+test("a failed read offers a retry", async (t) => {
+  let answer: () => Response = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+  const page = await open(t, { "": () => answer() });
+  const retry = await waitFor(() => page.container.querySelector<HTMLElement>('[role="alert"] button'), "the retry");
+  assert.match(page.container.textContent!, /Your signals could not load/);
+  answer = () => Response.json(FIRST);
+  await act(async () => { retry.click(); });
+  await page.shows("Buys", 2);
+});
+
+test("a visitor is asked to sign in and nothing is read", async (t) => {
+  const page = await open(t, { "": FIRST }, { signedIn: false });
+  assert.match(page.container.textContent!, /Sign in to see your signals/);
+  assert.equal(page.calls.length, 0);
+});

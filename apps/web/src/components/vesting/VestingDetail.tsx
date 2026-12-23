@@ -1,12 +1,8 @@
 "use client";
 import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import clsx from "clsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
-import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
-import { diagnosticFor } from "#web/lib/errors.ts";
+import fade from "#web/components/blast-ui/FadeCard.module.css";
+import clsx from "clsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { vestingEligibilitySchema } from "@blast/core/modules/vesting/responses.ts";
 
@@ -14,22 +10,23 @@ import { VestingCapabilityUnavailable, retryVestingRead } from "./read-availabil
 
 import { VestingSubmissionPendingError, VestingReviewRequiredError } from "./vesting-errors";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
-import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
-import { GatedAction } from "#web/components/social/SignInGate.tsx";
+import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import {
   Sheet,
   SheetCta,
+  SheetClose,
   SheetHeading,
 } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { EXPLORER_NAMES, explorerObjectUrl, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
@@ -41,19 +38,29 @@ import {
   type VestingIntent,
 } from "@blast/core/modules/vesting/model.ts";
 import { useVestingWallet } from "./use-vesting-wallet";
+import { walletBlock } from "#web/components/social/wallet-block.ts";
 import { useVestingAccountState, vestingAccountKey } from "./use-account-state";
-import { VestingShare } from "./parts";
-import { scheduleBounds, releaseInterval } from "./schedule-display";
+import { VestingShare } from "#web/components/blast-ui/blocks/vesting/VestingCard.tsx";
+import { AllocationBar } from "#web/components/blast-ui/blocks/vesting/CoinVesting.tsx";
+import { RiskBadge } from "#web/components/blast-ui/blocks/vesting/VestingList.tsx";
+import { ScheduleIcon, LockIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction, type ActionBlock, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { duration, timeline } from "#web/lib/vesting/directory.ts";
+import { oneTimeRelease, scheduleBounds, scheduleCadence } from "#web/lib/vesting/schedule-display.ts";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { OneTimeRelease } from "#web/components/blast-ui/blocks/vesting/OneTimeRelease.tsx";
 import { Identifier, TokenAmount, ExactDate } from "./DetailValues";
 import {
   releaseAfter,
   isContinuousSchedule,
   scheduleState,
-} from "./detail-schedule";
+} from "#web/lib/vesting/detail-schedule.ts";
 import detailStyles from "./VestingDetail.module.css";
 import { DetailChart } from "./DetailChart";
 import { reportVestingAction } from "./feedback";
-import styles from "./Vesting.module.css";
+import styles from "#web/components/blast-ui/blocks/vesting/Vesting.module.css";
 
 /** The chart's "now" dot moves on at least this often. */
 const VIEW_STEP_MS = 60_000;
@@ -76,11 +83,14 @@ function nextChange(schedule: PublicVesting, nowMs: number): number | null {
 
 function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
   const wallet = useVestingWallet(),
-    toast = useToast();
+    toast = useToast(),
+    { explorer } = useDevicePrefs();
   const owner = vestingAccountKey(wallet.viewer, wallet.wallet);
   const currentOwner = useRef(owner);
   useLayoutEffect(() => { currentOwner.current = owner; }, [owner]);
   const [error, setError] = useVestingAccountState<string | null>(owner, null),
+    /** A no in the wallet: a calm status line beside the review, never an error. */
+    [cancelled, setCancelled] = useVestingAccountState<string | null>(owner, null),
     [preparing, setPreparing] = useVestingAccountState<Exclude<
       VestingIntent["action"],
       "create"
@@ -120,7 +130,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         vestingEligibilitySchema,
       );
       if (response.status === "refused" && response.reasons?.includes("vesting_authority_unavailable"))
-        throw new VestingCapabilityUnavailable("Cancellation keys are unavailable. This schedule is readable, but cancellation authority cannot be verified yet.", "vesting_authority_unavailable");
+        throw new VestingCapabilityUnavailable("Cancellation-key indexing is unavailable. This schedule is readable, but cancellation authority cannot be verified yet.");
       if (response.status !== "ok")
         throw new Error("Unable to check cancellation capability");
       return response.body.can_cancel;
@@ -149,6 +159,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
         : null;
     if (submitted && attempt) { setReviewOpen(true); return; }
     setError(null);
+    setCancelled(null);
     setSubmitted(false);
     setPreparing(action);
     await reportVestingAction(
@@ -166,6 +177,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     if (!attempt || wallet.viewer.sessionPending || !wallet.viewer.signedIn) return;
     if (!submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet)) return;
     setError(null);
+    setCancelled(null);
     setChecking(true);
     await reportVestingAction(
       async () => {
@@ -196,12 +208,13 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
             : attempt.action === "cancel"
               ? "Vesting canceled"
               : "Schedule closed",
-          { href: `https://suiscan.xyz/mainnet/tx/${result.digest}` },
+          { transaction: { digest: result.digest, status: "confirmed" } },
         );
         await Promise.all([read.refetch(), eligibility.refetch()]);
       },
       (caught) => setError(caught),
       () => setChecking(false),
+      setCancelled,
     );
   }
   const view = {
@@ -209,6 +222,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     amounts,
     symbol,
     bounds,
+    unlock: oneTimeRelease(schedule),
     now,
     next,
     wallet,
@@ -217,6 +231,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     eligibility,
     read,
     error,
+    cancelled,
     submitted,
     reviewOpen,
     setReviewOpen,
@@ -225,6 +240,7 @@ function useDetailView({ initial }: Readonly<{ initial: Detail }>) {
     setAttempt,
     actionTrigger,
     confirm,
+    explorer,
   };
   return { ...view, initial };
 }
@@ -255,11 +271,13 @@ function LiveAmount({ view, part, label, compact }: Readonly<{
 export function VestingDetail(props: Readonly<{ initial: Detail }>) {
   const view = useDetailView(props);
   const { schedule, symbol, wallet } = view;
+  const scheduleUrl = explorerObjectUrl(view.explorer, schedule.schedule_id);
   return (
     <div className={clsx(styles.page, detailStyles.page)}>
       <header className={detailStyles.header}>
         <div className={styles.identity}>
-          <span className={styles.coinMark}><CoinMark
+          <CoinMark
+            showInitial
             coin={{
               key: schedule.coin_type,
               coinType: schedule.coin_type,
@@ -268,41 +286,24 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
               round: false,
             }}
             size={44}
-          /></span>
+          />
           <div>
             <h1>{schedule.coin_name ?? symbol} vesting</h1>
             <p>
-              {isContinuousSchedule(schedule)
-                ? "Continuous linear vesting"
-                : schedule.terms.kind === "linear"
-                  ? `Every ${releaseInterval(schedule.terms.period_ms)} · ${schedule.terms.periods} releases`
-                  : "Custom release dates"}
+              {view.unlock !== null ? symbol : scheduleCadence(schedule)}
+              {schedule.terms.kind === "linear" && !isContinuousSchedule(schedule) && view.unlock === null
+                ? ` · ${schedule.terms.periods} steps`
+                : null}
             </p>
           </div>
         </div>
         <div className={detailStyles.headerActions}>
-          <VestingShare id={schedule.schedule_id} />
-          {view.submitted && view.attempt && !view.reviewOpen ? (
-            <Button
-              variant="primary"
-              type="button"
-              onClick={() => void view.prepare(view.attempt!.action)}
-            >
-              Check transaction status
-            </Button>
-          ) : null}
+          {scheduleUrl ? <KitButtonLink variant="text" href={scheduleUrl} title={`Open this schedule on ${EXPLORER_NAMES[view.explorer]}`}
+            target="_blank" rel="noopener noreferrer" icon={<ExternalIcon />}><span>View on explorer</span></KitButtonLink> : null}
+          <VestingShare schedule={schedule} symbol={symbol} now={view.now} />
         </div>
       </header>
-      <div className={detailStyles.layout}>
-        <ScheduleOverview view={view} />
-        <aside
-          className={detailStyles.sidebar}
-          aria-label="Recipients and schedule details"
-        >
-          <ScheduleDetails view={view} />
-        </aside>
-        <Activity view={view} />
-      </div>
+      <ScheduleOverview view={view} />
       <ActionReview view={view} />
       {wallet.node}
     </div>
@@ -318,7 +319,7 @@ function DisplayAmount({
   view: DetailView;
   value: bigint | string;
   label: string;
-  compact?: boolean | "readable";
+  compact?: boolean | "gain";
 }>) {
   return (
     <TokenAmount
@@ -335,6 +336,8 @@ function NextUnlock({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, amounts, bounds, next } = view;
   if (schedule.status !== "active") return null;
   const complete = amounts?.unvested === BigInt(0);
+  const continuous = isContinuousSchedule(schedule);
+  const unlockAt = continuous && bounds ? bounds[1] : next?.time;
   return (
     <div className={detailStyles.timeline}>
       {complete && bounds ? (
@@ -342,22 +345,17 @@ function NextUnlock({ view }: Readonly<{ view: DetailView }>) {
           <span>Completed</span>
           <ExactDate value={bounds[1]} />
         </>
-      ) : next ? (
+      ) : next && unlockAt !== undefined ? (
         <>
-          <span>
-            {isContinuousSchedule(schedule) ? "Fully unlocks" : "Next release"}
-          </span>
-          <ExactDate
-            value={
-              isContinuousSchedule(schedule) && bounds ? bounds[1] : next.time
-            }
-          />
-          {!isContinuousSchedule(schedule) ? (
-            <DisplayAmount
-              view={view}
-              value={next.amount}
-              label="next release amount"
-            />
+          <span><ScheduleIcon name="next" />{continuous ? "Fully unlocks" : "Next unlock"}</span>
+          <strong>{duration(unlockAt - view.now, false)}</strong>
+          {!continuous ? (
+            <span className={detailStyles.nextPayout}>
+              <span className={detailStyles.nextAmount}>
+                <DisplayAmount compact="gain" view={view} value={next.amount} label="next release amount" />
+              </span>
+              <ExactDate value={unlockAt} clock={unlockAt - view.now < BigInt(86_400_000)} />
+            </span>
           ) : null}
         </>
       ) : null}
@@ -365,26 +363,46 @@ function NextUnlock({ view }: Readonly<{ view: DetailView }>) {
   );
 }
 
+function Breakdown({ view }: Readonly<{ view: DetailView }>) {
+  const amounts = useLiveAmounts(view);
+  if (!amounts || view.schedule.status === "canceled") return null;
+  return <AllocationBar locked={amounts.unvested} ready={amounts.releasable} paid={BigInt(view.schedule.released)} />;
+}
+
 function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   const phone = usePhoneLayout();
-  const { schedule, amounts } = view;
+  const { schedule, amounts, unlock } = view;
+  if (unlock !== null && schedule.status !== "canceled") {
+    return (
+      <section className={detailStyles.overview}>
+        <div className={clsx(detailStyles.overviewTop, detailStyles.single)}>
+          <OneTimeRelease schedule={schedule} now={view.now} unlock={unlock} symbol={view.symbol} />
+          <div className={clsx("card", fade.surface, fade.solid, styles.panel, detailStyles.claimPane)}>
+            <VestingActions phone={false} view={view} />
+          </div>
+        </div>
+        <ScheduleManagement view={view} />
+      </section>
+    );
+  }
   return (
     <section className={detailStyles.overview}>
       <div className={detailStyles.overviewTop}>
-        <div className={clsx("card", styles.panel, detailStyles.claimPane)}>
+        <div className={clsx("card", fade.surface, fade.solid, styles.panel, detailStyles.claimPane)}>
           <div className={detailStyles.currentState}>
-            <span className={detailStyles.statusDot} aria-hidden="true" />
-            <h2>
+            <RiskBadge row={schedule} />
+            {schedule.status !== "canceled" && <h2>
               {scheduleState(schedule, view.now).replace(
                 " · claim available",
                 "",
               )}
-            </h2>
+            </h2>}
           </div>
           <VestingActions phone={phone} view={view} />
+          <Breakdown view={view} />
           <dl className={detailStyles.balances}>
             <div>
-              <dt>
+              <dt><ScheduleIcon name="paid" />
                 {schedule.status === "canceled"
                   ? "Paid to beneficiary"
                   : "Claimed"}
@@ -398,7 +416,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
               </dd>
             </div>
             <div>
-              <dt>Total allocation</dt>
+              <dt><ScheduleIcon name="total" />Total</dt>
               <dd>
                 <DisplayAmount
                   view={view}
@@ -409,7 +427,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
             </div>
             {amounts ? (
               <div>
-                <dt>Locked</dt>
+                <dt><LockIcon />Locked</dt>
                 <dd>
                   <LiveAmount view={view} part="unvested" label="locked amount" />
                 </dd>
@@ -418,36 +436,27 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
           </dl>
         </div>
         <div className={detailStyles.context}>
-          {view.bounds ? (
-            <div className={clsx("card", styles.panel, detailStyles.timing)}>
+          {schedule.status === "canceled" && (
+            <div className={clsx("card", fade.surface, detailStyles.settlement)}>
+              <h2>Refunded</h2>
+              <strong><DisplayAmount view={view} value={schedule.refunded} label="refunded amount" /></strong>
+              <p>Accrued tokens went to the recipient. The rest went to the refund wallet.</p>
+              {unlock !== null && <p>Planned unlock <ExactDate value={unlock} clock /></p>}
+              {view.bounds && <p>{unlock === null && "The chart shows the original projection. "}No more releases are due.</p>}
+            </div>
+          )}
+          {view.bounds && unlock === null ? (
+            <div className={clsx("card", fade.surface, styles.panel, detailStyles.timing)}>
               {!phone ? <NextUnlock view={view} /> : null}
+              <ScheduleProgress view={view} />
               <ScheduleFacts view={view} />
             </div>
           ) : null}
           <ScheduleManagement view={view} />
-        </div>
+          </div>
       </div>
-      {view.bounds || schedule.status === "canceled" ? (
-        <div className={clsx("card", styles.panel, detailStyles.chartCard)}>
-          {schedule.status === "canceled" ? (
-            <div className={styles.notice}>
-              <p>
-                Cancellation settled the accrued funds to the beneficiary and
-                returned the unvested funds to the refund recipient.
-              </p>
-              <div>
-                Refunded:{" "}
-                <DisplayAmount
-                  view={view}
-                  value={schedule.refunded}
-                  label="refunded amount"
-                />
-              </div>
-              {view.bounds ? (
-                <p>The chart shows the original projection, not future releases.</p>
-              ) : null}
-            </div>
-          ) : null}
+      {view.bounds && unlock === null ? (
+        <div className={clsx("card", fade.surface, styles.panel, detailStyles.chartCard)}>
           <DetailChart schedule={schedule} now={view.now} />
         </div>
       ) : null}
@@ -455,17 +464,36 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   );
 }
 
+function ScheduleProgress({ view }: Readonly<{ view: DetailView }>) {
+  const span = timeline(view.schedule, view.now);
+  if (!span?.term || view.schedule.status !== "active") return null;
+  const { start, elapsed, percent } = span.term;
+  return <div className={detailStyles.elapsed}>
+    <span>{view.now < start ? "Starts " + duration(start - view.now, false) : duration(elapsed) + " elapsed"}</span>
+    <b>{duration(span.remaining)} left</b>
+    <progress aria-label="Schedule elapsed" max={100} value={percent} />
+  </div>;
+}
+
+function scheduleLabels(schedule: DetailView["schedule"], upcoming: boolean) {
+  if (schedule.status === "canceled") return { start: "Planned start", end: "Planned end" };
+  return {
+    start: upcoming ? "Starts" : "Started",
+    end: isContinuousSchedule(schedule) ? "Fully vested" : "Final release",
+  };
+}
+
 function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, bounds, amounts } = view;
-  const continuous = isContinuousSchedule(schedule);
   const completionShown =
     schedule.status === "active" && amounts?.unvested === BigInt(0);
   if (!bounds) return null;
+  const labels = scheduleLabels(schedule, view.now < bounds[0]);
   return (
     <dl className={detailStyles.scheduleFacts}>
       {schedule.terms.kind === "linear" ? (
         <div>
-          <dt>Schedule starts</dt>
+          <dt>{labels.start}</dt>
           <dd>
             <ExactDate value={bounds[0]} />
           </dd>
@@ -473,7 +501,7 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
       ) : null}
       {!completionShown ? (
         <div>
-          <dt>{continuous ? "Fully vested" : "Final release"}</dt>
+          <dt>{labels.end}</dt>
           <dd>
             <ExactDate value={bounds[1]} />
           </dd>
@@ -497,139 +525,91 @@ function ScheduleFacts({ view }: Readonly<{ view: DetailView }>) {
   );
 }
 
-function Activity({ view }: Readonly<{ view: DetailView }>) {
-  const { read } = view;
-  if (!read.data.events.length) return null;
-  const names: Record<string, string> = {
-    created: "Vesting created",
-    claimed: "Coins claimed",
-    canceled: "Vesting canceled",
-    closed: "Schedule closed",
-  };
-  return (
-    <section className={clsx("card", styles.panel, detailStyles.activity)}>
-      <h2>Activity</h2>
-      {read.data.events.length === 100 ? (
-        <p>Showing the 100 most recent events.</p>
-      ) : null}
-      {read.data.events.map((event) => (
-        <div className={detailStyles.event} key={event.event_id}>
-          <div>
-            <b>{names[event.kind] ?? event.kind}</b>
-            <ExactDate value={event.timestamp_ms} clock />
-          </div>
-          <TransactionLink href={`https://suiscan.xyz/mainnet/tx/${event.digest}`} />
-        </div>
-      ))}
-    </section>
-  );
+/** When coins come next: the button says there is nothing to claim, never the date. */
+function nextRelease({ schedule, amounts, next, unlock }: DetailView): ReactNode {
+  if (schedule.status !== "active" || amounts?.releasable !== BigInt(0) || !next || unlock !== null) return null;
+  return <>{amounts.vested === BigInt(0) ? "First" : "Next"} release: <ExactDate value={next.time} />.</>;
 }
 
-function claimExplanation(view: DetailView): ReactNode {
-  const { schedule, amounts, wallet, preparing, read, attempt } = view;
-  if (schedule.status !== "active")
-    return `This schedule is ${schedule.status}. No claim can be made.`;
-  if (wallet.busy) return wallet.phase;
-  if (preparing !== null)
-    return "Preparing your transaction. Other actions are temporarily unavailable.";
-  if (attempt)
-    return "A transaction is open for review. Complete or dismiss it before preparing another.";
-  if (read.isError)
-    return "Unable to refresh the schedule. Retry before preparing a claim.";
-  if (!amounts)
-    return "The release data is unavailable. Claiming is disabled until it can be verified.";
-  if (amounts.releasable === BigInt(0)) return noClaimMessage(view);
-  return walletClaimMessage(view);
+/** Why nothing can be claimed here, whoever is looking. */
+function scheduleBlock({ schedule, amounts, next, read }: DetailView): ActionBlock | null {
+  if (schedule.status !== "active") return { reason: `This vesting is ${schedule.status}` };
+  if (read.isError) return { reason: "The schedule didn’t load. Try again", fix: () => void read.refetch() };
+  if (!amounts) return { reason: "The release data is unavailable", tone: "wrong" };
+  if (amounts.releasable > BigInt(0)) return null;
+  return { reason: next ? "Nothing to claim yet" : "All coins are claimed" };
 }
-function noClaimMessage({ amounts, next }: DetailView): ReactNode {
-  if (!next)
-    return "All funds have been claimed. No further releases are scheduled.";
-  const reason =
-    amounts?.vested === BigInt(0)
-      ? "Nothing to claim yet. First release"
-      : "All unlocked funds have been claimed. Next release";
-  return <>{reason}: <ExactDate value={next.time} />.</>;
+
+function claimBlock(view: DetailView): ActionBlock | null {
+  const { wallet, schedule } = view;
+  const reason = scheduleBlock(view);
+  if (schedule.status !== "active" || reason?.fix || !wallet.viewer.signedIn || wallet.viewer.sessionPending) return reason;
+  // Before "Nothing to claim yet": canceling waits for the wallet too, and this is where it is read again.
+  const noWallet = walletBlock(wallet);
+  if (noWallet?.fix) return noWallet;
+  if (reason || noWallet || wallet.walletLoading) return reason ?? noWallet;
+  return wallet.wallet === schedule.beneficiary ? null : { reason: "Only the recipient can claim" };
 }
-function walletClaimMessage({ wallet, schedule }: DetailView): ReactNode {
-  if (wallet.viewer.sessionPending)
-    return <SkeletonLine label="Checking your sign-in…" />;
-  if (!wallet.viewer.signedIn)
-    return "Sign in with the beneficiary’s wallet to claim.";
-  if (wallet.walletLoading)
-    return <SkeletonLine label="Checking your Blast wallet…" />;
-  if (wallet.walletError)
-    return "Your wallet could not be loaded. Retry the wallet check.";
-  if (!wallet.wallet)
-    return "Your Blast wallet is not ready. Reconnect it before claiming.";
-  if (wallet.wallet !== schedule.beneficiary)
-    return "To claim through Blast, use the beneficiary’s wallet.";
-  return "";
+
+function claimAction(view: DetailView, signIn: () => void): Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress"> {
+  const { wallet, preparing, prepare, attempt, reviewOpen } = view;
+  const { viewer } = wallet;
+  if (attempt && !reviewOpen) return { verb: "Check transaction status", onPress: () => void prepare(attempt.action) };
+  const block = claimBlock(view);
+  if (!block && !viewer.sessionPending && !viewer.signedIn) return { verb: "Sign in", onPress: signIn };
+  return {
+    verb: "Claim vested coins",
+    block,
+    working: preparing === "claim" ? "Preparing your claim…" : null,
+    waiting: viewer.sessionPending || wallet.walletLoading ? "Checking your wallet" : preparing !== null || wallet.busy || attempt !== null,
+    onPress: () => void prepare("claim"),
+  };
+}
+
+function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
+  const { schedule, wallet } = view;
+  if (schedule.creator === schedule.beneficiary) {
+    return <div className={detailStyles.self}>
+      <span>Creator &amp; recipient{wallet.wallet === schedule.beneficiary && " · You"}</span>
+      <CopyAddress inline value={schedule.beneficiary} copyLabel="Copy creator and recipient address" />
+    </div>;
+  }
+  const party = (address: string, from: boolean) => (
+    <div>
+      <span>{from ? "Creator" : "Recipient"}{address === wallet.wallet && <b> · You</b>}</span>
+      <Identifier value={address} compact label={from ? "creator address" : "beneficiary address"} />
+    </div>
+  );
+  return <div className={detailStyles.beneficiary}>
+    {schedule.creator && <>{party(schedule.creator, true)}<ScheduleIcon name="send" /></>}
+    {party(schedule.beneficiary, false)}
+  </div>;
 }
 
 /** The claim box: its amount, button and note follow the live amounts. */
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
-  const { amounts, wallet, read, error, attempt } = view;
-  const explanation = claimExplanation(view);
+  const { amounts, read, error, attempt } = view;
+  const release = nextRelease(view);
   return (
     <div className={detailStyles.claim}>
-      <h3>Available to claim</h3>
+      <h3><ScheduleIcon name="ready" />Available to claim</h3>
       {amounts ? (
-        <div className={detailStyles.claimAmount}>
+        <div className={detailStyles.claimAmount} data-ready={amounts.releasable > BigInt(0) || undefined}>
           <DisplayAmount
             view={view}
             value={amounts.releasable}
             label="claimable amount"
-            compact="readable"
+            compact
           />
         </div>
       ) : null}
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
-      <div className={detailStyles.beneficiary}>
-        <span>To beneficiary</span>
-        <Identifier
-          value={view.schedule.beneficiary}
-          label="beneficiary address"
-          isWallet={wallet.wallet === view.schedule.beneficiary}
-          href={`https://suiscan.xyz/mainnet/account/${view.schedule.beneficiary}`}
-        />
-      </div>
-      <ClaimAction
-        view={view}
-        describedBy={explanation ? "vesting-claim-explanation" : undefined}
-      />
-      {explanation ? (
-        <p id="vesting-claim-explanation" role="status">
-          {explanation}
-        </p>
-      ) : null}
-      {wallet.walletError ? (
-        <ButtonBase
-          look="smallGhost"
-          onClick={() => void wallet.retryWallet()}
-        >
-          Retry wallet check
-        </ButtonBase>
-      ) : null}
-      {read.isError ? (
-        <>
-          <p>Displaying the last confirmed schedule.</p>
-          <ButtonBase
-            look="smallGhost"
-            onClick={() => void read.refetch()}
-          >
-            Retry schedule
-          </ButtonBase>
-        </>
-      ) : null}
-      {amounts && amounts.releasable > BigInt(0) &&
-      (wallet.fee === "sponsored" || wallet.fee === "wallet") ? (
-        <p>
-          {wallet.fee === "sponsored"
-            ? "Gas covered by Blast"
-            : "Network gas paid in SUI"}
-        </p>
-      ) : null}
+      <WalletRoute view={view} />
+      <MainAction {...claimAction(view, useOpenSignIn())} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />
+      {release ? <p id="vesting-next-release">{release}</p> : null}
+      {read.isError ? <p>Displaying the last confirmed schedule.</p> : null}
+      <ClaimGas view={view} />
       {error && !attempt ? (
         <p className={styles.error} role="alert">
           {error}
@@ -639,64 +619,25 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
   );
 }
 
-function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
-  const { schedule, wallet } = view;
-  return (
-    <section className={clsx("card", styles.panel, detailStyles.technical)}>
-      <Disclosure title="Contract details">
-        <dl>
-          <div>
-            <dt>Network</dt>
-            <dd>Sui Mainnet · All times UTC</dd>
-          </div>
-          <div>
-            <dt>Schedule ID</dt>
-            <dd>
-              <Identifier
-                value={schedule.schedule_id}
-                label="schedule ID"
-                href={`https://suiscan.xyz/mainnet/object/${schedule.schedule_id}`}
-              />
-            </dd>
-          </div>
-          <div>
-            <dt>Coin type</dt>
-            <dd>
-              <Identifier value={schedule.coin_type} label="coin type" />
-            </dd>
-          </div>
-          {schedule.refund_recipient ? (
-            <div>
-              <dt>Refund recipient</dt>
-              <dd>
-                <Identifier
-                  value={schedule.refund_recipient}
-                  label="refund recipient address"
-                  isWallet={wallet.wallet === schedule.refund_recipient}
-                />
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </Disclosure>
-    </section>
-  );
+function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>) {
+  if (!amounts || amounts.releasable <= BigInt(0)) return null;
+  if (wallet.fee === "sponsored") return <p>Gas covered by Blast</p>;
+  if (wallet.fee === "wallet") return <p>Network gas paid in SUI</p>;
+  return null;
 }
 
 function ScheduleManagement({ view }: Readonly<{ view: DetailView }>) {
   const { schedule } = view;
   if (schedule.status !== "active") return null;
-  const explanation = schedule.refund_recipient
-    ? cancellationExplanation(view)
-    : "Irrevocable · this schedule cannot be canceled.";
+  if (!schedule.refund_recipient && schedule.released !== schedule.total) return null;
+  const explanation = schedule.refund_recipient ? cancellationExplanation(view) : null;
   return (
-    <section className={clsx("card", styles.panel, detailStyles.management)}>
+    <section className={clsx("card", fade.surface, styles.panel, detailStyles.management)}>
       <div>
-        <h2>Cancellation</h2>
+        <h2>{schedule.refund_recipient ? "Cancellation" : "Fully claimed"}</h2>
         {explanation ? (
           <p id="vesting-cancel-explanation" role="status">
-            {/* Only a string explanation can carry a code; the others are already nodes. */}
-            {typeof explanation === "string" ? <DiagnosticText message={explanation} /> : explanation}
+            {explanation}
           </p>
         ) : null}
       </div>
@@ -711,169 +652,99 @@ function reviewTitle(attempt: VestingAttempt | null): string {
   return "Claim vested coins";
 }
 
+/** The submitted attempt's status line, with its transaction on the viewer's explorer when the digest is known. */
+function PendingConfirmation({ explorer, digest }: Readonly<{ explorer: DetailView["explorer"]; digest: string | null | undefined }>) {
+  const txUrl = digest ? explorerTransactionUrl(explorer, digest) : null;
+  return (
+    <p role="status">
+      Confirmation is pending. Check the original transaction before
+      preparing another.
+      {txUrl ? <>{" "}<a href={txUrl} target="_blank" rel="noreferrer">View transaction ↗</a></> : null}
+    </p>
+  );
+}
+
 function ActionReview({ view }: Readonly<{ view: DetailView }>) {
-  const { schedule, amounts, wallet, attempt, setAttempt, error } = view;
+  const { schedule, amounts, wallet, attempt, setAttempt, error, cancelled } = view;
+  const close = () => {
+    if (wallet.busy || view.checking) return;
+    view.setReviewOpen(false);
+    if (!view.submitted) setAttempt(null);
+  };
   return (
     <Sheet
       open={attempt !== null && view.reviewOpen}
-      onRequestClose={() => {
-        if (!wallet.busy && !view.checking) {
-          view.setReviewOpen(false);
-          if (!view.submitted) setAttempt(null);
-        }
-      }}
+      className={detailStyles.reviewSheet}
+      onRequestClose={close}
       onClosed={() =>
         view.actionTrigger.current?.focus({ preventScroll: true })
       }
       labelledBy="vesting-action-review"
       hasCta
     >
+      <SheetClose disabled={wallet.busy || view.checking} onClick={close} />
       <SheetHeading id="vesting-action-review" title={reviewTitle(attempt)} />
-      <div className={styles.review}>
-        <Identifier value={schedule.schedule_id} label="schedule ID" />
-        <dl className={styles.details}>
-          <div>
-            <dt>Beneficiary</dt>
-            <dd>
-              <Identifier
-                value={schedule.beneficiary}
-                label="beneficiary address"
-              />
-            </dd>
-          </div>
-          {attempt?.action !== "close" ? (
+      <div className={detailStyles.review}>
+        {attempt?.action !== "close" && <>
+          <div className={detailStyles.payout}>
+            <CoinMark showInitial coin={{ key: schedule.coin_type, coinType: schedule.coin_type, symbol: view.symbol, iconUrl: schedule.coin_icon_url }} size={44} />
             <div>
-              <dt>Available to beneficiary</dt>
-              <dd>
-                {amounts ? (
-                  <LiveAmount view={view} part="releasable" label="beneficiary payout" compact={false} />
-                ) : (
-                  "—"
-                )}
-              </dd>
+              <span>{wallet.wallet === schedule.beneficiary ? "You receive" : "Recipient gets"}</span>
+              <strong>{amounts ? <LiveAmount view={view} part="releasable" label="beneficiary payout" compact={false} /> : "—"}</strong>
             </div>
-          ) : null}
-          {attempt?.action === "cancel" ? (
-            <>
-              <div>
-                <dt>Unvested refund</dt>
-                <dd>
-                  {amounts ? (
-                    <LiveAmount view={view} part="unvested" label="unvested refund" compact={false} />
-                  ) : (
-                    "—"
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Refund recipient</dt>
-                <dd>
-                  <Identifier
-                    value={schedule.refund_recipient!}
-                    label="refund recipient address"
-                  />
-                </dd>
-              </div>
-            </>
-          ) : null}
-          <div>
-            <dt>Maximum network gas</dt>
-            <dd>
-              {formatVestingAmount(attempt?.gas_budget ?? "0", 9)} SUI
-              {attempt?.sponsor_reservation_id ? " · Paid by Blast" : ""}
-            </dd>
           </div>
-        </dl>
+          <WalletRoute view={view} />
+        </>}
+        {attempt?.action === "cancel" && <div className={detailStyles.refund}>
+          <div>Unvested refund<strong>{amounts ? <LiveAmount view={view} part="unvested" label="unvested refund" compact={false} /> : "—"}</strong></div>
+          <div>Refund recipient<Identifier value={schedule.refund_recipient!} label="refund recipient address" /></div>
+        </div>}
+        <div className={detailStyles.gas}>
+          <span>Network gas</span>
+          <b>{attempt?.sponsor_reservation_id ? "Paid by Blast" : "Paid by your wallet"}</b>
+          <span>Max gas</span>
+          <strong>{formatVestingAmount(attempt?.gas_budget ?? "0", 9)} SUI</strong>
+        </div>
+        <div className={detailStyles.reviewId}>
+          <span><LockIcon />Schedule</span><Identifier value={schedule.schedule_id} label="schedule ID" compact />
+        </div>
         <p>
           {attempt?.action === "cancel"
-            ? "Cancellation is permanent. Both payouts are made by the contract. Amounts can advance at an unlock boundary before execution."
+            ? "Cancellation is permanent. Both amounts can change if more tokens unlock before confirmation."
             : attempt?.action === "close"
               ? "Closes the empty schedule. No tokens are transferred."
-              : "The exact payout shown is a preview. It may increase as more tokens vest before execution. The contract pays the beneficiary."}{" "}
-          {attempt?.sponsor_reservation_id
-            ? "Blast pays the network gas."
-            : "Your wallet pays network gas."}
+              : "You may receive more if tokens unlock before confirmation."}
         </p>
-        {view.submitted ? (
-          <p role="status">
-            Confirmation is pending. Check the original transaction before
-            preparing another.{" "}
-            <a
-              href={`https://suiscan.xyz/mainnet/tx/${attempt?.digest}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View transaction ↗
-            </a>
-          </p>
-        ) : null}
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : null}
+        {view.submitted ? <PendingConfirmation explorer={view.explorer} digest={attempt?.digest} /> : null}
+        <ReviewOutcome error={error} cancelled={cancelled} />
       </div>
       <ReviewAction view={view} />
     </Sheet>
   );
 }
 
-function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
-  const { wallet, confirm } = view;
-  return (
-    <SheetCta>
-      <ButtonBase
-        look="primary"
-        disabled={
-          wallet.busy || view.checking || wallet.viewer.sessionPending || !wallet.viewer.signedIn ||
-          (!view.submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet))
-        }
-        onClick={() => void confirm()}
-      >
-        <LoadingIndicator
-          label={wallet.busy ? wallet.phase : "Checking transaction status"}
-          loading={wallet.busy || view.checking}
-        >
-          {view.submitted ? "Check transaction status" : "Confirm in wallet"}
-        </LoadingIndicator>
-      </ButtonBase>
-    </SheetCta>
-  );
+/** A failure is an alert; a no in the wallet is a calm status on its own node, so it is announced. */
+function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; cancelled: string | null }>) {
+  if (error) return <p className={styles.error} key="error" role="alert">{error}</p>;
+  return cancelled ? <p className={styles.notice} key="cancelled" role="status">{cancelled}</p> : null;
 }
 
-function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describedBy?: string }>) {
-  const { wallet, schedule, amounts, preparing, prepare, read, attempt } = view;
-  const available =
-    schedule.status === "active" &&
-    amounts !== null &&
-    amounts.releasable > BigInt(0) &&
-    !read.isError;
-  if (available && !wallet.viewer.sessionPending && !wallet.viewer.signedIn)
-    return (
-      <GatedAction className={clsx("btn btn-primary", styles.block)}>
-        Sign in to claim
-      </GatedAction>
-    );
-  const eligible =
-    wallet.viewer.signedIn &&
-    !wallet.viewer.sessionPending &&
-    available &&
-    !wallet.walletLoading &&
-    !wallet.walletError &&
-    wallet.wallet === schedule.beneficiary;
+function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
+  const { wallet, submitted, checking, attempt, confirm } = view;
+  const { viewer } = wallet;
+  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
+  const step = wallet.busy ? wallet.phase : "Checking transaction status…";
   return (
-    <ButtonBase
-      className={clsx(actionClasses.primary, styles.block)}
-      aria-describedby={describedBy}
-      disabled={
-        !eligible || preparing !== null || wallet.busy || attempt !== null
-      }
-      onClick={() => void prepare("claim")}
-    >
-      <LoadingIndicator label="Preparing claim" loading={preparing === "claim"}>
-        Claim vested coins
-      </LoadingIndicator>
-    </ButtonBase>
+    <SheetCta>
+      <MainAction
+        verb={submitted ? "Check transaction status" : "Confirm in wallet"}
+        working={wallet.busy || checking ? step : null}
+        block={submitted || viewer.sessionPending ? null : walletBlock(wallet)}
+        waiting={viewer.sessionPending || !viewer.signedIn || (!submitted && wallet.walletLoading)}
+        terms={attempt?.digest}
+        onPress={() => void confirm()}
+      />
+    </SheetCta>
   );
 }
 
@@ -888,8 +759,8 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
       {schedule.status === "active" &&
       schedule.refund_recipient === null &&
       BigInt(schedule.released) === BigInt(schedule.total) ? (
-        <ButtonBase
-          className={clsx(actionClasses.ghost, styles.secondary, detailStyles.secondary)}
+        <KitButton
+          variant="line" size="lg"
           disabled={wallet.viewer.sessionPending || !wallet.viewer.signedIn || wallet.walletLoading || wallet.walletError || !wallet.wallet || preparing !== null || wallet.busy || view.attempt !== null}
           onClick={() => void prepare("close")}
         >
@@ -899,7 +770,7 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
           >
             Close empty schedule
           </LoadingIndicator>
-        </ButtonBase>
+        </KitButton>
       ) : null}
     </>
   );
@@ -924,12 +795,7 @@ function cancellationExplanation({
     return "Retry the schedule refresh before preparing a cancellation.";
   if (eligibility.isPending || eligibility.isFetching)
     return <SkeletonLine label="Checking cancellation permissions…" />;
-  // The capability error's own message already carries its code; an ordinary read failure
-  // carried none, and `DiagnosticText` only splits a code off a sentence that has one.
-  if (eligibility.isError)
-    return eligibility.error instanceof VestingCapabilityUnavailable
-      ? eligibility.error.message
-      : diagnosticFor("Unable to check cancellation permissions.", eligibility.error);
+  if (eligibility.isError) return eligibility.error instanceof VestingCapabilityUnavailable ? eligibility.error.message : "Unable to check cancellation permissions.";
   if (eligibility.data === undefined)
     return "Cancellation permissions are unknown.";
   return eligibility.data
@@ -954,8 +820,8 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
   return (
     <>
       {cancellationVerified(view) ? (
-        <ButtonBase
-          className={clsx(actionClasses.ghost, styles.secondary, detailStyles.destructive)}
+        <KitButton
+          variant="line" size="lg" danger
           aria-describedby={eligibility.isFetching ? "vesting-cancel-explanation" : undefined}
           aria-busy={eligibility.isFetching}
           disabled={
@@ -972,15 +838,15 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
           >
             Cancel vesting
           </LoadingIndicator>
-        </ButtonBase>
+        </KitButton>
       ) : null}
       {eligibility.isError && !(eligibility.error instanceof VestingCapabilityUnavailable) ? (
-        <ButtonBase
-          look="smallGhost"
+        <KitButton
+          variant="text" size="sm"
           onClick={() => void eligibility.refetch()}
         >
           Retry authority check
-        </ButtonBase>
+        </KitButton>
       ) : null}
     </>
   );

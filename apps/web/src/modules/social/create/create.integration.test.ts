@@ -1,4 +1,5 @@
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -13,7 +14,7 @@ import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/dat
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
-import { fromBase64, normalizeStructTag, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag } from "@mysten/sui/utils";
 import { Transaction } from "@mysten/sui/transactions";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { deserialize } from "@mysten/move-bytecode-template";
@@ -24,8 +25,7 @@ import { parsePresaleRuntimeIdentity } from "@blast/core/modules/presale/deploym
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import {
   CREATE_WAL_QUOTE_TYPE,
-  CREATE_DEEP_QUOTE_TYPE,
-  CREATE_HASHI_BTC_QUOTE_TYPE,
+  CREATE_QUOTE_TYPE_LIST,
   CREATE_USDSUI_QUOTE_TYPE,
   CREATE_QUOTE_TYPE,
   CREATE_SUI_QUOTE_TYPE,
@@ -140,7 +140,6 @@ test("whitelisting USDC unlocks the refused draft and every step of a second sam
     // Mainnet CreationPolicy read on 2026-10-13: SUI and TEST_SUI allowed, USDC absent.
     const allowed = [CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE];
     const publishing = routesWith({
-      quotePrice: async () => ({ usd_price: "2", as_of_ms: Date.now() }),
       deployment: () => ({ status: "ready", identity: MAINNET }), authorize: async () => MAINNET,
       template: coinTemplate,
       creationPolicy: async () => ({ quotes: allowed, witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::bluefin::Venue`)] }),
@@ -162,7 +161,7 @@ test("whitelisting USDC unlocks the refused draft and every step of a second sam
       }
     };
     try {
-      createStore.reset({ ownerId: ACCOUNTS.kai.id, quotes: [CREATE_SUI_QUOTE_TYPE] });
+      createStore.reset({ ownerId: ACCOUNTS.kai.id, quotes: [CREATE_TEST_SUI_QUOTE_TYPE] });
       const refusedId = uuid(0xf0f);
       await ok(await save(refusedId, { ...fill(), quote_type: CREATE_QUOTE_TYPE }), 201, "create-draft-response");
       const refused = await refusal(await publishing.publish.POST(request(did, `${path(refusedId)}/publish`, {
@@ -172,7 +171,7 @@ test("whitelisting USDC unlocks the refused draft and every step of a second sam
       assert.equal(refused.contract_error, "EQuoteNotAllowed");
       for (const [id, saleId] of [[uuid(0xf10), KAI_SALE], [uuid(0xf11), KAI_OTHER_SALE]] as const) {
         const saved = await ok<CreateDraftResponse>(await save(id, fill()), 201, "create-draft-response");
-        assert.deepEqual(saved.quotes, allowed.includes(CREATE_QUOTE_TYPE) ? [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE] : [CREATE_SUI_QUOTE_TYPE]);
+        assert.deepEqual(saved.quotes, allowed.includes(CREATE_QUOTE_TYPE) ? [CREATE_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE] : [CREATE_TEST_SUI_QUOTE_TYPE]);
         await plans(id);
         await ok(await publishing.published.POST(request(did, `${path(id)}/published`, {
           method: "POST", json: { presale_id: saleId },
@@ -211,7 +210,7 @@ test("Create restores only drafts saved after the latest publication and allows 
     const coinPlan = (id: string) => withStore.publish.POST(request(did, `${path(id)}/publish`, {
       method: "POST", json: { version: 1, creator: ACCOUNTS.kai.wallet, step: "publish_coin" },
     }), testClient());
-    const resume = () => withStore.list.GET(request(did, `${path()}?limit=1&resume=true`), testClient());
+    const resume = () => withStore.list.GET(request(did, `${path()}?catalog_quotes=1&limit=1&resume=true`), testClient());
     const oldId = uuid(0xf01);
     const completedId = uuid(0xf02);
     await ok(await save(oldId), 201, "create-draft-response");
@@ -260,7 +259,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
-      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER }),
       accounts,
       primary: () => web,
     });
@@ -295,7 +294,6 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         quotePrice: async () => null,
         raiseQuotePrice: async () => ({ usd_price: "2", as_of_ms: Date.now() }),
         coinPublication: async () => null,
-        usedCoin: async () => null,
         prepareWalletPublication(transaction, signal) {
           transaction.setGasBudget(20_000_000);
           transaction.setGasPayment([{ objectId: wallet("ee"), version: "1", digest: PUBLISHED_OBJECT_DIGEST }]);
@@ -354,7 +352,7 @@ test("migrated month drafts and explicit units retain identities, read without w
     await admin.query("DELETE FROM mission_control_schema_migrations WHERE name = '0130_social_recipient_drafts'");
     const writer = routesWith({});
     const draft = named("Meridian");
-    const explicit = { ...draft, quote_type: CREATE_SUI_QUOTE_TYPE, token_recipients: [{ ...draft.token_recipients[0]!, vest: false, cliff: 3, cliff_unit: "minutes" as const }] };
+    const explicit = { ...draft, quote_type: CREATE_TEST_SUI_QUOTE_TYPE, token_recipients: [{ ...draft.token_recipients[0]!, vest: false, cliff: 3, cliff_unit: "minutes" as const }] };
     const legacyRow = (row: CreateDraft["token_recipients"][number]) => ({ label: row.label, address: row.address, bps: row.bps, vest: row.vest, cliff_months: row.cliff, months: row.duration });
     const legacy = { ...draft, token_recipients: draft.token_recipients.map(legacyRow), raise_recipients: draft.raise_recipients.map(legacyRow) };
     const fixtures = [[0, explicit, explicit], [1, legacy, draft], [2, legacy, draft]] as const;
@@ -857,21 +855,22 @@ test("R3-42-AC-1/5: the draft answer lists the coins a sale can raise: normal qu
   withDatabase(async ({ admin, routes, routesWith, suiPrice }) => {
     const { did } = ACCOUNTS.kai;
     const id = uuid(0xe1);
+    const withoutSui = CREATE_QUOTE_TYPE_LIST.filter((type) => type !== CREATE_SUI_QUOTE_TYPE);
     // No price source at all: non-SUI quotes, nothing to convert at.
     const plain = await ok<CreateDraftResponse>(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft: named("Meridian") } }), testClient()), 201, "create-draft-response");
-    assert.deepEqual([plain.quotes, plain.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE], null]);
+    assert.deepEqual([plain.quotes, plain.sui_price], [withoutSui, null]);
     const priced = routesWith({ quotePrice: suiPrice });
     // A source but no SUI row: still non-SUI quotes.
     const none = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([none.quotes, none.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE], null]);
+    assert.deepEqual([none.quotes, none.sui_price], [withoutSui, null]);
     await admin.query("INSERT INTO blast_infra_fixture.prices (coin_type, usd_price, as_of_ms, source) VALUES ($1, 3.42, $2, 'pyth')", [CREATE_SUI_QUOTE_TYPE, SUI_AS_OF]);
     const read = await ok<CreateDraftResponse>(await priced.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual(read.quotes, [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE]);
+    assert.deepEqual(read.quotes, CREATE_QUOTE_TYPE_LIST);
     assert.deepEqual(read.sui_price, { usd_price: "3.42", as_of_ms: SUI_AS_OF });
     // A read that fails answers non-SUI quotes, never a guessed rate.
     const failing = routesWith({ quotePrice: () => readSuiQuotePrice({ read: async () => { throw new Error("replica down"); } }) });
     const down = await ok<CreateDraftResponse>(await failing.draft.GET(request(did, path(id)), testClient()), 200, "create-draft-response");
-    assert.deepEqual([down.quotes, down.sui_price], [[CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_DEEP_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE], null]);
+    assert.deepEqual([down.quotes, down.sui_price], [withoutSui, null]);
   }));
 
 test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figures, never converted again", { skip }, () =>
@@ -914,7 +913,7 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
         creationPolicy: async () => unreadable ? null : { quotes, witnesses },
         cetusTiers: async () => ({ [quoteType]: [[200, 10_000]] }),
       });
-    const created = await ok<CreateDraftResponse>(await publishing([]).draft.PUT(request(did, `${path(id)}?catalog_quotes=1`, { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
+    const created = await ok<CreateDraftResponse>(await publishing([]).draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
     assert.deepEqual(created.issues, []);
     const step = {
       version: 1,
@@ -922,14 +921,14 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
       creator: ACCOUNTS.kai.wallet,
       coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } },
     };
-    const publish = (quotes: readonly string[]) => publishing(quotes).publish.POST(request(did, `${path(id)}/publish?catalog_quotes=1`, { method: "POST", json: step }), testClient());
+    const publish = (quotes: readonly string[]) => publishing(quotes).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: step }), testClient());
     // A policy that admits USDC only refuses this sale, naming why, and builds nothing.
     const refused = await refusal(await publish([CREATE_QUOTE_TYPE]), 409, "publish_unavailable");
     assert.deepEqual(refused.reasons, ["creation_policy"]);
     assert.equal(refused.contract_error, "EQuoteNotAllowed");
-    const venueRefused = await refusal(await publishing([quoteType], []).publish.POST(request(did, `${path(id)}/publish?catalog_quotes=1`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
+    const venueRefused = await refusal(await publishing([quoteType], []).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
     assert.equal(venueRefused.contract_error, "EMigrationWitnessNotAllowed");
-    const unavailable = await refusal(await publishing([], [], true).publish.POST(request(did, `${path(id)}/publish?catalog_quotes=1`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
+    const unavailable = await refusal(await publishing([], [], true).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: step }), testClient()), 409, "publish_unavailable");
     assert.deepEqual(unavailable.reasons, ["creation_policy"]);
     assert.equal(unavailable.contract_error, undefined, "an RPC outage must not be reported as a delisted coin");
     // An admitted quote types the venue call and determines the atom precision.
@@ -958,172 +957,31 @@ test(`publishing a ${symbol} draft requires policy approval and uses its quote a
 }
 
 
-test("the presale fee goes to the treasury inside the creation, and is refused before the coin when the wallet is short", { skip }, () =>
+test("listed TEST_SUI saves and publishes through the normal quote policy; absent quotes are refused", { skip }, () =>
   withDatabase(async ({ routesWith }) => {
     const { did, wallet: creator } = ACCOUNTS.kai;
-    const id = uuid(0xe6);
-    const draft = suiDraft();
-    const treasury = wallet("b1a57");
-    const fee = 10_000_000_000n;
-    let held = fee + 1n;
-    const client = { core: {
-      getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: String(held), coinBalance: String(held), addressBalance: "0" } }),
-      listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: String(held), type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
-    } } as unknown as ClientWithCoreApi;
-    const sponsored: ReturnType<Transaction["getData"]>[] = [];
-    const routesPaying = (presaleFee: SocialCreateRoutesDependencies["presaleFee"]) => routesWith({
+    const id = uuid(0xe4);
+    const witness = normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::bluefin::Venue`);
+    const routes = (admitted: boolean) => routesWith({
       deployment: () => ({ status: "ready", identity: MAINNET }),
       authorize: async () => MAINNET,
       template: coinTemplate,
-      creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
-      cetusTiers: async () => ({ [draft.quote_type]: [[200, 10_000]] }),
-      presaleFee,
-      async sponsorCreation({ transaction }) {
-        sponsored.push(transaction.getData());
-        return { reservation_id: uuid(0xf1), transaction_bytes: "AA==" };
-      },
-    });
-    const routes = routesPaying(async () => ({ treasury, client, amountMist: fee }));
-    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
-    const publish = (json: Record<string, unknown>, from = routes) => from.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, ...json } }), testClient());
-    const createSale = { step: "create_presale", coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
-    const presale_fee = String(fee);
-    const commands = async (response: Response) =>
-      Transaction.from((await ok<CreatePublishPlan>(response, 200, "create-publish-plan")).steps[0]!.transaction!).getData();
-
-    // The creation and the payment are one transaction, so a sale that is not created is not paid for.
-    const unpaid = await commands(await publish(createSale));
-    const paid = await commands(await publish({ ...createSale, presale_fee }));
-    const added = paid.commands.slice(unpaid.commands.length);
-    assert.deepEqual(paid.commands.slice(0, unpaid.commands.length).map((command) => command.$kind), unpaid.commands.map((command) => command.$kind));
-    assert.ok(!unpaid.commands.some((command) => command.SplitCoins), "a request that names no fee pays none");
-    // The creator's own coin is split once, and what that split made is what the treasury gets.
-    assert.deepEqual(added.map((command) => command.$kind), ["SplitCoins", "TransferObjects"]);
-    const [{ SplitCoins: split }, { TransferObjects: payment }] = added as [(typeof added)[number], (typeof added)[number]];
-    const input = (argument: { $kind: string; Input?: number }) => paid.inputs[argument.Input!]!;
-    assert.equal(input(split!.coin).Object?.ImmOrOwnedObject?.objectId, wallet("d0"), "Blast's gas never pays the fee");
-    assert.deepEqual(split!.amounts.map((amount) => fromBase64(input(amount).Pure!.bytes)), [bcs.U64.serialize(fee).toBytes()]);
-    assert.deepEqual(payment!.objects, [{ $kind: "NestedResult", NestedResult: [unpaid.commands.length, 0] }]);
-    assert.deepEqual(fromBase64(input(payment!.address).Pure!.bytes), bcs.Address.serialize(treasury).toBytes());
-
-    // Blast sponsors the same payment the browser is shown, and the steps before the creation pay nothing.
-    await ok(await publish({ ...createSale, presale_fee, fee: "sponsored" }), 200, "create-publish-plan");
-    assert.deepEqual([sponsored[0]!.commands, sponsored[0]!.inputs], [paid.commands, paid.inputs]);
-    held = fee;
-    const register = { step: "register_currency", coin: { coin_type: createSale.coin.coin_type, currency: { object_id: wallet("cc"), version: "12", digest: PUBLISHED_OBJECT_DIGEST } } };
-    for (const step of [{ step: "publish_coin" }, register]) {
-      const free = await commands(await publish({ ...step, presale_fee }));
-      assert.ok(!JSON.stringify(free.inputs).includes(toBase64(bcs.Address.serialize(treasury).toBytes())), `${step.step} pays the treasury nothing`);
-    }
-
-    held -= 1n;
-    for (const step of [{ step: "publish_coin" }, createSale]) {
-      const short = await refusal(await publish({ ...step, presale_fee }), 409, "insufficient_balance");
-      assert.equal(short.reason, "presale_fee");
-    }
-    await refusal(await publish({ step: "publish_coin", presale_fee: "0" }), 400, "invalid_request");
-    await refusal(await publish({ step: "publish_coin", presale_fee }, routesPaying(async () => null)), 503, "service_unavailable");
-  }));
-
-test("a presale pays the price it began with; anything else the page did not show is refused with the current price", { skip }, () =>
-  withDatabase(async ({ routesWith }) => {
-    const { did, wallet: creator } = ACCOUNTS.kai;
-    const id = uuid(0xe8);
-    const draft = suiDraft();
-    const treasury = wallet("b1a57");
-    const client = { core: {
-      getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: "90000000000", coinBalance: "90000000000", addressBalance: "0" } }),
-      listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: "90000000000", type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
-    } } as unknown as ClientWithCoreApi;
-    let amountMist = 17_000_000_000n;
-    let published = "";
-    const routes = routesWith({
-      deployment: () => ({ status: "ready", identity: MAINNET }),
-      authorize: async () => MAINNET,
-      template: coinTemplate,
-      creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
-      cetusTiers: async () => ({ [draft.quote_type]: [[200, 10_000]] }),
-      presaleFee: async () => ({ treasury, client, amountMist }),
-      coinPublication: async () => ({ digest: published, kindProof: "", timestampMs: null }),
-    });
-    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
-    const publish = (json: Record<string, unknown>) => routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, ...json } }), testClient());
-    const createSale = { step: "create_presale", coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
-    const pays = async (response: Response, mist: bigint) => {
-      const plan = await ok<CreatePublishPlan>(response, 200, "create-publish-plan");
-      const { commands, inputs } = Transaction.from(plan.steps[0]!.transaction!).getData();
-      const split = commands.at(-2)!.SplitCoins!;
-      assert.deepEqual(fromBase64(inputs[(split.amounts[0] as { Input: number }).Input]!.Pure!.bytes), bcs.U64.serialize(mist).toBytes());
-    };
-
-    const plan = await ok<CreatePublishPlan>(await publish({ step: "publish_coin", presale_fee: "17000000000" }), 200, "create-publish-plan");
-    published = await Transaction.from(plan.steps[0]!.transaction!).getDigest();
-    amountMist = 25_000_000_000n;
-    await pays(await publish({ ...createSale, presale_fee: "17000000000" }), 17_000_000_000n);
-    await pays(await publish({ ...createSale, presale_fee: "25000000000" }), 25_000_000_000n);
-    for (const step of [{ step: "publish_coin", presale_fee: "17000000000" }, { ...createSale, presale_fee: "10000000000" }]) {
-      assert.equal((await refusal(await publish(step), 409, "price_changed")).presale_fee, "25000000000");
-    }
-    published = PUBLISHED_OBJECT_DIGEST;
-    assert.equal((await refusal(await publish({ ...createSale, presale_fee: "17000000000" }), 409, "price_changed")).presale_fee, "25000000000", "a coin nobody approved at that price");
-  }));
-
-test("a draft whose presale was never recorded answers with it instead of publishing another", { skip }, () =>
-  withDatabase(async ({ routesWith, admin }) => {
-    const { did, wallet: creator } = ACCOUNTS.kai;
-    const id = uuid(0xe7);
-    const draft = suiDraft();
-    const coin = `${wallet("c01")}::drft::DRFT`;
-    const asked: string[] = [];
-    let used = false;
-    const routes = routesWith({
-      deployment: () => ({ status: "ready", identity: MAINNET }),
-      authorize: async () => MAINNET,
-      template: coinTemplate,
-      creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
-      usedCoin: async (digest) => {
-        asked.push(digest);
-        return used ? coin : null;
-      },
-    });
-    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 0, draft } }), testClient()), 201, "create-draft-response");
-    const publish = () => routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 1, creator, step: "publish_coin" } }), testClient());
-
-    const plan = await ok<CreatePublishPlan>(await publish(), 200, "create-publish-plan");
-    assert.deepEqual(asked, [], "a first publish reads nothing");
-    // A coin no presale took can be left behind; publishing starts over.
-    await ok(await publish(), 200, "create-publish-plan");
-    assert.deepEqual(asked, [await Transaction.from(plan.steps[0]!.transaction!).getDigest()]);
-
-    used = true;
-    assert.equal((await refusal(await publish(), 409, "draft_published")).presale_id, null, "the indexer has not seen it yet");
-    await admin.query(
-      `INSERT INTO blast_infra_fixture.presales
-        (presale_id, sale_token, quote_type, lifecycle, start_ms, end_ms, raise_target, min_commitment, total_commitments, participants, updated_checkpoint, created_at_ms)
-       VALUES ($1, $2, $3, 'open', 1000, 2000, 1000, 1, 0, 0, 1, 1000)`,
-      [KAI_SALE, coin, draft.quote_type],
-    );
-    assert.equal((await refusal(await publish(), 409, "draft_published")).presale_id, KAI_SALE);
-    // Two browsers that both made a coin: the second is stopped before it pays.
-    const second = { version: 1, creator, step: "create_presale", coin: { coin_type: `${wallet("c02")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
-    const create = await routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: second }), testClient());
-    assert.equal((await refusal(create, 409, "draft_published")).presale_id, KAI_SALE);
-    // Nothing left to fix is asked of a draft that is already on-chain.
-    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 1, draft: { ...draft, name: "" } } }), testClient()), 200, "create-draft-response");
-    const incomplete = await routes.publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { version: 2, creator, step: "publish_coin" } }), testClient());
-    assert.equal((await refusal(incomplete, 409, "draft_published")).presale_id, KAI_SALE);
-  }));
-
-test("a chain-listed TEST_SUI quote cannot be offered or saved", { skip }, () =>
-  withDatabase(async ({ routesWith }) => {
-    const routes = routesWith({
-      deployment: () => ({ status: "ready", identity: MAINNET }),
-      creationPolicy: async () => ({ quotes: [CREATE_TEST_SUI_QUOTE_TYPE], witnesses: [] }),
+      creationPolicy: async () => ({ quotes: admitted ? [CREATE_TEST_SUI_QUOTE_TYPE] : [], witnesses: [witness] }),
     });
     const draft = { ...suiDraft(), quote_type: CREATE_TEST_SUI_QUOTE_TYPE, venue: "bluefin", pool_fee: 10_000 };
-    await refusal(await routes.draft.PUT(request(ACCOUNTS.kai.did, path(uuid(0xe4)), {
-      method: "PUT", json: { version: 0, draft },
-    }), testClient()), 400, "invalid_request");
+    const save = (admitted: boolean, version: number, body = draft) => routes(admitted).draft.PUT(request(did, path(id), { method: "PUT", json: { version, draft: body } }), testClient());
+    const saved = await ok<CreateDraftResponse>(await save(true, 0), 201, "create-draft-response");
+    assert.ok(saved.quotes.includes(CREATE_TEST_SUI_QUOTE_TYPE));
+    assert.deepEqual(saved.issues, []);
+    const step = { version: 1, step: "create_presale", creator, coin: { coin_type: `${wallet("c01")}::drft::DRFT`, sealed_treasury_cap: SEALED_TREASURY_CAP, currency: { object_id: wallet("cc"), initial_shared_version: "12" } } };
+    const publish = (admitted: boolean, version: number) => routes(admitted).publish.POST(request(did, `${path(id)}/publish`, { method: "POST", json: { ...step, version } }), testClient());
+    const refused = await refusal(await publish(false, 1), 409, "publish_unavailable");
+    assert.deepEqual(refused.reasons, ["creation_policy"]);
+    assert.equal(refused.contract_error, "EQuoteNotAllowed");
+    const plan = await ok<CreatePublishPlan>(await publish(true, 1), 200, "create-publish-plan");
+    const data = JSON.parse(plan.steps[0]!.transaction!) as { commands: Array<{ MoveCall?: { module: string; function: string; typeArguments: string[] } }> };
+    const calls = data.commands.flatMap((command) => command.MoveCall ? [command.MoveCall] : []);
+    assert.ok(calls.some((call) => call.module === "bluefin" && call.function === "prepare" && call.typeArguments.includes(CREATE_TEST_SUI_QUOTE_TYPE)));
   }));
 
 test("sponsored publish preserves budget reasons and retry timing instead of reporting an outage", { skip }, () =>
@@ -1152,8 +1010,6 @@ test("sponsored publish preserves budget reasons and retry timing instead of rep
       assert.equal(body.reason, error.extra.reason);
       assert.equal(response.headers.get("Retry-After"), String(error.retryAfterSeconds));
     }
-    failure = new PresaleRouteError("dry_run_failed", { extra: { move_abort: "EAboveFeePolicy" } });
-    assert.equal((await refusal(await publish(), 422, "dry_run_failed")).move_abort, "EAboveFeePolicy", "the simulation's verdict is not an outage");
     failure = new Error("sponsor node unavailable");
     await refusal(await publish(), 503, "service_unavailable");
     const draft = await ok<CreateDraftResponse>(await routes.draft.GET(request(ACCOUNTS.kai.did, path(id)), testClient()), 200, "create-draft-response");

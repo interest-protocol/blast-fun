@@ -123,6 +123,7 @@ export type ActionEvent<Input> =
   | Readonly<{ type: "preflight-resolved"; attempt: number; outcome: PreflightOutcome }>
   | Readonly<{ type: "cancel" }>
   | Readonly<{ type: "approve"; reviewId: string }>
+  | Readonly<{ type: "delay-cancelled"; attempt: number }>
   | Readonly<{ type: "signature-rejected"; attempt: number }>
   | Readonly<{ type: "signature-failed"; attempt: number; message: string }>
   | Readonly<{ type: "submitted"; attempt: number; digest: string }>
@@ -185,6 +186,13 @@ export function diffMaterialFacts(
   return changes;
 }
 
+/** The facts show only the ends of an address, so another signing wallet is told apart by the whole one. */
+function reviewChanges(before: FreshReview, after: FreshReview): FactChange[] {
+  const changes = diffMaterialFacts(before.facts, after.facts);
+  if (before.signer.address === after.signer.address || changes.some(({ key }) => key === "signer")) return changes;
+  return [{ key: "signer", label: "Signing wallet", before: before.signer.address, after: after.signer.address }, ...changes];
+}
+
 function editing<Input>(state: ActionState<Input>, notice: ActionNotice | null, input = state.input): ActionState<Input> {
   return { phase: "editing", input, attempt: state.attempt, notice };
 }
@@ -200,7 +208,7 @@ function preflightResolved<Input>(
   if (state.purpose === "review") {
     return { phase: "review", input, attempt, review: outcome.review, changes: [] };
   }
-  const changes = diffMaterialFacts(state.review.facts, outcome.review.facts);
+  const changes = reviewChanges(state.review, outcome.review);
   return changes.length > 0
     ? { phase: "review", input, attempt, review: outcome.review, changes }
     : { phase: "signing", input, attempt, review: outcome.review };
@@ -231,6 +239,13 @@ function isCurrent<Input>(state: ActionState<Input>, event: Readonly<{ attempt: 
   return state.attempt === event.attempt;
 }
 
+function delayCancelled<Input>(state: ActionState<Input>, attempt: number): ActionState<Input> {
+  const { input } = state;
+  return state.attempt === attempt && state.phase === "preflighting"
+    ? { phase: "rejected", input, attempt, message: "Transaction cancelled. Nothing was signed." }
+    : state;
+}
+
 export function reduceAction<Input>(state: ActionState<Input>, event: ActionEvent<Input>): ActionState<Input> {
   const { input, attempt } = state;
   switch (event.type) {
@@ -242,6 +257,8 @@ export function reduceAction<Input>(state: ActionState<Input>, event: ActionEven
     case "signer-connected":
     case "signer-unavailable":
       return signerConnectionEvent(state, event);
+    case "delay-cancelled":
+      return delayCancelled(state, event.attempt);
     case "preflight-resolved":
       return isCurrent(state, event) ? preflightResolved(state, event.outcome) : state;
     case "cancel":

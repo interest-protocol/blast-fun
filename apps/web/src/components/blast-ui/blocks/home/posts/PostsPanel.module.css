@@ -1,0 +1,46 @@
+/* The board's Posts panel stops under the sticky header when a tab change scrolls it into view. */
+.panel { scroll-margin-top: calc(80px + var(--home-tabs-height, 0px)); }
+
+/* The only list on a phone's screen, so it sits on the page with no card. A thesis runs edge to edge
+   and its words keep the page's gutter, in line with the tabs above. */
+.phoneList { margin-top: .75rem; }
+[data-blast-ui] .phoneList :global(.hp-grid) { margin-inline: calc(-1 * var(--phone-gutter, 0px)); }
+[data-blast-ui] .phoneList :global(.hp-grid) > :global(.hp) { padding-inline: var(--phone-gutter, .75rem); }
+
+.panel .standalone:global(.hp-wrap) { grid-template-columns: minmax(0, 48.5rem); justify-content: center; }
+
+[data-blast-ui] .panel :global(.hp-wrap) { row-gap: 0; }
+.panel :global(.hp-feed) { grid-column: 1; }
+
+/* Beside the rail the feed takes the rest of the row, so the rail ends where Home's toolbar ends
+   and no empty band is left on wide screens. */
+@container (min-width: 961px) {
+  [data-blast-ui] .panel :global(.hp-wrap):not(.standalone) { grid-template-columns: minmax(0, 1fr) 21.25rem; }
+}
+
+/* The new-theses pill floats over the top of the feed, just under the sticky Home tabs. */
+[data-blast-ui] .deskDock:global(.np-dock) { top: calc(64px + var(--home-tabs-height, 0px) + 0.75rem); }
+
+[data-blast-ui] .panel :global(.hp-rail) {
+  /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
+  top: calc(64px + var(--home-tabs-height, 0px));
+  padding-top: 0;
+}
+
+/* Desktop list: the theses sit flat on one matte surface (`ThesisPost`'s flat list); the top edge meets the rail's first card. */
+.feedList { overflow: clip; border-radius: var(--rd-l); }
+[data-blast-ui] .feedList :global(.hp-grid) { gap: 0; padding-bottom: 0; }
+
+.panel .grid:global(.hp-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  margin-inline: 0;
+}
+
+/* Each grid card answers to its own width, even on a wide grid. */
+.grid :global(.hp) { container-type: inline-size; }
+
+.avatar { width: 2.5rem; height: 2.5rem; }
+.well { width: 100%; height: 4rem; }
+.buy { width: 5rem; height: 2rem; }

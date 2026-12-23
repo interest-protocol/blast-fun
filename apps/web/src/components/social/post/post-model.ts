@@ -7,7 +7,7 @@ import { whyNowLine, type CoinMoves } from "./coin-moves-model";
 import {
   decimal,
   durationWords,
-  explorerTxUrl,
+  transactionDigest,
   multiple,
   pct1,
   px,
@@ -84,8 +84,8 @@ export type PostView = Readonly<{
   header: PostHeader;
   /** The meta word before the time: "Presale" on a presale's own post. */
   occurredAtMs: number;
-  /** The transaction on the explorer; null when the item has no digest. */
-  txUrl: string | null;
+  /** The transaction the item records, linked on the viewer's explorer; null when the item has no digest. */
+  txDigest: string | null;
   body: PostBody;
   why: string | null;
   /** The why's id, for the controls that act on it (delete, report); null without one. */
@@ -105,23 +105,17 @@ export type PostView = Readonly<{
 
 const ACTION_KINDS = new Set(["presale_commit", "presale_claim", "trade_buy", "trade_sell"]);
 
-/**
- * A Quote amount: a SUI sale's in SUI (R3-40, the gate's `qm`: `25 SUI`);
- * any other sale's in dollars (`$400,000`; an unpriced USDC quote at $1),
- * else in Quote units: `400,000 WAL`.
- */
+/** A Quote amount: a USDC sale's in dollars (`$400,000`; unpriced, at $1), any other sale's in its coin (`qm`: `25 SUI`). */
 function quoteAmount(atoms: string, presale: FeedItemPresale): string | null {
   if (readsInCoin(quoteOf(presale))) return qm(quoteOf(presale), { usd: null, atoms });
   const dollars = quoteUsd(presale, atoms);
-  if (dollars !== null) return dollarsText(dollars);
-  const amount = atomsValue(atoms, presale.quote_decimals);
-  return amount === null ? null : `${Math.round(amount).toLocaleString("en-US")} ${presale.quote_symbol}`;
+  return dollars === null ? null : dollarsText(dollars);
 }
 
 /**
  * The item's amount: a commit to a SUI sale in SUI (R3-40, the gate's
  * `qm(s, p.q)`) unless `inCoin` is off, else its dollars (`dollarsText` of
- * `amounts.usd`, or an unpriced USDC quote at $1), else its Quote amount with the symbol.
+ * `amounts.usd`, or an unpriced USDC quote at $1), else its Quote amount with the symbol, to `qm`'s two places.
  */
 function itemAmount(item: FeedItem, inCoin = true): string | null {
   const coin = item.amounts?.quote_symbol && item.amounts.quote_decimals !== null
@@ -136,8 +130,7 @@ function itemAmount(item: FeedItem, inCoin = true): string | null {
   const quote = { quote_symbol: amounts.quote_symbol ?? "", quote_decimals: amounts.quote_decimals, quote_usd: null };
   const fallback = quoteUsd(quote, atoms);
   if (fallback !== null) return dollarsText(fallback);
-  const amount = atomsValue(atoms, amounts.quote_decimals);
-  return amount !== null && amounts.quote_symbol ? `${Math.round(amount).toLocaleString("en-US")} ${amounts.quote_symbol}` : null;
+  return qm(coin, { usd: null, atoms });
 }
 
 function tokens(item: FeedItem): number | null {
@@ -411,7 +404,7 @@ export function postView(item: FeedItem, viewerCallsign: string | null, moves: C
     whyNow: item.kind === "trade_buy" && presale ? whyNowLine(presale.presale_id, moves) : null,
     header,
     occurredAtMs: item.occurred_at_ms,
-    txUrl: explorerTxUrl(item.digest),
+    txDigest: transactionDigest(item.digest),
     body,
     why: item.why?.text ?? null,
     whyId: item.why?.why_id ?? null,
@@ -464,19 +457,7 @@ export function canAddWhy(item: FeedItem, viewerCallsign: string | null, nowMs: 
 
 /** The why box's label: the commit dialog's question for buying in, plain words otherwise. */
 export function whyPrompt(kind: string): string {
-  return kind === "presale_commit" || kind === "trade_buy" ? "Why are you in?" : "Your why";
-}
-
-/**
- * OA-24: on phones the footer's "6 blasted too" is hidden and the post's
- * social proof is its own line under it instead — "6 blasted too through this
- * post · $3.1K", or "through you" on the viewer's own post. Null when nobody
- * acted through the post.
- */
-export function phoneThroughLine(post: PostView): string | null {
-  if (!post.through) return null;
-  const volume = post.through.volume === null ? "" : ` · ${post.through.volume}`;
-  return `${post.through.people.toLocaleString("en-US")} ${post.throughWord} through ${ownPost(post) ? "you" : "this post"}${volume}`;
+  return kind === "presale_commit" || kind === "trade_buy" ? "Why are you in?" : "Your thesis";
 }
 
 /** Whether the post is the viewer's own (its named actor is the viewer). */
@@ -484,23 +465,20 @@ function ownPost(post: PostView): boolean {
   return post.header.kind === "account" && post.header.own;
 }
 
-/** One item of the More menu (§3.7); `PostMenu` renders each in the design's row. */
+/** One of a thesis's own actions (§3.7); `ThesisActions` renders each as an icon on its last line. */
 export type PostMenuItemKind = "copy-link" | "transaction" | "report-why" | "delete-why";
 
 /**
- * The More menu's items (§3.7), in the design's order: "Copy link to post",
- * then "View transaction on <explorer>" when the post has a transaction, then
- * the one destructive item a post with a why offers — "Report post" on
- * someone else's post (the design's own condition, `why && !own`) or "Delete
- * this why" on one's own (T-022, an OA-13 addition: the design draws no
- * control for the author's retraction, and the menu is where a post's other
- * actions live). A visitor sees the report item and its tap goes through the
- * sign-in gate (§0.3); nobody is a visitor to their own post, so the two
- * never appear together.
+ * A thesis's own actions (§3.7), in order: copy its link, then view its
+ * transaction (on the viewer's explorer) when it has one, then the one
+ * destructive action a thesis with words offers: report on someone else's
+ * (`why && !own`), delete on one's own (T-022). A visitor sees report and its
+ * tap goes through the sign-in gate (§0.3); nobody is a visitor to their own
+ * thesis, so the two never appear together.
  */
 export function postMenuItems(post: PostView): readonly PostMenuItemKind[] {
   const items: PostMenuItemKind[] = ["copy-link"];
-  if (post.txUrl) items.push("transaction");
+  if (post.txDigest) items.push("transaction");
   if (post.whyId) items.push(ownPost(post) ? "delete-why" : "report-why");
   return items;
 }

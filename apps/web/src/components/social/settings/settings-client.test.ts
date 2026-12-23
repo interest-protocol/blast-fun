@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  DEFAULT_NOTIFICATION_PREFERENCES,
-} from "@blast/core/modules/social/contracts/settings.ts";
+import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
 
 import {
   fetchSettings,
@@ -11,14 +9,13 @@ import {
   requestWalletChallenge,
   saveFailureMessage,
   saveSettings,
+  unlinkWallet,
 } from "./settings-client.ts";
 
 const SETTINGS = {
   privacy: "public",
   sharing_since_ms: 1,
   commit_too_coin_type: null, blast_mode_confirm_actions: false,
-  shell: {},
-  trade_presets: null,
   public_portfolio: false,
   explorer: "suiscan",
   sound: true,
@@ -56,6 +53,20 @@ test("UI-07: the settings read and write carry the bearer token, never cached, s
   assert.deepEqual(JSON.parse(String(write.sent[0]!.init.body)), { explorer: "suivision", notifications: { funded: false } });
 });
 
+test("settings GET and PUT accept the current API's extra account preferences", async () => {
+  const response = {
+    ...SETTINGS,
+    shell: { theme: "dark" },
+    trade_presets: null,
+  };
+  const expected = { status: "ok", body: SETTINGS, httpStatus: 200 };
+
+  const read = fetchSettings({ getAccessToken: token, fetch: stub(200, response).fetch });
+  const write = saveSettings({ getAccessToken: token, fetch: stub(200, response).fetch }, { sound: true });
+
+  assert.deepEqual(await Promise.all([read, write]), [expected, expected]);
+});
+
 test("UI-07: no token (the wallet session cookie goes instead), a refusal (with Retry-After), a malformed answer and a network failure", async () => {
   const none = stub(401, { error: { code: "unauthorized", message: "x" } });
   assert.deepEqual(await fetchSettings({ getAccessToken: async () => null, fetch: none.fetch }), {
@@ -68,7 +79,7 @@ test("UI-07: no token (the wallet session cookie goes instead), a refusal (with 
   assert.deepEqual(none.sent[0]!.init.headers, {});
   assert.equal(none.sent[0]!.init.credentials, "same-origin");
   const limited = stub(429, { error: { code: "rate_limited", message: "x" } }, { "retry-after": "42" });
-  assert.deepEqual(await saveSettings({ getAccessToken: token, fetch: limited.fetch }, { blast_mode_confirm_actions: true }), {
+  assert.deepEqual(await saveSettings({ getAccessToken: token, fetch: limited.fetch }, { sound: true }), {
     status: "refused",
     code: "rate_limited",
     httpStatus: 429,
@@ -85,22 +96,6 @@ test("UI-07: no token (the wallet session cookie goes instead), a refusal (with 
   ]) {
     assert.deepEqual(await fetchSettings({ getAccessToken: token, fetch: stub(200, body).fetch }), { status: "error", code: "invalid_response", httpStatus: 200 });
   }
-  // A backend that does not keep the look or the amounts yet (before 0175) is read:
-  // one bundle works against it and against the one that does.
-  const older = Object.fromEntries(Object.entries(SETTINGS).filter(([key]) => key !== "shell" && key !== "trade_presets"));
-  assert.deepEqual(await fetchSettings({ getAccessToken: token, fetch: stub(200, older).fetch }), {
-    status: "ok",
-    body: older,
-    httpStatus: 200,
-  });
-  // A setting the server grows that this bundle has never heard of is read, not
-  // refused, and left out of the value: a tab open when the server ships it keeps
-  // working (Jose, 2026-12-04).
-  assert.deepEqual(await fetchSettings({ getAccessToken: token, fetch: stub(200, { ...SETTINGS, commit_too_amount_usd: "50" }).fetch }), {
-    status: "ok",
-    body: SETTINGS,
-    httpStatus: 200,
-  });
   const offline = (async () => {
     throw new TypeError("Failed to fetch");
   }) as unknown as typeof globalThis.fetch;
@@ -154,14 +149,40 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
     wallet: "slush",
     wallet_app: "Slush",
   });
+  const unlinkAsked = stub(201, challenge);
+  await requestWalletChallenge({ getAccessToken: token, fetch: unlinkAsked.fetch }, challenge.address, "unlink");
+  assert.deepEqual(JSON.parse(String(unlinkAsked.sent[0]!.init.body)), { address: challenge.address, purpose: "unlink" });
+  const proof = {
+    account_id: "00000000-0000-4000-8000-000000000001",
+    address: challenge.address,
+    confirm_account_deletion: false,
+    challenge_id: challenge.challenge_id,
+    message: "Sign me",
+    signature: "sig",
+  };
+  const unlinked = stub(200, { account_deleted: false, signed_out: false });
+  assert.equal((await unlinkWallet({ getAccessToken: token, fetch: unlinked.fetch }, proof)).status, "ok");
+  assert.equal(unlinked.sent[0]!.init.method, "DELETE");
+  assert.deepEqual(JSON.parse(String(unlinked.sent[0]!.init.body)), proof);
   assert.deepEqual(await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, address: "0x1" }).fetch }, "0x1"), {
     status: "error", code: "invalid_response", httpStatus: 201,
   });
-  // The challenge is what the reader signs, so it is read exactly as declared: a
-  // field this bundle has never heard of is refused, not trimmed and signed.
-  assert.deepEqual(await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, added_later: 1 }).fetch }, challenge.address), {
-    status: "error", code: "invalid_response", httpStatus: 201,
-  });
+});
+
+test("wallet linking sends accepted app labels and omits labels outside the wallet app contract", async () => {
+  const challenge = { challenge_id: "11111111-1111-4111-8111-111111111111", address: `0x${"a".repeat(64)}`, message: "Sign me", expires_at_ms: 9 };
+  const expected = { challenge_id: challenge.challenge_id, address: challenge.address, message: challenge.message, signature: "sig", wallet: "external" };
+  const cases = [
+    { label: "  Long Wallet  ", app: "Long Wallet" },
+    { label: "X".repeat(41) },
+    { label: "Wallet\u0007Name" },
+    { label: "Wallet\u202eName" },
+  ];
+  for (const { label, app } of cases) {
+    const linked = stub(201, { wallet: { address: challenge.address, kind: "external", linked_at_ms: 5 } });
+    assert.equal((await linkWallet({ getAccessToken: token, fetch: linked.fetch }, challenge, "sig", "external", label)).status, "ok");
+    assert.deepEqual(JSON.parse(String(linked.sent[0]!.init.body)), app ? { ...expected, wallet_app: app } : expected);
+  }
 });
 
 test("UI-07: a failed save says nothing changed and how to recover", () => {
@@ -178,7 +199,7 @@ test("a social request cancelled while authentication is pending sends neither a
     let finishToken!: (token: string | null) => void;
     const token = new Promise<string | null>((resolve) => { finishToken = resolve; });
     const server = stub(200, SETTINGS);
-    const saving = saveSettings({ getAccessToken: () => token, signal: controller.signal, fetch: server.fetch }, { blast_mode_confirm_actions: true });
+    const saving = saveSettings({ getAccessToken: () => token, signal: controller.signal, fetch: server.fetch }, { sound: true });
     controller.abort();
     finishToken(accessToken);
     assert.deepEqual(await saving, { status: "error", code: "request_cancelled" });

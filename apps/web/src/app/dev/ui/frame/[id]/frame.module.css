@@ -1,0 +1,4 @@
+/* The board's page background: `body { background: var(--c-bg, #0A0A0D) }`, light from the kit's tokens. */
+.frame[data-blast-ui] {
+  background: var(--c-bg, #0A0A0D);
+}

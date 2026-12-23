@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 
 import {
-  RAIL_MINI_BELOW_PX,
   readShellPrefs,
   restoreThemeColor,
   SHELL_PREFS_BOOT_SCRIPT,
@@ -11,9 +10,21 @@ import {
   shellPrefsFromAttributes,
   syncThemeColor,
 } from "./prefs";
+import { cancelCoinMotion } from "./coin-motion.ts";
+import { CURSOR_TINT_SCRIPT } from "./cursor-tint.ts";
+import { installMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
 import { notifyShellPrefs } from "./use-shell-prefs";
 
 const noSubscription = () => () => undefined;
+
+function applyInitialPrefs(root: HTMLElement, prefs: ReturnType<typeof readShellPrefs>) {
+  if (root.hasAttribute("data-theme-setting")) return false;
+  for (const [name, value] of Object.entries(shellPrefAttributes(prefs))) {
+    if (value === null) root.removeAttribute(name);
+    else root.setAttribute(name, value);
+  }
+  return true;
+}
 
 /**
  * Puts the device's preferences on the page root before it paints. In the
@@ -23,6 +34,18 @@ const noSubscription = () => () => undefined;
  * anyway; a layout effect applies the same preferences before that paint.
  */
 export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
+  useLayoutEffect(installMotionMode, []);
+  const motion = useMotionMode();
+  useLayoutEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    document.addEventListener("visibilitychange", cancelCoinMotion);
+    media.addEventListener("change", cancelCoinMotion);
+    return () => {
+      cancelCoinMotion();
+      document.removeEventListener("visibilitychange", cancelCoinMotion);
+      media.removeEventListener("change", cancelCoinMotion);
+    };
+  }, [motion]);
   // True on the server and while hydrating its HTML; false for a root mounted on the client.
   const fromServer = useSyncExternalStore(noSubscription, () => false, () => true);
   useLayoutEffect(() => {
@@ -34,26 +57,11 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     } catch {
       // Private browsing keeps the current page's choice in memory.
     }
+    const prefs = readShellPrefs(storage);
     for (const root of roots) {
-      if (root.hasAttribute("data-theme-setting")) continue;
-      for (const [name, value] of Object.entries(shellPrefAttributes(readShellPrefs(storage, window.innerWidth)))) {
-        if (value === null) root.removeAttribute(name);
-        else root.setAttribute(name, value);
-      }
-      changed = true;
+      if (applyInitialPrefs(root, prefs)) changed = true;
     }
     if (changed) notifyShellPrefs();
-
-    const width = window.matchMedia(`(min-width: ${RAIL_MINI_BELOW_PX}px)`);
-    const updateRail = () => {
-      const rail = readShellPrefs(storage, window.innerWidth).railMini ? "mini" : "full";
-      for (const root of roots) {
-        if (!root.hasAttribute("data-rail-selected")) root.setAttribute("data-rail", rail);
-      }
-      notifyShellPrefs();
-    };
-    width.addEventListener("change", updateRail);
-    return () => width.removeEventListener("change", updateRail);
   }, []);
   /*
    * The phone's status bar follows the theme (`FEATURE-MAP-R3.md` §1): the
@@ -87,5 +95,5 @@ export function ShellPrefsBoot({ nonce }: Readonly<{ nonce: string | null }>) {
     };
   }, []);
   if (!fromServer) return null;
-  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
+  return <script dangerouslySetInnerHTML={{ __html: SHELL_PREFS_BOOT_SCRIPT + CURSOR_TINT_SCRIPT }} nonce={nonce ?? undefined} suppressHydrationWarning />;
 }

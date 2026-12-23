@@ -93,6 +93,47 @@ test("outside production every value is optional and an unset one turns its feat
   assert.equal(parseWebConfig({ ...preview, PRIVY_APP_ID: "  " }).privyAppId, null);
 });
 
+test("Bridge needs its flag and stays off in production", () => {
+  const enabled = { NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
+  assert.equal(parseWebConfig(preview).bridge, false);
+  assert.equal(parseWebConfig({ ...preview, ...enabled }).bridge, true);
+  assert.equal(parseWebConfig({ ...production, ...enabled }).bridge, false);
+});
+
+test("the dev catalog is on everywhere but production", () => {
+  assert.equal(parseWebConfig(production).catalog, false);
+  assert.equal(parseWebConfig(preview).catalog, true);
+  assert.equal(parseWebConfig({}).catalog, true);
+});
+
+test("the legacy Launches filter response is enabled only on Dev", () => {
+  assert.equal(parseWebConfig({ ...preview, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, true);
+  assert.equal(parseWebConfig(preview).legacyDevLaunchFilters, false);
+  assert.equal(parseWebConfig({ ...production, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, false);
+});
+
+test("only canonical Dev selects the legacy default Home board and canonical Dev gate", () => {
+  const site = "https://dev.blast.fun";
+  const canonical = { ...preview, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev", NEXT_PUBLIC_SITE_URL: site };
+  for (const key of ["legacyDevHomeBoard", "canonicalDev"] as const) {
+    assert.equal(parseWebConfig(canonical)[key], true);
+    assert.equal(parseWebConfig({ ...canonical, NEXT_PUBLIC_SITE_URL: "https://other.blast.fun" })[key], false);
+    assert.equal(parseWebConfig({ ...canonical, VERCEL_GIT_COMMIT_REF: "main" })[key], false);
+    assert.equal(parseWebConfig({ ...canonical, VERCEL_TARGET_ENV: "preview" })[key], false);
+    assert.equal(parseWebConfig({ ...production, NEXT_PUBLIC_SITE_URL: site, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" })[key], false);
+  }
+});
+
+test("reverse Bridge requires both flags and the exact dev site", () => {
+  const dev = { ...preview, NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
+  const reverse = { NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV: "1" };
+  assert.equal(parseWebConfig(dev).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...dev, ...reverse }).bridgeOut, true);
+  assert.equal(parseWebConfig({ ...dev, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: undefined }).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...dev, ...reverse, NEXT_PUBLIC_SITE_URL: "https://blast.fun" }).bridgeOut, false);
+  assert.equal(parseWebConfig({ ...production, ...reverse, NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" }).bridgeOut, false);
+});
+
 // This fails if the direct socket can be configured without the secret its
 // tickets are signed with, or on a plain ws:// host.
 test("the live socket needs a wss:// /v1/socket URL and the hints upstream", () => {
@@ -105,6 +146,31 @@ test("the live socket needs a wss:// /v1/socket URL and the hints upstream", () 
     [{ BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket?x=1" }, url],
   ] as const) assert.throws(() => parseWebConfig({ ...hints, ...override }), { message });
   assert.throws(() => parseWebConfig({ ...preview, BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket" }), /needs BLAST_BACKEND_HINTS_ORIGIN/);
+});
+
+test("an alternate live gateway is complete and confined to Dev", () => {
+  const shared = {
+    BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket",
+    BLAST_BACKEND_HINTS_ORIGIN: "https://shared-hints.blast.test",
+    BLAST_BACKEND_HINTS_GATEWAY_SECRET: "h".repeat(32),
+  };
+  const alternate = {
+    BLAST_DEV_LIVE_SOCKET_URL: "wss://dev-live.blast.test/v1/socket",
+    BLAST_DEV_HINTS_ORIGIN: "https://dev-live.blast.test",
+    BLAST_DEV_HINTS_GATEWAY_SECRET: "d".repeat(32),
+  };
+  const dev = { ...preview, VERCEL_TARGET_ENV: "dev", ...shared };
+  assert.equal(parseWebConfig(dev).liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
+  assert.throws(() => parseWebConfig({ ...dev, BLAST_DEV_LIVE_SOCKET_URL: alternate.BLAST_DEV_LIVE_SOCKET_URL }), /Dev live activity needs/);
+  const configured = parseWebConfig({ ...dev, ...alternate });
+  assert.equal(configured.liveSocket?.url, alternate.BLAST_DEV_LIVE_SOCKET_URL);
+  assert.deepEqual(configured.relay.hints, { origin: alternate.BLAST_DEV_HINTS_ORIGIN, secret: alternate.BLAST_DEV_HINTS_GATEWAY_SECRET });
+
+  for (const deployment of [production, preview]) {
+    const config = parseWebConfig({ ...deployment, ...shared, ...alternate });
+    assert.equal(config.liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
+    assert.equal(config.relay.hints?.secret, shared.BLAST_BACKEND_HINTS_GATEWAY_SECRET);
+  }
 });
 
 // This fails if `next dev` loses its per-process gate key (every API call would
@@ -150,4 +216,18 @@ test("the server reads and validates its configuration once", async (t) => {
   process.env.BLAST_BOOSTS_URL = "https://other.blast.test";
   assert.equal(webConfig(), first);
   assert.equal(webConfig().boostsUrl, "https://boosts.blast.test/");
+});
+
+test("Telegram pairing requires explicit enablement", () => {
+  assert.equal(parseWebConfig(production).telegramEnabled, false);
+  assert.equal(parseWebConfig({ ...production, BLAST_TELEGRAM_ENABLED: "true" }).telegramEnabled, true);
+});
+
+test("the Telegram deposit address has an independent non-production kill switch", () => {
+  const pilot = { ...preview, BLAST_TELEGRAM_ENABLED: "true" };
+  assert.equal(parseWebConfig(pilot).telegramDepositsEnabled, false);
+  assert.equal(parseWebConfig({ ...pilot, BLAST_TELEGRAM_AI_DEPOSITS_ENABLED: "true" }).telegramDepositsEnabled, true);
+  assert.equal(parseWebConfig({
+    ...production, BLAST_TELEGRAM_ENABLED: "true", BLAST_TELEGRAM_AI_DEPOSITS_ENABLED: "true",
+  }).telegramDepositsEnabled, false);
 });

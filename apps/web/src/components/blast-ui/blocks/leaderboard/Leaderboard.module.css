@@ -1,0 +1,1288 @@
+.page {
+  background: var(--bg);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.x svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.count,
+.labels,
+.page small {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.main :global(.k-card) {
+  border-radius: var(--rd-l);
+  overflow: clip;
+}
+.board {
+  display: grid;
+  gap: 1rem;
+}
+.exampleStage {
+  min-block-size: 16rem;
+}
+.stage {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--rd-l);
+  overflow: hidden;
+  background: var(--card);
+}
+.sky {
+  position: absolute;
+  inset: 0 0 18%;
+  z-index: -1;
+  background: var(--card);
+}
+.sky > svg {
+  width: 100%;
+  height: 100%;
+}
+.stands {
+  list-style: none;
+  padding-inline: 0;
+  margin: 0 auto;
+  width: min(81%, 49.5rem);
+  padding-top: 2rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.25rem;
+}
+.stand {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  --metal: var(--podium-first);
+  --rise: 2.5rem;
+}
+/* Placed, so a podium of one or two still centres the leader. */
+.stand[data-place="1"] {
+  grid-area: 1/2;
+}
+.stand[data-place="2"] {
+  grid-area: 1/1;
+  --metal: var(--podium-second);
+  --rise: 0.625rem;
+}
+.stand[data-place="3"] {
+  grid-area: 1/3;
+  --metal: var(--podium-third);
+  --rise: 0px;
+}
+.champ {
+  width: min(42%, 6rem);
+  position: relative;
+  bottom: -0.5rem;
+  z-index: 1;
+}
+.champ svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 0.3125rem 0.3125rem var(--shadow-veil));
+}
+.stand[data-place="1"] .champ {
+  width: min(54%, 8.25rem);
+}
+.step {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0 0.25rem calc(0.75rem + var(--rise));
+  background:
+    linear-gradient(180deg, var(--chip), var(--card) 90%), var(--card);
+  border-top-left-radius: var(--rd-m);
+  border-top-right-radius: var(--rd-m);
+}
+.place {
+  display: block;
+  position: relative;
+  padding: 0.25rem 0.75rem;
+  background: var(--metal);
+  font: 700 1.25rem/1 var(--font);
+  color: var(--card);
+  border-bottom-left-radius: var(--rd-m);
+  border-bottom-right-radius: var(--rd-m);
+}
+.handle {
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step strong {
+  font: 650 clamp(1.375rem, 2.25vw, 1.5rem) / 2rem var(--font);
+  letter-spacing: -0.035em;
+}
+.step .count {
+  margin: 0.125rem 0 0.5rem;
+  /* Holds the "as of" line's place so every step keeps its height. */
+  min-block-size: 1rem;
+}
+.stand[data-place="1"] .step {
+  background: linear-gradient(var(--warn-soft), var(--card) 93%), var(--card);
+}
+.stand[data-place="1"] strong {
+  font-size: clamp(1.5rem, 2.75vw, 2rem);
+  line-height: 2.5rem;
+}
+.stand .step:has([aria-expanded="true"]) {
+  background: var(--track);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.row {
+  display: grid;
+  align-items: center;
+  text-align: right;
+  grid-template-columns: 3.375rem minmax(11.25rem, 1fr) minmax(0, 30%) minmax(9.25rem, 20%) 3.125rem;
+  min-height: 4rem;
+  padding: 0 1rem;
+  position: relative;
+}
+.labels {
+  white-space: nowrap;
+  min-height: 3rem;
+  font-weight: 500;
+}
+.row > span:nth-child(2) {
+  text-align: left;
+}
+.row > .rank,
+.labels > span:first-child {
+  text-align: center;
+}
+.rank {
+  font: 650 1rem/1.25rem var(--font);
+  color: var(--muted);
+}
+.entry > .identity {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+}
+/* Two lines, the second kept when there is no handle, so every name sits at the same height. */
+.identity > div {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1rem;
+}
+.identity b {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gain {
+  color: var(--up);
+}
+.loss {
+  color: var(--down);
+}
+.unknown {
+  color: var(--muted);
+}
+.score {
+  display: grid;
+  justify-items: end;
+}
+.score strong {
+  font: 650 1.125rem/1.5rem var(--font);
+  letter-spacing: -0.02em;
+}
+.accountHandle {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.asOf {
+  display: block;
+  line-height: 1rem;
+  text-align: right;
+}
+.step .asOf {
+  text-align: center;
+}
+.keep {
+  white-space: nowrap;
+}
+.top {
+  display: flex;
+  justify-content: start;
+  min-width: 0;
+  text-align: left;
+}
+.holdings {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.noHoldings {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.pile {
+  display: inline-flex;
+  flex: none;
+}
+.pile > span {
+  box-shadow: 0 0 0 1.5px var(--card);
+  border-radius: 50%;
+}
+.pile > span + span {
+  margin-left: -0.25rem;
+}
+.more {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  scroll-margin-top: 4rem;
+}
+.search {
+  flex: 0 1 20rem;
+  min-width: 0;
+}
+.total {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.pager {
+  margin-top: 1rem;
+  justify-content: center;
+}
+.account {
+  padding-block: 0.5rem 1rem;
+}
+.accountHoldings {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+}
+.accountHoldings h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.accountHoldings ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.accountHoldings li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(5.5rem, auto);
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+.accountHoldings li > :is(.value, strong) {
+  text-align: right;
+}
+.value {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.entry > button {
+  justify-self: end;
+}
+.entry > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.page .entry > button {
+  position: static;
+  /* The hit area spans the whole row, including while pressed. */
+  scale: none !important;
+}
+.entry:has(:focus-visible) {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: -0.1875rem;
+}
+.entry.selected {
+  background: var(--board-tint-9);
+}
+@media (hover: hover) and (pointer: fine) {
+  .entry:not(.selected):has(> button:hover) {
+    background: var(--board-tint-6, var(--chip));
+  }
+}
+@media (max-width: 860px) {
+  .stands {
+    width: 94%;
+  }
+}
+@media (max-width: 760px) {
+  .row .top {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 6.5625rem 3rem;
+    padding: 0 0.5rem;
+  }
+  .entry > .identity {
+    gap: 0.5rem;
+  }
+  .entry .identity b {
+    font-size: 0.875rem;
+  }
+  .accountHandle {
+    font-size: 0.75rem;
+  }
+  .score strong {
+    font-size: 0.9375rem;
+  }
+  .score small {
+    font-size: 0.75rem;
+  }
+  .stands {
+    width: 100%;
+    gap: 0.125rem;
+    padding: 3rem 0.25rem 0;
+  }
+  .champ {
+    width: 60%;
+  }
+  .stand[data-place="1"] .champ {
+    width: 76%;
+  }
+  .handle {
+    font-size: 0.8125rem;
+    margin: 0.5rem 0 0.25rem;
+  }
+  .stand {
+    --rise: 1.625rem;
+  }
+  .place {
+    font-size: 1.0625rem;
+  }
+  .step strong,
+  .stand[data-place="1"] strong {
+    font-size: clamp(1rem, 4.5vw, 1.25rem);
+    line-height: 1.5rem;
+  }
+  .count {
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 480px) {
+  .step {
+    padding-inline: 1px;
+  }
+  .step .handle {
+    font-size: 0.75rem;
+  }
+
+  .row {
+    grid-template-columns: 2.625rem minmax(0, 1fr) 6.0625rem 3rem;
+    padding-inline: 0.125rem;
+  }
+  .labels {
+    font-size: 0.75rem;
+  }
+  .main header {
+    position: relative;
+  }
+}
+@media (max-width: 374px) {
+  .entry .identity b {
+    font-size: 0.8125rem;
+  }
+  .stand .handle {
+    letter-spacing: -0.02em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage .champ {
+    animation: land var(--t4) var(--ease-std) both;
+  }
+  .stage .stand[data-place="1"] .champ {
+    animation-delay: 0.11s;
+  }
+  @keyframes land {
+    from {
+      transform: translateY(0.5rem);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+.page .entry > button:is(:active, :hover, :focus, [data-touch-pressed]) {
+  transform: none !important;
+}
+.entry:has(> button:active) {
+  background: var(--board-tint-10);
+}
+.page .main :global(.k-card) {
+  padding: 0;
+}
+.step .count {
+  color: var(--ink-2);
+}
+.page .step button {
+  color: var(--ink-2);
+}
+.entry .identity > span:first-child {
+  margin-left: 0.25rem;
+}
+@media (max-width: 480px) {
+  .main header {
+    padding-bottom: 0.75rem;
+  }
+}
+@media (max-width: 374px) {
+  .step .handle {
+    font-size: 0.75rem;
+  }
+}
+.overtake {
+  color: var(--pink-text);
+  margin-bottom: 0.75rem;
+  font-weight: 650;
+}
+.page .step button[data-ui-button] {
+  position: static;
+  transform: none !important;
+}
+.page .step button[data-ui-button]:after {
+  content: "";
+  position: absolute;
+  inset: -4.5rem 0 0;
+  z-index: 2;
+}
+.page .step:has(:focus-visible) {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: -0.1875rem;
+}
+.podiumHistory {
+  overflow: clip;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-blast-input="keyboard"]) .podiumHistory {
+    transition: height var(--t2) var(--ease-std);
+  }
+  .page .step button:active:not(:focus-visible) {
+    opacity: .7;
+  }
+  .champ {
+    transition: translate 0.2s ease-out;
+  }
+  .list .score strong,
+  .overtake {
+    animation: land 0.26s cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  @media (hover: hover) {
+    .stand:has(button:hover) .champ {
+      translate: 0 -0.25rem;
+    }
+  }
+}
+.step .count {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+@media (max-width: 640px) {
+  .step .count {
+    display: grid;
+    gap: 1px;
+  }
+}
+.main [data-page-head] {
+  align-items: center;
+}
+.updated {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-2);
+  background: var(--card);
+  border-radius: var(--rd-m);
+  padding: 0.5rem 0.75rem;
+  font-weight: 550;
+  font-size: 0.875rem;
+}
+.updated b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.updated svg {
+  color: var(--muted);
+}
+.stageWrap {
+  position: relative;
+}
+.sky {
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black 64%, transparent);
+}
+.fireworks,
+.beam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+.beam {
+  transform-origin: 12% 100%;
+  background: var(--podium-beam);
+  clip-path: polygon(10% 100%, 13% 100%, 45% 0, 26% 0);
+}
+.beam.reverse {
+  transform-origin: 88% 100%;
+  clip-path: polygon(90% 100%, 87% 100%, 55% 0, 74% 0);
+}
+.stageWrap[data-started] .stillBurst {
+  display: none;
+}
+.effectTools {
+  position: absolute;
+  z-index: 3;
+  inset: 0.5rem 0.5rem auto auto;
+  display: flex;
+  background: var(--shadow-veil);
+  border-radius: 62.4375rem;
+  color: var(--white);
+}
+.effectTools svg {
+  color: var(--white);
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.effectTools [aria-pressed="true"] svg {
+  color: var(--art-pink);
+}
+.stageWrap[data-started] .champ svg {
+  animation: drift 3.2s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+.stageWrap .stand:nth-child(2) .champ svg {
+  animation-delay: -1.6s;
+}
+.stageWrap .stand:nth-child(3) .champ svg {
+  animation-delay: -0.8s;
+}
+.stageWrap[data-started] .sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gleam 2.5s ease-in-out infinite;
+}
+.stageWrap[data-started] .beam {
+  animation: sweep 6s ease-in-out infinite alternate;
+}
+.stageWrap[data-started] .reverse {
+  animation: sweep 7s -4s ease-in-out infinite alternate-reverse;
+}
+.stageWrap[data-sleep] :is(.beam, .champ svg, .sparkle) {
+  animation-play-state: paused !important;
+}
+.stageWrap .champ {
+  bottom: 0.25rem;
+}
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-0.5rem) rotate(2deg);
+  }
+}
+@keyframes gleam {
+  0%,
+  55%,
+  100% {
+    opacity: 0.6;
+    transform: scale(0.7) rotate(0);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.38) rotate(90deg);
+  }
+}
+@keyframes sweep {
+  0% {
+    transform: rotate(-23deg);
+    opacity: 0.7;
+  }
+  100% {
+    transform: rotate(21deg);
+    opacity: 1;
+  }
+}
+/* Keep the helmet's viewBox and the real podium's type and spacing. */
+.board[aria-busy] .champ {
+  aspect-ratio: 160 / 134;
+}
+.board[aria-busy] :is(.step, .place) {
+  background: transparent;
+}
+.tradesGhost {
+  inline-size: 4.5rem;
+  block-size: 2.5rem;
+}
+@media (pointer: coarse) {
+  .tradesGhost {
+    block-size: 44px;
+  }
+}
+.walletFace {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--muted);
+  overflow: hidden;
+}
+.walletFace > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.walletFace img,
+.coinCell img {
+  outline: 1px solid var(--board-tint-10);
+  outline-offset: -1px;
+}
+.podiumName {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin: 1rem 0 0.5rem;
+}
+.step .podiumName .handle {
+  margin: 0;
+  min-width: 0;
+}
+.page .entry .identity > .walletFace {
+  display: grid;
+  margin: 0;
+}
+.entry .identity > div {
+  min-width: 0;
+}
+.page .entry > button[data-ui-disclosure][aria-expanded="true"] {
+  color: var(--pink-text);
+}
+.detail {
+  container-type: inline-size;
+  padding: 1.5rem;
+}
+.trader,
+.tradeTools,
+.owner,
+.volume > div:first-child,
+.x,
+.coinCell,
+.coinCell > a,
+.saleTime {
+  display: flex;
+  align-items: center;
+}
+.trader,
+.tradeTools,
+.volume > div:first-child {
+  justify-content: space-between;
+}
+.trader {
+  gap: 1rem;
+}
+.owner {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-width: 0;
+}
+.ownerName {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.ownerName > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ownerName strong {
+  font: 550 0.875rem/1.25rem var(--font);
+}
+.ownerName:has(a, span) strong {
+  font-weight: 500;
+  color: var(--muted);
+}
+.numRank {
+  color: var(--muted);
+  margin-inline-end: 0.25rem;
+  font: 650 1rem/1.25rem var(--font);
+}
+.owner a,
+.coinCell > a,
+.saleTime {
+  color: var(--ink);
+  text-decoration: none;
+}
+.owner a {
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+.owner .x {
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  min-height: 2.5rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .owner a:hover,
+  .coinCell a:hover b,
+  .saleTime:hover,
+  .saleTime:hover svg {
+    color: var(--pink-text);
+  }
+  .page .entry > button[data-ui-disclosure]:hover {
+    color: var(--ink);
+  }
+}
+.volume {
+  width: min(36%, 20rem);
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+.volume :global(.split-bar) {
+  height: 0.5rem;
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--rd-m);
+}
+.volume i[data-cr-color="up"] {
+  background: var(--up);
+}
+.volume i[data-cr-color="down"] {
+  background: var(--down);
+}
+.tradeTools {
+  margin: 1.5rem 0;
+  gap: 0.5rem;
+}
+.tradeTools h2 {
+  margin: 0;
+  font: 650 1.0625rem/1.5rem var(--font);
+  letter-spacing: -0.035em;
+}
+
+.results {
+  --t-sale-height: 5rem;
+  --count: 1;
+  height: calc(var(--t-sale-height) * var(--count) - 0.75rem);
+  overflow: auto;
+  /* Wheel and trackpad gestures continue into the page at either edge. */
+  overscroll-behavior-y: auto;
+  scrollbar-width: thin;
+  padding-inline: 0.5rem;
+  margin-inline: -0.5rem;
+}
+.results[data-rows="2"] {
+  --count: 2;
+}
+.columns,
+.trade {
+  display: grid;
+  grid-template-columns:
+    minmax(12rem, 1.5fr) minmax(8rem, 1fr) repeat(3, minmax(7rem, 1fr))
+    6.5rem;
+  align-items: center;
+  text-align: end;
+  column-gap: 1.5rem;
+}
+.columns {
+  font: 550 0.875rem/1.25rem var(--font);
+  color: var(--muted);
+}
+.columns span:nth-child(-n + 2),
+.coinCell,
+.saleTime {
+  text-align: start;
+}
+.trade {
+  min-height: var(--t-sale-height);
+  padding-block: 1rem;
+  font-size: 1rem;
+  line-height: 1.25rem;
+}
+.trade:last-child {
+  padding-bottom: 0;
+  min-height: calc(var(--t-sale-height) - 1rem);
+}
+.trade
+  :is(
+    :where(.coinCell a > span:last-child),
+    time,
+    .entryCost,
+    .exitValue,
+    .pnl,
+    .ghostPair
+  ),
+.placeholder .saleTime {
+  display: grid;
+  align-content: center;
+  gap: 0.5rem;
+}
+.trade strong {
+  font: 600 1rem/1.5rem var(--font);
+  letter-spacing: -0.02em;
+}
+.trade
+  :is(.coinCell b, time, .entryCost strong, .exitValue strong, .pnl strong) {
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+.trade .pnl strong {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.trade small,
+.trade .pnl b {
+  display: block;
+  font: 500 0.875rem/1rem var(--font);
+  color: var(--muted);
+}
+.trade .pnl b {
+  color: inherit;
+  font-weight: 600;
+}
+.entryCost > span,
+.exitValue > span {
+  display: none;
+}
+.coinCell {
+  min-width: 0;
+  gap: 0.5rem;
+}
+.coinCell > a {
+  gap: 0.75rem;
+  min-width: 0;
+}
+.coinCell > a > span:last-child {
+  min-width: 0;
+}
+.coinCell b {
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.coinCell small {
+  white-space: nowrap;
+}
+.coinGhost {
+  height: 3rem;
+  width: 3rem;
+  flex: none;
+}
+.saleTime {
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  min-height: 3rem;
+}
+.saleTime svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+  align-self: start;
+  margin-top: 0.25rem;
+}
+.cardAction {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+}
+.cardAction :global(.k-btn),
+.cardGhost {
+  width: 6.5rem;
+  min-width: 0;
+}
+.cardGhost {
+  height: 2.5rem;
+  border-radius: var(--rd-m);
+}
+.basis {
+  display: flex;
+  justify-content: end;
+  margin-top: 1rem;
+}
+.none {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.placeholder .pnl {
+  color: var(--muted);
+}
+@container (max-width: 57.5rem) {
+  .columns {
+    display: none;
+  }
+  .trade {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "coin pnl" "entry exit" "date action";
+    text-align: start;
+    gap: 1rem;
+  }
+  .trade:first-child {
+    padding-top: 0;
+  }
+  .results {
+    --t-sale-height: 14.5rem;
+    height: calc(var(--t-sale-height) * var(--count) - 1.75rem);
+  }
+  .trade:first-child {
+    min-height: calc(var(--t-sale-height) - 1rem);
+  }
+  .trade:only-child {
+    min-height: calc(var(--t-sale-height) - 2rem);
+  }
+  .coinCell {
+    grid-area: coin;
+    width: max-content;
+    max-width: calc(200% - 6.5rem);
+  }
+  .entryCost {
+    grid-area: entry;
+  }
+  .exitValue {
+    grid-area: exit;
+    text-align: end;
+  }
+  .saleTime {
+    grid-area: date;
+  }
+  .pnl {
+    grid-area: pnl;
+    text-align: end;
+    justify-self: end;
+  }
+  .cardAction {
+    grid-area: action;
+  }
+  .entryCost > span,
+  .exitValue > span {
+    display: block;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 550;
+    line-height: 1rem;
+  }
+  .trade .saleTime time::before {
+    content: "Sold ";
+  }
+  .trade .saleTime time {
+    display: block;
+    line-height: 1.5rem;
+  }
+  .trade .saleTime small {
+    margin-top: 0.5rem;
+  }
+}
+@container (max-width:35rem) {
+  .trader {
+    display: block;
+  }
+  .volume {
+    width: 100%;
+    margin-top: 1rem;
+  }
+  .tradeTools h2 {
+    font-size: 1rem;
+  }
+
+  .trade {
+    gap: 1rem 0.5rem;
+  }
+  .owner {
+    font-size: 0.875rem;
+  }
+  .coinCell > a {
+    gap: 0.5rem;
+  }
+  .trade .saleTime {
+    font-size: 0.875rem;
+  }
+  .trade .pnl strong {
+    font-size: 1rem;
+  }
+  .trade small,
+  .trade .pnl b {
+    font-size: 0.8125rem;
+  }
+}
+@container (max-width:20rem) {
+  .tradeTools {
+    flex-wrap: wrap;
+  }
+  .trade .saleTime {
+    font-size: 0.75rem;
+    gap: 0.25rem;
+  }
+  .trade .saleTime svg {
+    display: none;
+  }
+  .trade strong {
+    font-size: 0.875rem;
+  }
+  .coinCell {
+    gap: 0.25rem;
+    max-width: calc(200% - 5.25rem);
+  }
+
+  .coinCell b {
+    font-size: 0.875rem;
+  }
+  .coinCell small {
+    font-size: 0.75rem;
+  }
+}
+.tradeCard {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+  gap: 1rem;
+}
+.formatSlot { height: 2.5rem; }
+.cardSlot { aspect-ratio: 360 / 456; }
+.downloadSlot { height: 2.75rem; }
+.artFit {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: clamp(15rem, calc((100dvh - 18rem) * .789), 22.5rem);
+  justify-self: center;
+  overflow: hidden;
+  border-radius: var(--rd-l);
+}
+.exportActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.exportActions > :only-child,
+.exportActions .shareImage {
+  grid-column: 1 / -1;
+}
+.exportActions svg {
+  height: 1.125rem;
+  width: 1.125rem;
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .detail {
+    padding: 1rem;
+  }
+  .updated {
+    font-size: 0.875rem;
+    gap: 0.25rem;
+    padding: 0.25rem 0;
+    background: none;
+  }
+  .effectTools {
+    inset: 0.125rem 0.125rem auto auto;
+  }
+}
+.rulePhone {
+  display: none;
+}
+.ruleAsk {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+.ruleAsk::after {
+  content: "";
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+.ruleAsk:focus-visible {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: 0.125rem;
+}
+/* A phone reaches the podium after three lines: the title, what and when, and the search. */
+@media (max-width: 760px) {
+  .main [data-page-head] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+  .main [data-page-head] > div:first-child {
+    display: contents;
+  }
+  .main [data-page-head] > div:first-child > :first-child {
+    grid-column: 1 / -1;
+  }
+  .ruleWide {
+    display: none;
+  }
+  .rulePhone {
+    display: contents;
+  }
+  .search {
+    flex-basis: 100%;
+  }
+  /* Still read out after a search; the list itself shows how many there are. */
+  .total {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+[data-blast-ui] .sharePopup .exportActions :global(.k-btn) {
+  min-width: 0;
+}
+[data-blast-ui] .sharePopup .exportActions :global(.k-ico) {
+  width: 1rem;
+  height: 1rem;
+}
+.missed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+  color: var(--warn);
+}
+.page .step {
+  min-width: 0;
+}
+@media (max-width: 680px) {
+  .podiumName {
+    max-width: calc(100% - 0.5rem);
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0.75rem 0 0.25rem;
+  }
+  .entry .walletFace {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .entry .walletFace svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .entry .identity {
+    gap: 0.5rem;
+  }
+}
+.detailCount {
+  display: none;
+}
+@media (max-width: 420px) {
+  .detailCount {
+    display: inline;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .board .row {
+    grid-template-columns: 2rem minmax(0, 1fr) 5.5rem 3rem;
+    padding-inline: 0.25rem;
+  }
+  .entry .identity b {
+    font-size: 0.8125rem;
+  }
+}
+/* The smallest phones: the figures give the name the room a default handle needs. */
+@media (max-width: 374px) {
+  .board .row {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 4.75rem 2.75rem;
+  }
+  .accountHandle {
+    letter-spacing: -0.02em;
+  }
+}
+.trade.placeholder .cardAction {
+  align-self: center;
+}
+.trade.placeholder > :is(.entryCost, .exitValue, .pnl) {
+  justify-items: end;
+}
+@container (max-width:57.5rem) {
+  .trade.placeholder > .entryCost {
+    justify-items: start;
+  }
+}
+.walletFace :global(.k-av) {
+  width: 100%;
+  height: 100%;
+}
+
+@container (max-width: 21.25rem) {
+  .tradeTools {
+    flex-wrap: wrap;
+  }
+}
+
+/* The accounts list: a list for assistive tech, laid out by its rows. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

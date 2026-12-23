@@ -5,13 +5,21 @@ import { PRESALE_ERROR_MESSAGES } from "@blast/core/modules/presale/contracts/er
 export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: string; httpStatus?: number | null; retryAfterSeconds?: number | null; reason?: unknown }>;
 
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
+  account_unavailable: "Your account is unavailable. Try again.",
   account_switch_failed: "Could not switch accounts. Try again.",
-  vesting_index_unavailable: "Vesting history is not ready yet.",
-  vesting_authority_unavailable: "Cancellation authority cannot be verified yet.",
+  bridge_amount_invalid: "Enter a positive number like 0.01.",
+  bridge_amount_precision: "Use fewer decimal places.",
+  bridge_settlement_failed: "Couldn’t check your last send. Try again.",
+  bridge_no_route: "No route for this amount. Try a different amount.",
+  bridge_quote_failed: "Could not get a quote. Try again.",
+  pnl_scope_unavailable: "PnL is unavailable for this selection.",
   music_playback_failed: "Playback failed. Turn music off and back on to retry.",
   withdrawal_switch_blocked: "Finish your withdrawal before switching accounts.",
   wallet_missing: "Your Blast wallet isn’t ready yet.",
   trade_coin_mismatch: "This coin can’t be bought here. Open its page to trade.",
+  invalid_home_hotkey: "Choose an available Home hotkey.",
+  invalid_preset_amount: "Enter a positive amount with up to 9 whole digits and 6 decimal places.",
+  invalid_swap_slippage: "Enter a valid max slippage percentage.",
   "invalid-manifest": "The launch configuration is invalid. Contact support.",
   "environment-mismatch": "The launch configuration does not match this environment.",
   "fixture-identity-in-production": "The launch configuration could not be verified.",
@@ -66,8 +74,50 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   publish_progress_invalid: "Saved publish progress could not be read. Keep this draft and contact support.",
   wallet_rejected: "You cancelled the wallet request. Nothing was signed.",
   sign_failed: "Your wallet could not sign. Reconnect it and try again.",
+  wallet_confirmation_incomplete: "Wallet confirmation didn’t finish. Nothing was sent. Try again.",
+  bridge_quote_expired: "That quote expired. Try again.",
+  bridge_send_failed: "The bridge could not be sent. Try again.",
+  bridge_balance_failed: "Your balance could not load. Try again.",
+  bridge_wallet_wrong_chain: "Your wallet is on another network. Switch it and try again.",
+  withdraw_build_failed: "The withdrawal could not be prepared. Try again.",
+  // Coin names (`contracts/coin-names.ts`): the buying route's refusals and the sheet's own states.
+  coin_name_pending: "Your name payment is still confirming. Press Pay again to check; you won’t pay twice.",
+  coin_name_settle_unavailable: "Your name payment couldn’t be confirmed yet. Press Pay again to check; you won’t pay twice.",
+  coin_name_not_paid: "The name payment didn’t go through. Try again.",
+  coin_name_wallet_missing: "Your Blast wallet is getting ready. Try again.",
+  coin_name_name_taken: "This name is taken.",
+  coin_name_too_many_holds: "Too many unfinished tries. Wait 10 minutes.",
+  coin_name_unknown_coin: "This coin can’t have a name yet.",
+  coin_name_closed: "Names aren’t on sale right now.",
+  coin_name_cannot_pay: "Not enough SUI in your Blast wallet.",
+  coin_name_invalid: "Use lowercase letters and numbers, up to 20.",
+  coin_name_not_ticker: "The name has to start with the coin’s ticker.",
+  coin_name_reserved: "That name is reserved.",
+  coin_name_blocked: "That name isn’t allowed.",
+  coin_name_coin_busy: "Too many unpaid tries on this coin. Try again in an hour.",
+  coin_name_payment_pending: "Your last name payment is still confirming. Try again in a minute; you won’t pay twice.",
+  coin_name_paid_name_taken: "You paid, but someone took the name first. We’ll refund you.",
+  wallet_creation_failed: "Your wallet address isn’t ready. Try again.",
+  wallet_address_pending: "Your wallet address isn’t ready. Try again.",
+  wallet_address_slow: "Your wallet is still loading. Try again or reload.",
+  coin_name_price_changed: "The price of a name changed. Check it and press Pay again.",
+  coin_name_earlier_paid: "Your earlier name payment went through. Press Pay to buy this one.",
+  // Boosts (`contracts/promotions.ts`): the buying route's refusals and the form's own states.
+  promotion_pending: "Your boost payment is still confirming. Press Pay again to check; you won’t pay twice.",
+  promotion_settle_unavailable: "Your boost payment couldn’t be confirmed yet. Press Pay again to check; you won’t pay twice.",
+  promotion_not_paid: "The boost payment didn’t go through. Try again.",
+  promotion_wallet_missing: "Your Blast wallet is getting ready. Try again.",
+  promotion_price_changed: "The price of a boost changed. Check it and press Pay again.",
+  promotion_changed: "This coin was just boosted. Press Pay again to add your time after it.",
+  promotion_no_spot: "All boost spots are taken. Try again later.",
+  promotion_already_promoted: "This coin is boosted for the next day already, or someone is paying now. Try again later.",
+  promotion_unknown_coin: "This coin can’t be boosted yet.",
+  promotion_coin_not_eligible: "This coin can’t be boosted. It needs a $1,000 market cap and a clean name.",
+  promotion_closed: "Boosts aren’t on sale right now.",
+  promotion_cannot_pay: "Not enough SUI in your Blast wallet.",
   execution_failed: "The transaction failed on Sui. Its changes were reverted; network fees may have been spent.",
   price_moved: "The price moved beyond your quote. Refresh the quote and retry.",
+  no_pool: "No market found.",
   pool_unavailable: "The trade pool is temporarily unavailable. Refresh and retry.",
   claim_unreachable: "The claim could not reach Blast. Try again.",
   claim_pending: "Your claim is awaiting confirmation. Check its transaction before claiming again.",
@@ -99,12 +149,28 @@ export function responseDiagnostic(response: Response): Readonly<{ httpStatus: n
   return { httpStatus: response.status, ...(requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(requestId) ? { requestId } : {}), ...(Number.isSafeInteger(retry) && retry > 0 ? { retryAfterSeconds: retry } : {}) };
 }
 
+/** Published refusal reasons safe to show beside their code: a budget's, a sponsor dry run's, and a launch paid from another coin's. */
+const PUBLIC_REASONS: ReadonlySet<string> = new Set([
+  "daily_limit", "open_reservations", "gas_cap_exceeded", "external_abort",
+  "blast_wallet_only", "one_quote_for_sui", "nothing_to_pay", "quote_invalid", "quote_not_yours", "quote_expired",
+  "quote_fee_changed", "quote_coin", "quote_short", "plan_already_built", "wallet_fee_needs_digest", "not_owned",
+]);
+/** A dry run's Move abort, `module::function::code`: identifiers and a number only. */
+const MOVE_ABORT_REASON = /^\w{1,64}::\w{1,64}::\d{1,20}$/;
+
 /** Only fixed application copy belongs in message; server/wallet text never does. */
 export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic = {}): string {
   const code = safeErrorCode(diagnostic.code, diagnostic.httpStatus && diagnostic.httpStatus >= 500 ? "service_unavailable" : "request_failed");
   const reference = diagnostic.requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(diagnostic.requestId) ? ` Reference: ${diagnostic.requestId}.` : "";
-  const reason = diagnostic.reason === "daily_limit" || diagnostic.reason === "open_reservations" ? `/${diagnostic.reason}` : "";
+  const reason = typeof diagnostic.reason === "string" && (PUBLIC_REASONS.has(diagnostic.reason) || MOVE_ABORT_REASON.test(diagnostic.reason)) ? `/${diagnostic.reason}` : "";
   return `${message} Code: ${code}${reason}.${reference}`;
+}
+
+const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
+
+/** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
+export function withoutDiagnostic(message: string): string {
+  return message.replace(DIAGNOSTIC, "");
 }
 
 /**
@@ -113,7 +179,7 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
  * second line. Detail is null when the message carries no code.
  */
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
-  const at = message.search(/ Code: [\w/]+\./);
+  const at = message.search(DIAGNOSTIC);
   return at < 0 ? { text: message, detail: null } : { text: message.slice(0, at), detail: message.slice(at + 1) };
 }
 
@@ -135,26 +201,6 @@ export class PublicError extends Error {
 
 export function publicErrorMessage(error: unknown, fallback = "That action could not finish. Try again.", code = "request_failed"): string {
   return error instanceof PublicError ? error.message : diagnosticMessage(fallback, { code });
-}
-
-/**
- * Our own sentence, carrying the error's diagnostic.
- *
- * `publicErrorMessage` prefers the error's message, which is right whenever the server's
- * wording is the better one. It is wrong when our sentence states something the server
- * cannot know — that the balances on screen are the last known ones, that nothing was
- * sent — because a `PublicError` then replaces that assurance and the reader loses it.
- * Use this where the sentence carries a local fact; use `publicErrorMessage` otherwise.
- */
-export function diagnosticFor(message: string, error: unknown, code = "request_failed"): string {
-  // The error's own code is closer to the cause, so it wins — unless it is the generic
-  // default, which says nothing the caller has not already classified better
-  // ("wallet_rejected", "sign_failed"). The reference is kept either way: support needs it.
-  const specific = error instanceof PublicError && error.code !== "request_failed";
-  return diagnosticMessage(message, {
-    code: specific ? (error as PublicError).code : code,
-    ...(error instanceof PublicError && error.requestId ? { requestId: error.requestId } : {}),
-  });
 }
 
 export function responseError(payload: unknown, response: Response, fallback = "That action could not finish. Try again."): PublicError {

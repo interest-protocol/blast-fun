@@ -1,0 +1,73 @@
+/*
+ * Home's coin well parts (the ticker and name, the curve bar) and what a run of trades says. The
+ * thesis row itself is `ThesisPost`.
+ */
+
+/* The well's coin: the ticker first, the name under it. */
+.ticker { overflow-wrap: anywhere; }
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The curve under the figures while it fills. */
+.curve {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.bar {
+  flex: 1 1 0;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--rd-f);
+  background: var(--hair-2);
+}
+
+.fill {
+  display: block;
+  width: var(--w, 0%);
+  height: 100%;
+  border-radius: var(--rd-f);
+  background: var(--c, var(--bonding-gold));
+}
+
+.percent {
+  min-width: 2rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}
+
+/* What the trades say (buys and sells, buyers and sellers) and the tap that shows more. */
+.evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.split {
+  display: flex;
+  gap: 0 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.split [data-tone="up"] { color: var(--up); }
+.split [data-tone="down"] { color: var(--down); }
+
+/* On a phone it has a line of its own from the first frame: Sell comes with the balances and would drop the buttons under it. */
+@media (max-width: 760px) { .evidence { flex: 1 0 100%; } }
+
+@media (pointer: coarse) {
+  .evidence > button { min-block-size: 44px; }
+}

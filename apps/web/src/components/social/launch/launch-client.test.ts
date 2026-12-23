@@ -4,8 +4,10 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
-import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
-import { fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
+import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { launchDraftAbandonRequestSchema, launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
+import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
+import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
 
 const id = "00000000-0000-4000-8000-000000000101";
@@ -21,13 +23,7 @@ const draft = {
   draft: blankLaunchDraft(""), logo_url: null, cover: null, publishing: false,
   published_launch_id: null, issues: [{ section: "coin", path: "name", message: "Add a name" }], rules,
 };
-const api = (body: unknown) => ({
-  getAccessToken: async () => "token",
-  fetch: async (url: RequestInfo | URL) => {
-    assert.equal(new URL(String(url), "https://blast.test").searchParams.get("catalog_quotes"), "1");
-    return Response.json(body);
-  },
-});
+const api = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async () => Response.json(body) });
 
 test("launch reads accept unfinished stored drafts and reject malformed nested rules", async () => {
   const result = await fetchLaunchDraft(api(draft), id);
@@ -41,6 +37,45 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
 });
 
+test("a BLUB raise above a billion survives both save and reopen responses", async () => {
+  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
+  const value = { ...draft.draft, quote_type: blub.quote_type, graduation_target: 1_100_000_000_000.01, virtual_quote: 388_200_000_000 };
+  const response = { ...draft, draft: value, rules: { ...rules, quotes: [blub.quote_type] } };
+  const saved = await saveLaunchDraft(api(response), id, 0, value, {});
+  const reopened = await fetchLaunchDraft(api(response), id);
+  for (const result of [saved, reopened]) {
+    assert.equal(result.status, "ok");
+    if (result.status === "ok") assert.deepEqual(result.body.draft, value);
+  }
+});
+
+test("draft requests opt into both creator-fee recipients and catalog quote coins", async () => {
+  const urls: string[] = [];
+  const seen = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async (url: RequestInfo | URL) => { urls.push(String(url)); return Response.json(body); } });
+  await fetchLaunchDrafts(seen({ drafts: [] }));
+  await fetchLaunchDraft(seen(draft), id);
+  await saveLaunchDraft(seen(draft), id, 1, draft.draft, {});
+  await abandonLaunchDraft(seen({}), id);
+  await requestLaunchStep(seen({}), id, 1, address, "publish_coin", null, "wallet");
+  assert.equal(urls.length, 5);
+  for (const url of urls) {
+    const params = new URL(url, "https://blast.test").searchParams;
+    assert.equal(params.get("creator_fee_recipient"), "1", url);
+    assert.equal(params.get("catalog_quotes"), "1", url);
+  }
+});
+
+test("an abandon names the draft version this page saw, and a draft never saved names none", async () => {
+  const bodies: unknown[] = [];
+  const seen = { getAccessToken: async () => "token", fetch: async (_url: RequestInfo | URL, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); return Response.json({ abandoned: true }); } };
+  const stamp = "1765000000.123456";
+  await abandonLaunchDraft(seen, id, stamp, 7);
+  await abandonLaunchDraft(seen, id, stamp, 0);
+  await abandonLaunchDraft(seen, id);
+  assert.deepEqual(bodies, [{ abandon: true, creation_stamp: stamp, version: 7 }, { abandon: true, creation_stamp: stamp }, { abandon: true }]);
+  for (const body of bodies) assert.ok(launchDraftAbandonRequestSchema.safeParse(body).success, JSON.stringify(body));
+});
+
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {
   const plan = { draft_id: id, version: 1, launchpad_original_package_id: address,
     core_original_package_id: address, deployment_fingerprint: "a".repeat(64), extra: true,
@@ -50,7 +85,59 @@ test("launch step keeps byte decoding in the signing verifier and accepts additi
   if (result.status === "ok") assert.equal(result.body.steps[0].sponsorship?.transaction_bytes, "%not base64%");
 });
 
-test("the launch refusal gives the signer an exact deposit before any signature", async () => {
+for (const step of ["publish_coin", "post_quantum"]) {
+  test(`${step} distinguishes an unknown X recipient from an outage before signing`, async () => {
+    for (const [code, status, message] of [
+      ["creator_x_not_found", 422, /find that X account/],
+      ["creator_x_unavailable", 503, /X is temporarily unavailable/],
+    ] as const) {
+      const requested: string[] = [];
+      await assert.rejects(publishLaunch({
+        api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+          requested.push(JSON.parse(String(init?.body)).step);
+          return Response.json({ error: { code } }, { status });
+        } },
+        client: {} as ClientWithCoreApi,
+        storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+        draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+        postQuantum: step === "post_quantum" ? { worker: address, fee_mist: "1000" } : undefined,
+        sign: () => assert.fail("An unresolved recipient cannot be signed"),
+      }), { code, message });
+      assert.deepEqual(requested, [step]);
+    }
+  });
+}
+
+test("a launch names the price the page showed, and a changed one is reviewed before anything is signed", async () => {
+  const terms = { worker: address, fee_mist: "3000000000" };
+  const current = { worker: address, fee_mist: "1000000000" };
+  for (const [offer, error, named, postQuantum] of [
+    [{ launchFee: "2000000000" }, { launch_fee: "5000000000" }, { launch_fee: "2000000000" }, undefined],
+    [{}, { launch_fee: "5000000000" }, {}, undefined],
+    [{ postQuantum: terms }, { post_quantum: current }, { post_quantum: terms }, current],
+  ] as const) {
+    let sent: Record<string, unknown> = {};
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+        sent = JSON.parse(String(init?.body));
+        return Response.json({ error: { code: "price_changed", ...error } }, { status: 409 });
+      } },
+      client: {} as ClientWithCoreApi,
+      storage: { getItem: () => null, setItem: () => assert.fail("unexpected save"), removeItem: () => assert.fail("unexpected delete") },
+      draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {}, ...offer,
+      sign: () => assert.fail("a price nobody saw cannot be signed"),
+    }), (thrown: unknown) => {
+      assert.ok(thrown instanceof LaunchPriceChanged);
+      assert.match(thrown.message, /The launch cost changed. Review again to continue. Nothing was sent/);
+      assert.deepEqual(thrown.postQuantum, postQuantum);
+      return true;
+    });
+    const { launch_fee, post_quantum } = sent;
+    assert.deepEqual({ launch_fee, post_quantum }, { launch_fee: undefined, post_quantum: undefined, ...named });
+  }
+});
+
+test("the launch refusal rounds the deposit up before any signature", async () => {
   const funding = { kind: "gas", balance_mist: "20000000", gas_mist: "2000000001", launch_mist: "1000000000" };
   await assert.rejects(publishLaunch({
     api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "insufficient_gas", funding } }, { status: 409 }) },
@@ -59,8 +146,8 @@ test("the launch refusal gives the signer an exact deposit before any signature"
     draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
     sign: () => assert.fail("unexpected signing"),
   }), {
-    deposit: { address, title: "Deposit 2.980000001 SUI", quoted: true },
-    message: "You have 0.02 SUI. You need 3.000000001 SUI in total. That includes a 2.000000001 SUI gas reserve and 1 SUI in launch costs. Code: insufficient_gas.",
+    deposit: { address, title: "Deposit 2.99 SUI", quoted: true },
+    message: "Unused gas stays in your wallet. Code: insufficient_gas.",
   });
 });
 
@@ -75,8 +162,8 @@ test("an older launch refusal reads the signer balance and uses the initial gas 
     draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
     sign: () => assert.fail("unexpected signing"),
   }), {
-    deposit: { address, title: "Deposit 1.999999999 SUI", quoted: true },
-    message: "You have 0.000000001 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas.",
+    deposit: { address, title: "Deposit 2 SUI", quoted: true },
+    message: "Unused gas stays in your wallet. Code: insufficient_gas.",
   });
 });
 
@@ -193,4 +280,143 @@ test("carried bytes this attempt signed and lost on chain are reported, not rebu
     },
   }), /failed on-chain/);
   assert.equal(signs, 1);
+});
+
+test("a confirmed publishing payment is reconciled without a second signature or a coin checkpoint", async () => {
+  const postQuantum = { worker: `0x${"b".repeat(64)}`, fee_mist: "3000000000" };
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: address, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: "0x1::hash::sha3_256", arguments: [transaction.pure.vector("u8", new Uint8Array(32))] });
+  const [coin] = transaction.splitCoins(transaction.gas, [BigInt(postQuantum.fee_mist)]);
+  transaction.moveCall({ target: "0x2::coin::send_funds", typeArguments: ["0x2::sui::SUI"],
+    arguments: [coin, transaction.pure.address(postQuantum.worker)] });
+  const digest = TransactionDataBuilder.getDigestFromBytes(await transaction.build());
+  const payment = { digest, transaction: await transaction.toJSON() };
+  const plan = { draft_id: id, version: 1, ...postQuantum, payment };
+  const altered = Transaction.from(payment.transaction);
+  altered.transferObjects([altered.gas], postQuantum.worker);
+  const tampered = { transaction: await altered.toJSON(), digest: TransactionDataBuilder.getDigestFromBytes(await altered.build()) };
+  for (const [response, expected, calls] of [
+    [{ ...plan, fee_mist: "3000000001" }, /terms changed/, 1],
+    [{ ...plan, payment: { ...payment, digest: "other" } }, /verify the publishing payment/, 1],
+    [{ ...plan, payment: tampered }, /verify the publishing payment/, 1],
+    [plan, /was refunded/, 2],
+  ] as const) {
+    let requests = 0;
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+        assert.equal(JSON.parse(String(init?.body)).prepay, true);
+        return Response.json(++requests === 1 ? response : { refunded: true });
+      } },
+      client: { core: { getTransaction: async () => ({ $kind: "Transaction", Transaction: { digest } }) } } as unknown as ClientWithCoreApi,
+      draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {}, postQuantum,
+      storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+      sign: () => assert.fail("unexpected signing"),
+    }), expected);
+    assert.equal(requests, calls);
+  }
+});
+
+test("only a paid publication resumes once after a 503, without requesting another signature", async () => {
+  const ref = { object_id: address, version: "1", digest: "receipt" };
+  const delivered = { launchpad_original_package_id: address, coin: {
+    coin_type: address + "::night::NIGHT", ticket: ref, currency: ref, sealed_treasury_cap: ref,
+  } };
+  const registered = new Error("reached registration");
+  for (const paymentState of ["paid", "waiting", "legacy", undefined] as const) {
+    const calls: string[] = [];
+    await assert.rejects(publishLaunch({
+      api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+        calls.push(String(init?.body));
+        if (calls.length > 1) return Response.json(delivered);
+        return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
+      } },
+      client: {} as ClientWithCoreApi, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+      draftId: id, version: 1, creator: address, fee: "wallet", paymentState,
+      progress: step => { if (step === "register_currency") throw registered; },
+      postQuantum: { worker: address, fee_mist: "3000000000" },
+      sign: () => assert.fail("delivery never requests a second payment"),
+    }), paymentState === "paid" ? (error: unknown) => error === registered : { code: "service_unavailable" });
+    assert.equal(calls.length, paymentState === "paid" ? 2 : 1);
+    assert.equal(new Set(calls).size, 1);
+  }
+});
+
+test("a fresh payment followed by two service failures pauses after a single delivery retry", async () => {
+  const terms = { worker: "0x" + "9".repeat(64), fee_mist: "3000000000" };
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasPrice(1_000);
+  transaction.setGasBudget(8_000_000);
+  transaction.setGasPayment([{ objectId: "0x" + "b".repeat(64), version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: "0x1::hash::sha3_256", arguments: [transaction.pure.vector("u8", Array(32).fill(1))] });
+  const [fee] = transaction.splitCoins(transaction.gas, [transaction.pure.u64(terms.fee_mist)]);
+  transaction.moveCall({ target: "0x2::coin::send_funds", typeArguments: ["0x2::sui::SUI"], arguments: [fee!, transaction.pure.address(terms.worker)] });
+  const digest = TransactionDataBuilder.getDigestFromBytes(await transaction.build());
+  const payment = { digest, transaction: await transaction.toJSON() };
+  let signs = 0, sends = 0, requests = 0;
+  const client = { core: {
+    getTransaction: async () => { throw new TransactionError("notFound", digest); },
+    getBalance: async () => ({ balance: { balance: "8000000000" } }),
+    executeTransaction: async () => { sends++; return { $kind: "Transaction" }; },
+    waitForTransaction: async () => ({ $kind: "Transaction", Transaction: { digest } }),
+  } } as unknown as ClientWithCoreApi;
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => ++requests === 1
+      ? Response.json({ ...terms, draft_id: id, version: 1, payment })
+      : Response.json({ error: { code: "service_unavailable" } }, { status: 503 }) },
+    client, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: id, version: 1, creator: address, fee: "wallet", postQuantum: terms, progress: () => {},
+    sign: async bytes => { signs++; return { bytes: toBase64(bytes), signature: "test" }; },
+  }), { code: "service_unavailable" });
+  assert.deepEqual({ signs, sends, requests }, { signs: 1, sends: 1, requests: 3 });
+});
+
+test("draft and list reads ask for launch recovery, and older answers without it still parse", async () => {
+  const urls: string[] = [];
+  const seen = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async (url: RequestInfo | URL) => { urls.push(String(url)); return Response.json(body); } });
+  const list = await fetchLaunchDrafts(seen({ drafts: [] }));
+  const read = await fetchLaunchDraft(seen(draft), id);
+  await saveLaunchDraft(seen(draft), id, 1, draft.draft, {});
+  await requestLaunchStep(seen({}), id, 1, address, "create_launch", null, "wallet");
+  for (const url of urls) assert.equal(new URL(url, "https://blast.test").searchParams.get("launch_recovery"), "1", url);
+  // A backend that ignores the flag answers exactly as before.
+  assert.equal(list.status, "ok");
+  assert.equal(read.status, "ok");
+  if (list.status === "ok") assert.equal(list.body.recovered, undefined);
+  if (read.status === "ok") assert.equal(read.body.recovery, undefined);
+});
+
+test("recovery figures parse, and a recovery this client can't read never stops the draft or the list", async () => {
+  const digest = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  const recovery = {
+    unresolved: 1,
+    recovered: { kind: "launch", digest, coin_type: `${address}::pip::PIP`, launch_id: address, first_buy: { executed: 2, requested: 1 }, reason: "first_buy_changed", recovered_at_ms: 5 },
+    refund: { fee_mist: "5000000000", recipient: address, payment_digest: digest, refund_digest: digest, refunded_at_ms: 6 },
+  };
+  const recoveryOf = async (value: unknown) => {
+    const read = await fetchLaunchDraft(api({ ...draft, recovery: value }), id);
+    assert.equal(read.status, "ok", "the draft always loads");
+    return read.status === "ok" ? read.body.recovery : null;
+  };
+  assert.deepEqual(await recoveryOf(recovery), recovery);
+  // A reason added later is still a reason.
+  assert.equal((await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, reason: "expired_wallet_fee" } }))?.recovered?.reason, "expired_wallet_fee");
+  // A part it can't read drops that part only; a recovery it can't read drops the recovery.
+  assert.deepEqual(await recoveryOf({ ...recovery, refund: { ...recovery.refund, fee_mist: "0" } }), { unresolved: 1, recovered: recovery.recovered, refund: undefined });
+  assert.deepEqual(await recoveryOf({ ...recovery, recovered: { ...recovery.recovered, extra: true } }), { unresolved: 1, recovered: undefined, refund: recovery.refund });
+  for (const bad of [{ ...recovery, unresolved: 17 }, { ...recovery, extra: true }, "recovery"]) assert.equal(await recoveryOf(bad), undefined);
+
+  const item = { draft_id: id, symbol: "PIP", kind: "coin", coin_type: `${address}::pip::PIP`, launch_id: null, digest, adopted: true, at_ms: 7 };
+  const recoveredOf = async (value: unknown) => {
+    const list = await fetchLaunchDrafts(api({ drafts: [], recovered: value }));
+    assert.equal(list.status, "ok", "the list always loads");
+    return list.status === "ok" ? list.body.recovered : null;
+  };
+  assert.deepEqual(await recoveredOf([item]), [item]);
+  assert.equal(await recoveredOf(Array(6).fill(item)), undefined);
+  assert.equal(await recoveredOf([{ ...item, kind: "pool" }]), undefined);
 });

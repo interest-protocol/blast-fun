@@ -1,38 +1,19 @@
 import "server-only";
 
-import { loadHome } from "#web/components/social/coin-home/home-load.ts";
-import { HOME_ROWS_DEFAULT } from "#web/components/social/coin-home/home-rows.ts";
-import { HOME_SECTIONS_DEFAULT } from "#web/components/social/coin-home/home-sections.ts";
-import { viewStateOf } from "#web/components/social/coin-home/home-state.ts";
+import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { LAUNCHES_WINDOW } from "#web/components/social/app-home/app-home-model.ts";
 
-import { readFeedPageFromBackend, readHomeFromBackend, readHomeTradersFromBackend, SHARED_PAGE_READ } from "./social-reads.ts";
+import { readAppHomeFromBackend } from "./launches-read.ts";
+import { sharedPageRead } from "./private-page-read.ts";
+
+/** Ours: no visitor waits for this read, so it may take longer than the strict page's one second. */
+const SHARED_READ_BUDGET_MS = 5_000;
 
 /**
- * Home for the shared copy of `/` and `/feed` (see the header of
- * apps/web/src/lib/web-security/page-cache.ts):
- * the default view, sections and rows a visitor with no Home cookie gets, read
- * with no visitor. Every read finishes before the copy is stored, and
- * `failed` names any read that failed, so the twin can keep its last good copy.
+ * Launches for the shared copy of `/` and `/feed` (docs/security/page-cache.md):
+ * the list a visitor with no Home cookie opens on, read with no visitor. Null
+ * when the read failed, was late or answered nothing.
  */
-export async function readSharedHome() {
-  const nowMs = Date.now();
-  // The view of an address with no query, exactly as the strict page reads it.
-  const state = viewStateOf(new URLSearchParams());
-  const failed: string[] = [];
-  const home = await loadHome({
-    coins: (query) => readHomeFromBackend(query, SHARED_PAGE_READ),
-    traders: (window) => readHomeTradersFromBackend(window, SHARED_PAGE_READ),
-    posts: () => readFeedPageFromBackend(SHARED_PAGE_READ),
-  }, state, HOME_SECTIONS_DEFAULT, HOME_ROWS_DEFAULT, (read) => failed.push(read));
-  const [coins, traders, posts] = await Promise.all([home.coins, home.traders, home.posts]);
-  // A missing answer (404) stores no seed, so every visitor of the copy would read it again: refuse it too.
-  for (const [read, value] of [["discover", coins], ["traders", traders], ["posts", posts]] as const) {
-    if (value === null && !failed.includes(read)) failed.push(read);
-  }
-  return {
-    ...home, coins, traders, posts,
-    state, sections: HOME_SECTIONS_DEFAULT, rows: HOME_ROWS_DEFAULT,
-    nowMs,
-    failed,
-  };
+export async function readSharedAppHome(): Promise<AppHome | null> {
+  return readAppHomeFromBackend(LAUNCHES_WINDOW, AbortSignal.timeout(SHARED_READ_BUDGET_MS), sharedPageRead).catch(() => null);
 }

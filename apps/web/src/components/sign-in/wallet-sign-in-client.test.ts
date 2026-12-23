@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   endWalletSession,
   hasWalletSessionHint,
-  isWalletRejection,
   signInWithWallet,
   type WalletSigner,
 } from "./wallet-sign-in-client.ts";
@@ -111,43 +110,9 @@ test("UI-08: sign-out deletes the session; an outage reports false, never a thro
   assert.equal(await endWalletSession(stubFetch({ "DELETE /api/social/sign-in/session": new TypeError("offline") }).fetchImpl), false);
 });
 
-test("UI-08: the hint cookie is read exactly; wallet refusals are recognised by their words", () => {
+test("UI-08: the hint cookie is read exactly", () => {
   assert.equal(hasWalletSessionHint("a=1; __Host-blast_wallet_hint=1; b=2"), true);
   assert.equal(hasWalletSessionHint("__Host-blast_wallet_hint=0"), false);
   assert.equal(hasWalletSessionHint("x__Host-blast_wallet_hint=1"), false);
   assert.equal(hasWalletSessionHint(""), false);
-  for (const message of ["User rejected the request", "Request denied", "Popup closed", "cancelled", "declined"]) {
-    assert.equal(isWalletRejection(new Error(message)), true, message);
-  }
-  assert.equal(isWalletRejection(new Error("Network error")), false);
-});
-
-test("closing the address change during signature approval preserves the existing session", async () => {
-  const { calls, fetchImpl } = stubFetch({ "POST /api/social/sign-in/challenge": json(200, CHALLENGE) });
-  const controller = new AbortController();
-  const { wallet, events } = signer({ signPersonalMessage: async () => {
-    controller.abort();
-    return "stale-signature";
-  } });
-  assert.notEqual(await signInWithWallet(wallet, fetchImpl, controller.signal, true), "signed-in");
-  assert.equal(calls.length, 1);
-  assert.deepEqual(events, ["connect"]);
-});
-
-test("a withdrawal starting during wallet selection blocks replacing the session", async () => {
-  const { duringWithdrawalBroadcast } = await import("../social/coins/withdraw-attempt.ts");
-  const { calls, fetchImpl } = stubFetch({ "POST /api/social/sign-in/challenge": json(200, CHALLENGE) });
-  const pending = Promise.withResolvers<void>();
-  let broadcast: Promise<void> | undefined;
-  const { wallet } = signer({ signPersonalMessage: async () => {
-    broadcast = duringWithdrawalBroadcast(() => pending.promise);
-    return "signature";
-  } });
-  try {
-    assert.equal(await signInWithWallet(wallet, fetchImpl, undefined, true), "failed");
-    assert.equal(calls.length, 1);
-  } finally {
-    pending.resolve();
-    await broadcast;
-  }
 });

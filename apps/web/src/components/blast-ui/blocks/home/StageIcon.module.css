@@ -1,0 +1,89 @@
+/* The Home stage marks' loops (StageIcon.tsx). Every transform is in the icon's own 24-unit box
+   (`view-box`), so origins and moves are percentages of it (1 unit = 4.167%). Only transform and
+   opacity move, so the lane title beside it never shifts. The loops share a 2.4 s beat (the
+   flame's flare takes two) so a recording loops cleanly, and each stage's moment sits at a
+   different point in it. */
+.icon { flex: none; overflow: visible; }
+.icon * { transform-box: view-box; }
+
+/* New: a lit bomb. The spark fizzes and throws embers; the bomb ticks twice. */
+.icon .bomb, .icon .fuse { transform-origin: 39.583% 62.5%; animation: stageTick 2.4s cubic-bezier(.3, .7, .4, 1) infinite; }
+.icon .spark { transform-origin: 81.667% 20.208%; animation: stageFizz .6s ease-in-out infinite; }
+.icon .bombEmber { --dx: 14.167%; --dy: -6.667%; opacity: 0; animation: stageEmber 1.2s cubic-bezier(.2, .6, .3, 1) infinite; }
+.icon .bombEmber:nth-of-type(2) { --dx: -5.833%; --dy: -14.167%; animation-delay: -.4s; }
+.icon .bombEmber:nth-of-type(3) { --dx: 12.5%; --dy: 10.833%; animation-delay: -.8s; }
+@keyframes stageTick {
+  0%, 58%, 100% { transform: none; }
+  64% { transform: scale(1.08) rotate(-6deg); }
+  70% { transform: scale(.97) rotate(4deg); }
+  76% { transform: scale(1.06) rotate(-3deg); }
+  84% { transform: scale(1) rotate(1deg); }
+}
+@keyframes stageFizz {
+  0%, 100% { transform: scale(.8) rotate(0deg); }
+  30% { transform: scale(1.15) rotate(24deg); }
+  55% { transform: scale(.9) rotate(40deg); }
+  80% { transform: scale(1.2) rotate(62deg); }
+}
+@keyframes stageEmber {
+  0% { opacity: 0; transform: translate(0, 0) scale(1); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.35); }
+}
+
+/* Bonding: a living flame. It flickers and leans, flares up once every two beats, and sheds sparks. */
+.icon .flare { transform-origin: 50% 97.083%; animation: stageFlare 4.8s cubic-bezier(.3, .7, .4, 1) infinite; }
+.icon .flame { transform-origin: 50% 97.083%; animation: stageFlicker .6s ease-in-out infinite alternate; }
+.icon .flameEmber { --dx: 5.833%; opacity: 0; animation: stageRise 1.6s cubic-bezier(.3, .5, .5, 1) infinite; }
+.icon .flameEmber:nth-of-type(2) { --dx: -5%; animation-duration: 2.4s; animation-delay: -.9s; }
+.icon .flameEmber:nth-of-type(3) { --dx: -2.5%; animation-duration: 1.2s; animation-delay: -.5s; }
+@keyframes stageFlicker {
+  0% { transform: scale(1, .95) skewX(-3deg); }
+  40% { transform: scale(.97, 1.04) skewX(2deg); }
+  100% { transform: scale(.99, 1.06) skewX(3.5deg); }
+}
+@keyframes stageFlare {
+  0%, 20%, 46%, 100% { transform: none; }
+  28% { transform: scale(1.06, 1.14); }
+  36% { transform: scale(.98, .97); }
+}
+@keyframes stageRise {
+  0% { opacity: 0; transform: translate(0, 0) scale(1); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), -25%) scale(.4); }
+}
+
+/* Graduated: a rocket in flight. It rides its heading, the plume flutters, air streams past,
+   and once a beat it fires a boost. */
+.icon .ship { transform-origin: 50% 50%; animation: stageRide 2.4s ease-in-out -1.2s infinite; }
+.icon .boost { transform-origin: 26.667% 73.333%; animation: stageBoost 2.4s ease-in-out -1.2s infinite; }
+.icon .plume { transform-origin: 26.667% 73.333%; animation: stagePlume .2s ease-in-out infinite alternate; }
+.icon .streak { opacity: 0; animation: stageStreak .8s linear infinite; }
+.icon .streak:nth-of-type(2) { animation-delay: -.27s; }
+.icon .streak:nth-of-type(3) { animation-delay: -.53s; }
+@keyframes stageRide {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(-2.083%, 2.083%) rotate(1deg); }
+  24% { transform: translate(5.417%, -5.417%) rotate(-2deg); }
+  60% { transform: translate(1.25%, -1.25%) rotate(1deg); }
+}
+@keyframes stageBoost {
+  0%, 60%, 100% { transform: none; }
+  14% { transform: scale(.7); }
+  24% { transform: scale(1.45); }
+  40% { transform: scale(1.1); }
+}
+@keyframes stagePlume { from { transform: scale(.82); } to { transform: scale(1.1); } }
+@keyframes stageStreak {
+  0% { opacity: 0; transform: translate(6.25%, -6.25%); }
+  25% { opacity: .8; }
+  100% { opacity: 0; transform: translate(-16.667%, 16.667%); }
+}
+
+/* Reduced motion holds the plain mark: no loop, and the sparks and streaks stay out of sight. */
+@media (prefers-reduced-motion: reduce) {
+  .icon .bomb, .icon .fuse, .icon .spark, .icon .flare, .icon .flame, .icon .ship, .icon .boost, .icon .plume { animation: none; }
+  .icon .bombEmber, .icon .bombEmber:nth-of-type(2), .icon .bombEmber:nth-of-type(3),
+  .icon .flameEmber, .icon .flameEmber:nth-of-type(2), .icon .flameEmber:nth-of-type(3),
+  .icon .streak, .icon .streak:nth-of-type(2), .icon .streak:nth-of-type(3) { animation: none; opacity: 0; }
+}

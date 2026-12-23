@@ -92,12 +92,14 @@ test("T-019-AC-1 (AC-110, amended by OA-10): portfolio and PnL routes are owner-
   await assertApiAllow("/api/social/me/portfolio", "GET, HEAD, OPTIONS");
   // The wallet parameter narrows the caller's portfolio to a wallet they own.
   const handler = await readFile(new URL(import.meta.resolve("@blast/server/modules/social/portfolio/route.ts")), "utf8");
-  const ownHandler = handler.slice(handler.indexOf("export function createSocialPortfolioRoute"));
+  const membership = await readFile(new URL(import.meta.resolve("@blast/server/modules/social/portfolio/portfolio-wallets.ts")), "utf8");
+  const ownHandler = handler.slice(handler.indexOf("export function createSocialPortfolioRoute")) + "\n" + membership;
   const queryKeys = [...ownHandler.matchAll(/(?:params|searchParams)\.get\("([^"]+)"\)/g)].map((match) => match[1]);
   assert.deepEqual(queryKeys.sort(), ["hide_small", "page", "q", "view", "wallet"]);
+  assert.match(ownHandler, /portfolioWallets\(wallets, accountId, params\)/);
   assert.match(ownHandler, /auth: "account", account: "required"/);
   assert.match(ownHandler, /wallets\.wallets\(accountId\)/);
-  assert.equal([...ownHandler.matchAll(/addressesOf\((?:context\.)?account\.account_id, context\.caller!, params\)/g)].length, 4);
+  assert.equal([...ownHandler.matchAll(/addressesOf\((?:context\.)?account\.account_id, params\)/g)].length, 4);
   // OA-10: the public read is GET only, names an account by callsign alone (never a wallet or an
   // account id), never reads the caller, and refuses unless the owner opted in and is public.
   await assertApiAllow("/api/social/profiles/kai_9/portfolio", "GET, HEAD, OPTIONS");
@@ -106,12 +108,11 @@ test("T-019-AC-1 (AC-110, amended by OA-10): portfolio and PnL routes are owner-
   assert.match(publicHandler, /auth: "none", bucket: "social_read_portfolio", cache: "public-fresh"/);
   assert.match(publicHandler, /if \(owner\.private \|\| !owner\.portfolio_public\) throw new SocialRouteError\("portfolio_private"\)/);
   assert.doesNotMatch(publicHandler, /context\.caller|context\.account/);
-  // The query reads are the history's range (#534) and whether to add the unrounded cost and the received coins; none can select the account or its wallets.
+  // The query reads are the history's range (#534) and whether to add the unrounded cost; none can select the account or its wallets.
   const otherReads = publicHandler
     .replace("portfolioHistoryRange(new URL(context.request.url).searchParams)", "")
-    .replace("const params = new URL(context.request.url).searchParams;", "");
+    .replace('new URL(context.request.url).searchParams.get(PORTFOLIO_BASIS_EXACT_PARAM) === "1"', "");
   assert.equal(otherReads.includes("searchParams"), false);
-  assert.deepEqual([...otherReads.matchAll(/params\.get\(([^)]+)\)/g)].map((match) => match[1]), ["PORTFOLIO_BASIS_EXACT_PARAM", "PORTFOLIO_RECEIVED_PARAM"]);
 });
 
 test("T-019-AC-2 (AC-111, AC-124): the production route without a token is 401, private and no-store, with no portfolio field", async (t) => {

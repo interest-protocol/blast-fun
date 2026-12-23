@@ -1,0 +1,6 @@
+.period {
+  margin-inline-start: .25rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+}

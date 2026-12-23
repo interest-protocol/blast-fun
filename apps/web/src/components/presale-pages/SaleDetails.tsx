@@ -1,7 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -18,7 +18,9 @@ import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type
 import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 
-import { DocIcon, ImageIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { DocIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
+import { fieldBlock } from "#web/components/blast-ui/blocks/coin/field-block.ts";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
 import styles from "./SaleDetails.module.css";
 
@@ -97,34 +99,6 @@ function useCoverChange(onFile: (file: File) => void) {
     }
     onFile(file);
   };
-}
-
-/** The creator's "Change cover" in the header footer, reachable by keyboard. */
-export function CoverButton({ sale, details }: Readonly<{ sale: SocialPresaleSummary; details: SaleDetailsState }>) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const onChange = useCoverChange(async (file) => {
-    setBusy(true);
-    // The button frees itself even when the upload throws.
-    const upload = async () => {
-      const result = await uploadSaleCover(details.api, sale.presale_id, file);
-      if (result.status === "ok") {
-        details.adopt(result.body.metadata);
-      } else {
-        toast(saleDetailsRefusal(result));
-      }
-    };
-    await upload().finally(() => setBusy(false));
-  });
-  return (
-    <>
-      <IconButton aria-label="Change cover" loading={busy} loadingLabel="Uploading cover" onClick={() => input.current?.click()} size="touch" title="Change cover" variant="secondary">
-        <ImageIcon />
-      </IconButton>
-      <input accept={COVER_TYPES} aria-label="Cover image" className={styles.file} onChange={onChange} ref={input} tabIndex={-1} type="file" />
-    </>
-  );
 }
 
 /** An outbound link the creator stored: never followed by search engines, never given the opener. */
@@ -265,10 +239,9 @@ export function EditDetailsSheet({
           // eslint-disable-next-line @next/next/no-img-element -- the stored cover, or the picked file's preview
           <img alt="" height={512} src={shownCover} width={1_536} />
         ) : null}
-        <ButtonBase look="smallQuiet" disabled={saving} onClick={() => coverInput.current?.click()}>
-          <UploadIcon />
+        <KitButton disabled={saving} icon={<UploadIcon />} onClick={() => coverInput.current?.click()} size="xs">
           {shownCover ? "Replace cover" : "Add a cover"}
-        </ButtonBase>
+        </KitButton>
         <input accept={COVER_TYPES} aria-label={shownCover ? "Replace cover" : "Add a cover"} className={styles.file} onChange={onCover} ref={coverInput} tabIndex={-1} type="file" />
       </div>
       {EDIT_DETAILS_FIELDS.map((field, index) => {
@@ -277,9 +250,9 @@ export function EditDetailsSheet({
         return (
           <div className={styles.field} key={field.key}>
             <label htmlFor={id}>{field.label}</label>
-            <div className={styles.input} data-invalid={error ? "" : undefined}>
+            <FieldBox element="div">
               {field.pre ? <span className={styles.pre}>{field.pre}</span> : null}
-              <input
+              <FieldBoxInput
                 aria-describedby={`${id}-msg`}
                 aria-invalid={error ? true : undefined}
                 autoComplete="off"
@@ -304,7 +277,7 @@ export function EditDetailsSheet({
                   {taglineLength}/{SALE_TAGLINE_MAX}
                 </span>
               ) : null}
-            </div>
+            </FieldBox>
             <span aria-live="polite" className={styles.msg} data-tone={error ? "bad" : undefined} id={`${id}-msg`}>
               {error}
             </span>
@@ -317,14 +290,7 @@ export function EditDetailsSheet({
         </p>
       ) : null}
       <SheetCta>
-        <ButtonBase look="widePrimary" disabled={bad || saving} onClick={() => void save()}>
-          {saving ? (
-            <>
-              <span aria-hidden="true" className={styles.spin} />
-              Saving
-            </>
-          ) : "Save"}
-        </ButtonBase>
+        <MainAction block={fieldBlock(EDIT_DETAILS_FIELDS, errors, (key) => `${titleId}-${key}`)} onPress={() => void save()} verb="Save" working={saving ? "Saving…" : null} />
       </SheetCta>
     </Sheet>
   );

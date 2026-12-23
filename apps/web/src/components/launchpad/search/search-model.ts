@@ -60,14 +60,14 @@ export const GROUP_INFO: Readonly<Record<SearchGroup, Readonly<{ label: string; 
 };
 
 const REASONS: Readonly<Record<string, string>> = {
-  "indexer-lag": "live data is behind the chain",
-  "replica-lag": "live data is behind",
-  "replica-unavailable": "live data did not answer",
-  "primary-unavailable": "live data did not answer",
-  "social-unavailable": "live data did not answer",
-  "no-checkpoint": "live data is still catching up",
-  "network-mismatch": "live data is for another network",
-  "deployment-mismatch": "live data is for another Blast deployment",
+  "indexer-lag": "the indexer is behind the chain",
+  "replica-lag": "the read replica is behind",
+  "replica-unavailable": "the read replica did not answer",
+  "primary-unavailable": "the primary database did not answer",
+  "social-unavailable": "the primary database did not answer",
+  "no-checkpoint": "the indexer has not committed a checkpoint yet",
+  "network-mismatch": "the database indexes another network",
+  "deployment-mismatch": "the database indexes another deployment",
   unconfigured: "search is not configured here",
   error: "its source failed",
   "contract-violation": "the answer did not pass validation",
@@ -196,7 +196,7 @@ export function searchSummary(view: SearchView): string {
     case "idle":
       return "";
     case "searching":
-      return "Searching…";
+      return "Searching";
     case "invalid":
       return view.message ?? "Search for a word, ticker, coin type, launch ID, pool ID or wallet address.";
     case "failed":

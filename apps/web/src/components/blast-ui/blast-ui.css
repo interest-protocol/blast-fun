@@ -6,28 +6,55 @@
  * identical: once for `system` under `prefers-color-scheme: dark`, once for
  * an explicit `data-theme="dark"`.
  *
- * Layout (the Rail, Topbar and page boards, 2026-10-27): a 248px rail, then a
- * column holding the 64px top bar and the page, at most 1180px with 40px
- * gutters (18px on phones); a right column sits 20px from the view. Page
- * titles start 26px under the top bar and keep 20px above the first card.
- * One brand hue.
+ * Desktop reserves the 64px rail and 12px inset. Standalone tools share a
+ * measure inside the page gutters. The trading board and chart can fill the screen.
  */
+
+/*
+ * The corner scale (Jose, 12/8/6/4; 16 for a sheet's top corners), for pages that load this sheet without the kit.
+ * kit.css defines the same five in the board's px on `[data-blast-ui]`; `:where()` has no specificity, so where the
+ * kit is loaded its values win whatever the stylesheet order. Pills and circles use 62.4375rem or 50%.
+ */
+:where([data-blast-ui]) { --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem;
+  --rd-board: 1.375rem; --rd-toolbar: .625rem; --rd-inset: .4375rem; --rd-display: .9375rem;
+  --tab-inset: calc(var(--rd-toolbar) - var(--rd-inset));
+  --buy-edge: color-mix(in srgb, var(--up) 20%, transparent);
+  --sell-edge: color-mix(in srgb, var(--down) 20%, transparent); }
 
 [data-blast-ui] {
   color-scheme: light;
   --bg: #f5f5f7; --card: #ffffff; --raised: #f9f9fb; --track: #ececf0; --hair: var(--blast-light-hair); --hair-2: #d9d9df;
   --ink: #1d1d1f; --ink-2: #3a3a3e; --muted: var(--blast-light-muted); --faint: var(--blast-light-faint);
   /* A card's lit top edge (dark mode) and its hairline. */
-  --card-lit: rgba(255, 255, 255, 0);
-  --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-press: #b8125c; --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
-  --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
+  /*
+   * Matte content, glass on top (Jose picked this direction 2026-12-11): a content card is the
+   * page's own ground with one neutral hairline, and no sheen at all. Sheen, blur and shadow
+   * belong to surfaces that float above the page and will go away again. Light keeps the card
+   * white against the page's grey, which is that separation without the lift.
+   * --glass-ground is stated here too, so the floating tier has a light value of its own rather
+   * than depending on every light path overriding --layer-fill.
+   */
+  --card-sheen: none;
+  --card-ground: var(--card);
+  --glass-ground: #ffffff;
+  --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
   --notification-dot: var(--pink-ink);
-  /* The Known deployer helmet uses the deeper pink on light and the bright one on dark. */
+  /* A verified coin's check uses the deeper pink on light and the bright one on dark. */
   --coin-verified: var(--pink-ink);
-  --coin-post-quantum: #6d35c5;
-  --positive-action:#0f7f48; --on-positive-action:#ffffff; --positive-action-hover:#0b6539;
+  /* The brand accent on a plain surface (the current place in navigation): deeper pink on light, bright on dark. */
+  --pink-accent: var(--pink-ink);
+  /* The RGB that tints a fill toward ink: glass rows and hairlines are this at a low alpha. */
+  --tint-rgb: 15, 14, 19;
+  /* An opaque fill that matches glass, for a sticky footer or fade inside it: the card in light; in dark, the glass's own
+     composite over the page at its lower sheen (#18181e at 78% over #0a0a0d, plus 5% white), which --raised is 10/255 under. */
+  --glass-solid: var(--card);
+  /* Incidental text on glass: the dark glass is lighter than the card, so its faint ink steps up to keep about 3.7:1. */
+  --glass-faint: var(--faint);
+  --coin-post-quantum: #6d35c5; --coin-post-quantum-hover: #52249b;
   --coin-chart-up: #086039; --coin-chart-down: #a81f38;
   --up: var(--blast-light-up); --up-soft: #e7f6ee; --down: var(--blast-light-down); --down-soft: #fdecee; --warn: #8f5400; --warn-soft: #fff4dd; --info: #2456c9; --info-soft: #edf2ff;
+  /* Home lanes (Jose, 2026-12-01): New blue, Graduating pink, Graduated gold. */
+  --c-lane-new: #0a5bc4; --c-lane-mid: #c0125e; --c-lane-done: #8f5400;
   /*
    * Data series (the boards' allocation bars, splits and their keys): 1 violet
    * (coins, the pool), 2 pink (presales, buyers), 3 cyan (to claim, recipients),
@@ -35,6 +62,11 @@
    * the card and on raised tiles.
    */
   --series-1: #9280e5; --series-2: #fa4794; --series-3: #019cb6; --series-4: #b7851e;
+  /* The same hues as text: far enough toward the ink to read at 4.5:1 in both themes. */
+  --series-1-ink: color-mix(in srgb, var(--series-1) 65%, var(--ink)); --series-2-ink: color-mix(in srgb, var(--series-2) 65%, var(--ink));
+  --series-3-ink: color-mix(in srgb, var(--series-3) 65%, var(--ink)); --series-4-ink: color-mix(in srgb, var(--series-4) 65%, var(--ink));
+  /* How strong a glow in a series hue is: light needs the dark, on a light page it is only a tint. */
+  --series-glow: .55;
   /*
    * Split shades (allocation bars, fee splits and their keys), by place in the
    * bar: ink, tint 2, tint 1, tint 3, repeating (splitShades). Tint 1 sits on
@@ -43,28 +75,28 @@
    * reads by order and label, never by hue.
    */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
-  --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
-  --thumb: #ffffff; --thumb-sh: 0 1px 0.1875rem rgba(15, 14, 19, .12), 0 0 0 .5px rgba(15, 14, 19, .16);
-  --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
-  --tip-bg: #0f0e13; --tip-fg: #ffffff; --tip-link: #ff80b8;
+  --on-pink: #ffffff; --chip: #f0f0f3;
+  --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
+  --toolbar-well: var(--seg-track); --toolbar-hover: #f2f2f6; --toolbar-selected: var(--thumb);
+  --scrim: rgba(15, 14, 19, .34); --glass-card: rgba(255, 255, 255, .82);
+  /* The account ball. */
+  --tip-bg: #0f0e13; --tip-fg: #ffffff;
   --toast-bg: var(--card); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+  --mouse-light: color-mix(in srgb, var(--pink) 16%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 7%, transparent); --mouse-light-blend: multiply;
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
   --sh-1: 0 1px 0.125rem rgba(0, 0, 0, .04);
   --sh-2: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0.625rem 1.75rem -1rem rgba(15, 14, 19, .18);
   --sh-hover: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0 0 1px rgba(15, 14, 19, .07);
-  --sh-primary-hover: 0 0.125rem 0.1875rem -1px rgba(0, 0, 0, .1), 0 1px 0 rgba(25, 28, 33, .02), 0 0 0 1px rgba(25, 28, 33, .08);
   --sh-pop: 0 0.125rem 0.375rem rgba(15, 14, 19, .06), 0 1.5rem 3.5rem -1.125rem rgba(15, 14, 19, .32);
   --focus: 0 0 0 0.125rem var(--ink);
-  --glow: rgba(255, 76, 152, .12);
-  --card-shadow: 0 1.875rem 3.75rem -1.875rem rgba(214, 27, 112, .55);
   /* next/font sets --font-geist, --font-geist-mono and --font-bricolage on the root. */
   --font: var(--font-geist, "Geist"), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SF Mono", Menlo, monospace;
   /* OA-32: the display face, only on the wordmark, page and entity titles and hero figures; falls back to Geist. */
   --display: var(--font-bricolage, "Bricolage Grotesque"), var(--font);
-  --s1: 0.1875rem; --s2: 0.3125rem; --s3: 0.5rem; --s4: 0.8125rem; --s5: 1.3125rem; --s6: 2.125rem; --s7: 3.4375rem;
-  /* Corner roles (2026-10-27 redesign): 7 inner, 10 control, 14 tile and large action, 22 card. */
-  --r-xs: 0.5rem; --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
+  /* Retired corner roles (2026-10-27): 7 inner, 10 control, 14 tile and large action, 22 card. Pages outside Home V2
+     still read them until each moves to the scale above; spacing-scale.test.ts keeps them out of Home V2. */
+  --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
   --r-button: 0.625rem; --r-button-lg: 0.875rem;
   /* A thumb or chip inside a 3px-padded track or field: the button radius minus the padding. */
   --r-inner: 0.4375rem;
@@ -73,11 +105,18 @@
   --ease-std: cubic-bezier(.23, 1, .32, 1); --ease-io: cubic-bezier(.77, 0, .175, 1); --ease-drawer: cubic-bezier(.32, .72, 0, 1); --ease: var(--ease-std);
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
   --loading-delay: var(--t4);
+  --toolbar-action: color-mix(in srgb, var(--board-btn-hi), var(--board-btn-lo));
+  --toolbar-motion: 140ms ease-out;
+  --toolbar-sheen: linear-gradient(rgba(255,255,255,.035), rgba(0,0,0,.03));
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
-  --rail: 15.5rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
+  --market-value: var(--ink);
+  --market-emphasis: 700;
+  --market-symbol-weight: 650;
+  --market-detail: color-mix(in srgb, var(--muted) 64%, var(--ink));
+  --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: calc(67.5rem + 2 * var(--page-gutter));
   /* The page title block (PageHeader): space above the title and between it and the first card. */
-  --page-title-top: 1.625rem; --page-title-gap: 1.25rem;
-  --stick-top: 0.8125rem;
+  --page-title-top: 1.5rem; --page-title-gap: 1rem;
+  --stick-top: 0.75rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -85,31 +124,36 @@
     color-scheme: dark;
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
-    --card-lit: rgba(255, 255, 255, .028);
-    --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
-    --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
+    /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
+       blur and shadow belong to the floating tier. These two were the app's own copy of the
+       board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
+       change is only visible once they change here too. */
+    --card-sheen: none;
+    --card-ground: #0a0a0d;
+    --glass-ground: #131318;
+    --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
-  --coin-post-quantum: #c3a1ff;
-    --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
+    --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
+  --coin-post-quantum: #c3a1ff; --coin-post-quantum-hover: #ddc8ff;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
-    --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
+  --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
+    --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-glow: .8;
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
-    --field: #16161b; --chip: #1d1d23;
-    --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
-    --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-    --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
+    --chip: #1d1d23;
+    --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
+    --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
+    --scrim: rgba(0, 0, 0, .6); --glass-card: rgba(18, 18, 23, .8);
+    --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
     --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+    --mouse-light: color-mix(in srgb, var(--pink) 26%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 9%, transparent); --mouse-light-blend: screen;
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
     --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
     --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
     --sh-hover: 0 0 0 1px rgba(255, 255, 255, .11);
-    --sh-primary-hover: 0 0.125rem 0.1875rem -1px rgba(0, 0, 0, .24), 0 1px 0 rgba(0, 0, 0, .04), 0 0 0 1px rgba(255, 255, 255, .04);
     --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
     --focus: 0 0 0 0.125rem var(--ink);
-    --glow: rgba(255, 76, 152, .15);
-    --card-shadow: 0 1.875rem 4.375rem -1.75rem rgba(255, 76, 152, .5);
   }
 }
 
@@ -117,31 +161,80 @@
   color-scheme: dark;
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
-  --card-lit: rgba(255, 255, 255, .028);
-  --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
-  --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
+    /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
+     blur and shadow belong to the floating tier. These two were the app's own copy of the
+     board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
+     change is only visible once they change here too. */
+  --card-sheen: none;
+  --card-ground: #0a0a0d;
+  --glass-ground: #131318;
+  --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
-  --coin-post-quantum: #c3a1ff;
-  --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
+  --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
+  --coin-post-quantum: #c3a1ff; --coin-post-quantum-hover: #ddc8ff;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
-  --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
+  --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
+  --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-glow: .8;
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
-  --field: #16161b; --chip: #1d1d23;
-  --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
-  --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-  --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
+  --chip: #1d1d23;
+  --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
+  --toolbar-well: #0e0e12; --toolbar-hover: #2a2a31; --toolbar-selected: #303037;
+  --scrim: rgba(0, 0, 0, .6); --glass-card: rgba(18, 18, 23, .8);
+  --tip-bg: #f5f4f8; --tip-fg: #0b0a0f;
   --toast-bg: var(--raised); --toast-fg: var(--ink); --toast-link: var(--pink-text);
+  --mouse-light: color-mix(in srgb, var(--pink) 26%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 9%, transparent); --mouse-light-blend: screen;
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
   --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
   --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
   --sh-hover: 0 0 0 1px rgba(255, 255, 255, .11);
-  --sh-primary-hover: 0 0.125rem 0.1875rem -1px rgba(0, 0, 0, .24), 0 1px 0 rgba(0, 0, 0, .04), 0 0 0 1px rgba(255, 255, 255, .04);
   --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
   --focus: 0 0 0 0.125rem var(--ink);
-  --glow: rgba(255, 76, 152, .15);
-  --card-shadow: 0 1.875rem 4.375rem -1.75rem rgba(255, 76, 152, .5);
+}
+
+/*
+ * Glass (menus, popovers, dialogs and the phone tab bar) lets the page show
+ * through, so a fixed grey one step up from the card can match the surface
+ * it sits on. Inside glass the step-up fills are ink tints instead, visible on
+ * any tint behind: tiles (--raised), row highlights (--chip), selected rows
+ * (--track) and hairlines. Kit content reads the root palette (--c-*), so it
+ * keeps the board's values.
+ */
+[data-blast-ui] :is(.k-glass, .k-glass-thick) {
+  --raised: rgba(var(--tint-rgb), .05); --chip: rgba(var(--tint-rgb), .08); --track: rgba(var(--tint-rgb), .1);
+  --hair: rgba(var(--tint-rgb), .12); --hair-2: rgba(var(--tint-rgb), .18);
+  --faint: var(--glass-faint);
+}
+
+@media (prefers-contrast: more) {
+  /* The dark sheen is set at (0,2,0); match it or the gradient survives high contrast. */
+  [data-blast-ui][data-blast-ui] { --card-sheen: none; }
+  [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
+}
+
+/* The account menu uses the thick glass surface over the board. */
+[data-blast-ui] .k-glass-thick.am { --glass-solid: var(--glass-ground); }
+
+/* A sheet's own colour: what sticks to its edge (a CTA, a dock, a picker's search) covers the content without a seam. */
+[data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--glass-ground); --sheet-edge: color-mix(in srgb, rgb(var(--c-fg-rgb, 255, 255, 255)) 10%, var(--card)); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --card: var(--c-raised, var(--raised)); }
+}
+@media (prefers-contrast: more) {
+  [data-blast-ui] [data-sheet-scrim] > .k-glass-thick { --sheet-edge: color-mix(in srgb, rgb(var(--c-fg-rgb, 255, 255, 255)) 40%, var(--card)); }
+}
+
+/* A focused popover keeps its edge and shadow: the shared focus ring (below) would replace them, as it would a Sheet's. */
+[data-blast-ui][data-blast-ui] .k-glass-thick.k-glass-thick:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
+
+/* Bars over a scrolling list (the phone tab bars) keep the thick fill and edge with the thin glass's 1.5rem blur (2026-12-08). */
+[data-blast-ui] .k-glass-thick.glass-bar {
+  -webkit-backdrop-filter: blur(1.5rem) saturate(180%);
+  backdrop-filter: blur(1.5rem) saturate(180%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-blast-ui] .k-glass-thick.glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /*
@@ -155,24 +248,32 @@
  * set is declared twice and must stay identical, as above.
  */
 @media (prefers-reduced-transparency: reduce) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); }
+  [data-blast-ui][data-blast-ui] { --glass-card: var(--card); }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
+  [data-blast-ui][data-blast-ui] { --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  [data-blast-ui][data-blast-ui]:not([data-theme="light"]) { --muted: #b4b3c0; --faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
+  [data-blast-ui][data-blast-ui]:not([data-theme="light"]) { --muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui][data-theme="dark"] { --muted: #b4b3c0; --faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
+  [data-blast-ui][data-blast-ui][data-theme="dark"] { --muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
 }
 
+@media not all and (max-width: 760px) {
+  /* A page reads at most 67.5rem wide, beside the shell's own gutters. Only a coin's terminal takes Home's whole workspace. */
+  [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
+  [data-blast-ui] [data-app-shell]:has([data-coin-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
+}
+/* An opening coin's frame starts under the header, so its ticket sticks to the frame's own top. */
+[data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
+
 @media (max-width: 760px) {
-  /* Mobile board: 18px gutters; the title sits 6px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 3.9375rem); --page-gutter: 1.125rem; --page-title-top: 0.375rem; --page-title-gap: 0.75rem; }
+  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
 }
 
 /*
@@ -191,9 +292,9 @@
  * Phones: 16px up to the 390px phone board, then 4.1026vw, up to 18px.
  * Built on rem, so a person's own text-size setting still scales everything.
  */
-html:has(> body > [data-blast-ui]) { font-size: 1rem; }
+html:has(> body > [data-blast-ui]), html[data-blast-scale] { font-size: 1rem; }
 @media (max-width: 760px) {
-  html:has(> body > [data-blast-ui]) { font-size: clamp(1rem, 4.1026vw, 1.125rem); }
+  html:has(> body > [data-blast-ui]), html[data-blast-scale] { font-size: clamp(1rem, 4.1026vw, 1.125rem); }
 }
 
 html:has(> body > [data-blast-ui]),
@@ -278,7 +379,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 }
 
 :where([data-blast-ui]) * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--hair-2) transparent; }
-:where([data-blast-ui]) :where(button, input, textarea, select) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where([data-blast-ui]) :where(button, input, textarea, select) { font: inherit; letter-spacing: inherit; }
+/* Native checkboxes and radios keep the browser's own colour, so a kit native box draws as the board's does. */
+:where([data-blast-ui]) :where(button, input:not([type="checkbox"], [type="radio"]), textarea, select) { color: inherit; }
 :where([data-blast-ui]) button {
   min-width: 0;
   min-height: 0;
@@ -289,23 +392,48 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
   -webkit-tap-highlight-color: transparent;
 }
 :where([data-blast-ui]) a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-[data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select):focus-visible,
-[data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):focus-visible { outline: none; box-shadow: var(--focus); }
-/* The page's main takes focus from script (leaving Blast mode with B then Esc); it is a landmark, not a control, so it draws no ring. */
-[data-blast-ui] main[tabindex="-1"]:focus-visible { box-shadow: none; }
+/* Kit controls draw the board's own focus outline (kit.css), so this ring skips them. */
+[data-blast-ui] :is(button, a, [tabindex]):not(input, textarea, select, [data-kit] *):focus-visible,
+[data-blast-ui] input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]):not([data-kit] *):focus-visible { outline: none; box-shadow: var(--focus); }
+/* The page's main takes focus from script (leaving Blast mode with B then Esc); it is a landmark, not a control, so it draws no ring. The doubled attribute outranks the ring rule above. */
+[data-blast-ui][data-blast-ui] main[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* A heading the page focuses itself (a sheet's title, a new state) takes focus for screen readers but draws no ring: it is not a control. */
-[data-blast-ui] :is(h1, h2, h3)[tabindex="-1"]:focus-visible { box-shadow: none; }
+[data-blast-ui][data-blast-ui] :is(h1, h2, h3)[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* One inset treatment for standalone fields and their composite wrappers. */
 [data-blast-ui] { --field-focus: inset 0 0 0 0.125rem var(--ink); }
-[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not([data-kit] *, .k-field *, .k-amt *)):focus-visible {
   outline: none;
   border-color: var(--ink);
   box-shadow: var(--field-focus);
 }
+/*
+ * A kit wrapper is the field. `.k-field` and `.k-amt` (kit.css) draw the resting edge and the ring
+ * around everything they hold, so the input inside one draws neither: the rule above skips it, and
+ * this one rings the wrapper. Without the pair, a bare input inside a rounded wrapper painted its
+ * own square inset box inside the wrapper's rounded edge (the Portfolio drawer's Search coin and the
+ * Bridge amounts, 2026-12-11). The ring follows the input's own `:focus-visible`, not the wrapper's
+ * `:focus-within`, so tabbing to a button the field holds (Paste, Max) shows that button's ring and
+ * never two at once.
+ */
+[data-blast-ui] :is(.k-field, .k-amt):has(:is(input, textarea, select):focus-visible) {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: -0.125rem;
+}
+/*
+ * The ring covers the outermost 2 px of the field, which is where the kit paints the 1 px red edge of
+ * a field holding something it cannot use, so a field that is wrong while you are typing in it would
+ * have shown white (2026-12-11). Wrong beats focused: the ring itself turns red and says both.
+ */
+[data-blast-ui] :is(.k-field, .k-amt):has(:is(input, textarea, select):focus-visible):is([aria-invalid="true"], :has(:is(input, textarea, select)[aria-invalid="true"])) {
+  outline-color: var(--c-down, #FF6B7E);
+}
 @media (forced-colors: active) {
-  [data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+  [data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not(.k-field *, .k-amt *)):focus-visible {
     outline: 0.125rem solid Highlight !important;
     outline-offset: -0.125rem;
+  }
+  [data-blast-ui] :is(.k-field, .k-amt):has(:is(input, textarea, select):focus-visible) {
+    outline: 0.125rem solid Highlight;
   }
 }
 :where([data-blast-ui]) ::selection { background: var(--pink-soft-2); color: var(--ink); }
@@ -317,7 +445,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
  * one on focus.
  */
 :where([data-blast-ui]) :where(button, a, [role="button"], input, select, textarea, label, summary) { touch-action: manipulation; }
-:where([data-blast-ui]) :where(button, [role="button"], .btn, .chip, .seg) {
+:where([data-blast-ui]) :where(button, [role="button"], .chip, .k-seg) {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -341,7 +469,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] [hidden]:not([hidden="until-found" i]) { display: none !important; }
 
 /* ---------- shared primitives (tokens.md §9) ---------- */
-[data-blast-ui] .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+[data-blast-ui] .num { font-variant-numeric: tabular-nums; }
+/* The board's figures use tabular-nums alone; the feature setting stays for the older screens. */
+[data-blast-ui] .num:not([data-kit] *) { font-feature-settings: "tnum" 1; }
 /* A ticker ($PIP), the one shared class: whole when it fits its line, broken anywhere only when it cannot,
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }
@@ -351,126 +481,42 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
-/* Cards (System board): one flat surface everywhere, 22px corners, a hairline and a lit top edge instead of a flat slab. */
-[data-blast-ui] .card { background: var(--card); border-radius: var(--r-md); box-shadow: var(--sh-1); }
+/* Cards (System board): one flat surface everywhere, 12px corners, a hairline and a lit top edge instead of a flat slab. */
+[data-blast-ui] .card { background: var(--card); border-radius: var(--rd-l); box-shadow: var(--sh-1); }
 [data-blast-ui] .verified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; }
-/* A person's badge is neutral: an ink seal with a background-coloured check. Classes, not inline styles, so the CSP allows them.
-   The pink Known deployer helmet sits after the ticker or name so it stays distinct from the person's seal and the coin artwork. */
+/* A person's badge is neutral: an ink circle with the check knocked out of it. Classes, not inline styles, so the CSP allows them.
+   A verified coin's pink check sits after the ticker or name so it stays distinct from the person's seal and the coin artwork. */
 [data-blast-ui] .verifiedSeal { fill: var(--ink); }
-[data-blast-ui] .verifiedCheck { stroke: var(--bg); }
-/* The helmet is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
+/* That check is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
 [data-blast-ui] .coinVerified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; fill: var(--coin-verified); }
 [data-blast-ui] .coinPostQuantum { fill: var(--coin-post-quantum); }
 [data-blast-ui] .coinVerified.sm { width: 0.75rem; height: 0.75rem; vertical-align: -0.0625rem; }
 [data-blast-ui] .coinVerified.lg { width: 1.25rem; height: 1.25rem; vertical-align: -0.25rem; }
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
-[data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.3125rem; min-width: 0; max-width: 100%; }
+[data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 100%; }
 [data-blast-ui] .coinNamed.sm { gap: 0.25rem; }
-[data-blast-ui] .coinLegacy { display: inline-flex; align-items: center; flex: none; color: var(--muted); font-size: 0.75rem; font-weight: 600; letter-spacing: normal; }
-/* The coin page's words beside the name: a pink tint with a pink ring, as approved on the board. */
-[data-blast-ui] .coinVerifiedPill { display: inline-flex; align-items: center; gap: 0.4375rem; flex: none; padding: 0.3125rem 0.75rem 0.3125rem 0.375rem; border-radius: 62.4375rem; background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); color: var(--pink-text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 /* A name beside a `.verified` badge: the name ellipsises, the badge never shrinks, at any name length. Its flex parent needs `min-width: 0`. */
 [data-blast-ui] .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-[data-blast-ui] .btn {
-  position: relative; flex-shrink: 0; height: 2.5rem; padding: 0 1.125rem; border-radius: var(--r-button);
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  font-size: 0.875rem; font-weight: 600; white-space: nowrap; letter-spacing: -.01em;
-  transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform var(--t1) var(--ease-std), opacity var(--t2) var(--ease-std);
-}
-/* A busy or done control (a claim's `aria-disabled`) does not press either (OA-31). */
-[data-blast-ui] .btn:active:not([disabled], [aria-disabled="true"]) { transform: scale(.97); }
-[data-blast-ui] .btn svg { width: 1.0625rem; height: 1.0625rem; }
-/* One primary action colour: `.btn-primary` and the shared `Button variant="primary"` read the same `--action` pair. */
-[data-blast-ui] .btn-primary { background: var(--action-fill); color: var(--on-action); box-shadow: var(--control-action-shadow); }
-/* A disabled button's words are often the only reason it is off ("Not enough SUI"): muted on the track, 4.77:1 light, 5.85:1 dark. */
-[data-blast-ui] .btn-primary[disabled] { background: var(--track); color: var(--muted); box-shadow: none; cursor: not-allowed; }
-[data-blast-ui] .btn-quiet { background: var(--control-surface); color: var(--ink); box-shadow: var(--control-shadow); }
-[data-blast-ui] .btn-soft { background: var(--control-surface); color: var(--ink); box-shadow: var(--control-shadow); }
-[data-blast-ui] .btn-ink { background: var(--ink); color: var(--card); }
-[data-blast-ui] .btn-line { background: var(--control-surface); color: var(--ink); box-shadow: var(--control-shadow); }
-[data-blast-ui] .btn-lg { border-radius: var(--r-button-lg); height: 3.4375rem; padding: 0 1.625rem; font-size: 1.0625rem; }
-[data-blast-ui] .btn-sm { height: 2.125rem; padding: 0 0.875rem; font-size: 0.8125rem; }
-[data-blast-ui] .btn-block { width: 100%; }
-[data-blast-ui] .btn kbd { margin: 0 -0.3125rem 0 1px; padding: 0 0.375rem; border-radius: var(--r-inner); box-shadow: inset 0 0 0 1px var(--hair-2); font: 600 var(--text-2xs)/1.125rem var(--mono); color: var(--muted); }
-@media (hover: hover) {
-  [data-blast-ui] .btn-primary:not([disabled], [aria-disabled="true"]):hover { background: var(--action-press); }
-  [data-blast-ui] .btn-primary:not([disabled], [aria-disabled="true"], :focus-visible, :active):hover { box-shadow: var(--sh-primary-hover); }
-  [data-blast-ui] .btn-quiet:hover,
-  [data-blast-ui] .btn-soft:hover { background: var(--control-hover); }
-  [data-blast-ui] .btn-ink:hover { opacity: .86; }
-  [data-blast-ui] .btn-line:hover { background: var(--control-hover); }
-}
-
-[data-blast-ui] .icon-btn {
-  width: 2.25rem; height: 2.25rem; border-radius: 62.4375rem; display: grid; place-items: center; color: var(--muted); flex: none;
-  transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
-}
-[data-blast-ui] .icon-btn svg { width: 1.1875rem; height: 1.1875rem; }
-[data-blast-ui] .icon-btn:active:not([disabled], [aria-disabled="true"]) { transform: scale(.97); }
-/* A press snaps in; the release eases back on the control's own transition (Controls' Button does the same). */
-[data-blast-ui] :is(.btn, .icon-btn):active:not([disabled], [aria-disabled="true"]) { transition-duration: 0s; }
-@media (hover: hover) { [data-blast-ui] .icon-btn:hover { background: var(--chip); color: var(--ink); } }
 
 [data-blast-ui] .av { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: 62.4375rem; flex: none; overflow: hidden; display: block; background: var(--chip); }
 [data-blast-ui] .av :is(img, svg) { width: 100%; height: 100%; display: block; object-fit: cover; border: 0; background: none; }
 [data-blast-ui] .av svg[data-avatar="generated"] { fill: var(--ink-2); }
+/* The kit sizes every picture in an icon button as a glyph; a face fills its circle there too. */
+[data-blast-ui] .k-ib .av svg { width: 100%; height: 100%; }
+/* A switch's icon with no size of its own draws at 16px. */
+:where([data-blast-ui] .k-seg > :is(button, a) > svg:not([width])) { flex: none; width: 1rem; height: 1rem; }
 [data-blast-ui] .av [data-card-edition] { width: 100% !important; height: 100% !important; }
 [data-blast-ui] .av.s18 { width: 1.125rem; height: 1.125rem; }
 [data-blast-ui] .av.s26 { width: 1.625rem; height: 1.625rem; }
-[data-blast-ui] .av.s30 { width: 1.875rem; height: 1.875rem; }
+[data-blast-ui] .av.s30 { width: 2rem; height: 2rem; }
+[data-blast-ui] .av.s24 { width: 1.5rem; height: 1.5rem; }
 [data-blast-ui] .av.s32 { width: 2rem; height: 2rem; }
-[data-blast-ui] .av.s34 { width: 2.125rem; height: 2.125rem; }
+[data-blast-ui] .av.s34 { width: 2rem; height: 2rem; }
 [data-blast-ui] .av.s40 { width: 2.5rem; height: 2.5rem; }
-[data-blast-ui] .av.s89 { width: 5.5625rem; height: 5.5625rem; }
+[data-blast-ui] .av.s89 { width: 5.5rem; height: 5.5rem; }
 
-[data-blast-ui] .wico { width: 2.5rem; height: 2.5rem; border-radius: var(--r-sm); background: var(--chip); display: grid; place-items: center; color: var(--ink-2); flex: none; }
+[data-blast-ui] .wico { width: 2.5rem; height: 2.5rem; border-radius: var(--rd-l); background: var(--chip); display: grid; place-items: center; color: var(--ink-2); flex: none; }
 [data-blast-ui] .wico svg { width: 1.1875rem; height: 1.1875rem; }
-
-/*
- * Segmented control (System board), rendered by `Segmented`/`SegmentedLinks`: a 3px
- * track with 10px corners and a hairline, 32px segments sized to their labels with
- * 16px sides and 13/600 text, and one neutral thumb with 7px corners. `stretch`
- * shares the width equally instead. Sizes: `sm` 28px segments, `chip` 30px (36 total).
- */
-[data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.1875rem; border-radius: var(--r-button); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
-[data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: 2rem; padding: 0 1rem; border-radius: var(--r-inner); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
-[data-blast-ui] .seg :is(button[aria-pressed="true"], button[role="tab"][aria-selected="true"], a[aria-current="page"]) { color: var(--ink); }
-@media (hover: hover) and (pointer: fine) { [data-blast-ui] .seg :is(button, a):hover { color: var(--ink); } }
-/* OA-31 press response (the gate's `.seg button:active`): a segment dips; its thumb is the selection. */
-[data-blast-ui] .seg :is(button:not([disabled], [aria-disabled="true"]), a):active { opacity: .6; transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) { [data-blast-ui] .seg :is(button:not([disabled], [aria-disabled="true"]), a):active { transform: none; opacity: .7; } }
-/* An icon segment keeps its 16px glyph: inside the flex segment it must never shrink (the presale layout toggle drew 4px slivers). */
-[data-blast-ui] .seg :is(button, a) > svg { flex: none; width: 1rem; height: 1rem; }
-[data-blast-ui] .seg[data-size="sm"] :is(button, a) { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
-[data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--r-inner); }
-[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.625rem; }
-[data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; }
-@media (pointer: coarse) {
-  [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { font-size: 16px; }
-}
-/* Chip (Main board's coin sources): 30px segments with 14px sides, so the track is 36px like the chips beside it. */
-[data-blast-ui] .seg[data-size="chip"] :is(button, a) { height: 1.875rem; padding: 0 0.875rem; }
-[data-blast-ui] .seg[data-size="touch"] { gap: 0.5rem; }
-[data-blast-ui] .seg[data-size="touch"] :is(button, a) { min-width: 44px; min-height: max(44px, 2.75rem); padding-inline: 0.625rem; }
-/* Stretched rows share the width equally while it fits; a tight row sizes to its labels, then scrolls rather than overlap. */
-[data-blast-ui] .seg[data-stretch] { display: grid; width: 100%; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-[data-blast-ui] .seg[data-stretch]::-webkit-scrollbar { display: none; }
-[data-blast-ui] .seg[data-stretch] :is(button, a) { min-width: 0; padding-inline: 0.5rem; }
-[data-blast-ui] .seg[data-stretch][data-wrap] { grid-auto-columns: minmax(min-content, 1fr); }
-[data-blast-ui] .seg[data-stretch][data-wrap] button { height: auto; padding: 0.3125rem 0.25rem; white-space: normal; }
-@media (pointer: coarse) {
-  [data-blast-ui] .seg :is(button, a) { min-height: 44px; height: auto; }
-  [data-blast-ui] .seg[data-stretch][data-wrap] button { min-width: 44px; }
-}
-[data-blast-ui] .seg-ind { position: absolute; top: 0.1875rem; bottom: 0.1875rem; left: 0; border-radius: var(--r-inner); background: var(--thumb); box-shadow: var(--thumb-sh); transition: transform 180ms var(--ease-std); }
-/* Unplaced (server render, before the first layout pass) the thumb is hidden rather than a sliver at the left edge. */
-[data-blast-ui] .seg-ind:not([style]) { visibility: hidden; }
-[data-blast-ui] .seg[data-variant="outline"] { background: transparent; box-shadow: none; }
-[data-blast-ui] .seg[data-variant="outline"] .seg-ind { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
-@media (forced-colors: active) {
-  [data-blast-ui] .seg[data-variant="outline"] .seg-ind { outline: 1px solid ButtonText; outline-offset: -1px; }
-}
 
 /*
  * Status chip (`.status`), the one definition for every surface.
@@ -490,9 +536,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
  */
 /* System board: a 24px pill, 10px sides, 12/600. */
 [data-blast-ui] .status {
-  height: 1.5rem; padding: 0 0.625rem; border-radius: 62.4375rem;
+  height: 1.5rem; padding: 0 0.75rem; border-radius: 62.4375rem;
   font-size: 0.75rem; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 0.3125rem; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
 }
 [data-blast-ui] .status:is(.open, [data-tone="open"]) { background: var(--pink-soft); color: var(--pink-text); }
 [data-blast-ui] .status:is(.pending, .upcoming, [data-tone="pending"], [data-tone="upcoming"]) { background: var(--warn-soft); color: var(--warn); }
@@ -503,25 +549,19 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .status:is(.claimable, [data-tone="claimable"]) { background: var(--ink); color: var(--card); }
 
 /* Empty and not-found states (FEATURE-MAP §0.3). */
-[data-blast-ui] .empty { padding: 3.4375rem 1.3125rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); font-size: 0.875rem; }
+[data-blast-ui] .empty { padding: 3rem 1rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); font-size: 0.875rem; }
 [data-blast-ui] .empty b { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
 
 @media (hover: none) { [data-blast-ui] kbd { display: none !important; } }
 @media (pointer: coarse) {
-  [data-blast-ui] .icon-btn { width: 44px; height: 44px; }
-  [data-blast-ui] .btn { height: 44px; }
-  [data-blast-ui] .btn-sm { height: 44px; } /* one touch height, as the shared Button */
   /*
    * The fields the design draws below 16px (FEATURE-MAP-R3 §0.4, §21.1 point
-   * 9): the settings amount, Create's text, address and select fields and a
-   * post's why box. Enumerated as the reference enumerates them, because a
+   * 9): the settings amount and Create's text, address and select fields. Enumerated as the reference enumerates them, because a
    * blanket rule would shrink the fields already above 16px (search,
    * onboarding, the coin amount) instead of lifting the small ones.
    */
   [data-blast-ui] :is(.inline-amt input, .cr-in input, .cr-in.addr input, .cr-sel select) { font-size: 16px; }
-  [data-blast-ui] [data-why-box] textarea { font-size: 16px; }
 }
-@media (max-width: 760px) { [data-blast-ui] .btn kbd { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   /*
@@ -535,107 +575,41 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
     transition-property: opacity, color, background-color, border-color, box-shadow !important; transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
-  /*
-   * A press under reduced motion is `transform: none; opacity: .7` (OA-31,
-   * the gate's version 5; FEATURE-MAP-R3 §0.3 said .75, which the gate keeps
-   * only for Blast mode's own controls). Zeroing the transition above does
-   * not help: the scale is a transform, so it applies instantly rather than
-   * not at all. Every module with a scaled press carries the same fallback.
-   */
-  [data-blast-ui] .btn:active:not([disabled], [aria-disabled="true"]),
-  [data-blast-ui] .icon-btn:active:not([disabled], [aria-disabled="true"]) { transform: none; opacity: .7; }
 }
 
-/* ---------- native page and theme transitions (OA-41); snapshots keep fixed/sticky children anchored ---------- */
+/* ---------- native theme and layout transitions ---------- */
 /* These pseudo-elements inherit from html, outside the scoped motion tokens. */
 html:has([data-blast-ui])::view-transition { pointer-events: none; }
-/* Both directions share this timing. Only the incoming image drifts, leaving the shell anchored. */
-::view-transition-group(.blast-route) { animation-duration: .12s; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-new(blast-home) { animation-name: blast-route-settle; --route-offset: -.25rem; }
-  ::view-transition-new(blast-asset) { animation-name: blast-route-settle; --route-offset: .25rem; }
-}
-@keyframes blast-route-settle { from { opacity: 0; translate: 0 var(--route-offset); } }
 html:has([data-blast-ui])::view-transition-old(root),
 html:has([data-blast-ui])::view-transition-new(root),
 html.blast-theming::view-transition-old(root),
 html.blast-theming::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 @media (prefers-reduced-motion: reduce) {
-  html:has([data-blast-ui])::view-transition-group(root),
-  ::view-transition-group(.blast-route),
-  ::view-transition-old(.blast-route), ::view-transition-new(.blast-route) { animation: none; }
+  html:has([data-blast-ui])::view-transition-group(root) { animation: none; }
 }
 
 /* The charts' required attribution sits at the end of the page on the content edge, never under the rail or the phone tab bar. */
 [data-blast-ui] > [data-chart-attribution] { padding: 0 var(--page-gutter) 1.5rem calc(var(--rail) + var(--page-gutter)); }
-@media (max-width: 760px) { [data-blast-ui] > [data-chart-attribution] { padding: 0 var(--page-gutter) calc(env(safe-area-inset-bottom, 0px) + 6.25rem); } }
+@media (max-width: 760px) { [data-blast-ui] > [data-chart-attribution] { padding: 0 var(--page-gutter) calc(env(safe-area-inset-bottom, 0px) + 6rem); } }
 /* The attribution link keeps a full touch target without moving the line. */
 @media (pointer: coarse) { [data-blast-ui] > [data-chart-attribution] a { display: inline-block; padding-block: 16px; margin-block: -16px; } }
 
 /* Keyboard selection is immediate, including CSS feedback in shared controls. */
-html[data-blast-input="keyboard"] [data-blast-ui] :is(.seg-ind, [data-tab-indicator], button, button *, summary, summary::before) { transition: none !important; }
+html[data-blast-input="keyboard"] [data-blast-ui] :is(.k-thumb, [data-tab-indicator], button, button *, summary, summary::before) { transition: none !important; }
 html[data-blast-input="keyboard"] [data-blast-ui] button:active { transform: none; }
 
-html[data-blast-input="keyboard"]::view-transition-group(.blast-route),
-html[data-blast-input="keyboard"]::view-transition-old(.blast-route),
-html[data-blast-input="keyboard"]::view-transition-new(.blast-route) { animation: none; }
 html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 
 /*
- * A column preference (the rail, the right column) moves as one sidebar, from snapshots rather than an animated grid.
- * The rail, top bar, main column and right column (when there is one) are their own groups, and each group's box
- * slides and resizes from where it was to where it lands. Their images are never scaled: pinned top-left and
- * clipped by the moving box, so the rail's icons stay put while its labels are clipped away and text never
- * stretches. Only the rail crossfades; elsewhere the moving box carries the change. The page itself is not
- * snapshotted, so its background never fades and the overlay passes clicks to whatever is not moving. Keyboard
- * toggles skip the transition (use-shell-prefs.ts); reduced motion has no movement, only a 120ms crossfade of the
- * page.
- */
-@media (prefers-reduced-motion: no-preference) {
-  html.blast-shell-changing { view-transition-name: none; }
-  html.blast-shell-changing [data-shell-rail] { view-transition-name: blast-rail; }
-  html.blast-shell-changing [data-shell-topbar] { view-transition-name: blast-topbar; }
-  html.blast-shell-changing #main[data-shell-column] { view-transition-name: blast-main; }
-  html.blast-shell-changing #aside[data-shell-column] { view-transition-name: blast-aside; }
-}
-html.blast-shell-changing::view-transition { pointer-events: none; }
-/* View-transition pseudo-elements sit outside `[data-blast-ui]`, so the curves below are `--ease-drawer` and `--ease-std` written out. */
-html.blast-shell-changing::view-transition-group(blast-rail), html.blast-shell-changing::view-transition-group(blast-topbar),
-html.blast-shell-changing::view-transition-group(blast-main), html.blast-shell-changing::view-transition-group(blast-aside) { animation-duration: 280ms; animation-timing-function: cubic-bezier(.32,.72,0,1); overflow: clip; }
-html.blast-shell-changing::view-transition-old(blast-rail), html.blast-shell-changing::view-transition-new(blast-rail),
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-new(blast-topbar),
-html.blast-shell-changing::view-transition-old(blast-main), html.blast-shell-changing::view-transition-new(blast-main),
-html.blast-shell-changing::view-transition-old(blast-aside), html.blast-shell-changing::view-transition-new(blast-aside) { width: auto; height: 100%; object-fit: none; object-position: left top; }
-/* The top bar's controls sit at its right end, which never moves; pinned there, they stay put while the bar's left edge travels. */
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-new(blast-topbar) { position: absolute; inset-inline: auto 0; object-position: right top; }
-html.blast-shell-changing::view-transition-old(blast-rail) { animation: blast-snapshot-out 140ms cubic-bezier(.23,1,.32,1) both; }
-html.blast-shell-changing::view-transition-new(blast-rail) { animation: blast-snapshot-in 140ms cubic-bezier(.23,1,.32,1) both; }
-html.blast-shell-changing::view-transition-old(blast-topbar), html.blast-shell-changing::view-transition-old(blast-main), html.blast-shell-changing::view-transition-old(blast-aside) { animation: none; opacity: 0; }
-html.blast-shell-changing::view-transition-new(blast-topbar), html.blast-shell-changing::view-transition-new(blast-main), html.blast-shell-changing::view-transition-new(blast-aside) { animation: none; }
-@keyframes blast-snapshot-out { to { opacity: 0; } }
-@keyframes blast-snapshot-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  html.blast-shell-changing::view-transition-old(root) { animation: blast-snapshot-out 120ms cubic-bezier(.23,1,.32,1) both; }
-  html.blast-shell-changing::view-transition-new(root) { animation: blast-snapshot-in 120ms cubic-bezier(.23,1,.32,1) both; }
-}
-html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root), html[data-blast-input="keyboard"].blast-shell-changing::view-transition-new(root) { animation: none; }
-
-/*
  * Shared controls consume semantic app tokens; features may scope their approved accent.
- * The action is the same Blast pink in both themes with white text: the light fill runs
- * #dc2275 → #d61b70 (4.6:1 → 4.9:1); the dark fill is the System board's #e3307f → #d1196b,
- * at least 4.6:1 behind the label's middle band (4.2:1 only at the very top edge). Dark
- * mode presses to a deeper pink (#bf1463, 6.0:1) rather than the brighter `--pink-press`,
- * which would drop white text below 4.5:1. The action's shadow is its lit top edge
- * (`--control-action-inset`) plus a glow (`--control-action-glow`) that the Button sizes
- * scale; `--control-action-shadow` is the 40px control's (System board: 0 10px 24px -12px).
+ * The primary action is one flat fill, the palette's accent (Jose, 2026-11-14: no gradient). `--action-fill` and the
+ * other `--action-*` tokens are stated once, with the palettes below, so a control cannot have a second look on a
+ * page that skipped them. The action's shadow is its lit top edge (`--control-action-inset`) plus a glow
+ * (`--control-action-glow`).
  */
 [data-blast-ui] {
-  --action:var(--pink-ink);
-  --action-fill:linear-gradient(180deg,#dc2275,var(--pink-ink));
-  --action-press:var(--pink-press);
-  --on-action:var(--on-pink);
+  /* The rail's Launch pill: a quiet tint whose plus carries the pink; hover adds a faint pink ring. */
   --focus-color:var(--ink);
   --control-surface:var(--card);
   --control-hover:var(--raised);
@@ -643,19 +617,20 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --control-highlight:rgba(255,255,255,.7);
   --control-shadow:inset 0 0 0 1px var(--control-edge),inset 0 1px 0 var(--control-highlight),0 1px 0.125rem rgba(15,14,19,.05);
   --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(15,14,19,.06);
-  --control-action-glow:rgba(214,27,112,.55);
-  --control-action-shadow:var(--control-action-inset),0 0.625rem 1.5rem -0.75rem var(--control-action-glow);
   --control-field:var(--raised);
-  --control-field-boundary:#8e8e93;
+  /* A field's edge: 3:1 or more on the page, a card, a track and its own fill, in every palette (theme-roots.test.ts). */
+  --control-field-boundary:color-mix(in srgb, var(--muted) 80%, var(--card));
   --control-field-edge:inset 0 0 0 1px var(--control-field-boundary);
+  --control-field-edge-hover:inset 0 0 0 1px var(--muted);
+  --control-field-wrong:color-mix(in srgb, var(--down) 5%, transparent);
 }
 
 @media (prefers-color-scheme:dark) {
- [data-blast-ui]:not([data-theme="light"]) { --action:var(--pink-ink); --action-fill:linear-gradient(180deg,#e3307f,#d1196b); --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-action-glow:rgba(230,40,120,.8); --action-press:#bf1463; --on-action:#ffffff; --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
+ [data-blast-ui]:not([data-theme="light"]) { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:color-mix(in srgb, var(--muted) 70%, var(--card)); }
 }
-[data-blast-ui][data-theme="dark"] { --action:var(--pink-ink); --action-fill:linear-gradient(180deg,#e3307f,#d1196b); --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-action-glow:rgba(230,40,120,.8); --action-press:#bf1463; --on-action:#ffffff; --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:#6e6e76; }
+[data-blast-ui][data-theme="dark"] { --control-action-inset:inset 0 1px 0 rgba(255,255,255,.22); --control-surface:rgba(255,255,255,.06); --control-hover:rgba(255,255,255,.1); --control-edge:rgba(255,255,255,.07); --control-highlight:rgba(255,255,255,.045); --control-field:rgba(255,255,255,.035); --control-field-boundary:color-mix(in srgb, var(--muted) 70%, var(--card)); }
 @media (prefers-contrast:more) {
- [data-blast-ui][data-blast-ui] { --control-edge:var(--muted); --control-field-edge:inset 0 0 0 1px var(--muted); }
+ [data-blast-ui][data-blast-ui] { --control-edge:var(--muted); --control-field-edge:inset 0 0 0 1px var(--muted); --control-field-edge-hover:inset 0 0 0 1px var(--ink); }
 }
 
 /* Site and Mission Control tokens. */
@@ -663,15 +638,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --brand-mission-canvas: #03080a;
   --brand-landing-canvas: #10171e;
   --brand-installed-canvas: #fbfaf7;
-  --brand-status-light: #f4f3f7;
+  --brand-status-light: #f8f9fd;
   --brand-status-dark: #0b0a0f;
   --blast-light-up: #0f7f48;
   --blast-light-down: #c62a40;
   --blast-light-pink: #ff4c98;
-  --terminal-phosphor: #e6a4bf;
-  --terminal-glass: #0d070a;
-  --terminal-glass-lit: #1c0f16;
-  --terminal-highlight: #ffd4e5;
   --allocation-color-1: #14b8a6;
   --allocation-color-2: #a855f7;
   --allocation-color-3: #3b82f6;
@@ -682,42 +653,23 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --blast-light-muted: #67676c;
   --blast-light-faint: #a1a1a6;
   --blast-light-hair: #e8e8ed;
-  --blast-color-canvas: #fffaf0;
   --blast-color-surface: #f3ecdc;
-  --blast-color-surface-raised: #fffef9;
   --blast-color-ink: #171216;
-  --blast-color-ink-muted: #5f555c;
-  --blast-color-primary: #d30b5d;
-  --blast-color-primary-strong: #8f093f;
-  --blast-color-accent: #ffd739;
-  --blast-color-border-subtle: rgb(23 18 22 / 24%);
-  --blast-font-interface: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --blast-space-1: 0.25rem;
   --blast-space-2: 0.5rem;
+  --row-inset: var(--blast-space-2);
+  --disclosure-gap: var(--blast-space-2);
   --blast-space-3: 0.75rem;
   --blast-space-4: 1rem;
   --blast-space-6: 1.5rem;
   --blast-space-8: 2rem;
-  --blast-space-12: 3rem;
-  --blast-space-16: 4rem;
   --blast-gutter: var(--blast-space-6);
-  --blast-control-height: 44px;
   --blast-border-thin: 0.125rem;
-  --blast-border-strong: 0.125rem;
-  --blast-shadow-sm: 0.25rem 0.25rem 0 var(--blast-color-ink);
   --text-2xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --display-sm: 1rem;
   --display-xl: 2.5rem;
-  --display-fluid-sm: var(--display-sm);
   --display-fluid-xl: clamp(2rem, 5vw, var(--display-xl));
   --display-tracking-sm: 0.03em;
   --display-tracking-xl: -0.035em;
-  --leading-snug: 1.3;
-  --leading-normal: 1.5;
-  --leading-loose: 1.65;
-  --weight-bold: 700;
 }
 
 @media (max-width: 40rem) {
@@ -736,11 +688,14 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-accent: light-dark(#fe4c98, #fe4c98);
   --lp-accent-ink: light-dark(#171218, #101721);
   --lp-accent-text: light-dark(#b8135f, #ff8cbf);
-  --lp-focus: light-dark(#b8135f, #fe4c98);
+  --lp-focus: var(--focus-color, var(--lp-ink));
   --lp-up: light-dark(#1f6e45, #72c89a);
   --lp-down: light-dark(#b0284a, #f7a08a);
   --lp-caution: light-dark(#8a4b00, #e8b25a);
-  --lp-selected: light-dark(#f7edf2, #1b4352);
+  /* The current place: a matte ink wash, the same 10% as Home's rail. */
+  --lp-current: color-mix(in srgb, var(--lp-ink) 10%, transparent);
+  /* Hover on a place that is not current: lighter, like Home's 6% row hover. */
+  --lp-hover-wash: color-mix(in srgb, var(--lp-ink) 6%, transparent);
   --lp-badge: light-dark(#f7edf2, #312e4d);
   /* Hairlines inside tables and inputs only; regions are separated by space. */
   --lp-line: light-dark(rgb(40 20 30 / 14%), rgb(255 255 255 / 12%));
@@ -748,6 +703,210 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --lp-font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
   --lp-radius: 0.75rem;
+}
+
+/* Shared materials for the kit, artwork, charts and trading surfaces.
+ * Generated board colors with dark-mode initial values resolve their fallback here.
+ * Launchpad aliases inherit this palette inside Blast, including portal sheets. */
+[data-blast-ui] {
+  --coin-spawn-tint: color-mix(in srgb, var(--pink) 24%, transparent);
+  --coin-pulse-tint: color-mix(in srgb, var(--pink) 18%, transparent);
+  --coin-graduation-tint: color-mix(in srgb, var(--warn) 24%, transparent);
+  --coin-milestone-tint: color-mix(in srgb, var(--warn) 18%, transparent);
+  --art-0: rgba(10,10,13, 0.0);
+  --art-85: rgba(10,10,13, 0.85);
+  --art-88: rgba(10,10,13, 0.88);
+  --art-edge: #2c2c36;
+  --art-glass: rgb(10 10 13 / 76%);
+  --art-ground: #18181e;
+  /* Pink words on dark art glass (a grid card's HOT pill): the glass is dark in both themes, so the pink is too. */
+  --art-pink: #ff80b8;
+  --bg-tint-94: color-mix(in srgb, var(--bg) 94%, transparent);
+  --black-60: rgba(0,0,0, 0.6);
+  --board-tile-bg: var(--c-fill-hi, #232329);
+  --board-ball-hi: var(--c-ball-hi, #36363e);
+  --board-ball-lo: var(--c-ball-lo, #1d1d23);
+  --board-btn-hi: var(--c-btn-hi, #232329);
+  --board-btn-lo: var(--c-btn-lo, #1a1a20);
+  --board-cyan-ink: var(--c-cyan-ink, #9be5f7);
+  --board-knob: var(--c-knob, #f5f5f7);
+  --board-progress-track: var(--c-track, #22222a);
+  --board-shadow-30: rgba(0, 0, 0, calc(0.3 * var(--c-sh, 1)));
+  --board-shadow-35: rgba(0, 0, 0, calc(0.35 * var(--c-sh, 1)));
+  --board-shadow-45: rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1)));
+  --board-shadow-80: rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
+  --board-shadow-85: rgba(0, 0, 0, calc(0.85 * var(--c-sh, 1)));
+  --board-tint-10: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1);
+  --board-tint-12: rgba(var(--c-fg-rgb, 255, 255, 255), 0.12);
+  --board-tint-14: rgba(var(--c-fg-rgb, 255, 255, 255), 0.14);
+  --board-tint-16: rgba(var(--c-fg-rgb, 255, 255, 255), 0.16);
+  --board-tint-20: rgba(var(--c-fg-rgb, 255, 255, 255), 0.2);
+  --board-tint-4: rgba(var(--c-fg-rgb, 255, 255, 255), 0.04);
+  --board-tint-40: rgba(var(--c-fg-rgb, 255, 255, 255), 0.4);
+  --board-tint-5: rgba(var(--c-fg-rgb, 255, 255, 255), 0.05);
+  --board-tint-6: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
+  --board-tint-7-5: rgba(var(--c-fg-rgb, 255, 255, 255), 0.075);
+  --board-tint-8: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+  --board-tint-9: rgba(var(--c-fg-rgb, 255, 255, 255), 0.09);
+  --board-track: var(--c-track, #2c2c33);
+  --board-violet-ink: var(--c-violet-ink, #c9beff);
+  --bonding-gold: #f4c063;
+  --bonding-highlight: #ffe29a;
+  --buyer-cyan-22: rgba(155,229,247, 0.22);
+  --buyer-green-22: rgba(63,211,139, 0.22);
+  --buyer-green-ink: #7fe5b2;
+  --buyer-pink-ink: #ff80b8;
+  --buyer-rose-22: rgba(255,128,184, 0.22);
+  --buyer-violet-22: rgba(201,190,255, 0.22);
+  --buyer-violet-ink: #c9beff;
+  --creator-cyan: #164a55;
+  --creator-cyan-ink: #9be5f7;
+  --creator-gold: #5c4318;
+  --creator-gold-ink: #f4d08f;
+  --creator-rose: #5a1f3a;
+  --creator-rose-ink: #ffb3cf;
+  --creator-violet: #3b2f66;
+  --creator-violet-ink: #cfc4ff;
+  --cyan-14: rgba(95,214,242, 0.14);
+  --down-on-card-36: color-mix(in srgb, var(--down) 36%, var(--card));
+  --down-on-track-20: color-mix(in srgb, var(--down) 20%, var(--track));
+  --down-on-track-28: color-mix(in srgb, var(--down) 28%, var(--track));
+  --down-tint-10: color-mix(in srgb, var(--down) 10%, transparent);
+  --down-tint-12: color-mix(in srgb, var(--down) 12%, transparent);
+  --down-tint-33: color-mix(in srgb, var(--down) 33%, transparent);
+  --down-tint-57: color-mix(in srgb, var(--down) 57%, transparent);
+  --down-tint-70: color-mix(in srgb, var(--down) 70%, transparent);
+  --glass-ground-tint-94: color-mix(in srgb, var(--glass-ground) 94%, transparent);
+  --gold-14: rgba(244,192,99, 0.14);
+  --gold-22: rgba(244,192,99, 0.22);
+  --gold-glow-55: rgba(255,200,80, 0.55);
+  --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
+  --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
+  --tab-hover: color-mix(in srgb, var(--ink-2), var(--ink) 65%);
+  --ink-on-card-10: color-mix(in srgb, var(--ink) 10%, var(--card));
+  --ink-tint-10: color-mix(in srgb, var(--ink) 10%, transparent);
+  --ink-tint-16: color-mix(in srgb, var(--ink) 16%, transparent);
+  --ink-tint-24: color-mix(in srgb, var(--ink) 24%, transparent);
+  --ink-tint-6: color-mix(in srgb, var(--ink) 6%, transparent);
+  --row-hover: var(--ink-tint-6);
+  --ink-tint-8: color-mix(in srgb, var(--ink) 8%, transparent);
+  --lp-accent: var(--ink);
+  --lp-accent-ink: var(--bg);
+  --lp-accent-text: var(--ink);
+  --lp-badge: var(--chip);
+  --lp-canvas: var(--card);
+  --lp-current: var(--ink-tint-10);
+  --lp-hover-wash: var(--row-hover);
+  --lp-caution: var(--warn);
+  --lp-down: var(--down);
+  --lp-focus: var(--focus-color);
+  --lp-font-mono: var(--mono);
+  --lp-ink: var(--ink);
+  --lp-line: var(--hair);
+  --lp-muted: var(--muted);
+  --lp-radius: var(--rd-l);
+  --lp-raised: var(--chip);
+  --lp-surface: var(--raised);
+  --lp-up: var(--up);
+  --mask-opaque: #000;
+  --muted-on-ink-76: color-mix(in srgb, var(--muted) 76%, var(--ink));
+  --on-art: #f5f5f7;
+  --on-art-muted: #b7b7bf;
+  --on-art-up: #3fd38b;
+  --on-art-down: #ff6b7e;
+  --on-art-warn: #f4c063;
+  --on-art-warn-tint-14: color-mix(in srgb, var(--on-art-warn) 14%, transparent);
+  --pink-glow-22: rgba(255,76,152, 0.22);
+  --pink-text-on-card-12: color-mix(in srgb, var(--pink-text) 12%, var(--card));
+  --pink-text-on-track-20: color-mix(in srgb, var(--pink-text) 20%, var(--track));
+  --pink-text-on-track-28: color-mix(in srgb, var(--pink-text) 28%, var(--track));
+  --pink-text-tint-33: color-mix(in srgb, var(--pink-text) 33%, transparent);
+  --pink-text-tint-57: color-mix(in srgb, var(--pink-text) 57%, transparent);
+  --pink-text-tint-9: color-mix(in srgb, var(--pink-text) 9%, transparent);
+  --shade-12: rgba(15,14,19, 0.12);
+  --board-ink-soft: var(--c-ink-3, var(--ink-2));
+  --board-fill-high: var(--c-fill-hi, var(--chip));
+  --board-fill-secondary: var(--c-fill-2, var(--chip));
+  --shadow-veil: #0008;
+  --up-on-card-36: color-mix(in srgb, var(--up) 36%, var(--card));
+  --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
+  --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
+  --up-tint-33: color-mix(in srgb, var(--up) 33%, transparent);
+  --up-tint-57: color-mix(in srgb, var(--up) 57%, transparent);
+  --up-tint-70: color-mix(in srgb, var(--up) 70%, transparent);
+  --violet-16: rgba(169,152,255, 0.16);
+  --warn-tint-10: color-mix(in srgb, var(--warn) 10%, transparent);
+  --warn-tint-9: color-mix(in srgb, var(--warn) 9%, transparent);
+  --white: #fff;
+  --white-0: rgba(255,255,255, 0.0);
+  --white-11: rgba(255,255,255, 0.11);
+  --white-12: rgba(255,255,255, 0.12);
+  --white-14: rgba(255,255,255, 0.14);
+  --white-16: rgba(255,255,255, 0.16);
+  --white-34: rgba(255,255,255, 0.34);
+  --white-8: rgba(255,255,255, 0.08);
+}
+
+/* The kit supplies the deterministic hue on the artwork itself. */
+[data-blast-ui] [data-face] {
+  --coin-art-gradient: radial-gradient(120% 120% at 28% 18%, var(--white-34), var(--white-0) 52%), linear-gradient(150deg, hsl(var(--face) 72% 56%), hsl(calc(var(--face) + 48) 64% 26%));
+}
+
+[data-blast-ui] .k-btn.txt[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+/* Preference rows share the kit switch behavior and keep the hit area inside each row. */
+[data-blast-ui] button.k-sw.settings {
+  width: 2.75rem;
+  height: max(44px, 2.75rem);
+  background: transparent;
+  box-shadow: none;
+}
+[data-blast-ui] button.k-sw.settings::after { inset: 0; }
+[data-blast-ui] .k-sw.settings::before {
+  inset: calc(50% - .875rem) 0;
+  background: var(--hair-2);
+  opacity: 1;
+  box-shadow: none;
+}
+[data-blast-ui] .k-sw.settings[aria-checked="false"]::before {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+[data-blast-ui] button.k-sw.settings .k-th {
+  /* Center with layout so CSS minification can't fold it into the state transform. */
+  inset: 0;
+  margin: auto;
+  transform: translateX(-.5rem);
+  width: 1.375rem;
+  height: 1.375rem;
+  background: var(--ink);
+  box-shadow: none;
+}
+[data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: var(--ink); }
+[data-blast-ui] button.k-sw.settings[aria-checked="true"] .k-th { background: var(--bg); transform: translateX(.5rem); }
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  [data-blast-ui] .k-sw.settings:not(:disabled):hover::before { background: color-mix(in srgb, var(--hair-2) 85%, var(--ink)); }
+  [data-blast-ui] .k-sw.settings[aria-checked="true"]:not(:disabled):hover::before { background: var(--ink-2); }
+}
+
+/* System paints keep the track, selection, knob and keyboard focus distinct. */
+@media (forced-colors: active) {
+  [data-blast-ui] .k-sw[role="switch"] {
+    forced-color-adjust: none;
+    outline: 0.0625rem solid ButtonText;
+    background: ButtonFace;
+  }
+  [data-blast-ui] .k-sw[role="switch"]::before { background: Highlight; }
+  [data-blast-ui] button.k-sw[role="switch"] .k-th { background: ButtonText; }
+  [data-blast-ui] button.k-sw[aria-checked="true"] .k-th { background: HighlightText; }
+  [data-blast-ui] .k-sw[role="switch"]:focus-visible { outline: 0.125rem solid Highlight; outline-offset: 0.1875rem; }
+  [data-blast-ui] .k-sw.settings[role="switch"]::before { background: ButtonFace; outline: 1px solid ButtonText; }
+  [data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: Highlight; }
+  [data-blast-ui] button.k-sw.settings[aria-checked="true"] .k-th { background: HighlightText; }
+  [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
 }
 
 /* Allocation bars and their legend swatches. */
@@ -771,49 +930,43 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 
 /* Coin marks. */
 .coin-amount { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
-[data-coin-mark] { position: relative; width: 2.125rem; height: 2.125rem; border-radius: var(--r-button); flex: none; display: block; }
+[data-coin-mark] { position: relative; width: 2rem; height: 2rem; border-radius: var(--rd-m); flex: none; display: block; }
 [data-coin-mark] > svg, [data-coin-mark] > img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
 /* A coin image shows once decoded (CoinArtwork), so a failed load never draws the broken-image glyph; without scripts it shows as served. */
 @media (scripting: enabled) { img[data-coin-img]:not([data-ready]) { opacity: 0; } }
 /* Until then a coin mark shows its generated gradient (CoinMark), the same fallback a coin without a logo gets. No `scripting` query: Safari 16 lacks it, and a served image covers the gradient anyway. */
 [data-coin-mark]:has(> img[data-coin-img]:not([data-ready])) { background: var(--coin-fallback, none); }
-[data-coin-mark][data-coin-size="16"] { width: 1rem; height: 1rem; border-radius: var(--r-inner); }
-[data-coin-mark][data-coin-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--r-inner); }
-[data-coin-mark][data-coin-size="22"] { width: 1.375rem; height: 1.375rem; border-radius: var(--r-inner); }
-[data-coin-mark][data-coin-size="32"] { width: 2rem; height: 2rem; border-radius: 0.5625rem; }
-[data-coin-mark][data-coin-size="44"] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--r-sm); }
-[data-coin-mark][data-coin-size="55"] { width: 3.4375rem; height: 3.4375rem; border-radius: var(--r-sm); }
+[data-coin-mark][data-coin-size="14"] { width: .875rem; height: .875rem; border-radius: .25rem; }
+[data-coin-mark][data-coin-size="16"] { width: 1rem; height: 1rem; border-radius: var(--rd-s); }
+[data-coin-mark][data-coin-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--rd-s); }
+[data-coin-mark][data-coin-size="22"] { width: 1.375rem; height: 1.375rem; border-radius: var(--rd-s); }
+[data-coin-mark][data-coin-size="32"] { width: 2rem; height: 2rem; border-radius: 0.5rem; }
+[data-coin-mark][data-coin-size="44"] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--rd-l); }
+[data-coin-mark][data-coin-size="55"] { width: 3.5rem; height: 3.5rem; border-radius: var(--rd-l); }
 [data-coin-mark][data-coin-round][data-coin-size="18"] { border-radius: 62.4375rem; }
 [data-coin-mark][data-coin-round] { border-radius: 62.4375rem; }
 /* The owner kept the 40 px core coin marks round for Portfolio. */
 [data-coin-mark][data-coin-size="40"] { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; /* owner, 2026-10-07: coin marks keep 12px */ }
 [data-coin-mark][data-coin-round][data-coin-size="40"] { border-radius: 62.4375rem; }
-/* SUI's mark is a white disc: a hairline keeps its edge on white surfaces. R3-07's
-   per-key class scopes it to SUI, as the reference does (`.mk-sui[data-coin-round]::after`);
-   USDC's blue disc takes no ring. The colour is the reference's literal, not
-   `var(--hair)`: the disc is white in both themes, and dark's hairline would ring it
-   in near-black (FEATURE-MAP-R3 §21.1 point 3). */
-[data-coin-mark][data-coin-round].mk-sui::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(15, 14, 19, .1); pointer-events: none; }
-
-[data-coin-mark][data-coin-size="28"] { width: 1.75rem; height: 1.75rem; border-radius: var(--r-button); }
-[data-coin-mark][data-coin-size="30"] { width: 1.875rem; height: 1.875rem; border-radius: var(--r-button); }
+[data-coin-mark][data-coin-size="28"] { width: 1.75rem; height: 1.75rem; border-radius: var(--rd-m); }
+[data-coin-mark][data-coin-size="30"] { width: 2rem; height: 2rem; border-radius: var(--rd-m); }
 [data-coin-mark][data-coin-round][data-coin-size="30"] { border-radius: 62.4375rem; }
 [data-coin-monogram] { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: var(--chip); box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--ink-2); font-size: 1rem; font-weight: 600; }
 
 /* Presale artwork and funding progress. */
-[data-blast-ui] [data-progress-bar] { display: block; height: 0.3125rem; border-radius: var(--r-inner); background: var(--track); overflow: hidden; }
+[data-blast-ui] [data-progress-bar] { display: block; height: 0.3125rem; border-radius: var(--rd-s); background: var(--track); overflow: hidden; }
 [data-blast-ui] [data-progress-bar] i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--pink-ink), var(--pink)); transform-origin: left center; }
-[data-blast-ui] [data-artwork-size] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--r-sm); flex: 0 0 auto; position: relative; display: block; }
+[data-blast-ui] [data-artwork-size] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--rd-l); flex: 0 0 auto; position: relative; display: block; }
 [data-blast-ui] [data-artwork-size] > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
-[data-blast-ui] [data-artwork-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--r-inner); }
-[data-blast-ui] [data-artwork-size="34"] { width: 2.125rem; height: 2.125rem; border-radius: var(--r-button); }
+[data-blast-ui] [data-artwork-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--rd-s); }
+[data-blast-ui] [data-artwork-size="34"] { width: 2rem; height: 2rem; border-radius: var(--rd-m); }
 [data-blast-ui] [data-artwork-size="40"] { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; /* owner, 2026-10-07: coin marks keep 12px */ }
-[data-blast-ui] [data-artwork-size="72"] { width: 4.5rem; height: 4.5rem; border-radius: var(--r-md); }
-[data-blast-ui] [data-artwork-size="48"] { width: 3rem; height: 3rem; border-radius: 0.9375rem; }
-[data-blast-ui] [data-artwork-size="50"] { width: 3.125rem; height: 3.125rem; border-radius: 0.9375rem; }
-[data-blast-ui] [data-artwork-size="56"] { width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; }
-[data-blast-ui] [data-artwork-size="60"] { width: 3.75rem; height: 3.75rem; border-radius: 1.125rem; }
-[data-blast-ui] [data-artwork-size="84"] { width: 5.25rem; height: 5.25rem; border-radius: 1.5rem; }
+[data-blast-ui] [data-artwork-size="72"] { width: 4.5rem; height: 4.5rem; border-radius: var(--rd-l); }
+[data-blast-ui] [data-artwork-size="48"] { width: 3rem; height: 3rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="50"] { width: 3rem; height: 3rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="56"] { width: 3.5rem; height: 3.5rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="60"] { width: 3.75rem; height: 3.75rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="84"] { width: 5.25rem; height: 5.25rem; border-radius: 1rem; }
 [data-blast-ui] [data-progress-bar="small"] { height: 0.25rem; }
 [data-blast-ui] [data-artwork-size] > img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
 [data-blast-ui] [data-progress-bar] i[data-csp-style] { width: 0; }
@@ -825,43 +978,805 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui] [data-progress-bar][data-stage="trading"] i { background: var(--ink-2); }
 [data-blast-ui] [data-progress-bar][data-stage="cancelled"] i { background: var(--muted); }
 
+/* Moving neighbours must not intercept a click as they pass the hovered coin. */
+@media (hover: hover) {
+  [data-blast-ui] [data-list-row]:hover { position: relative; z-index: 1; }
+}
+/* Preserve the slot of a ranked row removed during a trade interaction. */
+[data-blast-ui] [data-list-row][inert] { visibility: hidden; }
 [data-blast-ui] .coinActionSurface { position: relative; isolation: isolate; }
 [data-blast-ui] .coinPrimaryAction { position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
 [data-blast-ui] button.coinPrimaryAction { cursor: pointer; }
+/*
+ * Inline, the atom is one of the row's glyph controls, beside the copy button (`.lr2-cp`)
+ * and the project links (`.lr2-so`): the same box, hit area, hover wash, press and focus
+ * ring, which those two kit classes carry too. Only the colour is its own, because the
+ * purple is what says post-quantum; the mark paints its rings from `--coin-post-quantum`,
+ * so hover moves that token rather than `color`.
+ *
+ * A surface that runs a different scale says so with `--coin-post-quantum-link-size` and
+ * its companions: the grid card at 16px, a Blast-mode panel at 28px.
+ */
 [data-blast-ui] .coinPostQuantumLink {
+  position: relative;
   z-index: 2;
+  flex: 0 0 auto;
+  inline-size: var(--coin-post-quantum-link-size, 1.375rem);
+  block-size: var(--coin-post-quantum-link-size, 1.375rem);
+  margin: var(--coin-post-quantum-link-margin, 0);
+  border-radius: var(--coin-post-quantum-link-radius, var(--rd-xs));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: auto;
+  transition: background-color .15s var(--ease-std), transform .16s var(--ease-std);
 }
-[data-blast-ui] .coinPostQuantumLink > span { display: grid; }
-/* Desktop publication links follow the nearby social icons. */
-@media (width > 760px) {
-  [data-blast-ui] .coinPostQuantumLink[data-ui-icon] {
-    --control-height: var(--coin-post-quantum-link-size, 1.25rem);
-    --control-radius: var(--coin-post-quantum-link-radius, var(--rd-xs, var(--r-inner)));
-    --control-surface: transparent;
-    --control-hover: var(--coin-post-quantum-link-hover, transparent);
-    --control-shadow: none;
-    --coin-post-quantum-idle: var(--coin-post-quantum);
-  }
-  [data-blast-ui] .coinPostQuantumLink[data-ui-icon] .coinPostQuantum {
-    width: var(--coin-post-quantum-glyph-size, 0.8125rem);
-    height: var(--coin-post-quantum-glyph-size, 0.8125rem);
-  }
-  [data-blast-ui] .coinPostQuantumLink[data-ui-icon]::after {
-    /* Extend compact links into the surrounding gap without changing their layout. */
-    content: "";
-    position: absolute;
-    inset-block: max(var(--coin-post-quantum-hit-block, -0.125rem), calc((var(--control-height) - 1.75rem) / 2));
-    inset-inline: max(-0.25rem, calc((var(--control-height) - 1.75rem) / 2));
+/*
+ * The area grows down the line only. Sideways it stops at the box, because the row's glyphs
+ * carry negative margins that already close the gap between them: any bleed would put this
+ * link, which paints above them, over the copy button next to it.
+ */
+[data-blast-ui] .coinPostQuantumLink::after { content: ""; position: absolute; inset-block: var(--coin-post-quantum-hit-block, -0.375rem); inset-inline: 0; }
+[data-blast-ui] .coinPostQuantumLink > .coinPostQuantum { inline-size: var(--coin-post-quantum-glyph-size, .8125rem); block-size: var(--coin-post-quantum-glyph-size, .8125rem); vertical-align: 0; }
+/* The rings carry their colour on the inner group, so the fade has to reach it as well. */
+[data-blast-ui] .coinPostQuantumLink .coinPostQuantum, [data-blast-ui] .coinPostQuantumLink .coinPostQuantum > g { transition: fill .15s var(--ease-std), stroke .15s var(--ease-std); }
+[data-blast-ui] .coinPostQuantumLink:active { transform: scale(.97); }
+[data-blast-ui] .coinPostQuantumLink:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0.0625rem; }
+
+/*
+ * A finger needs 44px, and the glyph never claims it with this overlay. Every surface that
+ * carries one stacks its lines, so an overlay large enough would cover the control above or
+ * beside it, and this link paints over them: a press meant for copy would open the explorer.
+ * A surface that is touched grows the box instead, which moves its neighbours rather than
+ * hiding them (DesktopCoinCard.module.css, PhoneCoinRow.module.css).
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .coinPostQuantumLink:hover {
+    background: var(--coin-post-quantum-link-hover, rgba(var(--c-fg-rgb, 255, 255, 255), .08));
+    --coin-post-quantum: var(--coin-post-quantum-hover);
   }
 }
-@supports (color: color-mix(in srgb, black, white)) {
-  @media (width > 760px) and (hover: hover) and (pointer: fine) {
-    [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:hover .coinPostQuantum {
-      --coin-post-quantum: color-mix(in srgb, var(--coin-post-quantum-idle) 85%, var(--ink));
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .coinPostQuantumLink:active { transform: none; opacity: .7; }
+}
+
+/*
+ * The round badge over a coin's artwork is the other place the atom appears. It sits alone
+ * on an image rather than in a row of glyphs, so it keeps its own surface and hit area.
+ */
+[data-blast-ui] .coinPostQuantumLink[data-artwork] {
+  inline-size: var(--s);
+  block-size: var(--s);
+  margin: 0;
+  background: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-blast-ui] .coinPostQuantumLink[data-artwork]::after { content: none; }
+[data-blast-ui] .coinPostQuantumLink[data-artwork] > span {
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--sh-1);
+}
+@media (any-pointer: coarse) {
+  [data-blast-ui] .coinPostQuantumLink.k-ib[data-artwork] { --s: 44px; }
+}
+
+/* The active portal keeps its own motion. Pause ambient loops in place,
+   including generated content. modal-focus.ts consumes finite cues once. */
+:is([data-modal-background], [data-modal-background] *) {
+  &, &::before, &::after {
+    animation-play-state: paused !important;
+    transition: none !important;
+  }
+}
+[data-modal-background] :is([data-home-live-trade], [data-home-trade-flash], .hm-pop) {
+  visibility: hidden !important;
+}
+
+/* Wallet roles carry through the map, balances and transfer receipts. */
+[data-blast-ui] {
+  --wallet-focus: color-mix(in srgb, var(--series-1) 65%, var(--ink));
+  --wallet-dev: var(--warn);
+  --wallet-source: color-mix(in srgb, var(--up) 88%, var(--ink));
+}
+[data-blast-ui][data-theme="dark"] {
+  --wallet-focus: var(--series-1);
+  --wallet-dev: var(--series-4);
+  --wallet-source: var(--up);
+}
+@media (prefers-color-scheme: dark) {
+  [data-blast-ui]:not([data-theme]) {
+    --wallet-focus: var(--series-1);
+    --wallet-dev: var(--series-4);
+    --wallet-source: var(--up);
+  }
+}
+
+/* The stage stays dark in both themes. Its steps share the page surface. */
+[data-blast-ui] {
+  --podium-first: var(--warn);
+  --podium-second: var(--board-violet-ink);
+  --podium-third: var(--pink-text);
+  --podium-beam: linear-gradient(to top, #ff8aca4a, #ffb9e51f);
+}
+[data-blast-ui][data-theme="dark"] {
+  --podium-first: var(--series-4);
+  --podium-second: var(--series-1);
+}
+@media (prefers-color-scheme: dark) {
+  [data-blast-ui]:not([data-theme]) {
+    --podium-first: var(--series-4);
+    --podium-second: var(--series-1);
+  }
+}
+
+/* Only opt in the surface that owns the highlight. Its secondary controls keep their hit areas. */
+[data-blast-ui] [data-ui-row] :is(button:not([role="switch"]), a) { --control-hover: transparent; }
+[data-blast-ui] [data-ui-row] :is(button, a):focus-visible,
+[data-blast-ui] [data-ui-row]:focus-visible {
+  outline: .125rem solid var(--focus-color);
+  outline-offset: -.125rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] [data-ui-row]:hover { background-color: var(--row-hover); }
+  [data-blast-ui] [data-ui-row] :is(button:not([role="switch"]), a):hover {
+    color: var(--pink-text);
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] [data-ui-row] { transition: background-color var(--t1) var(--ease-std); }
+}
+
+/* The dark fade a coin picture's price line stands on, in every theme. The line's own dark edge carries it over light
+   artwork where the fade is still thin. */
+[data-blast-ui] .k-art-fade {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 45%;
+  background: linear-gradient(to bottom, var(--art-0), var(--art-88));
+  pointer-events: none;
+}
+[data-blast-ui] .k-art-fade ~ .k-spark {
+  filter: drop-shadow(0 1px 0 var(--art-88)) drop-shadow(0 -1px 0 var(--art-88)) drop-shadow(0 0 1px var(--art-88));
+}
+
+/* Shared controls on fixed dark card artwork, independent of the page theme. */
+[data-blast-ui] .k-on-art {
+  color: var(--on-art);
+  background-color: var(--art-ground);
+  --c-ink: var(--on-art);
+  --c-muted: var(--on-art-muted);
+  --c-fg-rgb: 255, 255, 255;
+  --toolbar-well: var(--c-seg-track);
+  --toolbar-selected: var(--c-selection);
+  --toolbar-action: var(--c-selection);
+  --toolbar-hover: var(--c-seg-edge);
+  --home-control: var(--c-seg-track);
+  --home-control-on: var(--c-selection);
+  --ink: var(--on-art);
+  --ink-2: var(--on-art);
+  --muted: var(--on-art-muted);
+  --c-ink-2: var(--on-art);
+  --seg-edge: var(--c-seg-edge);
+  --toolbar-field-edge: var(--c-seg-edge);
+  --c-seg-track: #151519;
+  --c-seg-edge: #26262c;
+  --c-selection: #29292f;
+  --c-fill: var(--c-selection);
+  --board-tint-8: rgba(255, 255, 255, 0.08);
+  --board-violet-ink: #c9beff;
+  --board-cyan-ink: #9be5f7;
+  --warn: var(--on-art-warn);
+}
+
+/*
+ * The palettes, from the approved Home artifact. Every page root names one in `data-applied-palette`: Blast by default,
+ * then the stored choice before the first paint (`bootShellPrefs`). The base tokens above are only what palettes share,
+ * so a root without the attribute is not a Blast screen (theme-roots.test.ts).
+ */
+[data-blast-ui][data-blast-ui][data-applied-palette="dracula"] {
+  --pink: #bd93f9;
+  --on-pink: #1e1f29;
+  --pink-ink: #bd93f9;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(189,147,249,.33);
+  --bg: #1e1f29;
+  --bg-rgb: 30,31,41;
+  --glass-rgb: 48,50,64;
+  --card: #282a36;
+  --raised: #303240;
+  --track: #393b4e;
+  --ink: #f8f8f2;
+  --ink-2: #e1e1ef;
+  --muted: #bcc1dc;
+  --faint: #bcc1dc;
+  --hair: #393b4e;
+  --hair-2: #494d65;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="night-owl"] {
+  --pink: #82d9fa;
+  --on-pink: #011627;
+  --pink-ink: #82d9fa;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(130,217,250,.33);
+  --bg: #011627;
+  --bg-rgb: 1,22,39;
+  --glass-rgb: 12,41,67;
+  --card: #071f35;
+  --raised: #0c2943;
+  --track: #12334f;
+  --ink: #e5f4ff;
+  --ink-2: #c6e4f8;
+  --muted: #a1c3de;
+  --faint: #a1c3de;
+  --hair: #12334f;
+  --hair-2: #224969;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="cobalt2"] {
+  --pink: #ffc600;
+  --on-pink: #122738;
+  --pink-ink: #ffc600;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(255,198,0,.33);
+  --bg: #122738;
+  --bg-rgb: 18,39,56;
+  --glass-rgb: 27,61,86;
+  --card: #193549;
+  --raised: #1b3d56;
+  --track: #1f4662;
+  --ink: #ffffff;
+  --ink-2: #d2ecff;
+  --muted: #b1d1e6;
+  --faint: #b1d1e6;
+  --hair: #1f4662;
+  --hair-2: #2b5877;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="tokyo-night"] {
+  --pink: #829fff;
+  --on-pink: #16161e;
+  --pink-ink: #829fff;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(130,159,255,.33);
+  --bg: #16161e;
+  --bg-rgb: 22,22,30;
+  --glass-rgb: 34,36,54;
+  --card: #1a1b26;
+  --raised: #222436;
+  --track: #292d43;
+  --ink: #d3deff;
+  --ink-2: #becdf8;
+  --muted: #aab8dc;
+  --faint: #aab8dc;
+  --hair: #292d43;
+  --hair-2: #394263;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="one-dark"] {
+  --pink: #e5c07b;
+  --on-pink: #21252b;
+  --pink-ink: #e5c07b;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(229,192,123,.33);
+  --bg: #21252b;
+  --bg-rgb: 33,37,43;
+  --glass-rgb: 44,49,60;
+  --card: #282c34;
+  --raised: #2c313c;
+  --track: #343a46;
+  --ink: #eef2f8;
+  --ink-2: #cbd1dd;
+  --muted: #b7c0cf;
+  --faint: #b7c0cf;
+  --hair: #343a46;
+  --hair-2: #464e5f;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="monokai"] {
+  --pink: #a6e22e;
+  --on-pink: #1e1f1b;
+  --pink-ink: #a6e22e;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(166,226,46,.33);
+  --bg: #1e1f1b;
+  --bg-rgb: 30,31,27;
+  --glass-rgb: 48,49,43;
+  --card: #272822;
+  --raised: #30312b;
+  --track: #383a32;
+  --ink: #f8f8f2;
+  --ink-2: #e1e3d8;
+  --muted: #bfc1b6;
+  --faint: #bfc1b6;
+  --hair: #383a32;
+  --hair-2: #4b4d43;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="solarized-dark"] {
+  --pink: #40c2b9;
+  --on-pink: #002b36;
+  --pink-ink: #40c2b9;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(64,194,185,.33);
+  --bg: #002b36;
+  --bg-rgb: 0,43,54;
+  --glass-rgb: 11,62,75;
+  --card: #073642;
+  --raised: #0b3e4b;
+  --track: #104654;
+  --ink: #fdf6e3;
+  --ink-2: #eee8d5;
+  --muted: #b3c8c9;
+  --faint: #b3c8c9;
+  --hair: #104654;
+  --hair-2: #205866;
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="ember"] {
+  --pink: #ffab73;
+  --on-pink: #151210;
+  --pink-ink: #ffab73;
+  --pink-text: color-mix(in srgb,var(--pink) 78%,white);
+  --pink-line: rgba(255,171,115,.33);
+  --bg: #151210;
+  --bg-rgb: 21,18,16;
+  --glass-rgb: 41,35,32;
+  --card: #1f1b1a;
+  --raised: #292320;
+  --track: #332c29;
+  --ink: #fff5ee;
+  --ink-2: #e5d7cf;
+  --muted: #c7b5a9;
+  --faint: #c7b5a9;
+  --hair: #332c29;
+  --hair-2: #463b35;
+}
+/* Sui Coins, our first website: its white cards, grey steps and one strong blue. */
+[data-blast-ui][data-blast-ui][data-applied-palette="sui-coins"] {
+  --picker-accent: #0053db;
+  --picker-on-accent: #ffffff;
+  --picker-panel: #ffffff;
+  --home-accent: #0053db;
+  --home-on-accent: #ffffff;
+  --bg: #f8f9fd;
+  --bg-rgb: 248,249,253;
+  --card: #ffffff;
+  --glass-rgb: 255,255,255;
+  --raised: #f3f3f7;
+  --track: #ededf1;
+  --ink: #1b1b1f;
+  --ink-2: #46464a;
+  --muted: #5e5e62;
+  --faint: #636367;
+  --hair: #e2e2e6;
+  --hair-2: #c6c6ca;
+  --pink: #0053db;
+  --pink-ink: #0053db;
+  --on-pink: #ffffff;
+  --pink-text: #0053db;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
+}
+
+
+/* Home controls and the picker share the same selection and text roles. */
+[data-blast-ui] {
+  --picker-panel: var(--card);
+  --picker-accent: var(--pink);
+  --picker-on-accent: var(--on-pink);
+  --picker-tile: color-mix(in srgb, var(--ink) 5%, var(--picker-panel));
+  --picker-edge: color-mix(in srgb, var(--ink) 5%, transparent);
+  --picker-hover: color-mix(in srgb, currentColor 32%, transparent);
+}
+[data-swatch="dracula"] { --scale-1: #382c4a; --scale-2: #6d5690; --scale-3: #a883dd; --scale-4: #d8c0ff; }
+[data-swatch="night-owl"] { --scale-1: #21363f; --scale-2: #416a7a; --scale-3: #63a2bb; --scale-4: #82d9fa; }
+[data-swatch="cobalt2"] { --scale-1: #3f310c; --scale-2: #7a5f16; --scale-3: #bb9217; --scale-4: #ffc600; }
+[data-swatch="tokyo-night"] { --scale-1: #28314f; --scale-2: #4e6099; --scale-3: #829fff; --scale-4: #bbccff; }
+[data-swatch="one-dark"] { --scale-1: #3b3120; --scale-2: #73603f; --scale-3: #b09460; --scale-4: #e5c07b; }
+[data-swatch="monokai"] { --scale-1: #293910; --scale-2: #526e1f; --scale-3: #7da929; --scale-4: #a6e22e; }
+[data-swatch="solarized-dark"] { --scale-1: #153a37; --scale-2: #29706b; --scale-3: #3baca4; --scale-4: #96ded7; }
+[data-swatch="ember"] { --scale-1: #432d1e; --scale-2: #82583c; --scale-3: #c8875c; --scale-4: #ffab73; }
+
+[data-blast-ui][data-blast-ui][data-applied-palette="blast"] {
+  --picker-accent: #ff4c98;
+  --picker-on-accent: #08090c;
+  --home-accent: #c11665;
+  --home-on-accent: #ffffff;
+  --bg: #000;
+  --bg-rgb: 0,0,0;
+  --card: #0f0f0f;
+  --raised: #151515;
+  --track: #202020;
+  --thumb: #292929;
+  --ink: #fff;
+  --ink-2: #cdcdcd;
+  --muted: #a0a0a0;
+  --faint: #929292;
+  --hair: #1e1e1e;
+  --hair-2: #303030;
+  --picker-panel: var(--card);
+  --card-ground: var(--bg);
+  --chip: var(--raised);
+  --glass-ground: var(--card);
+  --glass-rgb: 15,15,15;
+  --home-menu-fill: var(--card);
+  --home-glass-fill: var(--card);
+  --home-glass-filter: none;
+  --home-glass-edge: inset 0 0 0 1px var(--ink-tint-6);
+  --toolbar-sheen: none;
+  --toolbar-action: var(--raised);
+  --toolbar-hover: var(--track);
+  --toolbar-selected: var(--thumb);
+  --toolbar-well: var(--card);
+  --toolbar-field-edge: var(--hair);
+  --toolbar-edge: var(--home-glass-edge);
+  --tone-hover-a: .04;
+  --seg-track: var(--raised);
+  --seg-edge: var(--hair);
+  --home-stage-display: block;
+  --home-board-base: var(--bg);
+  --home-board-edge: var(--home-glass-edge);
+  --home-rail-fill: var(--bg);
+  --home-rail-edge: none;
+
+  /* A short list and an infinite list should both reach black on the first screen. */
+  @media (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    --home-board-fill: linear-gradient(160deg, var(--card) 30%, var(--bg) 78%)
+      top / 100% min(100%, 36rem) no-repeat var(--bg);
+  }
+
+  & [data-phone-home] [role="tablist"] {
+    box-shadow: inset 0 -1px var(--ink-tint-6);
+  }
+  & [data-desktop-home] :is(.hm-tabs, .hm-view.k-seg) {
+    background: var(--card);
+    box-shadow: var(--home-glass-edge);
+  }
+}
+
+[data-blast-ui][data-blast-ui][data-applied-palette="sui"] {
+  --picker-accent: #52aaff;
+  --picker-on-accent: #08090c;
+  --picker-panel: #131518;
+  --home-accent: #298dff;
+  --home-on-accent: #040912;
+  --bg: #000000;
+  --bg-rgb: 0,0,0;
+  --card: #131518;
+  --glass-rgb: 19,21,24;
+  --raised: #222529;
+  --track: #222529;
+  --ink: #fff;
+  --ink-2: #c9c9d3;
+  --muted: #acb4c0;
+  --faint: #acb4c0;
+  --hair: color-mix(in srgb,var(--ink) 10%,var(--card));
+  --hair-2: color-mix(in srgb,var(--ink) 16%,var(--card));
+  --pink: #298dff;
+  --pink-ink: #298dff;
+  --on-pink: #040912;
+  --pink-text: #63afff;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
+}
+
+[data-blast-ui][data-blast-ui][data-applied-palette="solana"] {
+  --picker-accent: #b380ff;
+  --picker-on-accent: #08090c;
+  --picker-panel: #15131b;
+  --home-accent: #8031e5;
+  --home-on-accent: #ffffff;
+  --bg: #000000;
+  --bg-rgb: 0,0,0;
+  --card: #0d0c11;
+  --glass-rgb: 13,12,17;
+  --raised: #1c1b22;
+  --track: #1c1b22;
+  --ink: #fff;
+  --ink-2: #c9c9d3;
+  --muted: #b7b6c1;
+  --faint: #b7b6c1;
+  --hair: color-mix(in srgb,var(--ink) 10%,var(--card));
+  --hair-2: color-mix(in srgb,var(--ink) 16%,var(--card));
+  --pink: #9945ff;
+  --pink-ink: #8031e5;
+  --on-pink: #ffffff;
+  --pink-text: #c298ff;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
+
+  & nav [aria-current="page"] svg { color: #14f195; }
+}
+
+[data-blast-ui][data-blast-ui][data-applied-palette="bitcoin"] {
+  --picker-accent: #a74b00;
+  --picker-on-accent: #ffffff;
+  --picker-panel: #ffffff;
+  --home-accent: #ff9500;
+  --home-on-accent: #13161f;
+  --bg: #ffffff;
+  --bg-rgb: 255,255,255;
+  --card: #ffffff;
+  --glass-rgb: 255,255,255;
+  --raised: #f7f7f7;
+  --track: #f7f7f7;
+  --ink: #1c1f30;
+  --ink-2: #4a4b51;
+  --muted: #646464;
+  --faint: #646464;
+  --hair: color-mix(in srgb,var(--ink) 10%,var(--card));
+  --hair-2: color-mix(in srgb,var(--ink) 16%,var(--card));
+  --pink: #ff9500;
+  --pink-ink: #ff9500;
+  --on-pink: #13161f;
+  --pink-text: #974500;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
+
+  & footer {
+    --bg: #090c14;
+    --home-glass-fill: #090c14;
+    background: #090c14;
+    --board-ink-soft: #e2e4e9;
+    --thumb: #272c38;
+    --c-muted: #c5c6cb;
+    --focus-color: #fff;
+    --c-ink: #fff;
+    --ink: #ffffff;
+    --ink-2: #e2e4e9;
+    --muted: #c5c6cb;
+    --pink-text: var(--pink);
+  }
+  & footer button { color: var(--muted); }
+  & :is([data-header-sign-in], .tab-ln-c) {
+    box-shadow: inset 0 0 0 1px var(--picker-accent);
+  }
+}
+
+/* The kit writes its own greys for the dark theme: a raised button, a track, a face with no picture, the glass. A palette keeps
+   the same steps of light but takes them from its own colours. The weight beats the kit's; the phone's button rule below beats this. */
+[data-blast-ui][data-blast-ui][data-applied-palette] { --c-glass-rgb: var(--glass-rgb); }
+[data-blast-ui][data-theme="dark"][data-applied-palette] {
+  --c-btn-hi: color-mix(in srgb, var(--ink) 6%, var(--raised));
+  --c-btn-lo: color-mix(in srgb, var(--ink) 3%, var(--raised));
+  --c-track: color-mix(in srgb, var(--ink) 10%, var(--raised));
+  --c-track-hi: color-mix(in srgb, var(--ink) 14%, var(--raised));
+  --c-ball-hi: var(--c-track-hi);
+  --c-ball-lo: color-mix(in srgb, var(--ink) 3%, var(--raised));
+  /* Darker than a switch's track: a coin's progress reads against it. */
+  --board-progress-track: color-mix(in srgb, var(--ink) 4%, var(--raised));
+}
+
+/* Shared Home glass. The floating controls use the same material.
+   Keep the opaque base for increased contrast and reduced transparency. */
+[data-blast-ui] {
+  /* The phone's filters, switches and floating bars: one fill at rest, one for the chosen part. Set on the
+     root, so a bar made of glass (which re-tints --track) still gets the page's own colour. */
+  --home-control: var(--track);
+  --home-control-on: color-mix(in srgb, var(--ink) 10%, var(--track));
+  /* A phone's quiet buttons, ours and the kit's, rest on that same fill. The weight beats the kit's light and dark blocks. */
+  @media (max-width: 760px) {
+    &[data-blast-ui][data-blast-ui] {
+      --control-surface: var(--home-control);
+      --c-btn-hi: var(--home-control);
+      --c-btn-lo: var(--home-control);
+    }
+    /* An unready kit button matches ours, which rests on --track. */
+    & .k-btn:is(:disabled, [aria-disabled="true"]) { --c-fill: var(--home-control); }
+    /* Swap's fields, chips and flip take it too. */
+    & .sw-dlg {
+      --chip: var(--home-control);
+      --c-fill: var(--home-control);
+      --c-fill-hi: var(--home-control);
+      --c-selection: var(--home-control-on);
+    }
+  }
+  /* A stage's own colour, pulled toward the ink so the chosen name reads at 4.5:1 on that fill in every palette. */
+  --home-lane-new: color-mix(in srgb, var(--info) 70%, var(--ink));
+  --home-lane-bonding: color-mix(in srgb, var(--pink-text) 70%, var(--ink));
+  --home-lane-graduated: color-mix(in srgb, var(--warn) 70%, var(--ink));
+  --home-toolbar-mask: linear-gradient(var(--mask-opaque) 80%, rgb(0 0 0 / 74%) 84%, rgb(0 0 0 / 21%) 94%, transparent);
+  --home-dock-mask: linear-gradient(transparent, rgb(0 0 0 / 26%) 7%, rgb(0 0 0 / 76%) 16%,
+      rgb(0 0 0 / 52%) 36%, rgb(0 0 0 / 78%) 73%, var(--mask-opaque) 85%);
+  /* The page colour fading out under the phone's tabs row and behind its floating bars. The lanes fade is
+     solid past the lane pill's foot. */
+  --home-phone-tabs-fade: linear-gradient(color-mix(in srgb, var(--bg) 90%, transparent),
+    color-mix(in srgb, var(--bg) 35%, transparent) 55%, transparent);
+  --home-phone-dock-fade: linear-gradient(to top, var(--bg) 30%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 91%, transparent);
+  --home-phone-lanes-fade: linear-gradient(to top, var(--bg) 67%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 91%, transparent);
+  --home-glass-fill: var(--raised);
+  --home-glass-filter: none;
+  --home-glass-edge: inset 0 0 0 1px var(--hair-2);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    [data-blast-ui] {
+      --home-glass-fill: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.035) 36%, rgba(255,255,255,.05)),
+        rgba(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)), .78);
+      /* Account text must remain readable over bright coin artwork. */
+      --home-menu-fill: rgba(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)), .92);
+      --home-glass-filter: blur(2.5rem) saturate(180%);
+      --home-glass-edge: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(var(--tint-rgb),.07),
+        0 1.75rem 4rem -1.5rem rgba(0,0,0,calc(.85 * var(--c-sh,1))), 0 0.125rem 0.375rem rgba(0,0,0,calc(.3 * var(--c-sh,1)));
     }
   }
 }
-@media (any-pointer: coarse) {
-  [data-blast-ui] .coinPostQuantumLink[data-ui-icon] { --control-height: 44px; }
+
+/* The kit puts 8px between touch segments; the phone's two-part View switch has none, held or not. */
+[data-blast-ui] [data-phone-home] .k-seg[aria-label="View"] { --gap: 0px; }
+
+[data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) {
+  box-shadow: none;
+  border: none;
+  background: transparent;
+  padding-inline: 0;
+  font-size: 0;
+  gap: 0;
 }
+[data-blast-ui] :is([data-desktop-home], [data-phone-home]) :is(.lr-hot, .lr2-hot, .gc-hot, .lg-hot) svg {
+  width: .875rem;
+  height: .875rem;
+}
+[data-blast-ui][data-applied-palette] .am.k-glass-thick {
+  --muted: var(--ink-2);
+  --glass-solid: rgb(var(--glass-rgb, var(--c-glass-rgb, 22,22,28)));
+  background: var(--home-menu-fill, var(--glass-solid));
+  box-shadow: var(--home-glass-edge);
+  -webkit-backdrop-filter: var(--home-glass-filter);
+  backdrop-filter: var(--home-glass-filter);
+}
+
+/* The fallback initial shares the same contrast as the account name on glass. */
+[data-blast-ui][data-applied-palette] :is(.am, .m-pm).k-glass-thick .k-av span { color: var(--ink); }
+
+/* All accent controls, including ported kit controls, inherit the active palette. */
+[data-blast-ui][data-applied-palette] {
+  --home-accent: var(--pink-ink);
+  --control-action-glow: color-mix(in srgb, var(--home-accent) 35%, transparent);
+  --action-fill: var(--home-accent);
+  --on-action: var(--home-on-accent);
+  --home-on-accent: var(--on-pink);
+  --pink-accent: var(--home-accent);
+  --pink-soft: color-mix(in srgb, var(--home-accent) 12%, transparent);
+  --pink-soft-2: color-mix(in srgb, var(--home-accent) 20%, transparent);
+  --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
+}
+/* Working, done, and Sign in while the session is read are not refusals: they keep the accent, not the kit's disabled grey. */
+[data-blast-ui][data-applied-palette] :is(.k-btn.pri:is([aria-busy="true"], .is-ok), [data-header-sign-in]) {
+  background: var(--action-fill);
+  color: var(--on-action);
+}
+
+[data-blast-ui][data-applied-palette] :is([data-header-sign-in], [data-header-launch], .k-btn.pri):focus-visible {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: 0.125rem;
+}
+[data-blast-ui][data-applied-palette] :is([data-header-sign-in], .k-btn.pri, [data-header-launch]):not(:disabled, [aria-disabled="true"]):active {
+  filter: brightness(.94);
+}
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) .lr-rsvg:not([data-t="4"]) .fl {
+  stroke: var(--home-accent);
+  animation-name: none;
+  filter: none;
+}
+/* The phone card writes the same progress as a figure and a bar. Its grey to pink steps are Blast's own, and too pale to read on a light card. */
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) span[data-ring]:not([data-gold]) { --ring: var(--pink-text); }
+[data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
+  fill: var(--pink);
+}
+[data-blast-ui][data-applied-palette] .k-vb {
+  background-color: var(--picker-accent);
+}
+
+[data-blast-ui][data-applied-palette] .tab-ln-c {
+  box-shadow: var(--control-action-inset), 0 0 0 0.25rem var(--bg), 0 0.625rem 1.375rem -0.5rem var(--control-action-glow);
+}
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
+  --thumb: color-mix(in srgb, var(--ink) 10%, var(--track));
+  --c-selection: var(--thumb);
+  --card-ground: var(--card);
+  --card-sheen: none;
+  --c-seg-edge: var(--hair);
+  --seg-track: var(--track);
+  --c-seg-track: var(--track);
+  --chip: var(--raised);
+  --glass-ground: var(--card);
+  --toolbar-action: var(--raised);
+  --toolbar-hover: var(--track);
+  /* These cards are lighter or their greens and reds deeper than Blast's, so a stronger fill would swallow the words. */
+  --trade-hover: 17%;
+  --trade-press: 20%;
+  /* Mixed from the card, not from the track: an open portfolio or the coin you are on writes a gain or a loss on it. */
+  --toolbar-selected: color-mix(in srgb, var(--ink) 12%, var(--card));
+}
+
+[data-blast-ui] {
+  /* Home's Buy and Sell: the fill at rest, under the pointer, and pressed or open. The words keep the full colour on all three. */
+  --trade-hover: 26%;
+  --trade-press: 32%;
+  --home-down-rest: color-mix(in srgb,var(--down) 13%,var(--card));
+  --home-down-hover: color-mix(in srgb,var(--down) var(--trade-hover),var(--card));
+  --home-down-press: color-mix(in srgb,var(--down) var(--trade-press),var(--card));
+  --home-pink-12: color-mix(in srgb,var(--pink) 12%,var(--bg));
+  --home-up-rest: color-mix(in srgb,var(--up) 13%,var(--card));
+  --home-up-hover: color-mix(in srgb,var(--up) var(--trade-hover),var(--card));
+  --home-up-press: color-mix(in srgb,var(--up) var(--trade-press),var(--card));
+}
+[data-blast-ui][data-applied-palette]:not([data-applied-palette="blast"]) {
+  --toolbar-well: var(--raised);
+  --seg-edge: var(--hair);
+  --toolbar-field-edge: var(--hair-2);
+}
+
+/* Keep signed market moves legible in both the kit and Home rows. */
+[data-blast-ui][data-blast-ui][data-applied-palette] {
+  --up: #58e5aa;
+  --down: #ff899b;
+  --c-up: var(--up);
+  --c-down: var(--down);
+  /* The kit's own names for these. They sit at this weight so the palette wins whichever sheet loads last. */
+  --c-bg-rgb: var(--bg-rgb);
+  --c-pink-ink: var(--home-accent);
+  --c-pink-text: var(--pink-text);
+  --c-pink-line: var(--pink-line);
+}
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="bitcoin"]) {
+  --up: #046a43;
+  --down: #b81d3e;
+  --toolbar-selected: #dedee3;
+}
+/* The four palettes with the lightest chosen fill need a lighter red to stay readable on it. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="cobalt2"], [data-applied-palette="one-dark"], [data-applied-palette="solarized-dark"]) {
+  --down: #ffa3b1;
+}
+
+/* The editor palettes sit on a lighter ground, so the mouse's light is softer there and small red and green text stays at 4.5:1. */
+[data-blast-ui][data-blast-ui]:is([data-applied-palette="dracula"], [data-applied-palette="night-owl"], [data-applied-palette="cobalt2"], [data-applied-palette="tokyo-night"], [data-applied-palette="one-dark"], [data-applied-palette="monokai"], [data-applied-palette="solarized-dark"], [data-applied-palette="ember"]) {
+  --mouse-light: color-mix(in srgb, var(--pink) 8%, transparent); --mouse-light-edge: color-mix(in srgb, var(--pink) 4%, transparent);
+}
+
+/* The Buy on a coin's picture is dark glass in every theme, and so is the picture under its price line.
+   A light palette's own colours are too deep for either. */
+[data-blast-ui]:is([data-applied-palette="sui-coins"], [data-applied-palette="ethereum"], [data-applied-palette="bitcoin"]) {
+  & :is(.gc-qb, .lg-qb) { --c-pink-text: color-mix(in srgb, var(--home-accent) 45%, white); }
+  & .k-art-fade ~ .k-spark { --c-up: var(--on-art-up); --c-down: var(--on-art-down); --c-muted: var(--on-art-muted); }
+  /* A big buy pops as words on solid green, and a light palette's green is deep. Without motion it has no fill. */
+  @media (prefers-reduced-motion: no-preference) {
+    & .hm-pop[data-tier="big"] { color: #fff; }
+  }
+}
+[data-blast-ui][data-blast-ui][data-applied-palette="ethereum"] {
+  --picker-accent: #233fbe;
+  --picker-on-accent: #ffffff;
+  --picker-panel: #f3f4ff;
+  --home-accent: #233fbe;
+  --home-on-accent: #ffffff;
+  --bg: #bbc8ff;
+  --bg-rgb: 187,200,255;
+  --card: #edf0ff;
+  --glass-rgb: 228,230,255;
+  --raised: #dce1ff;
+  --track: #d4dbff;
+  --thumb: #b7c3ff;
+  --toolbar-selected: var(--thumb);
+  --ink: #101943;
+  --ink-2: #303e75;
+  --muted: #3c4881;
+  --faint: #465184;
+  --hair: color-mix(in srgb,var(--ink) 10%,var(--card));
+  --hair-2: color-mix(in srgb,var(--ink) 16%,var(--card));
+  --pink: #2945c4;
+  --pink-ink: #263fbe;
+  --on-pink: #ffffff;
+  --pink-text: #2339aa;
+  --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
+  --toolbar-action: #e2e5ff;
+  --toolbar-field-edge: #8797d9;
+  --home-glass-fill: #e4e6ff;
+  --home-glass-edge: inset 0 0 0 1px #8695d54d, 0 2px 6px #203b9512;
+  --up: #005b42;
+  --down: #a01138;
+
+  & .lane-col h3 { color: #21399d; }
+}
+
+[data-blast-ui][data-applied-palette] .tab-ln-c svg { color: inherit; }

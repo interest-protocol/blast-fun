@@ -15,11 +15,11 @@ import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
  * JSON array of coin keys (`usdc`, `sui`, or a presale id). Storage may be
  * missing or refuse writes (a private window): reads then fall back to no
  * favourites and the choice holds for the page's life. The server snapshot is
- * always "no favourites", so the first paint and hydration agree and the
+ * always "no pinned coins", so the first paint and hydration agree and the
  * stored order arrives in the next render.
  */
 
-/** The most coins that can be starred; a sixth star is disabled. */
+/** The most coins that can be pinned; a sixth pin is disabled. */
 export const PIN_MAX = 5;
 
 export const COIN_PINS_KEY = "blast.coinPins";
@@ -77,9 +77,9 @@ export function writeCoinPins(store: PinStorage | null, pins: readonly string[])
 }
 
 /**
- * Starring or unstarring one coin (the prototype's `togglePin`): a pinned
+ * Pinning or unpinning one coin (the prototype's `togglePin`): a pinned
  * coin is dropped, an unpinned one is appended while there is room, and the
- * sixth star changes nothing.
+ * sixth pin changes nothing.
  */
 export function togglePin(pins: readonly string[], key: string): readonly string[] {
   if (pins.includes(key)) return pins.filter((pin) => pin !== key);
@@ -98,16 +98,16 @@ export function livePins(pins: readonly string[], coins: readonly Readonly<{ key
  */
 export function pinSort<Coin extends Readonly<{ key: string }>>(coins: readonly Coin[], pins: readonly string[]): readonly Coin[] {
   if (pins.length === 0) return coins;
-  const starred = pins.flatMap((pin) => coins.filter((coin) => coin.key === pin));
-  if (starred.length === 0) return coins;
+  const leading = pins.flatMap((pin) => coins.filter((coin) => coin.key === pin));
+  if (leading.length === 0) return coins;
   const pinned = new Set(pins);
-  return [...starred, ...coins.filter((coin) => !pinned.has(coin.key))];
+  return [...leading, ...coins.filter((coin) => !pinned.has(coin.key))];
 }
 
-/** A star's label and title: "Unpin USDC", "Pin USDC to favourites", or "Up to 5 favourites" when five are starred. */
+/** A pin's label and title: "Unpin USDC", "Pin USDC to the top", or "Up to 5 pinned coins" when five are pinned. */
 export function pinLabel(name: string, pinned: boolean, full: boolean): string {
   if (pinned) return `Unpin ${name}`;
-  return full ? `Up to ${PIN_MAX} favourites` : `Pin ${name} to favourites`;
+  return full ? `Up to ${PIN_MAX} pinned coins` : `Pin ${name} to the top`;
 }
 
 // ---------- the live store (zustand, OA-28 M6) ----------
@@ -120,7 +120,7 @@ export function useCoinPins(): readonly string[] {
   return useSyncExternalStore(pins.subscribe, pins.get, () => EMPTY);
 }
 
-/** Stars or unstars one coin on this device and tells every list at once. */
+/** Pins or unpins one coin on this device and tells every list at once. */
 export function toggleCoinPin(key: string): readonly string[] {
   const next = togglePin(pins.get(), key);
   if (next === pins.get()) return next;

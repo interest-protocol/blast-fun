@@ -3,7 +3,18 @@ import { compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { isStandalonePool } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { marketCapUsd, quoteValueUsd } from "./market-cap-usd.ts";
-import { matchesSchema, listSchema, contractObject, contractValue, recordSchema, ContractViolation, parseAtomic, parseCount, parsePriceString, parseUsdString } from "@blast/core/modules/launchpad-contract/decimal.ts";
+import {
+  matchesSchema,
+  listSchema,
+  contractObject,
+  contractValue,
+  recordSchema,
+  ContractViolation,
+  parseAtomic,
+  parseCount,
+  parsePriceString,
+  parseUsdString,
+} from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { CursorError, EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
@@ -11,6 +22,7 @@ import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-con
 import { readV1, type V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN, SUI_OBJECT_ID_SOURCE } from "@blast/core/lib/sui/ids.ts";
 import { MIGRATOR_POOL_KEY, POOL_KEY, type Venue } from "./venues.ts";
+import type { TradeFees } from "./activity.ts";
 
 /**
  * A migrated launch's durable market history from blast-infra's `/v1` (its
@@ -113,11 +125,13 @@ export type PoolTrade = Readonly<{
   digest: string;
   trader: string | null;
   whale?: true;
+  topTrader?: true;
   coinSwapAlternate?: true;
   side: "buy" | "sell";
   kind: string;
   quoteAmount: bigint;
   memeAmount: bigint;
+  fees?: TradeFees;
   price: string | null;
   volumeUsd: string | null;
   /** The swap's post-trade USD cap, when its quote units and USD stamp are available. */
@@ -371,6 +385,12 @@ function parseTradeIdentity(trade: Record<string, unknown>, poolKey: string, ven
   return { cursor: trade.cursor, digest: trade.digest };
 }
 
+/** The indexer labels this repo reads off a trade; other labels are ignored. */
+function labelFlags(labels: unknown) {
+  const has = (label: string) => Array.isArray(labels) && labels.includes(label);
+  return { ...(has("whale") && { whale: true as const }), ...(has("top_trader") && { topTrader: true as const }) };
+}
+
 function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string): PoolTrade {
   const trade = record(value, field);
   const identity = parseTradeIdentity(trade, poolKey, venue, field);
@@ -390,12 +410,18 @@ function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string
     ...identity,
     timestampMs: parseCount(trade.timestamp_ms, `${field}.timestamp_ms`),
     trader,
-    ...(Array.isArray(trade.labels) && trade.labels.includes("whale") ? { whale: true as const } : {}),
+    ...labelFlags(trade.labels),
     ...(venue === "bluefin" && trade.coin_swap_alternate === true ? { coinSwapAlternate: true as const } : {}),
     side: trade.side,
     kind: trade.kind,
     quoteAmount: parseAtomic(trade.quote_amount, `${field}.quote_amount`, 64),
     memeAmount: parseAtomic(trade.meme_amount, `${field}.meme_amount`, 64),
+    ...(trade.quote_fee === undefined && trade.meme_fee === undefined ? {} : {
+      fees: {
+        quote: parseAtomic(trade.quote_fee, `${field}.quote_fee`, 64),
+        meme: parseAtomic(trade.meme_fee, `${field}.meme_fee`, 64),
+      },
+    }),
     price,
     volumeUsd: trade.volume_usd === null ? null : parseUsdString(trade.volume_usd, `${field}.volume_usd`),
     ...(venueSwap && {

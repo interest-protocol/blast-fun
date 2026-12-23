@@ -6,7 +6,7 @@ import { explorerAccountUrl, explorerTransactionUrl } from "@blast/core/lib/expl
 
 function memory(entries: Record<string, string> = {}) {
   const map = new Map(Object.entries(entries));
-  return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), map };
+  return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key), map };
 }
 
 test("UI-07: device preferences: Celebrations and buy alerts on, Suiscan by default; junk and blocked storage read as defaults", () => {
@@ -15,7 +15,7 @@ test("UI-07: device preferences: Celebrations and buy alerts on, Suiscan by defa
   assert.deepEqual(readDevicePrefs(null), DEFAULT_DEVICE_PREFS);
   assert.deepEqual(readDevicePrefs(memory({ "blast.celebrate": "false", "blast.explorer": '"suivision"', "blast.buyAlerts": "false" })), { celebrate: false, explorer: "suivision", buyAlerts: false });
   assert.deepEqual(readDevicePrefs(memory({ "blast.celebrate": "{", "blast.explorer": '"etherscan"' })), DEFAULT_DEVICE_PREFS);
-  const throwing = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceeded"); } };
+  const throwing = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceeded"); }, removeItem: () => { throw new Error("SecurityError"); } };
   assert.deepEqual(readDevicePrefs(throwing), DEFAULT_DEVICE_PREFS);
   assert.equal(writeDevicePref(throwing, "celebrate", false), false);
   const store = memory();

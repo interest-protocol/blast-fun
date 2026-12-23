@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import type { ReactNode } from "react";
+import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
+import { installTestDom, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
+import type { CurvePayment } from "./CurvePayment";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
+const { LaunchpadSignerProvider } = await import("../transaction/LaunchpadSignerProvider");
+const { TradeRail } = await import("./TradeRail");
+type Input = import("./curve-adapter").CurveTradeInput;
+type State = import("../transaction/action-machine").ActionState<Input>;
+type Side = "buy" | "sell";
+
+const asset = { symbol: "TOAD", decimals: 6, quote: { coinType: CREATE_SUI_QUOTE_TYPE, decimals: 9, symbol: "SUI", iconUrl: null } };
+const MINIMUM = 1_234_567n;
+const SHORT = { quote: 1_000_000_000n, meme: 1_000_000n };
+const FULL = { quote: 100_000_000_000n, meme: 100_000_000n };
+
+const inputOf = (direction: Side): Input => ({ launchId: "0x1", direction, amount: "10", slippageBps: 100n });
+const editing = (direction: Side) => ({ phase: "editing", input: inputOf(direction), attempt: 0, notice: null }) as State;
+
+/** Every call the panel makes, in order; no call changes the trade by itself. */
+async function panel(t: TestContext, direction: Side) {
+  const calls: unknown[][] = [];
+  const log = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
+  const states = { buy: editing("buy"), sell: editing("sell") };
+  const listeners = new Set<() => void>();
+  const controller = (side: Side) => ({
+    getState: () => states[side],
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); },
+    onInvalidate: () => () => {},
+    edit: log("edit"), submit: log("submit"), chooseSigner: log("chooseSigner"), cancel: log("cancel"), approve: log("approve"), recheck: log("recheck"), acknowledge: log("acknowledge"),
+  });
+  const controllers = { buy: controller("buy"), sell: controller("sell") };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const page = (rail: ReactNode) => <AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>{rail}</LaunchpadSignerProvider></AppRouterContext>;
+  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}) => act(async () => root.render(page(
+    <TradeRail asset={asset} ready reading={false} problem={null} payment={{ ...NO_PAYMENT, ...payment }}
+      estimate={() => ({ receive: "1", minimum: "1", minimumAtomic: MINIMUM })}
+      session={{ controllers, direction, balances, setDirection: log("setDirection"), refresh: log("refresh"), rereadBalances: log("rereadBalances") }} />,
+  )));
+  const button = () => host.querySelector<HTMLButtonElement>("button[data-trade]")!;
+  return {
+    show, button, host,
+    calls: () => calls.splice(0),
+    set: (side: Side, state: State) => act(async () => { states[side] = state; for (const listener of listeners) listener(); }),
+    press: () => act(async () => button().click()),
+    secondTap: () => act(async () => secondTap(button())),
+    /** Events of one moment: a browser clicks right after the finger or the key lifts. */
+    send: (...events: [type: string, init: PointerEventInit & KeyboardEventInit][]) => act(async () => {
+      for (const [type, init] of events) {
+        const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
+        button().dispatchEvent(new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init }));
+      }
+    }),
+  };
+}
+
+const traded = (direction: Side) => [["edit", { ...inputOf(direction), minimumOut: MINIMUM }], ["submit", { confirmInWallet: true }]];
+
+test("a press on a shortage only reads the balance again, and the second tap of a double tap never trades", async (t) => {
+  for (const direction of ["buy", "sell"] as const) {
+    const rail = await panel(t, direction);
+    await rail.show(SHORT);
+    assert.equal(rail.button().textContent, direction === "buy" ? "Not enough SUI" : "Not enough TOAD");
+    await rail.press();
+    await rail.show(FULL);
+    await rail.secondTap();
+    assert.deepEqual(rail.calls(), [["rereadBalances"]]);
+    await rail.press();
+    assert.deepEqual(rail.calls(), traded(direction), "the next press trades once, with the minimum on screen");
+  }
+});
+
+test("a finger or a key that went down on the shortage never trades when it lifts on a ready button", async (t) => {
+  const rail = await panel(t, "sell");
+  await rail.show(SHORT);
+  await rail.send(["pointerdown", { pointerId: 1 }]);
+  await rail.show(FULL);
+  await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
+  await rail.show(SHORT);
+  await rail.send(["keydown", { key: " " }]);
+  await rail.show(FULL);
+  await rail.send(["keyup", { key: " " }], ["click", {}]);
+  assert.deepEqual(rail.calls(), []);
+});
+
+test("a trade the last check refused is cancelled first, and a coin that pays by route is read again too", async (t) => {
+  const rail = await panel(t, "buy");
+  let routed = 0;
+  await rail.show(FULL, { reread: () => { routed += 1; } });
+  await rail.set("buy", { phase: "blocked", input: inputOf("buy"), attempt: 1, block: { code: "insufficient-balance", stage: "balance", message: "Your balance changed." } } as unknown as State);
+  assert.equal(rail.button().textContent, "Not enough SUI");
+  await rail.press();
+  assert.deepEqual([rail.calls(), routed], [[["cancel"], ["rereadBalances"]], 1]);
+});
+
+test("a changed trade is approved by its own id, and Cancel only cancels", async (t) => {
+  const rail = await panel(t, "sell");
+  await rail.show(FULL);
+  await rail.set("sell", { phase: "review", input: inputOf("sell"), attempt: 1, changes: [], review: { id: "review-7", signer: { kind: "wallet" }, facts: [] } } as unknown as State);
+  await rail.press();
+  assert.deepEqual(rail.calls(), [["approve", "review-7"]]);
+  await act(async () => [...rail.host.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
+  assert.deepEqual(rail.calls().map(([name]) => name), ["cancel"]);
+});
+
+test("while the other side's trade has no known result, choosing a wallet gives way to it", async (t) => {
+  const rail = await panel(t, "sell");
+  await rail.show(FULL);
+  const choosing = { phase: "choosing-signer", input: inputOf("sell"), attempt: 1 } as State;
+  await rail.set("sell", choosing);
+  assert.equal(rail.button(), null, "the wallets stand in the button's place");
+  await rail.set("buy", { phase: "ambiguous", input: inputOf("buy"), attempt: 1, digest: "d", reason: "submission-unknown", message: "Check it." } as State);
+  assert.equal(rail.button().textContent, "Check your buy first");
+  assert.doesNotMatch(rail.host.textContent!, /Connect Sui wallet/);
+  assert.match(rail.host.textContent!, /Cancel/);
+  await rail.press();
+  assert.deepEqual(rail.calls(), [["setDirection", "buy"]]);
+});
+
+test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {
+  const rail = await panel(t, "buy");
+  await rail.show(FULL, { ready: false, payBalance: { status: "loading" } });
+  assert.match(rail.host.textContent!, /Checking your balance/);
+  await rail.show(FULL, { ready: false, payBalance: { status: "ready", atoms: 100_000_000_000n } });
+  assert.match(rail.host.textContent!, /Finding the best price/);
+});

@@ -4,7 +4,7 @@ import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import {
   HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
-} from "@blast/core/modules/social/contracts/home-lanes.ts";
+} from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 
 // Four cached window reads fit well inside the lease; a pass that outlives it is not published.
 const LEASE_MS = 3 * HOME_LANES_PUBLISH_MS;

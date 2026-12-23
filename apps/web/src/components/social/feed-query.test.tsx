@@ -54,6 +54,7 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
+const { InfiniteQueryObserver } = await import("@tanstack/react-query");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
@@ -61,8 +62,8 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { feedItem, feedPage, FIXTURE_NOW } = await import("../../../test/fixtures/social/feed-fixtures.ts");
 const { FeedList } = await import("./FeedList");
-const { ProfileTabs } = await import("./profile/ProfileTabs");
-const { feedItems } = await import("./feed-query");
+const { ProfileTabs } = await import("#web/app/(app)/(social)/crew/_profile/ProfileTabs.tsx");
+const { feedItems, feedQuery, restartFeed } = await import("./feed-query");
 
 const ENDPOINT = "/api/social/feed?tab=for_you";
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
@@ -92,6 +93,10 @@ async function mount(node: ReactNode, again = false) {
   await settle();
   return {
     container,
+    update: async (next: ReactNode) => {
+      await act(async () => root.render(withQueryClient(client, <PathnameContext value="/">{next}</PathnameContext>)));
+      await settle();
+    },
     unmount: async () => {
       await act(async () => root.unmount());
       await settle();
@@ -161,13 +166,40 @@ test("paging: one request per page however often the end comes near or Show more
     await settle();
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`], "one read of the next page, however often it was asked for");
     assert.equal(container.querySelector("section")?.getAttribute("aria-busy"), "true");
-    assert.ok(container.querySelector('[role="status"][aria-label="Loading more posts"]'));
+    assert.ok(container.querySelector('[role="status"][aria-label="Loading more theses"]'));
     await answer(/cursor=cursor-1/, json(PAGE_2));
     assert.deepEqual(shown(), ["a:5000:1:0:0", "a:4999:1:0:0", "a:4998:1:0:0"], "the rank moved: a:4999 is not shown twice");
     await nearEnd(container);
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, `${ENDPOINT}&cursor=cursor-2`], "then the page after it, by the new cursor");
   } finally {
     await unmount();
+  }
+});
+
+test("showing new posts replaces an in-flight older page and reads from the newest cursor", async () => {
+  requests.length = 0;
+  reads = [];
+  const queryClient = createTestQueryClient();
+  const options = feedQuery(ENDPOINT, feedPage());
+  const observer = new InfiniteQueryObserver(queryClient, { ...options, select: feedItems });
+  const off = observer.subscribe(() => {});
+  try {
+    const older = observer.fetchNextPage({ cancelRefetch: false });
+    const oldRequest = reads.find((read) => /cursor=cursor-1$/.test(read.url));
+    assert.ok(oldRequest?.signal, "the older page is still pending when Show new is pressed");
+    const fresh = restartFeed(queryClient, options.queryKey, observer.refetch);
+    assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, ENDPOINT]);
+    assert.equal(oldRequest.signal.aborted, true);
+    await answer(/feed\?tab=for_you$/, json(feedPage({
+      items: [feedItem({ entry_id: "a:5001:1:0:0" })], next_cursor: "new-cursor",
+    })));
+    assert.deepEqual((await fresh).data?.map((item) => item.entry_id), ["a:5001:1:0:0"]);
+    oldRequest.resolve(json(PAGE_2));
+    await older;
+    assert.deepEqual(feedItems(queryClient.getQueryData(options.queryKey)).map((item) => item.entry_id), ["a:5001:1:0:0"]);
+  } finally {
+    off();
+    queryClient.clear();
   }
 });
 
@@ -185,9 +217,9 @@ test("without the server's page the list reads it once; a failed read offers Try
   const { container, unmount } = await mount(list(null));
   try {
     assert.deepEqual(requests, [ENDPOINT], "one read of the first page");
-    assert.equal(container.querySelectorAll('article[aria-label="Loading post"]').length, 3);
+    assert.equal(container.querySelectorAll('[aria-label="Loading thesis"]').length, 3);
     await answer(/feed\?tab=for_you$/, json({ error: { code: "unavailable" } }, 503));
-    assert.match(container.textContent, /Couldn’t load posts\./);
+    assert.match(container.textContent, /Couldn’t load theses\./);
     await press(container, "Try again", 2);
     assert.deepEqual(requests, [ENDPOINT, ENDPOINT], "Try again reads once");
     await answer(/feed\?tab=for_you$/, json(feedPage({ next_cursor: null })));
@@ -203,7 +235,7 @@ test("a failed page keeps what is shown and says so until the reader tries again
   try {
     await nearEnd(container);
     await answer(/cursor=cursor-1/, json({}, 500));
-    assert.match(container.textContent, /Couldn’t load more posts\. What’s shown above is unchanged\./);
+    assert.match(container.textContent, /Couldn’t load more theses\. What’s shown above is unchanged\./);
     assert.deepEqual(shown(), ["a:5000:1:0:0", "a:4999:1:0:0"]);
     await press(container, "Try again");
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, `${ENDPOINT}&cursor=cursor-1`]);
@@ -218,7 +250,7 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   const endpoint = "/api/social/profiles/test/theses";
   const node = <FeedList endpoint={endpoint} heading="Thesis" initial={null} nowMs={FIXTURE_NOW} empty={<p>No thesis yet.</p>} />;
   const first = await mount(node);
-  assert.match(first.container.textContent!, /Loading posts/);
+  assert.match(first.container.textContent!, /Loading theses/);
   assert.doesNotMatch(first.container.textContent!, /No thesis yet/);
   await answer(/profiles\/test\/theses/, json(feedPage({ items: [], next_cursor: null })));
   assert.match(first.container.textContent!, /No thesis yet/);
@@ -228,7 +260,7 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   const second = await mount(node, true);
   try {
     assert.match(second.container.textContent!, /No thesis yet/);
-    assert.doesNotMatch(second.container.textContent!, /Loading posts/);
+    assert.doesNotMatch(second.container.textContent!, /Loading theses/);
     assert.deepEqual(requests, [endpoint], "stale data refreshes in the background");
     await answer(/profiles\/test\/theses/, json(feedPage({ items: [feedItem()], next_cursor: null })));
     assert.doesNotMatch(second.container.textContent!, /No thesis yet/);
@@ -238,21 +270,61 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   }
 });
 
-test("a profile revisit remembers the selected tab and its answered empty result", async () => {
-  const node = <ProfileTabs callsign="tab-audit" calls={{ status: "none" }} nowMs={FIXTURE_NOW} />;
-  const first = await mount(node);
-  // The Profile board's sections: Calls replaced Thesis, so the feed-backed tab is Activity.
-  await press(first.container, "Activity");
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 140)));
+const profileTabs = (callsign: string) => <ProfileTabs callsign={callsign} hidden={false} loading={false} nowMs={FIXTURE_NOW} own={false}
+  read={{ pnl: { status: "none" }, worth: null, holdings: { status: "none" } }}
+  wallets={{ addresses: [], selected: "", choose() {}, scope: [], pending: false, failed: false, retry() {} }} />;
+const NO_CALLS = { calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null }, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+
+test("a profile opens on Positions; a revisit remembers the selected tab and never calls an unread list empty", async () => {
+  const first = await mount(profileTabs("tab-audit"));
+  assert.equal(button(first.container, "Positions")?.getAttribute("aria-selected"), "true");
+  await press(first.container, "Calls");
+  // Calls joins what they backed with what they wrote about it.
+  await answer(/\/calls/, json(NO_CALLS));
+  assert.doesNotMatch(first.container.textContent!, /No calls yet/);
   await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
-  assert.match(first.container.textContent!, /No public activity yet/);
+  assert.match(first.container.textContent!, /No calls yet/);
+  assert.equal(first.container.querySelectorAll("[data-empty-state]").length, 1);
   await first.unmount();
-  const second = await mount(node, true);
+  const second = await mount(profileTabs("tab-audit"), true);
   try {
-    assert.match(second.container.textContent!, /No public activity yet/);
-    assert.equal(button(second.container, "Activity")?.getAttribute("aria-pressed"), "true");
-    assert.deepEqual(requests, [], "the tab reuses its fresh answer");
+    // This test client immediately drops unmounted calls. The fresh feed alone cannot prove both lists empty.
+    assert.equal(second.container.querySelector("[data-empty-state]"), null);
+    await answer(/\/calls/, json(NO_CALLS));
+    assert.match(second.container.textContent!, /No calls yet/);
+    assert.equal(button(second.container, "Calls")?.getAttribute("aria-selected"), "true");
+    assert.deepEqual(requests.filter(path => path.includes("/items")), [], "the tab reuses the fresh posts");
   } finally {
     await second.unmount();
+  }
+});
+
+test("Calls keeps a failed read distinct from an empty feed, and reads only that one again", async () => {
+  const { container, unmount } = await mount(profileTabs("calls-error"));
+  try {
+    await press(container, "Calls");
+    await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
+    await answer(/\/calls/, json({}, 500));
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Calls could not load.*Try again/);
+    assert.doesNotMatch(container.textContent!, /No calls yet/);
+    requests.length = 0;
+    await press(container, "Try again");
+    assert.equal(requests.length, 1);
+    assert.match(requests[0]!, /\/calls/);
+  } finally {
+    await unmount();
+  }
+});
+
+test("what loaded stays on screen beside a failed read, which says calls are missing", async () => {
+  const { container, unmount } = await mount(profileTabs("calls-partial"));
+  try {
+    await press(container, "Calls");
+    await answer(/\/items/, json(feedPage({ items: [feedItem()], next_cursor: null })));
+    await answer(/\/calls/, json({}, 500));
+    assert.equal(container.querySelectorAll('[data-slot="data-row"]').length, 1);
+    assert.match(container.textContent!, /Been using their app for months.*Some calls are missing\./);
+  } finally {
+    await unmount();
   }
 });

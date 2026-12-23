@@ -90,10 +90,10 @@ test("an empty view says no matching Blast launch and offers the other views and
 });
 
 test("Unavailable shows no rows; Stale keeps the last verified rows with their provenance", () => {
-  const down = render({ status: "unavailable", reason: "live data is starting" });
+  const down = render({ status: "unavailable", reason: "the indexer is starting" });
   assert.match(text(down), /Unavailable Launches couldn’t load\./);
   assert.doesNotMatch(down, /<ol|href="\/coin/);
-  const stale = render({ status: "stale", value: { rows: [row("01")], nextCursor: null }, provenance, reason: "Refresh failed: live data did not answer" });
+  const stale = render({ status: "stale", value: { rows: [row("01")], nextCursor: null }, provenance, reason: "Refresh failed: the indexer did not answer" });
   assert.match(text(stale), /Delayed Launches may be out of date/);
   assert.match(stale, /href="\/coin\/0x0101/);
   assert.doesNotMatch(text(stale), /Checkpoint 130/);
@@ -104,8 +104,8 @@ test("the rail offers exactly New, Near graduation and Graduated, explains the o
   const views = [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((match) => [match[2], match[1]]);
   assert.deepEqual(views, [["New", "true"], ["Near graduation", "false"], ["Graduated", "false"]]);
   assert.doesNotMatch(text(html), /\bHot\b|Trending/i);
-  assert.match(text(html), /Newest launch first\./);
-  assert.match(text(html), /Loading Fetching launches…/);
+  assert.match(text(html), /Newest launch first, by creation checkpoint\./);
+  assert.match(text(html), /Loading launches/);
 });
 
 test("Near graduation explains that it lists live and graduating launches at 60% or more", () => {
@@ -114,6 +114,7 @@ test("Near graduation explains that it lists live and graduating launches at 60%
 
 test("after choosing a launch the rail comes back on the same view and pages, marking the launch", () => {
   const rows = Array.from({ length: 12 }, (_, index) => row((index + 16).toString(16), { lifecycle: "migrated", graduatedAtMs: 1_790_235_061_218 }));
+  rows[11] = { ...rows[11], verifiedTeam: true, postQuantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L" };
   const chosen = rows[11].launchId;
   rememberRail({
     view: "graduated",
@@ -131,6 +132,11 @@ test("after choosing a launch the rail comes back on the same view and pages, ma
     const active = html.match(/<a\b[^>]*aria-current="page"[^>]*>/)?.[0];
     assert.ok(active?.includes(`href="/coin/${encodeURIComponent(rows[11].coinType)}"`));
     assert.ok(active?.includes(`data-launch-id="${chosen}"`));
+    const details = active?.match(/aria-labelledby="([^"]+)"/)?.[1].split(" ");
+    assert.equal(details?.length, 6);
+    for (const id of details ?? []) assert.ok(html.includes(`id="${id}"`));
+    assert.ok(details?.[2].endsWith("-verified"));
+    assert.match(html, /aria-label="Verified"/);
   } finally {
     rememberRail(null);
   }

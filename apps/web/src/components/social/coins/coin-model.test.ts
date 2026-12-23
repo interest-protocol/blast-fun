@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { shortAddress } from "@blast/core/lib/format.ts";
 
-import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck } from "./coin-model";
+import { ALL_COINS_KEY, coinAmt, coinCount, coinSub, coinsValue, SCREEN_LABEL, coinPriceLine, coinValue, coinView, walletTotal, firstScreen, maxWithdrawAtoms, numIn, parseCoinScreen, walletCoinViews, WITHDRAW_BAD_ADDRESS, WITHDRAW_HINT, WITHDRAW_HINT_INITIAL, WITHDRAW_OWN_ADDRESS, withdrawCheck, withdrawSwitchReason } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -23,6 +23,7 @@ test("OAuth navigation restores only recognized screens and discards account dat
   assert.deepEqual(parseCoinScreen({ kind: "pick", mode: "deposit" }), { kind: "dep" });
   assert.deepEqual(parseCoinScreen({ kind: "dep", key: "usdc" }), { kind: "dep" });
   assert.deepEqual(parseCoinScreen({ kind: "fund" }), { kind: "fund" });
+  assert.deepEqual(parseCoinScreen({ kind: "bridge", amount: "5" }), { kind: "bridge" });
   assert.deepEqual(parseCoinScreen({ kind: "pickt", side: "out" }), { kind: "pickt", side: "out" });
   assert.deepEqual(parseCoinScreen({ kind: "all" }), { kind: "all" });
   assert.deepEqual(parseCoinScreen({ kind: "wd", key: "sui" }), { kind: "wd", key: "sui" });
@@ -32,6 +33,7 @@ test("OAuth navigation restores only recognized screens and discards account dat
 test("the shell opens the address for deposits and a coin picker for withdrawals", () => {
   assert.deepEqual(firstScreen("deposit", null), { kind: "dep" });
   assert.deepEqual(firstScreen("withdraw", null), { kind: "pick", mode: "withdraw" });
+  assert.deepEqual(firstScreen("bridge", null), { kind: "bridge" });
   assert.deepEqual(firstScreen("coin", "kstl"), { kind: "coin", key: "kstl" });
   assert.deepEqual(firstScreen("coin", null), { kind: "all" });
   // R3-10: "All coins" has no shell action of its own, so one reserved key opens it (`coin-model.ts`).
@@ -200,4 +202,9 @@ test("held ecosystem coins retain their verified units when indexed decimals are
 test("a curated coin shows its curated symbol with its curated name", () => {
   const hashi = coinView({ coin_type: "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", symbol: "hBTC", name: "BTC", decimals: 8, atoms: "100000000", usd_price: null, value_usd: null, icon_url: null, presale: null });
   assert.deepEqual([hashi.symbol, hashi.name], ["hashiBTC", "Hashi BTC"]);
+});
+
+test("the account switch says what is wrong with this wallet: short of the coin, or already the receiver", () => {
+  assert.equal(withdrawSwitchReason(USDC, USDC.atoms + 1n), "Not enough USDC");
+  assert.equal(withdrawSwitchReason(USDC, USDC.atoms), "That’s this wallet");
 });

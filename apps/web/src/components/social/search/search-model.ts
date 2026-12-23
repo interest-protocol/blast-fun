@@ -1,13 +1,16 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialPresalePerson } from "@blast/core/web/contracts/presales.ts";
 import { normalizeSearchQuery, peopleForViewer, type SocialSearchPresale, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
-import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { coinTypeStartsWith, normalizeTradeCoinQuery, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { indexedPoolCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
-
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CORE_COINS, blastV1Coin, indexedPoolCoin, communityMarks, coinDisplayAlias, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { realCoinsFirst, type RankedCoin } from "@blast/core/modules/social/trades/search-order.ts";
+import { SUI_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
+import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 
 /**
  * The search sheet's model (canonical UI §12), free of React: the device's
@@ -51,47 +54,129 @@ export function rememberRecent(storage: RecentStorage | null, recents: readonly 
  * A coin the Coins group lists (OA-41 R3-82): SUI, which the browser adds
  * as the gate does, or a launched sale's coin from `GET
  * /api/social/trades/coins`. `presaleId` is null for SUI.
+ * `catalogOnly`: only the catalog answered this coin and its entry names no
+ * pool, so nothing more is read for it.
  */
-export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string }>;
+export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string; catalogOnly?: true }>;
 
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
-export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
+export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; marketCap?: string; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
+
+export function isVerifiedCommunity(coinType: string | undefined): boolean {
+  return !!coinType && !!communityMarks(coinType);
+}
+
+/** Blast's own first launches: the catalog, not the search service, says their team was checked. */
+export function teamInCatalog(coinType: string): boolean {
+  return blastV1Coin(coinType)?.verifiedTeam === true;
+}
 
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
 export const SEARCH_COINS_LIMIT = 5;
+/** Ours: coins asked for a term, more than any search shows, so real coins and copies are ranked before the cut. */
+export const SEARCH_COINS_ASKED = 20;
 
 /** SUI as the Coins group names it (the gate's `nameOf('sui')`). */
 const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI", coinType: SUI_COIN_TYPE, iconUrl: null, presaleId: null, usdPrice: null };
 
 /**
  * The coins listed for the term `raw` (as the read was made for it): SUI
- * first when its name or ticker contains the term, then the coins the coins
- * route answered for it (ecosystem coins, then sale coins), in its order; three with nothing typed, five
- * otherwise. Null sale coins (no read yet) list nothing.
+ * when its name or ticker contains the term, the catalog's own matches, then
+ * what the coins route answered, ranked by `realCoinsFirst`; three with
+ * nothing typed, `limit` otherwise. Null sale coins (no read yet) list nothing.
  */
-export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null): SearchCoinListing[] {
+export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null, limit = SEARCH_COINS_LIMIT): SearchCoinListing[] {
   if (saleCoins === null) return [];
   const term = normalizeSearchQuery(raw) ?? raw.trim();
   const sui = !term || "sui".includes(term) ? [SUI_LISTING] : [];
   // The route also answers SUI for a search that names it; the browser's SUI row stands for both.
   const sales = saleCoins.filter((coin) => !sui.length || coin.coin_type !== SUI_COIN_TYPE).map((coin): SearchCoinListing => ({
-    key: coin.presale_id ?? (coin.coin_type === SUI_COIN_TYPE ? "sui" : coin.coin_type === USDC_COIN_TYPE ? "usdc" : coin.coin_type),
+    key: coin.presale_id ?? walletCoinKey(coin.coin_type),
     ...searchIdentity(coin),
     coinType: coin.coin_type,
     iconUrl: coin.icon_url,
     presaleId: coin.presale_id,
     usdPrice: coin.usd_price,
     ...(coin.launch_id && { launchId: coin.launch_id }),
-    ...(coin.verified_team === true && { verifiedTeam: true }),
+    ...((coin.verified_team === true || teamInCatalog(coin.coin_type)) && { verifiedTeam: true }),
+    ...communityMarks(coin.coin_type),
     ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
   }));
-  return [...sui, ...sales].slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
+  // The web catalog can ship before the search service, and the service can fail. Keep exact catalog matches
+  // reachable, and coins that wear a check from their first letters, so a copy of the ticker is never the only
+  // answer, and use the service's price when it has the coin.
+  const type = normalizeTradeCoinQuery(raw);
+  const local = CORE_COINS.filter((coin) => (inCatalogAs(coin, term) || coinTypeStartsWith(coin.coinType, type))
+    && !(sui.length && coin.coinType === SUI_COIN_TYPE)
+    && !sales.some((sale) => sale.coinType === coin.coinType),
+  ).map((coin): SearchCoinListing => ({
+    key: walletCoinKey(coin.coinType), coinType: coin.coinType, symbol: coin.symbol, name: coin.name,
+    iconUrl: coin.logoUrl, presaleId: null, usdPrice: null,
+    ...(teamInCatalog(coin.coinType) && { verifiedTeam: true }),
+    ...communityMarks(coin.coinType),
+    ...(!("poolKey" in coin) && { catalogOnly: true }),
+  }));
+  const listed = [...sui, ...local, ...sales];
+  return realCoinsFirst(term ? inCatalogOrder(listed, term) : listed, term, rankedListing).slice(0, term ? limit : SEARCH_COINS_SUGGESTED);
+}
+
+/** Catalog coins in one order, whoever named them: a ticker that starts with the term, then the catalog's own. The rest follow as given. */
+function inCatalogOrder(coins: readonly SearchCoinListing[], term: string): SearchCoinListing[] {
+  const known: { coin: SearchCoinListing; starts: number; place: number }[] = [];
+  const rest: SearchCoinListing[] = [];
+  for (const coin of coins) {
+    const listed = coreCoin(coin.coinType);
+    if (listed) known.push({ coin, starts: Number(coin.symbol.toLowerCase().startsWith(term)), place: CORE_COINS.indexOf(listed) });
+    else rest.push(coin);
+  }
+  known.sort((a, b) => b.starts - a.starts || a.place - b.place);
+  return [...known.map(({ coin }) => coin), ...rest];
+}
+
+/** The term is a catalog coin's ticker or name; for one that wears a check, the start of its ticker is enough. */
+function inCatalogAs(coin: (typeof CORE_COINS)[number], term: string): boolean {
+  const ticker = coin.symbol.toLowerCase();
+  if (ticker === term || coin.name.toLowerCase() === term) return true;
+  return term !== "" && ticker.startsWith(term) && (isVerifiedCommunity(coin.coinType) || teamInCatalog(coin.coinType));
+}
+
+/** A listed coin as `realCoinsFirst` ranks it. */
+export function rankedListing(coin: Pick<SearchCoinListing, "symbol" | "name" | "coinType" | "verifiedTeam">): RankedCoin {
+  return { symbol: coin.symbol, name: coin.name, coinType: coin.coinType, verified: coin.verifiedTeam };
 }
 
 function searchIdentity(coin: SocialTradeCoin) {
   const { name, symbol } = coinDisplayAlias(coin.coin_type) ?? coin;
   return { name, symbol };
+}
+
+/** One batch for off-board matches. Pre-catalog pools are exact, single-id reads. */
+export function listedMarketBatches(listed: readonly SearchCoinListing[]): string[][] {
+  const ordinary = new Set<string>();
+  const exact = new Set<string>();
+  for (const coin of listed) {
+    if (coin.catalogOnly) continue;
+    const pool = indexedPoolCoin(coin.coinType);
+    if (pool && "trackingStartedAtMs" in pool && !coin.presaleId) exact.add(coin.coinType);
+    else ordinary.add(coin.presaleId ?? coin.coinType);
+  }
+  return [...(ordinary.size ? [[...ordinary].sort()] : []), ...[...exact].map(id => [id])];
+}
+
+export type SearchMarket = Partial<Pick<HomeCoin, "price_usd">> & Pick<HomeCoin, "coin_type" | "presale_id" | "mobile_market" | "change_24h_bps" | "change_24h_from_ms">;
+/** With the time its figures are from: nothing refreshes an open answer, so its move covers no more than it did then. */
+export type DatedMarket = SearchMarket & Pick<HomeCoin, "launched_ms" | "lifecycle" | "venue" | "curve"> & { readonly readAtMs: number };
+
+/** Search can show only a current, exact match. Shared Home reads can keep an
+ * earlier price on a partial response, even when its timestamp is unknown. */
+export function matchesListing(coin: Pick<SearchCoin, "coinType" | "presaleId">, market: SearchMarket): boolean {
+  return !("retainedMarketAsOf" in market) && market.coin_type === coin.coinType && market.presale_id === coin.presaleId;
+}
+
+export function searchMarketCap(market: SearchMarket | null): string | null {
+  const raw = market?.mobile_market?.market_cap_usd;
+  return raw && Number(raw) > 0 ? readableUsdWhole(raw) : null;
 }
 
 /** What a listed coin's price read is asked by: its sale, or SUI's coin type. */
@@ -104,15 +189,19 @@ const usdNumber = (value: string | null | undefined): number | null => {
   return Number.isFinite(number) && number > 0 ? number : null;
 };
 
+/** A move that would read `+0%` (under half a hundredth of a percent) says nothing, so the row leaves it out. */
+const shownMove = (pct: number | null): number | null => (pct === null || Math.abs(pct) < 0.005 ? null : pct);
+
 /**
- * The listed coins with their figures: the price is the coins route's (at
- * most 120 s old), else the prices read's; the move is R3-20's
- * `change_24h_bps`. `prices[i]` is `coins[i]`'s read (undefined while it
- * reads, null without one): nothing is drawn in.
+ * Prefer the coins route's unit price (at most 120 s old). The matching
+ * market or history supplies a fallback price and 24-hour move. Only
+ * market details can supply the cap. Omit unknown figures.
  */
-export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonly (SocialPriceHistory | null | undefined)[]): SearchCoin[] {
+export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonly (SearchMarket | null | undefined)[]): SearchCoin[] {
   return coins.map((coin, index) => {
-    const read = prices[index] ?? null;
+    const answer = prices[index];
+    const read = answer && matchesListing(coin, answer) ? answer : null;
+    const marketCap = searchMarketCap(read);
     return {
       key: coin.key,
       coinType: coin.coinType,
@@ -120,8 +209,9 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
       symbol: coin.symbol,
       iconUrl: coin.iconUrl,
       presaleId: coin.presaleId,
+      ...(marketCap && { marketCap }),
       price: usdNumber(coin.usdPrice) ?? usdNumber(read?.price_usd),
-      changePct: bpsToPct(read?.change_24h_bps ?? null),
+      changePct: shownMove(bpsToPct(read?.change_24h_bps ?? null)),
       ...(coin.launchId && { launchId: coin.launchId }),
       ...(coin.verifiedTeam && { verifiedTeam: true }),
       ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
@@ -134,7 +224,14 @@ export type SearchRow =
   | Readonly<{ kind: "recent"; key: string; term: string }>
   | Readonly<{ kind: "coin"; key: string; coin: SearchCoin; href: string | null }>
   | Readonly<{ kind: "presale"; key: string; presale: SocialSearchPresale; pick: string }>
-  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson; pick: string }>;
+  | Readonly<{ kind: "person"; key: string; person: SocialPresalePerson; pick: string }>
+  | Readonly<{ kind: "wallet"; key: string; address: string }>;
+
+/** The whole Sui address the term is, lowercase, or null: a pasted address opens that wallet's profile. */
+export function searchedAddress(raw: string): string | null {
+  const value = raw.trim();
+  return isWholeSuiAddressInput(value) && isSuiAddress(value.toLowerCase()) ? value.toLowerCase() : null;
+}
 
 export type SearchGroup = Readonly<{ id: "recent" | "coins" | "presales" | "people"; title: string; rows: readonly SearchRow[] }>;
 
@@ -142,7 +239,8 @@ export type SearchGroup = Readonly<{ id: "recent" | "coins" | "presales" | "peop
  * The sheet's groups for the typed text `raw` and the answer for it (null
  * while none has arrived): Recent only while nothing is typed, then Coins
  * (`pricedCoins`, OA-41), Presales and People (the viewer left out, at most
- * five each). A presale remembers its name, a person its callsign (the
+ * five each). A pasted address leads People: it opens that wallet's profile, which is the owner's
+ * profile when a public account names it. A presale remembers its name, a person its callsign (the
  * prototype's `data-pick`); a coin is not remembered (the gate's `cview`).
  */
 export function searchGroups(
@@ -159,10 +257,18 @@ export function searchGroups(
   if (coins.length) {
     groups.push({ id: "coins", title: "Coins", rows: coins.map((coin) => ({ kind: "coin", key: `coin:${coin.key}`, coin, href: searchCoinHref(coin) })) });
   }
-  if (!answer) return groups;
+  const address = searchedAddress(raw);
+  const wallet: SearchRow[] = address ? [{ kind: "wallet", key: `wallet:${address}`, address }] : [];
+  if (!answer) {
+    if (wallet.length) groups.push({ id: "people", title: "People", rows: wallet });
+    return groups;
+  }
   // Coin results already link to their presale and can show its market figures.
   const coinPresaleIds = new Set(coins.map((coin) => coin.presaleId));
-  const presales = answer.presales.filter((presale) => !coinPresaleIds.has(presale.presale_id));
+  // With nothing typed the list suggests what can still be bought, so a cancelled sale is left out;
+  // a typed term still finds it (its contributors look it up to get their refund).
+  const typed = raw.trim() !== "";
+  const presales = answer.presales.filter((presale) => !coinPresaleIds.has(presale.presale_id) && (typed || presale.phase !== "cancelled"));
   if (presales.length) {
     groups.push({
       id: "presales",
@@ -171,11 +277,11 @@ export function searchGroups(
     });
   }
   const people = peopleForViewer(answer.people, viewerCallsign);
-  if (people.length) {
+  if (people.length || wallet.length) {
     groups.push({
       id: "people",
       title: "People",
-      rows: people.map((person) => ({ kind: "person", key: `person:${person.callsign}`, person, pick: person.callsign })),
+      rows: [...wallet, ...people.map((person): SearchRow => ({ kind: "person", key: `person:${person.callsign}`, person, pick: person.callsign }))],
     });
   }
   return groups;
@@ -192,7 +298,7 @@ export function noMatches(raw: string, answer: SocialSearchResponse | null, grou
  * mistaken for a coin search that never ran. Only once the coins read is in.
  */
 export function noCoinMatches(raw: string, coinsRead: boolean, groups: readonly SearchGroup[]): boolean {
-  return raw.trim() !== "" && coinsRead
+  return raw.trim() !== "" && coinsRead && searchedAddress(raw) === null
     && !groups.some((group) => group.id === "coins")
     && groups.some((group) => group.id !== "recent" && group.rows.length > 0);
 }
@@ -208,8 +314,10 @@ export function noMatchText(raw: string): string {
 }
 
 export function searchEmptyTitle(raw: string, answer: SocialSearchResponse | null, groups: readonly SearchGroup[], coinOnly: boolean): string | null {
-  if (coinOnly) return groups.length === 0 ? "No coin matches this type" : null;
-  return noMatches(raw, answer, groups) ? noMatchText(raw) : null;
+  if (coinOnly) return groups.length === 0 ? "No coin matches this address" : null;
+  // Text too long to ask for has no answer to wait for.
+  const unasked = answer === null && raw.trim() !== "" && groups.length === 0;
+  return unasked || noMatches(raw, answer, groups) ? noMatchText(raw) : null;
 }
 
 /** ArrowDown and ArrowUp move the highlight and wrap; with no rows there is none. */
@@ -219,12 +327,14 @@ export function moveHighlight(index: number, key: "ArrowDown" | "ArrowUp", count
 }
 
 /** Where a picked row goes. */
-export function searchHref(row: Extract<SearchRow, { kind: "presale" | "person" }>): string {
+export function searchHref(row: Extract<SearchRow, { kind: "presale" | "person" | "wallet" }>): string {
+  if (row.kind === "wallet") return walletPagePath(row.address);
   return row.kind === "presale" ? presalePath(row.presale.presale_id) : `/@${row.person.callsign}`;
 }
 
-function searchCoinHref(coin: SearchCoin): string | null {
+export function searchCoinHref(coin: Pick<SearchCoin, "coinType" | "presaleId" | "launchId">): string | null {
   if (coin.presaleId) return presalePath(coin.presaleId);
-  if (coin.coinType && indexedPoolCoin(coin.coinType)) return coinPagePath(coin.coinType);
+  // A catalog coin has a page with or without a market here. Leaving its row out would list only the copies of its ticker.
+  if (coin.coinType && coreCoin(coin.coinType)) return coinPagePath(coin.coinType);
   return coin.launchId ? coinPagePath(coin.coinType ?? coin.launchId) : null;
 }

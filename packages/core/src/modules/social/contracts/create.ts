@@ -189,8 +189,8 @@ export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
 ]);
 
 /** Create's quote coin types, normalized: the few coins every coin page prices its dollar rate from. */
-const quoteTypes = CREATE_QUOTES.map((quote) => quote.quote_type) as [string, ...string[]];
-export const CREATE_QUOTE_TYPES: ReadonlySet<string> = new Set(quoteTypes);
+export const CREATE_QUOTE_TYPE_LIST = CREATE_QUOTES.map((quote) => quote.quote_type) as [string, ...string[]];
+export const CREATE_QUOTE_TYPES: ReadonlySet<string> = new Set(CREATE_QUOTE_TYPE_LIST);
 
 /** The quote of a coin type, or null for one Create does not raise. */
 export function createQuoteOf(quoteType: string): CreateQuote | null {
@@ -203,6 +203,11 @@ export function createQuoteOf(quoteType: string): CreateQuote | null {
 export function quotePriceType(quoteType: string): string {
   const type = createQuoteOf(quoteType)?.quote_type ?? quoteType;
   return type === CREATE_TEST_SUI_QUOTE_TYPE ? CREATE_SUI_QUOTE_TYPE : type;
+}
+
+/** Whether one whole coin of this quote is shown as one dollar: every stable a coin can trade in, not only USDC. */
+export function isParQuote(quoteType: string | null | undefined): boolean {
+  return !!quoteType && PRESALE_PAR_QUOTE_TYPES.includes(quotePriceType(quoteType));
 }
 
 /** R3-42: the SUI row of `chain_read_v1.prices` the picker converts at (USD a whole SUI, and when it was taken). */
@@ -461,7 +466,7 @@ export const createDraftSchema = z.strictObject({
     address: z.string().refine((value) => [...value].length <= 66).meta({"maxLength": 66}),
     bps: z.number().min(0).max(1000000).refine(Number.isInteger).meta({"type": "integer"}),
   })).min(1).max(16).readonly(),
-  quote_type: z.enum(quoteTypes).meta({ description: "The coin the sale raises. Amounts are in this coin. Defaults to USDC." }).optional(),
+  quote_type: z.enum(CREATE_QUOTE_TYPE_LIST).meta({ description: "The coin the sale raises. Amounts are in this coin. Defaults to USDC." }).optional(),
   site: z.string().refine((value) => [...value].length <= 512).meta({"description": "R3-25: the links as typed (each optional, blank when unset); a wrong one is an issue in the links section. Optional on a save; always in an answer.", "maxLength": 512}).optional(),
   x_handle: z.string().refine((value) => [...value].length <= 512).meta({"description": "A pasted profile link or an @ is accepted and kept as the bare handle (at most 64 characters).", "maxLength": 512}).optional(),
   telegram: z.string().refine((value) => [...value].length <= 512).meta({"maxLength": 512}).optional(),
@@ -515,7 +520,7 @@ export const createDraftResponseSchema = z.strictObject({
     lp_fee_quote_bps: z.number().min(0).max(10000).refine(Number.isInteger).meta({"type": "integer"}),
     source: z.enum(["chain", "config"]),
   }),
-  quotes: z.array(z.enum(quoteTypes)).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
+  quotes: z.array(z.enum(CREATE_QUOTE_TYPE_LIST)).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
   cetus_tiers: z.record(z.string(), z.array(z.tuple([z.number().min(1).refine(Number.isInteger).meta({"type": "integer"}), z.number().min(1).refine(Number.isInteger).meta({"type": "integer"})]).readonly()).readonly()).nullable().meta({"description": "Live permissioned Cetus tiers keyed by quote type, or null when verification failed."}).optional(),
   bluefin_options: z.xor([
     z.strictObject({

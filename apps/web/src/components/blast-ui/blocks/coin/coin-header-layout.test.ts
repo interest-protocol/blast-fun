@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import postcss from "postcss";
+
+const read = (path: string) => postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const css = read("./bonding-coin.module.css");
+
+/** On 2026-12-22 the last trade shared the tablet's one line with the figures and broke a letter per line, 252px tall. */
+test("no width forces the last trade and the position onto the figures' line", () => {
+  const forced: string[] = [];
+  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
+    rule.walkDecls("flex-wrap", ({ value }) => { if (value === "nowrap") forced.push(rule.selector); });
+  });
+  assert.deepEqual(forced, []);
+});
+
+/** While the figures loaded, their narrow column broke "Sell 78.18 SUI" over two lines and pushed a tablet's chart down 18px. */
+test("the last trade's amount keeps one line from a tablet up", () => {
+  const widths: string[] = [];
+  css.walkRules(/^\.page\[data-coin-page\] \.headerPrice \[data-chart-last-trade="headline"\] > \[data-solid-activity\]$/, ({ parent, nodes }) => {
+    if (nodes.some((node) => node.type === "decl" && node.prop === "white-space" && node.value === "nowrap")) widths.push((parent as postcss.AtRule).params);
+  });
+  assert.deepEqual(widths, ["(min-width: 761px)"]);
+});
+
+/** A card that hides its overflow is a scroller, so the action inside it stops sticking above the bottom bar. */
+test("the trade card clips, so Buy sticks above the bottom bar on a short window", () => {
+  const values = (selector: string, prop: string, sheet = css): string[] => {
+    const found: string[] = [];
+    sheet.walkRules(selector, (rule) => rule.walkDecls(prop, ({ value }) => { found.push(value); }));
+    return found;
+  };
+  assert.deepEqual(values(".action", "position", read("./coin-trade-card.module.css")), ["sticky"]);
+  assert.deepEqual(values(".pinZone > .card", "overflow"), ["clip"]);
+  assert.match(values(".pinZone [data-trade-action]", "bottom").join(), /--shell-dock-clearance/);
+  // The page's scroll padding already clears the bar. Counted twice, "Not enough USDC" scrolled the amount under the header.
+  assert.doesNotMatch(values(".pinZone [data-trade-notice]", "scroll-margin-block").join(), /--shell-dock-clearance/);
+});
+
+/** On 2026-12-23 the ticket faded to the page above Buy, and the band behind the button took the page's colour, so Buy sat outside its card. */
+test("the action's band is the card's colour, never the page's", () => {
+  const bands: string[] = [];
+  for (const sheet of [css, read("./coin-trade-card.module.css")]) {
+    sheet.walkRules(/\[data-trade-action\]$|^\.action$/, (rule) => rule.walkDecls(/^background/, ({ value }) => { bands.push(value); }));
+  }
+  assert.deepEqual(bands, ["linear-gradient(transparent, var(--card) .5rem)", "var(--card)"]);
+  assert.match(readFileSync(new URL("./CoinTerminal.tsx", import.meta.url), "utf8"), /aria-label="Trade" data-coin-surface="" className=\{clsx\(styles\.card, fade\.solid\)\}/);
+});
+
+/** The faded paint and `solid` weigh the same, so only their order keeps a card with a button in one colour. */
+test("a solid card outranks the fade it is built on", () => {
+  const rules: string[] = [];
+  read("../../FadeCard.module.css").walkRules((rule) => {
+    if (rule.parent?.type === "root" && rule.nodes.some((node) => node.type === "decl" && /^background/.test(node.prop))) rules.push(rule.selector);
+  });
+  const solid = rules.indexOf("[data-blast-ui] .surface.solid");
+  assert.ok(solid > rules.findIndex((selector) => selector.includes(".surface:global(.k-card)")));
+});
+
+/** On 2026-12-23 the dev's name and picture landed after the page and pushed the Coin button up to 36px aside. */
+test("a dev's late profile has its room from the start, with and without its name in view", () => {
+  const kept: string[] = [];
+  css.walkRules(/\.(lateProfile:last-child|pictureRoom:last-child::after)$/, (rule) => rule.walkDecls("inline-size", ({ prop, value }) => {
+    kept.push(`${(rule.parent as postcss.AtRule).params} ${prop}: ${value}`);
+  }));
+  // An empty picture where only the label shows; the byline's widest where the name shows too.
+  assert.deepEqual(kept, ["coin-actions (width < 32rem) inline-size: 2rem", "coin-actions (width >= 32rem) inline-size: 11rem"]);
+  const picture: string[] = [];
+  css.walkRules(/\.headerMetadata \.creator > a$/, (rule) => rule.walkDecls("--s", ({ value }) => { picture.push(value); }));
+  assert.deepEqual(picture, ["2rem"], "the picture's button is as wide as the room kept for it");
+});
+
+/** On 2026-12-23 each tab got a second line, "At your target", and the row kept its old height: the amounts dropped 12px when it came. */
+test("the order-type row holds the height of a tab with its hint, drawn or not", () => {
+  const rems = (value: string) => value.split(" ").reduce((sum, part) => sum + Number.parseFloat(part), 0);
+  const decl = (path: string, selector: string, prop: string) => {
+    let found = "";
+    read(path).walkRules(selector, (rule) => rule.walkDecls(prop, ({ value }) => { found ||= value; }));
+    return found;
+  };
+  const tabs = "../../kit/UnderlineTabs.module.css";
+  const name = Number(/\/([\d.]+)rem/.exec(decl(tabs, ".list .tab", "font"))?.[1]);
+  const row = `${name + rems(decl(tabs, ".hinted", "padding-block")) + rems(decl(tabs, ".hint", "line-height"))}rem`;
+  assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), row);
+  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], row);
+});

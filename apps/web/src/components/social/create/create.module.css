@@ -1,13 +1,14 @@
 /*
  * Create (the CreateToken, CreateRaise, Create and CreateReview boards): the
- * page's title block and step bar, each step's cards, the right column per
- * step (also folded under the step below 1220px), and the sheets the page
- * opens (the allowlist and CSV reviews, the coin picker, publishing). Every
+ * page's title block and step bar, each step's parts (the card around them is
+ * `create-panel.module.css`), and the sheets the page opens (the allowlist and
+ * CSV reviews, the coin picker, publishing). Every
  * rule is scoped under the Blast UI root; components emit both the module
  * class and its plain name (`cx`). Lengths are the boards' px ÷ 16.
  */
 :global([data-blast-ui]) .cr-list-body { min-width: 0; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .cr-list-header { min-width: 0; padding: 2.125rem var(--sheet-px) 1.0625rem; display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .cr-list-header { min-width: 0; padding: 1.5rem var(--sheet-px) 1.0625rem; display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .cr-list-header h2 { margin-bottom: 0.5rem; }
 :global([data-blast-ui]) .cr-list-header p { margin: 0; font-size: 0.875rem; line-height: 1.5; }
 :global([data-blast-ui]) .cr-list-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global([data-blast-ui]) .cr-list-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -16,10 +17,10 @@
 :global([data-blast-ui]) .cr-list-notice { display: flex; flex: none; align-items: flex-start; gap: 0.625rem; margin: 0 var(--sheet-px) 1rem; padding: 0.75rem; border-radius: var(--r-sm); background: var(--raised); font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-list-notice > svg { width: 1.125rem; height: 1.125rem; flex: none; margin-top: 1px; }
 :global([data-blast-ui]) .cr-list-notice p { margin: 0.1875rem 0 0; color: var(--muted); }
-:global([data-blast-ui]) .cr-csv-header { padding: 2.125rem var(--sheet-px) 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .cr-csv-header { padding: 1.5rem var(--sheet-px) 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-csv-header p { margin: 0; }
 :global([data-blast-ui]) .cr-csv-header [tabindex="-1"]:focus { outline: none; box-shadow: none; }
-:global([data-blast-ui]) .cr-csv-header h2 + p { margin-top: 0.5rem; padding-right: 2.5rem; font-size: 0.8125rem; }
+:global([data-blast-ui]) .cr-csv-header h2 + p { margin-top: 0.5rem; font-size: 0.8125rem; }
 :global([data-blast-ui]) .cr-csv-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global([data-blast-ui]) .cr-csv-summary { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; line-height: 1.5; }
 :global([data-blast-ui]) .cr-csv-summary span { color: var(--muted); }
@@ -35,7 +36,7 @@
 :global([data-blast-ui]) .cr-csv-reason { min-width: 0; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-csv-empty { font-family: var(--font); font-style: italic; color: var(--muted); }
 @media (max-width: 600px) {
-  :global([data-blast-ui]) .cr-csv-header { padding-top: 1.75rem; gap: 0.625rem; }
+  :global([data-blast-ui]) .cr-csv-header { padding-top: var(--sheet-top); gap: 0.625rem; }
   :global([data-blast-ui]) .cr-list-errors li { grid-template-columns: 3.75rem minmax(0, 1fr); gap: 0.25rem 0.75rem; }
   :global([data-blast-ui]) .cr-list-errors code, :global([data-blast-ui]) .cr-csv-reason { grid-column: 2; }
 }
@@ -48,37 +49,20 @@
 :global([data-blast-ui]) .cr-list-line { display: block; margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-list-pages { padding: 0.8125rem var(--sheet-px); }
 @media (max-width: 760px) {
-  :global([data-blast-ui]) .cr-list-header { padding-top: 1.75rem; }
+  :global([data-blast-ui]) .cr-list-header { padding-top: var(--sheet-top); }
   :global([data-blast-ui]) .cr-list-table th:first-child { width: 60%; }
 }
 
 /* ---------- page: back bar, title, step bar ---------- */
-/* The back link sits where the title block starts (26px under the top bar), 10px over the title; the board's title gap is 22px. */
-.createPage { display: flex; flex-direction: column; min-width: 0; line-height: 1.45; --page-title-top: 0; --page-title-gap: 1.375rem; }
-/* The row keeps its 28px: a 44px touch control overhangs it the way the link already does, so no phone layout below gains height. */
-:global([data-blast-ui]) .backbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; height: 1.75rem; margin: 1.625rem 0 0.625rem; }
-:global([data-blast-ui]) .backbar a { height: 1.75rem; margin-left: -0.25rem; padding-right: 0.375rem; border-radius: var(--r-inner); display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: var(--muted); transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
-:global([data-blast-ui]) .backbar a svg { width: 1rem; height: 1rem; }
-@media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .backbar a:hover { color: var(--ink); } }
-:global([data-blast-ui]) .backbar a:active { transform: scale(.97); }
-@media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .backbar a:active { transform: none; opacity: .7; } }
+/* One centred column, for a presale and for `/launch`. */
+.createPage { display: flex; flex-direction: column; width: 100%; min-width: 0; max-width: 45rem; margin-inline: auto; line-height: 1.45; }
 
-/* The step bar: the shared segmented links; a finished step's check is ink, 6px before its label. */
-:global([data-blast-ui]) .cr-steps a { gap: 0.375rem; }
+/* The step bar: the shared `SegLinks`; a finished step's check is ink. */
 :global([data-blast-ui]) .cr-steps a > svg { color: var(--ink); }
-/* Beside the title (≥1220px): bottom-aligned with it and reaching the right column's edge, taking no height of its own. */
-@media (min-width: 1220px) {
-  :global([data-blast-ui]) .cr-steps-bar { position: relative; z-index: 1; display: flex; justify-content: flex-end; align-items: flex-end; height: 2.3625rem; margin: 0 calc(-1 * (var(--gap) + var(--aside))) -2.3625rem 0; pointer-events: none; }
-  :global([data-blast-ui]) .cr-steps-bar > * { pointer-events: auto; }
-}
 /* Under the title, pinned below the top bar while the step scrolls; four equal columns that fit from 360px up, so no step is ever scrolled out of view. */
-@media (max-width: 1219px) {
-  .createPage > :global([data-page-head]) { order: 1; }
-  :global([data-blast-ui]) .cr-steps-bar { order: 2; position: sticky; top: calc(var(--cr-header-top, env(safe-area-inset-top, 0px)) + var(--cr-header-height, var(--shell-header-height, 4rem))); z-index: 10; margin: -0.375rem 0 calc(var(--page-title-gap) - 0.375rem); padding: 0.375rem 0; background: var(--bg); }
-  :global([data-blast-ui]) .cr-steps-bar > .cr-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
-  :global([data-blast-ui]) .cr-steps-bar > .cr-steps a { min-width: 0; padding-inline: 0.25rem; gap: 0.25rem; }
-  .createPage > .cr-body { order: 3; }
-}
+:global([data-blast-ui]) .cr-steps-bar { position: sticky; top: calc(var(--cr-header-top, env(safe-area-inset-top, 0px)) + var(--cr-header-height, var(--shell-header-height, 4rem))); z-index: 10; margin: -0.375rem 0 calc(var(--page-title-gap) - 0.375rem); padding: 0.375rem 0; background: var(--bg); }
+:global([data-blast-ui]) .cr-steps-bar > .cr-steps { width: 100%; }
+:global([data-blast-ui]) .cr-steps-bar > .cr-steps a { min-width: 0; padding-inline: 0.25rem; gap: 0.25rem; }
 
 /* ---------- the step ---------- */
 /* Groups are spaced 2x their inner gap (MA-2): cards 32px apart, a card's fields 16px. */
@@ -88,24 +72,21 @@
 :global([data-blast-ui]) .cr-fields[hidden] { display: none; }
 :global([data-blast-ui]) .cr-allocation-step:not([hidden]) { display: contents; }
 :global([data-blast-ui]) .cr-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
-/* A part a link opens lands under the top bar (and the pinned step bar where it is pinned). */
-:global([data-blast-ui]) .cr-g { scroll-margin-top: calc(var(--cr-header-top, env(safe-area-inset-top, 0px)) + var(--cr-header-height, var(--shell-header-height, 4rem)) + 1.25rem); }
-@media (max-width: 1219px) { :global([data-blast-ui]) .cr-g { scroll-margin-top: calc(var(--cr-header-top, env(safe-area-inset-top, 0px)) + var(--cr-header-height, var(--shell-header-height, 4rem)) + var(--cr-nav-height, 3.25rem) + 1.25rem); } }
+/* A part a link opens lands under the top bar and the pinned step bar. */
+:global([data-blast-ui]) .cr-g { scroll-margin-top: calc(var(--cr-header-top, env(safe-area-inset-top, 0px)) + var(--cr-header-height, var(--shell-header-height, 4rem)) + var(--cr-nav-height, 3.25rem) + 1.25rem); }
 :global([data-blast-ui]) .cr-g:focus { outline: none; }
 
 /* A step's card: 22px in, its title 17/650. */
 :global([data-blast-ui]) .cr-card { min-width: 0; padding: 1.375rem; display: flex; flex-direction: column; gap: 1rem; }
 :global([data-blast-ui]) .cr-card.cr-token, :global([data-blast-ui]) .cr-card.cr-details { gap: 1.125rem; }
 :global([data-blast-ui]) .cr-card h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.45; }
-:global([data-blast-ui]) .cr-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; min-width: 0; }
-:global([data-blast-ui]) .cr-card-head > span { min-width: 0; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
 
 /* Fields: a 13/600 label over the control, 8px apart, then 12px help and errors; side by side 12px apart. */
 :global([data-blast-ui]) .cr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
 :global([data-blast-ui]) .cr-grid-target { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 :global([data-blast-ui]) .cr-span { grid-column: 1 / -1; }
 :global([data-blast-ui]) .cr-field { min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-:global([data-blast-ui]) .cr-field > :is([data-ui-field], [data-ui-select], [data-ui-input], [data-ui-button], .seg, .cr-quote, .cr-unit) { width: 100%; }
+:global([data-blast-ui]) .cr-field > :is([data-ui-field], [data-ui-select], [data-ui-input], [data-ui-button], .cr-quote, .cr-unit) { width: 100%; }
 :global([data-blast-ui]) .cr-label { font-size: 0.8125rem; font-weight: 600; line-height: 1.45; color: var(--ink); }
 :global([data-blast-ui]) .cr-help { font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 :global([data-blast-ui]) .cr-err { font-size: 0.75rem; line-height: 1.45; color: var(--down); overflow-wrap: anywhere; }
@@ -124,7 +105,6 @@
 /* The target's coin after the amount: its mark and symbol. */
 :global([data-blast-ui]) .cr-coin { display: inline-flex; align-items: center; gap: 0.4375rem; font-size: 0.9375rem; font-weight: 600; }
 /* A disclosure row (Advanced, Links): the shared trigger across the card, its note quieter. */
-:global([data-blast-ui]) .cr-disclosure-group { display: flex; flex-direction: column; min-width: 0; }
 /* Fill or border, never both: the Advanced row keeps the control fill and drops its edge (kept for more contrast). */
 :global([data-blast-ui]) .cr-disclosure { width: 100%; --control-edge: transparent; }
 @media (prefers-contrast: more) { :global([data-blast-ui]) .cr-disclosure { --control-edge: var(--muted); } }
@@ -177,27 +157,27 @@
 :global([data-blast-ui]) .mk { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--r-sm); flex: none; position: relative; display: block; }
 :global([data-blast-ui]) .mk > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
 :global([data-blast-ui]) .mk > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
-:global([data-blast-ui]) .mk.round { border-radius: 62.4375rem; }
-:global([data-blast-ui]) .mk.round::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair); pointer-events: none; }
 :global([data-blast-ui]) .mk.s44 { width: 2.75rem; height: 2.75rem; border-radius: var(--r-sm); }
-:global([data-blast-ui]) .mk.s46 { width: 2.875rem; height: 2.875rem; border-radius: var(--r-sm); }
-:global([data-blast-ui]) .mk.s50 { width: 3.125rem; height: 3.125rem; border-radius: 0.9375rem; }
 :global([data-blast-ui]) .mk.s56 { width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; }
 :global([data-blast-ui]) .mk.s72 { width: 4.5rem; height: 4.5rem; border-radius: var(--r-md); }
 :global([data-blast-ui]) .mk.s112 { width: 7rem; height: 7rem; border-radius: inherit; }
 :global([data-blast-ui]) .cr-mk-empty { display: grid; place-items: center; background: var(--raised); border: 0.125rem dashed var(--hair-2); color: var(--faint); }
 :global([data-blast-ui]) .cr-mk-empty svg { width: 40%; height: 40%; }
-:global([data-blast-ui]) .spin { width: 1.0625rem; height: 1.0625rem; border-radius: 62.4375rem; border: 0.125rem solid currentColor; border-right-color: transparent; opacity: .9; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Raise ---------- */
 /* "Raised in": the only coin as a quiet label, or the shared disclosure trigger that opens the picker. */
 :global([data-blast-ui]) span.cr-quote { min-height: 2.5rem; padding: 0 0.875rem 0 0.5rem; border-radius: var(--r-button); background: var(--chip); display: inline-flex; align-items: center; gap: 0.625rem; font-size: 0.9375rem; font-weight: 600; }
-/* A raise coin's round mark: a fixed square (`--qmark`, set by `QuoteMark`), the artwork filling it edge to edge, a hairline ring so white logos keep their edge. */
+/* A raise coin's round mark: a fixed square (`--qmark`, from `QuoteMark`'s `data-size`: a server-written style attribute would be dropped by the CSP; 24 is the default), the artwork filling it edge to edge, a hairline ring so white logos keep their edge. */
 :global([data-blast-ui]) .cr-qmark { flex: none; position: relative; display: block; width: var(--qmark, 1.5rem); height: var(--qmark, 1.5rem); border-radius: 62.4375rem; overflow: hidden; background: var(--chip); }
+:global([data-blast-ui]) .cr-qmark[data-size="18"] { --qmark: 1.125rem; }
+:global([data-blast-ui]) .cr-qmark[data-size="28"] { --qmark: 1.75rem; }
+:global([data-blast-ui]) .cr-qmark[data-size="34"] { --qmark: 2.125rem; }
 :global([data-blast-ui]) .cr-qmark > :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 :global([data-blast-ui]) .cr-qmark > [data-coin-monogram] { box-shadow: none; font-size: calc(var(--qmark, 1.5rem) * .5); line-height: 1; }
 :global([data-blast-ui]) .cr-qmark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair-2); pointer-events: none; }
+:global([data-blast-ui]) .cr-qmark[data-brand-shape] { background: none; }
+:global([data-blast-ui]) .cr-qmark[data-brand-shape]::after { content: none; }
 :global([data-blast-ui]) .cr-qsheet.cr-qsheet { width: min(28.75rem, 100%); gap: 1.0625rem; }
 /* R3-86: Raise in as an inset grouped list (oa41 8306–8322): the chosen coin is only the ink check (selection is never pink); hover a faint tint and press a firmer one, so neither reads as chosen. */
 :global([data-blast-ui]) .qp-group { display: flex; flex-direction: column; border-radius: var(--r-sm); background: var(--raised); overflow: hidden; }
@@ -215,9 +195,18 @@
 :global([data-blast-ui]) .qp-row[aria-disabled="true"] { background: transparent; cursor: not-allowed; }
 :global([data-blast-ui]) .qp-row[aria-disabled="true"] :is(.cr-qmark, .t b) { opacity: .5; }
 :global([data-blast-ui]) .qp-group .qp-row:focus-visible { box-shadow: inset 0 0 0 0.125rem var(--focus-color,var(--ink)); outline: none; }
+/* The sheet hides its own scrollbar (`Sheet.module.css`), and this list is
+   inside it: a gutter here would leave the rows short of the sheet's content
+   edge on a classic-scrollbar browser, which the six-coin sheet showed. */
+:global([data-blast-ui]) .qp-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1.0625rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+:global([data-blast-ui]) .qp-list::-webkit-scrollbar { display: none; }
+/* A searchable list holds its height, so the sheet does not rise under the
+   hand as a keystroke narrows the list and the search field stays put. */
+:global([data-blast-ui]) .qp-list[data-search] { flex: none; height: min(44rem, 62dvh); }
+:global([data-blast-ui]) .qp-sect { display: flex; flex-direction: column; gap: 0.4375rem; }
+:global([data-blast-ui]) .qp-glabel { margin: 0 0.25rem; font-size: 0.8125rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
 :global([data-blast-ui]) .qp-foot { margin: -0.5rem 0.25rem 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .qp-check { transition: none; transform: none; } }
-:global([data-blast-ui]) .cr-seg button:disabled { opacity: .45; }
 :global([data-blast-ui]) .cr-check-line { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; line-height: 1.45; text-wrap: pretty; }
 :global([data-blast-ui]) .cr-check-line > svg { flex: none; width: 1rem; height: 1rem; }
 :global([data-blast-ui]) .cr-check-line.ok { color: var(--muted); }
@@ -244,7 +233,7 @@
   }
 }
 
-/* Launch: the pool's make-up, set apart by space; the Summary states the prices. */
+/* Launch: the pool's make-up, set apart by space; the figures on top state the market caps. */
 :global([data-blast-ui]) .cr-kv { margin: 0; padding-top: 0.875rem; display: flex; flex-direction: column; gap: 0.625rem; }
 :global([data-blast-ui]) .cr-kv > div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.875rem; }
 :global([data-blast-ui]) .cr-kv dt { color: var(--muted); }
@@ -285,7 +274,7 @@
 :global([data-blast-ui]) .cr-fee-total { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-vest-t { display: flex; align-items: center; gap: 0.5rem; width: 100%; }
 :global([data-blast-ui]) .cr-vest-name { display: none; font-size: 0.875rem; font-weight: 600; }
-:global([data-blast-ui]) .cr-x { justify-self: center; color: var(--muted); }
+:global([data-blast-ui]) .cr-x { justify-self: center; }
 :global([data-blast-ui]) .cr-errs { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-errs:not(:has(.cr-err:not(:empty))) { display: none; }
 /* A recipient's schedule, inset under its row by space alone (no filled box, MA-6). */
@@ -309,15 +298,15 @@
 :global([data-blast-ui]) .cr-cover-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 :global([data-blast-ui]) .cr-cover-actions { display: flex; gap: 0.375rem; }
 /* The cover at the 3:1 it is stored and shown at, with the centre safe area (the middle phones keep) outlined. */
-:global([data-blast-ui]) .cr-cover-frame { position: relative; overflow: hidden; aspect-ratio: 3 / 1; border-radius: 1.125rem; background: var(--bg); box-shadow: inset 0 0 0 1px var(--hair); }
+:global([data-blast-ui]) .cr-cover-frame { position: relative; display: block; inline-size: 100%; padding: 0; overflow: hidden; aspect-ratio: 3 / 1; border-radius: 1.125rem; background: var(--bg); box-shadow: inset 0 0 0 1px var(--hair); }
 :global([data-blast-ui]) .cr-cover-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 :global([data-blast-ui]) .cr-safe { position: absolute; inset: 4% 16.7%; border-radius: var(--r-button); box-shadow: 0 0 0 1px var(--hair-2); pointer-events: none; }
 :global([data-blast-ui]) .cr-cover-frame.has-cover .cr-safe { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--on-pink) 75%, transparent), 0 0 0 100vmax color-mix(in srgb, var(--scrim) 60%, transparent); }
 :global([data-blast-ui]) .cr-safe-label { position: absolute; left: calc(16.7% + 0.625rem); top: calc(4% + 0.5rem); font-size: var(--text-2xs); font-weight: 600; color: var(--muted); pointer-events: none; }
 :global([data-blast-ui]) .cr-cover-frame.has-cover .cr-safe-label { color: var(--on-pink); text-shadow: 0 1px 0.125rem var(--scrim); }
-:global([data-blast-ui]) .cr-cover-guide { display: flex; flex-direction: column; gap: 0.125rem; font-size: 0.8125rem; line-height: 1.45; color: var(--muted); }
-:global([data-blast-ui]) .cr-cover-guide b { font-weight: 600; color: var(--ink); }
-:global([data-blast-ui]) .cr-cover-hint { font-size: 0.8125rem; line-height: 1.45; color: var(--warn); }
+:global([data-blast-ui]) .cr-cover-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.25rem; color: var(--ink); font-size: 0.8125rem; font-weight: 600; }
+:global([data-blast-ui]) .cr-cover-empty svg { inline-size: 1.5rem; block-size: 1.5rem; }
+:global([data-blast-ui]) .cr-cover-busy { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); color: var(--on-pink); }
 :global([data-blast-ui]) .cr-desc-foot { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- Review ---------- */
@@ -327,12 +316,12 @@
 /* The coin over its cover: bottom-left, white on the photo. */
 :global([data-blast-ui]) .cr-hero { position: relative; min-width: 0; }
 :global([data-blast-ui]) .cr-hero.has-cover { overflow: hidden; border-radius: var(--r-md); }
-:global([data-blast-ui]) .cr-hero img { display: block; width: 100%; aspect-ratio: 3 / 1; object-fit: cover; }
+:global([data-blast-ui]) .cr-hero > img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover; }
 :global([data-blast-ui]) .cr-hero-id { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 :global([data-blast-ui]) .cr-hero.has-cover .cr-hero-id { position: absolute; left: 1.125rem; right: 1.125rem; bottom: 1rem; color: var(--on-pink); text-shadow: 0 1px 0.375rem var(--scrim); }
 :global([data-blast-ui]) .cr-hero.has-cover .mk { box-shadow: 0 0 0 0.25rem var(--scrim); }
 :global([data-blast-ui]) .cr-hero-id .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
-:global([data-blast-ui]) .cr-hero-id .t b { font-family: var(--display); font-size: 1.625rem; font-weight: 650; letter-spacing: -.03em; overflow-wrap: break-word; }
+:global([data-blast-ui]) .cr-hero-id .t b { font-family: var(--display); font-size: 1.5rem; font-weight: 650; letter-spacing: -.03em; overflow-wrap: break-word; }
 :global([data-blast-ui]) .cr-hero-id .t span { font-size: 0.8125rem; }
 /* A missing value is the muted dash, never a placeholder that reads as data. */
 :global([data-blast-ui]) .cr-none { color: var(--muted); font-weight: 400; }
@@ -350,55 +339,10 @@
 :global([data-blast-ui]) .cr-group dt { flex: none; max-width: 45%; color: var(--muted); }
 :global([data-blast-ui]) .cr-group dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem 0.5rem; font-weight: 600; text-align: right; overflow-wrap: break-word; }
 
-/* ---------- the right column ---------- */
-:global([data-blast-ui]) .cr-aside { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
-:global([data-blast-ui]) .cr-aside[data-step="review"] { gap: 0.75rem; }
-:global([data-blast-ui]) .cr-aside-label { font-size: 0.8125rem; font-weight: 600; line-height: 1.45; color: var(--muted); }
-/* Folded under the step below 1220px, where the shell hides its column. */
-:global([data-blast-ui]) .cr-aside-inline { min-width: 0; }
-:global([data-blast-ui]) .cr-aside .cr-preview-toggle { display: none; }
-:global([data-blast-ui]) .cr-preview-body { display: contents; }
-@media (max-width: 760px) {
-  :global([data-blast-ui]) .cr-aside .cr-preview-toggle { display: flex; justify-content: space-between; min-height: 2.75rem; }
-  :global([data-blast-ui]) .cr-preview-body:not([data-open]) { display: none; }
-}
-/* Wide screens: the rail card holds the preview and the main action, so the
-   folded column and its action row leave the page (display: none also takes
-   them out of the accessibility tree and the tab order). */
-@media (min-width: 1220px) { :global([data-blast-ui]) :is(.cr-aside-inline, .cr-aside-action) { display: none; } }
-/* The cover slot at 3:1: the cover, or the quiet note that none is added. */
-:global([data-blast-ui]) .cr-cover-slot { display: grid; place-items: center; aspect-ratio: 3 / 1; overflow: hidden; border-radius: 1rem; background: var(--raised); font-size: 0.8125rem; color: var(--muted); }
-:global([data-blast-ui]) .cr-cover-slot img { display: block; width: 100%; height: 100%; object-fit: cover; }
-:global([data-blast-ui]) .cr-id { display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding: 0 0.625rem; }
-:global([data-blast-ui]) .cr-id .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-:global([data-blast-ui]) .cr-id .t b { font-size: 1rem; font-weight: 600; overflow-wrap: break-word; }
-:global([data-blast-ui]) .cr-id .t span { font-size: 0.8125rem; color: var(--muted); }
-/* In the Preview the logo overlaps the cover's foot, ringed in the card colour. */
-:global([data-blast-ui]) .cr-id.over { margin-top: -2.125rem; }
-:global([data-blast-ui]) .cr-id.over .mk { box-shadow: 0 0 0 0.25rem var(--card); }
-:global([data-blast-ui]) .cr-id.over .t { padding-top: 1.875rem; }
-:global([data-blast-ui]) .cr-appear { padding: 0.5rem 0.5rem 1.125rem; display: flex; flex-direction: column; gap: 1rem; }
-:global([data-blast-ui]) .cr-summary { padding: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; }
-:global([data-blast-ui]) .cr-rows { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
-/* Fact rows set apart by space alone, no hairlines. */
-:global([data-blast-ui]) .cr-rows > div { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; font-size: 0.875rem; }
-:global([data-blast-ui]) .cr-rows dt { color: var(--muted); }
-:global([data-blast-ui]) .cr-rows dd { margin: 0; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; font-weight: 600; text-align: right; overflow-wrap: break-word; }
-:global([data-blast-ui]) .cr-rows.compact { gap: 0.5rem; padding: 0 0.625rem; }
-:global([data-blast-ui]) .cr-rows.compact > div { font-size: 0.8125rem; }
-/* 2 px in from each side: the shell's aside clips at its edge, and the focus ring draws outside the button. */
-:global([data-blast-ui]) .cr-aside-cta { width: calc(100% - 0.25rem); margin-inline: 0.125rem; }
-/* The folded column's action (Raise's Continue, Review's Publish) follows it full width; Publish's reason line sits on its own row above the button. */
-:global([data-blast-ui]) .cr-aside-action { flex-direction: column; align-items: stretch; }
-:global([data-blast-ui]) .cr-preview { padding: 0.5rem 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.875rem; }
-:global([data-blast-ui]) .cr-progress { height: 0.375rem; margin: 0 0.625rem; border-radius: 62.4375rem; background: var(--track); }
-:global([data-blast-ui]) .cr-raised { display: flex; align-items: center; gap: 0.4375rem; padding: 0 0.625rem; font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .cr-raised b { font-size: 0.9375rem; font-weight: 600; }
-:global([data-blast-ui]) .cr-raised > span:last-child { font-size: 0.8125rem; color: var(--muted); }
+/* ---------- readiness and signing ---------- */
 /* What is left before publishing: open sections first, each fix a link to its field; ready ones checked. */
-:global([data-blast-ui]) .cr-ready { padding: 0.875rem 1rem; border-radius: 1.125rem; background: var(--card); display: flex; flex-direction: column; gap: 0.625rem; font-size: 0.8125rem; }
-:global([data-blast-ui]) .cr-ready-head { display: flex; justify-content: space-between; gap: 0.75rem; }
-:global([data-blast-ui]) .cr-ready-head > span { color: var(--muted); }
+:global([data-blast-ui]) .cr-ready { display: flex; flex-direction: column; gap: 0.625rem; font-size: 0.8125rem; }
+:global([data-blast-ui]) .cr-ready > [role="status"] { color: var(--muted); }
 :global([data-blast-ui]) .cr-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.375rem; }
 :global([data-blast-ui]) .cr-checks li { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
 :global([data-blast-ui]) .cr-checks li.todo { align-items: flex-start; }
@@ -409,15 +353,6 @@
 @media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .cr-checks .t button:hover { text-decoration: underline; text-underline-offset: 0.1875rem; } }
 :global([data-blast-ui]) .cr-checks .t button:focus-visible { border-radius: 0.25rem; outline: 0.125rem solid var(--focus-color, var(--ink)); }
 @media (pointer: coarse) { :global([data-blast-ui]) .cr-checks .t button { min-height: 44px; } }
-/* Publishing: a faint brand wash over the card, the first buy or the off line, and Publish. */
-:global([data-blast-ui]) .cr-publish:global(.card) { padding: 1.125rem; display: flex; flex-direction: column; gap: 0.875rem; background: linear-gradient(180deg, var(--card-lit), transparent 10rem), var(--card); }
-/* Phones: Publish and Launch sit in the sticky bar, so the folded card keeps only a field or a line. It drops its chrome and sits
-   0.5rem under Review's last row, so Launch's first buy ends above the bar's fade at 390 x 844. */
-@media (max-width: 760px) {
-  :global([data-blast-ui]) .cr-aside-inline .cr-publish:global(.card) { padding: 0; border-radius: 0; background: none; box-shadow: none; outline: 0; }
-  :global([data-blast-ui]) .cr-aside-inline:has(.cr-publish) { margin-top: -0.75rem; }
-}
-:global([data-blast-ui]) .cr-publish h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; }
 :global([data-blast-ui]) .cr-signs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.875rem; }
 :global([data-blast-ui]) .cr-signs li { display: flex; align-items: flex-start; gap: 0.75rem; }
 :global([data-blast-ui]) .cr-signs .n { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
@@ -425,15 +360,6 @@
 :global([data-blast-ui]) .cr-signs .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 :global([data-blast-ui]) .cr-signs .t b { font-weight: 600; overflow-wrap: break-word; }
 :global([data-blast-ui]) .cr-signs .t span { font-size: 0.8125rem; color: var(--muted); }
-:global([data-blast-ui]) .cr-fee-row { display: flex; justify-content: space-between; gap: 1rem; padding-top: 0.625rem; font-size: 0.875rem; box-shadow: 0 -1px 0 var(--hair); }
-:global([data-blast-ui]) .cr-fee-row span { color: var(--muted); }
-:global([data-blast-ui]) .cr-fee-row b { font-weight: 600; }
-/* The money sentence: right above the money action, once (amount, direction, worst case, and what locks). */
-:global([data-blast-ui]) .cr-cost { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 0.875rem; line-height: 1.45; font-weight: 550; color: var(--ink); text-wrap: pretty; }
-:global([data-blast-ui]) .cr-publish-btn { width: 100%; }
-/* OA-13: publishing is not open yet. The card says so above a disabled Publish, in the info tone. */
-:global([data-blast-ui]) .cr-soon { margin: 0; display: flex; gap: 0.625rem; padding: 0.8125rem 0.9375rem; border-radius: var(--r-sm); background: var(--info-soft); font-size: 0.8125rem; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
-
 /* ---------- switches (the System board's 46 × 28; on is ink) ---------- */
 :global([data-blast-ui]) .switch { position: relative; flex: none; width: 2.875rem; height: 1.75rem; padding: 0; border-radius: 62.4375rem; background: var(--hair-2); box-shadow: inset 0 0 0 0.0625rem var(--muted); transition: background var(--t3) var(--ease-std), box-shadow var(--t3) var(--ease-std); }
 :global([data-blast-ui]) .switch::after { content: ""; position: absolute; top: 0.1875rem; left: 0.1875rem; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--on-pink); box-shadow: 0 1px 0.125rem var(--scrim); transform-origin: left; transition: transform var(--t3) var(--ease), background var(--t3) var(--ease-std); }
@@ -466,41 +392,33 @@
 @container (max-width: 30rem) {
   :global([data-blast-ui]) .cr-grid, :global([data-blast-ui]) .cr-grid-target { grid-template-columns: minmax(0, 1fr); }
 }
-/* Phones (no Mobile board for Create): the desktop columns stacked in board order, 18px in. */
+/* Phones (no Mobile board for Create): the same column, 18px in. */
 @media (max-width: 760px) {
-  .createPage { --page-title-gap: 0.75rem; }
-  :global([data-blast-ui]) .backbar { margin-top: 0.375rem; }
   :global([data-blast-ui]) .cr-card { padding: 1.125rem; }
   :global([data-blast-ui]) .cr-logo, :global([data-blast-ui]) .cr-logo .mk, :global([data-blast-ui]) .mk.s112 { width: 5rem; height: 5rem; }
   :global([data-blast-ui]) .cr-logo { border-radius: var(--r-md); }
-  :global([data-blast-ui]) .cr-logo-note { max-width: 5.5rem; }
-  :global([data-blast-ui]) .cr-ident { gap: 0.875rem; }
+  /* The logo's words stand beside it and the fields take the full width, so the size note is two lines, not a five-line column. */
+  :global([data-blast-ui]) .cr-ident { flex-direction: column; align-items: stretch; }
+  :global([data-blast-ui]) .cr-ident > .cr-logo-col { display: grid; grid-template-columns: 5rem minmax(0, 1fr); column-gap: 1rem; align-items: center; }
+  :global([data-blast-ui]) .cr-ident > .cr-logo-col > .cr-logo { grid-row: 1 / 4; }
+  :global([data-blast-ui]) .cr-logo-title { align-self: end; }
+  :global([data-blast-ui]) .cr-logo-note { max-width: none; align-self: start; text-align: start; text-wrap: pretty; }
   :global([data-blast-ui]) .cr-actions > * { flex: 1 1 auto; }
   :global([data-blast-ui]) .cr-group { padding-inline: 1rem; }
   :global([data-blast-ui]) .cr-group dl > div { flex-wrap: wrap; gap: 0.125rem 1rem; }
   :global([data-blast-ui]) .cr-group dt { max-width: none; }
   :global([data-blast-ui]) .cr-group dd { margin-left: auto; }
-  :global([data-blast-ui]) .cr-hero.has-cover img, :global([data-blast-ui]) .cr-cover-slot { aspect-ratio: 2 / 1; }
+  :global([data-blast-ui]) .cr-hero.has-cover > img { aspect-ratio: 2 / 1; }
   :global([data-blast-ui]) .cr-hero-id .t b { font-size: 1.375rem; }
-}
-@media (pointer: coarse) {
-  :global([data-blast-ui]) .backbar a { min-height: 44px; }
-}
-@media (max-width: 760px) and (pointer: coarse) {
-  /* Split the existing space evenly so neither target sits under the sticky header. */
-  :global([data-blast-ui]) .createPage[data-launch-page] .backbar { margin-block: 0.5rem; }
-  /* The unpositioned title must not take taps in the Home link's overhang. */
-  :global([data-blast-ui]) .createPage[data-launch-page] .backbar a { position: relative; }
 }
 
 /* ---------- sheets ---------- */
 :global([data-blast-ui]) .cr-sheet.cr-sheet { width: min(32.5rem, 100%); padding: 0; gap: 0; overflow: hidden; }
 :global([data-blast-ui]) .cr-sheet.cr-list-sheet { width: min(48.75rem, 100%); }
 :global([data-blast-ui]) .cr-sheet.cr-csv-sheet { width: min(48.75rem, 100%); }
-:global([data-blast-ui]) .cr-cta { position: static; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 0.25rem; }
+:global([data-blast-ui]) .cr-cta { position: static; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .snote { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); }
 /* The creation scene follows confirmed publish steps, inside the existing review sheet. */
-:global([data-blast-ui]) .cr-sheet:has(> .cr-launch) { --sh-pop: 0 0.5rem 1.5rem -0.75rem rgba(15,14,19,.035), 0 1.5rem 4rem -1.25rem rgba(15,14,19,.075); }
 :global([data-blast-ui]) .cr-sheet.cr-sheet:has(> .cr-launch) { overflow-x: hidden; overflow-y: auto; }
 :global([data-blast-ui]) .cr-sheet:has(> .cr-launch) > .cr-cta { position: sticky; bottom: 0; background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem); }
 :global([data-blast-ui]) .cr-launch { position: relative; isolation: isolate; flex: none; overflow-x: clip; padding: 2.375rem var(--sheet-px) 1.5rem; display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
@@ -582,7 +500,7 @@
 :global([data-blast-ui]) .cr-launch-seal { position: absolute; z-index: 5; top: 7.375rem; left: calc(50% - 1.25rem); display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 0.1875rem solid var(--card); border-radius: 50%; background: var(--ink); color: var(--card); box-shadow: 0 0.1875rem 0.625rem var(--hair-2); animation: crLaunchArrive 400ms var(--ease) both; }
 :global([data-blast-ui]) .cr-launch-seal svg { width: 1.25rem; height: 1.25rem; }
 :global([data-blast-ui]) .cr-launch-copy { text-align: center; width: 100%; }
-:global([data-blast-ui]) .cr-launch-title { margin: 0; font-family: var(--display); font-size: clamp(1.625rem, 5vw, 2.125rem); line-height: 1.08; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
+:global([data-blast-ui]) .cr-launch-title { margin: 0; font-family: var(--display); font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.08; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
 :global([data-blast-ui]) .cr-launch-title:focus { outline: none; box-shadow: none; }
 :global([data-blast-ui]) .cr-launch-copy p { margin: 0.625rem 0 0; font-size: 0.875rem; line-height: 1.45; color: var(--muted); text-wrap: balance; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-launch-list { width: 100%; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -600,7 +518,6 @@
 /* Paused: the error banner joins the column, so its gaps tighten from 1.25rem to 1rem and the sheet still fits without scrolling. */
 :global([data-blast-ui]) .cr-launch:has(> .cr-launch-error) { gap: 0.75rem; padding-bottom: 1rem; }
 :global([data-blast-ui]) .cr-launch-cta .snote { margin: 0; text-align: center; }
-:global([data-blast-ui]) .cr-launch-spinner { display: inline-block; width: 1rem; height: 1rem; margin-right: 0.625rem; border: 0.125rem solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 800ms linear infinite; }
 /* Keep the sprite crisp above the scrim's blur and in front of the creation sheet. */
 :global([data-blast-ui]) .cr-sheet { z-index: 1; }
 :global([data-blast-ui]) .cr-launch-flight { position: fixed; inset: 0; overflow: clip; pointer-events: none; z-index: 2; }
@@ -644,7 +561,7 @@
   :global([data-blast-ui]) .cr-launch-spark-two { right: 4%; top: 0; font-size: 1.625rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :global([data-blast-ui]) .cr-launch *, :global([data-blast-ui]) .cr-launch-spinner,
+  :global([data-blast-ui]) .cr-launch *,
   :global([data-blast-ui]) .cr-launch :is(.cr-launch-coin-face, .cr-launch-quote-volume)::before { animation: none !important; transition: none !important; }
   :global([data-blast-ui]) .cr-launch-flight { display: none; }
 }
@@ -679,17 +596,15 @@
 :global([data-blast-ui]) .cr-uploaded { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--ink-2); font-size: 0.75rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-uploaded svg { width: 0.875rem; height: 0.875rem; }
 :global([data-blast-ui]) .cr-file-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 0 100%; }
-:global([data-blast-ui]) .cr-file-actions .btn { min-height: 2.5rem; }
 :global([data-blast-ui]) .cr-holder-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-top: 0.75rem; }
 :global([data-blast-ui]) .cr-holder-row > div { min-width: 0; }
 :global([data-blast-ui]) .cr-holder-summary { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-info { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: var(--muted); background: transparent; font-size: 1rem; }
 :global([data-blast-ui]) .cr-info:focus-visible { box-shadow: var(--focus); }
 .cr-info-layer { z-index: 1100; max-width: calc(100vw - 2rem); }
-.cr-info-popup { max-width: min(20rem, calc(100vw - 2rem)); padding: 0.75rem 0.875rem; border-radius: var(--r-sm); background: var(--ink); color: var(--card); box-shadow: var(--sh-pop); font: 400 0.8125rem/1.5 var(--font); text-wrap: pretty; }
+.cr-info-popup { max-width: min(20rem, calc(100vw - 2rem)); padding: 0.75rem 0.875rem; border-radius: var(--r-sm); font: 400 0.8125rem/1.5 var(--font); text-wrap: pretty; }
 @media (pointer: coarse) {
   :global([data-blast-ui]) .cr-info { width: 44px; height: 44px; }
-  :global([data-blast-ui]) .cr-file-actions .btn { min-height: 44px; }
 }
 @media (max-width: 407px) {
   :global([data-blast-ui]) .cr-file-card { padding: 0.75rem; gap: 0.625rem; }

@@ -33,6 +33,12 @@ test("when the original is missing the 400 px size shows; when both fail the gen
   await act(async () => { image()!.dispatchEvent(testEvent("error", { bubbles: false })); });
   assert.equal(image(), null);
   assert.ok(container.querySelector('[data-avatar="generated"]'));
+
+  const other = "https://blob.blast.fun/p.webp";
+  await act(async () => root.render(<Avatar accountId="kai" avatarUrl={other} size={89} />));
+  assert.equal(image()?.getAttribute("src"), other);
+  await act(async () => root.render(<Avatar accountId="kai" avatarUrl={PHOTO} size={89} />));
+  assert.equal(image()?.getAttribute("src"), ORIGINAL, "an intervening source resets the exhausted candidates");
 });
 
 test("a stored Blast picture that fails goes straight to the generated circle", async (t) => {

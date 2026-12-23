@@ -7,10 +7,12 @@ import { configuredSigningChain, type SigningChainConfig } from "@blast/core/mod
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { PresaleDeploymentState } from "@blast/core/modules/presale/deployment/contracts.ts";
 import { readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
+import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 
 import { readPresaleConfig, type PresaleConfig } from "../components/presale/config.ts";
+import { readBridgeEnabled } from "../components/social/bridge/bridge-config.ts";
 import { boostsLinkUrl } from "./launchpad/boosts-link.ts";
 import { parsePageCacheFamilies, type PageCacheFamily } from "./web-security/page-cache.ts";
 
@@ -37,9 +39,16 @@ export type GateConfig = Readonly<{
 export type WebConfig = Readonly<{
   relay: RelayConfig;
   gate: GateConfig;
+  /** `BLAST_DEV_SITE_PASSWORD`, set only on the Vercel dev environment. */
+  devSitePassword: string | null;
   coinShareImageConcurrency: number;
+  /** `BLAST_AIRDROP_CONCURRENCY`: an airdrop's transactions in flight at once in the browser, 1 to 8 (default 4). */
+  airdropConcurrency: number;
   /** `PRIVY_APP_ID`, trimmed; null turns Privy sign-in off. */
   privyAppId: string | null;
+  telegramEnabled: boolean;
+  telegramOwner: Readonly<{ accountId: string; did: string }> | null;
+  telegramDepositsEnabled: boolean;
   /** `BLAST_BOOSTS_URL`: a public HTTPS link, or null for no link. */
   boostsUrl: string | null;
   /** `BLAST_NETWORK` with `BLAST_DEPLOYMENT_FINGERPRINT`: both or neither. */
@@ -48,6 +57,25 @@ export type WebConfig = Readonly<{
   signingChain: SigningChainConfig | null;
   presaleDeployment: PresaleDeploymentState;
   presale: PresaleConfig;
+  /**
+   * `NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED=1` off production; false hides Bridge to Sui.
+   * Our hold: production stays off until one small real bridge per call shape arrives.
+   */
+  bridge: boolean;
+  bridgeOut: boolean;
+  /** The dev component catalog (`/dev/ui`) is on in every deployment but production. */
+  catalog: boolean;
+  /** The dev.blast.fun custom environment stays out of search results. */
+  searchIndexingAllowed: boolean;
+  /** New filters can use the published board until the shared Home API accepts them. */
+  legacyDevLaunchFilters: boolean;
+  /**
+   * The canonical Dev backend currently serves the base 24-hour board only.
+   * Remove this pin when main's backend accepts dex_swaps, dex_sides and live_metrics on /api/app/home.
+   */
+  legacyDevHomeBoard: boolean;
+  /** The Dev custom environment on the dev branch with its canonical site origin. */
+  canonicalDev: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -69,25 +97,60 @@ export type LiveSocketConfig = Readonly<{ url: string; origin: string }>;
 type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: string; user: string; token: string }>;
 
 export function parseWebConfig(environment: Environment): WebConfig {
-  const relay = parseRelayConfig(environment);
-  const { production } = deploymentIdentity(environment);
+  const { branch, production, target } = deploymentIdentity(environment);
+  const liveEnvironment = target === "dev" && !production ? devLiveEnvironment(environment) : environment;
+  const relay = parseRelayConfig(liveEnvironment);
+  const presale = readPresaleConfig(environment);
+  const bridge = readBridgeEnabled(environment) && !production;
+  const accountId = environment.BLAST_TELEGRAM_OWNER_ACCOUNT_ID?.trim();
+  const did = environment.BLAST_TELEGRAM_OWNER_DID?.trim();
+  const canonicalDev = target === "dev" && branch === "dev" && !production && relay.siteOrigin === "https://dev.blast.fun";
 
   return {
     relay,
     gate: gateConfig(environment, production),
+    devSitePassword: optionalSecret(environment, "BLAST_DEV_SITE_PASSWORD"),
     coinShareImageConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SHARE_IMAGE_CONCURRENCY", 2, 8),
+    airdropConcurrency: concurrencyFromEnvironment(environment, "BLAST_AIRDROP_CONCURRENCY", 4, 8),
     privyAppId: environment.PRIVY_APP_ID?.trim() || null,
+    telegramEnabled: environment.BLAST_TELEGRAM_ENABLED === "true",
+    telegramOwner: accountId && did ? { accountId, did } : null,
+    telegramDepositsEnabled: !production && environment.BLAST_TELEGRAM_ENABLED === "true" &&
+      environment.BLAST_TELEGRAM_AI_DEPOSITS_ENABLED === "true",
     boostsUrl: boostsLinkUrl(environment.BLAST_BOOSTS_URL),
     expectedDeployment: expectedDeployment(environment),
     signingChain: configuredSigningChain(environment),
     presaleDeployment: readPresaleDeploymentIdentity(environment),
-    presale: readPresaleConfig(environment),
+    presale,
+    bridge,
+    bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
+    catalog: !production,
+    searchIndexingAllowed: target !== "dev",
+    legacyDevLaunchFilters: target === "dev" && !production,
+    legacyDevHomeBoard: canonicalDev,
+    canonicalDev,
     development: environment.NODE_ENV === "development",
-    liveSocket: liveSocketConfig(environment, relay),
+    liveSocket: liveSocketConfig(liveEnvironment, relay),
     timingDrain: timingDrainConfig(environment),
     pageCache: parsePageCacheFamilies(environment.BLAST_PAGE_CACHE),
     // Next's PHASE_PRODUCTION_BUILD, set by `next build` before it prerenders.
     building: environment.NEXT_PHASE === "phase-production-build",
+  };
+}
+
+function devLiveEnvironment(environment: Environment): Environment {
+  const url = environment.BLAST_DEV_LIVE_SOCKET_URL?.trim();
+  const origin = environment.BLAST_DEV_HINTS_ORIGIN?.trim();
+  const secret = environment.BLAST_DEV_HINTS_GATEWAY_SECRET?.trim();
+  if (!url && !origin && !secret) return environment;
+  if (!url || !origin || !secret) {
+    throw new Error("Dev live activity needs BLAST_DEV_LIVE_SOCKET_URL, BLAST_DEV_HINTS_ORIGIN and BLAST_DEV_HINTS_GATEWAY_SECRET.");
+  }
+  return {
+    ...environment,
+    BLAST_LIVE_SOCKET_URL: url,
+    BLAST_BACKEND_HINTS_ORIGIN: origin,
+    BLAST_BACKEND_HINTS_GATEWAY_SECRET: secret,
   };
 }
 

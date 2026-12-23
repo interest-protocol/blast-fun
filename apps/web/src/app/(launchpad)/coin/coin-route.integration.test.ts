@@ -19,7 +19,6 @@ import { JSDOM } from "jsdom";
 import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import { FIXTURE_FINGERPRINT, FIXTURE_NETWORK } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 
@@ -268,8 +267,13 @@ test("unknown URLs serve the app's 404 with a link home", async () => {
     const { status, html } = await get(path);
     assert.equal(status, 404, path);
     const doc = JSDOM.fragment(html);
-    assert.equal(doc.querySelector("h1")?.textContent, "Page not found", path);
+    // The one Blast 404 (2026-12-10). The tab title still reads "Page not found"; the page says it
+    // in the heading's hidden half, since the visible word is the board's.
+    assert.equal(doc.querySelector("h1")?.textContent, "Off the board — page not found", path);
     assert.ok(doc.querySelector('main a[href="/"]'), path);
+    // One token root around the whole page: a second one inside it would drop the reader's palette.
+    assert.equal(doc.querySelectorAll("[data-blast-ui]").length, 1, path);
+    assert.ok(doc.querySelector("[data-blast-ui] main h1"), path);
   }
 });
 
@@ -302,7 +306,7 @@ test("the known launch answers HTTP 200 at every lifecycle and through an outage
   await setState({ indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
 });
 
-test("a tag URL resolves a migrated Blast launch, a migrated presale, Sui, and Hashi BTC", {
+test("a tag URL resolves a migrated Blast launch, a migrated presale, and Sui", {
   skip: externalServers && "requires the local identity database fixtures",
 }, async () => {
   await setState({ indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
@@ -329,11 +333,8 @@ test("a tag URL resolves a migrated Blast launch, a migrated presale, Sui, and H
 
   const sui = await get("/coin/0x2%3A%3Asui%3A%3ASUI");
   assert.equal(sui.status, 200);
-  assert.equal(JSDOM.fragment(sui.html).querySelector("h1 .ticker")?.textContent, "$SUI");
-
-  const hashi = await get(`/coin/${encodeURIComponent(CREATE_HASHI_BTC_QUOTE_TYPE)}`);
-  assert.equal(hashi.status, 200);
-  assert.equal(JSDOM.fragment(hashi.html).querySelector("h1 .ticker")?.textContent, "$hashiBTC");
+  // SUI is a pool page. Its name matches its ticker, so the header shows the ticker alone.
+  assert.equal(JSDOM.fragment(sui.html).querySelector("h1")?.textContent, "$SUI");
 });
 
 test("in a total outage an unconfirmed ID answers 200 noindex with no source label", async () => {
@@ -364,7 +365,7 @@ test("WP2: the browser's market reads go through the app; the page and its CSP n
   const infraHost = new URL(fixtures!).host;
   assert.ok(!csp.includes(infraHost), csp);
   assert.ok(!html.includes(infraHost), "the page hands the browser no blast-infra origin");
-  // The page load issues the API gate cookie (lib/web-security/api-gate.ts); a browser sends it back.
+  // The page load issues the API gate cookie (docs/security/bot-protection.md); a browser sends it back.
   const headers = {
     ...platformHeaders,
     cookie: page.headers
@@ -402,4 +403,19 @@ test("WP2: the browser's market reads go through the app; the page and its CSP n
     { headers },
   );
   assert.equal(refused.status, 400);
+
+  await setState({ indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  const activityPath = `/api/launchpad/market/launches/${COIN_FIXTURE.launchId}/activity?view=classified&limit=1`;
+  const withFees = await fetch(new URL(`${activityPath}&trade_fees=true`, origin), { headers });
+  assert.equal(withFees.status, 200);
+  const { activity: [swap] } = await withFees.json();
+  assert.equal(swap.kind, "venue_buy");
+  assert.deepEqual(swap.fees, { quote: "3000000", meme: "0" });
+  const withoutFees = await fetch(new URL(activityPath, origin), { headers });
+  assert.equal(withoutFees.status, 200);
+  assert.equal((await withoutFees.json()).activity[0].fees, undefined);
+  const linkedTrade = await get(`/coin/${COIN_FIXTURE.launchId}?activity=${swap.position}`);
+  assert.equal(linkedTrade.status, 200);
+  const row = JSDOM.fragment(linkedTrade.html).getElementById(`activity-${swap.position}`);
+  assert.match(row?.querySelector('[aria-label^="Copy full SUI amount"]')?.getAttribute("aria-label") ?? "", /Trade fee · 0\.003 SUI/);
 });

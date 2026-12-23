@@ -1,4 +1,3 @@
-import type { WalletSigner } from "./wallet-sign-in-client.ts";
 import type { UiWallet } from "@mysten/dapp-kit-react";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -50,28 +49,16 @@ export const SIGN_IN_ATTEMPT_STORAGE_KEY = "blast.signIn";
 
 export type SignInState =
   | Readonly<{ status: "idle" }>
-  | Readonly<{ status: "choose-address"; method: SuiSignInMethod; accounts: readonly { address: string; signer: WalletSigner }[] }>
   | Readonly<{ status: "waiting"; method: SignInMethod }>
+  /** The wallet shares several addresses: the visitor picks the one that signs in. */
+  | Readonly<{ status: "choose-address"; method: SuiSignInMethod; addresses: readonly string[] }>
   | Readonly<{ status: "cancelled"; method: SignInMethod }>
   | Readonly<{ status: "failed"; method: SignInMethod }>
   | Readonly<{ status: "rate-limited"; method: SignInMethod }>
-  | Readonly<{ status: "switch-failed" }>
   /** Privy did not become ready in time. */
   | Readonly<{ status: "stalled" }>;
 
 export const SIGN_IN_IDLE: SignInState = Object.freeze({ status: "idle" });
-
-/**
- * The account connecting signs in with, or null when the visitor picks one.
- * A wallet that shares a single address offers no choice: sign in with it and
- * let the session find or open its Blast account (Jose, 2026-12-11).
- * Changing the address of a live wallet session always picks, because
- * choosing is the whole point of that flow.
- */
-export function soleSignInAccount<Account>(accounts: readonly Account[], changingAddress: boolean): Account | null {
-  const [only] = accounts;
-  return only !== undefined && accounts.length === 1 && !changingAddress ? only : null;
-}
 
 /** Every method waits while one runs; all choices are disabled. */
 export function methodsDisabled(state: SignInState): boolean {
@@ -84,14 +71,12 @@ export function waitingMethod(state: SignInState): SignInMethod | null {
 }
 
 /** The line under the methods after an attempt that did not sign in (no line otherwise). */
-export function signInMessage(state: SignInState, addingAccount = false): Readonly<{ text: string; alert: boolean }> | null {
+export function signInMessage(state: SignInState): Readonly<{ text: string; alert: boolean }> | null {
   switch (state.status) {
     case "cancelled":
-      return { text: diagnosticMessage(addingAccount ? "Sign-in was cancelled." : "Sign-in was cancelled. You are still signed out.", { code: "request_cancelled" }), alert: false };
+      return { text: diagnosticMessage("Sign-in was cancelled. You are still signed out.", { code: "request_cancelled" }), alert: false };
     case "failed":
-      return { text: diagnosticMessage(addingAccount ? "Sign-in did not finish. Try again." : "Sign-in did not finish. You are still signed out. Try again.", { code: "authentication_unavailable" }), alert: true };
-    case "switch-failed":
-      return { text: diagnosticMessage("Could not switch accounts. Try again.", { code: "account_switch_failed" }), alert: true };
+      return { text: diagnosticMessage("Sign-in did not finish. You are still signed out. Try again.", { code: "authentication_unavailable" }), alert: true };
     case "rate-limited":
       return { text: diagnosticMessage("Too many sign-in attempts. Wait a few minutes, then try again.", { code: "rate_limited" }), alert: true };
     case "stalled":

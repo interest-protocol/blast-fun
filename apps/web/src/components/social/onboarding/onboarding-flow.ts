@@ -61,27 +61,27 @@ export function checkFromReason(
 
 export type CallsignMessage = Readonly<{ text: string; tone: "muted" | "ok" | "bad" }>;
 
-/** The line under the field (the design's copy; `blocked` and a failed check are not in the design). */
+/** The line under the field. Each fits one line at 320px, so nothing below the field moves as you type. */
 export function callsignMessage(check: CallsignCheck): CallsignMessage {
   switch (check.status) {
     case "empty":
       return { text: "3 to 20 letters, numbers or underscores.", tone: "muted" };
     case "invalid":
-      return { text: "Use 3 to 20 characters. Start and end with a letter or number.", tone: "bad" };
+      return { text: "3 to 20 characters, no _ at either end.", tone: "bad" };
     case "checking":
-      return { text: "Checking…", tone: "muted" };
+      return { text: "Checking availability", tone: "muted" };
     case "available":
-      return { text: `@${check.callsign} is available`, tone: "ok" };
+      return { text: "Available. Your old links still work.", tone: "ok" };
     case "taken":
       return {
-        text: check.suggestion ? `@${check.callsign} is taken. Try @${check.suggestion}.` : `@${check.callsign} is taken.`,
+        text: check.suggestion ? `Taken. Try @${check.suggestion}.` : "Taken. Try another.",
         tone: "bad",
       };
     case "reserved":
-      return { text: `@${check.callsign} is reserved.`, tone: "bad" };
+      return { text: "Reserved. Try another.", tone: "bad" };
     case "blocked":
-      return { text: `@${check.callsign} is not available.`, tone: "bad" };
+      return { text: "Not available. Try another.", tone: "bad" };
     case "unchecked":
-      return { text: `@${check.callsign} could not be checked. Try again in a moment.`, tone: "bad" };
+      return { text: "Couldn’t check it. Try again.", tone: "bad" };
   }
 }

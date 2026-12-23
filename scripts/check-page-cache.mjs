@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Checks a deployed site's shared page copies (docs/security/page-cache.md):
-//   node scripts/check-page-cache.mjs --origin https://blast-v2-<id>-interest-protocol.vercel.app --family bonding
+//   node scripts/check-page-cache.mjs --origin https://blast-v2-<id>-interest-protocol.vercel.app --family home
+// Home is the only family with a twin route; U1 fails for the others.
 // Use the dev build's own vercel.app address: dev.blast.fun's password page answers no-store.
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
-// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes, plus any firewall waits.
+// U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about five minutes, plus any firewall waits.
 // U8 retries a poisoned request up to three times when another visitor starts the rebuild first; a line that
 // still fails with `trigger=HIT` and `leaked=false` lost that race, not a leak. On a busy site a STALE trigger
 // can join someone else's rebuild, so only a quiet dev-build run proves the poisoned request drove it.
@@ -15,21 +16,21 @@ import { parseArgs } from "node:util";
 
 const FAMILY_PATHS = {
   home: "/",
-  bonding: "/bonding",
   presale: "/presale",
   competitions: "/competitions",
 };
-// The twin route of a public path; `sharedPageTwin` in apps/web/src/lib/web-security/page-cache.ts
-// is the source. Home's `/` and `/feed` share one twin; `/bonding` is its own. A family with no
-// twin yet gets `/shared-page<path>`, which must answer 404 like any unknown twin.
-const twinPath = (publicPath) => `/shared-page${publicPath === "/" ? "/feed" : publicPath}`;
+// The twin routes of a public path; `sharedPageTwin` in apps/web/src/lib/web-security/page-cache.ts
+// is the source. Home has one twin per layout. A family with no twin yet gets `/shared-page<path>`,
+// which must answer 404 like any unknown twin.
+const twinPaths = (publicPath) => publicPath === "/" ? ["/shared-page/feed/wide", "/shared-page/feed/phone"] : [`/shared-page${publicPath}`];
+const PHONE = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148" };
 
 const { values } = parseArgs({
   options: {
     origin: { type: "string" },
-    family: { type: "string", default: "bonding" },
+    family: { type: "string", default: "home" },
     path: { type: "string" },
-    revalidate: { type: "string", default: "10" },
+    revalidate: { type: "string", default: "30" },
   },
 });
 if (!values.origin) {
@@ -73,10 +74,10 @@ async function page(headers = {}, suffix = "") {
 }
 
 /** Anonymous requests until one is served from a stored copy (at most `tries`). */
-async function warm(tries = 4) {
+async function warm(headers = {}, tries = 4) {
   let last;
   for (let attempt = 0; attempt < tries; attempt += 1) {
-    last = await page();
+    last = await page(headers);
     if (served(last.response)) return last;
   }
   return last;
@@ -89,12 +90,14 @@ function report(id, pass, detail) {
 }
 
 // U1: a stored copy answers an anonymous request, with the nonce-free policy.
-const first = await warm();
-// The stored answer must not vary on Cookie: the proxy, not the cache key, keeps
-// signed-in visitors off it.
-const vary = first.response.headers.get("vary") ?? "";
-report("U1", served(first.response) && !hasNonce(first.response) && !/cookie/i.test(vary),
-  `${path}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)} vary=${vary || "none"}`);
+for (const [label, headers] of twinPaths(path).length > 1 ? [["wide", {}], ["phone", PHONE]] : [["page", {}]]) {
+  const first = await warm(headers);
+  // The stored answer must not vary on Cookie: the proxy, not the cache key, keeps
+  // signed-in visitors off it.
+  const vary = first.response.headers.get("vary") ?? "";
+  report("U1", served(first.response) && !hasNonce(first.response) && !/cookie/i.test(vary),
+    `${path} ${label}: x-vercel-cache=${cache(first.response)} nonce=${hasNonce(first.response)} vary=${vary || "none"}`);
+}
 
 // U2: a request with any cookie off the allowlist is never a stored copy and keeps its nonce.
 for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1"]) {
@@ -105,17 +108,18 @@ for (const cookie of ["privy-token=synthetic", "blast_member=1", "blast_strict=1
 }
 
 // U2: the twin address and its flight payload answer 404 to a signed-in visitor.
-const twin = twinPath(path);
-for (const suffix of ["", ".rsc"]) {
-  const response = await request(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
-  report("U2", response.status === 404 && hasNonce(response), `${twin}${suffix} signed-in: status=${response.status} nonce=${hasNonce(response)}`);
+for (const twin of twinPaths(path)) {
+  for (const suffix of ["", ".rsc"]) {
+    const response = await request(origin + twin + suffix, { headers: { cookie: "privy-token=synthetic" }, redirect: "manual" });
+    report("U2", response.status === 404 && hasNonce(response), `${twin}${suffix} signed-in: status=${response.status} nonce=${hasNonce(response)}`);
+  }
+  // Next drops `.rsc` before the proxy, so an anonymous request for the twin's
+  // payload gets the public copy's flight data. Pinned so a Next upgrade that
+  // changes it shows up here.
+  const payload = await request(origin + twin + ".rsc", { redirect: "manual" });
+  report("U2", payload.status === 200 && !hasNonce(payload) && (payload.headers.get("content-type") ?? "").startsWith("text/x-component"),
+    `${twin}.rsc anonymous: status=${payload.status} type=${payload.headers.get("content-type")} nonce=${hasNonce(payload)}`);
 }
-// Next drops `.rsc` before the proxy, so an anonymous request for the twin's
-// payload gets the public copy's flight data. Pinned so a Next upgrade that
-// changes it shows up here.
-const payload = await request(origin + twin + ".rsc", { redirect: "manual" });
-report("U2", payload.status === 200 && !hasNonce(payload) && (payload.headers.get("content-type") ?? "").startsWith("text/x-component"),
-  `${twin}.rsc anonymous: status=${payload.status} type=${payload.headers.get("content-type")} nonce=${hasNonce(payload)}`);
 
 // U4: a client navigation or prefetch (the router's fetch says Sec-Fetch-Dest: empty) takes the strict page.
 const navigation = { rsc: "1", "sec-fetch-dest": "empty" };
