@@ -210,8 +210,10 @@ export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | 
   if (coin.last_trade_ms !== null && coin.last_trade_ms > dayAgo) return false;
   const lastMinuteMs = coin.dex_swaps?.count ? undefined : coin.past_line?.to_ms;
   if (lastMinuteMs !== undefined && lastMinuteMs + 60_000 <= dayAgo) return true;
-  // A curve's trade time is its newest non-tiny trade; with none, only a 24h read proves the day was quiet.
-  if (coin.venue === "blast_curve") return coin.last_trade_ms !== null || coin.activity.window === "24h";
+  // A curve's trade time is its newest non-tiny trade; with none, only a 24h read without a trader proves the day was quiet.
+  if (coin.venue === "blast_curve") {
+    return coin.last_trade_ms !== null || (coin.activity.window === "24h" && coin.activity.buyers + coin.activity.sellers === 0);
+  }
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
 

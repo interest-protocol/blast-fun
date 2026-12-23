@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { quietForDay } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_COINS_MAX_IDS, type HomeCoin, type HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
 import { boughtByFollows, discoverRows, followedBuyKeys, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingTruncated, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
@@ -43,7 +44,9 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(filling!.pool_key, `blast_curve:${LAUNCH}`);
   assert.equal(filling!.last_trade_ms, 5);
   const claimed = coin("7", { activity: { scope: "pool", window: "24h", latest_ms: 5, buyers: 1, sellers: 0, claimers: 1 } });
-  assert.equal(followingRows([claimed])[0]!.last_trade_ms, null, "the newest event can be the claim, not the buy");
+  const [mixed] = followingRows([claimed]);
+  assert.equal(mixed!.last_trade_ms, null, "the newest event can be the claim, not the buy");
+  assert.equal(quietForDay({ ...mixed!, venue: "blast_curve" }, 6), false, "yet the day had a buyer");
   assert.equal(filling!.volume_usd, "0.00");
   assert.equal(done!.pool_key, null, "a graduated coin's numbers come from the price stream");
   assert.equal(done!.progress_bps, 10_000);
