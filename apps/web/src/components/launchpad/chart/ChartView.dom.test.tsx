@@ -584,7 +584,8 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
     const smart = panel.querySelector('[role="switch"][aria-label="Smart Money"]')!.closest("[data-ui-row]")!;
-    assert.match(smart.textContent ?? "", /Unavailable/, "a group that draws nothing says why");
+    // The read has no server here: its row keeps the two marks until the read fails, then says why nothing is drawn.
+    await waitFor(() => /Unavailable/.test(smart.textContent ?? ""), "the reason the group draws nothing");
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
