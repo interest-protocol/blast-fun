@@ -283,7 +283,9 @@ function Body(props: BoardProps) {
 export function SignalsView(props: SignalsViewProps) {
   const { mode, kind, onKind, people, person, onPerson, week, waiting, onShow, search } = props;
   const filters = useRef<HTMLDivElement>(null);
-  const filterable = mode === "loading" || (mode === "ready" && (!isEmpty(props) || props.hasOlder));
+  // An empty board has the page's one Find traders. Its older weeks can still be opened by kind.
+  const empty = mode === "ready" && isEmpty(props);
+  const filterable = mode === "loading" || (mode === "ready" && (!empty || props.hasOlder));
   /** The button pressed leaves with what it changed: the page starts at its top, and the keyboard goes on from the switch. */
   const restart = (change: () => void) => {
     change();
@@ -299,7 +301,7 @@ export function SignalsView(props: SignalsViewProps) {
     </div>
     {filterable ? <div className={styles.filters} ref={filters}>
       <Seg aria-label="Signals shown" className={clsx(toolbar.control, styles.kinds)} fit items={SIGNAL_KINDS} onValueChange={onKind} tight touch value={kind} />
-      <People onPerson={onPerson} pending={mode === "loading"} people={people} person={person} />
+      {empty ? null : <People onPerson={onPerson} pending={mode === "loading"} people={people} person={person} />}
     </div> : null}
     {person && week ? <PersonWeek person={person} week={week} /> : null}
     <Body {...props} onOpen={group => restart(() => onKind(group))} />
