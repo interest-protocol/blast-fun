@@ -62,9 +62,9 @@ export type HomeCoinView = Readonly<{
   /** A presale raising now (`saleRaise`): the row is tagged, leads with its fill and shows the raise, and its one action is commit. */
   presale?: SaleRaise;
   spark?: readonly number[];
-  /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
-  sparkPeriod?: HomeTrendingWindow | "Live";
-  /** What a day's line covers when we have recorded the coin for less: "3h". */
+  /** The line's window: the change's own window, "Live" for the screen's observed trail, or "Past" for the last line seen (`pastLine`). */
+  sparkPeriod?: HomeTrendingWindow | "Live" | "Past";
+  /** What the line covers when that is not its window: a coin recorded for less than a day ("3h"), a past line's reach ("12d"). */
   sparkSpan?: string;
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
@@ -346,12 +346,13 @@ const WINDOW_LINE_POINTS = 6;
  * The row's line over the same window as the change beside it, so a +0.1% 1h never sits on a red
  * 24h line. The read's points cover the day; a shorter window draws its own line only when the read
  * holds enough points inside it (`WINDOW_LINE_POINTS`), else the whole day's line stands in with
- * its own period, then the screen's observed trail, else there is no line. The live price, when it
- * is newer than the read, ends whichever line was chosen, and the window ends at it. A coin nobody
- * traded for a day has no line, as it has no move.
+ * its own period, then the screen's observed trail, then the move alone, else the last line seen
+ * (`pastLine`), as for a coin nobody traded for a day: only a presale still raising has no line. The live
+ * price, when it is newer than the read, ends whichever line was chosen, and the window ends at it.
  */
-function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined, nowMs: number): SparkLine {
-  if (figures.quiet) return {};
+function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined, nowMs: number, move: number | null): SparkLine {
+  if (saleRaise(row, nowMs)) return {};
+  if (figures.quiet) return pastLine(row, nowMs);
   const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
@@ -366,7 +367,11 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
   if (hasSpark(day)) return dayLine(row, day, nowMs);
   const observed = trail?.map(([, value]) => value);
   if (hasSpark(observed)) return { spark: observed, sparkPeriod: "Live" };
-  return openingLine(row, figures, nowMs);
+  const opening = openingLine(row, figures, nowMs);
+  if (opening || row.past_line || !move) return opening ?? pastLine(row, nowMs);
+  // The change is known without its prices: never a level line beside "+1.8%".
+  const ends = [10_000, 10_000 + move];
+  return window === "24h" ? dayLine(row, ends, nowMs) : { spark: ends, sparkPeriod: window };
 }
 
 type SparkLine = Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkSpan">;
@@ -376,25 +381,38 @@ function dayLine(row: AppHomeCoin, spark: readonly number[], nowMs: number): Spa
   return { spark, sparkPeriod: "24h", ...(sparkSpan && { sparkSpan }) };
 }
 
+/**
+ * The last line seen: the coin's last trading minutes, its last price held level to now. It is in the quote coin,
+ * where no trade means no move; the read's USD points would only draw the quote's own drift. A coin nobody ever
+ * traded is level at its opening price.
+ */
+function pastLine(row: AppHomeCoin, nowMs: number): SparkLine {
+  const past = row.past_line;
+  return {
+    spark: [...(past?.closes_bps ?? [10_000]), 10_000], sparkPeriod: "Past",
+    sparkSpan: past ? ago(past.from_ms, nowMs) : shorterPeriod(row, "24h", nowMs) ?? "24h",
+  };
+}
+
 /** For sparse markets the indexed opening and closing marks can survive without intraday buckets. */
-function openingLine(row: AppHomeCoin, figures: LiveFigures, nowMs: number): SparkLine {
+function openingLine(row: AppHomeCoin, figures: LiveFigures, nowMs: number): SparkLine | null {
   const inputs = row.live_inputs;
   const close = Number(figures.priceUsd);
   const at = figures.asOfMs;
-  if (!inputs || at == null || !Number.isFinite(close) || close <= 0 || at > nowMs) return {};
+  if (!inputs || at == null || !Number.isFinite(close) || close <= 0 || at > nowMs) return null;
   const from = row.change_24h_from_ms ?? nowMs - WINDOW_MS["24h"];
   const until = inputs.open_24h_until_ms ?? inputs.baselines_until_ms;
   const open = Number(inputs.open_24h_usd);
   if (nowMs < until && at > from && open > 0 && Number.isFinite(open)) {
     return dayLine(row, [open, close], nowMs);
   }
-  return {};
+  return null;
 }
 
 /**
  * The line's colour. Over the change's own window it takes the change's colour, so the two never
- * disagree; over another window (the day line standing in for 1h) it stays neutral, because a red
- * day beside a green hour reads as a contradiction; the observed trail colours itself.
+ * disagree; over another window (the day line standing in for 1h, the last line seen) it stays neutral,
+ * because a red day beside a green hour reads as a contradiction; the observed trail colours itself.
  */
 function sparkView(spark: SparkLine, window: HomeTrendingWindow, changeBps: number | null): SparkLine & Pick<HomeCoinView, "sparkTrend"> {
   if (!spark.sparkPeriod || spark.sparkPeriod === "Live") return spark;
@@ -575,6 +593,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const window = figures.changeWindow;
   // An untraded coin has no move to show, never "0%".
   const traded = firstBuy ? false : windowHasTrades(row, figures, window, nowMs);
+  const move = comparableMove(row, figures, traded);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -601,7 +620,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
     standout,
-    ...sparkView(coinSpark(row, figures, trail, nowMs), window, comparableMove(row, figures, traded)),
+    ...sparkView(coinSpark(row, figures, trail, nowMs, move), window, move),
     ...(tick === undefined ? {} : { tick }),
   };
 }

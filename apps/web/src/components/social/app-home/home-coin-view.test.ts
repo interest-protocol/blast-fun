@@ -171,7 +171,7 @@ test("the price chart adds the latest price after its history and ignores an old
   assert.deepEqual(homeCoinView(row, liveFigures(row, { price: { ...tick, as_of_ms: NOW - 3_000 } }), ctx).spark, read.spark);
 });
 
-test("a coin nobody traded for a day has no line, as it has no move; its first trade brings both back", () => {
+test("a coin nobody traded for a day keeps the last line seen, level since, and has no move; its first trade brings the day back", () => {
   const inputs = { circulating_supply: "1000000000000000000", open_24h_usd: "0.000025", open_24h_until_ms: NOW + 60_000, baselines_until_ms: NOW + 60_000 };
   const from = { change_24h_from_ms: NOW - 86_400_000, live_inputs: inputs, last_trade_ms: NOW - 40 * 3_600_000 };
   const day = { ...coin("q").activity, events: 0, buyers: 0, sellers: 0 };
@@ -183,9 +183,14 @@ test("a coin nobody traded for a day has no line, as it has no move; its first t
   const curve = { venue: "blast_curve", activity: day };
   const pool = { lifecycle: "migrated", venue: "cetus", curve: null, last_trade_ms: null, activity: day };
   const spark = [[NOW - 7_200_000, "0.000025"], [NOW - 3_600_000, "0.000022"], [NOW - 60_000, "0.00002"]];
-  assert.deepEqual(draw(curve), [undefined, undefined], "SUI's own move is not the coin's");
-  assert.deepEqual(draw({ ...curve, spark }), [undefined, undefined]);
-  assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 1, to_ms: NOW } }), [undefined, undefined]);
+  const past_line = { from_ms: NOW - 12 * 86_400_000, closes_bps: [5_000, 12_500, 10_000] };
+  const seen = [5_000, 12_500, 10_000, 10_000];
+  assert.deepEqual(draw({ ...curve, spark, past_line }), [seen, undefined], "SUI's own move is not the coin's");
+  assert.deepEqual(draw({ ...pool, spark, past_line, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 1, to_ms: NOW } }), [seen, undefined]);
+  const past = coin("q", { ...from, ...curve, past_line });
+  const { sparkPeriod, sparkSpan, sparkTrend } = homeCoinView(past, liveFigures(past, { window: "24h", nowMs: NOW }), { column: "new", hot: false, nowMs: NOW });
+  assert.deepEqual([sparkPeriod, sparkSpan, sparkTrend], ["Past", "12d", "flat"], "labelled with its real reach, and neutral beside no move");
+  assert.deepEqual(draw({ ...curve, spark }), [[10_000, 10_000], undefined], "level when the read brings no last trades");
   assert.deepEqual(draw({ ...curve, last_trade_ms: NOW - 60_000 }), [[0.000025, 0.00002], "+1.8%"]);
   assert.deepEqual(draw({ ...pool, spark, dex_swaps: { scope: "cetus_bluefin", count: 4, market_checkpoint: 1, to_ms: NOW } })[0], [0.000025, 0.000022, 0.00002]);
 });
@@ -226,25 +231,25 @@ test("the first live trade after a quiet day keeps the coin's move and line once
   };
   const at = (nowMs: number, live: object | null = stat) => {
     const view = homeCoinView(row, liveFigures(row, { nowMs, ...(live && { stat: live as never }) }), { column: "new", hot: false, nowMs });
-    return [Boolean(view.change), Boolean(view.spark), view.activity?.volume.text, view.activity?.trades?.text];
+    return [Boolean(view.change), view.sparkPeriod, view.activity?.volume.text, view.activity?.trades?.text];
   };
-  assert.deepEqual(at(NOW + 1_000, null), [false, false, "$0", "0"]);
-  assert.deepEqual(at(NOW + 2_000), [true, true, "$12", "1"]);
-  assert.deepEqual(at(NOW + 62_000), [true, true, "$12", undefined], "the count lapsed, the trade did not");
-  assert.deepEqual(at(NOW + 86_400_000 + 2_000).slice(0, 2), [false, false], "a day later it is quiet again");
+  assert.deepEqual(at(NOW + 1_000, null), [false, "Past", "$0", "0"]);
+  assert.deepEqual(at(NOW + 2_000), [true, "24h", "$12", "1"]);
+  assert.deepEqual(at(NOW + 62_000), [true, "24h", "$12", undefined], "the count lapsed, the trade did not");
+  assert.deepEqual(at(NOW + 86_400_000 + 2_000).slice(0, 2), [false, "Past"], "a day later it is quiet again");
   // A buy without a dollar value is a trade too: its move outlives the count as well.
   const unpriced = { ...stat, dayVolume: undefined };
-  assert.deepEqual(at(NOW + 62_000, unpriced), [true, true, null, undefined]);
+  assert.deepEqual(at(NOW + 62_000, unpriced), [true, "24h", null, undefined]);
   // A tally six hours on still holds the one trade. It says when it was counted, not that anyone traded again.
   const later = { ...stat, dayVolume: undefined, tapeTrades: { "24h": { buys: 1, sells: 0, atMs: NOW + 6 * 3_600_000 } } };
-  assert.deepEqual(at(NOW + 7 * 3_600_000, later).slice(0, 2), [true, true]);
-  assert.deepEqual(at(NOW + 25 * 3_600_000, later).slice(0, 2), [false, false], "the trade itself can be no newer than a day");
+  assert.deepEqual(at(NOW + 7 * 3_600_000, later).slice(0, 2), [true, "24h"]);
+  assert.deepEqual(at(NOW + 25 * 3_600_000, later).slice(0, 2), [false, "Past"], "the trade itself can be no newer than a day");
   // The pool's own frames keep the time once the minute that held the buy is empty again.
   const emptied = { ...stat, dayVolume: undefined, tapeTrades: { "1m": { buys: 0, sells: 0, atMs: NOW + 240_000 } }, tradedSinceMs: NOW + 60_000 };
-  assert.deepEqual(at(NOW + 240_000, emptied).slice(0, 2), [true, true]);
+  assert.deepEqual(at(NOW + 240_000, emptied).slice(0, 2), [true, "24h"]);
   // Trades under a cent and a price-only frame dated after them are no trade since the read.
-  assert.deepEqual(at(NOW + 62_000, { ...stat, tapeTrades: undefined }).slice(0, 2), [false, false], "a curve's volume alone");
-  assert.deepEqual(at(NOW + 62_000, { ...stat, dayVolume: undefined, tapeTrades: undefined, windows: { "24h": { changeBps: 1_000, volumeUsd: "12.00", atMs } } }).slice(0, 2), [false, false], "an older sum under a newer price");
+  assert.deepEqual(at(NOW + 62_000, { ...stat, tapeTrades: undefined }).slice(0, 2), [false, "Past"], "a curve's volume alone");
+  assert.deepEqual(at(NOW + 62_000, { ...stat, dayVolume: undefined, tapeTrades: undefined, windows: { "24h": { changeBps: 1_000, volumeUsd: "12.00", atMs } } }).slice(0, 2), [false, "Past"], "an older sum under a newer price");
 });
 
 test("a trade keeps its coin's move when the one the read knew leaves the day, and a sum the read outdates does not", () => {
@@ -722,15 +727,21 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   assert.equal(graduated.progress, null);
 });
 
-test("sparse histories show only observed prices, including a distinct, current day baseline", () => {
+test("a sparse history draws its observed prices, then its last trades, then its known move, then a level line; a presale raising draws none", () => {
   const ctx = { column: "graduating", hot: false, nowMs: NOW } as const;
   const draw = (row: AppHomeCoin) => homeCoinView(row, liveFigures(row), ctx).spark;
   const base = coin("a", { price_as_of_ms: NOW, change_24h_from_ms: NOW - 2_000,
     live_inputs: { open_24h_usd: "0.000018", baselines_until_ms: NOW + 30_000 } });
   assert.deepEqual(draw(base), [0.000018, 0.00002]);
-  assert.equal(draw({ ...base, change_24h_from_ms: NOW }), undefined);
-  assert.equal(draw(coin("a", { live_inputs: { open_24h_usd: "0.000018", baselines_until_ms: NOW } })), undefined);
-  assert.deepEqual(draw(coin("a", { price_as_of_ms: NOW, spark: [[NOW - 3_000, "0.000019"], [NOW, "0.00002"]] })), [0.000019, 0.00002]);
+  assert.deepEqual(draw({ ...base, change_24h_from_ms: NOW }), [10_000, 10_180], "a baseline from now is no start, so the +1.8% beside it is the line");
+  assert.deepEqual(draw(coin("a", { live_inputs: { open_24h_usd: "0.000018", baselines_until_ms: NOW } })), [10_000, 10_180], "nor is an expired one");
+  const bare = coin("a", { change_24h_bps: null });
+  assert.deepEqual(draw(bare), [10_000, 10_000], "no prices, trades or move: level");
+  const hour = homeCoinView(bare, { ...liveFigures(bare, { window: "1h" }), changeWindow: "1h", changeBps: -250 }, ctx);
+  assert.deepEqual([hour.spark, hour.sparkPeriod, hour.sparkTrend], [[10_000, 9_750], "1h", "down"], "over the move's own window, in its colour");
+  assert.deepEqual(draw(coin("a", { past_line: { from_ms: NOW - 3_600_000, closes_bps: [8_000, 10_000] } })), [8_000, 10_000, 10_000]);
+  const sale = { start_ms: NOW - 3_600_000, end_ms: NOW + 3_600_000, raise_target: "100000000000", raised: "73000000000", participants: 41 };
+  assert.equal(draw(coin("tide", { presale_id: "0xs", curve: null, lifecycle: "open", quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale })), undefined);
 });
 
 test("Trending keeps the pool's daily comparison beside a quiet minute without inventing a minute move", () => {

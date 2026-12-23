@@ -301,7 +301,7 @@ export type LiveFigures = Readonly<{
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
   changeWindow: HomeTrendingWindow;
-  /** Nobody traded it for a day: its USD price only followed its quote, so it has no move and no line. */
+  /** Nobody traded it for a day: its USD price only followed its quote, so it has no move, and its line is the last one seen. */
   quiet?: true;
   /** A full day's read of its curve counted no trade: a known zero, where a gap in the read is not. */
   untraded?: true;
@@ -536,7 +536,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const figures = marketFigures(row, live);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  // A coin quiet for a day shows no move and no line in any window, whatever a stream says: that would be its quote's drift.
+  // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
   // The first trade after a quiet day shows its move at once and for a day: a newer count of trades in a window inside
   // the day (DEX swaps or the tape) proves it, or a trade the read missed (`tradedAfterRead`).
   const since = tradedAfterRead(row, live, recentVolume);

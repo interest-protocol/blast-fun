@@ -255,10 +255,7 @@ function coinNode(row: AppHomeCoin, context: RowContext) {
 
 function PhoneBuyCoin({ row, column, figures, hot, nowMs, trail, view, buy, quickBuys, pop, arrival, trending, quickSell, pinned, onBuy, standout }: RowContext & Readonly<{ row: AppHomeCoin }>) {
   const { busy, bought } = useCoinBuy(quickBuys, homeCoinKey(row));
-  const model = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
-  // Unlike desktop, the compact chart has no period label. Never pair a daily fallback with an hourly move.
-  const coin: PhoneCoin = trending && model.sparkPeriod !== figures.changeWindow
-    ? { ...model, spark: undefined, sparkPeriod: undefined } : model;
+  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: quickBuyPill(buy) } as const;
   return view === "grid"
