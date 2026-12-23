@@ -11,7 +11,7 @@ import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx"
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
@@ -421,8 +421,8 @@ test("the coin header and its fallback each have one follow icon, and none for a
     const page = coinScreenFixture(state);
     assert.ok(page.curve.state === "available");
     const curve = page.curve.data;
-    const testPage: CoinPage = { ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } };
-    for (const charted of [true, false]) for (const [source, icons] of [[page, 1], [testPage, 0]] as const) {
+    const testPages = TEST_SUI_COIN_TYPES.map((quoteType): CoinPage => ({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType } } } }));
+    for (const charted of [true, false]) for (const [source, icons] of [[page, 1], ...testPages.map((one) => [one, 0] as const)] as const) {
       const doc = JSDOM.fragment(renderToStaticMarkup(coinScreen(source, false, charted)));
       assert.equal(doc.querySelectorAll('button[aria-label^="Follow $"]').length, icons);
     }

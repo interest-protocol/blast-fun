@@ -177,14 +177,16 @@ test("Follow coin retries a failed read, updates immediately, rolls back and cle
   assert.equal(writes, 0);
   assert.equal(button().getAttribute("aria-label"), "Follow $C");
   await act(async () => button().click());
-  assert.equal(button().getAttribute("aria-pressed"), "true");
-  assert.equal(button().getAttribute("aria-disabled"), "true", "a second press waits for the first save");
+  assert.equal(button().getAttribute("aria-label"), "Unfollow $C");
+  await act(async () => button().click());
+  assert.equal(writes, 1, "a second press waits for the first save");
+  assert.equal(button().disabled, false, "the keyboard focus stays on the icon while it saves");
   await act(async () => write.resolve());
-  assert.equal(button().getAttribute("aria-pressed"), "false");
+  assert.equal(button().getAttribute("aria-label"), "Follow $C");
   await act(async () => button().click());
   assert.equal(button().getAttribute("aria-label"), "Unfollow $C");
   await act(async () => root.render(view("second")));
-  assert.equal(button().getAttribute("aria-pressed"), "false");
+  assert.equal(button().getAttribute("aria-label"), "Follow $C");
   assert.equal(reads, 3);
 });
 
@@ -233,7 +235,7 @@ test("a sibling tab receives only a refresh hint and checks its own account", as
   await act(async () => container.querySelector("button")!.click());
   assert.deepEqual(hints, ["refresh"]);
   assert.deepEqual(reads, ["first", "same", "other", "same", "other"]);
-  assert.deepEqual([...container.querySelectorAll("button")].map(button => button.getAttribute("aria-pressed")), ["true", "true", "false"]);
+  assert.deepEqual([...container.querySelectorAll("button")].map(button => button.getAttribute("aria-label")), ["Unfollow $C", "Unfollow $C", "Follow $C"]);
 });
 
 test("a coin that began as a presale is saved under its presale", async (t) => {
@@ -262,5 +264,7 @@ test("a coin that began as a presale is saved under its presale", async (t) => {
   assert.equal(button.getAttribute("aria-label"), "Follow $MRDN");
   await act(async () => button.click());
   assert.equal(button.getAttribute("aria-label"), "Unfollow $MRDN");
-  assert.deepEqual(saves, [[sale.presale_id, true]]);
+  await act(async () => button.click());
+  assert.equal(button.getAttribute("aria-label"), "Follow $MRDN");
+  assert.deepEqual(saves, [[sale.presale_id, true], [sale.presale_id, false]]);
 });

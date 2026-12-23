@@ -51,7 +51,7 @@ export function CoinFollowIcon({ symbol, following, retry = false, waiting = fal
   const action = `${following ? "Unfollow" : "Follow"} $${symbol.replace(/^\$/, "")}`;
   const label = retry ? "Couldn’t load followed coins. Retry" : action;
   return <HoverTip say={label}>
-    <IconButton className={styles.projectLink} size="xs" aria-label={label} aria-pressed={retry ? undefined : following} disabled={waiting} onClick={onToggle}>
+    <IconButton className={styles.projectLink} size="xs" aria-label={label} aria-disabled={waiting || undefined} onClick={onToggle}>
       {retry ? <AlertCircleIcon /> : <CopyGlyph copied={following} icon={<PlusIcon />} />}
     </IconButton>
   </HoverTip>;
