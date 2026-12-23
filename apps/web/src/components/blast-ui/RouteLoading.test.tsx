@@ -188,7 +188,8 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
   const raising = await at("bonding");
   assert.match(raising.html, /data-route-loading="sale"/);
   assert.match(raising.html, /data-sale-content/);
-  assert.match(raising.text, /Meridian \$MRDN/);
+  assert.match(raising.html, /aria-label="\$MRDN\. Meridian\. Copy the full name"/);
+  assert.match(raising.text, /Meridian\$MRDN/);
 });
 
 test("a sale loader without a route parameter remains a neutral pending view", () => {

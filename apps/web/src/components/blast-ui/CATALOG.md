@@ -259,6 +259,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-creator-icons` | Claim | both |
+| `my-coins-icon` | My coins | both |
 | `coin-resource-icons` | Website, docs and audit | both |
 | `coin-sell-burn-icon` | Sell burn | both |
 | `thesis-action-icons` | Thesis actions | both |

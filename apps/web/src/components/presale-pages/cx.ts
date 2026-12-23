@@ -21,10 +21,8 @@ export const presaleSlots = {
   followerRow: "fr-row",
   moreBacked: "bk-more",
   moreFollowers: "fr-more",
-  notPhone: "not-phone",
   on: "on",
   overlay: "ovl",
   saleHolderAccount: "sale-holder-account",
   tradingChartLoading: "trading-chart-loading",
-  watchlist: "watchlist",
 } as const;

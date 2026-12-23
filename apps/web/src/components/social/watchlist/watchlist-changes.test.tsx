@@ -1,7 +1,7 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureSummaries } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -266,6 +266,29 @@ test("a sibling tab receives only a refresh hint and checks its own account", as
   assert.deepEqual(hints, ["refresh"]);
   assert.deepEqual(reads, ["first", "same", "other", "same", "other"]);
   assert.deepEqual([...container.querySelectorAll("button")].map(button => button.getAttribute("aria-label")), ["Unfollow $C", "Unfollow $C", "Follow $C"]);
+});
+
+test("a test-money coin offers only to unfollow one followed before", async (t) => {
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const [saved, other] = [`${id(4)}::c::C`, `${id(5)}::d::D`];
+  const written: unknown[] = [];
+  await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>
+    <WatchlistProvider signedIn viewerKey="first" calls={{
+      keys: async () => ({ status: "ok", httpStatus: 200, body: { keys: [saved] } }),
+      page: async () => assert.fail("the header needs keys only"),
+      set: async (_options, coinKey, on) => { written.push([coinKey, on]); return { status: "ok", body: null, httpStatus: 204 }; },
+    }}>
+      <FollowCoin coinType={saved} symbol="C" quoteType={CREATE_TEST_SUI_QUOTE_TYPE} />
+      <FollowCoin coinType={other} symbol="D" quoteType={CREATE_TEST_SUI_QUOTE_TYPE} />
+    </WatchlistProvider>
+  </AppRouterContext></QueryProvider>));
+  assert.deepEqual([...container.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")), ["Unfollow $C"]);
+  await act(async () => container.querySelector("button")!.click());
+  assert.deepEqual(written, [[saved, false]]);
+  assert.equal(container.querySelector("button"), null);
 });
 
 test("a coin that began as a presale is saved under its presale", async (t) => {

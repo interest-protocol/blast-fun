@@ -1619,10 +1619,10 @@
   /* The phone column has no gap of its own: each card, and the place kept for it over a reload, brings the space below it. */
   .positionSlot > *, .positionSlot .positionPlace { margin-block-end: 1rem; }
 }
-.page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
-.page[data-coin-page] .addresses .creator > a { flex: none; }
-.page[data-coin-page] .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-.page[data-coin-page] .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator > span { min-inline-size: 0; }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator > a { flex: none; }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+:is(.page[data-coin-page], .presaleHead) .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /*
  * After a full sell the card fades where it stands, then the cards below glide up into its place. A first buy opens the
  * place, and the card settles into it. `Collapse` owns the height and says when it is over; under reduced motion or from
@@ -1854,6 +1854,35 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+}
+
+/*
+ * A raising presale wears the coin header. Its column is too narrow for one line, so the name and stage lead
+ * and the Coin, Promote, Dev and icon row sits under them.
+ */
+.presaleHead { display: flex; flex-direction: column; gap: .25rem; min-inline-size: 0; }
+.presaleTitle { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-inline-size: 0; }
+.presaleHead .identity { min-inline-size: 0; max-inline-size: 100%; padding: 0; gap: .75rem; align-items: center; }
+.presaleHead .identity h1 { margin: 0; font-size: 1.375rem; line-height: 1.75rem; }
+.presaleHead .identity .coinName { align-items: center; }
+.presaleHead .identity .byline:empty { display: none; }
+.presaleHead .identity .heroMark { padding: 0; }
+.presaleHead .identity .heroMark > span { inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--rd-m); }
+.presaleHead .headerMetadata { gap: 0 .5rem; min-block-size: 2rem; }
+.presaleHead .headerMetadata .addresses { --address-preview: none; gap: .25rem; font-size: .8125rem; font-weight: 550; }
+.presaleHead .headerMetadata .addresses .creator { --address-preview: inline; max-inline-size: 11rem; white-space: nowrap; }
+.presaleHead .headerMetadata .coinActions { gap: .25rem; }
+@media (max-width: 760px) {
+  .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .presaleHead .identity[data-compact] .coinName[data-has-symbol] .coinNameText { display: block; }
+  .presaleHead .identity[data-compact] .mobileCoinSymbol { display: none; }
+  .presaleHead .identity[data-compact] .secondaryCoinSymbol { display: inline; font-size: .75rem; line-height: 1.25rem; }
+  /* Two rows of 44px targets, as the coin page's phone card has: the addresses, then the icons. */
+  .presaleHead .headerMetadata { flex-wrap: wrap; gap: 0; min-block-size: 5.5rem; font-size: .875rem; color: var(--ink); }
+  .presaleHead .headerMetadata .addresses { flex-wrap: nowrap; font-size: .875rem; font-weight: 500; }
+  /* One line at any count: a creator with every link has eight icons, which narrow a little on the smallest phones. */
+  .presaleHead .headerMetadata .coinActions { flex-wrap: nowrap; gap: 0; }
+  .presaleHead .headerMetadata .projectLink { flex: 0 1 2.75rem; min-inline-size: 0; min-block-size: 2.75rem; color: var(--ink); }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
