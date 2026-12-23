@@ -221,7 +221,7 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
   client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
   assert.ok(page.curve.state === "available");
-  const author = ["coin-dev-profile", event.actor];
+  const author = ["coin-dev-profile", event.actor, "now"];
   assert.doesNotMatch(header("claim", 1n), /@moon/, "the X handle waits for the dev's profile");
   client.setQueryData(author, null);
   const unnamed = header("claim", 1n);
@@ -231,7 +231,7 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
   const other = `0x${"ab".repeat(32)}`;
   assert.doesNotMatch(header("claim", 1n, other), /@moon/);
-  client.setQueryData(["coin-dev-profile", other], null);
+  client.setQueryData(["coin-dev-profile", other, "now"], null);
   assert.match(header("claim", 1n, other), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
   client.clear();
 });
@@ -240,7 +240,7 @@ for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promo
   const coin = [...BLAST_V1_COINS, ...INDEXED_POOL_COINS].find((item) => item.symbol === symbol)!;
   const row = (offer: PromotionRead["offer"], home?: "listed" | "missing", author: { callsign: string; avatarUrl: null } | "pending" | null = null) => {
     const client = createTestQueryClient();
-    if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev], author);
+    if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
     client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
     if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},

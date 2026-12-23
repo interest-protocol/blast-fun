@@ -22,16 +22,16 @@ test("a dev is asked about as of now, not as of the launch, and a refused read n
     if (answer === "refused") return new Response(null, { status: 400 });
     return Response.json(Object.fromEntries(traders.map((trader) => [`${trader.address}:${trader.timestampMs}`, answer])));
   });
-  const seen = async (address: string | null) => {
+  const seen = async (address: string | null, at?: "now" | number | null) => {
     const shown: unknown[] = [];
     function Probe() {
-      shown.push(useDevProfile(address));
+      shown.push(useDevProfile(address, at));
       return null;
     }
     const client = createTestQueryClient();
     const root = createRoot(dom.document.createElement("div"));
     await act(async () => root.render(withQueryClient(client, <Probe />)));
-    if (address !== null) await waitFor(() => shown.at(-1) !== undefined, "the answer about the dev");
+    if (address !== null && at !== null) await waitFor(() => shown.at(-1) !== undefined, "the answer about the dev");
     await act(async () => root.unmount());
     client.clear();
     return [shown[0], shown.at(-1)];
@@ -48,10 +48,14 @@ test("a dev is asked about as of now, not as of the launch, and a refused read n
   assert.equal((await seen(DEV))[1], null);
   asked.length = 0;
   await seen(null);
-  assert.equal(asked.length, 0, "no dev, no read");
+  await seen(DEV, null);
+  assert.equal(asked.length, 0, "no dev, or a launcher whose launch time is not known: no read");
+  answer = { callsign: "nova", avatarUrl: null };
+  await seen(DEV, 1_700_000_000_000);
+  assert.deepEqual(asked, [{ address: DEV, timestampMs: 1_700_000_000_000 }], "a launcher who is not the dev is asked about as of the launch");
 });
 
-test("an open page asks about the dev again: a dev gone private loses the name, a failed read keeps the last answer", async (t) => {
+test("an open page asks about the dev again: a dev gone private loses the name, and so does one whose read failed", async (t) => {
   const { environmentManager } = await import("@tanstack/react-query");
   const wasServer = environmentManager.isServer();
   environmentManager.setIsServer(() => false);
@@ -64,25 +68,28 @@ test("an open page asks about the dev again: a dev gone private loses the name, 
     reads++;
     return answer === "refused" ? new Response(null, { status: 400 }) : Response.json({ [`${trader!.address}:${trader!.timestampMs}`]: answer });
   });
-  let shown: ReturnType<typeof useDevProfile>;
+  const page: { shown?: ReturnType<typeof useDevProfile> } = {};
   function Probe() {
-    shown = useDevProfile(DEV);
+    page.shown = useDevProfile(DEV);
     return null;
   }
   const client = createTestQueryClient();
   const root = createRoot(dom.document.createElement("div"));
-  const next = async (count: number) => {
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const next = async (callsign: string | undefined) => {
+    const asked = reads;
     await act(async () => t.mock.timers.tick(5 * 60_000));
-    await waitFor(() => reads === count && client.isFetching() === 0, `read ${count}`);
+    await waitFor(() => reads > asked && page.shown?.callsign === callsign && page.shown !== undefined, `read ${asked + 1} to show ${callsign}`);
   };
   await act(async () => root.render(withQueryClient(client, <Probe />)));
-  await waitFor(() => shown?.callsign === "nova", "the first answer");
+  await waitFor(() => page.shown?.callsign === "nova", "the first answer");
   answer = "refused";
-  await next(2);
-  assert.equal(shown?.callsign, "nova");
+  await next(undefined);
+  answer = { callsign: "nova", avatarUrl: null };
+  await next("nova");
   answer = null;
-  await next(3);
-  assert.equal(shown, null);
-  await act(async () => root.unmount());
-  client.clear();
+  await next(undefined);
 });

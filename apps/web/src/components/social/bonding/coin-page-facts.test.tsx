@@ -74,7 +74,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
   const client = createTestQueryClient();
   // Largest holder waits for the Dev profile before judging an account holder.
   assert.ok(page.coin.state === "available" && page.coin.data.dev);
-  client.setQueryData(["coin-dev-profile", page.coin.data.dev], author);
+  client.setQueryData(["coin-dev-profile", page.coin.data.dev, "now"], author);
   client.setQueryData(
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     // The page's own count is the newer one: 212, where Home's says 102.

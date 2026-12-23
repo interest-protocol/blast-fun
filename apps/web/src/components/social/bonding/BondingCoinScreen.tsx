@@ -201,11 +201,17 @@ function launchWallet(page: CoinPage) {
   return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher ?? null : null;
 }
 
-function CreatorByline({ page, handle }: Readonly<{ page: CoinPage; handle?: string }>) {
+/** The dev by their profile now; without a dev, the launcher by their profile at the launch. */
+function useMakerProfile(page: CoinPage, view: View) {
+  const dev = devWallet(page);
+  return useDevProfile(dev ?? launchWallet(page), dev ? "now" : view.curve?.launch.createdAtMs ?? null);
+}
+
+function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: View; handle?: string }>) {
   const dev = devWallet(page);
   const creator = coinCreatorAddress(page);
   const wallet = dev ?? launchWallet(page);
-  const author = useDevProfile(wallet);
+  const author = useMakerProfile(page, view);
   if (!wallet) return null;
   const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
   return <span className={clsx(styles.creator, styles.lateProfile, !author && styles.pictureRoom)}>
@@ -228,7 +234,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     trailing={<LaunchPromoteLink page={page} view={view} details={details} />}
     actions={!compact && identity.coinType && <FollowCoin coinType={identity.coinType} symbol={identity.symbol} quoteType={identity.quoteType} />}
   >
-    <CreatorByline page={page} />
+    <CreatorByline page={page} view={view} />
   </CoinIdentityHeader>;
 }
 
@@ -893,7 +899,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
           quoteType={view.identity.quoteType} activity={recent} />}
-        foot={<span className={styles.byline}><CreatorByline page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
+        foot={<span className={styles.byline}><CreatorByline page={page} view={view} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </GraduationLevel></ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>
   {children}
@@ -934,15 +940,14 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 
 function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
   const dev = devWallet(page);
-  const wallet = dev ?? launchWallet(page);
-  const author = useDevProfile(wallet);
+  const author = useMakerProfile(page, view);
   const callsign = author?.callsign;
   // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
   const withdrew = useCreatorWithdrawal(page.launchId, expected, claimant);
   // The X handle waits for the dev's profile, so a late picture never moves the fee link.
-  const paid = withdrew && (author !== undefined || !wallet);
+  const paid = withdrew && author !== undefined;
   const separate = !dev || dev !== claimant;
   return { callsign, assigned, paid, separate };
 }
@@ -957,7 +962,7 @@ function CoinHeaderMetadata({ page, view, details, expected, share, sharePending
     <span className={styles.addresses}>
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
       <LaunchPromoteLink page={page} view={view} details={details} />
-      <CreatorByline page={page} handle={paid && !separate ? assigned : undefined} />
+      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
       {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="xs" target="_blank" variant="text"><XLogo />Fees @{assigned}</KitButtonLink>}
@@ -982,8 +987,7 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
 function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
   coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
-  const author = useDevProfile(dev);
-  const naming = dev !== null && author === undefined;
+  const naming = useDevProfile(dev) === undefined;
   const dateWaits = createdAt == null ? pending : naming;
   return <>
     <span className={styles.addresses}>
