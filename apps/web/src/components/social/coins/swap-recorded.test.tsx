@@ -11,6 +11,7 @@ import { atomsValue } from "@blast/core/web/format.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { swapCta, swapPanels, swapQuoteRequest, txRows, txSummary, usdText } from "./swap-model";
 import { recordedQuotes, RECORDED_BEE } from "../../../../test/fixtures/social/coins/swap-recorded.ts";
+import { isOff } from "../../../../test/fixtures/social/test-dom.ts";
 
 /**
  * Social feed R3-33-AC-1, AC-5, AC-7 against R3-30's **recorded mainnet
@@ -76,7 +77,7 @@ test("R3-33-AC-5: a pair no pool reaches shows the quote's unavailable line, no 
   assert.deepEqual(swapPanels({ inCoin: SUI, outCoin: aye, snapshot, hidden: false }).out, { text: "—", muted: true, pending: false });
   assert.deepEqual(txRows({ outCoin: aye, quote: noRoute, walletFee: "sponsored" }).map((row) => row.value), ["Auto · 0.5%", "Paid by Blast"]);
   assert.deepEqual(swapCta({ signedIn: true, inCoin: SUI, outCoin: aye, atoms: 100_000_000n, snapshot, nowMs: 0, busy: false, failed: false }), {
-    label: "Swap", enabled: false, action: null, busy: false, reason: "No market for this trade yet. Choose a different token.",
+    label: "Swap", enabled: false, action: null, busy: false, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" },
   });
   // The recorded three-leg route keeps its own string.
   assert.equal(txRows({ outCoin: RECORDED_BEE, quote: threeLegs, walletFee: "sponsored" }).find((row) => row.label === "Route")!.value, "USDC → SUI → BEE · Sui pools and Cetus");
@@ -92,7 +93,7 @@ test("the trade screen reads and renders a recorded quote through its requester"
   await screen.type("0.1"); await screen.settle();
   assert.equal(SALE_B, RECORDED_BEE.coinType);
   assert.match(screen.trade().textContent!, /^Swap$/);
-  assert.equal(screen.trade().disabled, false);
+  assert.equal(isOff(screen.trade()), false);
   // The sentence above the button says the minimum and the fee; the detail keeps the impact.
   assert.match(screen.container.textContent!, /Sell 0\.1\u00a0SUI for at least 330,341,965\u00a0BEE\. Blast fee 0%\./);
   const detail = screen.container.querySelector<HTMLButtonElement>(".txSum")!;

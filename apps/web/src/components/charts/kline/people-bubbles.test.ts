@@ -48,7 +48,7 @@ test("a trader's dollars under a cent are never written as nothing", () => {
   const row = rows.find((item) => item.actor && isActivityTrade(item))!;
   const [tiny] = personTrades([{ ...row, volumeUsd: "0.00", amounts: { ...row.amounts, quote: 1n } }], null, 9, null);
   assert.equal(tradeUsd(tiny!.usd), "<$0.01");
-  assert.deepEqual([tradeUsd(Number.MIN_VALUE), tradeUsd(0.004), tradeUsd(0.5), tradeUsd(0), tradeUsd(null)], ["<$0.01", "<$0.01", "$0.5", "$0", "—"]);
+  assert.deepEqual([tradeUsd(Number.MIN_VALUE), tradeUsd(0.004), tradeUsd(0.5), tradeUsd(0), tradeUsd(null)], ["<$0.01", "<$0.01", "$0.50", "$0", "—"]);
 });
 
 test("the viewer's own wallets are marked whatever the address case", () => {

@@ -248,6 +248,8 @@ export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   window.HTMLElement.prototype.focus = function(options?: FocusOptions) {
     if (this.closest("[inert]") === null) focus.call(this, options);
   };
+  spreadEvents(window);
+  window.addEventListener("click", ({ timeStamp }) => { lastClickAt = timeStamp; }, true);
   trackListeners(window);
   trackListeners(window.document);
   const globals: Record<string, unknown> = {
@@ -268,6 +270,36 @@ export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   // No live socket unless a test installs a fake one (`installLiveSocket`): Node's WebSocket would reach the network.
   if (!Reflect.deleteProperty(globalThis, "WebSocket")) throw new Error("the global WebSocket could not be removed");
   return { window, document: window.document } as TestDom;
+}
+
+/** Whether a press on the main button would not run its action: it is off, or it says what is in the way. */
+export function isOff(button: Element | null): boolean {
+  if (button === null) throw new Error("no button to read");
+  return button.getAttribute("aria-disabled") === "true" || !button.classList.contains("pri");
+}
+
+let lastEventAt = 0;
+/**
+ * Every event happens a second after the last, so two presses in a test are never taken for a double tap, however
+ * fast the machine. Only `timeStamp` moves: timers and `performance.now()` keep their own time.
+ */
+function spreadEvents(window: DOMWindow): void {
+  const times = new WeakMap<Event, number>();
+  Object.defineProperty(window.Event.prototype, "timeStamp", {
+    configurable: true,
+    get(this: Event) {
+      if (!times.has(this)) times.set(this, lastEventAt += 1_000);
+      return times.get(this);
+    },
+  });
+}
+
+let lastClickAt = 0;
+/** The second tap of a double tap: a click 200 ms after the last one. */
+export function secondTap(button: HTMLElement): void {
+  const click = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+  Object.defineProperty(click, "timeStamp", { value: lastClickAt + 200 });
+  button.dispatchEvent(click);
 }
 
 export function recordClipboardWrites(t: TestContext) {

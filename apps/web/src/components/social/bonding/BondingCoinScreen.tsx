@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
@@ -208,7 +209,7 @@ function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: 
   const author = useLaunchAuthor(wallet, view.curve?.launch.createdAtMs);
   if (!wallet) return null;
   const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
-  return <span className={styles.creator}>
+  return <span className={clsx(styles.creator, styles.lateProfile, !author && styles.pictureRoom)}>
     <CopyAddress inline fullValueTip value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
     {author && <CreatorProfileLink person={{ callsign: author.callsign, avatar_url: author.avatarUrl }} />}
   </span>;
@@ -241,7 +242,7 @@ function promotedLaunch({ page, view: { identity }, details }: LaunchHeaderProps
   return { key: coinType, symbol, coinType, iconUrl: iconUrl || details?.iconUrl || null, quoteType, quoteSymbol };
 }
 
-/** Last in the header's address row: a name that arrives late moves nothing. */
+/** Before the dev in the header's address row, whose name and picture arrive late. */
 function LaunchPromoteLink(props: LaunchHeaderProps) {
   const coin = promotedLaunch(props);
   return coin && <CoinPromoteLink coin={coin} />;
@@ -952,11 +953,16 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 
 function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
   const dev = devWallet(page);
-  const callsign = useLaunchAuthor(dev ?? launchWallet(page), view.curve?.launch.createdAtMs)?.callsign;
+  const wallet = dev ?? launchWallet(page);
+  const launchedAt = view.curve?.launch.createdAtMs;
+  const author = useLaunchAuthor(wallet, launchedAt);
+  const callsign = author?.callsign;
   // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
-  const paid = useCreatorWithdrawal(page.launchId, expected, claimant);
+  const withdrew = useCreatorWithdrawal(page.launchId, expected, claimant);
+  // The X handle waits for the dev's profile, so a late picture never moves the fee link.
+  const paid = withdrew && (author !== undefined || !wallet || launchedAt == null);
   const separate = !dev || dev !== claimant;
   return { callsign, assigned, paid, separate };
 }
@@ -969,12 +975,12 @@ function CoinHeaderMetadata({ page, view, details, expected, share, sharePending
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <span className={styles.addresses}>
-      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
+      <LaunchPromoteLink page={page} view={view} details={details} />
+      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
       {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="xs" target="_blank" variant="text"><XLogo />Fees @{assigned}</KitButtonLink>}
-      <LaunchPromoteLink page={page} view={view} details={details} />
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} sharePending={sharePending} risk={risk}
       follow={view.identity.coinType && <FollowCoin coinType={view.identity.coinType} symbol={view.identity.symbol} quoteType={view.identity.quoteType} />} />
@@ -991,14 +997,19 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
   return <span className={styles.creator}><CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={shortId(dev)} /></span>;
 }
 
-function PoolMetadata({ coinType, dev, follow, createdAt, pending }: Readonly<{
-  coinType: string; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
+/** Here the dev has no late profile and Promote waits for its offer, so Promote goes last, once the date is known: nothing before it moves, and nor does it. */
+function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
+  coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   return <>
-    <span className={styles.addresses}><CatalogDev dev={dev} /><CoinAddress coinType={coinType} /></span>
-    <span className={styles.headerExtra}>
-      {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
-      {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+    <span className={styles.addresses}>
+      <CoinAddress coinType={coinType} />
+      <CatalogDev dev={dev} />
+      <span className={styles.headerExtra}>
+        {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+        {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+      </span>
+      {(!pending || createdAt != null) && promote}
     </span>
     <CoinProjectLinks links={[]} follow={follow} />
   </>;
@@ -1042,9 +1053,10 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
  * once they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
 function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
+  // `firstLoading` ends with the first answer, a failure included, so an outage's re-reads never bring a skeleton back.
   const listening = useLiveListening();
   const openedAt = useCoinOpenedAt();
-  const { data, dataUpdatedAt, errorUpdatedAt, isLoading, isError, isPlaceholderData, isStale } = useQuery({
+  const { data, dataUpdatedAt, errorUpdatedAt, isLoading, isFetched, isError, isPlaceholderData, isStale } = useQuery({
     // "row" and not "market": the page's facts row needs the pool's liquidity (a live metric) and the
     // Checks panel needs the trader stats -- Top 10, the dev's share and whether the dev ever sold.
     // Both ride this one request, so the row and the panel cost the page no request of their own.
@@ -1056,7 +1068,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  return { coin, stats, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  return { coin, stats, isLoading, firstLoading: isLoading && !isFetched, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 function homeFdvTiming(
@@ -1330,13 +1342,13 @@ function useBondingCheckSource(snapshot: View, page: CoinPage, poolKey: string |
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const { coin, stats, isLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
+  const { coin, stats, firstLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
   const dev = useCheckDev(page, view);
   const curve = curveChecks(view, page, useCoinPriceCurrency()?.rate);
   const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
   const holders = usePageHolders(view, live.stats);
   const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, holders, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
-  return { source, fallback, loading: isLoading };
+  return { source, fallback, loading: firstLoading };
 }
 
 function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
@@ -1501,8 +1513,8 @@ function LegacyOverview({ homeMarket, major, venue, untracked }: Readonly<{ untr
  * dev share for a first-launchpad coin, so Largest holder leaves no dev out, and the Dev row shows only where the row names one.
  */
 function useLegacyCheckSource(coinType: string, { stats: streamed, devHealth }: LiveCoin): { source: CheckSource | null; loading: boolean } {
-  const { coin, stats, isLoading, statsRetry } = useHomeCoin(coinType, streamed);
-  return { source: coin ? { coin, streamed: stats, latest: streamed, devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: isLoading };
+  const { coin, stats, firstLoading, statsRetry } = useHomeCoin(coinType, streamed);
+  return { source: coin ? { coin, streamed: stats, latest: streamed, devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: firstLoading };
 }
 
 type LegacyCheckProps = Readonly<{ coinType: string; live: LiveCoin; units: LinkedUnits }>;
@@ -1564,10 +1576,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   // Home has no row for SUI, so My coins cannot show it.
-  const metadata = <>
-    <PoolMetadata coinType={coinType} dev={dev} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />
-    {promotions.link}
-  </>;
+  const metadata = <PoolMetadata coinType={coinType} promote={promotions.link} dev={dev} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);

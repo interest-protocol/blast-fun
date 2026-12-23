@@ -22,10 +22,31 @@ const GAS_ALLOWANCE = 100_000_000n;
 
 export class PaySwapError extends Error {}
 
-export type PaySwap = Readonly<{ payType: string; payAmount: bigint; quoteType: string; fee: OrderFee | null }>;
+/** The swap would bring less than the order needs. `leastFor`: what paying another amount would bring at the least, at the price and gas just quoted. */
+export class PaySwapShortError extends PaySwapError {
+  readonly leastFor: (payAmount: bigint) => bigint;
+  constructor(leastFor: (payAmount: bigint) => bigint) {
+    super("The swap would bring too little for this order. Nothing was sent. Enter more.");
+    this.leastFor = leastFor;
+  }
+}
+
+/** The wallet signed and the swap was sent, but what came of it is not known. */
+export class PaySwapUnsureError extends PaySwapError {}
+
+export type PaySwap = Readonly<{
+  payType: string;
+  payAmount: bigint;
+  quoteType: string;
+  fee: OrderFee | null;
+  /** Whether the order can be placed with what arrives: asked about the least the swap allows, before anything is signed. */
+  covers: (received: bigint) => boolean;
+  /** Whether the order can take all that arrives: asked about what the swap is expected to bring. */
+  fits: (received: bigint) => boolean;
+}>;
 
 export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
-  const route = await aftermathPost<unknown>("router/trade-route", {
+  const route = await aftermathPost<SwapRoute>("router/trade-route", {
     coinInType: swap.payType,
     coinOutType: swap.quoteType,
     coinInAmount: swap.payAmount,
@@ -38,17 +59,43 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   const transaction = Transaction.fromKind(txKind);
   transaction.setSender(signer.address);
   const bytes = await transaction.build({ client });
+  // Asked of the quote, not of the simulation: the swap may land anywhere down to the quote less its slippage and all its gas.
+  const gas = BigInt(transaction.getData().gasData.budget ?? GAS_ALLOWANCE);
+  const quoted = quotedOut(route);
+  if (!swap.covers(leastReceived(quoted, swap.quoteType, gas))) throw new PaySwapShortError((pay) => leastReceived(quoted * pay / swap.payAmount, swap.quoteType, gas));
   const simulated = await client.core.simulateTransaction({ transaction: bytes, include: { balanceChanges: true } });
   if (simulated.$kind !== "Transaction") throw new PaySwapError("The swap would fail on chain. Nothing was signed.");
-  const problem = unexpectedChange(simulated.Transaction.balanceChanges, signer.address, swap);
+  const { balanceChanges } = simulated.Transaction;
+  const problem = unexpectedChange(balanceChanges, signer.address, swap);
   if (problem) throw new PaySwapError(`The swap moved coins Blast did not expect (${problem}). Nothing was signed.`);
+  const brings = [quoted, gained(balanceChanges, signer.address, swap.quoteType)];
+  if (!brings.every(swap.fits)) throw new PaySwapError("The swap would bring more than one order can hold. Nothing was sent. Enter a smaller amount.");
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
-  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } });
+  const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } })
+    .catch(() => { throw new PaySwapUnsureError("The swap was sent but not confirmed. Check your wallet before trying again."); });
   if (answer.$kind !== "Transaction") throw new PaySwapError("The swap failed on chain. Only the network fee was spent.");
   const received = gained(answer.Transaction.balanceChanges, signer.address, swap.quoteType);
-  if (received <= 0n) throw new PaySwapError("The swap landed but no coin arrived. Check your wallet before trying again.");
+  if (received <= 0n) throw new PaySwapUnsureError("The swap landed but no coin arrived. Check your wallet before trying again.");
   return { received, digest: answer.Transaction.digest };
+}
+
+/** What the router quotes. `coinOut.amount` already leaves out the fee we ask it to take. */
+type SwapRoute = Readonly<{ coinOut?: Readonly<{ amount?: unknown }> }>;
+
+function quotedOut(route: SwapRoute): bigint {
+  const quoted = route.coinOut?.amount;
+  if (typeof quoted !== "bigint") throw new PaySwapError("The swap quote could not be read. Nothing was signed.");
+  return quoted;
+}
+
+/**
+ * The least the swap may leave in the wallet and still land: its quote less the slippage it is built
+ * with, and less all the gas it may spend when it brings SUI. Exported for tests.
+ */
+export function leastReceived(quoted: bigint, quoteType: string, gas: bigint): bigint {
+  const least = (quoted * BigInt(10_000 - SWAP_SLIPPAGE_BPS)) / 10_000n;
+  return sameCoin(quoteType, SUI_TYPE) ? least - gas : least;
 }
 
 type Change = Readonly<{ coinType: string; address: string; amount: string }>;

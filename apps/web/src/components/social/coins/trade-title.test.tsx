@@ -112,12 +112,12 @@ async function typeInto(field: TestElement | null, value: string) {
 
 const amount = (h: Awaited<ReturnType<typeof mount>>) => h.$("[data-coin-focus]");
 
-test("OA-48: a sale's Buy opens `Buy KSTL`, named so for screen readers, with focus on the amount; the button says the buy", async (t) => {
+test("OA-48: a sale's Buy opens `Buy KSTL`, named so for screen readers, with focus on the amount; the button asks for one, then says the buy", async (t) => {
   const h = await mount(t, tradeOpening(KSTL_ACTION("buy"))!.screen);
   assert.equal(h.title(), "Buy $KSTL");
   assert.equal(h.name(), "Buy $KSTL", "the dialog's accessible name is the title");
   assert.ok(document.activeElement === amount(h), "focus is on the amount field");
-  assert.equal(h.cta(), "Buy KSTL", "no amount: the button keeps the buy, off, and the line above asks for one");
+  assert.equal(h.cta(), "Enter an amount");
   await typeInto(amount(h), "100");
   await settle(400);
   assert.equal(h.asked.length, 1);
@@ -132,7 +132,7 @@ test("OA-48: a sale's Sell opens `Sell KSTL`; the button reads Sell {in} KSTL fo
   await settle(400);
   assert.match(h.cta()!, /^Sell 1,000\u00a0KSTL$/);
   await typeInto(amount(h), "700000");
-  assert.equal(h.cta(), "Sell KSTL", "over the balance: the verb stays, off; the line above says why");
+  assert.equal(h.cta(), "Not enough KSTL");
 });
 
 test("OA-48: the flip turns Buy into Sell and back at once, title and button", async (t) => {

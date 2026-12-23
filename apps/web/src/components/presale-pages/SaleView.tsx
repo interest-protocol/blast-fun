@@ -352,9 +352,9 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
   return <>
     <span className={coinStyles.stage}>Graduated</span>
     <span className={coinStyles.addresses}>
-      <SaleCreator coinHeader creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
       <CoinPromoteLink coin={promotedSale(sale)} />
+      <SaleCreator coinHeader creator={detail.creator} />
     </span>
     <CoinProjectLinks links={links} follow={<FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />}>
       {editable && <>
@@ -1514,7 +1514,7 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
  */
 function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
   const { coin, market, live, stats, query, statsRetry } = useSaleMarketReads(sale);
-  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null, statsRetry } : null, loading: query.isLoading };
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null, statsRetry } : null, loading: query.isLoading && !query.isFetched };
 }
 
 function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {

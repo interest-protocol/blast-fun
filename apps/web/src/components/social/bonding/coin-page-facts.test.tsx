@@ -127,7 +127,9 @@ test("price returns run from one hour to launch and keep zero distinct from miss
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
-test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", () => {
+test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", (t) => {
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
   const avatarUrl = "https://images.example/nova.png";
   const bylines = [...paint({}, "migrated", undefined, { author: { callsign: "nova", avatarUrl } }).querySelectorAll('[class*="creator"]')]
     .filter((one) => one.textContent?.startsWith("Dev"));
@@ -139,6 +141,9 @@ test("the dev's picture opens their profile wherever the page names them; a dev 
     assert.ok(link?.querySelector(`img[src="${avatarUrl}"]`));
   }
   assert.equal(paint().querySelector('a[aria-label^="View profile for"]'), null);
+  const room = (author?: { callsign: string; avatarUrl: string | null }) => paint({}, "live", undefined, { author }).querySelector("[data-coin-chart-header] .creator")?.classList.contains("pictureRoom");
+  assert.deepEqual([room(), room({ callsign: "nova", avatarUrl: null })], [true, false], "the picture's place is kept until it lands");
+  assert.ok(paint({}, "live").querySelector('[data-coin-chart-header] .addresses > [href="#promote"] + .creator:last-child'), "last in its row, so its late picture moves nothing and a missing one leaves no hole");
 });
 
 test("a missing return is a dash, a return still being read is blank, and both keep the shortcut", () => {

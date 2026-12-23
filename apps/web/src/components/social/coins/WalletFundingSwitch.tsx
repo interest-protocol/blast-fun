@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -78,7 +79,10 @@ export function useOtherWalletFunds(activeAddress: string | null | undefined, co
   };
 }
 
-export function WalletFundingSwitch({ funding, qualifies, surface, draft, fallback }: Readonly<{
+/** The main button when another of the account's wallets can do it; `fallback` when none can. */
+export function WalletFundingSwitch({ reason, funding, qualifies, surface, draft, fallback }: Readonly<{
+  /** Why the active wallet cannot: "Not enough USDC". */
+  reason: string;
   funding: ReturnType<typeof useOtherWalletFunds>;
   qualifies: (available: Funds) => boolean;
   surface?: string;
@@ -94,6 +98,11 @@ export function WalletFundingSwitch({ funding, qualifies, surface, draft, fallba
   const offer = !!surface && draft !== null && funding.funds !== null && qualifies(funding.funds);
   const address = funding.funds?.address;
   useLayoutEffect(() => () => request.current?.abort(), []);
+
+  function openSheet() {
+    setFailed(false);
+    setOpen(true);
+  }
 
   function cancel() {
     request.current?.abort();
@@ -118,9 +127,9 @@ export function WalletFundingSwitch({ funding, qualifies, surface, draft, fallba
 
   return (
     <>
-      {offer || open ? <KitButton aria-haspopup="dialog" aria-expanded={open} disabled={!offer} onClick={() => { setFailed(false); setOpen(true); }} size="xl" variant="primary">
-        Switch account
-      </KitButton> : fallback}
+      {offer || open
+        ? <MainAction aria-haspopup="dialog" aria-expanded={open} verb="Switch account" waiting={!offer} onPress={openSheet} block={offer ? { reason: `${reason}. Switch account`, fix: openSheet } : null} />
+        : fallback}
       <Sheet describedBy={`${id}-lead`} hasCta initialFocus={() => cancelButton.current} labelledBy={id} onRequestClose={cancel} open={open}>
         <SheetHeading id={id} leadId={`${id}-lead`} title={`Switch to ${funding.name}?`}
           lead="Your draft stays open for review after switching." />

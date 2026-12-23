@@ -528,7 +528,7 @@ test("all four legacy coin pages show the verified check, shared chart and their
   const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol, dev }) => {
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
-    assert.ok(dom.querySelector(`[data-coin-chart-header] button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
+    assert.ok(dom.querySelector(`[data-coin-chart-header] .addresses > .coinAddress + .creator button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
     const chart = dom.querySelector('section[aria-label="Price chart"]');
     // Desktop markup: the interval is one of the toolbar's buttons and the range is the return tile under the plot.
     assert.equal(chart?.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent, "15m");

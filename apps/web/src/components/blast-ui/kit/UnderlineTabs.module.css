@@ -31,15 +31,20 @@
 }
 
 .list .tab[aria-selected="true"] { color: var(--ink); }
+.list .tab[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 .list .tab:focus-visible { outline: var(--blast-border-thin) solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-s); }
 @media (hover: hover) and (pointer: fine) {
-  .list .tab[aria-selected="false"]:hover { color: var(--tab-hover); }
+  .list .tab[aria-selected="false"]:not([aria-disabled="true"]):hover { color: var(--tab-hover); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .list .tab { transition: color 140ms var(--ease-std); }
 }
 
 .label { position: relative; display: flex; align-items: center; }
+.hinted { flex-direction: column; justify-content: center; padding-block: .25rem .5rem; }
+.hint { font-size: .8125rem; font-weight: 400; line-height: 1.25rem; color: var(--muted); }
+/* A desktop row starts on the edge of the words under it. */
+@media not all and (max-width: 760px) { .hinted { align-items: flex-start; } }
 .line {
   position: absolute;
   inset: auto 0 0;

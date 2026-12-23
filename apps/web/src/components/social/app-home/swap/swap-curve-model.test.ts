@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
+  CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -103,7 +103,7 @@ test("dollars: the quote amount at its rate, the dash without one", () => {
 const editing: ActionState<unknown> = { phase: "editing", input: {}, attempt: 0, notice: null };
 const input: CurveControlsInput = {
   pair: { pay: SUI_COIN, get: MOON }, direction: "buy", signedIn: true, typed: "10", refusal: null, amountAtoms: 10_000_000_000n, balance: 140_000_000_000n,
-  curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290", minText: "648,737" }, state: editing, moved: false,
+  curve: { status: "ok", live: true }, estimate: { out: 1n, min: 1n, outText: "655,290", minText: "648,737" }, unpriced: false, state: editing, moved: false,
 };
 const pair = input.pair;
 
@@ -117,17 +117,17 @@ test("ready: the get line, the board's money sentence and Buy", () => {
   assert.equal(actionView({ pay: MOON, get: SUI_COIN }, curveControls({ ...input, pair: { pay: MOON, get: SUI_COIN }, direction: "sell", balance: null })).line?.text, "Sell 10 MOON for at least 648,737 SUI.");
 });
 
-test("off: no amount, not enough, reading, closed curve", () => {
-  assert.equal(actionView(pair, curveControls({ ...input, typed: "", refusal: "Enter an amount.", amountAtoms: null, estimate: null })).action.block?.reason, "Enter an amount");
+test("off: no amount, not enough, no price, reading, closed curve", () => {
+  assert.equal(actionView(pair, curveControls({ ...input, typed: "", refusal: "empty", amountAtoms: null, estimate: null })).action.block?.reason, "Enter an amount");
   assert.equal(actionView(pair, curveControls({ ...input, balance: 1n })).action.block?.reason, "Not enough SUI");
+  assert.equal(actionView(pair, curveControls({ ...input, estimate: null, unpriced: true })).action.block?.reason, "Try another amount");
   const reading = curveControls({ ...input, curve: { status: "reading" }, estimate: null });
   assert.equal(reading.cta.enabled, false);
   assert.deepEqual(reading.out, { text: "", muted: true });
   for (const signedIn of [true, false]) {
-    const closed = curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, typed: "", refusal: "Enter an amount.", amountAtoms: null, estimate: null });
-    assert.deepEqual(actionView(pair, { ...closed, inBalancePending: true }).action.block, { reason: CURVE_CLOSED.slice(0, -1), tone: "wrong" }, "neither signing in, an amount nor a balance opens it");
+    assert.deepEqual(actionView(pair, curveControls({ ...input, signedIn, curve: { status: "ok", live: false }, typed: "", refusal: "empty", amountAtoms: null, estimate: null })).action.block, { reason: "This coin isn’t trading right now", tone: "wrong" }, "neither signing in nor an amount opens it");
   }
-  assert.equal(actionView(pair, curveControls({ ...input, refusal: "Up to 9 decimals.", amountAtoms: null, estimate: null })).action.block?.field, "pay");
+  assert.equal(actionView(pair, curveControls({ ...input, refusal: "precision", amountAtoms: null, estimate: null })).action.block?.field, "pay");
   assert.equal(actionView(pair, reading).action.waiting, true);
 });
 

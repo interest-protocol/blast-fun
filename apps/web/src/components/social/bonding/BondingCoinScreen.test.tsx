@@ -6,9 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
-import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
+import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
+import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
@@ -195,18 +197,20 @@ test("Dev and Coin open tooltips on focus and copy the full wallet and coin type
   assert.equal(tag.getAttribute("aria-label"), "Copied");
 });
 
-test("the assigned X handle needs claimed creator rights and a fee withdrawal", () => {
+test("the assigned X handle needs claimed creator rights and a fee withdrawal", (t) => {
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
   const page = coinScreenFixture();
   assert.ok(page.coin.state === "available" && page.coin.data.creator);
   const coin = page.coin;
   const client = createTestQueryClient();
-  function header(source: "claim" | "address", claimed: bigint) {
+  function header(source: "claim" | "address", claimed: bigint, dev = coin.data.dev) {
     client.setQueryData([...queryKeys.public, "creator-fees", page.launchId, undefined, undefined], {
       creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote: { accrued: claimed, outstanding: 0n, claimed } },
     });
-    const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, creatorSource: source } } };
+    const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, dev, creatorSource: source } } };
     const screen = coinScreen(coinPage, false, true, undefined, false, true);
-    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent;
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent!;
   }
   assert.doesNotMatch(header("address", 1n), /@moon/);
   assert.doesNotMatch(header("claim", 0n), /@moon/);
@@ -216,8 +220,43 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.equal(signedWithdrawal({ ...event, kind: "owner_balances_claimed" }, event.actor), true);
   assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
   client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
-  assert.match(header("claim", 1n), /Dev @moon/);
+  assert.ok(page.curve.state === "available");
+  const author = ["coin-launch-author", { address: event.actor, timestampMs: page.curve.data.launch.createdAtMs }];
+  assert.doesNotMatch(header("claim", 1n), /@moon/, "the X handle waits for the dev's profile");
+  client.setQueryData(author, null);
+  const unnamed = header("claim", 1n);
+  assert.match(unnamed, /PromoteDev @moon$/);
+  // The dev's profile takes the handle's place and names the fees by themselves: behind the dev, where they move nothing.
+  client.setQueryData(author, { callsign: "nova", avatarUrl: null });
+  assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
+  const other = `0x${"ab".repeat(32)}`;
+  assert.doesNotMatch(header("claim", 1n, other), /@moon/);
+  client.setQueryData(["coin-launch-author", { address: other, timestampMs: page.curve.data.launch.createdAtMs }], null);
+  assert.match(header("claim", 1n, other), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
   client.clear();
+});
+
+for (const symbol of ["MANIFEST", "WAL"]) test(`on the pool coin ${symbol} Promote comes and goes at the end of the row, once the date is known`, () => {
+  const coin = [...BLAST_V1_COINS, ...INDEXED_POOL_COINS].find((item) => item.symbol === symbol)!;
+  const row = (offer: PromotionRead["offer"], home?: "listed" | "missing") => {
+    const client = createTestQueryClient();
+    client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
+      coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
+    });
+    const addresses = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("[data-coin-chart-header] .addresses")!;
+    client.clear();
+    return Array.from(addresses.children, (item) => item.textContent || item.className);
+  };
+  const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
+  // Only a first-launchpad coin names its dev.
+  const dev = symbol === "MANIFEST";
+  const date = (cells: string[]) => cells.slice(dev ? 2 : 1).join(" ");
+  assert.equal(row(offer).some((cell) => cell.startsWith("Dev 0x")), dev);
+  assert.doesNotMatch(date(row(offer)), /Promote/, "it waits for the date");
+  assert.match(date(row(null, "listed")), /^Created 13 Aug ’25$/);
+  assert.match(date(row(offer, "listed")), /^Created 13 Aug ’25 Promote$/);
+  assert.match(date(row(offer, "missing")), /^headerExtra Promote$/);
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {

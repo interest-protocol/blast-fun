@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { ChecksPanel } from "./CoinPageParts.tsx";
-import { coinChecks, dockVerdict, riskFacts, shownVerdict, SUPPLY_NOTE, type CheckStats } from "./coin-risk.ts";
+import { coinChecks, dockVerdict, judgedChecks, riskFacts, shownVerdict, SUPPLY_NOTE, type CheckStats } from "./coin-risk.ts";
 import { CheckVerdict, type CheckVerdictView } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import { LinkedCheckRow } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -164,9 +164,9 @@ test("before the linked read the bar says only High, and with no level it draws 
   }
   assert.equal(dockVerdict(medium, "ok"), "watch");
   assert.equal(dockVerdict(medium, "none"), "watch", "a sale with no wallet history has answered, so nothing waits on it");
-  const empty = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict={null} />)).window.document.body;
-  assert.ok(empty.querySelector(".dockVerdict[aria-hidden=true]:empty"), "no chip, same grid column");
-  assert.equal(empty.querySelector("button"), null);
+  const unreadRow = (bundle: "ok" | "risk") => dockVerdict(judgedChecks({ unread: true }, bundle).checks, bundle);
+  assert.equal(unreadRow("risk"), "risk", "a High bundle counts when the coin's row could not be read");
+  assert.equal(unreadRow("ok"), null, "a clean bundle alone is no Low");
   const pending = new JSDOM(renderToStaticMarkup(<CheckVerdict verdict="pending" />)).window.document.querySelector("[data-check-verdict]");
   assert.equal(pending?.textContent, "", "the room is held empty, with no dash");
   assert.equal(pending?.getAttribute("aria-hidden"), "true");
@@ -195,6 +195,15 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });
 
+test("without a level the chip says Checking or Unrated, why, and the checks it has", () => {
+  const checking = chip({ state: "checking", checks: [{ label: "Largest holder", value: "4.8%", state: "ok" }] }, LINKED_READS.none);
+  assert.deepEqual([...checking!.children].map((line) => line.textContent), ["Risk", "Checking…"]);
+  assert.equal(checking?.getAttribute("aria-label"), "Risk checking. Still reading who holds this coin. Largest holder 4.8%, low. Bundle None found, low.");
+  const unrated = chip({ state: "unrated", checks: [] }, LINKED_READS.failed);
+  assert.equal(unrated?.lastElementChild?.textContent, "Unrated");
+  assert.equal(unrated?.getAttribute("aria-label"), "Risk unrated. Not enough data to rate this coin yet.");
+});
+
 test("Bundle answers Yes with its share or None found; a read that failed or has not answered is left out, never No", () => {
   assert.deepEqual(bundleFact(LINKED_READS.small), { label: "Bundle", value: "Yes · 5.7%", state: "watch" });
   assert.deepEqual(bundleFact(LINKED_READS.none), { label: "Bundle", value: "None found", state: "ok" });
@@ -207,7 +216,7 @@ test("the Bundle row stays with a neutral answer while wallets are read only in 
   const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedCheckRow read={{ ...LINKED_READS.none, links }} units={LINKED_UNITS} />)).window.document.querySelector("[data-state]");
   const partly = drawn(evidenceFixture({ groups: [] }))!;
   assert.equal(partly.getAttribute("data-state"), "none");
-  assert.equal(partly.querySelector("button")!.getAttribute("aria-label"), "None so far. 6 of 80 partly checked. Open the map");
+  assert.equal(partly.querySelector("button")!.getAttribute("aria-label"), "None so far. Some links may be missing. Open the map");
   assert.match(drawn(evidenceFixture({ groups: [], pending: 40 }))!.querySelector("button")!.getAttribute("aria-label")!, /^No answer yet\. 40 of 80 wallets read/);
   assert.equal(drawn(LINKED_READS.none.links)!.getAttribute("data-state"), "ok");
   assert.equal(drawn(presaleNoHistoryFixture()), null);
