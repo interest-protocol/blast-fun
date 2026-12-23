@@ -20,7 +20,7 @@ const person = (name: string, sub: string, tone: "cyan" | "warn" | "neutral") =>
   key: `p:${name}`, href: `#${name}`, face: { kind: "person", name, tone } as const, name, sub, label: `${name}, ${sub}`,
 });
 const post = (who: string, title: string, text: string, ago: string, face: SearchPanelGroup["rows"][number]["face"]) => ({
-  key: `q:${who}:${ago}`, href: "#post", face, name: who, sub: title, text, ago, label: `Thesis by ${who}: ${text}, ${title}, ${ago}`,
+  key: `q:${who}:${ago}`, href: "#post", face, name: who, sub: title, text, ago, label: `Thesis by ${who}, ${title}: ${text}, ${ago}`,
 });
 
 const SNOW = coin("Snowball", "SNOW", "violet", "$52.1K", "+8.1%");

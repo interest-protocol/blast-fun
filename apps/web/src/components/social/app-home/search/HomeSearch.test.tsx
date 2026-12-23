@@ -4,6 +4,7 @@ import test, { afterEach } from "node:test";
 import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
+import { feedItem, FIXTURE_NOW } from "../../../../../test/fixtures/social/feed-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 
@@ -176,4 +177,34 @@ test("Hot is the day's Trending order on every screen, not the lanes the screen 
   assert.match(cards[0]!, /LOFI/);
   assert.match(cards[1]!, /CATNIP.*\$52\.1K/, "a coin the screen lists keeps its live figures");
   assert.ok(!cards.some((card) => card.includes("DEAD")), "a coin only the lanes list is not Hot");
+});
+
+test("Theses lists the posts someone wrote on, with their words, and leaves plain trades out", async () => {
+  const asOf = { checkpoint: 40_000, timestamp_ms: FIXTURE_NOW, lag_ms: 1_000 };
+  const text = "The maker never sold one coin.";
+  const items = [
+    feedItem({ entry_id: "a:5000:1:0:0", why: null }),
+    feedItem({ entry_id: "a:4999:1:0:0", why: { why_id: "00000000-0000-4000-8000-000000000001", text } }),
+  ];
+  globalThis.fetch = (async (input: RequestInfo | URL) => String(input instanceof Request ? input.url : input).includes("/social/feed")
+    ? Response.json({ items, next_cursor: null, as_of: asOf })
+    : Response.json({}, { status: 503 })) as typeof fetch;
+  const queries = createTestQueryClient({ queries: { gcTime: 60_000, retry: false } });
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  close = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    queries.clear();
+  };
+  await act(async () => root.render(withQueryClient(queries,
+    <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={[]} nowMs={FIXTURE_NOW} />
+    </SocialViewerProvider></AppRouterContext>)));
+  const theses = await waitFor(() => [...document.querySelectorAll("[role=group]")].find((group) => group.textContent?.startsWith("Theses")), "the Theses group");
+  const rows = theses.querySelectorAll("[role=option]");
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0]!.textContent?.includes(text));
+  assert.ok(rows[0]!.getAttribute("aria-label")?.includes(text));
 });

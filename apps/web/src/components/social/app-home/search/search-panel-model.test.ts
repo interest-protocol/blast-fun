@@ -144,7 +144,7 @@ test("a thesis row says who, what, why and when, and links the post", () => {
   assert.equal(row.name, "Stonecutter");
   assert.equal(row.sub, "Bought 12M $STONE");
   assert.equal(row.text, "The maker never sold");
-  assert.match(row.label, /The maker never sold/);
+  assert.equal(row.label, "Thesis by Stonecutter, Bought 12M $STONE: The maker never sold, 2m");
   assert.equal(row.ago, "2m");
   assert.match(row.href, /^\/p\//);
   const posts = [thesis("The maker never sold", "e1", "Stonecutter", "buy", "STONE", 0), thesis("Next leg", "e2", "Kai", "call", "AUG", 0), post("e3", "Stonecutter", "buy", "AUG", 0), thesis(" ", "e4", "Kai", "buy", "AUG", 0)];

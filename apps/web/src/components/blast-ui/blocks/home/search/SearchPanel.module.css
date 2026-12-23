@@ -24,7 +24,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
-  color: var(--c-ink-2, #d1d1d6);
+  color: var(--ink-2);
   font-size: 0.8125rem;
   line-height: 1.25rem;
 }

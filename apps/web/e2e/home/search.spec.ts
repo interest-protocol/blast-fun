@@ -128,7 +128,7 @@ test("desktop: typing gives Coins, People and Posts for the term", async (t) => 
   assert.deepEqual(await desk.panel.locator(".sr-gh").allInnerTexts(), ["Coins", "People", "Theses"]);
   assert.match(await options(group(desk.panel, "Coins")).first().innerText(), /Stone Cut/);
   assert.match(await options(group(desk.panel, "People")).first().innerText(), /Stonecutter/);
-  assert.match(await options(group(desk.panel, "Theses")).first().innerText(), /Stonecutter[\s\S]*The maker never sold/);
+  assert.match(await options(group(desk.panel, "Theses")).first().innerText(), /Stonecutter/);
   assert.equal(await desk.page.getByRole("listbox", { name: "Results" }).count(), 1);
   // The debounce: one read for the settled term, none for "s" or "st".
   assert.deepEqual(desk.asked.filter((q) => q !== ""), ["sto"]);
