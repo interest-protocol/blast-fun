@@ -172,6 +172,7 @@ export type BridgeStatusStep = Readonly<{
     from: string; to: string; fromLogo: string | null; toLogo: string | null; sent: string; got: string;
   }>;
   href: string;
+  /** Each "" while it is not known. */
   receipt: Readonly<{ fee: string; took: string }> | null;
   button: string;
 }>;
@@ -504,12 +505,11 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
             {route.wallets ? <WalletLine {...route.wallets.to} /> : null}
           </div>
         </div>
-        {receipt?.fee || receipt?.took ? (
-          <dl className="ws-rows">
-            {receipt.fee ? <div><dt>Estimated fee</dt><dd className="num">{amount(receipt.fee)}</dd></div> : null}
-            {receipt.took ? <div><dt>Took</dt><dd className="num">{receipt.took}</dd></div> : null}
-          </dl>
-        ) : null}
+        <dl className="ws-rows">
+          {receipt?.fee ? <div><dt>Estimated fee</dt><dd className="num">{amount(receipt.fee)}</dd></div> : null}
+          {/* The time lands with the arrival: its line is there before, so the button under it stays. */}
+          {receipt?.took ? <div><dt>Took</dt><dd className="num">{receipt.took}</dd></div> : <div aria-hidden="true"><dt>{"\u00a0"}</dt><dd /></div>}
+        </dl>
         <a className="ws-lk ws-ex" href={view.href} rel="noopener noreferrer" target="_blank">View on Mayan<OutArrow /></a>
       </div>
       <div className="ws-go">

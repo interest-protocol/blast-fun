@@ -874,19 +874,20 @@ test("opening moves nothing: the waiting panel is the live one, and the room for
   assert.deepEqual(returning.frame().toSpliced(2, 1), fresh.opening.toSpliced(2, 1));
 });
 
-test("nothing can be typed or picked before the account is there, so nothing is lost when it lands", async (t) => {
+test("an amount typed before the account is there stays when it lands, and another account starts over", async (t) => {
   await mayan(t);
   const panel = await mount({ signedIn: true, blast: null, reverse: true });
   t.after(panel.unmount);
   const amount = () => panel.q<HTMLInputElement>("#ws-br-amt");
-  const waiting = panel.frame();
-  assert.equal(amount()?.readOnly, true);
-  assert.equal(panel.coin("From")?.getAttribute("aria-disabled"), "true");
-  await panel.account(BLAST);
-  assert.equal(amount()?.readOnly, false);
-  assert.deepEqual(panel.frame(), waiting);
   await panel.type("ws-br-amt", "5");
+  const field = amount();
+  await act(async () => field?.focus());
+  await panel.account(BLAST);
   assert.equal(amount()?.value, "5");
+  assert.equal(dom.document.activeElement, field);
+  assert.equal(panel.frame().at(-1), "true");
+  await panel.account(`0x${"cd".repeat(32)}`);
+  assert.equal(amount()?.value, "");
 });
 
 test("a balance that fails while Bridge opens is said under the button, which stays", async (t) => {
@@ -931,8 +932,11 @@ test("a bridge on its way shows and is followed at once; past ones land together
   await panel.click(rows()[0] ?? null);
   assert.match(panel.q(".ws-st")?.textContent ?? "", /Checking…/);
   assert.doesNotMatch(panel.q(".ws-st")?.textContent ?? "", /On the way|Confirming/);
-  arrived.resolve({ clientStatus: "COMPLETED", toAmount: "18.7" });
-  await waitFor(() => /Arrived/.test(panel.q(".ws-st")?.textContent ?? ""), "the arrival");
+  const lines = () => panel.q(".ws-st .ws-rows")?.childElementCount;
+  const waiting = lines();
+  arrived.resolve({ sourceTxHash: "0xnew", clientStatus: "COMPLETED", toAmount: "18.7", initiatedAt: "2026-12-21T12:05:33Z", completedAt: "2026-12-21T12:05:43Z" });
+  await waitFor(() => /Arrived.*Took/.test(panel.q(".ws-st")?.textContent ?? ""), "the arrival");
+  assert.equal(lines(), waiting, "its time has a line from the start");
   await panel.click(panel.primary());
 
   ours.resolve([{ digest, chain: "base", from: "SUI", to: "native", amountIn64: "5000000000", recipient: SOURCE, at: "2026-12-21T18:29:06Z", state: "executed" }]);

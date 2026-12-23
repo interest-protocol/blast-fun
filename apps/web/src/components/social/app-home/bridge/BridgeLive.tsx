@@ -87,8 +87,21 @@ const SECOND = 1_000;
  */
 export default function BridgeLive(props: BridgeLiveProps) {
   const { source, failed } = useBridgeStartup();
+  const turn = useAccountTurn(props.signedIn ? props.blastAddress : null);
   if (!source) return <BridgeView on={BRIDGE_IDLE} view={bridgeStartingView(failed ? "privy" : "loading")} />;
-  return <BridgeReady key={props.signedIn ? props.blastAddress : null} {...props} source={source} />;
+  return <BridgeReady key={turn} {...props} source={source} />;
+}
+
+/**
+ * Another account starts the panel over. The first account's address landing, or a visitor signing in,
+ * does not: it would clear the amount they typed and take their focus.
+ */
+function useAccountTurn(account: string | null): number {
+  const [turn, setTurn] = useState({ account, count: 0 });
+  if (turn.account === account) return turn.count;
+  const next = { account, count: turn.account === null ? turn.count : turn.count + 1 };
+  setTurn(next);
+  return next.count;
 }
 
 function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWallets }>) {
@@ -149,12 +162,14 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     /**
      * `rows`: every bridge known so far, each followed at once. `recent`: what the list shows. Both
      * directions' past bridges land there together, or the second answer would push the first one's
-     * rows down. One still on its way is the newest, so it shows without waiting.
+     * rows down. One still on its way shows without waiting, and is followed however many are newer.
      */
     timeline: (current: HistoryRead, other: HistoryRead, sent: readonly BridgeRow[]) => {
-      const rows = bridgeTimeline(current.rows, other.rows, sent, hash ?? undefined);
+      const now = Date.now();
+      const moving = (row: BridgeRow) => onItsWay(row, now) || (watched[row.hash]?.state === "pending" && !watched[row.hash]?.unknown);
+      const rows = bridgeTimeline(current.rows, other.rows, sent, (row) => row.hash === hash || moving(row));
       const settled = answered(current.read) && answered(other.read);
-      return { rows, recent: settled ? rows : rows.filter((row) => onItsWay(row, Date.now())) };
+      return { rows, recent: settled ? rows : rows.filter(moving) };
     },
     watchers,
   };
@@ -224,10 +239,10 @@ function useNow(ticking: boolean): number {
 
 function rowState(row: BridgeRow, { watched: all, sentQuotes }: Panel): Readonly<{ state: RowState; got: string | null }> {
   const watched = all[row.hash];
-  // This panel's own send is on its way; any other pending row may have arrived days ago.
-  if (row.state === "pending" && !sentQuotes.has(row.hash)) {
-    if (!watched) return { state: "reading", got: null };
-    if (watched.unknown) return { state: watched.unknown, got: null };
+  if (row.state === "pending") {
+    const unknown = watched ? watched.unknown : "reading";
+    // This panel's own send is on its way while it is first read; any other row may have arrived days ago.
+    if (unknown === "unread" || (unknown && !sentQuotes.has(row.hash))) return { state: unknown, got: null };
   }
   const state = row.state === "pending" ? (watched?.state ?? "pending") : row.state;
   const confirmed = watched?.state === "done" ? watched.toAmount : null;
@@ -374,7 +389,6 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
     now,
     wallet,
     blast,
-    opening: card.form.signedIn && blast === null,
     recent: form.recent,
     reverse: card.reverse,
   });
@@ -398,8 +412,6 @@ type InboundExtras = Readonly<{
   wallet: Readonly<{ name: string; address: string }> | null;
   /** The Blast wallet the coins land in. */
   blast: string | null;
-  /** The account is on its way, and the panel starts over with it: a choice made now would be lost. */
-  opening: boolean;
   recent: readonly BridgeRow[];
   /** Sui to another chain is on here (dev origin or flag): otherwise the flip stays off. */
   reverse: boolean;
@@ -526,7 +538,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     amount: form.amount,
     typed: panel.typed,
     balance: balance === undefined ? null : bridgeBalanceText(balance, token.decimals),
-    max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled && !extras.opening,
+    max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled,
     invalid: Boolean(form.amountError) || form.insufficient,
     payUsd: form.amount && facts ? usd.pay : null,
     out: facts?.amount ?? null,
@@ -545,9 +557,9 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
         : null,
     line: inboundLine(form, action),
     action,
-    locked: form.inputsDisabled || extras.opening,
-    flipOff: form.locked || extras.opening || !extras.reverse,
-    coinsLocked: form.locked || extras.opening,
+    locked: form.inputsDisabled,
+    flipOff: form.locked || !extras.reverse,
+    coinsLocked: form.locked,
     details: inboundDetails(form, quoting),
     detailsOpen: panel.details,
     recent: recentRows(extras.recent, panel),

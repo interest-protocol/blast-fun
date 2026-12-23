@@ -159,7 +159,7 @@ function statusView(job: BridgeDemoJob): Omit<BridgeStatusStep, "announce"> {
       toLogo: job.toCh === "Sui" ? BRIDGE_LOGO.sui : job.logo,
     },
     href: "https://explorer.mayan.finance/",
-    receipt: done ? { fee: job.fee, took: mmss(job.secs) } : null,
+    receipt: { fee: job.fee, took: done ? mmss(job.secs) : "" },
     button: done ? "Done" : "Bridge more",
   };
 }

@@ -122,16 +122,13 @@ export function pickStep({ title, chain, chains, query, tokens, current, held, h
   };
 }
 
-/** Most recent first, independent of the direction selected for the next transfer. */
-export function bridgeTimeline(current: readonly BridgeRow[], other: readonly BridgeRow[], local: readonly BridgeRow[], openHash?: string): BridgeRow[] {
+/** The five most recent and any other to `keep`, newest first, whatever direction the next transfer takes. */
+export function bridgeTimeline(current: readonly BridgeRow[], other: readonly BridgeRow[], local: readonly BridgeRow[], keep: (row: BridgeRow) => boolean = () => false): BridgeRow[] {
   const known = new Map<string, BridgeRow>();
   for (const row of [...current, ...other, ...local]) {
     if (!known.has(row.hash)) known.set(row.hash, row);
   }
-  const recent = [...known.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
-  const open = openHash && known.get(openHash);
-  if (open && !recent.includes(open)) recent.push(open);
-  return recent;
+  return [...known.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).filter((row, index) => index < 5 || keep(row));
 }
 
 /** What a bridge's row and receipt say: how it went, or that Mayan has not said (`reading`) or could not be asked (`unread`). */
@@ -207,14 +204,16 @@ export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announc
     toLogo: input.outbound ? external : BRIDGE_LOGO.sui,
   };
   const shared = { step: "status", title: RECENT_TEXT[input.state], href: input.href, button: "Bridge more" } as const;
-  if (input.state === "reading") return { ...shared, state: "move", progress: 0, sub: "Asking Mayan", route: { ...route, got: "…" }, receipt: null };
-  if (input.state === "unread") return { ...shared, state: "unknown", progress: 0, sub: "See it on Mayan", route: { ...route, got: "—" }, receipt: null };
+  // The fee is known from the start, so it does not land with the arrival and move the button.
+  const receipt = { fee: input.fee ?? "", took: "" };
+  if (input.state === "reading") return { ...shared, state: "move", progress: 0, sub: "Asking Mayan", route: { ...route, got: "…" }, receipt };
+  if (input.state === "unread") return { ...shared, state: "unknown", progress: 0, sub: "See it on Mayan", route: { ...route, got: "—" }, receipt };
   if (input.state === "done") {
     return {
       ...shared, state: "done", button: "Done", progress: 1,
       sub: to === "Sui" ? "In your Blast wallet" : `In your ${to} wallet`,
       route: { ...route, got: input.got ?? "Amount pending" },
-      receipt: { fee: input.fee ?? "", took: input.durationSeconds === undefined ? "" : mmss(input.durationSeconds) },
+      receipt: { ...receipt, took: input.durationSeconds === undefined ? "" : mmss(input.durationSeconds) },
     };
   }
   if (input.state !== "pending") {
@@ -230,7 +229,7 @@ export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announc
     ...shared, state: "move", progress,
     sub: left && left > 0 ? `${stage} · ~${mmss(left)} left` : stage,
     route: { ...route, got: input.estimate ? `≈ ${input.estimate}` : "Pending" },
-    receipt: null,
+    receipt,
   };
 }
 

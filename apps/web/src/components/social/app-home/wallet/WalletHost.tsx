@@ -145,6 +145,7 @@ function depositErrorCode(creation: WalletCreation, signer: SocialWallet["signer
   return null;
 }
 
+/** Bridge names the wallet from the header's own read; the others read it here. */
 function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
@@ -161,7 +162,9 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   const needsWallet = needsWalletAddress(view, frame);
   const bridgeWallet = useHomeWallet(view === "bridge");
 
-  const read = useQuery({ ...walletQuery(getAccessToken), enabled: needsWallet });
+  // Bridge too: its panel reads the same wallet, and a new account that opens it first would wait forever.
+  const readsWallet = needsWallet || view === "bridge";
+  const read = useQuery({ ...walletQuery(getAccessToken), enabled: readsWallet });
   const { refetch } = read;
   const wallet: SocialWallet | null = read.data ?? null;
   const coins = useMemo(() => (wallet?.coins ? walletCoinViews(wallet) : null), [wallet]);
@@ -174,7 +177,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     void refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
 
-  const { creation, retryWallet } = useEmbeddedWalletCreation(wallet, needsWallet, privy, refreshWallet);
+  const { creation, retryWallet } = useEmbeddedWalletCreation(wallet, readsWallet, privy, refreshWallet);
 
   const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
   const client = useRef<ClientWithCoreApi | null>(null);

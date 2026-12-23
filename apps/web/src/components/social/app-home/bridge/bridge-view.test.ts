@@ -61,6 +61,7 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(moving.state, "move");
   assert.equal(moving.progress, 0.25);
   assert.equal(moving.sub, "Bridging · ~0:30 left");
+  assert.deepEqual(moving.receipt, { fee: "0.20 USDC", took: "" }, "the fee does not land with the arrival");
   assert.equal(moving.route?.got, "≈ 99.8 USDC");
   assert.equal(statusStep({ ...input, now: 120_000 }).progress, 0.95);
 
@@ -137,6 +138,9 @@ test("history merges both directions by time and keeps a local send until indexe
   assert.deepEqual(bridgeTimeline([older], [], [sent]), [sent, older]);
   assert.deepEqual(bridgeTimeline([older], [arrived], [sent]), [arrived, older]);
   assert.deepEqual(bridgeTimeline([arrived], [older], []), [arrived, older]);
+  // Five at most, but never at the cost of one that is still followed.
+  const newer = ["c", "d", "e", "f", "g"].map((hash) => ({ ...sent, hash, at: "2026-12-22T12:00:00Z" }));
+  assert.deepEqual(bridgeTimeline([sent, older], newer, [], (row) => row === sent), [...newer, sent]);
 });
 
 test("compact values preserve whole digits and never round a spend up or a small value to zero", () => {
