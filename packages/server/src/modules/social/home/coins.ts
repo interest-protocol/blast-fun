@@ -240,6 +240,8 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     total: "ps.total_supply",
     join: "LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token",
   };
+  // A price-only row (`isPriceOnly`) leaves out supply, so market cap and FDV, and holders, even when the chain holds them.
+  const hasMarket = scope.kind === "ids" && scope.priceOnly ? " AND NOT (p.tracked_pool_only AND p.pool_id IS NULL)" : "";
   const recentlyTraded = scope.kind === "discover" && scope.almost ? ", p.recently_traded" : "";
   const earliest = `greatest(${cutoff}, ${trackingStart} - 1)`;
   const projectedAt = `CASE WHEN pr.usd_price IS NOT NULL AND pr.as_of_ms <= ${clock}
@@ -281,7 +283,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     FROM chain_read_v1.presale_lifecycle l WHERE l.presale_id = p.presale_id
   ) lc ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON p.presale_id IS NULL AND lp.coin_type = p.sale_token AND lp.venue = 'blast_curve'
-  LEFT JOIN chain_read_v1.coins cs ON p.presale_id IS NULL AND cs.coin_type = p.sale_token
+  LEFT JOIN chain_read_v1.coins cs ON p.presale_id IS NULL AND cs.coin_type = p.sale_token${hasMarket}
   ${saleSupply.join}
   LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON pr.as_of_ms >= ${trackingStart}
   LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
@@ -289,11 +291,11 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   ${lastPrice}
   LEFT JOIN LATERAL (
     SELECT ch.holders, ch.timestamp_ms FROM chain_read_v1.coin_holder_history ch
-    WHERE ch.coin_type = p.sale_token ORDER BY ch.checkpoint DESC LIMIT 1
+    WHERE ch.coin_type = p.sale_token${hasMarket} ORDER BY ch.checkpoint DESC LIMIT 1
   ) h ON TRUE
   LEFT JOIN LATERAL (
     SELECT ch.holders FROM chain_read_v1.coin_holder_history ch
-    WHERE ch.coin_type = p.sale_token AND ch.timestamp_ms <= ${windowFrom} ORDER BY ch.checkpoint DESC LIMIT 1
+    WHERE ch.coin_type = p.sale_token AND ch.timestamp_ms <= ${windowFrom}${hasMarket} ORDER BY ch.checkpoint DESC LIMIT 1
   ) h0 ON TRUE
   ${savers.join}`;
 }
@@ -321,12 +323,16 @@ export async function readCoinFacts(db: ReadableDatabase, scope: SaleScope, span
 /**
  * A tracked pool coin has no Blast launch, so its Age is when its package was
  * published (never when tracking began); every other coin keeps its launch.
+ * A price-only coin has none either: its package's last upgrade is no launch.
  */
 async function trackedLaunchesOf(rows: readonly FactsRow[], read: HomeReadContext["trackedPoolLaunches"]): Promise<ReadonlyMap<string, number>> {
-  const coinTypes = rows.flatMap((row) => (row.tracked_pool_only && row.launched_ms === null ? [row.coin_type] : []));
+  const coinTypes = rows.flatMap((row) => (row.tracked_pool_only && !isPriceOnly(row) && row.launched_ms === null ? [row.coin_type] : []));
   if (coinTypes.length === 0 || !read) return new Map();
   return optionalSource("tracked_pool_launches", () => read(coinTypes), new Map());
 }
+
+/** A saved coin with a price and no market here (`priceOnlyCoinSource`): every tracked pool coin names its pool, this one has none. */
+const isPriceOnly = (facts: Pick<FactsRow, "tracked_pool_only" | "pool_id">) => facts.tracked_pool_only && facts.pool_id === null;
 
 /** Keep the original sources when a process assembles activity from shared facts. */
 function selectedScope(facts: Iterable<FactsRow>, restrictActivity: boolean): SaleScope {
@@ -1077,7 +1083,9 @@ export async function assembleCoins(
   const presaleIds = candidates.flatMap(({ facts }) => facts.presale_id === null ? [] : [facts.presale_id]);
   const missingSupply = candidates.flatMap(({ facts }) => facts.presale_id !== null && facts.total_supply === null ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
-  const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
+  // A saved price-only coin has a price line and no market here: no holders, volume or trader stats are read for it.
+  const markets = trading.filter((facts) => !isPriceOnly(facts));
+  const needsTrackedMarket = markets.some((facts) => facts.tracked_pool_only && (
     isExactPoolCoin(facts.coin_type) ||
     facts.total_supply === null ||
     (context.includeMobileMarket && facts.supply === null) ||
@@ -1095,32 +1103,32 @@ export async function assembleCoins(
   // The pool sides are a per-minute ring, so they cannot count 1m's 10 s slices: a 1m net would cover 0 to 60 s by the
   // clock's second. 1m takes its net from the window's trades instead.
   const poolSidesRead = withTraderStats && span.window !== "1m" && context.netFromSides !== false && context.boundedRead !== undefined
-    && bounds.hasPoolSides === true && trading.length > 0;
+    && bounds.hasPoolSides === true && markets.length > 0;
   const [grouped, holders, dexVolumes, hourSwaps, holderHealth, poolNets] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
-    step("holders", () => readTopHolders(db, trading, bounds, context.holderLimit)),
+    step("holders", () => readTopHolders(db, markets, bounds, context.holderLimit)),
     input.dexVolumes ?? (context.includeDexVolume
-      ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
+      ? step("dex_volumes", () => readDexVolumes(db, onDex(markets), span.window, bounds, kinds))
       // Trader stats alone read the DEX for a net past the curve: a failure drops that net, never the page.
       : withTraderStats
-        ? optionalSource("home_trader_dex", () => step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds)), null)
+        ? optionalSource("home_trader_dex", () => step("dex_volumes", () => readDexVolumes(db, onDex(markets), span.window, bounds, kinds)), null)
         : null),
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
-      && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
+      && hasDexVolumeRead(onDex(markets), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
-      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
+      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(markets), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
     // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
-    withTraderStats && context.boundedRead && trading.length > 0
-      ? holderHealthWithin(context.holderHealth, trading, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
+    withTraderStats && context.boundedRead && markets.length > 0
+      ? holderHealthWithin(context.holderHealth, markets, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, markets, bounds), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
       : null,
     // Beside the holder health and within its budget, on its own connection: a slow or failed read leaves the
     // page's nets unknown (the web holds its last), never the page.
     poolSidesRead
-      ? poolNetsWithin(context.poolNets, span.window, trading.map((facts) => facts.coin_type), netToMs, () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, trading.map((facts) => facts.coin_type), span.window, netToMs))), POOL_SIDES_BUDGET_MS)
+      ? poolNetsWithin(context.poolNets, span.window, markets.map((facts) => facts.coin_type), netToMs, () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, markets.map((facts) => facts.coin_type), span.window, netToMs))), POOL_SIDES_BUDGET_MS)
       : undefined,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1152,7 +1160,7 @@ export async function assembleCoins(
       ? candidate.facts.total_supply
       : presaleTotalSupply(candidate.facts.total_supply, terms);
     const supply = candidate.facts.supply ?? totalSupply ?? terms?.supply.total ?? null;
-    const trackedMarket = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+    const trackedMarket = candidate.facts.tracked_pool_only && !isPriceOnly(candidate.facts) ? trackedMarkets?.[candidate.coinType] : undefined;
     const facts = currentMarketFacts(candidate.facts, trackedMarket);
     const indexed = coinOf({
       facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
@@ -1206,7 +1214,7 @@ export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: Readabl
  * the window plus every Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades.
  */
 function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean, poolNets: Readonly<{ answered: boolean; nets: ReadonlyMap<string, CoinNet> }> | undefined, fields: TraderStatsFields): HomeTraderStats | undefined {
-  if (!health || facts.lifecycle !== "migrated") return undefined;
+  if (!health || facts.lifecycle !== "migrated" || isPriceOnly(facts)) return undefined;
   const row = health.get(facts.coin_type);
   const stats = (netUsd: string | null, asOfMs: number) => knownTraderStatsOf(row, supply, netUsd, asOfMs, fields);
   const pooled = poolNets?.nets.get(facts.coin_type);
@@ -1618,7 +1626,8 @@ export async function readHomeCoinsByIds(
   const scope = idsScope(presaleIds, true);
   const actors: ActorScope = { kind: "everyone" };
   const [facts, sides] = await Promise.all([
-    step("facts", () => readCoinFacts(db, scope, span, context)),
+    // A saved coin with no market here (SUI) has its price and nothing else: only the facts know it, so no activity is read for it.
+    step("facts", () => readCoinFacts(db, { ...scope, priceOnly: true }, span, context)),
     step("sides", () => readSides(db, { span, bounds, kinds, sales: scope, actors })),
   ]);
   const counts = countsOf(sides);

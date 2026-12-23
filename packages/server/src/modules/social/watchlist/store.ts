@@ -16,7 +16,8 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { readSummaries, summaryOf } from "../presales/summary.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { presaleExists } from "@blast/server/modules/social/read-model/presale-lookup.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { isPriceOnlyCoin, priceOnlySql } from "@blast/server/modules/social/home/sources.ts";
 type Social = ModuleTransaction<"social">;
 /**
  * A page cursor: the row's time in microseconds (exact, unlike a JS date),
@@ -224,27 +225,26 @@ function isCoinKey(key: string): boolean {
 
 /**
  * Presales own their watchlist key, including when the presale is hidden. A curve coin counts from its
- * curve's creation: its launch vault only exists once the curve migrates.
+ * curve's creation: its launch vault only exists once the curve migrates. A curated coin with no market here
+ * (SUI) counts while the indexer keeps a price for it, the same test its Home row passes.
  */
 const STANDALONE_COIN_EXISTS_SQL = `
   SELECT 1
   WHERE ${liveCoinSql("$1::text")} AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = $1)
-    AND ($2::boolean OR EXISTS (
+    AND ($2::boolean OR ($3::boolean AND ${priceOnlySql("$1::text")}) OR EXISTS (
       SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = $1 AND v.origin_kind = 'launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")}
     ) OR EXISTS (
       SELECT 1 FROM chain_read_v1.pools lp WHERE lp.coin_type = $1 AND lp.venue = 'blast_curve' AND ${liveOriginSql("lp.coin_type", "lp.quote_type")}
     ))`;
 
-/** A curated pool coin with its own coin page; majors such as SUI are not starred. */
-function isWatchablePoolCoin(key: string): boolean {
-  if (key === exactPool?.coinType) return true;
-  const coin = indexedPoolCoin(key);
-  return coin?.coinType === key && !coin.major;
+/** A curated coin with a tracked pool of its own. */
+function isTrackedPoolCoin(key: string): boolean {
+  return key === exactPool?.coinType || INDEXED_POOL_COINS.some((coin) => coin.coinType === key);
 }
 
 async function savedCoinExists(social: Social, key: string): Promise<boolean> {
   if (!isCoinKey(key)) return presaleExists(social, key);
-  const { rowCount } = await social.read(STANDALONE_COIN_EXISTS_SQL, [key, isWatchablePoolCoin(key)]);
+  const { rowCount } = await social.read(STANDALONE_COIN_EXISTS_SQL, [key, isTrackedPoolCoin(key), isPriceOnlyCoin(key)]);
   return rowCount !== null && rowCount > 0;
 }
 

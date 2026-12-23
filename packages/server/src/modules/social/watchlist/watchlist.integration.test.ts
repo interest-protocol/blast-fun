@@ -10,13 +10,14 @@ import type { Pool } from "pg";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import { PostgresRateLimitEnforcer } from "@blast/core/modules/database/postgres-rate-limits.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import { seedChainRead } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { advanceWatermark, urlAs, useFixtureClock } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { SOCIAL_WATCHLIST_LIMIT, type SocialWatchlistIds, type SocialWatchlistKeys, type SocialWatchlistPage } from "@blast/core/modules/social/contracts/watchlist.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PRESALE_STORY_ACCOUNTS, seedPresaleStory, type PresaleStory } from "../../../../../core/test/fixtures/modules/social/presales/presale-story.ts";
 import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -230,6 +231,15 @@ test("A curve coin is saved from its opening round and Home lists it once it tra
     }
     assert.equal((await send("PUT", item(encodeURIComponent(curve)), KAI)).status, 204);
     await refused(await send("PUT", item(encodeURIComponent(onTestSui)), KAI), 404, "not_found");
+    // A curated coin with no market here is saved while the indexer keeps a price for it, whichever coin it is.
+    const gold = ECOSYSTEM_LIST_COINS.find((coin) => coin.symbol === "XAUM")!.coinType;
+    await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type = ANY($1)", [[sui, gold]]);
+    for (const coin of [sui, gold]) {
+      await refused(await send("PUT", item(encodeURIComponent(coin)), LUCA), 404, "not_found");
+      await seedChainRead(admin, { prices: [{ coin_type: coin, usd_price: "3.5", as_of_ms: NOW, source: "pyth" }] });
+      assert.equal((await send("PUT", item(encodeURIComponent(coin)), LUCA)).status, 204);
+    }
+    assert.deepEqual((await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", LUCA), "watchlist-keys-response")).keys.toSorted(), [sui, gold].toSorted());
     const saved = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
     assert.deepEqual(saved.keys, [curve]);
     // Home keeps an opening round's price private, so the saved coin joins its list when trading starts.

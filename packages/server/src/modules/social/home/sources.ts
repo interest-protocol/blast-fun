@@ -1,7 +1,7 @@
 import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import pg from "pg";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { exactPools, poolDetails } from "@blast/server/config/exact-pool.ts";
+import { ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS, USDC_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { exactPools, isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
@@ -96,6 +96,38 @@ export const HOME_LIST_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}
 export const HOME_EXACT_COIN_SOURCES = exactPools.length
   ? homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource(poolDetails)}`)
   : HOME_LIST_COIN_SOURCES;
+
+/**
+ * The curated coins among `keys` with a kept price and no market of their own here (SUI and the other coins
+ * in `ECOSYSTEM_LIST_COINS`), in the columns of `homeCoinSources`; null when none is asked for. No venue and no
+ * pool, so such a row carries no volume, holders or market cap and cannot be traded from it. Only the facts of
+ * coins read by id add these rows (`priceOnly` on an `ids` scope), so no list, rank, trade tape or promotion
+ * ever sees one, and only when nothing else here lists the coin (`priceOnlySql`).
+ */
+export function priceOnlyCoinSource(keys: readonly string[]): string | null {
+  const coins = PRICE_ONLY_COINS.filter((coin) => keys.includes(coin.coinType));
+  if (coins.length === 0) return null;
+  const quote = `${pg.escapeLiteral(USDC_POOL_QUOTE.coinType)}::text,${pg.escapeLiteral(USDC_POOL_QUOTE.symbol)}::text,${USDC_POOL_QUOTE.decimals}`;
+  return coins.map((coin) => {
+    const [coinType, symbol, name, icon] = [coin.coinType, coin.symbol, coin.name, coin.logoUrl].map((value) => `${pg.escapeLiteral(value)}::text`);
+    return `SELECT ${coinType},NULL::text,${coinType},${symbol},${name},${icon},${coin.decimals},'migrated'::text,''::text,NULL::text,${quote},
+      NULL::bigint,NULL::bigint,NULL::numeric,NULL::numeric,NULL::bigint,TRUE
+      WHERE ${priceOnlySql(coinType!)}`;
+  }).join("\n    UNION ALL ");
+}
+
+/** Curated coins no tracked pool covers. A pool registered from the environment is a market too. */
+const PRICE_ONLY_COINS = ECOSYSTEM_LIST_COINS.filter((coin) => !isExactPoolCoin(coin.coinType));
+export const isPriceOnlyCoin = (coinType: string): boolean => PRICE_ONLY_COINS.some((coin) => coin.coinType === coinType);
+
+/**
+ * The indexer keeps a price for `coin` (a literal or a parameter, never a join key), from any source and of any age,
+ * and the coin has no presale, launch vault or curve of its own (test launches included): those answer for it instead.
+ */
+export const priceOnlySql = (coin: string): string => `(EXISTS (SELECT 1 FROM chain_read_v1.prices kept WHERE kept.coin_type = ${coin})
+      AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales sold WHERE sold.sale_token = ${coin})
+      AND NOT EXISTS (SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = ${coin} AND v.origin_kind = 'launch')
+      AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools curve WHERE curve.coin_type = ${coin} AND curve.venue = 'blast_curve'))`;
 
 /** How many curves Graduating lists at most: two pages of the largest page size. */
 export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
