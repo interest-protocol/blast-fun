@@ -1,10 +1,10 @@
 "use client";
 
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
-import { ActionButton } from "./ActionButton.tsx";
+import { ActionButton, type ActionButtonPresses } from "./ActionButton.tsx";
 import clsx from "clsx";
 import { IntentLink, RouteLink } from "../NavigationLink.tsx";
-import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 
 import { CheckIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
@@ -67,10 +67,7 @@ export type KitButtonProps = Omit<
   ComponentPropsWithRef<"button">,
   "style" | "children"
 > &
-  KitButtonLook & {
-    /** Optional explanation, e.g. focus the first incomplete field. Never submits. */
-    onUnavailablePress?: (event: MouseEvent<HTMLButtonElement>) => void;
-  } & (
+  KitButtonLook & ActionButtonPresses & (
     /** Show a ring while busy and a check on completion. Both block additional presses. */
     | { status?: "idle" | "busy" | "done"; loading?: never; loadingLabel?: never }
     /** Label the pending state when it needs a spoken explanation. */
@@ -95,7 +92,6 @@ export function KitButton({
   status,
   loading,
   loadingLabel,
-  onUnavailablePress,
   className,
   children,
   type = "button",
@@ -104,7 +100,6 @@ export function KitButton({
   return (
     <ActionButton
       {...props}
-      onUnavailablePress={onUnavailablePress}
       focusableDisabled={!props.disabled && (!loading || props["aria-disabled"] !== undefined)}
       aria-busy={loading || status === "busy" || props["aria-busy"] || undefined}
       aria-disabled={status === "done" || props["aria-disabled"] || undefined}
