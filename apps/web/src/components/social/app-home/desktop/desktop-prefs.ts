@@ -123,6 +123,11 @@ export function useDesktopPrefs(): DesktopPrefs {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_DESKTOP_PREFS);
 }
 
+/** The Swap key alone, so its reader is drawn again only when that key changes. */
+export function useSwapHotkey(): string {
+  return useSyncExternalStore(subscribe, () => snapshot().keys.actions.swap, () => DEFAULT_DESKTOP_PREFS.keys.actions.swap);
+}
+
 /** Keeps the keys or the tab order on this device and tells every reader; a refused write still holds for the visit. */
 export function saveDesktopPrefs(next: Partial<DesktopPrefs>): void {
   const store = storage();

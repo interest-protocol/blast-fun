@@ -73,6 +73,11 @@ export function keyShortcuts(key: string): string {
   return key === "?" ? "Shift+?" : key;
 }
 
+/** An icon button's tooltip, with the key that does the same: "Search (/)". */
+export function tipWithKey(label: string, key: string | undefined): string {
+  return key ? `${label} (${key})` : label;
+}
+
 function flat(keys: HomeHotkeys): Map<HotkeyId, string> {
   const all = new Map<HotkeyId, string>();
   for (const [id, key] of Object.entries(keys.actions)) all.set(`a:${id as HomeAction}`, key);
