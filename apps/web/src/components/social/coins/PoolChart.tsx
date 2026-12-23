@@ -18,7 +18,7 @@ import { ChartTouchInspection, useChartInspection } from "#web/components/charts
 import styles from "#web/components/launchpad/chart/Chart.module.css";
 import { ChartView, PRICE_HISTORY_UNAVAILABLE } from "#web/components/launchpad/chart/ChartView.tsx";
 import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.ts";
-import { AllTimeHigh, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
+import { AllTimeHigh, readCandlePage, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -78,7 +78,10 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = SUI_POO
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
-  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, quote.coinType, query.data !== undefined, (choice, signal) => readPoolChart(poolKey, choice, signal, null));
+  const allTimeHigh = usePoolAllTimeHigh(live && coinType ? coinType : pageCoin, poolKey, quote.coinType, query.data !== undefined, {
+    chart: (choice, signal) => readPoolChart(poolKey, choice, signal, null),
+    candles: (request, signal) => readIndexedPool(PRICE_HISTORY_UNAVAILABLE, signal, (market) => readCandlePage(poolKey, request, market)),
+  });
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
   const checked = useRef(false);
