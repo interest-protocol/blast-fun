@@ -34,7 +34,7 @@ import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "../wallet/WalletDialog.tsx";
+import { WALLET_TAB_LABEL } from "../wallet/wallet-tab.ts";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 

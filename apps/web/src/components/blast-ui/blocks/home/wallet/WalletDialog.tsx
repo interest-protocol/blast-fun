@@ -16,8 +16,6 @@ const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[]
   { value: "bridge", label: "Bridge", id: "ws-tab-bridge" },
 ];
 
-export const WALLET_TAB_LABEL: Readonly<Record<WalletTab, string>> = { deposit: "Deposit", withdraw: "Withdraw", bridge: "Bridge" };
-
 // The panel is this file's; the box that changes height around it is the kit's dialog.
 const dialogOf = (node: HTMLElement) => node.closest<HTMLElement>(".k-dialog");
 
