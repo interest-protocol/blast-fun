@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.tsx";
@@ -40,4 +41,14 @@ test("unknown ownership never invents owner controls or a private-account denial
   const html = renderToStaticMarkup(<AppRouterContext value={router}><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><SocialViewerProvider signedIn sessionPending><ProfileView nowMs={0} profile={{ ...profile, private: true }} /></SocialViewerProvider></PresetPrefsProvider></AppRouterContext>);
   assert.match(html, /aria-label="Loading profile"/);
   assert.doesNotMatch(html, /This account is private|>Edit<|>Invites<|>Settings<|>Orders</);
+});
+
+test("the first frame holds the owner's menu and its Orders tab once the server names the reader, on their own page only", () => {
+  const first = (reader: string | null, page: "route" | "profile") => renderToStaticMarkup(<AppRouterContext value={router}><PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><PathParamsContext value={{ callsign: "kai" }}>
+    <ViewerCallsignPreview value={reader}><SocialViewerProvider signedIn={false} sessionPending>{page === "route" ? <ProfileLoading /> : <ProfileView nowMs={0} profile={profile} />}</SocialViewerProvider></ViewerCallsignPreview>
+  </PathParamsContext></PresetPrefsProvider></AppRouterContext>);
+  for (const page of ["route", "profile"] as const) {
+    assert.match(first("kai", page), /href="#theses"[\s\S]*>Orders</, page);
+    for (const reader of ["mira", null]) assert.doesNotMatch(first(reader, page), /href="#theses"|>Orders</, page);
+  }
 });

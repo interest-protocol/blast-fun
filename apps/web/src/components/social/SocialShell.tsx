@@ -16,7 +16,7 @@ import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
+import { HeaderProfilePreview, ViewerCallsignPreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf, type ShellViewer } from "#web/components/blast-ui/shell-viewer.ts";
@@ -148,6 +148,8 @@ function useSocialHeader({
   };
 }
 
+const callsignOf = (session: HeaderSession | null) => session?.viewer?.callsign ?? null;
+
 function CreatorAlerts({ viewer, enabled }: Readonly<{ viewer: ShellViewer | null; enabled: boolean }>) {
   if (!enabled || !viewer?.callsign || !viewer.accountId) return null;
   return <CreatorCapAlerts accountId={viewer.accountId} callsign={viewer.callsign} />;
@@ -272,7 +274,9 @@ function SocialShellContent({
       subscribeNotificationArrivals={subscribeNotificationArrivals}
       {...headerSession}
     >
-      <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      <ViewerCallsignPreview value={callsignOf(initialSession)}>
+        <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
+      </ViewerCallsignPreview>
     </AppShell>
     </DesktopHealthProvider>
     </ServiceNotices>
