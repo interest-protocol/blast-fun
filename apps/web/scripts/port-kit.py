@@ -106,12 +106,13 @@ def standalone_tokens(body):
 SEGMENT_LINKS = (
     ('>button[aria-checked="true"]', '>:is(button[aria-checked="true"],a[aria-current])'),
     ('>button[aria-checked="false"]', '>:is(button[aria-checked="false"],a:not([aria-current]))'),
-    ('.k-seg>button', '.k-seg>:is(button,a)'),
 )
+SEGMENT = re.compile(r'(\.k-seg(?:\.lg|\.float)?)>button')
 
 def segment_links(sel):
     if '.k-seg' in sel:
         for button, both in SEGMENT_LINKS: sel = sel.replace(button, both)
+        sel = SEGMENT.sub(r'\1>:is(button,a)', sel)
     return sel
 
 tokens = {'root': '', 'light': None, 'light_aux': '', 'dark_aux': ''}

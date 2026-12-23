@@ -154,6 +154,10 @@ export function Seg<V extends string>({
     defaultValue,
     onValueChange,
   });
+  // Tab reaches the picked choice, or the first one that can be picked when that one is off.
+  // Base UI leaves the tab stop on a disabled choice, so the keyboard would skip the whole switch.
+  const reachable = items.filter((item) => !item.disabled || item.title !== undefined);
+  const tabStop = reachable.find((item) => item.value === current) ?? reachable[0];
   return (
     <RadioGroup
       {...props}
@@ -179,6 +183,7 @@ export function Seg<V extends string>({
             title={item.label == null ? item["aria-label"] : undefined}
             nativeButton
             render={<button type="button" />}
+            tabIndex={item === tabStop ? 0 : -1}
             value={item.value}
           >
             {item.icon}
@@ -280,7 +285,7 @@ export type SegLink = Readonly<{
 
 /**
  * The same switch when each choice is a place (`.k-seg` as a `nav` of links): the address says which one is
- * current, and any of them opens in a new tab.
+ * current, and any of them opens in a new tab. While no link is current, none is marked.
  */
 export function SegLinks({
   items,
@@ -289,14 +294,15 @@ export function SegLinks({
   className,
   ...props
 }: Pick<SegLook, "size" | "fit" | "className"> & AccessibleName & { items: readonly SegLink[] }) {
+  const index = items.findIndex((item) => item.current);
   return (
     <nav
       {...props}
       className={segClasses({ size, fit, className })}
-      data-i={Math.max(0, items.findIndex((item) => item.current))}
+      data-i={Math.max(0, index)}
       data-n={items.length}
     >
-      <span aria-hidden="true" className="k-thumb" />
+      {index < 0 ? null : <span aria-hidden="true" className="k-thumb" />}
       {items.map(({ current, label, ...link }) => (
         <Link {...link} aria-current={current ? "page" : undefined} key={link.href}>{label}</Link>
       ))}

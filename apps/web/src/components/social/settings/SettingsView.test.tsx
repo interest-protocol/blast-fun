@@ -59,7 +59,7 @@ function view(props: Partial<SettingsViewProps> = {}, palette?: string | null): 
 test("Settings opens the same picker as Home and reflects the selected palette", () => {
   const html = view({}, "Blast Original");
   assert.match(html, /aria-haspopup="dialog"[^>]*aria-label="Theme, Blast Original"[^>]*>Blast Original<\/button>/);
-  assert.doesNotMatch(html, /aria-label="Theme"[^>]*role="group"/);
+  assert.doesNotMatch(html, /<div(?=[^>]*aria-label="Theme")(?=[^>]*role="radiogroup")/);
   assert.match(view({}, null), /aria-label="Theme"[^>]*><span aria-hidden="true" class="text">/);
 });
 
