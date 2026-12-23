@@ -315,20 +315,28 @@ test("an older page starts at the next event, however long ago, the last one say
   }));
 
 test("bonding and presales show their state now, and everything else stands alone", { skip }, () =>
-  withFixture(async ({ notify, read }) => {
+  withFixture(async ({ notify, read, sql }) => {
     await notify({ kind: "follow", key: "launch:x", launch: COIN.launch, actor: MIRA, ago: 3 * HOUR, data: { action: "launch", dev: true } });
     await notify({ kind: "fill", key: "near:x", launch: COIN.launch, ago: HOUR, data: { progress: 90 } });
     await notify({ kind: "follow", key: "follow:a", presale: FIXTURE_PRESALE_ID, actor: MIRA, ago: 3 * HOUR, data: { usd: "20" } });
     await notify({ kind: "follow", key: "follow:b", presale: FIXTURE_PRESALE_ID, actor: MIRA, ago: 2 * HOUR, data: { usd: "80" } });
     await notify({ kind: "claim", key: "claim:a", presale: FIXTURE_PRESALE_ID, ago: HOUR });
-    await notify({ kind: "referral_paid", key: "referral_paid:a", ago: HOUR });
+    const paid = (month: string, atoms: string, assets: object[] | null, digest: string) => sql(`INSERT INTO social_referral_payments
+      (account_id, month, amount_atoms, digest, recipient, assets) VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [KAI, `${month}-01`, atoms, digest.repeat(43), hex("a1"), assets && JSON.stringify(assets)]);
+    await paid("2026-10", "500000000", null, "A");
+    await paid("2026-11", "0", [{ coin_type: "0x2::usdc::USDC", symbol: "USDC", decimals: 6, amount_atoms: "1740000" }, { coin_type: "0x2::deep::DEEP", symbol: "DEEP", decimals: 6, amount_atoms: "9" }], "B");
+    for (const [month, ago] of [["2026-11", 1], ["2026-10", 2], ["2026-09", 3]] as const) {
+      await notify({ kind: "referral_paid", key: `referral_paid:${month}`, ago: ago * HOUR, data: { month } });
+    }
     await notify({ kind: "follow", key: "vest:a", launch: COIN.launch, actor: MIRA, ago: HOUR, data: { action: "vest" } });
     const page = await read();
     assert.deepEqual(page.bonding.map((row) => [row.note.title, row.curve]), [["MRDN reached 90% of its bonding target",
       { lifecycle: "live", progress_bps: 9_000, quote_remaining: "100000000", quote_symbol: "USDC", quote_decimals: 6 }]]);
     assert.deepEqual(page.presales.map((row) => [row.note.kind, row.phase, row.people.map((person) => [person.account?.callsign, person.trades, person.usd])]),
       [["claim", "trading", [["mirachen", 2, "100"]]]]);
-    assert.deepEqual([page.payouts.map((note) => note.href), page.moves.map((note) => note.title)], [["/invites"], ["mirachen locked MRDN in vesting"]]);
+    assert.deepEqual(page.payouts.map((note) => note.sub), ["1.74 USDC and 1 more", "0.5 SUI", ""]);
+    assert.deepEqual([page.payouts.map((note) => note.href), page.moves.map((note) => note.title)], [["/invites", "/invites", "/invites"], ["mirachen locked MRDN in vesting"]]);
   }));
 
 test("trades of a coin that began as a presale are a trade row of the coin, apart from what its sale took", { skip }, () =>

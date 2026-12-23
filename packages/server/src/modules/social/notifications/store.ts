@@ -86,7 +86,10 @@ const SHOWN_ROWS = `
     i.callsign, i.display_name, i.avatar_url, i.verified,
     (SELECT w.text FROM social_whys w
      WHERE n.kind = 'follow' AND w.entry_id = n.entry_id AND w.state = 'active' AND w.author_account_id = n.actor_account_id) AS why,
-    price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms
+    price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms,
+    (SELECT coalesce(pay.assets, jsonb_build_array(jsonb_build_object('symbol', 'SUI', 'decimals', 9, 'amount_atoms', pay.amount_atoms::text)))
+     FROM social_referral_payments pay
+     WHERE n.kind = 'referral_paid' AND pay.account_id = n.account_id AND pay.month = (n.data->>'month' || '-01')::date) AS paid
   FROM social_notifications n
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
