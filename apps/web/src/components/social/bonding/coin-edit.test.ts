@@ -71,8 +71,14 @@ test("coin metadata is one SDK transaction with only the changed setters", async
   const commands = adapter.build(value, { ...context, input: { before, after: all } }).getData().commands;
   assert.deepEqual(commands.map(c => c.MoveCall?.function), ["set_name", "set_description", "set_icon_url"]);
   for (const invalid of ["http://example.org", "javascript:void(0)", "https://a:b@example.com"]) {
-    assert.ok(editProblem({ before, after: { ...after, iconUrl: invalid } }));
+    const input = { before, after: { ...after, iconUrl: invalid } };
+    assert.equal(editProblem(input)?.action, "Check the logo link");
+    const refused = adapter.eligibility(value, { ...context, input });
+    assert.equal(refused.eligible ? null : refused.message, "Use an HTTPS image link without login details.");
   }
+  const nameless = adapter.eligibility(value, { ...context, input: { before, after: { ...after, name: " " } } });
+  assert.equal(nameless.eligible ? null : nameless.message, "Enter a coin name.");
+  assert.equal(editProblem({ before: { ...before, iconUrl: "https://example.com/a.png" }, after: { ...after, iconUrl: "" } })?.action, "Add a logo link");
 });
 
 test("only the correct checkpointed metadata event confirms the reviewed values", () => {

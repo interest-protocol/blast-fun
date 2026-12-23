@@ -177,9 +177,8 @@ function EditForm(props: FormProps) {
   };
   const problem = editProblem({ before, after });
   const changed = !sameFields(before, after);
-  const disabled = !!status || (!pending && (!!problem || !changed));
   const note = error || (pending ? "Check the previous transaction before editing again." :
-    problem || "Your wallet will ask you to approve the changes on Sui.");
+    problem?.detail || "Your wallet will ask you to approve the changes on Sui.");
   return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} coinType={target.coinType} iconUrl={before.iconUrl}
-    disabled={disabled} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
+    problem={problem} changed={changed} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
 }

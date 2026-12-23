@@ -17,19 +17,20 @@ export function sameFields(a: CoinFields, b: CoinFields) {
   return a.name === b.name && a.description === b.description && a.iconUrl === b.iconUrl;
 }
 
-export function editProblem({ before, after }: CoinEdit) {
-  if (!after.name.trim()) return "Enter a coin name.";
-  if (after.name !== before.name && after.name.length > LAUNCH_NAME_MAX) return "Shorten the coin name.";
-  if (after.description !== before.description && after.description.length > LAUNCH_DESCRIPTION_MAX) return "Shorten the description.";
+export function editProblem({ before, after }: CoinEdit): CoinFieldProblem | null {
+  if (!after.name.trim()) return { field: "name", action: "Enter a coin name" };
+  if (after.name !== before.name && after.name.length > LAUNCH_NAME_MAX) return { field: "name", action: "Shorten the coin name" };
+  if (after.description !== before.description && after.description.length > LAUNCH_DESCRIPTION_MAX) return { field: "description", action: "Shorten the description" };
   if (after.iconUrl === before.iconUrl) return null;
+  if (!after.iconUrl) return { field: "iconUrl", action: "Add a logo link" };
+  const wrong: CoinFieldProblem = { field: "iconUrl", action: "Check the logo link", detail: "Use an HTTPS image link without login details." };
   let url: URL;
   try {
     url = new URL(after.iconUrl);
   } catch {
-    return "Use an HTTPS image link without login details.";
+    return wrong;
   }
-  return url.protocol === "https:" && !url.username && !url.password && after.iconUrl.length <= 2048
-    ? null : "Use an HTTPS image link without login details.";
+  return url.protocol === "https:" && !url.username && !url.password && after.iconUrl.length <= 2048 ? null : wrong;
 }
 
 // The metadata object can be reassigned independently of the fee object.
@@ -95,7 +96,7 @@ export function coinEditAdapter(target: EditTarget): LaunchpadActionAdapter<Coin
       if (owner !== signer.address) return { eligible: false, code: "ineligible", message: "This wallet can no longer edit this coin." };
       if (!sameFields(current, input.before)) return { eligible: false, code: "stale-route", message: "Coin details changed. Reopen Edit to see them." };
       const problem = editProblem(input);
-      if (problem || sameFields(current, input.after)) return { eligible: false, code: "ineligible", message: problem ?? "No changes to save." };
+      if (problem || sameFields(current, input.after)) return { eligible: false, code: "ineligible", message: problem ? problem.detail ?? `${problem.action}.` : "No changes to save." };
       return { eligible: true };
     },
     preview({ current }, { input: { after } }) {

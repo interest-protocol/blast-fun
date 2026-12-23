@@ -114,13 +114,23 @@ export function fixLabel(draft: CreateDraft, issue: CreateIssue): string {
   return OTHERWISE_LABEL[issue.path] ?? `Fix ${CREATE_FIX_PLACE[issue.section]}`;
 }
 
+const presaleNotLive = (reasons: readonly CreatePublishBlocker[]) => reasons.includes("presale_not_deployed") || reasons.includes("coin_template_missing");
+
+/** Why publishing is off, in the few words the button says; `publishOffLine` has the rest. */
+export function publishOffReason(reasons: readonly CreatePublishBlocker[]): string {
+  if (presaleNotLive(reasons)) return "Publishing isn’t open yet";
+  if (reasons.includes("quote_unavailable")) return "No raise coin is available";
+  if (reasons.includes("creation_policy")) return "Presale permissions didn’t load";
+  return "Publishing isn’t available right now";
+}
+
 /**
  * Why publishing is off, in the page's words (OA-13): one line for the
  * creator, whatever the reasons. `saved` adds that the draft is kept; the
  * paused sheet passes false, because its note under the steps says it once.
  */
 export function publishOffLine(reasons: readonly CreatePublishBlocker[], saved = true): string {
-  if (reasons.includes("presale_not_deployed") || reasons.includes("coin_template_missing")) {
+  if (presaleNotLive(reasons)) {
     return `Publishing opens once the presale contract is live on Sui mainnet.${saved ? " Your draft is saved, so you can publish it from here then." : ""}`;
   }
   const kept = saved ? " Your draft is saved." : "";
