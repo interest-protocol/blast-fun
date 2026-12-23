@@ -133,23 +133,23 @@ test("a press sends the amount it began on, or nothing", async (t) => {
   assert.deepEqual(sent, ["20000000000"]);
 });
 
-test("a press never outlives a change of person, though the wallet is the same or the first person is back", async (t) => {
+test("a press never outlives a change of person, though the wallet and the name are the same or the first person is back", async (t) => {
   const container = dom.document.createElement("div"); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const sent: string[] = [];
-  const render = async (callsign: string) => {
+  const render = async (person: string) => {
     await act(async () => root.render(withQueryClient(client,
-      <SocialViewerProvider signedIn callsign={callsign} sessionIdentity={callsign} getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} onBlast={async () => { sent.push(callsign); return { ok: true }; }} /></SocialViewerProvider>)));
+      <SocialViewerProvider signedIn callsign="kai" sessionIdentity={person} getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} onBlast={async () => { sent.push(person); return { ok: true }; }} /></SocialViewerProvider>)));
     await waitFor(() => !isOff(goOf(container)), "a ready button");
   };
-  await render("kai");
-  await pressDuring(goOf(container), () => render("mia"));
+  await render("first");
+  await pressDuring(goOf(container), () => render("second"));
   assert.deepEqual(sent, [], "it began for someone else");
-  await pressDuring(goOf(container), async () => { await render("kai"); await render("mia"); });
+  await pressDuring(goOf(container), async () => { await render("first"); await render("second"); });
   assert.deepEqual(sent, [], "it began before the account went away and came back");
   await act(async () => goOf(container).click());
-  assert.deepEqual(sent, ["mia"]);
+  assert.deepEqual(sent, ["second"]);
 });
 
 test("a coin that cannot pay leads to the coin list", async (t) => {

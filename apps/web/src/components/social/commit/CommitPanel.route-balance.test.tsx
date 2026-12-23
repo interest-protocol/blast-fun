@@ -102,7 +102,8 @@ for (const [name, change] of [["no amount", { amount_in: null }], ["another amou
     await waitFor(() => panel.buy().textContent === "Couldn’t get a price. Try again", "the offer is refused");
     const before = panel.asked.length;
     await panel.press();
-    await waitFor(() => panel.asked.length > before, "the press asks again");
+    // Well before the panel's own refresh asks, 18 seconds in.
+    await waitFor(() => panel.asked.length > before, "the press asks again", 5_000);
     assert.deepEqual(panel.sent, []);
     assert.doesNotMatch(panel.text(), /You contribute/);
   });

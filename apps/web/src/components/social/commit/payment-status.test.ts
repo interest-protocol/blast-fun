@@ -23,7 +23,7 @@ test("payment paths distinguish provider failure, no route, balance, expiry and 
 
 test("an offer pays only for what was asked", () => {
   const status = (change: Partial<typeof quote>) => paymentStatus({ ...snapshot, quote: { ...quote, ...change } }, request, 1000);
-  assert.equal(status({ in_coin: `0x${"2".padStart(64, "0")}::sui::SUI` }), "ready", "the long form of the same coin");
+  assert.equal(status({ in_coin: "0x2::sui::SUI" }), "ready", "the short form of the same coin");
   assert.equal(status({ amount_in: null }), "temporary-error");
   assert.equal(status({ amount_in: "1000000001" }), "temporary-error");
   assert.equal(status({ out_coin: SUI_COIN_TYPE }), "temporary-error");
