@@ -15,7 +15,7 @@ function coin(key: string, over: Partial<Record<keyof HomeCoin, unknown>> = {}):
   return {
     presale_id: null, launch_id: LAUNCH, coin_type: `0x${key}::c::C`, symbol: key.toUpperCase(), lifecycle: "live", sale: null,
     curve: { lifecycle: "live", progress_bps: 1_200, quote_remaining: "1" },
-    activity: { scope: "followed", window: "24h", latest_ms: 5, buyers: 1, sellers: 0 },
+    activity: { scope: "followed", window: "24h", latest_ms: 5 },
     mobile_market: { market_cap_usd: "41000.5", change_1h_bps: 10 },
     ...over,
   } as unknown as HomeCoin;
@@ -42,8 +42,8 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(filling!.progress_bps, 1_200);
   assert.equal(filling!.pool_key, `blast_curve:${LAUNCH}`);
   assert.equal(filling!.last_trade_ms, 5);
-  const claimed = coin("7", { activity: { scope: "pool", window: "24h", latest_ms: 5, buyers: 0, sellers: 0, claimers: 1 } });
-  assert.equal(followingRows([claimed])[0]!.last_trade_ms, null, "a claim is no trade");
+  const claimed = coin("7", { activity: { scope: "pool", window: "24h", latest_ms: 5, buyers: 1, sellers: 0, claimers: 1 } });
+  assert.equal(followingRows([claimed])[0]!.last_trade_ms, null, "the newest event can be the claim, not the buy");
   assert.equal(filling!.volume_usd, "0.00");
   assert.equal(done!.pool_key, null, "a graduated coin's numbers come from the price stream");
   assert.equal(done!.progress_bps, 10_000);
@@ -68,7 +68,7 @@ test("followed coins: one a followed account bought shows; one they only sold do
 
 test("followed coins show the market's figures in the followed order; a coin not read yet keeps its own row", () => {
   const followed = followingRows([coin("1"), coin("2")]);
-  const market = [coin("2", { activity: { scope: "pool", window: "24h", latest_ms: 9, buyers: 0, sellers: 1 }, dex_volume: { usd: "50", usd_complete: true } })];
+  const market = [coin("2", { activity: { scope: "pool", window: "24h", latest_ms: 9 }, dex_volume: { usd: "50", usd_complete: true } })];
   const rows = withMarketFigures(followed, market);
   assert.deepEqual(rows.map((row) => row.symbol), ["1", "2"]);
   assert.equal(rows[0], followed[0]);

@@ -202,13 +202,14 @@ export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
 /**
  * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
  * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
- * when a 24h read of its trades counted none, or when its last trades came with their time (`past_line`), which
- * tells it in any window. Unknown is never quiet.
+ * when a 24h read of its trades counted none, or when the minute of its last trade (`past_line`) is over a day old
+ * and the read counted no swap in another pool, which tells it in any window. Unknown is never quiet.
  */
 export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "past_line">, clockMs: number): boolean {
   const dayAgo = clockMs - HOME_WINDOW_MS["24h"];
   if (coin.last_trade_ms !== null && coin.last_trade_ms > dayAgo) return false;
-  if (coin.past_line?.to_ms !== undefined && coin.past_line.to_ms <= dayAgo) return true;
+  const lastMinuteMs = coin.dex_swaps?.count ? undefined : coin.past_line?.to_ms;
+  if (lastMinuteMs !== undefined && lastMinuteMs + 60_000 <= dayAgo) return true;
   // A curve's trade time is its newest non-tiny trade; with none, only a 24h read proves the day was quiet.
   if (coin.venue === "blast_curve") return coin.last_trade_ms !== null || coin.activity.window === "24h";
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;

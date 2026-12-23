@@ -50,8 +50,8 @@ export function homeRow(coin: HomeCoin): AppHomeCoin {
     activity: coin.activity,
     market_cap_usd: usd(coin.mobile_market?.market_cap_usd),
     volume_usd: rowVolume(coin),
-    // A presale backer's claim moves `latest_ms` too, and is no trade.
-    last_trade_ms: coin.activity.buyers + coin.activity.sellers > 0 ? coin.activity.latest_ms : null,
+    // A presale backer's claim moves `latest_ms` too: with one in the window it may not be a trade's time.
+    last_trade_ms: coin.activity.claimers > 0 ? null : coin.activity.latest_ms,
     progress_bps: migrated ? 10_000 : coin.curve?.progress_bps ?? null,
     known_deployer: false,
     links: NO_LINKS,

@@ -262,7 +262,11 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
     assert.equal(knownTraderStatsOf(devRows?.get(coinType), "1000", null, 1)?.top10_bps, null);
     assert.equal(context.includeTraderStats, true);
     assert.equal(context.includePresales, true);
-    assert.equal(context.includePastLine, true, "the first frame asks for what the browser's path asks for");
+    assert.equal(
+      context.includePastLine,
+      true,
+      "the first frame asks for what the browser's path asks for",
+    );
     const publisherRows = await read(context, [coin], 500);
     const snapshot = { checkpoint: 1, startedAtMs: 1 };
     const supply = context.holderHealth.supply(coinType, "1000", snapshot);
