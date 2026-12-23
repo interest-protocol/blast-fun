@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
@@ -211,7 +212,7 @@ function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: 
   const author = useLaunchAuthor(wallet, view.curve?.launch.createdAtMs);
   if (!wallet) return null;
   const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
-  return <span className={styles.creator}>
+  return <span className={clsx(styles.creator, styles.lateProfile, !author && styles.pictureRoom)}>
     <CopyAddress inline fullValueTip value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
     {author && <CreatorProfileLink person={{ callsign: author.callsign, avatar_url: author.avatarUrl }} />}
   </span>;
@@ -1080,9 +1081,10 @@ function coinTradeSource(view: View, poolKey: string | null, trade: ReturnType<t
  * once they are newer than it. A coin Home does not list keeps the stream's numbers alone.
  */
 function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
+  // `firstLoading` ends with the first answer, a failure included, so an outage's re-reads never bring a skeleton back.
   const listening = useLiveListening();
   const openedAt = useCoinOpenedAt();
-  const { data, dataUpdatedAt, errorUpdatedAt, isLoading, isError, isPlaceholderData, isStale } = useQuery({
+  const { data, dataUpdatedAt, errorUpdatedAt, isLoading, isFetched, isError, isPlaceholderData, isStale } = useQuery({
     // "row" and not "market": the page's facts row needs the pool's liquidity (a live metric) and the
     // Checks panel needs the trader stats -- Top 10, the dev's share and whether the dev ever sold.
     // Both ride this one request, so the row and the panel cost the page no request of their own.
@@ -1094,7 +1096,7 @@ function useHomeCoin(coinType: string | null, streamed: LiveCoinStats | null) {
   const stats = coin ? statsAfterRead(streamed, data?.as_of.checkpoint ?? null) : streamed;
   const pending = Boolean(coinType && (!data || isError || isPlaceholderData || isStale));
   const statsRetry = statsRetrying(data, answeredAt({ dataUpdatedAt, errorUpdatedAt }), openedAt);
-  return { coin, stats, isLoading, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
+  return { coin, stats, isLoading, firstLoading: isLoading && !isFetched, pending, statsRetry, asOf: coin ? data?.as_of.timestamp_ms ?? undefined : undefined };
 }
 
 function homeFdvTiming(
@@ -1376,13 +1378,13 @@ function useBondingCheckSource(snapshot: View, page: CoinPage, poolKey: string |
    * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
    * two cannot be made to differ by a later change to either.
    */
-  const { coin, stats, isLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
+  const { coin, stats, firstLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
   const dev = useCheckDev(page, view);
   const curve = curveChecks(view, page, useCoinPriceCurrency()?.rate);
   const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
   const holders = usePageHolders(view, live.stats);
   const source = coin ? { coin, curve, streamed: stats, latest: live.stats, devHealth: live.devHealth, holders, liquidityUsd: rowFigures(coin, stats).liquidityUsd, dev, statsRetry } : null;
-  return { source, fallback, loading: isLoading };
+  return { source, fallback, loading: firstLoading };
 }
 
 function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
@@ -1547,8 +1549,8 @@ function LegacyOverview({ homeMarket, major, venue, untracked }: Readonly<{ untr
  * dev share for a first-launchpad coin, so Largest holder leaves no dev out, and the Dev row shows only where the row names one.
  */
 function useLegacyCheckSource(coinType: string, { stats: streamed, devHealth }: LiveCoin): { source: CheckSource | null; loading: boolean } {
-  const { coin, stats, isLoading, statsRetry } = useHomeCoin(coinType, streamed);
-  return { source: coin ? { coin, streamed: stats, latest: streamed, devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: isLoading };
+  const { coin, stats, firstLoading, statsRetry } = useHomeCoin(coinType, streamed);
+  return { source: coin ? { coin, streamed: stats, latest: streamed, devHealth, liquidityUsd: rowFigures(coin, stats).liquidityUsd, statsRetry } : null, loading: firstLoading };
 }
 
 type LegacyCheckProps = Readonly<{ coinType: string; live: LiveCoin; units: LinkedUnits }>;

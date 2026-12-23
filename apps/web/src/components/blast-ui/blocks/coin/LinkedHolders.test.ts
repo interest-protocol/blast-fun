@@ -144,6 +144,7 @@ test("history: counted while it reads, a gap said in words, quiet when fresh and
   assert.equal(linkedCheckState({ links: none, updatedAt: null, pending: false, failed: false, retry: () => undefined }), "none", "an answer with nothing to band, so nobody waits on it");
   assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: false, uncovered: true, retry: () => undefined }), "none", "a coin the read never covers is judged on the rest");
   assert.equal(linkedCheckState({ links: null, updatedAt: 1, pending: false, failed: true, retry: () => undefined }), "failed", "a failed read might still answer");
+  assert.equal(linkedCheckState({ links: null, updatedAt: null, pending: true, failed: false, retrying: true, retry: () => undefined }), "failed", "asking again never brings the skeleton back");
 });
 
 test("no verdict rules out a Bundle while any holder's history is unread, even one nobody watches yet", () => {

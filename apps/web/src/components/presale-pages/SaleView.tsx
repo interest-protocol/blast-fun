@@ -1514,7 +1514,7 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
  */
 function useSaleCheckSource(sale: Sale): { source: CheckSource | null; loading: boolean } {
   const { coin, market, live, stats, query, statsRetry } = useSaleMarketReads(sale);
-  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null, statsRetry } : null, loading: query.isLoading };
+  return { source: coin ? { coin, streamed: stats, latest: live.stats, liquidityUsd: market?.liquidity_usd ?? coin.pool_liquidity?.usd ?? null, statsRetry } : null, loading: query.isLoading && !query.isFetched };
 }
 
 function SaleChecks({ sale, ticker, creator }: Readonly<{ sale: Sale; ticker: string; creator: string | null }>) {
