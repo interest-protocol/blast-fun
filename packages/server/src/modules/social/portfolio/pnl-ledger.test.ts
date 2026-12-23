@@ -14,7 +14,7 @@ function snapshots(owners: ReadonlyMap<string, readonly string[]>) {
 const SALE = `0x${"a".repeat(64)}`;
 
 /** `asset_id` is the launch the statement joined the row to: null when it names no Blast launch. */
-type StoredRow = Readonly<{ actor: string; kind: string; asset_id: string | null; presale_id: string | null; timestamp_ms: number; part: number }>;
+type StoredRow = Readonly<{ actor: string; kind: string; asset_id: string | null; presale_id: string | null; timestamp_ms: number; part: number; event_slot?: string; coin_amount?: string }>;
 
 const activity = (actor: string, timestamp_ms: number, extra: Partial<StoredRow> = {}): StoredRow =>
   ({ actor, kind: "trade_buy", asset_id: SALE, presale_id: SALE, timestamp_ms, part: 0, ...extra });
@@ -104,6 +104,20 @@ test("truncation stays a per-wallet fact and marks only the account whose wallet
     const alone = indexedActivity(history);
     assert.equal(together.get(id)!.truncated, (await readPnlLedger(alone.db, wallets, snapshot)).truncated, `${id} agrees with its own read`);
   }
+});
+
+test("a reward keeps its place between the trades of its transaction", async () => {
+  const { db } = indexedActivity([activity("wallet-a", 1, { event_slot: "11", kind: "trade_sell", coin_amount: "5" })]);
+  const reward = { ...activity("wallet-a", 1, { event_slot: "10", kind: "reward_paid", presale_id: null, coin_amount: "5" }), checkpoint: "100", tx_slot: "0", coin_type: SALE };
+  const movement = { asset_id: SALE, owner: "wallet-a", checkpoint: "100", timestamp_ms: "1", tx_slot: "0", received: "5", sent: "5", counterparty: null, custody_ambiguous: false };
+  const read = async (sql: string, values: readonly unknown[] = []) => {
+    if (sql.includes("vault_reward_payouts")) return { rows: [{ ...reward, owner_key: (values[0] as string[])[0] }] };
+    if (!sql.includes("blast_pnl_receipt_movements") || typeof values[0] !== "string") return db.read(sql, values);
+    const owner_key = JSON.parse(values[0])[0].owner_key;
+    return { rows: [{ owner_key, asset_id: SALE, owner: null }, { owner_key, ...movement }] };
+  };
+  const { rows } = await readPnlLedger({ read } as unknown as ReadableDatabase, ["wallet-a"], snapshot);
+  assert.deepEqual(rows.map(row => row.kind), ["reward_paid", "trade_sell"]);
 });
 
 test("a repeated wallet is read once for an account and the period guard still runs before any address", async () => {

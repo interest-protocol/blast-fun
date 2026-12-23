@@ -116,11 +116,16 @@ function walletTrades() {
     return { ...purchaseCost(coin), ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last } : {}) };
   };
   function onTransfer(coin: CoinLedgerState) {
+    const id = coin.asset_id;
     if (coin.tracked === 0n) {
-      sold.delete(coin.asset_id);
-      lines.delete(coin.asset_id);
-      purchases.delete(coin.asset_id);
+      sold.delete(id);
+      lines.delete(id);
+      purchases.delete(id);
+      return;
     }
+    // Coins that come back bring their cost: a trade never spent less than its coins cost.
+    const spent = purchases.get(id) ?? 0n;
+    purchases.set(id, spent > coin.basis ? spent : coin.basis);
   }
   return { onBuy, onSale, onTransfer, amounts };
 }

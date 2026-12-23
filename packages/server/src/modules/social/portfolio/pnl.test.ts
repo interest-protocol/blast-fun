@@ -333,6 +333,19 @@ test("bought coins that leave and come back keep their acquisition cost", () => 
   const rows = [row("trade_buy", "10", "50"), row("pnl_transfer_out", "10", null), row("pnl_transfer_in", "10", null)];
   assert.equal(pnl(rows, "10").assets[0].basis_usd, "50.00");
   assert.equal(pnl([...rows, row("trade_sell", "10", "80")], "0").totals.realized_usd, "30.00");
+  // The wallet's trade gets its spend back too, whether the next buy comes before or after the return.
+  const [buy, out, back] = rows as [CostBasisRow, CostBasisRow, CostBasisRow];
+  const next = row("trade_buy", "1", "3");
+  for (const order of [[buy, out, back, next], [buy, out, next, back]]) {
+    const closed = lifetimePnl({ rows: [...order, row("trade_sell", "11", "60")], truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!;
+    assert.deepEqual([closed.last_closed_trade?.invested_usd, closed.last_closed_trade?.realized_usd], ["53.00", "7.00"]);
+  }
+});
+
+test("coins somebody sent during the week are no profit of it", async () => {
+  const rows = [row("trade_buy", "100", "100", { timestamp_ms: String(NOW - 2) }), row("pnl_transfer_in", "50", null, { timestamp_ms: String(NOW - 1) })];
+  const result = await periodResult(historical(), { rows, truncated: false }, wallet("150", "1"), metadata, NOW, "1w");
+  assert.deepEqual([result.total_usd, result.unrealized_change_usd, result.estimate?.total_usd], ["0.00", "0.00", "0.00"]);
 });
 
 test("the final period mark rounds both gain components together", async () => {

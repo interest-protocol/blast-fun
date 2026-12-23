@@ -4,13 +4,13 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
-import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
+import { compareInteger, mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
 import {
   ADDED_UP_UNRESOLVED, PASSED_THROUGH, ROUTE_LEFTOVER, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, WALLET_ACTIVITY, transactionEvidence,
 } from "./trade-evidence.ts";
 
-type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
+type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean; event_slot: string };
 type BalanceRow = PnlBalanceChange & { owner: string };
 type CoverageRow = { asset_id: string; owner: null; checkpoint: null; tx_slot: null };
 type Asset = { asset_id: string; coin_type: string; presale: boolean; first_activity: string };
@@ -69,13 +69,15 @@ const UNPRICED_TRADE_USD = `CASE WHEN s.checkpoint IS NOT NULL THEN ${SETTLED_AT
  * the read wants the cost from before it: the holder rewards each wallet was paid. As with trades, history from
  * before the period counts only where the receipts cover it.
  */
-const REWARDS_SQL = `SELECT w.owner_key, 'reward_paid' AS kind, true AS accounting_complete, c.asset_id, NULL::text AS presale_id,
-    p.timestamp_ms::text, c.coin_type, c.presale_id IS NOT NULL AS presale_origin, p.beneficiary AS actor, false AS missing_curve,
+const REWARDS_SQL = `SELECT w.owner_key, 'reward_paid' AS kind, true AS accounting_complete, p.asset_id, NULL::text AS presale_id,
+    p.timestamp_ms::text, p.coin_type, p.presale_id IS NOT NULL AS presale_origin, p.beneficiary AS actor, false AS missing_curve,
     '0' AS quote_amount, p.meme_amount::text AS coin_amount, NULL::text AS quote_refund, '0' AS usd_value,
-    p.checkpoint::text, p.tx_slot::text
+    p.checkpoint::text, p.tx_slot::text, p.event_slot::text
   FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $3::bigint[])) AS w(owner_key, address, cut)
   CROSS JOIN LATERAL (
-    SELECT p.*, v.meme_type FROM chain_read_v1.vault_reward_payouts p JOIN chain_read_v1.vaults v USING (vault_id)
+    SELECT p.*, c.asset_id, c.coin_type, c.presale_id
+    FROM chain_read_v1.vault_reward_payouts p JOIN chain_read_v1.vaults v USING (vault_id)
+    JOIN ${BLAST_LAUNCH_COINS} c ON c.coin_type = v.meme_type AND ${liveCoinSql("c.coin_type")}
     WHERE p.beneficiary = w.address AND p.meme_amount > 0 AND p.checkpoint <= w.cut
       AND (p.checkpoint >= $5::bigint OR ($6::boolean AND EXISTS (
         SELECT FROM chain_read_v1.blast_pnl_receipt_coverage e
@@ -83,9 +85,12 @@ const REWARDS_SQL = `SELECT w.owner_key, 'reward_paid' AS kind, true AS accounti
     ORDER BY p.checkpoint, p.tx_slot, p.event_slot
     LIMIT $4
   ) p
-  JOIN ${BLAST_LAUNCH_COINS} c ON c.coin_type = p.meme_type
-  WHERE ${liveCoinSql("c.coin_type")}
   ORDER BY w.owner_key, p.checkpoint, p.tx_slot, p.event_slot`;
+
+/** A reward paid and sold in one transaction keeps its place between the trades. */
+function inChainOrder(a: LedgerRow, b: LedgerRow): number {
+  return compareInteger(a.checkpoint, b.checkpoint) || compareInteger(a.tx_slot, b.tx_slot) || compareInteger(a.event_slot, b.event_slot);
+}
 
 async function readActivities(db: ReadableDatabase, slices: Slice[], first: string, wholeCost: boolean, rowsPerWallet: number) {
   // Acquisition history can predate the trading period. It still needs complete receipt
@@ -111,7 +116,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], first: stri
       c.coin_type, c.presale_origin, a.actor,
       c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount, coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount,
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${UNPRICED_TRADE_USD}) ELSE a.usd_value END)::text AS usd_value,
-      a.checkpoint::text, a.tx_slot::text,
+      a.checkpoint::text, a.tx_slot::text, a.event_slot::text,
       (${SIGNED_TRADE}) IS TRUE AS signed_trade,
       a.event_slot = 4294967295 AS from_balances, ${ROUTE_LEFTOVER} AS route_leftover,
       ${ADDED_UP_UNRESOLVED} AS added_up, ${PASSED_THROUGH} AS passed_through
@@ -139,10 +144,8 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], first: stri
     rowsPerWallet + 1, wallets[2], ...(wholeCost ? [first] : [])]),
   db.read<LedgerRow & { owner_key: string }>(REWARDS_SQL, [...wallets, rowsPerWallet + 1, first, wholeCost])]);
   const byOwner = new Map<string, LedgerRow[]>(slices.map(s => [s.owner_key, []]));
-  // The book orders rows by their transaction, so a reward's place in this list does not matter.
-  for (const { owner_key, ...activity } of [...rows, ...rewards]) {
-    byOwner.get(owner_key)!.push(activity);
-  }
+  for (const { owner_key, ...activity } of [...rows, ...rewards]) byOwner.get(owner_key)!.push(activity);
+  for (const owner of new Set(rewards.map(row => row.owner_key))) byOwner.get(owner)!.sort(inChainOrder);
   return byOwner;
 }
 

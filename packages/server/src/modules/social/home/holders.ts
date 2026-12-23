@@ -260,17 +260,19 @@ export const HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
-  CROSS JOIN LATERAL ((
-    SELECT a.kind, a.presale_id AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
+  CROSS JOIN LATERAL (SELECT * FROM ((
+    SELECT a.kind, $2::text AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     FROM chain_read_v1.activity a
     ${TRADE_PAYMENT_JOINS}
-    WHERE a.actor = w.address AND a.presale_id = $2::text AND a.kind = ANY($3::text[])
+    WHERE a.actor = w.address AND a.kind = ANY($3::text[])
+      AND (a.presale_id = $2::text OR (a.presale_id IS NULL AND a.coin_type = $7::text))
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $5::bigint ELSE $6::bigint END
       AND NOT ${ADDED_UP_UNRESOLVED} AND ${EXCLUDE_BUY_FEE}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
-    LIMIT $4) UNION ALL (${rewardRowsSql("$2::text", "$7::text", "$6::bigint")})
+    LIMIT $4) UNION ALL (${rewardRowsSql("$2::text", "$7::text", "$6::bigint")})) u
+    ORDER BY u.timestamp_ms, u.checkpoint, u.tx_slot, u.event_slot, u.part LIMIT $4
   ) r
   ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
@@ -285,7 +287,7 @@ export const CURVE_HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
-  CROSS JOIN LATERAL ((
+  CROSS JOIN LATERAL (SELECT * FROM ((
     SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
@@ -294,7 +296,8 @@ export const CURVE_HOLDER_LEDGER_SQL = `
     WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint
       AND NOT ${ADDED_UP_UNRESOLVED} AND ${EXCLUDE_BUY_FEE}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
-    LIMIT $4) UNION ALL (${rewardRowsSql("$2::text", "$2::text", "$5::bigint")})
+    LIMIT $4) UNION ALL (${rewardRowsSql("$2::text", "$2::text", "$5::bigint")})) u
+    ORDER BY u.timestamp_ms, u.checkpoint, u.tx_slot, u.event_slot, u.part LIMIT $4
   ) r
   ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;

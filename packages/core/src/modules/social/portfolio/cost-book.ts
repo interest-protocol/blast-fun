@@ -155,12 +155,16 @@ function sendAway(state: MutableCoin, atoms: bigint) {
   if (state.tracked === 0n) state.unknown = false;
 }
 
-/** An unordered movement can replace the entire inventory, even at the same balance. */
+/**
+ * An unordered movement can replace the entire inventory, even at the same balance. Bought coins it does not leave in
+ * the wallet are away at a cost nobody can tell any more: were they to come back, they are still no gift.
+ */
 function replaceInventory(state: MutableCoin, atoms: bigint) {
+  const bought = state.tracked + state.away.atoms;
+  state.away = bought > atoms ? { atoms: bought - atoms, basis: 0n, unknown: true } : NOTHING_AWAY;
   state.basis = 0n;
   state.tracked = atoms;
   state.received = 0n;
-  state.away = NOTHING_AWAY;
   state.unknown = atoms > 0n;
 }
 

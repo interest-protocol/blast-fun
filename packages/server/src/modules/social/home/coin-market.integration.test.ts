@@ -653,6 +653,9 @@ test("presale exits respect the wallet snapshot and the pool accounting cutoff",
       [lateWallet, A.maya, new Date(now + HOUR).toISOString()]);
     await seedChainRead(admin, { activity: [{ ...trade("sell", lateWallet, 1, now - HOUR), checkpoint: 57_010 }] });
     assert.equal((await read()).proceeds_usd, "10.00");
+    // A trade of the sale's coin counts even when its row does not name the sale.
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_009, presale_id: null }] });
+    assert.equal((await read()).proceeds_usd, "11.00");
     await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 57012");
     await seedChainRead(admin, { activity: [{ ...trade("sell", W.mayaA, 1, now - HOUR), checkpoint: 57_011, event_slot: 4_294_967_295 }] });
     const guarded = await read();
@@ -667,7 +670,7 @@ test("a holder reward costs nothing, and coins somebody sent stay out of the ent
     // $4 for 100 tokens, 25 paid as rewards, 10 sent by somebody: 135 held.
     await seedChainRead(admin, {
       activity: [onCurve(now - 8 * HOUR, "buy", keeper, 4, 57_002)],
-      coin_balances: [[keeper, 135], [gifted, 10]].map(([owner, count]) => ({ coin_type: CURVE, owner, balance: tokens(Number(count)), updated_checkpoint: 50_000 })),
+      coin_balances: [{ owner: keeper, count: 135 }, { owner: gifted, count: 10 }].map(({ owner, count }) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 })),
     });
     await admin.query(`INSERT INTO blast_infra_fixture.vaults (vault_id,meme_type,venue_type,pool_id,quote_type,created_checkpoint)
       VALUES ('vault',$1,'cetus','pool',$2,1), ('other','0x9::other::OTHER','cetus','pool-2',$2,1)`, [CURVE, QUOTE]);

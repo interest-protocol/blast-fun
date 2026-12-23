@@ -127,6 +127,9 @@ test("a stranger's coins change no figure: a sale takes the bought coins first, 
   assert.deepEqual([back.tracked, back.basis, back.received, back.away.atoms], [60n, 60n * 10n ** 18n, 10n, 0n]);
   const unpriced = state(buy("60", null), out("60"), row("pnl_transfer_in", { coin_amount: "20" }));
   assert.deepEqual([unpriced.tracked, unpriced.unknown, unpriced.away.atoms], [20n, true, 40n]);
+  // After a movement nobody can order, bought coins that come back have an unknown cost: still no gift.
+  const lost = state(buy("60", "60"), out("60"), row("pnl_unordered_balance", { coin_amount: "0" }), row("pnl_transfer_in", { coin_amount: "70" }), sell("70", "90"));
+  assert.equal(lost.realised, null);
 });
 
 test("coins somebody sent keep the basis incomplete for a reader that does not ask how many there are", () => {
