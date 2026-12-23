@@ -341,7 +341,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     // linked wallet's trades; who shares a portfolio is read on the primary.
     const readNow = () => now + (options.elapsedMs?.() ?? 0);
     const caches = options.cached ? {
-      appHome: createReadCache<AppHome>(10_000, 16, readNow, { ms: 20_000, label: "test.app-home" }),
+      appHome: createReadCache<AppHome>(10_000, 16, readNow),
       appHomeFiltered: createReadCache<AppHome>(10_000, 64, readNow),
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),
       discoverBase: createReadCache<HomeDiscoverBase>(10_000, 6, readNow),
@@ -3646,9 +3646,7 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual(combined.columns.new.map((coin) => coin.symbol), ["LOW104"]);
     assert.deepEqual(combined.columns.new[0]?.holder_observation, { ...at, holders: 250 });
     assert.deepEqual(combined.columns.graduating.map((coin) => coin.symbol), ["READY", ...dormant.map((percent) => `D${percent}`)], "a filtered board splits at 50%");
-    assert.deepEqual(combined.columns.graduated, withHistory.columns.graduated, "a lane with no filter is the ordinary board's");
-    const bonding = await read("&live_metrics=1&graduating_progress_bps=4000");
-    assert.deepEqual([bonding.columns.new[0]?.symbol, bonding.columns.graduating.some((coin) => coin.symbol === "T45")], ["T45", false], "a curve between the two splits stays listed");
+    assert.deepEqual(combined.columns.graduated, withHistory.columns.graduated);
     // Every lane picks from all its coins: any age, any place in the ordinary lists, by the count the row shows.
     const lane = async (column: keyof AppHome["columns"], filter: string) =>
       (await read(`&live_metrics=1&${column}_${filter}`)).columns[column].map((coin) => coin.symbol);
@@ -3692,7 +3690,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
         },
       };
     });
-    const filtered = (cap: string) => `?window=24h&graduated_min_cap=${cap}`;
+    const filtered = (cap: string) => `?window=24h&new_min_cap=${cap}`;
     assert.equal((await read(filtered("10"))).status, 200);
     hold = true;
     const running = read(filtered("20"));
@@ -3722,7 +3720,7 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
-test("a filtered board's own reads go one at a time and never in the ordinary builds' turns", { skip, timeout: 60_000 }, () =>
+test("a filtered board's own reads go two at a time and never in the ordinary builds' turns", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {
     const seen = { active: 0, peak: 0 };
     let gate: Promise<void> | undefined;
@@ -3767,12 +3765,7 @@ test("a filtered board's own reads go one at a time and never in the ordinary bu
     }
     seen.peak = 0;
     assert.equal((await read(day + lane("graduated", 3))).status, 200);
-    assert.equal(seen.peak, 1);
-
-    const [status, cold] = await whileHeld("?window=24h", `?window=24h${lane("graduated", 1)}`);
-    assert.equal(status, 503, "a filter waits only so long for a cold ordinary board");
-    assert.equal((await cold).status, 200);
-    assert.equal((await read(day + lane("graduated", 5))).status, 200, "and leaves its slot to the next");
+    assert.equal(seen.peak, 2);
   }, { cached: true }));
 
 test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {

@@ -1,7 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
 import {
-  APP_HOME_BONDING_MIN_BPS,
   APP_HOME_COLUMN_ROWS,
   APP_HOME_DEFAULT_WINDOW,
   APP_HOME_COLUMNS,
@@ -304,47 +303,20 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
   };
 }
 
-const isFiltered = (filters: AppHomeFilters, column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;
-
-export const hasUnfilteredLane = (filters: AppHomeFilters) => APP_HOME_COLUMNS.some((column) => !isFiltered(filters, column));
-
-/**
- * `page`'s filtered lanes beside `board`'s other lanes, less the coins a filtered lane already shows. As fresh as the older of the two.
- * With New or Bonding filtered the two split at `APP_HOME_BONDING_MIN_BPS`, not the board's own lower split, so a curve between them
- * is in New: from the board's Bonding when New is not filtered, and nowhere when New's filter leaves it out.
- */
-export function withUnfilteredLanes(page: AppHome, board: AppHome, filters: AppHomeFilters): AppHome {
-  const filtered = APP_HOME_COLUMNS.filter((column) => isFiltered(filters, column));
-  const keyOf = (coin: AppHomeCoin) => coin.presale_id ?? coin.coin_type;
-  const shown = new Set(filtered.flatMap((column) => page.columns[column].map(keyOf)));
-  const inBonding = (coin: AppHomeCoin) => (coin.progress_bps ?? 0) >= APP_HOME_BONDING_MIN_BPS;
-  const { new: fresh, graduating, graduated } = board.columns;
-  const others = isFiltered(filters, "new") || isFiltered(filters, "graduating")
-    ? { new: [...graduating.filter((coin) => !inBonding(coin)), ...fresh].slice(0, APP_HOME_COLUMN_ROWS), graduating: graduating.filter(inBonding), graduated }
-    : board.columns;
-  const columns = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
-    column, filtered.includes(column) ? page.columns[column] : others[column].filter((coin) => !shown.has(keyOf(coin))),
-  ])) as Record<AppHomeColumn, AppHomeCoin[]>;
-  const { clock_ms, as_of } = board.clock_ms < page.clock_ms ? board : page;
-  return { ...page, clock_ms, as_of, columns };
-}
-
 /**
  * The app Home for one window from its three bases: each column's coins
  * assembled from its own base (as a Discover page is), their links and
  * latest trades in one more round, and their heat (`heat.ts`, the HOT flame)
  * in one more. The read is as fresh as its oldest base: `clock_ms` and
  * `as_of` are that base's; the flame reads the newest base's clock, since it
- * is a claim about now. With `filters`, only the lanes they filter have rows (`withUnfilteredLanes`).
+ * is a claim about now.
  */
 export async function readAppHome(
   db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, options: AppHomeOptions = {},
 ): Promise<AppHome> {
-  const { filters } = options;
-  const { columns: picks, lastTrades } = filters
-    ? await readFilteredHomeColumns(db.replica, window, context, { curves: bases.new, all: bases.all, sales: bases.sales }, filters)
+  const { columns, lastTrades } = options.filters
+    ? await readFilteredHomeColumns(db.replica, window, context, { curves: bases.new, all: bases.all, sales: bases.sales }, options.filters)
     : { columns: appHomeColumns(bases, window) };
-  const columns = filters ? { ...picks, ...Object.fromEntries(APP_HOME_COLUMNS.filter((column) => !isFiltered(filters, column)).map((column) => [column, []])) } : picks;
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
   const picked = APP_HOME_COLUMNS.flatMap((column) => columns[column]);
@@ -368,7 +340,7 @@ export async function readAppHome(
     Promise.all(APP_HOME_COLUMNS.map(async (column) => {
       const sales = columns[column].filter((candidate) => fromSales(column, candidate));
       const [coins, saleCoins] = await Promise.all([
-        columns[column].length > sales.length ? assemble(baseOf[column], columns[column].filter((candidate) => !fromSales(column, candidate)), `assemble_${column}`) : [],
+        assemble(baseOf[column], columns[column].filter((candidate) => !fromSales(column, candidate)), `assemble_${column}`),
         saleBase && sales.length > 0 ? assemble(saleBase, sales, `assemble_${column}_sales`) : [],
       ]);
       return [...coins, ...saleCoins];
