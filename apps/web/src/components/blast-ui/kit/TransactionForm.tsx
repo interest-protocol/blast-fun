@@ -58,9 +58,9 @@ export type TransactionFormProps = Readonly<{
   dock?: (end: ReactNode) => ReactNode;
 }> & DataProps;
 
-/** A field that is typed in moves out from under a docked button, by the scroll margin of `.form input`. */
+/** On a phone a field that is typed in moves out from under the docked button, by the scroll margin of `.form input`. Elsewhere the page stays put. */
 function clearDock(field: Element | null): void {
-  if (field instanceof HTMLInputElement) field.scrollIntoView?.({ block: "nearest" });
+  if (field instanceof HTMLInputElement && window.matchMedia?.("(max-width: 760px)").matches) field.scrollIntoView({ block: "nearest" });
 }
 
 /** A phone's keyboard shrinks the view only after the field has focus, and the dock moves up with it. */
