@@ -151,7 +151,7 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency, delayed = false }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
-  /** A coin header's market facts under the cap (`HeaderFacts`): liquidity, the day's volume, holders, ATH. */
+  /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, holders, the high. */
   facts?: ReactNode;
   /** The figures stay but live data stopped: an amber word stands in a label's place, so nothing moves. */
   delayed?: boolean;
@@ -194,13 +194,26 @@ function HeadlineChange({ cap, change, reserve }: Readonly<{
   return <PriceChange change={change} held={reserve == null ? undefined : true} />;
 }
 
-/** The headline figure, its move and the secondary price. */
 /** "Market cap" (opening what it counts, when the figure says) over a cap, the price's own label otherwise. */
 function FigureLabel({ cap, priceLabel }: Readonly<{ cap?: CapFigure | null; priceLabel: string }>) {
   if (!cap) return priceLabel;
   return cap.explain ? <Explained note={cap.explain}>Market cap</Explained> : "Market cap";
 }
 
+/** The price beside a cap that leads, with what follows it. With no cap its slot stays, empty. */
+function PriceBesideCap({ cap, price, reserve, labelled, children }: Readonly<{
+  cap: CapFigure | null; price: ReactNode; reserve?: ReactNode; labelled: boolean; children: ReactNode;
+}>) {
+  return <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
+    {cap && <>
+      <span className={labelled ? undefined : "sr-only"}>Price </span>
+      <PriceSlot price={price} reserve={reserve} />
+      {children}
+    </>}
+  </span>;
+}
+
+/** The headline figure, its move and the secondary price. */
 function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
   coinHeader: boolean;
   price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode; facts?: ReactNode;
@@ -214,13 +227,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
     <PriceSlot price={lead} reserve={leadReserve} />
   </>;
   const move = <HeadlineChange cap={cap} change={change} reserve={leadReserve} />;
-  const detail = cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
-    {cap && <>
-      <span className={coinHeader ? undefined : "sr-only"}>Price </span>
-      <PriceSlot price={price} reserve={reserve} />
-      {coinHeader ? move : holder}
-    </>}
-  </span>;
+  const detail = cap !== undefined && <PriceBesideCap cap={cap} price={price} reserve={reserve} labelled={coinHeader}>{coinHeader ? move : holder}</PriceBesideCap>;
   if (!coinHeader) return <>{figure}{move}{detail}</>;
   return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}</>;
 }

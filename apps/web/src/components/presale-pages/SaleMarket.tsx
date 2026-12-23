@@ -28,7 +28,7 @@ import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { isMigratorVenue, MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
 import {
   HOME_MAX_HOLDERS,
@@ -45,7 +45,6 @@ import type { PriceWindow } from "@blast/core/web/contracts/prices.ts";
 
 import { SalePriceChart, type MarketExtras } from "./SalePriceChart";
 import { formatChange, formatMove, liveDayMove, presaleHolderShare, priceDirection, type PriceMove } from "./sale-market-format";
-import { useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { CompactChartLoading } from "#web/components/launchpad/chart/ChartView.tsx";
 import { allChartInterval, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
@@ -74,6 +73,7 @@ import { holderReadOf, newestHolders } from "#web/components/social/bonding/coin
 import { cx, presaleSlots } from "./cx";
 import { answeredAt, marketPoll, statsRetrying, traderStatsPoll } from "./sale-market-poll";
 import { useCoinOpenedAt } from "./coin-opened-at.tsx";
+import { chartedPoolKey, usePresalePoolRead } from "./presale-pool-read.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { atomsText, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
@@ -660,20 +660,6 @@ function PooledSaleChart({ sale, market, pool, extras, content, opening }: Reado
     {extras.note}
     <CoinSounds coinType={sale.sale_token} poolKey={poolKey} quoteDecimals={market.quote.decimals} />
   </CoinPriceCurrencyProvider></ChartCoin>;
-}
-
-export function chartedPoolKey(pool: HomeCoinMarket["pool"] | undefined): string | null {
-  if (!pool) return null;
-  const key = `${pool.venue}:${pool.id}`;
-  return MIGRATOR_POOL_KEY.test(key) ? key : null;
-}
-
-/** The chart's price or confirmed absence must cover the pool's latest known change. */
-export function usePresalePoolRead(pool: HomeCoinMarket["pool"] | undefined) {
-  const read = useChartPriceRead(chartedPoolKey(pool));
-  const confirmedAt = read?.provenance.timestampMs;
-  // Consecutive checkpoints can share a timestamp. Require proof past the last pool mutation.
-  return pool && confirmedAt != null && confirmedAt > pool.as_of_ms ? read : null;
 }
 
 /**

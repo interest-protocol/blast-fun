@@ -95,13 +95,13 @@ import { RocketIcon, ShieldIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
-import { chartedPoolKey, SaleMarket, usePresalePoolRead, useSaleMarketReads } from "./SaleMarket";
+import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
+import { chartedPoolKey, usePresalePoolRead } from "./presale-pool-read.ts";
 import { CoinOpenedAtProvider } from "./coin-opened-at.tsx";
 import { checkStatsOf, type CheckSource } from "#web/components/social/bonding/coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/use-coin-checks.ts";
 import { CheckVerdict } from "#web/components/blast-ui/blocks/coin/CheckVerdict.tsx";
 import { SaleTradeFeed, SaleTrades } from "./SaleTrades";
-import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeCoinMarket } from "@blast/core/web/contracts/coin-market.ts";
 import { TradeListSkeleton } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
@@ -1268,12 +1268,6 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
 
 type Sale = SocialPresaleDetail["presale"];
 
-function poolKeyOf(pool: HomeCoinMarket["pool"] | undefined): VenuePoolKey | null {
-  if (!pool) return null;
-  const key = `${pool.venue}:${pool.id}`;
-  return MIGRATOR_POOL_KEY.test(key) ? key as VenuePoolKey : null;
-}
-
 /**
  * A graduated presale's Trades tab: the pool's whole trade history, paged with Show more, through the
  * same list a graduated curve coin and a listed coin use. The sale's own 24-hour feed (`SaleTrades`)
@@ -1288,7 +1282,7 @@ function SalePoolTrades({ sale }: Readonly<{ sale: Sale }>) {
     staleTime: PUBLIC_STALE_MS,
   }, useAppQueryClient());
   const market = read.data?.coin_type === sale.sale_token ? read.data : null;
-  const poolKey = poolKeyOf(market?.pool);
+  const poolKey = chartedPoolKey(market?.pool);
   if (read.isPending) return <TradeListSkeleton />;
   if (!market || !poolKey) return <SaleTrades sale={sale} />;
   return <PoolTrades key={poolKey} sale={sale} market={market} poolKey={poolKey} />;
