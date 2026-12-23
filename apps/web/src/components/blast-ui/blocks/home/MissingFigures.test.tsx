@@ -1240,7 +1240,7 @@ test("Home grades a live bonding curve even if the Home row says migrated, with 
   // A slow machine must not turn a flyover into a stay, so the clock moves by hand until the preview closes.
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await hover();
-  assert.ok(container.querySelector('[data-level="Checking…"]'));
+  assert.ok(container.querySelector('[data-level="pending"]'));
   await act(() => trigger.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
   for (let ms = 0; ms < 190 && container.querySelector("[data-level]"); ms += 10) await act(async () => t.mock.timers.tick(10));
   await waitFor(() => !container.querySelector("[data-level]"), "closed preview");
@@ -1443,7 +1443,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   const shown = () => container.querySelector("[data-level]")?.getAttribute("data-level");
   /** Runs the reads already answered until the preview has its grade. */
   const settle = async () => {
-    for (let turn = 0; turn < 200 && shown() === "Checking…"; turn++) await act(async () => { t.mock.timers.tick(1); await new Promise(setImmediate); });
+    for (let turn = 0; turn < 200 && shown() === "pending"; turn++) await act(async () => { t.mock.timers.tick(1); await new Promise(setImmediate); });
   };
 
   await show(true);
@@ -1456,7 +1456,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   await show(true);
   await pass(200);
   assert.equal(coinReads(), 1);
-  assert.equal(shown(), "Checking…");
+  assert.equal(shown(), "pending");
   const thin = { chain: "sui" as const, pool_key: `bluefin:0x${"a".repeat(64)}`, usd: "913", reserves_as_of_ms: at };
   answer.resolve(read({ pool_liquidity: thin }));
   await settle();
@@ -1542,7 +1542,7 @@ test("Home reads a graduated sale's pool once, by the sale page's key, and only 
   const asOf = coinReads();
   await show(true);
   await pass(200);
-  assert.equal(shown(), "Checking…");
+  assert.equal(shown(), "pending");
   answer.resolve(read({ pool_liquidity: thin }));
   await settle();
   assert.equal(shown(), "High");

@@ -8,7 +8,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { publicBuyActive } from "#web/components/social/commit/commit-view.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
@@ -32,7 +32,7 @@ function Status({ access }: Readonly<{ access: SaleAccess }>) {
     <div className={cx("access-status")}>
       <Mark kind={access.kind} />
       <span className={cx("access-who")}>
-        <b>{title}</b>
+        <b>{access.kind === "checking" ? <SkeletonText>{title}</SkeletonText> : title}</b>
         {access.kind === "checking" ? <SkeletonBox className={cx(presaleSlots.accessSubSkeleton)} /> : sub ? <span>{sub}</span> : null}
       </span>
     </div>
@@ -52,7 +52,8 @@ function statusText(access: SaleAccess): readonly [string, string | null] {
     case "open":
       return ["Open to everyone", "No allowlist"];
     case "checking":
-      return ["Checking the allowlist…", null];
+      // Never read: the answer's size, drawn as a skeleton.
+      return ["You’re on the allowlist", null];
     default:
       return ["Can’t check the allowlist", access.wallet === null ? null : `Wallet ${access.wallet}`];
   }

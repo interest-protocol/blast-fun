@@ -1,4 +1,5 @@
 
+import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -95,6 +96,25 @@ function LaunchRow({ item, onChoose }: Readonly<{ item: LaunchMatch; onChoose: (
         </span>
       </Link>
     </li>
+  );
+}
+
+/** Rows on their way, in a launch row's own grid. The status line above already names the search. */
+function SearchSkeleton() {
+  return (
+    <ol aria-hidden="true" className={styles.list}>
+      {[0, 1, 2].map((row) => (
+        <li key={row}>
+          <div className={styles.row}>
+            <SkeletonBox className={styles.icon} round />
+            <span className={styles.symbol}><SkeletonText>TICKER</SkeletonText></span>
+            <span className={styles.name}><SkeletonText>Name of the coin</SkeletonText></span>
+            <span className={styles.match}><SkeletonText>Ticker match</SkeletonText></span>
+            <span className={styles.identity}><SkeletonText>Launch 0x0000…0000 · Creator 0x0000…0000</SkeletonText></span>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -242,7 +262,7 @@ export function SearchResults({
     case "idle":
       return null;
     case "searching":
-      return <StateNote kind="loading">Searching Blast launches…</StateNote>;
+      return <SearchSkeleton />;
     case "invalid":
       return null;
     case "failed":

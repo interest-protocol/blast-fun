@@ -127,6 +127,14 @@ const examples: KitExample[] = [
       holderRisk={<HolderRisk level="Extreme" holders={GRADUATING_LANE[0]!.holders} largest={GRADUATING_LANE[0]!.activity?.largest} warning={{ label: "Supply to one wallet", value: "69%" }} atGraduation />} />,
   },
   {
+    id: "desktop-coin-row-risk-checking",
+    title: "Holder snapshot while the risk is read: a skeleton at a level's size",
+    frame: "desktop",
+    height: 90,
+    render: () => <RowsExample coins={GRADUATING_LANE.slice(0, 1)} lane="graduating"
+      holderRisk={<HolderRisk level={null} holders={GRADUATING_LANE[0]!.holders} largest={GRADUATING_LANE[0]!.activity?.largest} />} />,
+  },
+  {
     // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.
     id: "desktop-coin-row-presale",
     title: "Presales beside curves: New at 18% and Bonding at 73% (commit only)",

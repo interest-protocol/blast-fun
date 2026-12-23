@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonLine, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -61,7 +62,7 @@ function SettlementNote({ state, controls }: Readonly<{ state: MigrationFlowStat
     case "checking":
       return (
         <p className={styles.note} role="status">
-          Reading the launch from Sui to see whether it has migrated…
+          <SkeletonLine label="Reading the launch from Sui to see whether it has migrated" status={false} />
         </p>
       );
     case "still-ready":
@@ -177,12 +178,7 @@ function Phase({ state, signerKinds, controls }: Readonly<{ state: MigrationFlow
     case "connecting":
       return <p className={styles.note} role="status">Connecting your {SIGNER_LABEL[action.signerKind]}…</p>;
     case "preflighting":
-      return (
-        <p className={styles.note} role="status">
-          Checking the deployment, your wallet&apos;s network, the launch, its route and venue objects, and simulating
-          the migration on Sui…
-        </p>
-      );
+      return <ReviewSkeleton />;
     case "blocked":
       return <MigrationBlocked state={state} action={action} controls={controls} />;
     case "review":
@@ -318,6 +314,25 @@ export function CompleteMigration({
   useEffect(() => (onCompleted ? flow.onCompleted(onCompleted) : undefined), [flow, onCompleted]);
   const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
   return <MigrationPanel state={state} venue={venue} signerKinds={signers.kinds} controls={flow} />;
+}
+
+/** The review on its way: its facts and its two buttons, at their own size. */
+function ReviewSkeleton() {
+  return (
+    <SkeletonRegion label="Checking the migration on Sui">
+      <dl aria-hidden="true" className={styles.facts}>
+        {["Launch", "Route", "Venue", "Network fee"].map((label) => (
+          <div key={label} className={styles.fact}>
+            <dt><SkeletonText>{label}</SkeletonText></dt>
+            <dd><SkeletonText>0x0000…0000</SkeletonText></dd>
+          </div>
+        ))}
+      </dl>
+      <div aria-hidden="true" className={styles.actions}>
+        <KitButton variant="primary" className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
+      </div>
+    </SkeletonRegion>
+  );
 }
 
 function ApprovalReview({ action, controls }: Readonly<{ action: Extract<MigrationFlowState["action"], { phase: "review" }>; controls: Controls }>) {

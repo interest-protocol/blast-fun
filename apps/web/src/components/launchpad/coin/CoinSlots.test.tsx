@@ -208,8 +208,8 @@ test("the chart reads the curve and the recorded venue pool from blast-infra in 
   assert.match(migrated, /Bonding curve/);
   assert.doesNotMatch(migrated, /blast_curve:|bluefin:0x/);
   assert.match(migrated, /Bluefin pool/);
-  assert.match(migrated, /Loading bonding curve candles…/);
-  assert.match(migrated, /Loading bluefin pool candles…/);
+  assert.match(migrated, /Loading bonding curve candles/);
+  assert.match(migrated, /Loading bluefin pool candles/);
   assert.match(chartMarkup(page), /data-marker="legend"/);
   const liveControls = { interval: "1s", range: "live" } as const;
   assert.match(chartMarkup(page, liveControls), /<option value="live" selected=""/);
@@ -320,7 +320,7 @@ test("the Theses destination reads the launch's public theses and offers posting
 
   const open = theses(page, posting({ network: "mainnet", privyAppId: "privy-app", nonce: "n" }));
   assert.doesNotMatch(open, /Thesis are their authors' claims, not Blast's/);
-  assert.match(open, /Loading Fetching thesis…/);
+  assert.match(open, /Loading Fetching thesis/);
   assert.match(open, /Sign in to post a thesis/);
   assert.doesNotMatch(open, /not connected yet/);
   const walletOnly = theses(page, posting({ network: "mainnet", privyAppId: null, nonce: "n" }));

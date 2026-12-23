@@ -27,7 +27,9 @@ export function ThesisComposer(props: Props) {
     ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
     enabled: active,
   }, useAppQueryClient());
-  if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) return <span role="status">Checking wallet…</span>;
+  if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) {
+    return <KitButton className={toolbar.action} disabled loading loadingLabel="Checking wallet">Write a thesis</KitButton>;
+  }
   if (!active) return <KitButtonLink className={toolbar.action} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
   const wallet = query.data;
   if (query.isError || !wallet?.address || !wallet.signer || !signers.kinds.includes(wallet.signer)) {

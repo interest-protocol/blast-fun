@@ -60,7 +60,7 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
 type LevelStatus = { levels: readonly Average[]; loading: boolean; ready: boolean; sample?: number };
 
 function levelMessage({ levels, loading, ready }: LevelStatus) {
-  if (loading) return "Loading averages…";
+  if (loading) return null;
   if (!ready) return "Averages unavailable";
   return levels.length ? null : "No qualifying trades yet";
 }
@@ -87,7 +87,8 @@ function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; 
   const id = useId();
   if (info) return <div className={styles.definition}><strong>{title}</strong><span>{hint}</span></div>;
   const detail = [hint];
-  if (setting.on && status) detail.push(describeLevels(status));
+  const levels = setting.on && status ? describeLevels(status) : "";
+  if (levels) detail.push(levels);
   const description = detail.join(" · ");
   const note = setting.on && status ? emptyNote(status) : null;
   return <div data-ui-row="" className={styles.choice}>
@@ -114,7 +115,7 @@ function LineChoice({ line, info }: Readonly<{ line: KeyLine; info: boolean }>) 
 function SummaryRow(status: LevelStatus) {
   const message = levelMessage(status);
   return <div role="status" className={styles.summary}>
-    {status.loading ? <SkeletonBox className={styles.levelLoading} /> : message ? <span>{message}</span> :
+    {status.loading ? <><SkeletonBox className={styles.levelLoading} /><span className="sr-only">Loading averages</span></> : message ? <span>{message}</span> :
       status.levels.map(level => <span key={level.side} title={tradeCount(level.count)}>
         Avg {level.side} <strong>{level.label}</strong>
       </span>)}

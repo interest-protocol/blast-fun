@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { ChevronIcon } from "../../Icons.tsx";
 import { BoardAction } from "../../kit/BoardAction.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
-import { SkeletonBox } from "../../Skeleton.tsx";
+import { SkeletonBox, SkeletonText } from "../../Skeleton.tsx";
 import { RISK_WORD, worstFirst, type CoinRiskFact, type RiskState } from "./coin-risk-card.ts";
 import { LinkedWalletsOverlay } from "./LinkedWallets.tsx";
 import { bundleFact, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
@@ -15,11 +15,14 @@ import styles from "./bonding-coin.module.css";
 /** The level, or why there is none yet, and the judged checks behind it, every figure already written for display. */
 export type CheckVerdictView = Readonly<{ state: RiskState | "checking" | "unrated"; checks: readonly CoinRiskFact[] }>;
 
-/** The chip's words without a level, as Home's preview has them, and the reason its popover gives. */
+/** The chip without a level, as Home's preview has it, and the reason. While the level is read its word is a skeleton, and `word` and `why` are only spoken. */
 const NO_LEVEL = {
-  checking: { word: "Checking…", why: "Still reading who holds this coin." },
+  checking: { word: "Checking", why: "Still reading who holds this coin." },
   unrated: { word: "Unrated", why: "Not enough data to rate this coin yet." },
 } as const;
+
+/** The checks nearly every coin answers, as the size of the rows on their way. */
+const PENDING_CHECKS = ["Largest holder", "Dev Holds", "Top 10"] as const;
 
 /** The linked-wallets read: the Bundle row's answer and the map it opens. */
 export type CheckVerdictLinked = Readonly<{ read: LinksRead; units: LinkedUnits; open: boolean; onOpenChange: (open: boolean) => void }>;
@@ -32,9 +35,9 @@ const factSaid = (fact: CoinRiskFact) => `${fact.label} ${fact.value.replace(" �
 /**
  * The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's own badge
  * (`.verdict`). A tap lists each check with its figure in that check's colour; Bundle
- * opens the map. While the first reads are under way a skeleton holds its room. With no level it says so
- * ("Checking…", "Unrated") and a tap gives the reason with the checks it has: an empty box beside Buy
- * read as a button that did nothing.
+ * opens the map. While the first reads are under way a skeleton holds its room. While the level is read,
+ * "Risk" stands over a skeleton word and a tap lists the checks it has. With no level it says "Unrated" and
+ * a tap gives the reason: an empty box beside Buy read as a button that did nothing.
  */
 export function CheckVerdict({ verdict, linked }: Readonly<{
   verdict: CheckVerdictView | "pending";
@@ -52,18 +55,23 @@ export function CheckVerdict({ verdict, linked }: Readonly<{
   const bundle = linked ? bundleFact(linked.read) : null;
   // Lead with the checks that set the rating.
   const facts = [...verdict.checks, ...(bundle ? [bundle] : [])].sort(worstFirst);
-  const said = [`Risk ${word.toLowerCase().replace("…", "")}`, ...(why ? [why.slice(0, -1)] : []), ...facts.map(factSaid)].join(". ") + ".";
+  const said = [`Risk ${word.toLowerCase()}`, ...(why ? [why.slice(0, -1)] : []), ...facts.map(factSaid)].join(". ") + ".";
+  const checking = verdict.state === "checking";
+  const shown = checking ? <SkeletonText>Medium</SkeletonText> : word;
   // The map outlives the popover it is opened from, so it sits beside it.
   const openMap = () => { setOpen(false); linked?.onOpenChange(true); };
   return <>
     <KitPopover open={open} onOpenChange={setOpen}>
       <KitPopoverTrigger ref={chip} className={clsx(styles.verdict, styles.dockVerdict)} data-state={verdict.state} data-check-verdict="" aria-label={said}>
-        <span className={styles.dockLabel}>Risk</span><span>{word}</span>
+        <span className={styles.dockLabel}>Risk</span><span>{shown}</span>
       </KitPopoverTrigger>
       <KitPopoverNote side="top" align="start" label={said}>
-        <div className={styles.riskHead} data-state={verdict.state}><span>Risk</span><span>{word}</span></div>
-        {why && <p className={styles.riskWhy}>{why}</p>}
+        <div className={styles.riskHead} data-state={verdict.state}><span>Risk</span><span>{shown}</span></div>
+        {why && !checking && <p className={styles.riskWhy}>{why}</p>}
         <dl className={styles.riskRows}>
+          {checking && !facts.length && PENDING_CHECKS.map((label) => <div key={label} data-state="none">
+            <dt><SkeletonText>{label}</SkeletonText></dt><dd><SkeletonText>00.0%</SkeletonText></dd>
+          </div>)}
           {facts.map((fact) => <div key={fact.label} data-state={fact.state ?? "none"} data-decrease={fact.decrease || undefined}>
             <dt title={fact.note}>{fact.label}</dt>
             <dd>{fact === bundle

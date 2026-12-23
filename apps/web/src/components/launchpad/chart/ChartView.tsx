@@ -537,7 +537,7 @@ function SourceCandles({ name, section, label, source, quoteUsd, request, range 
       <DataState
         state={displayState(section, range)}
         subject={`${label} candles`}
-        loading={`Loading ${label.toLowerCase()} candles…`}
+        loading={`Loading ${label.toLowerCase()} candles`}
         empty={empty}
         recovery="Chart history refreshes automatically."
       >

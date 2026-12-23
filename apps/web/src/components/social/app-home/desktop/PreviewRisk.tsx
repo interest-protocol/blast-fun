@@ -113,7 +113,7 @@ function PreviewLevel(props: Preview) {
   const waiting = !settled || pending || detailPending || linked === "loading";
   const largest = stats.largest?.none ? undefined : stats.largest?.text;
   const snapshot = { holders, largest, share: stats.top10 ?? props.coin.stats?.top10 };
-  if (waiting && level !== "extreme") return <HolderRisk level="Checking…" {...snapshot} />;
+  if (waiting && level !== "extreme") return <HolderRisk level={null} {...snapshot} />;
   const warning = level && plan?.warning?.state === level ? plan.warning : undefined;
   return <HolderRisk level={level ? RISK_WORD[level] : "Unrated"} {...snapshot}
     warning={warning} atGraduation={warning !== plan?.start} />;
