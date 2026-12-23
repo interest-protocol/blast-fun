@@ -276,3 +276,15 @@ test("Top 10 says it leaves out listed service wallets only when it was read wit
   // No figure, no claim about one.
   assert.equal("top10_excludes_services" in traderStatsOf({ ...row, top10: null, services_excluded: true }, "1000", null, 1), false);
 });
+
+test("holder health: a page with a coin nothing is held for waits longer for it; one with every coin held does not", async () => {
+  let now = 1_800_000_000_000;
+  const hold = createHolderHealthHold({ now: () => now });
+  const slow = (row: HolderHealthRow) => async () => {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 30); });
+    return rowsOf(row);
+  };
+  assert.equal((await hold.read([coin("A")], slow(health("A", "1")), 1, 1, 5_000))?.get("A")?.top10, "1", "the first look has it");
+  now += HOLDER_HEALTH_FRESH_MS;
+  assert.equal((await hold.read([coin("A")], slow(health("A", "2")), 1, 1, 5_000))?.get("A")?.top10, "1", "the held row, without the longer wait");
+});

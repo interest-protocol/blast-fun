@@ -127,6 +127,12 @@ export function parseTop25(params: URLSearchParams): boolean {
  */
 export const HOLDER_HEALTH_BUDGET_MS = 400;
 /**
+ * Ours: the same wait for a page with a coin that has nothing held (a server's first look at it). Shipping it blank costs
+ * the trader far longer: that page is kept for 10 s and served once more while it renews, about 18 s without Top 10, Dev
+ * and Net. In two hours of production logs (2026-12-23) no sampled read took a full second.
+ */
+export const HOLDER_HEALTH_COLD_BUDGET_MS = 1_500;
+/**
  * Ours: when the database cancels the holder health read. Well past the budget, so a read the page stopped
  * waiting for (live responses sat near the budget, and a cold one ran past a second) still lands and fills the
  * hold for the next page instead of being cancelled as wasted work. One read per coin set runs at a time.
@@ -177,12 +183,12 @@ type HealthRows = ReadonlyMap<string, HolderHealthRow>;
 /** Each coin's last good holder health and supply, and the holder health reads running now (one per coin set). */
 export type HolderHealthHold = Readonly<{
   /**
-   * The page's holder health within `budgetMs`. A read that misses the budget, even while it waits for a connection
+   * The page's holder health within `budgetMs`, or within `coldMs` when a coin of it has nothing held. A read that misses the budget, even while it waits for a connection
    * (`startMs`), keeps going and fills the hold when it lands, so the next page has it; this page gets each coin's held
    * row instead, and a coin with none goes without (null when no coin has one). A page joins a running read of its coin set. It reads nothing when every
    * coin is held younger than `HOLDER_HEALTH_FRESH_MS`, or when `maxReads` reads already run: it serves what is held.
    */
-  read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number, checkpoint: number): Promise<HealthRows | null>;
+  read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number, checkpoint: number, coldMs?: number): Promise<HealthRows | null>;
   /** The coin's supply for its shares: this page's when known (and then held), else its last good one, else null. */
   supply(coinType: string, supply: string | null): string | null;
 }>;
@@ -226,17 +232,18 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
   }));
   const rowsOf = (held: ReadonlyMap<string, HeldHealth>) => held.size > 0 ? new Map([...held].map(([coinType, entry]) => [coinType, entry.row])) : null;
   return {
-    async read(coins, read, budgetMs, checkpoint) {
+    async read(coins, read, budgetMs, checkpoint, coldMs = budgetMs) {
       const types = [...new Set(coins.map((coin) => coin.coin_type))].sort();
       const held = heldOf(types);
       const nowMs = now();
       if (held.size === types.length && [...held.values()].every((entry) => nowMs - entry.atMs < HOLDER_HEALTH_FRESH_MS)) return rowsOf(held);
+      const waitMs = held.size === types.length ? budgetMs : coldMs;
       const key = types.join(",");
       const joined = running.get(key);
       if (!joined && running.size >= maxReads) {
         // A cold process: the running reads may hold this page's coins. Wait for them within this page's budget.
         observeMetric("social.source", { source: SOURCE, outcome: "busy" });
-        await settledWithin(budgetMs, [...running.values()]);
+        await settledWithin(waitMs, [...running.values()]);
         return rowsOf(heldOf(types));
       }
       const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
@@ -249,7 +256,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
           if (error instanceof BudgetLapsed) observeMetric("social.source", { source: SOURCE, outcome: "late" });
           throw error;
         }
-      }, null), budgetMs, null);
+      }, null), waitMs, null);
       // The hold as it is now: a read that landed while this page waited may have filled it, or holds a newer row
       // than the read this page joined.
       const landed = rowsOf(heldOf(types));
@@ -280,8 +287,9 @@ export function holderHealthWithin(
   read: (startBy: AbortSignal) => Promise<HealthRows>,
   budgetMs: number,
   checkpoint: number,
+  coldMs = budgetMs,
 ): Promise<HealthRows | null> {
-  if (hold) return hold.read(coins, read, budgetMs, checkpoint);
+  if (hold) return hold.read(coins, read, budgetMs, checkpoint, coldMs);
   return withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
     try {
       return await read(lapsed);

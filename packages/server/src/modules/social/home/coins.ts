@@ -73,8 +73,8 @@ import {
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { POOL_SIDES_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, poolNetsWithin, readPoolNets, type CoinNet, type PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
-import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type TraderStatsFields, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
+import { POOL_SIDES_BUDGET_MS, POOL_SIDES_COLD_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, poolNetsWithin, readPoolNets, type CoinNet, type PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
+import { holderBalanceSql, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_COLD_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type TraderStatsFields, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -1149,12 +1149,12 @@ export async function assembleCoins(
     // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
     // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
     withTraderStats && context.boundedRead && markets.length > 0
-      ? holderHealthWithin(context.holderHealth, markets, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, markets, bounds), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
+      ? holderHealthWithin(context.holderHealth, markets, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, markets, bounds), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint, HOLDER_HEALTH_COLD_BUDGET_MS)
       : null,
     // Beside the holder health and within its budget, on its own connection: a slow or failed read leaves the
     // page's nets unknown (the web holds its last), never the page.
     poolSidesRead
-      ? poolNetsWithin(context.poolNets, span.window, markets.map((facts) => facts.coin_type), netToMs, () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, markets.map((facts) => facts.coin_type), span.window, netToMs))), POOL_SIDES_BUDGET_MS)
+      ? poolNetsWithin(context.poolNets, span.window, markets.map((facts) => facts.coin_type), netToMs, () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, markets.map((facts) => facts.coin_type), span.window, netToMs))), POOL_SIDES_BUDGET_MS, POOL_SIDES_COLD_BUDGET_MS)
       : undefined,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1221,12 +1221,13 @@ export async function assembleCoins(
  * optional hour count, which runs beside its other reads. Never set inside one transaction, where queries run in
  * turn and a late count would still hold the rest. The
  * count is an aggregate over the page's pools; when it is slow, the day page ships without it (the hour
- * column then shows nothing for those coins) rather than holding Trending back.
+ * column then shows nothing for those coins) rather than holding Trending back. Nothing is held for it, and at 250 ms
+ * 12 of 29 sampled counts were cut off (2026-12-23), each a blank hour column for that page's 10 s and more.
  */
-export const HOUR_COUNT_BUDGET_MS = 250;
+export const HOUR_COUNT_BUDGET_MS = 1_000;
 
 /** Ours: the database cancels a running hour count here, a little after the page stops waiting; its connection returns to the pool. */
-export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
+export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 1_050;
 
 /**
  * One read in its own short transaction whose statements the database cancels past `statementTimeoutMs`. A read
