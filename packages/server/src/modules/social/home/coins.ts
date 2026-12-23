@@ -51,6 +51,7 @@ import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
+import { discoverPastLineOf, readPastLines } from "./past-lines.ts";
 import { createTrendingPages, trendingPosition } from "./trending-pages.ts";
 import { SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import { PROMOTED_TOP, type LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
@@ -118,6 +119,7 @@ import {
   type SideRow,
 } from "@blast/server/modules/social/home/sql.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
 type TrackedMarkets = Awaited<ReturnType<typeof readTrackedPoolMarket>>;
 
@@ -993,6 +995,8 @@ export type HomeReadContext = Readonly<{
   includeTraderStats?: boolean;
   /** With `includeTraderStats`, also carry `trader_stats.top25_bps` (`HOME_TOP25_PARAM`). */
   includeTop25?: boolean;
+  /** Carry `HomeCoin.past_line` on a coin nobody traded for a day (`HOME_PAST_LINE_PARAM`). */
+  includePastLine?: boolean;
   /** Each coin's last good holder health, served when a page's read misses `HOLDER_HEALTH_BUDGET_MS`; without it a miss drops the page's trader stats. */
   holderHealth?: HolderHealthHold;
   /**
@@ -1047,6 +1051,20 @@ function withTrackedPoolMarket(
       live_inputs: { ...coin.live_inputs, total_supply: total, circulating_supply: circulating },
     }),
   };
+}
+
+/** The pool whose stream carries the coin's `coin_stats`: its curve until it migrates, then its DEX pool. */
+export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; launch_id: string | null; venue: string; pool_id: string | null }>): string | null {
+  const key = facts.launch_id !== null && facts.curve_lifecycle != null && facts.curve_lifecycle !== "migrated"
+    ? `blast_curve:${facts.launch_id}`
+    : facts.pool_id === null ? null : `${facts.venue}:${facts.pool_id}`;
+  return key !== null && POOL_KEY.test(key) ? key : null;
+}
+
+/** Each trading coin's last trades, for a read that asks. Optional: without them a quiet coin keeps its day line. */
+function readAskedPastLines(db: ReadableDatabase, trading: readonly FactsRow[], context: HomeReadContext, step: ReadSteps) {
+  if (!context.includePastLine) return null;
+  return optionalSource("home_past_lines", () => step("past_lines", () => readPastLines(db, trading.flatMap((facts) => livePoolKey(facts) ?? []))), null);
 }
 
 /**
@@ -1124,11 +1142,12 @@ export async function assembleCoins(
       : undefined,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
-  const [people, supplies, posts, sparks, mobileMarket, trackedMarkets] = await Promise.all([
+  const [people, supplies, posts, sparks, pastLines, mobileMarket, trackedMarkets] = await Promise.all([
     step("people", () => readPeople(db, [...grouped.flatMap((row) => (row.account_id === null ? [] : [row.account_id])), ...holderAccounts])),
     termsReader ? step("supplies", () => readSupplies(termsReader, missingSupply, context.signal)) : null,
     step("posts", () => readDiscussionCounts(db, presaleIds)),
     step("sparks", () => readSparks(db, trading, context.nowMs)),
+    readAskedPastLines(db, trading, context, step),
     context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeWindowOpen ? span.fromMs : undefined)) : null,
     trackedMarketRead,
   ]);
@@ -1164,9 +1183,10 @@ export async function assembleCoins(
       rollingChangeClockMs: context.includeRollingChange ? bounds.clockMs : undefined,
       sale: candidate.sale,
     });
-    const coin = candidate.facts.tracked_pool_only
+    const priced = candidate.facts.tracked_pool_only
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
+    const coin = { ...priced, ...discoverPastLineOf(pastLines, livePoolKey(candidate.facts), priced, bounds.clockMs) };
     const dex = dexVolumes?.get(candidate.coinType);
     // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;

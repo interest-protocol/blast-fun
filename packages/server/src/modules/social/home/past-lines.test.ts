@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { pastLineOf, readPastLines } from "./past-lines.ts";
+import { discoverPastLineOf, pastLineOf, readPastLines } from "./past-lines.ts";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -18,5 +18,19 @@ test("a close too large to draw drops that coin's line and keeps the others", as
   const minute = (pool_key: string, at_ms: string, close: string) => ({ pool_key, at_ms, close });
   const rows = [minute("huge", "60000", "1e400"), minute("huge", "120000", "1"), minute("ok", "60000", "0.5"), minute("ok", "120000", "1")];
   const db = { read: async () => ({ rows }) } as unknown as ReadableDatabase;
-  assert.deepEqual([...await readPastLines(db, ["huge", "ok"])], [["ok", { from_ms: 60_000, closes_bps: [5_000, 10_000] }]]);
+  assert.deepEqual([...await readPastLines(db, ["huge", "ok"])], [["ok", { from_ms: 60_000, to_ms: 120_000, closes_bps: [5_000, 10_000] }]]);
+});
+
+test("a Trending row is dated by its pool's newest trade, which an hour's window and a DEX pool's trade count miss", () => {
+  const sent = (toHoursAgo: number, coin: { venue: string; window: "1h" | "24h"; latestHoursAgo?: number }) => {
+    const line = { from_ms: NOW - 90 * HOUR, to_ms: NOW - toHoursAgo * HOUR, closes_bps: [9_000, 10_000] };
+    const latest_ms = coin.latestHoursAgo === undefined ? null : NOW - coin.latestHoursAgo * HOUR;
+    const row = { venue: coin.venue, activity: { window: coin.window, latest_ms }, spark: [[NOW - HOUR, "1"], [NOW, "1.001"]] };
+    return "past_line" in discoverPastLineOf(new Map([["a", line]]), "a", row as unknown as Parameters<typeof discoverPastLineOf>[2], NOW);
+  };
+  assert.equal(sent(40, { venue: "bluefin", window: "1h" }), true, "quiet for a day, its two day points only its quote's drift");
+  assert.equal(sent(3, { venue: "bluefin", window: "1h" }), false, "traded today, before the hour");
+  assert.equal(sent(3, { venue: "cetus", window: "24h" }), false, "swapped today on a DEX, which counts no trade here");
+  assert.equal(sent(3, { venue: "blast_curve", window: "24h" }), true, "only trades under a cent today: its reader calls it quiet");
+  assert.equal(sent(40, { venue: "blast_curve", window: "1h", latestHoursAgo: 0.1 }), false, "a trade the minutes do not hold yet");
 });

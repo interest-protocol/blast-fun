@@ -1,6 +1,8 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { APP_HOME_PAST_POINTS, type AppHomeCoin, type AppHomePastLine } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHomeCoin, AppHomePastLine } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_PAST_POINTS } from "@blast/core/modules/social/contracts/home-schemas.ts";
 
 /** An hour short of the day, so a board already in a browser holds the line when its coin turns quiet. */
 const QUIET_SOON_MS = 23 * 60 * 60 * 1000;
@@ -11,7 +13,7 @@ const PAST_LINES_SQL = `SELECT k.pool_key, c.bucket_start::text AS at_ms, c.clos
   CROSS JOIN LATERAL (
     SELECT m.bucket_start, m.close FROM chain_read_v1.price_at_candles_1m m
     WHERE m.pool_key = k.pool_key AND m.close > 0
-    ORDER BY m.bucket_start DESC LIMIT ${APP_HOME_PAST_POINTS}
+    ORDER BY m.bucket_start DESC LIMIT ${HOME_PAST_POINTS}
   ) c
   ORDER BY k.pool_key, c.bucket_start`;
 assertChainReadThroughViews(PAST_LINES_SQL);
@@ -24,7 +26,7 @@ export async function readPastLines(db: ReadableDatabase, poolKeys: readonly str
     const last = Number(minutes[minutes.length - 1].close);
     const closes = minutes.map(({ close }) => Math.round(Number(close) / last * 10_000));
     // The contract carries safe integers; a line past them would fail the whole board.
-    return closes.every(Number.isSafeInteger) ? [[poolKey, { from_ms: Number(minutes[0].at_ms), closes_bps: closes }] as const] : [];
+    return closes.every(Number.isSafeInteger) ? [[poolKey, { from_ms: Number(minutes[0].at_ms), to_ms: Number(minutes[minutes.length - 1].at_ms), closes_bps: closes }] as const] : [];
   }));
 }
 
@@ -35,4 +37,17 @@ export async function readPastLines(db: ReadableDatabase, poolKeys: readonly str
 export function pastLineOf(lines: ReadonlyMap<string, AppHomePastLine> | null, row: Pick<AppHomeCoin, "pool_key" | "last_trade_ms" | "spark">, clockMs: number): Pick<AppHomeCoin, "past_line"> {
   const line = lines?.get(row.pool_key ?? "");
   return line && ((row.last_trade_ms ?? 0) <= clockMs - QUIET_SOON_MS || row.spark.length < 2) ? { past_line: line } : {};
+}
+
+/**
+ * The same for a Discover or by-ids row, whose window can be an hour: its own newest trade says nothing about the
+ * day, so the pool's newest minute dates it. A filling curve's day read also calls it quiet over trades under a
+ * cent, which that minute counts.
+ */
+export function discoverPastLineOf(lines: ReadonlyMap<string, AppHomePastLine> | null, poolKey: string | null, coin: Pick<HomeCoin, "venue" | "activity" | "spark">, clockMs: number): Pick<HomeCoin, "past_line"> {
+  const countedMs = coin.activity.latest_ms ?? 0;
+  const poolMs = lines?.get(poolKey ?? "")?.to_ms ?? 0;
+  const isCurveDay = coin.venue === "blast_curve" && coin.activity.window === "24h";
+  const last_trade_ms = isCurveDay ? countedMs : Math.max(countedMs, poolMs);
+  return pastLineOf(lines, { pool_key: poolKey, last_trade_ms, spark: coin.spark }, clockMs);
 }

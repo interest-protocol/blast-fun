@@ -3435,7 +3435,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
   }));
 
 test("App Home: Graduating is every curve at 40 % or more by fill, however many low curves trade; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
-  withFixture(async ({ admin, appHome, now }) => {
+  withFixture(async ({ admin, appHome, coins, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
     const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null }: { lifecycle?: string; description?: string | null } = {}) => {
@@ -3536,11 +3536,18 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.equal(row("T45").last_trade_ms, now - MINUTE);
     assert.equal(page.columns.new[0]?.last_trade_ms, now - 10 * MINUTE);
     // Where the day has no line to draw, the row brings its last trading minutes, in its quote coin.
-    assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, closes_bps: [5_000, 7_500, 10_000] });
-    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes");
-    assert.deepEqual(row("D99").past_line, { from_ms: pastFrom, closes_bps: [10_000] }, "it traded today, but its day holds no price");
+    assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, to_ms: pastFrom + DAY, closes_bps: [5_000, 7_500, 10_000] });
+    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, to_ms: pastFrom + 24 * MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes");
+    assert.deepEqual(row("D99").past_line, { from_ms: pastFrom, to_ms: pastFrom, closes_bps: [10_000] }, "it traded today, but its day holds no price");
     assert.deepEqual([row("T45").spark.length, row("T45").past_line], [2, undefined], "it traded today and its day has a line");
     assert.equal(row("D85").past_line, undefined, "nobody ever traded it");
+    // Trending's rows, read by id: the same line, only for a client that asks, never from the other's cached answer.
+    const lines = async (flag: string) => {
+      const ids = [coinsByPercent.get(95)!, coinsByPercent.get(85)!, traded].map((coin) => `presale=${encodeURIComponent(coin)}`).join("&");
+      return (await ok<HomeCoinsByIds>(await coins(`?${ids}&window=1h${flag}`), "home-coins-page")).coins.map((coin) => coin.past_line);
+    };
+    assert.deepEqual(await lines(""), [undefined, undefined, undefined]);
+    assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined], "quiet, never traded, traded a minute ago");
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
     for (const window of ["5m", "6h", "24h"]) {
