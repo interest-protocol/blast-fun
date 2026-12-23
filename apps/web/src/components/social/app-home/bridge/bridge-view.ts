@@ -134,13 +134,15 @@ export function bridgeTimeline(current: readonly BridgeRow[], other: readonly Br
   return recent;
 }
 
+/** What a bridge's row and receipt say: how it went, or that Mayan has not said (`reading`) or could not be asked (`unread`). */
+export type RowState = TransferState | "reading" | "unread";
+
 export type RecentInput = Readonly<{
   hash: string;
   chain: BridgeChain | null;
   outbound: boolean;
   sent: string;
-  /** Null until Mayan's first answer: a bridge from days ago is not "On the way" while it is read. */
-  state: TransferState | null;
+  state: RowState;
   got: string | null;
 }>;
 
@@ -149,29 +151,29 @@ export function routeOf(row: Pick<RecentInput, "chain" | "outbound">): Readonly<
   return row.outbound ? { from: "Sui", to: other } : { from: other, to: "Sui" };
 }
 
-const RECENT_TEXT: Readonly<Record<TransferState, string>> = { pending: "On the way", done: "Arrived", refunded: "Refunded", failed: "Not sent" };
+const RECENT_TEXT: Readonly<Record<RowState, string>> = {
+  pending: "On the way", done: "Arrived", refunded: "Refunded", failed: "Not sent", reading: "Checking…", unread: "Couldn’t check",
+};
+const RECENT_LOOK: Readonly<Record<RowState, BridgeRecentRow["state"]>> = {
+  pending: "move", done: "done", refunded: "refund", failed: "refund", reading: "unknown", unread: "unknown",
+};
 
 export function recentRow(row: RecentInput): BridgeRecentRow {
   const { from, to } = routeOf(row);
-  const shared = {
+  const arrived = row.state === "done" && row.got;
+  return {
     key: row.hash,
     unverifiedSymbols: !row.outbound,
     logo: row.chain ? BRIDGE_LOGO[row.chain] : null,
     route: `${from} → ${to}`,
-  };
-  const label = `${from} to ${to}, ${row.sent}`;
-  if (row.state === null) return { ...shared, state: "move", text: null, label };
-  const arrived = row.state === "done" && row.got;
-  return {
-    ...shared,
-    state: row.state === "done" ? "done" : row.state === "pending" ? "move" : "refund",
+    state: RECENT_LOOK[row.state],
     text: arrived ? `+${row.got}` : RECENT_TEXT[row.state],
-    label: `${label}, ${arrived ? `arrived ${row.got}` : RECENT_TEXT[row.state].toLowerCase()}`,
+    waiting: row.state === "reading",
+    label: `${from} to ${to}, ${row.sent}, ${arrived ? `arrived ${row.got}` : RECENT_TEXT[row.state].toLowerCase()}`,
   };
 }
 
-export type StatusInputs = Omit<RecentInput, "state"> & Readonly<{
-  state: TransferState;
+export type StatusInputs = RecentInput & Readonly<{
   wallets?: BridgeStatusStep["route"]["wallets"];
   seenOnSource: boolean;
   /** When the bridge started, ms. */
@@ -205,6 +207,8 @@ export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announc
     toLogo: input.outbound ? external : BRIDGE_LOGO.sui,
   };
   const shared = { step: "status", title: RECENT_TEXT[input.state], href: input.href, button: "Bridge more" } as const;
+  if (input.state === "reading") return { ...shared, state: "move", progress: 0, sub: "Asking Mayan", route: { ...route, got: "…" }, receipt: null };
+  if (input.state === "unread") return { ...shared, state: "unknown", progress: 0, sub: "See it on Mayan", route: { ...route, got: "—" }, receipt: null };
   if (input.state === "done") {
     return {
       ...shared, state: "done", button: "Done", progress: 1,
@@ -303,10 +307,10 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
     coinsLocked: input.coinsLocked,
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
     /*
-     * Nothing typed yet and nothing to say. The account and the wallet are not asked: both are still
-     * loading when the panel opens, and the button would drop as each one landed (see `QuoteFacts`).
+     * Nothing typed yet. The account, the wallet and a failed read are not asked: they land while the
+     * panel opens, and the button would drop as each one did (see `QuoteFacts`).
      */
-    bare: !input.typed && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting && input.line.text === "",
+    bare: !input.typed && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting,
     quoting: input.quoting,
     fees: input.fees,
     line: input.line,

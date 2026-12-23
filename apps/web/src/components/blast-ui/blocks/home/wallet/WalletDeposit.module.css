@@ -15,6 +15,12 @@
   overflow-wrap: anywhere;
 }
 
-/* The waiting frame: the QR card's own box, and the address over as many lines as a real one takes. */
+/*
+ * One frame through every state: the QR's box is one size whether it holds the QR, its skeleton or why
+ * there is none, and the address keeps as many lines as a real one takes.
+ */
 .qr.qr { align-self: center; inline-size: 12.5rem; block-size: 12.5rem; border-radius: var(--rd-l); }
+.problem { display: flex; flex-direction: column; gap: 0.75rem; align-items: center; justify-content: center; text-align: center; }
 .address.address > span { white-space: normal; }
+.blank { visibility: hidden; }
+.bridge.bridge:disabled { color: inherit; cursor: default; }

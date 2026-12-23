@@ -123,7 +123,7 @@ function wallets(connects: Connects, evm: ReturnType<typeof evmWallet>[], solana
   };
 }
 
-async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedIn: boolean; reverse?: boolean; evm?: ReturnType<typeof evmWallet>[] }>) {
+async function mount({ signedIn, blast = signedIn ? BLAST : null, evm = [], reverse = false }: Readonly<{ signedIn: boolean; blast?: string | null; reverse?: boolean; evm?: ReturnType<typeof evmWallet>[] }>) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.appendChild(container);
@@ -132,17 +132,18 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
   const session: PrivySession = privySessionValue(null, false, () => new Promise<PrivyRuntime>(() => undefined), () => () => undefined);
   const connects: Connects = [];
   const client = createTestQueryClient();
-  await act(async () => root.render(withQueryClient(client,
+  const render = (blastAddress: string | null) => act(async () => root.render(withQueryClient(client,
     <PrivySessionContext value={session}>
       <PrivySourceWalletsContext value={store}>
         <SocialViewerProvider signedIn={signedIn} sessionIdentity="wallet" getAccessToken={async () => "test-token"}>
           <BridgeProvider enabled reverseEnabled={reverse}>
-            <BridgeLive blastAddress={signedIn ? BLAST : null} onSignIn={() => undefined} signedIn={signedIn} />
+            <BridgeLive blastAddress={blastAddress} onSignIn={() => undefined} signedIn={signedIn} />
           </BridgeProvider>
         </SocialViewerProvider>
       </PrivySourceWalletsContext>
     </PrivySessionContext>,
   )));
+  await render(blast);
   /** What moves the panel when it changes: the two coins, the button's words and the room above the button. */
   const frame = () => [
     ...[...container.querySelectorAll("[data-ws-opens]")].map((button) => button.getAttribute("aria-label")),
@@ -166,6 +167,8 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
     client,
     connects,
     frame,
+    /** The Blast wallet's address is read. */
+    account: render,
     /** The frame before the wallets answered. */
     opening,
     store,
@@ -871,28 +874,71 @@ test("opening moves nothing: the waiting panel is the live one, and the room for
   assert.deepEqual(returning.frame().toSpliced(2, 1), fresh.opening.toSpliced(2, 1));
 });
 
-test("Recent lands once with both directions, and says how a bridge went only after it is read", async (t) => {
+test("nothing can be typed or picked before the account is there, so nothing is lost when it lands", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, blast: null, reverse: true });
+  t.after(panel.unmount);
+  const amount = () => panel.q<HTMLInputElement>("#ws-br-amt");
+  const waiting = panel.frame();
+  assert.equal(amount()?.readOnly, true);
+  assert.equal(panel.coin("From")?.getAttribute("aria-disabled"), "true");
+  await panel.account(BLAST);
+  assert.equal(amount()?.readOnly, false);
+  assert.deepEqual(panel.frame(), waiting);
+  await panel.type("ws-br-amt", "5");
+  assert.equal(amount()?.value, "5");
+});
+
+test("a balance that fails while Bridge opens is said under the button, which stays", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, evm: [evmWallet("MetaMask", SOURCE)] });
+  t.after(panel.unmount);
+  const line = await waitFor(() => panel.q("#ws-br-line, .ws-line"), "the failed balance");
+  assert.match(line.textContent ?? "", /Couldn’t load your balance/);
+  assert.equal(panel.frame().at(-1), "false");
+  assert.ok(panel.primary()!.compareDocumentPosition(line) & window.Node.DOCUMENT_POSITION_FOLLOWING, "below the button");
+  await panel.type("ws-br-amt", "5");
+  assert.equal(panel.frame().at(-1), "true");
+});
+
+test("a bridge on its way shows and is followed at once; past ones land together, each said only as it is known", async (t) => {
   const arrived = Promise.withResolvers<object>();
   const ours = Promise.withResolvers<object>();
-  await mayan(t, quoted, (url) => url.pathname.includes("/swap/trx/") ? arrived.promise : { data: [{
-    sourceTxHash: "0xabc", initiatedAt: "2026-12-20T18:29:06Z", sourceChain: "30", destChain: "21", destAddress: BLAST,
-    fromAmount: "20", fromTokenSymbol: "USDC", toAmount: "18.66", toTokenSymbol: "SUI", clientStatus: "COMPLETED",
-  }] });
+  const digest = "9".repeat(44);
+  const inbound = { sourceChain: "30", destChain: "21", destAddress: BLAST, fromAmount: "20", fromTokenSymbol: "USDC", toAmount: "18.66", toTokenSymbol: "SUI" };
+  const read: string[] = [];
+  await mayan(t, quoted, (url) => {
+    const [, hash] = url.pathname.split("/swap/trx/");
+    if (hash) read.push(hash);
+    if (hash === digest) throw new Error("the explorer is down");
+    return hash ? arrived.promise : { data: [
+      { ...inbound, sourceTxHash: "0xold", initiatedAt: "2026-12-20T18:29:06Z", clientStatus: "COMPLETED" },
+      { ...inbound, sourceTxHash: "0xnew", initiatedAt: new Date().toISOString(), clientStatus: "INPROGRESS" },
+    ] };
+  });
   const others = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
     /mayan-bridge-out/.test(String(input)) ? Response.json(await ours.promise) : others(input, init));
   const panel = await mount({ signedIn: true, reverse: true });
   t.after(panel.unmount);
-  await waitFor(() => panel.client.getQueryState(["bridge", "history", BLAST])?.status === "success", "Mayan's history");
-  assert.equal(panel.rows("Recent bridges").length, 0, "one direction alone does not land");
+  const rows = () => panel.rows("Recent bridges");
 
-  ours.resolve([{ digest: "9".repeat(44), chain: "base", from: "SUI", to: "native", amountIn64: "5000000000", recipient: SOURCE, at: "2026-12-21T18:29:06Z", state: "executed" }]);
-  const [newest, older] = await waitFor(() => { const rows = panel.rows("Recent bridges"); return rows.length === 2 && rows; }, "both rows");
-  assert.match(older?.textContent ?? "", /18\.66/);
-  assert.doesNotMatch(newest?.getAttribute("aria-label") ?? "", /on the way/);
-  assert.ok(newest?.querySelector(".ws-rcs [aria-hidden]"), "a skeleton in the figure's place");
-  arrived.resolve({ clientStatus: "COMPLETED", toAmount: "0.0019" });
-  await waitFor(() => /0\.0019/.test(panel.rows("Recent bridges")[0]?.textContent ?? ""), "how it went");
+  await waitFor(() => rows().length > 0, "the bridge on its way");
+  assert.equal(rows().length, 1, "the past one waits for the other direction");
+  await waitFor(() => read.includes("0xnew"), "its status is asked for");
+  assert.match(rows()[0]?.getAttribute("aria-label") ?? "", /checking/);
+  assert.ok(rows()[0]?.querySelector(".ws-rcs [aria-hidden]"), "a skeleton in the figure's place");
+  await panel.click(rows()[0] ?? null);
+  assert.match(panel.q(".ws-st")?.textContent ?? "", /Checking…/);
+  assert.doesNotMatch(panel.q(".ws-st")?.textContent ?? "", /On the way|Confirming/);
+  arrived.resolve({ clientStatus: "COMPLETED", toAmount: "18.7" });
+  await waitFor(() => /Arrived/.test(panel.q(".ws-st")?.textContent ?? ""), "the arrival");
+  await panel.click(panel.primary());
+
+  ours.resolve([{ digest, chain: "base", from: "SUI", to: "native", amountIn64: "5000000000", recipient: SOURCE, at: "2026-12-21T18:29:06Z", state: "executed" }]);
+  await waitFor(() => rows().length === 3, "all three");
+  await waitFor(() => /Couldn’t check/.test(rows()[1]?.textContent ?? ""), "a status that cannot be read");
+  assert.match(rows()[2]?.textContent ?? "", /18\.66/);
 });
 
 test("progress never rewinds within a receipt and resets for another transfer", async (t) => {

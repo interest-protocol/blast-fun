@@ -4,12 +4,11 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
-import { CopyAddress } from "../../../CopyAddress.tsx";
 import type { HomeWallet } from "../../../portfolio.ts";
 import { CheckIcon } from "../../../kit/icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
-import { WALLET_TAB_LABEL } from "./WalletDialog.tsx";
+import { ActiveWalletLine, WALLET_TAB_LABEL } from "./WalletDialog.tsx";
 import styles from "./PhoneWalletFlowSheet.module.css";
 
 // As on the board, a flow sheet opens with focus on its first control that works yet.
@@ -38,11 +37,7 @@ export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, active
       <KitSheetPopup className={clsx(tab === "bridge" && styles.bridge)} id="ws-sheet" initialFocus={focusFirst}>
         <KitSheetHeader back closeLabel="Back to wallet" icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
         <div className="ws-pn">
-          {activeWallet === undefined ? null : (
-            <div className={styles.wallet}>
-              {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
-            </div>
-          )}
+          {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}
           {children}
         </div>
         {done ? (

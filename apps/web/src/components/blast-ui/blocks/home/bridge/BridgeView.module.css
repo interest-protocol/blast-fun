@@ -66,6 +66,7 @@
 /* Keep the unit on the text baseline in quotes, button labels and receipts. */
 .rowCoin.rowCoin { display: inline-block; inline-size: 1rem; block-size: 1rem; vertical-align: middle; object-fit: contain; }
 .rate.rate { min-block-size: 2.75rem; }
+.step.step :global(.ws-rcs[data-s="unknown"]) { color: var(--muted); }
 
 /* Begin at zero before the first status is painted. The bar is keyed to the transfer. */
 .step.step :global(.ws-bar) > span { transform: scaleX(0); }

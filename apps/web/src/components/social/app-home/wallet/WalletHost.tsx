@@ -15,9 +15,7 @@ import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wall
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -134,14 +132,10 @@ function DepositPanel({ address, creation, signer, fetching, error, onRetry }: R
 }>) {
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
   const code = depositErrorCode(creation, signer, error);
-  if (address || fetching || code === null) return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
-  const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
-  return (
-    <>
-      <p className="ws-line" data-err="true"><DiagnosticText message={message} /></p>
-      <KitButton onClick={onRetry} size="sm" variant="line">Retry</KitButton>
-    </>
-  );
+  const problem = address || fetching || code === null
+    ? null
+    : { message: diagnosticMessage("Your wallet address isn’t ready. Try again.", { code }), onRetry };
+  return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} problem={problem} qr={qr} />;
 }
 
 function depositErrorCode(creation: WalletCreation, signer: SocialWallet["signer"] | undefined, error: boolean) {
@@ -281,7 +275,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   return (
     <>
       {bridge}
-      <WalletFrame activeWallet={activeWallet} close={close} frame={frame} panel={panel} place={place} portfolio={portfolio} tab={tab} view={view} />
+      <WalletFrame activeWallet={activeWallet ?? null} close={close} frame={frame} panel={panel} place={place} portfolio={portfolio} tab={tab} view={view} />
     </>
   );
 }
@@ -292,7 +286,8 @@ function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, 
   place: WalletPlace;
   view: WalletView;
   tab: WalletTab;
-  activeWallet: HomeWallet | undefined;
+  /** Null while it is read. */
+  activeWallet: HomeWallet | null;
   portfolio: PortfolioWalletProps | null;
   panel: (shown: WalletTab) => ReactNode;
   close: () => void;
@@ -313,7 +308,7 @@ function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, 
   return (
     <>
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet ?? null}>
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
         {flow ? panel(tab) : null}
       </PhoneWalletFlowSheet>
     </>

@@ -288,7 +288,7 @@ function formView(s: BridgeDemo, f: DemoFacts, press: () => void): Omit<BridgeFo
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     coinsLocked: busy,
     route,
-    bare: !s.typed && s.amount.trim() === "" && route === null && details === null && !quoting && lineText === "",
+    bare: !s.typed && s.amount.trim() === "" && route === null && details === null && !quoting,
     quoting,
     // The fixture bridges in both directions; only the inbound one states a fee.
     fees: f.into,

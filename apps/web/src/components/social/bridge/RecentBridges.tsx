@@ -38,9 +38,9 @@ export function useBridgeSubmissions() {
   return shared ?? standalone;
 }
 
-/** True from a read's first answer or failure on, and while it is off. A failed read asked again is not a first wait. */
-export function answered({ isFetched, isLoading }: Pick<UseQueryResult, "isFetched" | "isLoading">): boolean {
-  return isFetched || !isLoading;
+/** Sent within the time its status is followed, and not known to have ended. */
+export function onItsWay(row: BridgeRow, now: number): boolean {
+  return row.state === "pending" && now - Date.parse(row.at) < STATUS_GIVE_UP_MS;
 }
 
 export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
@@ -170,7 +170,13 @@ export function useBridgeRowStatus({ row, sdk, onArrived, now }: Readonly<{ row:
   }, [age, onArrived, queryClient, row, state, toAmount]);
   // Each status is short enough for one line on a phone; the title above already names the chain.
   const refundedTo = refundPlace(row);
-  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, read: answered(status), refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
+  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, unknown: unknownStatus(row, status), refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
+}
+
+/** Why a pending row's state is only the history's guess: Mayan's first answer is out, or never came. */
+function unknownStatus(row: BridgeRow, { data, isFetched }: Pick<UseQueryResult<TransferStatus>, "data" | "isFetched">): "reading" | "unread" | null {
+  if (row.state !== "pending" || data) return null;
+  return isFetched ? "unread" : "reading";
 }
 
 function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSource, state, transfer }: Readonly<{

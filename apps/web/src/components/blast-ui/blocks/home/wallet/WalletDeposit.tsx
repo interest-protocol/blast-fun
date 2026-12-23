@@ -3,6 +3,8 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
 import styles from "./WalletDeposit.module.css";
 
@@ -14,7 +16,9 @@ export type WalletDepositProps = Readonly<{
   address: string | null;
   /** The address's QR: one path of dark modules and the module count (the SVG adds a 2-module quiet zone). Null with the address. */
   qr: Readonly<{ d: string; size: number }> | null;
-  /** "Other chain? Bridge": switches to the Bridge tab. */
+  /** The address could not be read: said in the QR's own place, so the frame keeps its height. */
+  problem?: Readonly<{ message: string; onRetry: () => void }> | null;
+  /** "Other chain? Bridge": switches to the Bridge tab. Off until there is a wallet to bridge to. */
   onBridge: () => void;
 }>;
 
@@ -22,29 +26,48 @@ export type WalletDepositProps = Readonly<{
  * The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with
  * the SUI mark in the middle, the address with its copy button, and the way to Bridge.
  */
-export function WalletDeposit({ address, qr, onBridge }: WalletDepositProps) {
+export function WalletDeposit({ address, qr, problem = null, onBridge }: WalletDepositProps) {
   return (
     <>
-      {qr ? (
-        <div aria-label="QR code of your Sui address" className="ws-qr" role="img">
-          <svg aria-hidden="true" shapeRendering="crispEdges" viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`}>
-            <path d={qr.d} />
-          </svg>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it */}
-          <img alt="" height={40} src={PAY_COIN_ICON.SUI} width={40} />
-        </div>
-      ) : <SkeletonBox className={styles.qr} />}
+      <DepositQr problem={problem} qr={qr} />
       <div className="ws-addr">
         <span className="ws-al">
           <span className="ws-k">Your Sui address</span>
-          <span className={clsx("num ws-av", styles.address)}>{address ?? <SkeletonText>{ADDRESS_SHAPE}</SkeletonText>}</span>
+          <span className={clsx("num ws-av", styles.address)}>{address ?? (problem ? <span aria-hidden="true" className={styles.blank}>{ADDRESS_SHAPE}</span> : <SkeletonText>{ADDRESS_SHAPE}</SkeletonText>)}</span>
         </span>
         <CopyControl aria-label="Copy your Sui address" disabled={address === null} value={address ?? ""} variant="button" />
       </div>
       <p className="ws-note">
-        Any coin, Sui network only. Other chain? <BoardAction surface="walletLink" onClick={onBridge}>Bridge</BoardAction>
+        Any coin, Sui network only. Other chain? <BoardAction surface="walletLink" className={styles.bridge} disabled={address === null} onClick={onBridge}>Bridge</BoardAction>
       </p>
-      <span className="vh" role="status">{address === null ? "Loading your address" : ""}</span>
+      <span className="vh" role="status">{depositStatus(address, problem)}</span>
     </>
+  );
+}
+
+function depositStatus(address: string | null, problem: WalletDepositProps["problem"]): string {
+  if (address) return "Your address is ready";
+  return problem ? "" : "Loading your address";
+}
+
+/** The QR, or what stands in its box: a skeleton while the address is read, why there is none and Retry. */
+function DepositQr({ qr, problem }: Required<Pick<WalletDepositProps, "qr" | "problem">>) {
+  if (qr) {
+    return (
+      <div aria-label="QR code of your Sui address" className={clsx("ws-qr", styles.qr)} role="img">
+        <svg aria-hidden="true" shapeRendering="crispEdges" viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`}>
+          <path d={qr.d} />
+        </svg>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it */}
+        <img alt="" height={40} src={PAY_COIN_ICON.SUI} width={40} />
+      </div>
+    );
+  }
+  if (!problem) return <SkeletonBox className={styles.qr} />;
+  return (
+    <div className={clsx(styles.qr, styles.problem)}>
+      <p className="ws-line" data-err="true" role="alert"><DiagnosticText message={problem.message} /></p>
+      <KitButton onClick={problem.onRetry} size="sm" variant="line">Retry</KitButton>
+    </div>
   );
 }

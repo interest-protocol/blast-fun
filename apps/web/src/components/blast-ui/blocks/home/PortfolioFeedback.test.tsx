@@ -346,19 +346,34 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
   const address = `0x${"ab".repeat(32)}`;
   const line = () => container.querySelector(".ws-av");
   const copy = () => container.querySelector<HTMLButtonElement>("button[aria-label='Copy your Sui address']");
+  const bridge = () => container.querySelector<HTMLButtonElement>(".ws-note button");
   try {
     await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} qr={null} />));
     assert.equal(container.querySelector("[role=status]")?.textContent, "Loading your address");
     assert.equal(container.querySelector("[role=img]"), null);
     assert.equal(copy()?.disabled, true);
+    assert.equal(bridge()?.disabled, true, "no wallet to bridge to yet");
     // The mono placeholder wraps over the same lines as an address of its length.
     assert.equal(line()?.textContent?.length, address.length);
     assert.equal(line()?.firstElementChild?.getAttribute("aria-hidden"), "true");
+    const frame = () => container.querySelectorAll("[data-blast-ui] > *, .ws-addr, .ws-note").length;
+    const waiting = frame();
+
+    // A failed read says so inside the same frame.
+    let retried = 0;
+    await act(async () => root.render(<WalletDeposit address={null} onBridge={noop} problem={{ message: "Your wallet address isn’t ready.", onRetry: () => { retried += 1; } }} qr={null} />));
+    assert.equal(frame(), waiting);
+    assert.match(container.querySelector("[role=alert]")?.textContent ?? "", /isn’t ready/);
+    assert.equal(line()?.textContent?.length, address.length);
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry")?.click());
+    assert.equal(retried, 1);
 
     await act(async () => root.render(<WalletDeposit address={address} onBridge={noop} qr={{ d: "M0 0h1v1H0z", size: 33 }} />));
     assert.equal(line()?.textContent, address);
     assert.ok(container.querySelector("[role=img] path"));
     assert.equal(copy()?.disabled, false);
+    assert.equal(bridge()?.disabled, false);
+    assert.equal(container.querySelector("[role=status]")?.textContent, "Your address is ready");
   } finally {
     await dispose();
   }

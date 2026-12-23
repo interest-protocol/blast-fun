@@ -44,9 +44,11 @@ test("recent rows read as the board's states", () => {
   assert.equal(recentRow({ ...base, state: "done", got: "99.8 USDC" }).text, "+99.8 USDC");
   assert.equal(recentRow({ ...base, state: "refunded" }).state, "refund");
   assert.equal(recentRow({ ...base, outbound: true, state: "failed" }).route, "Sui → Base");
-  // Not read yet: no claim that it is still on its way, to the eye or to a screen reader.
-  const unread = recentRow({ ...base, state: null });
-  assert.deepEqual([unread.text, unread.label], [null, "Base to Sui, 100 USDC"]);
+  // Not read yet, or not readable: no claim that it is still on its way, to the eye or to a screen reader.
+  const reading = recentRow({ ...base, state: "reading" });
+  assert.deepEqual([reading.waiting, reading.state, reading.label], [true, "unknown", "Base to Sui, 100 USDC, checking…"]);
+  const unread = recentRow({ ...base, state: "unread" });
+  assert.deepEqual([unread.waiting, unread.state, unread.text], [false, "unknown", "Couldn’t check"]);
 });
 
 test("status moves with the clock, then lands with a receipt or a refund", () => {
@@ -79,6 +81,11 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
   assert.equal(refunded.receipt, null);
   // An MCTP refund pays USDC, not the 100 USDC or ETH sent: the line names where it went, not the sent amount.
   assert.equal(refunded.sub, "Back as USDC to Blast");
+
+  const reading = statusStep({ ...input, state: "reading" });
+  assert.deepEqual([reading.title, reading.progress, reading.route.got], ["Checking…", 0, "…"]);
+  const unread = statusStep({ ...input, state: "unread" });
+  assert.deepEqual([unread.state, unread.title, unread.sub, unread.href], ["unknown", "Couldn’t check", "See it on Mayan", input.href]);
 });
 
 const QUOTED: FormInputs = {
@@ -89,11 +96,12 @@ const QUOTED: FormInputs = {
   details: null, detailsOpen: false, recent: [],
 };
 
-test("the room for a rate opens on the first amount or a message, never on what is still loading", () => {
+test("the room for a rate opens on the first amount, never on what loads or fails while the panel opens", () => {
   const empty: FormInputs = { ...QUOTED, amount: "", typed: false, out: null, outUsd: null, route: null };
   // The account, a remembered wallet and its balance land one by one while the panel opens.
-  for (const landed of [{ wallet: null, balance: null }, { blast: `0x${"ab".repeat(32)}` }, { balance: null }, {}]) assert.equal(formStep({ ...empty, ...landed }).bare, true);
-  for (const change of [{ amount: "1" }, { typed: true }, { quoting: true }, { line: { text: "Try again.", err: true } }]) assert.equal(formStep({ ...empty, ...change }).bare, false);
+  const failed = { line: { text: "Couldn’t load your balance.", err: true } };
+  for (const landed of [{ wallet: null, balance: null }, { blast: `0x${"ab".repeat(32)}` }, { balance: null }, failed, {}]) assert.equal(formStep({ ...empty, ...landed }).bare, true);
+  for (const change of [{ amount: "1" }, { typed: true }, { quoting: true }]) assert.equal(formStep({ ...empty, ...change }).bare, false);
 });
 
 test("the panel opens on USDC, or on the chain's own coin where it has none", () => {

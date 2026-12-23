@@ -35,7 +35,7 @@ import {
 } from "../../bridge/bridge-model.ts";
 import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
-import { answered, BridgeSubmissions, useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
+import { BridgeSubmissions, onItsWay, useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
 import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
@@ -48,6 +48,7 @@ import {
   recentRow,
   shortWallet,
   statusStep,
+  type RowState,
   type FormInputs,
   type PickToken,
 } from "./bridge-view.ts";
@@ -73,8 +74,8 @@ type Watched = Readonly<{
   state: TransferState;
   toAmount: string | null;
   seenOnSource: boolean;
-  /** False while Mayan's first answer is out: `state` is then the history's guess. */
-  read: boolean;
+  /** Why `state` is only the history's guess: Mayan's first answer is out, or never came. */
+  unknown: "reading" | "unread" | null;
 }>;
 
 const FORM: Screen = { kind: "form" };
@@ -123,7 +124,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     (hash: string, next: Watched) =>
       setWatched((all) => {
         const before = all[hash];
-        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource && before.read === next.read) return all;
+        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource && before.unknown === next.unknown) return all;
         return { ...all, [hash]: next };
       }),
     [],
@@ -145,10 +146,15 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     setTyped,
     watched,
     sentQuotes,
-    /** Both directions' histories land together: a second answer would push the first one's rows down. */
+    /**
+     * `rows`: every bridge known so far, each followed at once. `recent`: what the list shows. Both
+     * directions' past bridges land there together, or the second answer would push the first one's
+     * rows down. One still on its way is the newest, so it shows without waiting.
+     */
     timeline: (current: HistoryRead, other: HistoryRead, sent: readonly BridgeRow[]) => {
-      const landed = answered(current.read) && answered(other.read);
-      return bridgeTimeline(landed ? current.rows : [], landed ? other.rows : [], sent, hash ?? undefined);
+      const rows = bridgeTimeline(current.rows, other.rows, sent, hash ?? undefined);
+      const settled = answered(current.read) && answered(other.read);
+      return { rows, recent: settled ? rows : rows.filter((row) => onItsWay(row, Date.now())) };
     },
     watchers,
   };
@@ -158,6 +164,11 @@ type Panel = ReturnType<typeof usePanel>;
 
 /** One direction's past bridges and the read they come from. */
 type HistoryRead = Readonly<{ rows: readonly BridgeRow[]; read: Pick<UseQueryResult, "isFetched" | "isLoading"> }>;
+
+/** True from a read's first answer or failure on, and while it is off. A failed read asked again is not a first wait. */
+function answered({ isFetched, isLoading }: HistoryRead["read"]): boolean {
+  return isFetched || !isLoading;
+}
 
 /** One row's live state through the V1 hook: Mayan's status every 2 s while pending and visible, never after it settles. */
 function RowWatch({
@@ -173,7 +184,7 @@ function RowWatch({
   onArrived: OnArrived;
   onWatch: (hash: string, next: Watched) => void;
 }>) {
-  const { state, toAmount: reported, seenOnSource, read } = useBridgeRowStatus({
+  const { state, toAmount: reported, seenOnSource, unknown } = useBridgeRowStatus({
     row,
     sdk,
     onArrived,
@@ -194,9 +205,9 @@ function RowWatch({
       state,
       toAmount: toAmount ?? null,
       seenOnSource: seenOnSource === true,
-      read,
+      unknown,
     });
-  }, [onWatch, row.hash, state, toAmount, seenOnSource, read]);
+  }, [onWatch, row.hash, state, toAmount, seenOnSource, unknown]);
   return null;
 }
 
@@ -211,33 +222,35 @@ function useNow(ticking: boolean): number {
   return now;
 }
 
-function rowState(row: BridgeRow, watched: Watched | undefined): Readonly<{ state: TransferState; got: string | null }> {
+function rowState(row: BridgeRow, { watched: all, sentQuotes }: Panel): Readonly<{ state: RowState; got: string | null }> {
+  const watched = all[row.hash];
+  // This panel's own send is on its way; any other pending row may have arrived days ago.
+  if (row.state === "pending" && !sentQuotes.has(row.hash)) {
+    if (!watched) return { state: "reading", got: null };
+    if (watched.unknown) return { state: watched.unknown, got: null };
+  }
   const state = row.state === "pending" ? (watched?.state ?? "pending") : row.state;
   const confirmed = watched?.state === "done" ? watched.toAmount : null;
   const amount = row.state === "done" ? row.toAmount ?? confirmed : confirmed;
   return { state, got: amount ? displayAmount(amount, row.toSymbol) : null };
 }
 
-function recentRows(rows: readonly BridgeRow[], { watched, sentQuotes }: Panel): BridgeRecentRow[] {
-  return rows.map((row) => {
-    const { state, got } = rowState(row, watched[row.hash]);
-    // This panel's own send is on its way; any other pending row may have arrived days ago.
-    const known = row.state !== "pending" || watched[row.hash]?.read || sentQuotes.has(row.hash);
-    return recentRow({
+function recentRows(rows: readonly BridgeRow[], panel: Panel): BridgeRecentRow[] {
+  return rows.map((row) =>
+    recentRow({
       hash: row.hash,
       chain: row.chain,
       outbound: row.outbound === true,
       sent: displayAmount(row.fromAmount, row.fromSymbol),
-      state: known ? state : null,
-      got,
-    });
-  });
+      ...rowState(row, panel),
+    }),
+  );
 }
 
 function statusView(row: BridgeRow, panel: Panel, now: number): BridgePanelView {
   const watched = panel.watched[row.hash];
   const sent = panel.sentQuotes.get(row.hash);
-  const { state, got } = rowState(row, watched);
+  const { state, got } = rowState(row, panel);
   const view = statusStep({
     hash: row.hash,
     chain: row.chain,
@@ -288,7 +301,7 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
   const current = useBridgeForm(card.form);
   const other = useBridgeOutHistory(blast, card.reverse && card.form.signedIn);
   const { history } = current.reads;
-  const form = { ...current, rows: panel.timeline({ rows: history.data ?? [], read: history }, { rows: other.rows, read: other.history }, current.send.sent) };
+  const form = { ...current, ...panel.timeline({ rows: history.data ?? [], read: history }, { rows: other.rows, read: other.history }, current.send.sent) };
   const { selection, send } = form;
   // The board opens on paying USDC for SUI (the V1 card starts on the chain's native coin).
   const opened = useRef(false);
@@ -361,6 +374,8 @@ function Inbound({ panel, card, flippedRef, blast, onDone }: DirectionProps) {
     now,
     wallet,
     blast,
+    opening: card.form.signedIn && blast === null,
+    recent: form.recent,
     reverse: card.reverse,
   });
   return (
@@ -383,6 +398,9 @@ type InboundExtras = Readonly<{
   wallet: Readonly<{ name: string; address: string }> | null;
   /** The Blast wallet the coins land in. */
   blast: string | null;
+  /** The account is on its way, and the panel starts over with it: a choice made now would be lost. */
+  opening: boolean;
+  recent: readonly BridgeRow[];
   /** Sui to another chain is on here (dev origin or flag): otherwise the flip stays off. */
   reverse: boolean;
 }>;
@@ -508,7 +526,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     amount: form.amount,
     typed: panel.typed,
     balance: balance === undefined ? null : bridgeBalanceText(balance, token.decimals),
-    max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled,
+    max: balance !== undefined && presetField(balance, token, "max") !== "0" && !form.inputsDisabled && !extras.opening,
     invalid: Boolean(form.amountError) || form.insufficient,
     payUsd: form.amount && facts ? usd.pay : null,
     out: facts?.amount ?? null,
@@ -527,12 +545,12 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
         : null,
     line: inboundLine(form, action),
     action,
-    locked: form.inputsDisabled,
-    flipOff: form.locked || !extras.reverse,
-    coinsLocked: form.locked,
+    locked: form.inputsDisabled || extras.opening,
+    flipOff: form.locked || extras.opening || !extras.reverse,
+    coinsLocked: form.locked || extras.opening,
     details: inboundDetails(form, quoting),
     detailsOpen: panel.details,
-    recent: recentRows(form.rows, panel),
+    recent: recentRows(extras.recent, panel),
   };
 }
 
@@ -543,7 +561,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone }: DirectionPr
     onFlip: card.onFlip,
   });
   const other = useBridgeHistory(card.form.sdk, card.form.signedIn && current.sheetOpen ? blast : null, null);
-  const form = { ...current, rows: panel.timeline({ rows: current.listed, read: current.history }, { rows: other.data ?? [], read: other }, current.sent) };
+  const form = { ...current, ...panel.timeline({ rows: current.listed, read: current.history }, { rows: other.data ?? [], read: other }, current.sent) };
   useShowSent(form.transfer, panel);
   const shownRow = panel.screen.kind === "status" ? form.rows.find((row) => panel.screen.kind === "status" && row.hash === panel.screen.hash) : undefined;
   const now = useNow(shownRow !== undefined);
@@ -724,7 +742,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     coinsLocked: form.locked,
     details: outboundDetails(form),
     detailsOpen: panel.details,
-    recent: recentRows(form.rows, panel),
+    recent: recentRows(form.recent, panel),
   };
 }
 
