@@ -89,7 +89,7 @@ const SHOWN_ROWS = `
     price.usd_price::text AS price_usd, price.as_of_ms::text AS price_as_of_ms,
     (SELECT coalesce(pay.assets, jsonb_build_array(jsonb_build_object('symbol', 'SUI', 'decimals', 9, 'amount_atoms', pay.amount_atoms::text)))
      FROM social_referral_payments pay
-     WHERE n.kind = 'referral_paid' AND pay.account_id = n.account_id AND pay.month = (n.data->>'month' || '-01')::date) AS paid
+     WHERE n.kind = 'referral_paid' AND pay.account_id = n.account_id AND to_char(pay.month, 'YYYY-MM') = n.data->>'month') AS paid
   FROM social_notifications n
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
