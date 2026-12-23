@@ -292,6 +292,26 @@ test("a presale's coin takes theses once it trades, and not before", { skip }, (
     assert.equal(figures(posted.stamp).balance_atoms, "1000");
   }));
 
+test("a launch's coin takes theses on its live curve and after it graduates, and not in its opening round", { skip }, () =>
+  withFixture(async ({ admin, eligibility, post }) => {
+    const [curve, vault] = [`blast_curve:${hex("c701")}`, hex("fa01")];
+    await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, name, symbol, decimals) VALUES ($1, 'Other', 'OTHER', 9), ($2, 'USDC', 'USDC', 6) ON CONFLICT DO NOTHING", [OTHER_COIN, QUOTE]);
+    await admin.query(
+      `INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms, quote_reserve, params)
+       VALUES ($1, 'blast_curve', $2, $3, 'opening_round', 41000, $4, '7000000000', '{}')`, [curve, OTHER_COIN, QUOTE, NOW - 86_400_000]);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: OTHER_COIN, owner: W.maya, balance: "1000", updated_checkpoint: 60_000 }] });
+    assert.equal((await eligibility("maya", OTHER_COIN)).status, 404);
+    await admin.query("UPDATE pools SET lifecycle = 'live' WHERE pool_key = $1", [curve]);
+    const early = await created(await post("maya", { coin_type: OTHER_COIN, text: "In on the curve" }));
+    assert.deepEqual([figures(early.stamp).eligibility, figures(early.stamp).balance_atoms], ["holds", "1000"]);
+
+    await admin.query("UPDATE pools SET lifecycle = 'migrated' WHERE pool_key = $1", [curve]);
+    await admin.query(
+      `INSERT INTO blast_infra_fixture.vaults (vault_id, origin_kind, origin_id, meme_type, venue_type, venue, pool_id, quote_type, created_checkpoint, created_tx_slot)
+       VALUES ($1, 'launch', $1, $2, $3, 'cetus', $1, $4, 42000, 0)`, [vault, OTHER_COIN, `${hex("f")}::cetus::Venue`, QUOTE]);
+    await created(await post("maya", { coin_type: OTHER_COIN, text: "Still in after it graduated" }));
+  }));
+
 test("one ready wallet plus one with no sync row: eligibility is syncing, a post is 503, and the live line is null", { skip }, () =>
   withFixture(async ({ admin, eligibility, post, list, hold, thesis }) => {
     await hold(W.kai, "1000");
