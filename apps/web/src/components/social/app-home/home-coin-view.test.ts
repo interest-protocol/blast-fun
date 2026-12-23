@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { countNoun, missingChange, rowLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { countNoun, leadFigure, missingChange, rowLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
@@ -62,6 +62,34 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down", bps: -600 });
   assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down", bps: -9 }, "a move under 0.1% keeps its direction");
   assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up", bps: 4 });
+});
+
+test("a coin with no market here leads with its price and its day's move, at any window, and no cap or trades", () => {
+  const quiet = { scope: "pool", window: "1h", from_ms: NOW - 3_600_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] };
+  const major = coin("5ui", {
+    venue: "", lifecycle: "migrated", curve: null, progress_bps: null, market_cap_usd: null, holders: null, holders_as_of_ms: null, last_trade_ms: null, launched_ms: null,
+    price_usd: "3.5", change_24h_bps: 250, live_inputs: { circulating_supply: null }, activity: quiet,
+  });
+  const day = { ...quiet, window: "24h", from_ms: NOW - 86_400_000 };
+  const row = (activity: typeof quiet) => ({ ...major, activity, mobile_market: { market_cap_usd: null, change_1h_bps: -120 } }) as AppHomeCoin;
+  const viewOf = (one: AppHomeCoin, live: Parameters<typeof liveFigures>[1]) => homeCoinView(one, liveFigures(one, live), { column: "graduated", hot: false, nowMs: NOW });
+  for (const [activity, window, change] of [[quiet, "1h", "−1.2%"], [day, "1h", "−1.2%"], [quiet, "24h", "+2.5%"], [day, "24h", "+2.5%"]] as const) {
+    const view = viewOf(row(activity), { window, nowMs: NOW });
+    assert.deepEqual([view.marketCap, view.soloPrice, view.change?.text, view.age, view.holders], [null, "$3.5", change, null, null]);
+    assert.equal(leadFigure(view)?.word, "price");
+    assert.doesNotMatch(rowLabel(view, true), /market cap|No trades|yet/i);
+  }
+  for (const window of ["1h", "24h"] as const) {
+    const live = { window, nowMs: NOW };
+    assert.equal(viewOf(row(day), { ...live, price: { coin_type: major.coin_type, usd_price: "3.6", as_of_ms: NOW } }).soloPrice, "$3.6", "a live price moves it");
+    // A lapsed price leaves the row a price-only one, so nothing speaks of a market cap.
+    const lapsed = viewOf(row(day), { ...live, price: null });
+    assert.deepEqual([lapsed.soloPrice, leadFigure(lapsed)], [null, null]);
+    assert.match(rowLabel(lapsed, true), /No price for .* right now/);
+    assert.doesNotMatch(rowLabel(lapsed, true), /market cap/i);
+  }
+  const listed = coin("a");
+  assert.equal(homeCoinView(listed, liveFigures(listed), { column: "new", hot: false, nowMs: NOW }).soloPrice, undefined);
 });
 
 test("view: elapsed holder history expires even when the stream is quiet", () => {

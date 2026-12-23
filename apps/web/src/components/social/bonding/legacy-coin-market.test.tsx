@@ -459,7 +459,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   await act(async () => root.render(withQueryClient(client,
     <LegacyCoinScreen {...sui} legacy={false} chart={<ChartTrades />} trade={<div>Swap form</div>} />,
   )));
-  assert.equal(container.querySelector('button[aria-label^="Follow $"]'), null, "Home has no row for SUI");
+  assert.equal(container.querySelectorAll('button[aria-label="Follow $SUI"]').length, 1);
   assert.doesNotMatch(container.textContent ?? "", /FDV/);
   await act(async () => client.cancelQueries({ queryKey: legacyCoinMarketQuery().queryKey }));
   const tradeRows = () => [...container.querySelectorAll('ol[aria-label="Recent trades"] li')];
@@ -478,7 +478,7 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.match(text, /Swap form/);
   assert.doesNotMatch(text, /Graduated/);
   assert.equal(seen.some((path) => path.includes("/discovery")), false, "SUI reads no V1 discovery market");
-  assert.equal(seen.some((path) => path.startsWith("/api/social/home/coins")), false, "Home lists no SUI row to read");
+  assert.equal(seen.some((path) => path.startsWith("/api/social/home/coins")), false, "its page needs no Home row");
   assert.ok(seen.some((path) => path.includes("/cetus/")) && seen.some((path) => path.includes("/bluefin/")));
   assert.ok(seen.some((path) => path.includes(sui.poolKeys[0].split(":")[1]!)) && seen.some((path) => path.includes(sui.poolKeys[1]!.split(":")[1]!)), "both allowlisted pools are read");
   const rows = tradeRows();

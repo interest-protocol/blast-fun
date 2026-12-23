@@ -298,6 +298,10 @@
   :global([data-blast-ui]) .withStats { --t-price: ; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-pr) { display: none; }
 }
+/* The one figure of a coin with no market here, wherever the Price column is hidden. */
+@container (width <= 1060px) {
+  .withStats .narrowPrice { display: inline; flex: none; color: var(--ink); }
+}
 @container (740px < width <= 900px) {
   :global([data-blast-ui]) .withStats { --t-sp: ; }
   :global([data-blast-ui]) .withStats :global(.tr-sp) { display: none; }
@@ -337,6 +341,7 @@
   .withStats .narrowVolume { display: inline; }
 }
 .narrowActivity,
+.narrowPrice,
 .narrowVolume,
 .narrowTrades { display: none; }
 
