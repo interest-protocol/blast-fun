@@ -19,7 +19,7 @@ import {
   type SocialProfileEdit,
 } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { profileLinksEditSchema, type ProfileLinks } from "@blast/core/modules/social/contracts/profile-links.ts";
-import { normalizeProfileBio, profileBioRequested, profileCoverRequested, profileLinksRequested } from "@blast/core/modules/social/contracts/profiles.ts";
+import { normalizeProfileBio, profileBioRequested, profileCoverRequested, profileHideXRequested, profileLinksRequested } from "@blast/core/modules/social/contracts/profiles.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { readSocialBody, readSocialJson, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -37,6 +37,7 @@ type EditRow = {
   avatar_url: string | null;
   picture: "upload" | "none" | null;
   source_avatar_url: string | null;
+  hide_x: boolean;
 };
 
 /**
@@ -46,7 +47,7 @@ type EditRow = {
  * X avatar; none for a wallet-only account).
  */
 const READ_EDIT = `
-  SELECT i.callsign, a.profile_id IS NULL AS callsign_editable, i.display_name, a.bio, a.links, a.profile_cover_url, i.avatar_url, a.picture,
+  SELECT i.callsign, a.profile_id IS NULL AS callsign_editable, i.display_name, a.bio, a.links, a.profile_cover_url, i.avatar_url, a.picture, a.hide_x,
     CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END
       AS source_avatar_url
   FROM social_accounts a
@@ -63,6 +64,7 @@ const UPDATE_EDIT = `
     profile_cover_url = CASE WHEN $5::boolean THEN NULL ELSE profile_cover_url END,
     bio = CASE WHEN $4::text IS NULL THEN bio ELSE NULLIF($4::text, '') END,
     links = CASE WHEN $6::jsonb IS NULL THEN links ELSE NULLIF(jsonb_strip_nulls(coalesce(links, '{}') || $6::jsonb), '{}') END,
+    hide_x = COALESCE($7::boolean, hide_x),
     profile_updated_at = now()
   WHERE account_id = $1`;
 
@@ -103,6 +105,7 @@ function editOf(row: EditRow, uploadAvailable: boolean, request: Request): Socia
     avatar_url: row.avatar_url,
     source_avatar_url: row.source_avatar_url,
     upload_available: uploadAvailable,
+    ...(profileHideXRequested(request) ? { hide_x: row.hide_x } : {}),
   };
 }
 
@@ -164,7 +167,7 @@ export type SocialProfileEditRouteDependencies = Readonly<{
  * (an X, Google, EVM, Solana or wallet-only account alike):
  *
  * - `GET /api/social/me/profile`: what the sheet shows.
- * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, links?, picture?, cover?: "none" }`: bucket
+ * - `PUT /api/social/me/profile` `{ callsign?, display_name?, bio?, links?, picture?, cover?: "none", hide_x? }`: bucket
  *   `social_account_update`; closed body (`invalid_request`), the name
  *   (`invalid_display_name`, then `blocked_term`), then one update. The
  *   answer is the sheet's state after it. Only social accounts can rename
@@ -224,7 +227,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         return context.json(edit);
       }),
       PUT: kit.route({ ...spec, name: SOCIAL_PROFILE_EDIT_ROUTE, bucket: "social_account_update" }, async (context) => {
-        const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "links", "picture", "cover"]);
+        const body = await readSocialJson(context.request, [], ["callsign", "display_name", "bio", "links", "picture", "cover", "hide_x"]);
         checkOwner(context.request, context.account!, body.cover !== undefined);
         const callsign = editableCallsign(body.callsign, context.account!);
         if (!socialProfileEditRequestSchema.shape.picture.safeParse(body.picture).success) {
@@ -233,6 +236,7 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         const removeCover = socialInput(socialProfileEditRequestSchema.shape.cover, body.cover) === "none";
         const bio = editableBio(body.bio);
         const links = editableLinks(body.links);
+        const hideX = socialInput(socialProfileEditRequestSchema.shape.hide_x, body.hide_x) ?? null;
         let name: string | null = null;
         if (body.display_name !== undefined) {
           name = editableDisplayName(body.display_name);
@@ -246,12 +250,12 @@ export function createSocialProfileEditRoutes(dependencies: SocialProfileEditRou
         const edit = await timed("social.profile_edit", () =>
           context.transaction(async (social: ModuleTransaction<"social">) => {
             if (callsign !== null && context.account!.kind === "new") await changeCallsign(social, accountId, callsign, findBlockedTerm);
-            if (name !== null || picture !== null || bio !== null || links !== null || removeCover) {
-              await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio, removeCover, links && JSON.stringify(links)]);
+            if (name !== null || picture !== null || bio !== null || links !== null || hideX !== null || removeCover) {
+              await social.write("social_accounts", UPDATE_EDIT, [accountId, name, picture, bio, removeCover, links && JSON.stringify(links), hideX]);
             }
             return readEdit(social, accountId, store() !== null, context.request);
           }, { ...label, isolationLevel: "READ COMMITTED" }),
-        { operation: "write", fields: [callsign !== null && "callsign", name !== null && "display_name", bio !== null && "bio", links !== null && "links", picture !== null && "picture", removeCover && "cover"].filter(Boolean).join(",") || "none" });
+        { operation: "write", fields: [callsign !== null && "callsign", name !== null && "display_name", bio !== null && "bio", links !== null && "links", picture !== null && "picture", removeCover && "cover", hideX !== null && "hide_x"].filter(Boolean).join(",") || "none" });
         return context.json(edit);
       }),
     }),

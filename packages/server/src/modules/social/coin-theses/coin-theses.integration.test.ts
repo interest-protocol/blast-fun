@@ -201,6 +201,17 @@ test("two posts keep two stamps; the list shows each author's newest with its ea
     assert.equal(own.theses.some((thesis) => "earlier_count" in thesis), false);
   }));
 
+test("a thesis answers with the identity the list shows: no X handle for an author who hides it", { skip }, () =>
+  withFixture(async ({ admin, post, list, hold }) => {
+    await hold(W.maya, "1000");
+    const open = await created(await post("maya", { coin_type: COIN, text: "Volume is real" }));
+    assert.deepEqual([open.author.x_handle, open.author.verified], ["maya_x", true]);
+    await admin.query("UPDATE social_accounts SET hide_x = true WHERE account_id = $1", [A.maya]);
+    const hidden = await created(await post("maya", { coin_type: COIN, text: "Still in" }));
+    assert.deepEqual(hidden.author, { ...open.author, x_handle: null });
+    assert.deepEqual((await list({})).theses[0]!.author, hidden.author);
+  }));
+
 test("an account posts 3 theses on a coin a day; the coin's hourly cap is exact", { skip }, () =>
   withFixture(async ({ post, hold }) => {
     await hold(W.maya, "10");

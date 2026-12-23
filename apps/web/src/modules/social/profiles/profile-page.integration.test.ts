@@ -752,6 +752,37 @@ test("profile links are saved as handles, one at a time, and read only when aske
   });
 });
 
+test("Hide my X takes the handle out of the public identity and keeps the verified mark, for both kinds of account", { skip }, async () => {
+  await withFixture(async ({ admin, get, editGet, editPut }) => {
+    const accounts = new PostgresSocialAccounts(() => admin);
+    const EDIT = "/api/social/me/profile";
+    const read = async (path: string, authorization: string) =>
+      (await ok<SocialProfileEdit>(await editGet(path, { authorization }), "profile-edit-response", "private, no-store")).hide_x;
+    for (const [callsign, did] of [["kai", "did:privy:feed-story-kai"], ["quinn", "did:privy:quinn"]] as const) {
+      const authorization = bearer(did);
+      const save = async (body: unknown) => ok<SocialProfileEdit>(await editPut(body, { authorization }), "profile-edit-response", "private, no-store");
+      const shown = async () => {
+        const profile = await ok<SocialProfile>(await get(`/api/social/profiles/${callsign}`), "profile-response");
+        return [profile.x_handle, profile.verified];
+      };
+      assert.deepEqual(await shown(), [`${callsign}_x`, true]);
+      assert.equal(await read(`${EDIT}?include_hide_x=1`, authorization), false);
+      // Older pages refuse a field they do not know.
+      assert.equal((await save({ hide_x: true })).hide_x, undefined);
+      assert.equal(await read(EDIT, authorization), undefined);
+      assert.deepEqual(await shown(), [null, true]);
+      const own = await accounts.resolve(did);
+      assert.deepEqual([own?.x_handle, own?.verified], [`${callsign}_x`, true], "the owner still reads their own X");
+      await save({ bio: "Sui builder" });
+      assert.equal(await read(`${EDIT}?include_hide_x=1`, authorization), true, "a save that leaves it out keeps it");
+      for (const bad of [null, "true", 1]) await refused(await editPut({ hide_x: bad }, { authorization }), 400, "invalid_request");
+      assert.deepEqual(await shown(), [null, true]);
+      await save({ hide_x: false });
+      assert.deepEqual(await shown(), [`${callsign}_x`, true]);
+    }
+  });
+});
+
 test("UI-06 (OA-14): the edit sheet changes the display name, bio and picture", { skip }, async () => {
   await withFixture(async ({ admin, get, editGet, editPut, picture, profileApi, stored }) => {
     // Blocked terms are cached per process for 30 s: the term exists before the first check.

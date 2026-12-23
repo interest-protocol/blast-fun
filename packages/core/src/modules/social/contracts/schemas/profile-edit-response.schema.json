@@ -93,6 +93,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "hide_x": {
+      "description": "Whether public reads leave out the account's X handle. Present when requested with ?include_hide_x=1.",
+      "type": "boolean"
     }
   },
   "required": [

@@ -124,6 +124,14 @@ export type ThesisInsert = Readonly<{
   perCoinHour: number;
 }>;
 
+/** The author as every reader sees them: the list's identity, without an X handle the author hides. */
+export async function readThesisAuthor(social: ModuleTransaction<"social">, accountId: string): Promise<IdentityRow> {
+  const { rows } = await social.read<IdentityRow>(`SELECT account_id::text, callsign, display_name, avatar_url, x_handle, verified
+    FROM social_account_identities WHERE account_id = $1`, [accountId]);
+  if (!rows[0]) throw new Error("The thesis author has no public identity.");
+  return rows[0];
+}
+
 /** The stored row's time in ms, or which cap refused it. */
 export async function insertThesis(social: ModuleTransaction<"social">, input: ThesisInsert): Promise<Readonly<{ created_ms: number } | { refused: "thesis_limit" | "coin_busy" }>> {
   await social.read(THESIS_LOCKS_SQL, [input.accountId, input.coinType]);

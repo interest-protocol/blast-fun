@@ -291,6 +291,31 @@ test(
   }),
 );
 
+test("a share image leaves out a recruit who hides their X, and still counts them", { skip }, async (t) => withHarness(t, async ({ admin }) => {
+  const owner = await insertCard(admin, "pilot_host");
+  await insertCard(admin, "pilot_open");
+  await insertCard(admin, "pilot_shy");
+  await admin.query("UPDATE mission_control_cards SET published_at = $2 WHERE card_id = $1", [owner.cardId, NOW]);
+  for (const [n, recruit] of ["pilot_open", "pilot_shy"].entries()) {
+    await admin.query(`WITH code AS (
+        INSERT INTO mission_control_invitation_codes (code_id, season_id, lookup_key_version, lookup_hmac, encrypted_display, encryption_iv,
+          encryption_tag, encryption_key_version, enabled, code_kind, owner_profile_id)
+        SELECT $1, 'season-zero', 'test-v1', $2, 'source', 'aXY=', 'dGFn', 'test-v1', TRUE, 'member', profile_id
+        FROM mission_control_profiles WHERE callsign = 'pilot_host' RETURNING code_id, owner_profile_id)
+      INSERT INTO mission_control_referrals (recruited_profile_id, referrer_profile_id, source_code_id, created_at)
+      SELECT p.profile_id, code.owner_profile_id, code.code_id, now() FROM mission_control_profiles p, code WHERE p.callsign = $3`,
+    [randomUUID(), String(n).repeat(64), recruit]);
+  }
+  const recruits = async () => {
+    const snapshot = await publishedCardSnapshot(owner.cardId, admin);
+    return [[...snapshot!.recruitHandles].sort(), snapshot!.recruitTotal];
+  };
+  assert.deepEqual(await recruits(), [["x_pilot_open", "x_pilot_shy"], 2]);
+  await admin.query(`INSERT INTO social_accounts (account_id, profile_id, hide_x)
+    SELECT gen_random_uuid(), profile_id, true FROM mission_control_profiles WHERE callsign = 'pilot_shy'`);
+  assert.deepEqual(await recruits(), [["x_pilot_open"], 2]);
+}));
+
 test(
   "a catalogued image whose object went missing is rendered and written again",
   { skip },
