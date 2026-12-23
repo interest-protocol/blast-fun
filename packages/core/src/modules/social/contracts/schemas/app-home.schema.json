@@ -1772,6 +1772,27 @@
             "usd"
           ],
           "additionalProperties": false
+        },
+        "curve_trades": {
+          "description": "Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers.",
+          "type": "object",
+          "properties": {
+            "buys": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "sells": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "buys",
+            "sells"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
