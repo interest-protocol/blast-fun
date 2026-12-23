@@ -345,6 +345,8 @@ export type SideRow = Readonly<{
   sale_quote_symbol: string;
   sale_quote_decimals: number;
   n: string;
+  /** `n` with the tiny trades, as the live tape counts. Absent on rows an older server cached. */
+  all_n?: string;
   atoms: string;
   usd: string | null;
   unpriced: string;
@@ -355,10 +357,10 @@ export type SideRow = Readonly<{
 
 /**
  * Per (sale, who, kind, quote asset): count, exact atoms, priced USD, unpriced rows, tokens and the latest time.
- * Over `keepTiny` rows the count and time skip tiny trades while the sums keep them (volume counts them).
+ * Over `keepTiny` rows the count `n` and the time skip tiny trades; `all_n` and the sums keep them (volume counts them).
  */
 export const sidesSelect = (extraColumns = "") => `SELECT w.sale, w.who, w.kind, w.quote_type, w.sale_quote, w.sale_quote_symbol, w.sale_quote_decimals,
-      count(*) FILTER (WHERE NOT w.tiny)::text AS n, coalesce(sum(w.quote_amount), 0)::text AS atoms, sum(w.usd_value)::text AS usd,
+      count(*) FILTER (WHERE NOT w.tiny)::text AS n, count(*)::text AS all_n, coalesce(sum(w.quote_amount), 0)::text AS atoms, sum(w.usd_value)::text AS usd,
       count(*) FILTER (WHERE w.usd_value IS NULL)::text AS unpriced,
       sum(w.coin_amount)::text AS tokens,
       coalesce(max(w.timestamp_ms) FILTER (WHERE NOT w.tiny), max(w.timestamp_ms))::text AS latest_ms${extraColumns}

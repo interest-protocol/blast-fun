@@ -1627,6 +1627,27 @@
             "closes_bps"
           ],
           "description": "The last trading minutes of the coin's live pool, or of its curve while nobody has traded its DEX pool, sent when nobody traded the coin in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a coin with no trade on record, and from older servers."
+        },
+        "curve_trades": {
+          "description": "Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers.",
+          "type": "object",
+          "properties": {
+            "buys": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "sells": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "buys",
+            "sells"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

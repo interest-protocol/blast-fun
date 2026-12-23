@@ -23,6 +23,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import {
   APP_GRADUATING_BASE,
   assembleCoins,
+  isFillingCurve,
   curveOf,
   isGraduated,
   isKnownDeployer,
@@ -309,6 +310,23 @@ const FILTER_HOLDERS_SQL = `
   ) latest`;
 assertChainReadThroughViews(FILTER_HOLDERS_SQL);
 
+/**
+ * A filling curve's buys and sells in the window, tiny ones too, from the sides its base already read. Undefined for
+ * any other coin (`dex_swaps` has its split), with a trade kind hidden, on rows cached before `all_n`, and without a
+ * trade: the base picks its coins and their sides in two reads, so no rows is no proof of a quiet window.
+ */
+export function curveTradesOf(facts: Candidate["facts"], { sides, kinds }: Pick<HomeDiscoverBase, "sides" | "kinds">): AppHomeCoin["curve_trades"] {
+  if (!isFillingCurve(facts) || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) return undefined;
+  const id = facts.presale_id ?? facts.coin_type;
+  const counts = { trade_buy: 0, trade_sell: 0 };
+  for (const { sale, kind, all_n } of sides) {
+    if (sale !== id || (kind !== "trade_buy" && kind !== "trade_sell")) continue;
+    if (all_n === undefined) return undefined;
+    counts[kind] += Number(all_n);
+  }
+  return counts.trade_buy + counts.trade_sell > 0 ? { buys: counts.trade_buy, sells: counts.trade_sell } : undefined;
+}
+
 async function readFilterHolders(db: ReadableDatabase, base: HomeDiscoverBase, column: AppHomeColumn): Promise<ReadonlyMap<string, number>> {
   const relevant = base.candidates.filter(({ facts }) => {
     if (column === "graduated") return isGraduated(facts);
@@ -418,9 +436,11 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
+      const curveTrades = context.includeDexSides ? curveTradesOf(candidate.facts, baseOf[sourceOf(column, candidate)]) : undefined;
       const shortVolume = recentVolume?.get(coin.coin_type);
       return [{ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
+        ...(curveTrades && { curve_trades: curveTrades }),
         ...(shortVolume && { volume_5m: shortVolume }),
         ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
         // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.

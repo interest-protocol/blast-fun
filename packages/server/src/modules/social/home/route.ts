@@ -426,8 +426,8 @@ function withoutDexSwaps(value: AppHome): AppHome {
   const columns = { ...value.columns };
   for (const column of APP_HOME_COLUMNS) {
     columns[column] = columns[column].map((coin) => {
-      const { dex_swaps, dex_swaps_1h, ...legacy } = coin;
-      return dex_swaps === undefined && dex_swaps_1h === undefined ? coin : legacy;
+      const { dex_swaps, dex_swaps_1h, curve_trades, ...legacy } = coin;
+      return dex_swaps === undefined && dex_swaps_1h === undefined && curve_trades === undefined ? coin : legacy;
     });
   }
   return { ...value, columns };
