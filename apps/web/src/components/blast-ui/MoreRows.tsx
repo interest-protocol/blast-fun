@@ -8,7 +8,7 @@ import { useEndReached } from "#web/lib/use-end-reached.ts";
 
 type Paged = Pick<UseInfiniteQueryResult, "isFetching" | "isFetchingNextPage" | "isFetchNextPageError"> & Readonly<{
   data?: Readonly<{ pages: readonly unknown[] }>;
-  fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>;
+  fetchNextPage: (options: { cancelRefetch: false }) => Promise<Readonly<{ isError: boolean }>>;
 }>;
 
 /** What a reader does to go on without waiting for the new rows. */
@@ -16,7 +16,26 @@ const MOVES = ["keydown", "pointerdown", "touchmove", "wheel"] as const;
 /** Long enough for a long list to measure itself and draw its new rows. */
 const DRAW_FRAMES = 10;
 
+const CONTROL = ":is(a, button)";
+
 const nextFrame = () => new Promise(resolve => { window.requestAnimationFrame(resolve); });
+
+function onScreen(element: Element) {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom >= 0 && top <= window.innerHeight;
+}
+
+/** The first new row the reader can see. A list that sorts may put others far above, where they would lose their place. */
+function newRow(list: Element, keys: readonly string[], before: ReadonlySet<string>) {
+  const added = new Set(keys.flatMap((key, index) => before.has(key) ? [] : [String(index)]));
+  return [...list.querySelectorAll<HTMLElement>("[data-item-index]")]
+    .filter(row => added.has(row.dataset.itemIndex ?? "") && onScreen(row))
+    .map(row => row.querySelector<HTMLElement>(CONTROL)).find(control => control !== null);
+}
+
+/** Where a reader goes on when the button left and no new row is in sight: the last row, or the search that found none. */
+const nearest = (list: Element) => [...list.querySelectorAll<HTMLElement>(`[data-item-index] ${CONTROL}`)].at(-1)
+  ?? list.closest("section")?.querySelector<HTMLElement>("input");
 
 /** Brings more rows, then puts the keyboard on the first new one: the button may leave with the last page. A reader who moved on keeps their place. */
 async function bringRows(button: HTMLElement, keys: () => readonly string[], onMore: () => unknown) {
@@ -29,23 +48,20 @@ async function bringRows(button: HTMLElement, keys: () => readonly string[], onM
   const moved = new AbortController();
   const { signal } = moved;
   for (const move of MOVES) window.addEventListener(move, () => moved.abort(), { capture: true, passive: true, signal });
-  await onMore();
-  for (let frame = 0; frame < DRAW_FRAMES && !signal.aborted; frame += 1) {
+  const came = await onMore() !== false;
+  let target: HTMLElement | null | undefined;
+  for (let frame = 0; !target && frame < DRAW_FRAMES && !signal.aborted; frame += 1) {
     await nextFrame();
-    const added = keys().findIndex(key => !before.has(key));
-    // A second frame without one: the press brought nothing, so the keyboard stays on the button.
-    if (added < 0 && frame > 0) break;
-    const target = list.querySelector<HTMLElement>(`[data-item-index="${added}"] :is(a, button)`);
-    if (target && !signal.aborted) {
-      target.focus({ preventScroll: true });
-      break;
-    }
+    target = came ? newRow(list, keys(), before) : null;
+    // A second frame without a new row: the press brought nothing.
+    if (frame > 0 && keys().every(key => before.has(key))) break;
   }
+  if (!signal.aborted) (target ?? (button.isConnected ? null : nearest(list)))?.focus({ preventScroll: true });
   moved.abort();
 }
 
 type MoreButtonProps = Readonly<{
-  /** Brings the rows. What it returns is waited for. */
+  /** Brings the rows. What it returns is waited for; false says the read failed. */
   onMore: () => unknown;
   loading?: boolean;
   disabled?: boolean;
@@ -66,7 +82,7 @@ export function MoreRows({ query, onGrow }: Readonly<{ query: Paged; onGrow?: ()
   const { isFetching, isFetchingNextPage, isFetchNextPageError: failed } = query;
   const grow = () => {
     onGrow?.();
-    return query.fetchNextPage({ cancelRefetch: false });
+    return query.fetchNextPage({ cancelRefetch: false }).then(read => !read.isError);
   };
   const marker = useEndReached(isFetching || failed ? null : () => void grow(), query.data?.pages.length ?? 0, 480, undefined, true);
   return <div ref={marker}>

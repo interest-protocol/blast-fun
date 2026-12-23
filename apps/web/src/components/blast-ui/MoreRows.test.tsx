@@ -12,8 +12,9 @@ let answer: (...added: number[]) => void;
 
 function Paged() {
   const [items, setItems] = useState([1, 9]);
-  const more = () => new Promise<void>(resolve => { answer = (...added) => { setItems([...items, ...added].sort((a, b) => a - b)); resolve(); }; });
-  return <DataList columns={["Coin", "Value"]} end={<><MoreButton onMore={more} /><button type="button">Clear</button></>} itemKey={String}
+  const [last, setLast] = useState(false);
+  const more = () => new Promise<void>(resolve => { answer = (...added) => { if (!added.length) setLast(true); setItems([...items, ...added].sort((a, b) => a - b)); resolve(); }; });
+  return <DataList columns={["Coin", "Value"]} end={last ? undefined : <MoreButton onMore={more} />} itemKey={String}
     items={items} label="Coins" row={coin => <DataRow href={"/coin/" + coin} name={"Coin " + coin} value="1" />} />;
 }
 
@@ -39,5 +40,5 @@ test("a press for more rows puts the keyboard on the first new one, unless the r
   await press("Show more");
   await act(async () => answer());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
-  assert.equal(at(), "Show more", "a press that brought nothing keeps the keyboard on the button");
+  assert.equal(at(), "/coin/10", "the button left and nothing came: the keyboard goes on at the last row");
 });

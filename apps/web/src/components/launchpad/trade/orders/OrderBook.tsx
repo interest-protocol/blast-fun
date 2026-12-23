@@ -159,7 +159,8 @@ function useSearch(rows: readonly Order[], { query, shown, read }: ListState, ch
   const showMore = () => change({ shown: shown + PAGE, read: Math.max(read, shown + PAGE) });
   const readMore = () => {
     const last = unread.at(-1);
-    change({ shown, read: rows.findIndex(row => row.asset === last || row.quote === last) + 1 });
+    // Room for what the new tickers may match.
+    change({ shown: Math.max(shown, found.length + PAGE), read: rows.findIndex(row => row.asset === last || row.quote === last) + 1 });
     return Promise.all(unread.map(type => client.prefetchQuery(assetQuery(type))));
   };
   const further = unread.length > 0 ? readMore : null;
