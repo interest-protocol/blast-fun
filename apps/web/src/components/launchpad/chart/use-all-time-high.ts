@@ -156,9 +156,9 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
       if (!high?.usd) return undefined;
       const bars = readAtoms(drawn);
       const usd = Math.max(high.usd, dollarHigh(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? 0);
-      const { par, ...known } = high;
+      const { par, ...atRates } = high;
       // A recorded price ends the count at par, so a later range without dollars cannot pass it.
-      if (par && bars.some((bar) => bar.rate)) return { ...known, usd };
+      if (par && bars.some((bar) => bar.rate)) return { ...atRates, usd };
       return usd > high.usd ? { ...high, usd } : undefined;
     });
   }, [client, coinType, drawn, known]);
