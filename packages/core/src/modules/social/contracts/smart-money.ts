@@ -47,15 +47,16 @@ export type SmartMoneyPage = {
 
 /**
  * `?sale=<position>`: the trades behind one sale a card shows, from the first buy since the wallet last held none of
- * the coin to the sale itself, and the coin's price over that time. The line passes through each trade at its own
- * price. An API without this mode answers 400.
+ * the coin to the sale itself, and the coin's price over that time. The line passes through each priced trade at
+ * its own price. An API without this mode answers 400.
  */
 export type SmartMoneySaleTrade = {
   atMs: number;
   side: "buy" | "sell";
   /** Tokens a presale delivered, at what the wallet paid in it. */
   presale: boolean;
-  usd: string;
+  /** Null for an earlier sale nothing priced. */
+  usd: string | null;
   amount: string;
 };
 export type SmartMoneySale = {

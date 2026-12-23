@@ -231,6 +231,14 @@ test(
       assert.deepEqual([story.points[0]!.atMs, story.points.at(-1)!.atMs], [now - 199_697, now - 199_694]);
       assert.ok(!JSON.stringify(story).includes(activityWallets.public));
       assert.equal((await request("sale=304:0:0:0")).status, 404);
+      // A wallet with more trades of the coin than the read takes answers nothing, before its ledger is sorted.
+      const others = "blast_infra_fixture.activity WHERE actor=$1 AND checkpoint=400";
+      await admin.query(
+        `INSERT INTO blast_infra_fixture.activity SELECT (jsonb_populate_record(a, jsonb_build_object('checkpoint',400,'tx_slot',n))).*
+        FROM blast_infra_fixture.activity a, generate_series(1,10000) n WHERE a.actor=$1 AND a.checkpoint=304`, [activityWallets.public]);
+      assert.equal((await request("sale=306:0:0:0")).status, 404);
+      await admin.query("DELETE FROM " + others, [activityWallets.public]);
+      assert.equal((await request("sale=306:0:0:0")).status, 200);
       assert.equal((await request("sale=306:0:0:0&wallet=" + activityWallets.public)).status, 400);
       await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
       assert.equal((await request("sale=306:0:0:0")).status, 404);

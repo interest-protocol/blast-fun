@@ -25,8 +25,16 @@ test("a sale's round starts at the first buy after the wallet last held none", (
 test("a full exit that leaves a crumb still ends the round, a part sale does not", () => {
   const crumb = [row("trade_buy", 1, "100000", "10"), row("trade_sell", 2, "99999", "30"), row("trade_buy", 3, "500", "5"), row("trade_sell", 4, "500", "9")];
   assert.deepEqual(marks(crumb), [["buy", "5", "500"], ["sell", "9", "500"]]);
+  // The crumb's cost is most of this sale's cost, so its buy belongs to the story.
+  const heavy = [row("trade_buy", 1, "100000", "10000"), row("trade_sell", 2, "99950", "9000"), row("trade_buy", 3, "50", "1"), row("trade_sell", 4, "100", "9")];
+  assert.equal(marks(heavy)?.length, 4);
   const part = [row("trade_buy", 1, "100", "10"), row("trade_sell", 2, "90", "30"), row("trade_buy", 3, "500", "5"), row("trade_sell", 4, "500", "9")];
   assert.equal(marks(part)?.length, 4);
+});
+
+test("an earlier sale nothing priced stays in the round without an amount", () => {
+  const rows = [row("trade_buy", 1, "2", "6"), row("trade_sell", 2, "1", null), row("trade_sell", 3, "1", "5")];
+  assert.deepEqual(marks(rows), [["buy", "6", "2"], ["sell", null, "1"], ["sell", "5", "1"]]);
 });
 
 test("presale tokens enter at what the wallet paid, and an unpriced buy tells no story", () => {
