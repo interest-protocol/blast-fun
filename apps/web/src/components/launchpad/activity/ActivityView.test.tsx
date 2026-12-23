@@ -633,7 +633,8 @@ test("trade rows lead with a short age that ticks and keeps the exact time", asy
   assert.equal(receipt?.querySelector("time"), null);
   assert.doesNotMatch(receipt?.textContent ?? "", /Trade time|View trade|ago/);
   assert.equal(receipt?.querySelectorAll("dt").length, 3);
-  assert.equal(receipt?.querySelector("a"), null);
+  // The row already links to the trade; the one link here is the way to the trader where a phone's row drops the face.
+  assert.deepEqual([...receipt!.querySelectorAll("a")].map((link) => link.textContent), ["Profile"]);
   assert.ok(transaction.isConnected);
   assert.equal(first.getAttribute("aria-expanded"), "true");
   await act(async () => first.click());
@@ -751,7 +752,8 @@ test("recent trades link only named event-time profiles and retain wallet identi
   assert.equal((html.match(/aria-label="Wallet trader"/g) ?? []).length, 0);
   assert.equal(html.split(`href="${explorerAccountUrl("suiscan", row.actor!)}"`).length - 1, 1);
   assert.match(html, new RegExp(`aria-label="View wallet ${shortAddress(row.actor!)} on Suiscan"`));
-  assert.equal((html.match(/href="\/@/g) ?? []).length, 1);
+  // Only the named trade leads to a profile: from the face, and from the opened trade for a phone, which has no face.
+  assert.equal((html.match(/href="\/@/g) ?? []).length, 2);
   // The prefix can hide on narrow screens. Adjacent spans still form one address.
   assert.ok(JSDOM.fragment(html).textContent?.includes(shortAddress(row.actor!)));
 });
