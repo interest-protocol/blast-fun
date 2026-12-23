@@ -3,10 +3,11 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { SocialAccountWallet } from "@blast/core/modules/social/contracts/me.ts";
 import type { CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import { mulDiv } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readWalletHoldings, walletHoldingValue, type WalletHolding, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
-import { coinBasisFigures, costBasisBook, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { coinBasisFigures, costBasisBook, ledgerBalance, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
 type AssetMetadata = Readonly<{ quote_type?: string | null; presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
 export type PnlAssetMetadata = AssetMetadata;
@@ -79,6 +80,11 @@ function walletTrades() {
   const closed = new Map<string, NonNullable<PnlAsset["last_closed_trade"]>>();
   const lines = new Map<string, Line>();
   const purchases = new Map<string, bigint>();
+  /**
+   * The cost of the coins that were away when a trade ended, and of all the coins away now. Coins away are one pool at
+   * its average cost, so each return brings the next trade its share of the first.
+   */
+  const leftOut = new Map<string, Readonly<{ cost: bigint; away: bigint }>>();
   const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
     if (cost !== null) purchases.set(id, (purchases.get(id) ?? 0n) + cost);
     const line = lines.get(id) ?? { prices: [], bought };
@@ -102,12 +108,12 @@ function walletTrades() {
     sold.delete(id);
     lines.delete(id);
     const invested = purchases.get(id);
-    purchases.delete(id);
+    endPurchases(coin);
     if (realized === null || invested === undefined) closed.delete(id);
     else closed.set(id, { ...lineOf(line), invested_usd: usd(invested), realized_usd: usd(realized) });
   };
   const amounts = (coin: CoinLedgerState, balance: bigint, accounted: boolean) => {
-    if (!accounted || balance !== coin.tracked) return {};
+    if (!accounted || balance !== ledgerBalance(coin)) return {};
     const last = closed.get(coin.asset_id);
     const partial = sold.get(coin.asset_id);
     const open = coin.tracked > 0n && !coin.unknown && partial?.gain !== null
@@ -116,11 +122,21 @@ function walletTrades() {
     return { ...purchaseCost(coin), ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last } : {}) };
   };
   function onTransfer(coin: CoinLedgerState) {
+    const id = coin.asset_id;
     if (coin.tracked === 0n) {
-      sold.delete(coin.asset_id);
-      lines.delete(coin.asset_id);
-      purchases.delete(coin.asset_id);
+      sold.delete(id);
+      lines.delete(id);
+      endPurchases(coin);
+      return;
     }
+    const { cost, away } = leftOut.get(id) ?? { cost: 0n, away: 0n };
+    const stillLeftOut = coin.away.basis < away ? mulDiv(cost, coin.away.basis, away) : cost;
+    leftOut.set(id, { cost: stillLeftOut, away: coin.away.basis });
+    purchases.set(id, (purchases.get(id) ?? 0n) + cost - stillLeftOut);
+  }
+  function endPurchases(coin: CoinLedgerState) {
+    purchases.delete(coin.asset_id);
+    leftOut.set(coin.asset_id, { cost: coin.away.basis, away: coin.away.basis });
   }
   return { onBuy, onSale, onTransfer, amounts };
 }
@@ -128,7 +144,7 @@ function walletTrades() {
 type PnlDetail = "summary" | "portfolio" | "wallet";
 
 function portfolioCost(detail: PnlDetail, state: CoinLedgerState, balance: bigint, accounted: boolean) {
-  return detail === "portfolio" && accounted && balance === state.tracked ? purchaseCost(state) : {};
+  return detail === "portfolio" && accounted && balance === ledgerBalance(state) ? purchaseCost(state) : {};
 }
 
 function figuresOf(state: CoinLedgerState, holding: WalletHolding | undefined, figures: CostBasisFigures,
@@ -139,8 +155,8 @@ function figuresOf(state: CoinLedgerState, holding: WalletHolding | undefined, f
     realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]) };
 }
 
-function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, tracked: bigint) {
-  return ledger.uncoveredAssets ? balance === tracked : balance >= tracked;
+function assetBalancesMatch(ledger: CostBasisLedger, balance: bigint, state: CoinLedgerState) {
+  return ledger.uncoveredAssets ? balance === ledgerBalance(state) : balance >= state.tracked;
 }
 
 /** Only a known test coin or its original launch quote can exclude a market.
@@ -181,7 +197,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const balance = BigInt(holding?.balance ?? "0");
     const tracked = balance < state.tracked ? balance : state.tracked;
     const figures = coinBasisFigures(book, assetId, { balance: tracked.toString(), decimals: item.decimals, price: holding?.price ?? null }, nowMs);
-    const matched = assetBalancesMatch(ledger, balance, state.tracked);
+    const matched = assetBalancesMatch(ledger, balance, state);
     if (!matched) historyComplete = false;
     const accounted = history.of(assetId) && matched;
     assets.push({

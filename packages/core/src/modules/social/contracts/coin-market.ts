@@ -150,6 +150,8 @@ export const HOME_HOLDER_WHY_PARAM = "why";
 export const HOME_HOLDER_EXITS_PARAM = "exits";
 /** Adds what each holder paid for its buys (`bought_usd`) and when it first bought (`first_buy_ms`). */
 export const HOME_HOLDER_BUYS_PARAM = "buys";
+/** Adds how much of each holding somebody sent (`received_atoms`): coins left out of its cost and PnL. */
+export const HOME_HOLDER_RECEIVED_PARAM = "received";
 export const HOME_COIN_INSIGHTS_PARAM = "insights";
 /**
  * `all_traders=1` beside `insights=1`: rank every wallet, unnamed ones as addresses, not only accounts that share
@@ -166,12 +168,13 @@ export function socialHomeHoldersPath(
    * so a positional `true` would mean one thing here and another there with no type error. An
    * object makes that mistake fail to compile when the two branches are unified.
    */
-  options: { readonly afterRank?: number; readonly holderWallet?: boolean; readonly averageBuy?: boolean; readonly why?: boolean; readonly exits?: boolean; readonly buys?: boolean; readonly insights?: boolean; readonly allTraders?: boolean } = {},
+  options: { readonly afterRank?: number; readonly holderWallet?: boolean; readonly averageBuy?: boolean; readonly why?: boolean; readonly exits?: boolean; readonly buys?: boolean; readonly received?: boolean; readonly insights?: boolean; readonly allTraders?: boolean } = {},
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
   if (options.exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
   if (options.buys) params.set(HOME_HOLDER_BUYS_PARAM, "1");
+  if (options.received) params.set(HOME_HOLDER_RECEIVED_PARAM, "1");
   if (options.insights) params.set(HOME_COIN_INSIGHTS_PARAM, "1");
   if (options.why === true) params.set(HOME_HOLDER_WHY_PARAM, "1");
   if (options.afterRank !== undefined) params.set("after_rank", String(options.afterRank));

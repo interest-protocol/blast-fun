@@ -114,8 +114,8 @@ test("the coin's price is stamped only while fresh, and a missing supply stays n
   const presale = { presale_id: "0x5a1e", tracked_pool_only: false };
   for (const pool_id of ["0x1", null]) assert.equal((await readListedCoin(coin({ ...presale, pool_id }), COIN, { nowMs: NOW })).supply_atoms, "900");
   await assert.rejects(readListedCoin(coin({ ...presale, lifecycle: "open" }), COIN, { nowMs: NOW }), { code: "not_found" });
-  // A curve launch, or a coin not listed at all, is not found.
-  await assert.rejects(readListedCoin(coin({ tracked_pool_only: false }), COIN, { nowMs: NOW }), { code: "not_found" });
+  // A launch's coin too, from its live curve on.
+  assert.equal((await readListedCoin(coin({ tracked_pool_only: false }), COIN, { nowMs: NOW })).supply_atoms, "900");
   await assert.rejects(readListedCoin({ read: async () => result([]) } as unknown as ReadableDatabase, COIN, { nowMs: NOW }), { code: "not_found" });
 });
 

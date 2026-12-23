@@ -1,8 +1,9 @@
 import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import { SMART_MONEY_PATH, type SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { readSaleReplay } from "./sale-replay.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
 import { type TradeTraderResult, TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
@@ -76,7 +77,7 @@ import {
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseAfterRank, parseAllTraders, parseCoinInsights, parseHolderWallet, parseHoldersAverageBuy, parseHoldersBuys, parseHoldersExits, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { parseAfterRank, parseAllTraders, parseCoinInsights, parseHolderWallet, parseHoldersAverageBuy, parseHoldersBuys, parseHoldersExits, parseHoldersReceived, parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { createFilterBatches } from "@blast/server/modules/social/home/filter-batches.ts";
 import { limitedReads } from "@blast/server/modules/social/home/limited-reads.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
@@ -140,6 +141,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
     smartMoney?: ReadCache<SmartMoneyPage>;
+    saleReplay?: ReadCache<SmartMoneySale>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -441,9 +443,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(coin)), afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
+      const ctxRead = { ...context(ctx), trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(coin)), afterRank: parseAfterRank(params), exits: parseHoldersExits(params), buys: parseHoldersBuys(params), received: parseHoldersReceived(params), why: parseHoldersWhy(params), averageBuy: parseHoldersAverageBuy(params), holderWallet: parseHolderWallet(params), insights: parseCoinInsights(params), allTraders: parseAllTraders(params), boundedRead: dependencies.boundedRead, primary: ledgerDatabase };
       const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
-      const key = JSON.stringify([coin, limit, ctxRead.afterRank, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.buys, ctxRead.why, ctxRead.averageBuy, ctxRead.holderWallet, day, ctxRead.insights && ctxRead.allTraders]);
+      const key = JSON.stringify([coin, limit, ctxRead.afterRank, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.buys, ctxRead.received, ctxRead.why, ctxRead.averageBuy, ctxRead.holderWallet, day, ctxRead.insights && ctxRead.allTraders]);
       const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
       // Do not cache yesterday’s cohort at the edge across midnight UTC.
       if (day !== null && now() >= (day + 1) * 86_400_000 - 10_000) response.headers.set("cache-control", "no-store");
@@ -455,8 +457,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return cachedResponse(ctx, dependencies.caches?.trades, JSON.stringify([query, ctxRead.hiddenKinds]), () => readChartTrades(database(), query, null, ctxRead));
     }),
     SMART_MONEY: kit.route({ name: `GET ${SMART_MONEY_PATH}`, ...publicRead, cache: "public-fresh" }, async (ctx) => {
-      const query = parseSmartMoney(new URL(ctx.request.url).searchParams);
+      const params = new URL(ctx.request.url).searchParams;
+      const sale = parseSale(params);
+      const query = sale ?? parseSmartMoney(params);
       if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) throw new SocialRouteError("not_found");
+      if (typeof query === "string") {
+        return cachedResponse(ctx, dependencies.caches?.saleReplay, query, () => readSaleReplay(database(), query), { fresh: true });
+      }
       return cachedResponse(ctx, dependencies.caches?.smartMoney, JSON.stringify(query),
         () => readSmartMoney(database(), ledgerDatabase(), query), { fresh: true });
     }),

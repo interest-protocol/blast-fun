@@ -106,3 +106,20 @@ test("a swap someone else signed, or one that moved none of the wallet's coins, 
   assert.deepEqual(added([delivery, row("trade_buy", "20", 100n, signed)], 500n, 0n), [["trade_buy", "500"], ["trade_buy", "100"], unordered("1500")]);
   assert.deepEqual(added([row("trade_buy", "20", 500n, signed)], 0n, 0n), [["trade_buy", "500"], unordered("1000")]);
 });
+
+test("a holder reward in a swap's own transaction is no part of the swap", () => {
+  const reward = (extra: Partial<PnlActivity> = {}) => row("reward_paid", "20", 10n, { usd_value: "0", ...extra });
+  const sell = (atoms: bigint, extra = signed) => row("trade_sell", "20", atoms, extra);
+  assert.deepEqual(added([reward(), sell(20n)], 0n, 10n), [["reward_paid", "10"], ["trade_sell", "20"]]);
+  assert.deepEqual(added([sell(20n), reward()], 10n, 20n), [["trade_sell", "20"], ["reward_paid", "10"]], "events keep their order");
+  assert.deepEqual(added([reward(), sell(10n, net)], 0n, 0n), [["reward_paid", "10"], ["trade_sell", "10"]], "paid and sold at once");
+  assert.deepEqual(added([reward(), sell(800n)], 0n, 794n), [["reward_paid", "10"], ["trade_sell", "804"]], "the route's fee is the swap's");
+  assert.deepEqual(added([reward()], 10n, 0n), [["reward_paid", "10"]]);
+});
+
+test("a reward of a coin whose receipts are not covered is no holding at a known cost", () => {
+  const reward = row("reward_paid", "20", 10n);
+  assert.deepEqual(kinds(mergePnlBalances([claim, reward], [], new Set([COIN]), new Set([ME]))), ["presale_claim"]);
+  // Coverage that turns out not to add up counts for none.
+  assert.deepEqual(kinds(mergePnlBalances([reward], [change("20", 10n, 0n), change("30", 0n, 20n)], new Set(), new Set([ME]))), []);
+});

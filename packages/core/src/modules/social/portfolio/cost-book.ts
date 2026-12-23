@@ -1,7 +1,7 @@
 /** The activity kinds the basis reads, in the order the log can hold them. */
 export const COST_BASIS_KINDS = ["presale_commit", "presale_claim", "trade_buy", "trade_sell", "trade_unresolved"] as const;
 export type CostBasisKind = (typeof COST_BASIS_KINDS)[number] | "pnl_opening_balance" | "pnl_opening_commitment"
-  | "pnl_transfer_in" | "pnl_transfer_out" | "pnl_unordered_balance";
+  | "pnl_transfer_in" | "pnl_transfer_out" | "pnl_unordered_balance" | "reward_paid";
 
 /**
  * The most activity rows read per wallet (the oldest first). A wallet with
@@ -69,8 +69,15 @@ export function mulDiv(a: bigint, b: bigint, c: bigint): bigint {
 /** One coin's average-cost state after the ledger, before it is measured against the balance. */
 export type CoinLedgerState = Readonly<{
   asset_id: string;
-  /** Atoms the ledger accounts for: acquired less disposed. */
+  /** Atoms bought, claimed or paid as a holder reward, less disposed. */
   tracked: bigint;
+  /**
+   * Atoms somebody sent: held, but never bought, so they stay outside the cost and the profit. A sale takes the
+   * bought atoms first and a transfer out the sent ones, so coins from a stranger never change a holder's profit.
+   */
+  received: bigint;
+  /** Bought atoms that left without a sale (a pool deposit, another wallet) and their cost: the same number coming back is not a gift. */
+  away: Readonly<{ atoms: bigint; basis: bigint; unknown: boolean }>;
   purchased: bigint | null;
   /** 10⁻¹⁸ dollars paid for `tracked`. */
   basis: bigint;
@@ -108,29 +115,64 @@ export type CostBasisBook = Readonly<{
 
 type BasisObserver = {
   beforeRow?: (row: CostBasisRow, coins: ReadonlyMap<string, CoinLedgerState>) => void;
+  /** Bought coins left without a sale or came back. */
   onTransfer?: (coin: CoinLedgerState) => void;
   onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => void;
+  /** The bought part of a sale: its atoms, their cost and what they gained. Not called when only sent coins were sold. */
   onSale: (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => void;
+  /** Every sale whole, sent coins included. */
+  onProceeds?: (id: string, atoms: bigint, proceeds: bigint | null) => void;
 };
+
+const NOTHING_AWAY: CoinLedgerState["away"] = Object.freeze({ atoms: 0n, basis: 0n, unknown: false });
 
 type MutableCoin = { -readonly [K in keyof CoinLedgerState]: CoinLedgerState[K] };
 type MutableAcquisition = { -readonly [K in keyof PresaleAcquisition]: PresaleAcquisition[K] };
 
-function moveCustody(state: MutableCoin, row: CostBasisRow) {
-  const atoms = BigInt(row.coin_amount!);
-  if (row.kind === "pnl_transfer_out" && state.tracked >= atoms && state.tracked > 0n) {
-    state.basis = mulDiv(state.basis, state.tracked - atoms, state.tracked);
-    state.tracked -= atoms;
-  } else {
-    // An unordered movement can replace the entire inventory, even at the same balance.
-    if (row.kind !== "pnl_transfer_in") state.basis = 0n;
-    state.tracked = row.kind === "pnl_transfer_in" ? state.tracked + atoms : atoms;
-    state.unknown = true;
-  }
-  if (state.tracked === 0n) {
-    state.basis = 0n;
-    state.unknown = false;
-  }
+const least = (a: bigint, b: bigint) => a < b ? a : b;
+
+function bringBack(state: MutableCoin, atoms: bigint) {
+  const { away } = state;
+  const returned = least(atoms, away.atoms);
+  state.received += atoms - returned;
+  if (returned === 0n) return;
+  const basis = mulDiv(away.basis, returned, away.atoms);
+  state.tracked += returned;
+  state.basis += basis;
+  state.unknown ||= away.unknown;
+  state.away = returned === away.atoms ? NOTHING_AWAY : { ...away, atoms: away.atoms - returned, basis: away.basis - basis };
+}
+
+function sendAway(state: MutableCoin, atoms: bigint) {
+  const received = least(atoms, state.received);
+  const bought = least(atoms - received, state.tracked);
+  state.received -= received;
+  if (bought === 0n) return;
+  const basis = mulDiv(state.basis, bought, state.tracked);
+  state.away = { atoms: state.away.atoms + bought, basis: state.away.basis + basis, unknown: state.away.unknown || state.unknown };
+  state.tracked -= bought;
+  state.basis -= basis;
+  if (state.tracked === 0n) state.unknown = false;
+}
+
+/**
+ * An unordered movement can replace the entire inventory, even at the same balance. Bought coins it does not leave in
+ * the wallet are away at a cost nobody can tell any more: were they to come back, they are still no gift.
+ */
+function replaceInventory(state: MutableCoin, atoms: bigint) {
+  const bought = state.tracked + state.away.atoms;
+  state.away = bought > atoms ? { atoms: bought - atoms, basis: 0n, unknown: true } : NOTHING_AWAY;
+  state.basis = 0n;
+  state.tracked = atoms;
+  state.received = 0n;
+  state.unknown = atoms > 0n;
+}
+
+/** A buy or claim that does not say how many coins came: what they cost and what a sale gains is unknown, and they are no gift. */
+function acquireUnknownSize(state: MutableCoin) {
+  state.unknown = true;
+  state.realised = null;
+  state.purchased = null;
 }
 
 export type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
@@ -155,7 +197,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   const commitments = new Map<string, Commitments>();
   const coin = (assetId: string): MutableCoin => {
     let state = coins.get(assetId);
-    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, purchased: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
+    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, received: 0n, away: NOTHING_AWAY, basis: 0n, purchased: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
     return state;
   };
   const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false) => {
@@ -173,8 +215,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   const claimTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
     if (tokens === null) {
-      // The indexer always names a claim's tokens; without them what the claim delivered is unknown.
-      coin(row.asset_id).purchased = null;
+      acquireUnknownSize(coin(row.asset_id));
       return;
     }
     if (tokens === 0n) return; // a refund only (a cancelled sale): nothing acquired
@@ -215,8 +256,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
   const buyTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
     if (tokens === null) {
-      // A buy of unknown size still spent money: the total paid is unknown, never the rest alone.
-      coin(row.asset_id).purchased = null;
+      acquireUnknownSize(coin(row.asset_id));
       return;
     }
     if (tokens === 0n) return;
@@ -236,31 +276,22 @@ export function createBasisAccumulator(observer?: BasisObserver) {
       observer?.onSale(state, 0n, null, 0n);
       return;
     }
-    if (state.tracked === 0n) {
-      // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
-      state.realised = null;
-      observer?.onSale(state, 0n, null, 0n);
-      return;
-    }
+    observer?.onProceeds?.(state.asset_id, sold, proceeds);
     const held = state.tracked;
+    const fromBought = least(sold, held);
+    state.received -= least(sold - fromBought, state.received);
+    // Only coins somebody sent were sold: nothing the holder bought was gained or lost.
+    if (fromBought === 0n) return;
     const unknownBefore = state.unknown;
-    let cost: bigint;
-    if (sold >= held) {
-      // Everything the ledger accounts for is gone; nothing of unknown cost is left in it.
-      cost = state.basis;
-      state.basis = 0n;
-      state.tracked = 0n;
-      state.unknown = false;
-    } else {
-      const kept = mulDiv(state.basis, held - sold, held);
-      cost = state.basis - kept;
-      state.basis = kept;
-      state.tracked = held - sold;
-    }
-    // Selling more than the ledger saw arrive: some of it came by a transfer in, at no known cost.
-    const profit = row.pnl_cost_unknown || proceeds === null || unknownBefore || sold > held ? null : proceeds - cost;
+    const kept = mulDiv(state.basis, held - fromBought, held);
+    const cost = state.basis - kept;
+    state.basis = kept;
+    state.tracked = held - fromBought;
+    // Everything bought is gone; nothing of unknown cost is left in it.
+    if (state.tracked === 0n) state.unknown = false;
+    const profit = row.pnl_cost_unknown || proceeds === null || unknownBefore ? null : mulDiv(proceeds, fromBought, sold) - cost;
     state.realised = state.realised === null || profit === null ? null : state.realised + profit;
-    observer?.onSale(state, cost, profit, sold);
+    observer?.onSale(state, cost, profit, fromBought);
     // A later closed lot can have a known result even when a prior sale was unpriced.
     return profit;
   };
@@ -279,8 +310,13 @@ export function createBasisAccumulator(observer?: BasisObserver) {
       case "pnl_transfer_out":
       case "pnl_unordered_balance": {
         const state = coin(row.asset_id);
-        moveCustody(state, row);
-        observer?.onTransfer?.(state);
+        const bought = state.tracked;
+        const atoms = BigInt(row.coin_amount!);
+        if (row.kind === "pnl_transfer_in") bringBack(state, atoms);
+        else if (row.kind === "pnl_transfer_out") sendAway(state, atoms);
+        else replaceInventory(state, atoms);
+        // Coins somebody sent, in or out, leave the bought part as it was.
+        if (row.kind === "pnl_unordered_balance" || state.tracked !== bought) observer?.onTransfer?.(state);
         break;
       }
       case "pnl_opening_balance": {
@@ -289,10 +325,14 @@ export function createBasisAccumulator(observer?: BasisObserver) {
       }
       case "trade_unresolved": {
         const state = coin(row.asset_id);
-        state.unknown = true;
-        state.realised = null;
-        state.exits = null; // it may have been a sale
-        state.purchased = null; // or a buy
+        acquireUnknownSize(state); // it may have been a buy
+        state.exits = null; // or a sale
+        break;
+      }
+      case "reward_paid": {
+        // A holder reward is the coin's own payout, not somebody's transfer: coins that cost nothing.
+        const tokens = atomsOf(row.coin_amount);
+        if (tokens !== null && tokens > 0n) acquire(coin(row.asset_id), tokens, 0n);
         break;
       }
       case "presale_commit": {

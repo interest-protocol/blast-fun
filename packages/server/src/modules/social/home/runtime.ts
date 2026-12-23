@@ -1,6 +1,6 @@
 import type { RecentBuys } from "./activity-stream.ts";
 import type { MarketSnapshot } from "./market-batch.ts";
-import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type { SmartMoneyPage, SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { optionalSource } from "../optional-source.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
@@ -141,6 +141,7 @@ function homeReadCaches() {
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     smartMoney: createReadCache<SmartMoneyPage>(HOME_PAGE_READ_TTL_MS, 128),
+    saleReplay: createReadCache<SmartMoneySale>(HOME_PAGE_READ_TTL_MS, 128),
     // One entry per fill the tape has asked about lately. The TTL matches the edge's `s-maxage`, so a
     // name withdrawn by going private is gone from both tiers within the same window.
     tradeTrader: createReadCache<TradeTraderResult>(HOME_PAGE_READ_TTL_MS, 256),

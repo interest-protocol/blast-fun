@@ -33,12 +33,14 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   let realized = 0n;
   let now = 0;
   let budget = MAX_MARKS;
+  // The PnL withholds a coin whose balance history is missing, so the line leaves it out too.
+  const covered = (id: string) => !ledger.uncoveredAssets?.has(id);
   function cut(coins: ReadonlyMap<string, CoinLedgerState>) {
     const point: Cut = { at: times[cuts.length]!, marks: [], realized };
     for (const [id, state] of coins) {
       const item = metadata.get(id);
       // An unpriced or unknown-cost coin is left out of the line; the card's ≈ already says so.
-      if (!state.tracked || state.unknown || !item || (coin && item.coin_type !== coin) || budget === 0) continue;
+      if (!state.tracked || state.unknown || !covered(id) || !item || (coin && item.coin_type !== coin) || budget === 0) continue;
       budget--;
       point.marks.push({ id, coin: item.coin_type, at: point.at, atoms: state.tracked.toString(), decimals: item.decimals, basis: state.basis });
     }
@@ -52,19 +54,21 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
       while (cuts.length < times.length && now > times[cuts.length]!) cut(coins);
     },
     onBuy(id, atoms, cost, bought) {
-      if ((bought || cost !== null) && atoms > 0n && included(id)) trades.push({ at: now, id, side: "buy", usd: cost });
+      // A holder reward costs nothing and is no trade.
+      if ((bought || (cost !== null && cost > 0n)) && atoms > 0n && included(id)) trades.push({ at: now, id, side: "buy", usd: cost });
     },
-    onSale(state, cost, gain, atoms) {
-      if (!included(state.asset_id)) return;
-      if (gain !== null) realized += gain;
-      if (atoms > 0n) trades.push({ at: now, id: state.asset_id, side: "sell", usd: gain === null ? null : cost + gain });
+    onSale(state, _cost, gain) {
+      if (gain !== null && covered(state.asset_id) && included(state.asset_id)) realized += gain;
+    },
+    onProceeds(id, atoms, proceeds) {
+      if (included(id)) trades.push({ at: now, id, side: "sell", usd: proceeds });
     },
   });
   while (cuts.length < times.length) cut(book.coins);
   return { book, cuts, trades, realized };
 }
 
-async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string; at: number }[]) {
+export async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string; at: number }[]) {
   const prices = new Map<string, string>();
   if (!requests.length) return prices;
   const { rows } = await db.read<{ coin: string; cut: string; price: string }>(`SELECT m.coin, m.at_ms::text AS cut, p.usd_price::text AS price
@@ -75,7 +79,7 @@ async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string
   return prices;
 }
 
-function spread(start: number, end: number, count: number) {
+export function spread(start: number, end: number, count: number) {
   const step = Math.max(1, (end - start) / count);
   return Array.from({ length: count + 1 }, (_, i) => Math.round(start + step * i));
 }
