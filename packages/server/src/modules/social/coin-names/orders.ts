@@ -8,7 +8,7 @@ import {
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
-import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+import { PAYMENT_SETTLES_WITHIN_MS, recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
 
 /**
  * The coin-name orders (`mission_control_coin_name`, migration 0220). One row is
@@ -157,9 +157,6 @@ export type CoinNameClaim =
   | Readonly<{ status: "paid"; order: CoinNameRecord }>
   | Readonly<{ status: "refused"; reason: "name_taken" | "reserved" | "payment_pending" | "too_many_holds" | "coin_busy" }>;
 
-/** A payment that has not shown up on chain this long after its order was made never will: its sponsorship window is far shorter. */
-export const COIN_NAME_PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
-
 /**
  * Takes a name for a coin, or says why not, under one lock with the hold
  * written before it is released. A buyer who already holds this exact name
@@ -179,9 +176,9 @@ export async function claimCoinName(
       WHERE o.buyer_address = $1 AND o.refunded_at IS NULL AND NOT o.released
         AND (o.state = 'expired' OR (o.state = 'held' AND o.holds_until <= $2::timestamptz))
         AND r.state IN ('submitted', 'unconfirmed')
-        AND o.created_at > $3::timestamptz
+        AND r.expires_at > $3::timestamptz
       LIMIT 1`,
-    [request.buyer, request.now, new Date(request.now.getTime() - COIN_NAME_PAYMENT_SETTLES_WITHIN_MS)],
+    [request.buyer, request.now, new Date(request.now.getTime() - PAYMENT_SETTLES_WITHIN_MS)],
   );
   if (pending.length > 0) return { status: "refused", reason: "payment_pending" };
   await sweepCoinNames(orders, request.now, request.buyer);
@@ -232,14 +229,17 @@ export async function claimCoinName(
   return { status: "held", order: coinNameRecordOf(row), created: true };
 }
 
-/** Stretches a hold to cover the window its payment can still execute in. False when the hold is gone or its name was banned: nobody is asked to pay for it. */
+/**
+ * Stretches a hold to cover the window its payment can still execute in. False when the hold is gone or its name was banned: nobody is asked to pay for it.
+ * It always moves the deadline, which is how a release knows bytes are out.
+ */
 export async function extendCoinNameHold(orders: CoinNameOrders, id: string, until: Date, now: Date): Promise<boolean> {
   // Waits for a ban that is being saved, so the payment is not handed out behind it.
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [COIN_NAME_CLAIM_LOCK.toString()]);
   const { rows } = await orders.write<{ id: string }>(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name mine
-        SET holds_until = GREATEST(holds_until, $2::timestamptz), updated_at = $3::timestamptz
+        SET holds_until = GREATEST(holds_until + interval '1 millisecond', $2::timestamptz), updated_at = $3::timestamptz
       WHERE id = $1::uuid AND state = 'held' AND NOT ${bannedSql("mine.name")}
       RETURNING id`,
     [id, until, now],
@@ -247,14 +247,18 @@ export async function extendCoinNameHold(orders: CoinNameOrders, id: string, unt
   return rows.length > 0;
 }
 
-/** Gives up a hold whose payment could not be built, so the name is free at once. */
+/**
+ * Gives up a hold whose payment could not be built, so the name is free at once.
+ * A hold that was extended stays: another ask of this buyer's built its payment,
+ * and they may be signing it now.
+ */
 export async function releaseCoinNameHold(orders: CoinNameOrders, id: string, now: Date): Promise<void> {
   await orders.write(
     "mission_control_coin_name",
     `UPDATE mission_control_coin_name
         SET state = 'expired', released = true, holds_until = NULL, updated_at = $2::timestamptz
-      WHERE id = $1::uuid AND state = 'held'`,
-    [id, now],
+      WHERE id = $1::uuid AND state = 'held' AND holds_until = created_at + ($3 || ' milliseconds')::interval`,
+    [id, now, String(COIN_NAME_HOLD_MS)],
   );
 }
 
@@ -336,24 +340,28 @@ export async function readCoinNameOrder(
 }
 
 /**
- * This buyer's recent lapsed orders, any name and any coin. A payment can land
- * after its hold ran out; the buy path settles such an order, or waits for one
- * still confirming, instead of charging a second 50 USDC.
+ * This buyer's lapsed orders with a payment that landed or may have, any name and
+ * any coin, however old, whether or not a sweep has relabelled them yet. A payment
+ * can land after its hold ran out; the buy path settles such an order, or waits for
+ * one still confirming, instead of charging a second 50 USDC.
  */
 export async function readOwnLapsedCoinNames(
   db: ReadableDatabase,
   request: Readonly<{ buyer: string; now: Date }>,
-): Promise<readonly (CoinNameRecord & Readonly<{ buyer: string; createdAtMs: number }>)[]> {
-  const { rows } = await db.read<OrderRow & { created_at: Date }>(
-    `SELECT ${COLUMNS}, created_at
-       FROM mission_control_coin_name
-      WHERE buyer_address = $1 AND state = 'expired' AND NOT released AND refunded_at IS NULL
-        AND created_at > $2::timestamptz - interval '1 day'
+): Promise<readonly (CoinNameRecord & Readonly<{ buyer: string }>)[]> {
+  const { rows } = await db.read<OrderRow>(
+    `SELECT ${COLUMNS}
+       FROM mission_control_coin_name o
+      WHERE buyer_address = $1 AND NOT released AND refunded_at IS NULL
+        AND (state = 'expired' OR (state = 'held' AND holds_until <= $2::timestamptz))
+        AND EXISTS (SELECT 1 FROM presale_sponsor_reservations r
+                     WHERE r.id = o.id AND r.intent = 'coin_name'
+                       AND (r.state IN ('submitted', 'unconfirmed') OR (r.state = 'executed' AND r.effects_status = 'success')))
       ORDER BY created_at DESC
       LIMIT 5`,
     [request.buyer, request.now],
   );
-  return rows.map((row) => ({ ...coinNameRecordOf(row), buyer: row.buyer_address, createdAtMs: row.created_at.getTime() }));
+  return rows.map((row) => ({ ...coinNameRecordOf(row), buyer: row.buyer_address }));
 }
 
 /** A buyer's own orders, newest first, lapsed holds included so an unclaimed payment never disappears. */

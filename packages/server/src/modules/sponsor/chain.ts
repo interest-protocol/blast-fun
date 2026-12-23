@@ -11,6 +11,7 @@ import {
   type ClientWithCoreApi,
   type SuiClientTypes,
 } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import {
   normalizeStructTag,
   normalizeSuiAddress,
@@ -314,37 +315,54 @@ export type SponsorTransactionLookup = Readonly<{
   ): Promise<SponsorExecutionEffects | null>;
 }>;
 
-/** Looks a digest up through a Core API client (the presale node); a checkpoint is not required. */
+/** A digest the node does not know, and the time that same node had reached when it said so; null when it did not say. */
+export type SponsorTransactionMissing = Readonly<{ missingAtMs: number | null }>;
+
+/**
+ * Looks a digest up through a Core API client (the presale node); a checkpoint is not required.
+ * The node's own time comes from its answer: behind a load balancer a second request can reach another node.
+ */
+export async function findSponsorTransaction(
+  client: ClientWithCoreApi,
+  digest: string,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<SponsorExecutionEffects | SponsorTransactionMissing> {
+  let result: SuiClientTypes.TransactionResult<{ effects: true }>;
+  try {
+    result = await client.core.getTransaction({ digest, include: { effects: true }, signal });
+  } catch (error) {
+    if (error instanceof TransactionError && error.reason === "notFound") return { missingAtMs: nodeTimeMs(error.cause) };
+    throw error;
+  }
+  const effects = (
+    result.$kind === "Transaction"
+      ? result.Transaction
+      : result.FailedTransaction
+  )?.effects;
+  // The node has it and cannot say how it ended: never the same as not knowing it.
+  if (!effects || effects.transactionDigest !== digest) throw new Error("The node answered without this transaction's effects.");
+  const { computationCost, storageCost, storageRebate } = effects.gasUsed;
+  return {
+    digest,
+    status: effects.status.success ? "success" : "failure",
+    gasUsed:
+      BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate),
+  };
+}
+
+/** Every answer of a Sui node carries the time of its newest checkpoint. */
+function nodeTimeMs(cause: unknown): number | null {
+  const time = cause instanceof RpcError ? Number(cause.meta["x-sui-timestamp-ms"]) : NaN;
+  return Number.isSafeInteger(time) ? time : null;
+}
+
 export function createSponsorTransactionLookup(
   client: ClientWithCoreApi,
 ): SponsorTransactionLookup {
   return Object.freeze({
-    async effects(digest, options = {}) {
-      let result: SuiClientTypes.TransactionResult<{ effects: true }>;
-      try {
-        result = await client.core.getTransaction({
-          digest,
-          include: { effects: true },
-          signal: options.signal,
-        });
-      } catch (error) {
-        if (error instanceof TransactionError && error.reason === "notFound")
-          return null;
-        throw error;
-      }
-      const effects = (
-        result.$kind === "Transaction"
-          ? result.Transaction
-          : result.FailedTransaction
-      )?.effects;
-      if (!effects || effects.transactionDigest !== digest) return null;
-      const { computationCost, storageCost, storageRebate } = effects.gasUsed;
-      return {
-        digest,
-        status: effects.status.success ? "success" : "failure",
-        gasUsed:
-          BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate),
-      };
+    async effects(digest, options) {
+      const found = await findSponsorTransaction(client, digest, options);
+      return "missingAtMs" in found ? null : found;
     },
   });
 }

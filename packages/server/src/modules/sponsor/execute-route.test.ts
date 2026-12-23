@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { RpcError } from "@mysten/sui/grpc";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { toBase64 } from "@mysten/sui/utils";
 
@@ -23,7 +24,7 @@ import {
   scaledClock,
   sponsoredBytes,
 } from "../../../test/fixtures/modules/sponsor/execute-fixtures.ts";
-import { createSponsorTransactionLookup } from "./chain.ts";
+import { createSponsorTransactionLookup, findSponsorTransaction } from "./chain.ts";
 import { PRESALE_ID } from "../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import {
   createSuiGasPoolExecutor,
@@ -1135,15 +1136,15 @@ test("the digest lookup reads the node's effects; an unknown digest is null and 
     })),
     { digest, status: "failure", gasUsed: -500n },
   );
-  assert.equal(
-    await lookup(() => ({
-      $kind: "Transaction",
-      Transaction: {
-        effects: effects(true, "9vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"),
-      },
-    })),
-    null,
-  );
+  const unread = [{ effects: effects(true, "9vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi") }, {}];
+  for (const Transaction of unread) {
+    await assert.rejects(lookup(() => ({ $kind: "Transaction", Transaction })), /without this transaction's effects/);
+  }
+  const missing = (meta: Record<string, string>) => findSponsorTransaction(client(() => {
+    throw new TransactionError("notFound", digest, { cause: new RpcError("not found", "NOT_FOUND", meta) });
+  }), digest);
+  assert.deepEqual(await missing({ "x-sui-timestamp-ms": "1797994633327" }), { missingAtMs: 1797994633327 }, "the answering node's own time");
+  assert.deepEqual(await missing({}), { missingAtMs: null });
   assert.equal(
     await lookup(() => {
       throw new TransactionError("notFound", digest);

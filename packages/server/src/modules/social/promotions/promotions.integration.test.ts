@@ -339,13 +339,13 @@ test("promoted coins: anyone can pay for the next day while this one runs", { sk
   const claim = (coinKey: string, buyer: string, now: Date, shown: Date | null) => run((orders) => claimPromotionSpot(orders, {
     coinKey, buyer, amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 24, spots: 1, shownEndMs: shown && shown.getTime(), now,
   }));
+  const statusOf = (claimed: Awaited<ReturnType<typeof claim>>) => claimed.status === "refused" ? claimed.reason : claimed.status;
   const pay = async (coinKey: string, buyer: string, digest: string, now: Date, shown: Date | null = null) => {
     const claimed = await claim(coinKey, buyer, now, shown);
-    if (claimed.status !== "held") return claimed.reason;
+    if (claimed.status !== "held") return statusOf(claimed);
     const settled = await run((orders) => settlePromotion(orders, { id: claimed.order.promotion_id, digest, spots: 1, now }));
     return settled.status === "paid" ? settled.order : settled.status;
   };
-  const statusOf = (claimed: Awaited<ReturnType<typeof claim>>) => claimed.status === "refused" ? claimed.reason : claimed.status;
   const days = (order: Awaited<ReturnType<typeof pay>>) =>
     typeof order === "string" ? order : [order.started_at_ms, order.ends_at_ms];
   try {
@@ -376,6 +376,43 @@ test("promoted coins: anyone can pay for the next day while this one runs", { sk
     assert.deepEqual((await run((orders) => readBuyerPromotions(orders, BUYER))).map(({ state, ends_at_ms }) => [state, ends_at_ms]).at(-1), ["ended", at(24).getTime()],
       "a day that already ran keeps its record");
     assert.deepEqual(await run((orders) => readPromotionOffer(orders, at(25))), { taken: 0, freeAtMs: null });
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** The buying route looks for an earlier payment before the lock; a hold that lapses after that look is caught under it. */
+test("promoted coins: a hold that lapsed with a payment on its way never makes way for a second order", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "promotions-owed-test");
+  const run = <Result>(operation: (orders: PromotedOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-promoted")), { label: "promotions-owed-test" });
+  const bought = new Date("2026-12-11T12:00:00.000Z");
+  const claim = (now: Date) => run((orders) => claimPromotionSpot(orders, {
+    coinKey: CURVE, buyer: BUYER, amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 24, spots: 4, shownEndMs: null, now,
+  }));
+  try {
+    const held = await claim(bought);
+    assert.ok(held.status === "held");
+    const id = held.order.promotion_id;
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state, tx_bytes, digest)
+       VALUES ($1::uuid, 'did:privy:promotions-test', $2, NULL, 'promote', 1000, $4, $4, 'submitted', '\\x00'::bytea, $3)`,
+      [id, BUYER, DIGEST, bought],
+    );
+    const lapsed = new Date(bought.getTime() + PROMOTION_HOLD_MS + 1_000);
+    const muchLater = new Date(bought.getTime() + 3_600_000);
+    assert.deepEqual(await claim(lapsed), { status: "owed" }, "it may still land");
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [id]);
+    assert.deepEqual(await claim(muchLater), { status: "owed" }, "it landed");
+    await web.query("UPDATE presale_sponsor_reservations SET state = 'submitted', effects_status = NULL, gas_used = NULL WHERE id = $1::uuid", [id]);
+    const fresh = await claim(muchLater);
+    assert.ok(fresh.status === "held" && fresh.created, "a payment that never reached Sui does not block the coin for ever");
   } finally {
     await web.end();
     await database.drop();

@@ -6,9 +6,10 @@ import {
   withTransaction,
   type ModuleTransaction,
 } from "@blast/core/modules/database/transaction.ts";
-import type {
-  ReplaceableSponsorIntent,
-  SponsorIntent,
+import {
+  recordsBudgetAttempt,
+  type ReplaceableSponsorIntent,
+  type SponsorIntent,
 } from "@blast/core/modules/sponsor/intents.ts";
 
 /** Unexpired, unexecuted reservations one Privy account may hold at once. */
@@ -345,7 +346,7 @@ export class PostgresSponsorReservations implements SponsorReservationStore {
                 claim.deploymentFingerprint ?? null,
               ],
             );
-          if (inserted.rows[0] && claim.id && claim.completion) {
+          if (inserted.rows[0] && claim.id && claim.completion && recordsBudgetAttempt(claim.intent)) {
             const completed = await transaction.forModule(MODULE).write("presale_sponsor_budget_attempts",
               `UPDATE presale_sponsor_budget_attempts SET state = 'completed', completed_at = $2
                WHERE reservation_id = $1::uuid AND state = 'started'`, [claim.id, now]);

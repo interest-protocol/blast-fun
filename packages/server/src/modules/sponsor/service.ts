@@ -50,6 +50,7 @@ import {
   capsNetStorage,
   hasDailySponsorshipLimit,
   namesPresale,
+  recordsBudgetAttempt,
   recoversByKey,
   sponsorPolicyKind,
   type KeyedSponsorIntent,
@@ -417,6 +418,7 @@ async function recoverReservation(reservations: SponsorReservationStore, request
   if (!reservations.completed) throw new PresaleRouteError("service_unavailable");
   const retained = await reservations.completed(request.reservationId);
   if (!retained) {
+    if (!recordsBudgetAttempt(intent)) return null;
     if (!reservations.budgetAttempt) throw new PresaleRouteError("service_unavailable");
     const attempt = await reservations.budgetAttempt(request.reservationId);
     if (attempt?.state === "refused" && attempt.refusalReason) throw new KeyedSponsorRefusal(attempt.refusalReason);
@@ -575,6 +577,28 @@ async function retainedReservation(
   return recoverReservation(dependencies.reservations, { reservationId: request.reservationId, accountKey: sponsorAccountKey(request.caller), sender: request.sender }, request.intent);
 }
 
+/**
+ * Two asks for one order can build at once: the first to claim wins, and the other
+ * answers its bytes. A budgeted intent has its own reconciliation (`requireKeyedClaim`).
+ */
+async function firstAnswer(dependencies: PresaleSponsorServiceDependencies, request: SponsorKindRequest): Promise<SponsorResponse | null> {
+  return recordsBudgetAttempt(request.intent) ? null : retainedReservation(dependencies, request);
+}
+
+/** Step 6: at most two open reservations. Answers when the slot that filled the account is this very order's. */
+async function requireOpenSlot(
+  dependencies: PresaleSponsorServiceDependencies,
+  request: SponsorKindRequest,
+  did: string,
+  now: Date,
+): Promise<SponsorResponse | null> {
+  const open = await dependencies.reservations.open(did, now);
+  if (open.count < MAX_OPEN_SPONSOR_RESERVATIONS) return null;
+  const first = await firstAnswer(dependencies, request);
+  if (first) return first;
+  throw openCapExceeded(open.nextExpiry, now);
+}
+
 /** Step 5: the intent's target policy. Server-built kinds (`trusted`, and `sponsorServerCommit`'s) never reach the public route. */
 async function policyDecision(inputs: PolicyInputs) {
   const { body, kind } = inputs;
@@ -713,18 +737,19 @@ async function firstKeyedBudgetAttempt(
   throw new PresaleRouteError("service_unavailable", { retryAfterSeconds: 60 });
 }
 
-/** Step 9b's shared budgets. A keyed withdrawal records a definite refusal before it answers. */
+/** Step 9b's shared budgets. A recorded attempt (`attemptId`) keeps a definite refusal before it answers. */
 async function countBudgets(
   dependencies: PresaleSponsorServiceDependencies,
   request: SponsorKindRequest,
+  attemptId: string | undefined,
   ipCounted: boolean,
   clock: () => Date,
 ): Promise<void> {
   try {
     await countSponsorBudgets(dependencies.limits, request, ipCounted);
   } catch (error) {
-    if (request.reservationId !== undefined && error instanceof DefiniteSponsorBudgetRefusal) {
-      await dependencies.reservations.refuseBudgetAttempt!(request.reservationId, error.bucket as SponsorBudgetRefusal, clock());
+    if (attemptId !== undefined && error instanceof DefiniteSponsorBudgetRefusal) {
+      await dependencies.reservations.refuseBudgetAttempt!(attemptId, error.bucket as SponsorBudgetRefusal, clock());
       throw new KeyedSponsorRefusal(error.bucket as SponsorBudgetRefusal);
     }
     // A thrown limiter error leaves consumption ambiguous; never reset or recount it.
@@ -732,16 +757,16 @@ async function countBudgets(
   }
 }
 
-/** A keyed withdrawal whose slot claim failed records the refusal, so its identity never retries the budgets. */
+/** A recorded attempt whose slot claim failed records the refusal, so its identity never retries the budgets. */
 async function requireKeyedClaim(
   dependencies: PresaleSponsorServiceDependencies,
-  reservationId: string,
+  attemptId: string,
   status: Awaited<ReturnType<SponsorReservationStore["claim"]>>["status"],
   clock: () => Date,
 ): Promise<void> {
   if (status === "claimed") return;
   const reason = status === "full" ? "open_reservations" : "claim_busy";
-  await dependencies.reservations.refuseBudgetAttempt!(reservationId, reason, clock());
+  await dependencies.reservations.refuseBudgetAttempt!(attemptId, reason, clock());
   throw new KeyedSponsorRefusal(reason);
 }
 
@@ -779,15 +804,15 @@ async function requireDailyExecution(
   });
 }
 
-/** Step 10's outcomes: a refused keyed claim is recorded; a full or busy slot refuses. */
+/** Step 10's outcomes: a refused claim is kept on its recorded attempt; a full or busy slot refuses. */
 async function requireClaimed(
   dependencies: PresaleSponsorServiceDependencies,
-  reservationId: string | undefined,
+  attemptId: string | undefined,
   claim: SponsorClaimResult,
   claimedAt: Date,
   clock: () => Date,
 ): Promise<Extract<SponsorClaimResult, { status: "claimed" }>> {
-  if (reservationId !== undefined) await requireKeyedClaim(dependencies, reservationId, claim.status, clock);
+  if (attemptId !== undefined) await requireKeyedClaim(dependencies, attemptId, claim.status, clock);
   if (claim.status === "full")
     throw openCapExceeded(claim.nextExpiry, claimedAt);
   // Another request of this account held the claim lock past the lock timeout (B-005).
@@ -831,9 +856,8 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
 
     // Step 6 here refuses early, before simulation; the claim rechecks it under the account's lock (Q-001).
     const checkedAt = clock();
-    const open = await dependencies.reservations.open(did, checkedAt);
-    if (open.count >= MAX_OPEN_SPONSOR_RESERVATIONS)
-      throw openCapExceeded(open.nextExpiry, checkedAt);
+    const answered = await requireOpenSlot(dependencies, request, did, checkedAt);
+    if (answered) return answered;
 
     if (hasDailySponsorshipLimit(body.intent)) await requireDailyExecution(dependencies, did, checkedAt);
 
@@ -863,15 +887,17 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
     const budget = gasBudget(simulation, presalePackages, cap, capsNetStorage(body.intent));
 
     checkSigningTime(body.intent, body.validBeforeMs, clock);
-    if (request.reservationId !== undefined) {
-      const completed = await firstKeyedBudgetAttempt(dependencies, request, request.reservationId, clock());
+    // Only an intent with shared budgets records its one attempt at them; a boost or a name is keyed by its order alone.
+    const attemptId = recordsBudgetAttempt(body.intent) ? request.reservationId : undefined;
+    if (attemptId !== undefined) {
+      const completed = await firstKeyedBudgetAttempt(dependencies, request, attemptId, clock());
       if (completed) return completed;
     }
     // Step 9b: the shared budgets, only now that the kind is allowed and simulates within the cap.
-    await countBudgets(dependencies, request, options.ipCounted, clock);
+    await countBudgets(dependencies, request, attemptId, options.ipCounted, clock);
 
     // Legacy flows claim and complete in separate short writes. A keyed
-    // withdrawal stores its reservation, bytes and budget completion atomically.
+    // request stores its reservation and bytes, and completes its recorded attempt, atomically.
     // Nothing is reserved elsewhere: the sponsor address balance pays at execute.
     const claimedAt = clock();
     const transactionBytes = build(budget);
@@ -891,7 +917,9 @@ function sponsorKind(dependencies: PresaleSponsorServiceDependencies) {
       },
       claimedAt,
     );
-    const claim = await requireClaimed(dependencies, request.reservationId, claimResult, claimedAt, clock);
+    const first = claimResult.status === "claimed" ? null : await firstAnswer(dependencies, request);
+    if (first) return first;
+    const claim = await requireClaimed(dependencies, attemptId, claimResult, claimedAt, clock);
 
     // Keyed workflows insert the bytes with the reservation. A crash cannot leave
     // an ambiguous gas reservation before its bytes are durable. There is no external
