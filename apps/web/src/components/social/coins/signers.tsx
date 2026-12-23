@@ -38,8 +38,10 @@ function createSuiWallet(runtime: PrivyRuntime): Promise<void> {
 
 /** Asks Privy itself first: an earlier try may have made the wallet and lost the answer, which this page's copy would not show. */
 async function createMissingSuiWallet({ user, refreshUser, createWallet }: PrivyRuntime): Promise<void> {
+  const signal = accountSwitchSignal;
   const latest = refreshUser ? await refreshPrivyUser(refreshUser) : user;
-  if (latest?.id !== user?.id) throw new Error("The active account changed.");
+  // Switching to another wallet leaves Privy signed in as the same user, so the switch itself is checked too.
+  if (signal.aborted || latest?.id !== user?.id) throw new Error("The active account changed.");
   if (!hasEmbeddedSuiWallet(latest)) await createWallet({ chainType: "sui" });
 }
 

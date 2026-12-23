@@ -5,6 +5,7 @@ import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from "re
 
 import { BridgeView } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import { answerInTime } from "#web/lib/answer-in-time.ts";
 
 import { useBridge } from "../../bridge/bridge-context.tsx";
 import { walletCoinViews } from "../../coins/coin-model.ts";
@@ -21,7 +22,9 @@ export type BridgePanelProps = {
 };
 
 // The Mayan SDK, ethers and web3.js load only when someone opens the Bridge tab.
-const loadLive = () => import("./BridgeLive.tsx");
+// A download that hangs ends as a failed one, whose button tries again.
+const CODE_WAIT_MS = 30_000;
+const loadLive = () => answerInTime(() => import("./BridgeLive.tsx"), CODE_WAIT_MS, "Bridge took too long to load.");
 // Shared across opens, so a reopened tab does not suspend again.
 let lazyLive = lazy(loadLive);
 const noToken = async () => null;

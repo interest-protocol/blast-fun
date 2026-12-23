@@ -12,6 +12,7 @@ import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { answerInTime } from "#web/lib/answer-in-time.ts";
 
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { loadWallet, warmWallet } from "./wallet-code.ts";
@@ -19,7 +20,10 @@ import { WalletFrame } from "./WalletFrame.tsx";
 import { closeWallet, showWallet, useWallet, type WalletPlace } from "./wallet-store.ts";
 import styles from "./WalletHost.module.css";
 
-const OpenWallet = lazy(() => loadWallet().then(
+/** A download that hangs is said to have failed, or the window would wait without a way on. */
+const CODE_WAIT_MS = 20_000;
+
+const OpenWallet = lazy(() => answerInTime(loadWallet, CODE_WAIT_MS, "The wallet took too long to load.").then(
   ({ OpenWallet }) => ({ default: OpenWallet }),
   () => ({ default: WalletUnavailable }),
 ));
@@ -35,7 +39,7 @@ function WalletWait({ tab }: Readonly<{ tab: WalletTab }>) {
   );
 }
 
-/** Only a failed download reaches this. A page that lost its code needs a reload. */
+/** Only a failed or hanging download reaches this. A page that lost its code needs a reload. */
 function WalletUnavailable({ place }: Readonly<{ place: WalletPlace }>) {
   useEffect(() => {
     closeWallet(place);

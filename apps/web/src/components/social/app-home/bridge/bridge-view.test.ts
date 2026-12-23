@@ -79,7 +79,11 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
 
   const refunded = statusStep({ ...input, state: "refunded" });
   assert.equal(refunded.title, "Refunded");
-  assert.equal(refunded.receipt, null);
+  // Neither ending claims the estimated fee, and neither takes its line away: the button under it stays.
+  for (const state of ["refunded", "failed"] as const) {
+    assert.deepEqual(statusStep({ ...input, state }).receipt, { fee: "—", took: "" });
+    assert.deepEqual(statusStep({ ...input, state, fee: null }).receipt, statusStep({ ...input, fee: null }).receipt);
+  }
   // An MCTP refund pays USDC, not the 100 USDC or ETH sent: the line names where it went, not the sent amount.
   assert.equal(refunded.sub, "Back as USDC to Blast");
 

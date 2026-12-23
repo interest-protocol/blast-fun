@@ -1,8 +1,11 @@
 /* The wallet's line is as tall before its address is read as after it (CopyAddress, a small button). */
-.wallet { display: grid; min-block-size: 2rem; }
+.wallet { display: grid; align-items: center; block-size: 2rem; }
 
 /*
  * Bridge keeps one height, as in the phone sheet: this window is centred, so growing would move all of it.
  * The scrollbar's space is kept too, or Recent landing would narrow every field.
  */
 .bridge.bridge { block-size: min(43rem, calc(100vh - 4rem)); scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) {
+  .bridge.bridge { overflow-y: scroll; }
+}

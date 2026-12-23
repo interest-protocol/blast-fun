@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore } fr
 
 import type { LinkStatus } from "#web/components/telegram/client.ts";
 import type { SuiRecoveryTarget } from "#web/components/mission-control/privy-embedded-wallet.ts";
+import { answerInTime } from "#web/lib/answer-in-time.ts";
 import type { WalletMode } from "./privy-wallet-picker.ts";
 
 /**
@@ -102,19 +103,12 @@ export const PRIVY_CLICK_TIMEOUT_MS = 15_000;
  * timeout ends only this click's wait; it never stops Privy or marks its start failed.
  */
 export function startPrivy(load: PrivySession["load"]): Promise<PrivyRuntime> {
-  return answerInTime(load, "Privy is taking too long to start. Try again.");
+  return answerInTime(load, PRIVY_CLICK_TIMEOUT_MS, "Privy is taking too long to start. Try again.");
 }
 
 /** The account as Privy has it now, under the same limit: asked again, it starts a new read. */
 export function refreshPrivyUser(refresh: () => Promise<User>): Promise<User> {
-  return answerInTime(refresh, "Privy is taking too long to answer. Try again.");
-}
-
-function answerInTime<Answer>(ask: () => Promise<Answer>, late: string): Promise<Answer> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(late)), PRIVY_CLICK_TIMEOUT_MS);
-    ask().finally(() => clearTimeout(timer)).then(resolve, reject);
-  });
+  return answerInTime(refresh, PRIVY_CLICK_TIMEOUT_MS, "Privy is taking too long to answer. Try again.");
 }
 
 /** The Privy session above (`PrivySessionProvider`), or a signed-out one without it. */

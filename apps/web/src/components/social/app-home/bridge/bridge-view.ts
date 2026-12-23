@@ -224,7 +224,9 @@ export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announc
     return {
       ...shared, state: "refund", progress: 1,
       sub: input.state === "refunded" ? `Back ${input.refundedTo}` : "Nothing left your wallet",
-      route: { ...route, got: "—" }, receipt: null,
+      route: { ...route, got: "—" },
+      // The fee that was estimated does not apply, but its line stays, so the button does too.
+      receipt: { ...receipt, fee: receipt.fee && "—" },
     };
   }
   const { left, progress } = bridging(input);
