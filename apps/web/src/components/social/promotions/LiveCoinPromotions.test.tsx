@@ -223,6 +223,18 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   assert.equal(calls.length, asked, "no order until Pay itself is pressed");
 });
 
+test("a boost refused for want of a spot can be paid for once one opens, without a press to ask", async (t) => {
+  let free: number | null = null;
+  const read = { ends_at_ms: null, get offer() { return { ...offer, taken: free === null ? 1 : 4, free_at_ms: free }; } };
+  const { form, button } = await sentCard(t, 11, { read, settle: expired, buy: () => { free = Date.now() + 700; return Response.json({ status: "refused", reason: "no_spot" }); } });
+  const press = async (label: string) => { const found = await button(label); await act(() => found.click()); };
+  await press("Boost 25 SUI");
+  await press("Pay 25 SUI");
+  await waitFor(() => form()?.textContent!.includes("All spots are taken") || null, "the refusal");
+  await button("Pay 25 SUI");
+  assert.ok(!form()!.textContent!.includes("promotion_no_spot"));
+});
+
 test("two cards confirm one payment once, and the form that is open keeps its receipt", async (t) => {
   let settle = expired;
   const { toasts, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") }, 2);

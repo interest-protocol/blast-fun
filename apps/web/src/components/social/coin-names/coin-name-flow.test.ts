@@ -26,7 +26,7 @@ const said = (reason: Parameters<typeof coinNameRefusal>[0]) => {
 };
 
 test("the button says why, and the line above says what to do", () => {
-  assert.deepEqual(said("not_ticker"), ["Start with x69", "A name starts with the coin’s ticker."]);
+  assert.deepEqual(said("not_ticker"), ["Start with x69", "Try x69army."]);
   assert.deepEqual(said("name_taken"), ["Name is taken", "Try another ending."]);
   assert.deepEqual(said("cannot_pay"), ["Not enough USDC", "Add USDC to your Blast wallet."]);
   assert.deepEqual(said("reserved"), ["Name is reserved", "Try another ending."]);
@@ -36,5 +36,5 @@ test("a payment that lost its name says a refund is coming, and one still confir
   const taken = coinNameOutcome({ status: "refused", reason: "paid_name_taken" }, "x69", "X69");
   assert.ok("error" in taken && taken.error.includes("We’ll refund you") && taken.error.includes("coin_name_paid_name_taken"));
   const pending = coinNameOutcome({ status: "refused", reason: "payment_pending" }, "x69", "X69");
-  assert.ok("error" in pending && pending.error.includes("you won’t pay twice") && !pending.error.includes("didn’t go through"));
+  assert.ok("error" in pending && pending.error.includes("You won’t pay twice") && !pending.error.includes("didn’t go through"));
 });

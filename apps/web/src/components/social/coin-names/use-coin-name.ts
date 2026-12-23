@@ -20,9 +20,9 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
-import { failedButton, purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
-import { readCoinName } from "./coin-names-client.ts";
-import { buyCoinName } from "./coin-name-flow.ts";
+import { blockedBy, failedButton, purchaseFailure } from "../purchase-failure.ts";
+import { NAMES_CLOSED, readCoinName } from "./coin-names-client.ts";
+import { buyCoinName, checkCoinName, type CoinNameFailure, type CoinNameOutcome } from "./coin-name-flow.ts";
 
 const NAME_STALE_MS = 30_000;
 
@@ -58,7 +58,7 @@ export function coinNamePrice(offer: CoinNameOffer): CoinPriceValue {
 }
 
 /** `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render). */
-type Phase = Readonly<{ step: string; failure: PurchaseFailure | null; bought: Readonly<{ record: CoinNameRecord; until: string }> | null }>;
+type Phase = Readonly<{ step: string; failure: CoinNameFailure | null; bought: Readonly<{ record: CoinNameRecord; until: string }> | null }>;
 const READY: Phase = { step: "", failure: null, bought: null };
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -89,7 +89,12 @@ function useAvailability(name: string, issue: CoinNameIssue | null): CoinNameAva
  * Buying a name: the form's props through picking, paying and the bought
  * state, and the Privy signer bridge's callback. The money path is `buyCoinName`.
  */
-export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentProps<typeof CoinNameForm>["coin"]; offer: CoinNameOffer }>): Readonly<{
+export function useCoinNamePurchase({ coin, offer, onSale }: Readonly<{
+  coin: ComponentProps<typeof CoinNameForm>["coin"];
+  offer: CoinNameOffer;
+  /** False once the sale closed under an open form, which still shows its last offer. */
+  onSale: boolean;
+}>): Readonly<{
   bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof CoinNameForm>;
 }> {
@@ -115,7 +120,18 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
     if (!paying) {
       return setPhase({ ...READY, failure: purchaseFailure("Your Blast wallet is getting ready.", { code: "coin_name_wallet_missing" }) });
     }
-    const outcome = await buyCoinName({ ...paying, coinKey, name, symbol, offer, onStep });
+    finish(await buyCoinName({ ...paying, coinKey, name, symbol, offer, onStep }));
+  }
+
+  /** What became of a payment that has no answer yet. Pays nothing. */
+  async function check(order: string) {
+    const { getAccessToken } = viewer;
+    if (phase.step || !getAccessToken) return;
+    setPhase({ ...phase, step: "Confirming" });
+    finish(await checkCoinName({ getAccessToken }, order, name, symbol));
+  }
+
+  function finish(outcome: CoinNameOutcome) {
     const landed = "bought" in outcome ? outcome.bought : outcome.earlier;
     if (landed) {
       // The shared read is edge-cached for up to a minute; the buyer sees their name now. Written under the
@@ -138,27 +154,35 @@ export function useCoinNamePurchase({ coin, offer }: Readonly<{ coin: ComponentP
     setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
   }
 
+  const waitsFor = blockedBy(phase.failure);
+
   /** A press while Pay is off: reads again what stood in the way, and pays nothing. */
   async function recheck() {
-    const { failure } = phase;
-    if (phase.step || failure === null || typeof failure.next === "string") return;
+    if (phase.step) return;
     setPhase({ ...phase, step: "Checking" });
-    if (failure.next.about === "balance") {
-      if (!await holds(USDC_COIN_TYPE, BigInt(offer.price_units))) return setPhase({ ...READY, failure });
+    if (onSale && waitsFor === "balance") {
+      if (!await holds(USDC_COIN_TYPE, BigInt(offer.price_units))) return setPhase({ ...phase, step: "" });
     } else await queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
     setPhase(READY);
   }
 
+  const unanswered = phase.failure?.unanswered;
+  // Another name changes neither the buyer's balance nor the sale.
+  const keptOnEdit = waitsFor === "balance" || waitsFor === "sale";
+  const button = failedButton(phase.failure, () => void recheck());
+  const closed = !onSale && unanswered === undefined;
   const record = phase.bought?.record ?? null;
   const shown = record?.name ?? name;
   return {
     bridge,
     form: {
       coin, name: shown, availability, price: coinNamePrice(offer), days: offer.days, signedIn,
-      onName: (next) => { setName(next); if (!phase.step) setPhase(READY); },
+      onName: (next) => { setName(next); if (!phase.step && !keptOnEdit) setPhase(READY); },
       problem: issue && !record ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
-      step: phase.step, error: phase.failure?.error ?? "", ...failedButton(phase.failure, () => void recheck()),
-      onPay: () => void pay(),
+      step: phase.step, error: closed ? "" : phase.failure?.error ?? "",
+      press: button.press,
+      block: closed ? { reason: NAMES_CLOSED, goTo: () => void recheck() } : button.block,
+      onPay: () => void (unanswered === undefined || !signedIn ? pay() : check(unanswered)),
       bought: phase.bought && record ? {
         until: phase.bought.until,
         digest: record.digest,

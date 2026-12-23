@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
-import { tickerStem, type CoinNameOffer } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
 import { CoinNameForm } from "#web/components/blast-ui/blocks/coin/CoinNameForm.tsx";
 import { CoinPromotions, type BoostStatus, type CoinNameStatus } from "#web/components/blast-ui/blocks/coin/CoinPromotions.tsx";
@@ -128,7 +128,7 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
 
 function useNameStatus(coin: PromotedCoin): CoinNameStatus | "pending" | null {
   const { live, offer, pending } = useCoinNameRead(promotionKeys(coin).name);
-  const sale = useSale(offer, coinNamePrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} />);
+  const sale = useSale(offer, coinNamePrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} />);
   if (pending) return "pending";
   if (!live && !sale) return null;
   return {
@@ -144,7 +144,7 @@ function BoostPurchase(props: Parameters<typeof usePromotionPurchase>[0]) {
   return <>{bridge ? <PrivyCoinSignerBridge onChange={bridge} /> : null}<BoostForm {...form} /></>;
 }
 
-function CoinNamePurchase(props: Readonly<{ coin: PromotedCoin; offer: CoinNameOffer }>) {
+function CoinNamePurchase(props: Parameters<typeof useCoinNamePurchase>[0]) {
   const { bridge, form } = useCoinNamePurchase(props);
   return <>{bridge ? <PrivyCoinSignerBridge onChange={bridge} /> : null}<CoinNameForm {...form} /></>;
 }

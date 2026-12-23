@@ -37,6 +37,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   signedIn: boolean;
   /** What the payment is waiting for: "Approve in your wallet", "Confirming". Empty while nothing runs. */
   step: string;
+  /** `check`: a payment was sent and its result is not known yet, so the name stays as it is and nothing more can be paid. */
   press: PurchasePress;
   /** Why the server refused, in the button's words. Without a `goTo` a press goes back to the name. */
   block: ActionBlock | null;
@@ -50,7 +51,9 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   const field = useRef<HTMLInputElement>(null);
   const input = `${id}-name`;
   const length = days === 365 ? "one year" : `${days} days`;
-  const toFix = problem ?? (availability === "taken" ? NAME_TAKEN : null);
+  const checking = press === "check";
+  // What the server said about this purchase comes before what the field says about the name.
+  const toFix = checking || block ? null : problem ?? (availability === "taken" ? NAME_TAKEN : null);
   const status = statusOf({ name, toFix, availability, error, bought });
   const editName = () => field.current?.focus();
   return <form className={styles.form} aria-label={`Name for $${coin.symbol}`} onSubmit={(event) => event.preventDefault()}>
@@ -58,7 +61,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
       <label htmlFor={input} className={styles.prefix}>blast.fun/coin/</label>
       <span className={styles.line}>
         <CoinMark coin={{ ...coin, round: false }} size={32} showInitial />
-        <TextField ref={field} id={input} variant="display" value={name} maxLength={20} readOnly={step !== "" || bought !== null} autoCapitalize="none" autoComplete="off" spellCheck={false}
+        <TextField ref={field} id={input} variant="display" value={name} maxLength={20} readOnly={step !== "" || checking || bought !== null} autoCapitalize="none" autoComplete="off" spellCheck={false}
           aria-describedby={`${id}-status`}
           onChange={(event) => onName(event.currentTarget.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />
       </span>
@@ -71,7 +74,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
       <TransactionButton digest={bought?.digest ?? null} />
       <PurchaseAction type="submit" price={price} signedIn={signedIn} press={press} step={step} after={bought ? "Copy link" : null}
         block={toFix ? { reason: toFix.reason, tone: name === "" ? "fill" : "wrong", goTo: editName } : block && { goTo: editName, ...block }}
-        waiting={availability === "checking" || availability === null}
+        waiting={!checking && (availability === "checking" || availability === null)}
         onPress={bought ? bought.onCopy : onPay} aria-describedby={`${id}-status`} />
     </div>
     <div className={styles.rules}>
@@ -86,8 +89,8 @@ function statusOf({ name, toFix, availability, error, bought }: Readonly<{
   name: string; toFix: CoinNameProblem | null; availability: CoinNameAvailability; error: string; bought: Readonly<{ until: string }> | null;
 }>): PurchaseStatusLine | null {
   if (bought) return { tone: "up", text: `Yours until ${bought.until}.` };
-  if (error) return { tone: "down", text: error };
   if (toFix) return { tone: "warn", text: toFix.todo };
+  if (error) return { tone: "down", text: error };
   switch (availability) {
     case "available": return { tone: "up", text: `${name} is available.` };
     case "checking": return { tone: "ink", text: `Checking ${name}…` };

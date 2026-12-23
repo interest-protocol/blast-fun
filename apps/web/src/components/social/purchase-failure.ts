@@ -18,6 +18,11 @@ export function purchaseFailure(message: string, diagnostic: ErrorDiagnostic, ne
 /** A refusal's sentence, which never repeats the button, and what the button says. */
 export type Refusal = Readonly<{ text: string; next: AfterFailure }>;
 
+/** What Pay waits for after a refusal; null when a press can act. */
+export function blockedBy(failure: PurchaseFailure | null): PurchaseBlock["about"] | null {
+  return failure === null || typeof failure.next === "string" ? null : failure.next.about;
+}
+
 /** The form's button after a failure. `recheck` asks again whether Pay can work; a name to change is the form's own field. */
 export function failedButton(failure: PurchaseFailure | null, recheck: () => void): Readonly<{ press: PurchasePress; block: ActionBlock | null }> {
   if (failure === null) return { press: "pay", block: null };

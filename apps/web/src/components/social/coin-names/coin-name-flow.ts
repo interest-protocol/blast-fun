@@ -8,19 +8,32 @@ import { coinNameRefusal, orderCoinName, settleCoinName } from "./coin-names-cli
 
 /**
  * Where a purchase ended: the name bought, or why not.
+ * `unanswered`: the order whose payment was sent and has no answer yet, to ask about before anything else is paid.
  * `earlier`: a name an earlier payment of this buyer's turned out to have bought, while this one was not.
  */
-export type CoinNameOutcome = Readonly<{ bought: CoinNameRecord } | (PurchaseFailure & { earlier?: CoinNameRecord })>;
+export type CoinNameFailure = PurchaseFailure & Readonly<{ unanswered?: string; earlier?: CoinNameRecord }>;
+export type CoinNameOutcome = Readonly<{ bought: CoinNameRecord }> | CoinNameFailure;
 
-/** A settled order as an outcome: only `paid` is a name. Pressing Pay again re-settles the same order, never charges twice. */
+/** A settled order as an outcome: only `paid` is a name. */
 export function coinNameOutcome(record: CoinNameSettleResponse, name: string, symbol: string): CoinNameOutcome {
   if ("status" in record) {
     const { text, next } = coinNameRefusal(record.reason, name, symbol);
     return purchaseFailure(text, { code: `coin_name_${record.reason}` }, next);
   }
   if (record.state === "paid") return { bought: record };
-  if (record.state === "held") return purchaseFailure("Still confirming your payment. You won’t pay twice.", { code: "coin_name_pending" }, "check");
+  if (record.state === "held") return stillConfirming(record.order_id);
   return purchaseFailure("The payment didn’t go through.", { code: "coin_name_not_paid" });
+}
+
+function stillConfirming(order: string): CoinNameFailure {
+  return { ...purchaseFailure("Still confirming your payment. You won’t pay twice.", { code: "coin_name_pending" }, "check"), unanswered: order };
+}
+
+/** Asks what became of an order's payment, and pays nothing. */
+export async function checkCoinName(api: SocialApiOptions, order: string, name: string, symbol: string): Promise<CoinNameOutcome> {
+  const record = await pollSettlement(() => settleCoinName(api, order), (current) => !("status" in current) && current.state === "held");
+  if (record === null) return { ...purchaseFailure("Couldn’t confirm the payment yet. You won’t pay twice.", { code: "coin_name_settle_unavailable" }, "check"), unanswered: order };
+  return "status" in record && record.reason === "payment_pending" ? stillConfirming(order) : coinNameOutcome(record, name, symbol);
 }
 
 /**
@@ -50,7 +63,5 @@ export async function buyCoinName(request: Readonly<{
   if (!("status" in answer) || answer.status === "refused") return coinNameOutcome(answer, name, symbol);
   if (answer.price_units !== offer.price_units || answer.days !== offer.days) return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "coin_name_price_changed" }, "pay");
   const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep });
-  if (unpaid !== null) return { error: unpaid, next: "retry" };
-  const record = await pollSettlement(() => settleCoinName(api, answer.order_id), (current) => !("status" in current) && current.state === "held");
-  return record ? coinNameOutcome(record, name, symbol) : purchaseFailure("Couldn’t confirm the payment yet. You won’t pay twice.", { code: "coin_name_settle_unavailable" }, "check");
+  return unpaid === null ? checkCoinName(api, answer.order_id, name, symbol) : { error: unpaid, next: "retry" };
 }

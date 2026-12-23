@@ -12,7 +12,7 @@ export const NAME_TAKEN: CoinNameProblem = { reason: "Name is taken", todo: "Try
 export function coinNameProblem(issue: CoinNameIssue, name: string, ticker: string): CoinNameProblem {
   switch (issue) {
     case "invalid": return { reason: name === "" ? "Enter a name" : "Name isn’t allowed", todo: "Use lowercase letters and numbers, up to 20." };
-    case "not_ticker": return { reason: `Start with ${ticker.toLowerCase()}`, todo: "A name starts with the coin’s ticker." };
+    case "not_ticker": return { reason: `Start with ${ticker.toLowerCase()}`, todo: `Try ${`${ticker.toLowerCase()}army`.slice(0, 20)}.` };
     case "reserved": return { reason: "Name is reserved", todo: "Try another ending." };
     case "blocked": return { reason: "Name isn’t allowed", todo: "Try another ending." };
   }

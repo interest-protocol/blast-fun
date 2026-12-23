@@ -17,7 +17,7 @@ import { useOpenSignIn, useSocialViewer } from "../SignInGate.tsx";
 import { useActiveWallet } from "../use-active-wallet.ts";
 import { useServerPayer } from "../use-server-payer.ts";
 import { useBalanceCheck } from "../coins/use-balance-check.ts";
-import { failedButton, purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
+import { blockedBy, failedButton, purchaseFailure, type PurchaseFailure } from "../purchase-failure.ts";
 import { BOOSTS_CLOSED, buyPromotion, PROMOTION_PLACES, promotionPrice, promotionTime, readMyPromotions, readPromotion, settledPromotion, SPOTS_TAKEN } from "./promotion-flow.ts";
 import { dropSentBoost, keepSentBoost, readSentBoost, useSentBoost } from "./sent-boosts.ts";
 
@@ -186,7 +186,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       press: open ? "check" : button.press,
       block: open ? null : closed?.block ?? button.block,
       note: closed?.note ?? "",
-      error: failure?.error ?? paymentText(payment),
+      error: errorText(failure, closed !== null, payment),
       onPay: () => {
         if (!account) openSignIn();
         else void (open ? payment.check() : pay());
@@ -202,6 +202,8 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
   const { bridge, payer } = useServerPayer();
   const holds = useBalanceCheck();
   const [phase, setPhase] = useState<Readonly<{ step: string; failure: PurchaseFailure | null }>>({ step: "", failure: null });
+  // The page now shows the payment, or the closed sale, that this refusal was about. Kept, it would come back stale later.
+  if (phase.failure && !phase.step && (payment.open || (!sale.onSale && blockedBy(phase.failure) === "sale"))) setPhase({ step: "", failure: null });
 
   const fail = (message: string, code: string) => setPhase({ step: "", failure: purchaseFailure(message, { code }) });
 
@@ -244,15 +246,20 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
   /** A press while Pay is off: reads again what stood in the way, and pays nothing. */
   async function recheck() {
     const { failure } = phase;
-    if (phase.step || failure === null || typeof failure.next === "string") return;
+    if (phase.step) return;
     setPhase({ step: "Checking", failure });
-    if (failure.next.about === "balance") {
+    if (blockedBy(failure) === "balance") {
       if (!await holds(SUI_COIN_TYPE, BigInt(offer.price_mist))) return setPhase({ step: "", failure });
     } else await queries.invalidateQueries({ queryKey: publicKey(coin.key) });
     setPhase({ step: "", failure: null });
   }
 
   return { bridge, pay, recheck, ...phase };
+}
+
+/** The line above the button. While the sale is closed only a failed payment is worth it: "Press Pay again" would be wrong. */
+function errorText(failure: PurchaseFailure | null, closed: boolean, payment: BoostPayment): string {
+  return failure && (!closed || failure.next === "retry") ? failure.error : paymentText(payment);
 }
 
 /** What to say about a payment whose result is not known. */

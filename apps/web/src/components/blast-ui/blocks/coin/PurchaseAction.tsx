@@ -1,14 +1,21 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
 import { MainAction, type ActionBlock, type MainActionProps } from "../../kit/MainAction.tsx";
 import { CoinPrice, type CoinPriceValue } from "./CoinPrice.tsx";
 
 /** What a press on Pay does next: pays the price shown, tries again after a failure, or asks what became of a payment. */
 export type PurchasePress = "pay" | "retry" | "check";
 
+/** A press this soon after Pay came back belongs to the press that brought it back. */
+const DOUBLE_TAP_MS = 500;
+
 /**
  * The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then the wallet's step, then what to do
  * next. While Pay is off, the button says why. `after` is what is left to do once it is paid.
  */
-export function PurchaseAction({ price, signedIn, press, step, after, block = null, waiting = false, ...props }: Readonly<{
+export function PurchaseAction({ price, signedIn, press, step, after, block = null, waiting = false, onPress, ...props }: Readonly<{
   price: CoinPriceValue;
   signedIn: boolean;
   press: PurchasePress;
@@ -20,7 +27,13 @@ export function PurchaseAction({ price, signedIn, press, step, after, block = nu
   waiting?: boolean;
 }> & Pick<MainActionProps, "onPress" | "type" | "aria-describedby">) {
   const paying = signedIn && after === null;
-  return <MainAction {...props} block={paying ? block : null} waiting={paying && waiting} working={step ? `${step}…` : null}
+  const blocked = block !== null;
+  const unblockedAt = useRef(-Infinity);
+  useEffect(() => blocked ? () => { unblockedAt.current = performance.now(); } : undefined, [blocked]);
+  const act = () => {
+    if (performance.now() - unblockedAt.current >= DOUBLE_TAP_MS) onPress();
+  };
+  return <MainAction {...props} onPress={act} block={paying ? block : null} waiting={paying && waiting} working={step ? `${step}…` : null}
     verb={after ?? (signedIn ? <PayVerb press={press} price={price} /> : "Sign in")} />;
 }
 
