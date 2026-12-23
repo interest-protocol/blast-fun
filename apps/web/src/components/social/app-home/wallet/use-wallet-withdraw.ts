@@ -261,6 +261,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     onTo: (text) => {
       if (busy) return;
       setTo(text);
+      // A name typed again is looked up again: its owner may have moved it meanwhile.
+      if (nameToLookUp(text) !== name) setLookup(null);
       setFailure(null);
     },
     toBad: form.toBad,
@@ -269,7 +271,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     line: form.line,
     action: {
       ...withdrawAction(form, preference),
-      terms: form.ready ? `${coin.key} ${form.ready.atoms} ${form.ready.recipient}` : undefined,
+      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient].join(" ") : undefined,
       onPress: () => {
         if (!active || busy || held.current || form.ready === null || preference.status !== "ready") return;
         start({ coin, ...form.ready });

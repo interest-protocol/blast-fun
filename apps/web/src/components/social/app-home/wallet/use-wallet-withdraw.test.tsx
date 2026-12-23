@@ -30,15 +30,15 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   const recipient = "0x" + "b".repeat(64);
   const send = t.mock.fn<WalletWithdrawInput["send"]>(async () => ({ status: "sent", digest: "receipt" }));
   let view!: WalletWithdrawView;
-  function Form({ preference }: { preference: WithdrawalPreference }) {
+  function Form({ preference, own }: Pick<WalletWithdrawInput, "preference" | "own">) {
     view = useWalletWithdraw({
-      preference, active: true, own: "0x" + "a".repeat(64), fee: "sponsored", send, onSent: () => undefined,
+      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined,
       coins: [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
         atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }],
     });
     return <WalletWithdraw view={view} />;
   }
-  const render = (preference: WithdrawalPreference) => act(async () => root.render(<Form preference={preference} />));
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64)) => act(async () => root.render(<Form own={own} preference={preference} />));
   await render(initial);
   await act(async () => {
     assert.equal(view.step, "list");
@@ -169,11 +169,38 @@ test("a name that did not load is looked up again from the button, and only a pr
   assert.deepEqual(send.mock.calls.map(({ arguments: [coin, atoms, to] }) => [coin.symbol, atoms, to]), [["SUI", 2_000_000_000n, "0x" + "c".repeat(64)]]);
 });
 
-test("a press sends nothing when the amount or the address changed before it lifts", async (t) => {
+test("a name typed again waits for its own answer, and never sends to the address it had before", async (t) => {
   const { button, form, press, send } = await ready(t);
-  for (const change of [() => form().onPreset(50), () => form().onTo("0x" + "d".repeat(64))]) {
-    await pressDuring(button(), () => act(async () => change()));
+  const asked = lookups.length;
+  const type = (name: string) => act(async () => form().onTo(name));
+  await type("pal.sui");
+  await waitFor(() => lookups.length === asked + 1, "the first lookup");
+  await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
+  assert.ok(!isOff(button()));
+  await type("pal.su");
+  await type("pal.sui");
+  assert.ok(isOff(button()));
+  await press();
+  assert.equal(send.mock.callCount(), 0);
+  await waitFor(() => lookups.length === asked + 2, "the second lookup");
+  await act(async () => lookups[asked + 1]!.answer("0x" + "d".repeat(64)));
+  await press();
+  assert.deepEqual(send.mock.calls.map(({ arguments: [, , to] }) => to), ["0x" + "d".repeat(64)]);
+});
+
+test("a press sends nothing when the amount, the address, the wallet or the Undo choice changed before it lifts", async (t) => {
+  const { button, form, press, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
+  const wallet = "0x" + "e".repeat(64);
+  const changes = [
+    () => act(async () => form().onPreset(50)),
+    () => act(async () => form().onTo("0x" + "d".repeat(64))),
+    () => render({ status: "ready", undoAccount: "alice" }, wallet),
+    () => render({ status: "ready" }, wallet),
+  ];
+  for (const change of changes) {
+    await pressDuring(button(), change);
     assert.match(button().textContent, /^Withdraw .+ SUI$/);
+    assert.equal(form().counting, false);
     assert.equal(send.mock.callCount(), 0);
   }
   await press();
