@@ -8,6 +8,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
+import type { PressSignal } from "#web/components/social/sponsored-transaction.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 
 import { isSlushWalletId, rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
@@ -238,8 +239,8 @@ export function externalWalletApp(address: string): string | null {
   return wallet?.features.includes("sui:signPersonalMessage") ? wallet.name : null;
 }
 
-/** Signing uses the session's wallet and authorized address, independently of its selected account. */
-export async function suiSigningAccount(address: string, kind?: SocialWalletKind | null) {
+/** Signing uses the session's wallet and authorized address, independently of its selected account. `press`: no wallet is asked to connect once it ended. */
+export async function suiSigningAccount(address: string, kind?: SocialWalletKind | null, press?: PressSignal) {
   const { kit, expected, matches, connection, discovered, unknown, legacyName, matchesWallet, wallet } = signingWallet(address, kind);
   if (unknown) throw new WalletAccountError(UNKNOWN_WALLET_APP);
   const authorized = connectedAccount(connection, matchesWallet, matches);
@@ -251,9 +252,11 @@ export async function suiSigningAccount(address: string, kind?: SocialWalletKind
   if (!wallet) throw new WalletAccountError(`${legacyName ?? rememberedWalletName(expected) ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
-  // answer with no accounts would clear its selected account.
+  // answer with no accounts would clear its selected account. Some wallets prompt here too.
+  press?.throwIfAborted();
   const silent = connection.isConnected ? null : await silentConnect(kit, wallet);
   const restored = silent?.accounts.find(matches);
+  if (!restored) press?.throwIfAborted();
   const account = restored ?? (await kit.connectWallet({ wallet })).accounts.find(matches);
   if (!account) throw new WalletAccountError(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
   // A discovered wallet becomes this browser's choice for the address, so later signs skip the search.

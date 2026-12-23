@@ -14,7 +14,7 @@ const mocks = new Map([
   ["with-coin-signer.tsx", "export const withCoinSigner = Component => Component;"],
   ["CoinTradeSignerProvider.tsx", "export const useCoinTradeWallet = () => globalThis.feeViewer;"],
   ["LaunchpadSignerProvider.tsx", "export const useLaunchpadSigners = () => ({current: () => globalThis.feeViewer});"],
-  ["SignInGate.tsx", "export const useSocialViewer = () => ({});"],
+  ["SignInGate.tsx", "export const useSocialViewer = () => ({}); export const useCaptureViewerScope = () => () => () => true;"],
   ["coins-client.ts", 'export const fetchWalletIdentity = async () => ({status:"ok", body:{address:globalThis.activeFeeAddress,signer:"external"}});'],
   ["pool-fee-split.ts", `export * from "${fees}"; export const readPoolFeeSplit = async () => globalThis.feeState;`],
 ]);

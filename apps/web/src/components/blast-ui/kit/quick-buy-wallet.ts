@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import { kitToast } from "./kit-toast.tsx";
+import { showToast } from "../show-toast.tsx";
 
 /** Why every ⚡ that signs waits right now: the id of a hidden element holding `text`. */
 export type QuickBuyWait = Readonly<{ id: string; text: string }>;
@@ -24,5 +24,5 @@ export function useQuickBuyWait(signs: boolean): QuickBuyWait | null {
 }
 
 export function showQuickBuyWalletPending(signedIn: boolean) {
-  kitToast({ tone: "neutral", text: `${quickBuyWaitText(signedIn)}. Try again in a moment.`, wrapText: true }, { id: "quick-buy-wallet-pending" });
+  showToast(`${quickBuyWaitText(signedIn)}. Try again in a moment.`, { tone: "neutral", id: "quick-buy-wallet-pending" });
 }

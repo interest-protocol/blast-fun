@@ -25,7 +25,6 @@ import {
   WalletIcon,
 } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { currentTransactionUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { ECOSYSTEM_COIN_VIEWS } from "#web/components/social/coins/swap-model.ts";
 import { WalletCoinPicker } from "../../_tools/WalletCoinPicker.tsx";
@@ -188,7 +187,7 @@ function useCreationForm(initialCoin?: string) {
     const path = vestingPath(result.schedule_id!);
     toast("Vesting created", {
       sub: "Your public schedule link is ready.",
-      href: currentTransactionUrl(result.digest),
+      transaction: { digest: result.digest, status: "confirmed" },
     });
     router.push(path);
   }
