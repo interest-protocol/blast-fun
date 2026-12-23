@@ -1,6 +1,5 @@
 import { pnlFigure } from "./pnl-model.ts";
-import { shortDollars } from "@blast/core/web/format.ts";
-import { signedPct, tradeLine, type PnlReplay, type ReplayTrade } from "./pnl-replay.ts";
+import { signedPct, tradeLine, tradeMarks, type PnlReplay, type ReplayTrade } from "./pnl-replay.ts";
 
 const HOUR = 3_600_000;
 const END = Date.UTC(2026, 11, 17, 15);
@@ -26,9 +25,9 @@ function trade(callsign: string, symbol: string, status: string, caps: number[],
   const last = line.at(-1)!;
   return {
     kind: "trade", callsign, status, endMs: END, coin: { symbol },
-    line, marks: placed.map(t => ({ at: t.at, side: t.side })),
+    line, marks: tradeMarks(placed, line), ...(averageEntry !== null && { entry: averageEntry }),
     total: last.pnl.toFixed(2), returnText: last.pct === null ? null : signedPct(last.pct),
-    facts: [["Invested", "$" + invested.toFixed(0)], ["Avg entry", averageEntry ? shortDollars(averageEntry) : "—"], [status === "Closed" ? "Exit cap" : "Market cap", shortDollars(last.value)]],
+    facts: [["Invested", "$" + invested.toFixed(0)]],
   };
 }
 

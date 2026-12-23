@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useContext, useState } from "react";
 import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
-import { FIRST_BOARD, traders, type BoardQuery } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
+import { FIRST_BOARD, saleStory, traders, type BoardQuery } from "#web/components/blast-ui/blocks/leaderboard/feed.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -9,8 +9,7 @@ import { SocialAccountContext } from "#web/components/social/use-social-account"
 import { useSocialViewer } from "#web/components/social/SignInGate";
 import { useAccountSwitchPending } from "#web/components/social/use-header-account-state";
 import { Leaderboard } from "#web/components/blast-ui/blocks/leaderboard/Leaderboard";
-import { saleHour } from "#web/components/social/profile/sale-hour.ts";
-import { SaleHourContext, TradeOwnerContext } from "#web/components/blast-ui/blocks/leaderboard/card-session";
+import { SaleStoryContext, TradeOwnerContext } from "#web/components/blast-ui/blocks/leaderboard/card-session";
 
 function useShareAccount() {
   const session = useContext(SocialAccountContext);
@@ -55,7 +54,7 @@ export default function LeaderboardScreen() {
   const board = useBoardReads();
   return (
     <TradeOwnerContext.Provider value={account}>
-      <SaleHourContext.Provider value={saleHour}><Leaderboard {...board} /></SaleHourContext.Provider>
+      <SaleStoryContext.Provider value={saleStory}><Leaderboard {...board} /></SaleStoryContext.Provider>
     </TradeOwnerContext.Provider>
   );
 }

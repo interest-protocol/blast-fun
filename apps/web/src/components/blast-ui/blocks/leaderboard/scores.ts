@@ -167,6 +167,13 @@ export function compactPnl(value: string | null, signed = true) {
   const sign = value.startsWith("-") ? "−" : signed ? "+" : "";
   return sign + readableUsd(amount.toFixed());
 }
+/** A sale's return to two places: "+342.26%", "−15.15%". */
+export function saleReturn(pct: string | null): string | null {
+  if (!pct) return null;
+  const text = Math.abs(Number(pct)).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
+  if (text === "0%") return text;
+  return (Number(pct) > 0 ? "+" : "−") + text;
+}
 export function sales(trades: SmartMoneyFill[], outcome: "wins" | "losses") {
   const dir = outcome === "wins" ? 1 : -1;
   return trades

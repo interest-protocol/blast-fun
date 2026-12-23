@@ -6,11 +6,20 @@ import { pnlFigure } from "./pnl-model.ts";
  * trading PnL itself). `pnl[i]` is the profit at `line[i].at`; the last entry is the exact server figure.
  */
 export type ReplayPoint = Readonly<{ at: number; value: number; pnl: number; pct: number | null }>;
-export type ReplayMark = Readonly<{ at: number; side: "buy" | "sell"; icon?: string | null; symbol?: string }>;
+export type ReplayMark = Readonly<{
+  at: number;
+  side: "buy" | "sell";
+  icon?: string | null;
+  symbol?: string;
+  /** The trade's own figure, where it is known better than the line. */
+  value?: number;
+  /** "Bought" or "Sold", said beside the mark with its figure. Only the first buy and the exit carry one. */
+  word?: string;
+}>;
 export type PnlReplay = Readonly<{
   kind: "trade" | "portfolio" | "sale";
-  /** A leaderboard sale is a receipt, not a reconstruction of the position. */
-  sale?: Readonly<{ identity: string; result: string; description: string; cost: number; proceeds: number }>;
+  /** A leaderboard sale is a receipt: its money is the sale's own, and the line only shows where it came from. */
+  sale?: Readonly<{ identity: string; result: string; description: string; cost: number; proceeds: number; board?: string }>;
   callsign: string;
   avatar?: string | null;
   /** "Open", "Closed", "7 days"… the status beside the coin or portfolio. */
@@ -19,6 +28,8 @@ export type PnlReplay = Readonly<{
   coin?: Readonly<{ symbol: string; icon?: string | null }>;
   line: readonly ReplayPoint[];
   marks: readonly ReplayMark[];
+  /** The average buy's market cap, when more than one buy makes it differ from the first. */
+  entry?: number;
   /** The exact closing figures, shown once the replay reaches the end. */
   total: string;
   returnText: string | null;
@@ -42,8 +53,6 @@ export type ReplayFrame = Readonly<{
   tone: "up" | "down" | null;
   pct: string | null;
   tag: string;
-  /** Marks the head has passed. */
-  shown: number;
 }>;
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -67,9 +76,8 @@ export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
     const x = Math.min(1, Math.max(0, progress));
     const at = (line[0]?.at ?? 0) + x * ((line.at(-1)?.at ?? 0) - (line[0]?.at ?? 0));
     const value = line.length ? valueAt(line, at) : 0;
-    const first = line[0]?.value;
-    return { x, value, pnl: replay.sale.result,
-      tone: pnlFigure(replay.total).tone, pct: replay.returnText, tag: first ? signedPct((value / first - 1) * 100) : "", shown: 0 };
+    return { x, value, pnl: replay.sale.result, tone: pnlFigure(replay.total).tone, pct: replay.returnText,
+      tag: shortDollars(value) };
   }
   const first = line[0]!;
   const last = line.at(-1)!;
@@ -94,7 +102,6 @@ export function replayFrame(replay: PnlReplay, progress: number): ReplayFrame {
     tone: figure.tone ?? tradePercentageTone(replay.kind, displayPct),
     pct: displayPct,
     tag: replay.kind === "trade" ? shortDollars(value) : approx + pnlFigure(value.toFixed(2), false, true).text,
-    shown: replay.marks.filter(mark => mark.at <= at).length,
   };
 }
 
@@ -106,6 +113,24 @@ export function valueAt(line: readonly ReplayPoint[], at: number) {
   const b = line[Math.min(i + 1, line.length - 1)]!;
   const k = b.at === a.at ? 1 : Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at)));
   return lerp(a.value, b.value, k);
+}
+
+/** More marks than this crowd a 310px line: an even spread from the first trade to the last, and every mark with a word. */
+export function lastingMarks(marks: readonly ReplayMark[], max = 24): ReplayMark[] {
+  if (marks.length <= max) return [...marks];
+  const spread = new Set(Array.from({ length: max }, (_, i) => Math.round(i * (marks.length - 1) / (max - 1))));
+  return marks.filter((mark, i) => spread.has(i) || mark.word);
+}
+
+/** The words for one coin's trades: where the first buy was, unless older trades are missing, and the last sale. */
+export function tradeMarks(trades: readonly Pick<ReplayTrade, "at" | "side">[], line: readonly ReplayPoint[], complete = true): ReplayMark[] {
+  const bought = complete ? trades.findIndex(trade => trade.side === "buy") : -1;
+  const sold = trades.findLastIndex(trade => trade.side === "sell");
+  return lastingMarks(trades.map(({ at, side }, index) => ({
+    at, side, value: valueAt(line, at),
+    ...(index === bought && { word: "Bought" }),
+    ...(index === sold && { word: "Sold" }),
+  })));
 }
 
 export type ReplayTrade = Readonly<{ at: number; side: "buy" | "sell"; usd: number }>;

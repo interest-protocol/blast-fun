@@ -9,7 +9,9 @@ import { cardAvatarSources } from "../../avatar-source.ts";
 import { useAvatarImage } from "../../use-avatar-image.ts";
 import { fontCss } from "../../social-card-fonts.ts";
 import { LOCKUP } from "./pnl-art.ts";
+import { shortDollars } from "@blast/core/web/format.ts";
 import { fitText, width } from "./pnl-card.ts";
+import { LABEL_SIZE, placeLabels } from "./replay-labels.ts";
 import { replayFrame, valueAt, type PnlReplay, type ReplayFrame, type ReplayMark } from "./pnl-replay.ts";
 import styles from "./PnlReplayCard.module.css";
 
@@ -17,7 +19,13 @@ import styles from "./PnlReplayCard.module.css";
 export const REPLAY_W = 360;
 export const REPLAY_H = 456;
 const PLOT = { left: 25, right: 335, top: 231, bottom: 346 } as const;
+const EDGE = { left: 22, right: 338 } as const;
+/** Room above and below the line for the words on its marks, which start and end on the card's text edges. */
+const WORDED = { left: 30, right: 330, top: 250, bottom: 326 } as const;
 export const REPLAY_MS = 4200;
+const DASHES = "2 4";
+/** Above this many, a coin's marks between the two with words are small dots, so they never cover each other. */
+const ROOMY = 8;
 
 function tick(ms: number, intraday: boolean) {
   return intraday ? new Date(ms).toISOString().slice(11, 16)
@@ -34,6 +42,7 @@ function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
   const { image, onFailed } = useAvatarImage(remote ? replay.avatar : null, cardAvatarSources);
   const photo = remote ? image : replay.avatar;
   const name = replay.sale?.identity ?? "@" + replay.callsign;
+  const board = replay.sale?.board;
   return <g>
     <line x1="22" x2="338" y1="386" y2="386" stroke={pnlPaint.ink} strokeOpacity=".14" />
     <circle cx="46" cy="420" r="24" fill={pnlPaint.tile} />
@@ -41,7 +50,8 @@ function Footer({ replay }: Readonly<{ replay: PnlReplay }>) {
       <clipPath id={clip}><circle cx="46" cy="420" r="24" /></clipPath>
       <image href={photo} onError={onFailed} x="22" y="396" width="48" height="48" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
     </> : <text x="46" y="428" fontSize="22" fontWeight="800" textAnchor="middle">{[...replay.callsign][0]?.toUpperCase()}</text>}
-    <text x="80" y="425" fontSize={fitText(name, 162, 15)} letterSpacing="-.02em" fontWeight="700">{name}</text>
+    <text x="80" y={board ? 416 : 425} fontSize={fitText(name, 162, 15)} letterSpacing="-.02em" fontWeight="700">{name}</text>
+    {board && <text x="80" y="435" fontSize={Math.min(13, 162 / width(board))} fontWeight="700" fill={pnlPaint.subtle}>{board}</text>}
     <g transform="translate(250 411) scale(.435) translate(-44 -44)" dangerouslySetInnerHTML={{ __html: LOCKUP }} />
   </g>;
 }
@@ -64,9 +74,11 @@ function Header({ replay, frame }: FrameProps) {
   </g>;
 }
 
-function Mark({ mark, x, y }: Readonly<{ mark: ReplayMark; x: number; y: number }>) {
+function Mark({ mark, x, y, small }: Readonly<{ mark: ReplayMark; x: number; y: number; small: boolean }>) {
   const fill = mark.side === "sell" ? pnlPaint.loss : pnlPaint.gain;
   const clip = useId();
+  // A buy is a full dot and a sale an open one, so the side never rests on colour alone.
+  if (small) return <circle cx={x} cy={y} r="4" fill={mark.side === "sell" ? pnlPaint.canvas : fill} stroke={mark.side === "sell" ? fill : pnlPaint.canvas} strokeWidth="2" />;
   return <g>
     <circle cx={x} cy={y} r="10" fill={pnlPaint.canvas} />
     {mark.icon ? <>
@@ -82,45 +94,70 @@ function Mark({ mark, x, y }: Readonly<{ mark: ReplayMark; x: number; y: number 
 
 type FrameProps = Readonly<{ replay: PnlReplay; frame: ReplayFrame }>;
 
+/** Where the line and its marks sit, on one fixed scale from the first frame to the last. */
+function plot({ line, marks, kind, entry }: PnlReplay) {
+  const first = line[0]!.at;
+  const last = line.at(-1)!.at;
+  const span = Math.max(1, last - first);
+  const baseline = kind === "portfolio" ? 0 : entry ?? line[0]!.value;
+  const placed = marks.filter(mark => mark.at >= first && mark.at <= last).map(mark => ({ mark, value: mark.value ?? valueAt(line, mark.at) }));
+  const values = [baseline, ...line.map(p => p.value), ...placed.map(p => p.value)];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const box = marks.some(mark => mark.word) ? WORDED : PLOT;
+  const x = (time: number) => box.left + (box.right - box.left) * (time - first) / span;
+  const y = (value: number) => box.bottom - (box.bottom - box.top) * (high === low ? .5 : (value - low) / (high - low));
+  return { first, span, baseline, left: box.left, x, y, marks: placed.map(({ mark, value }) => ({ mark, value, x: x(mark.at), y: y(value) })) };
+}
+
+const wordOf = (mark: ReplayMark, value: number) => mark.word + " " + shortDollars(value);
+
+function Marks({ replay, at, x, y, marks }: Readonly<{ replay: PnlReplay; at: number } & Pick<ReturnType<typeof plot>, "x" | "y" | "marks">>) {
+  const path = [...replay.line.map(p => [x(p.at), y(p.value)] as const), ...marks.map(m => [m.x, m.y] as const)].sort((a, b) => a[0] - b[0]);
+  const worded = marks.filter(m => m.mark.word);
+  const labels = placeLabels(worded.map(m => ({ x: m.x, y: m.y, text: wordOf(m.mark, m.value) })), path, EDGE);
+  const landed = marks.filter(m => m.mark.at <= at);
+  const crowded = replay.kind !== "portfolio" && marks.length > ROOMY;
+  const said = new Set(landed.filter(m => m.mark.word).map(m => wordOf(m.mark, m.value)));
+  // The marks with words go last, so a crowd of buys never covers them.
+  const order = [...landed].sort((a, b) => Number(!!a.mark.word) - Number(!!b.mark.word));
+  return <g>
+    {order.map((m, i) => <Mark key={m.mark.at + m.mark.side + i} mark={m.mark} x={m.x} y={m.y} small={crowded && !m.mark.word} />)}
+    {labels.filter(label => said.has(label.text)).map(label => <text key={label.text} x={label.x} y={label.y} fontSize={LABEL_SIZE} fontWeight="800"
+      textAnchor={label.anchor} stroke={pnlPaint.canvas} strokeWidth="4" strokeLinejoin="round" paintOrder="stroke">{label.text}</text>)}
+  </g>;
+}
+
 function Chart({ replay, frame }: FrameProps) {
   const { line } = replay;
-  const first = line[0]!;
-  const last = line.at(-1)!;
-  const span = Math.max(1, last.at - first.at);
-  const at = first.at + span * frame.x;
+  const { first, span, baseline, left, x, y, marks } = plot(replay);
+  const at = first + span * frame.x;
   const intraday = span < 86_400_000;
-  const baseline = replay.kind === "portfolio" ? 0 : first.value;
-  const values = line.map(p => p.value);
-  const low = Math.min(baseline, ...values);
-  const high = Math.max(baseline, ...values);
-  const x = (time: number) => PLOT.left + (PLOT.right - PLOT.left) * (time - first.at) / span;
-  const y = (value: number) => PLOT.bottom - (PLOT.bottom - PLOT.top) * (high === low ? .5 : (value - low) / (high - low));
   const color = replay.sale ? pnlPaint.pink : toneColor(frame.tone);
   // Keep the scale fixed, but never render a future segment, even as a faint track.
   const points = line.filter(p => p.at < at).map(p => [x(p.at), y(p.value)]);
   points.push([x(at), y(frame.value)]);
-  const marks = replay.marks.slice(0, frame.shown).filter(mark => mark.at >= first.at && mark.at <= at);
-  const onMark = marks.some(mark => Math.abs(x(mark.at) - x(at)) < 6 && Math.abs(y(valueAt(line, mark.at)) - y(frame.value)) < 6);
+  const onMark = marks.some(m => m.mark.at <= at && Math.abs(m.x - x(at)) < 6 && Math.abs(m.y - y(frame.value)) < 6);
   return <g>
     {frame.x > 0 && <>
-      <line x1={PLOT.left} x2={x(at)} y1={y(baseline)} y2={y(baseline)} stroke={pnlPaint.subtle} strokeOpacity=".33" strokeDasharray="2 4" />
+      <line x1={left} x2={x(at)} y1={y(baseline)} y2={y(baseline)} stroke={pnlPaint.subtle} strokeOpacity={replay.entry ? ".7" : ".33"} strokeDasharray={DASHES} />
       <polyline points={points.map(p => p.join(",")).join(" ")} fill="none" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
     </>}
-    {marks.map((mark, i) => <Mark key={mark.at + mark.side + i} mark={mark} x={x(mark.at)} y={y(valueAt(line, mark.at))} />)}
+    <Marks replay={replay} at={at} x={x} y={y} marks={marks} />
     {!onMark && <circle cx={x(at)} cy={y(frame.value)} r="5" fill={color} stroke={pnlPaint.canvas} strokeWidth="2" />}
     <g fontSize="13" fontWeight="700" fill={pnlPaint.subtle}>
-      <text x="22" y="369">{tick(first.at, intraday)}</text>
-      {replay.sale && frame.x === 1 && <text x="180" y="369" textAnchor="middle">{tick(replay.endMs, false)}</text>}
+      <text x="22" y="369">{tick(first, intraday)}</text>
+      {replay.sale && intraday && frame.x === 1 && <text x="180" y="369" textAnchor="middle">{tick(replay.endMs, false)}</text>}
       {frame.x > .25 && frame.x < .75 && <text x={x(at)} y="369" textAnchor="middle" fill={pnlPaint.ink}
         opacity={Math.min(1, (frame.x - .25) * 18, (.75 - frame.x) * 18)}>{tick(at, intraday)}</text>}
-      <text x="338" y="369" textAnchor="end">{tick(last.at, intraday)}{intraday ? " UTC" : ""}</text>
+      <text x="338" y="369" textAnchor="end">{tick(first + span, intraday)}{intraday ? " UTC" : ""}</text>
     </g>
   </g>;
 }
 
-/** With no price history, reveal the two actual receipt amounts instead of simulating a trade. */
+/** With no known buys, reveal the two actual receipt amounts instead of simulating a trade. */
 function ReceiptBars({ replay, frame }: FrameProps) {
-  if (!replay.sale) return null;
+  if (!replay.sale || frame.x === 0) return null;
   const { cost, proceeds } = replay.sale;
   const largest = Math.max(cost, proceeds);
   return <g>{[cost, proceeds].map((amount, index) => {
@@ -135,35 +172,31 @@ function ReceiptBars({ replay, frame }: FrameProps) {
   })}</g>;
 }
 
-function saleCaptions({ replay, frame }: FrameProps) {
-  // The sale history tracks price, not the trader's return. Only the receipt knows the outcome.
-  const done = frame.x === 1;
-  return {
-    headline: done ? frame.pct ?? frame.pnl : replay.facts[0]![1],
-    detail: !done ? "Cost" : frame.pct ? frame.pnl + " realized" : "Realized PnL",
-    left: done ? replay.note : "",
-    right: replay.line.length > 1 && frame.tag ? "1h price " + frame.tag : "",
-  };
+/** The two small captions over the line: the average entry it is drawn against, and what the line is. */
+function lineCaptions({ replay, frame }: FrameProps) {
+  if (replay.line.length < 2) return { left: "", right: "" };
+  // A line that ends on its sale has the figure on the mark there.
+  const last = replay.marks.at(-1);
+  const ended = frame.x === 1 && last?.word === "Sold" && last.at === replay.line.at(-1)!.at;
+  return { left: replay.entry ? "Avg entry " + shortDollars(replay.entry) : "", right: ended ? "Market cap" : "Market cap " + frame.tag };
 }
 
 function captions({ replay, frame }: FrameProps) {
   const { facts, note } = replay;
   const done = frame.x === 1;
-  if (replay.sale) return saleCaptions({ replay, frame });
+  if (replay.sale) {
+    // The line tracks the coin, not the trader's return. Only the receipt knows the outcome.
+    const detail = frame.pct ? frame.pnl + " realized" : "Realized PnL";
+    return { headline: done ? frame.pct ?? frame.pnl : facts[0]![1], detail: done ? detail : "Cost", ...lineCaptions({ replay, frame }) };
+  }
   if (replay.kind === "portfolio") {
-    return {
-      headline: frame.pnl,
-      detail: [frame.pct, note].filter(Boolean).join(" · "),
-      left: "",
-      right: "",
-    };
+    return { headline: frame.pnl, detail: [frame.pct, note].filter(Boolean).join(" · "), left: "", right: "" };
   }
   const invested = done && facts[0] ? (frame.pct ? "on " : "") + facts[0][1] + " invested" : "";
   return {
     headline: frame.pct ?? frame.pnl,
     detail: [frame.pct ? frame.pnl : "", invested].filter(Boolean).join(" "),
-    left: done ? facts[1]?.join(" ") : "",
-    right: (done ? facts[2]?.[0] ?? "Market cap" : "Market cap") + " " + frame.tag,
+    ...lineCaptions({ replay, frame }),
   };
 }
 
@@ -184,22 +217,25 @@ function SaleFacts({ replay, frame }: FrameProps) {
     return <text x="22" y="192" fontSize="12" fontWeight="700" fill={pnlPaint.subtle}>{time} UTC</text>;
   }
   if (frame.x < 1) return null;
-  const receipt = replay.facts.slice(0, 2).map(fact => fact.join(" ")).join("  ·  ");
+  // "Sold" is the mark's word for the market cap, so the money says it another way.
+  const receipt = replay.facts[0]![1] + " became " + replay.facts[1]![1];
   return <text x="22" y="192" fontSize={fitText(receipt, 316, 14)} fontWeight="700">{receipt}</text>;
 }
 
 function Figures({ replay, frame }: FrameProps) {
   const { headline, detail, left, right } = captions({ replay, frame });
   const pendingSale = replay.sale && frame.x < 1;
-  const room = right && left ? (replay.sale ? 178 : 162) : 316;
   const size = Math.min(72, 308 / Math.max(1, width(headline.replace(/\d/g, "0"))));
   return <g>
     <text x="19" y="136" fontSize={size} fontStyle="italic" fontWeight="900" letterSpacing="-.02em"
       fill={pendingSale ? pnlPaint.ink : toneColor(frame.tone)}>{headline}</text>
     {detail && <text x="22" y="170" fontSize={fitText(detail, 316, 17)} fontWeight="700" fill={pnlPaint.label}>{detail}</text>}
-    <g fill={pnlPaint.subtle} fontWeight="700">
-      {left && <text x="22" y="213" fontSize={fitText(left, room, 13)}>{left}</text>}
-      {right && <text x="338" y="213" fontSize={fitText(right, left ? 306 - room : 316, 13)} textAnchor="end">{right}</text>}
+    <g fontSize="13" fill={pnlPaint.subtle} fontWeight="700">
+      {left && <>
+        <line x1="22" x2="37" y1="208.5" y2="208.5" stroke={pnlPaint.subtle} strokeWidth="1.5" strokeDasharray={DASHES} />
+        <text x="43" y="213">{left}</text>
+      </>}
+      <text x="338" y="213" textAnchor="end">{right}</text>
     </g>
     {replay.kind === "portfolio" && frame.x === 1 && <PortfolioFacts facts={replay.facts} />}
     {replay.sale && <SaleFacts replay={replay} frame={frame} />}
@@ -209,15 +245,17 @@ function Figures({ replay, frame }: FrameProps) {
 /** The PNG and the last video frame use this same artwork at progress 1. */
 export function PnlReplayArt({ replay, progress, fontData }: Readonly<{ replay: PnlReplay; progress: number; fontData?: readonly string[] }>) {
   const frame = replayFrame(replay, progress);
-  const label = replay.sale ? (frame.x === 1 ? replay.sale.description : replay.sale.identity + " $" + replay.coin?.symbol + " sale · Cost " + replay.facts[0]![1])
-    : `@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}`;
+  const charted = replay.line.length > 1;
+  const words = charted && frame.x === 1 ? plot(replay).marks.filter(m => m.mark.word).map(m => ". " + wordOf(m.mark, m.value) + " market cap").join("") : "";
+  const label = replay.sale ? (frame.x === 1 ? replay.sale.description + words : replay.sale.identity + " $" + replay.coin?.symbol + " sale · Cost " + replay.facts[0]![1])
+    : `@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}${words}`;
   return <svg xmlns="http://www.w3.org/2000/svg" className={styles.art} viewBox={`0 0 ${REPLAY_W} ${REPLAY_H}`} width={REPLAY_W} height={REPLAY_H}
     fontFamily="Inter, 'Helvetica Neue', Arial, sans-serif" fill={pnlPaint.ink} role="img" aria-label={label}>
     {fontData ? <style>{fontCss(fontData) + "text{font-variant-numeric:tabular-nums}"}</style> : null}
     <rect width={REPLAY_W} height={REPLAY_H} fill={pnlPaint.canvas} />
     <Header replay={replay} frame={frame} />
     <Figures replay={replay} frame={frame} />
-    {replay.line.length > 1 ? <Chart replay={replay} frame={frame} /> : <ReceiptBars replay={replay} frame={frame} />}
+    {charted ? <Chart replay={replay} frame={frame} /> : <ReceiptBars replay={replay} frame={frame} />}
     <Footer replay={replay} />
   </svg>;
 }

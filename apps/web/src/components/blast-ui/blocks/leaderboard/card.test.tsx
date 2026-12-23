@@ -5,14 +5,17 @@ import test from "node:test";
 import {
   installTestDom,
   testEvent,
+  waitFor,
 } from "../../../../../test/fixtures/social/test-dom.ts";
 import {
   createTestQueryClient,
   withQueryClient,
 } from "#web/lib/query/test-client.ts";
 import { onlineManager } from "@tanstack/react-query";
+import { shortDollars } from "@blast/core/web/format.ts";
+import type { PnlReplay } from "../profile/pnl-replay.ts";
+import type { SaleStory } from "./feed.ts";
 import {
-  accountLoss,
   accountSale,
   accountSample,
   board,
@@ -36,8 +39,12 @@ const aliases = registerHooks({
   },
 });
 const { saleReplay } = await import("./sale-replay.ts");
+const { saleExamples } = await import("./example-story.ts");
+const { fillCap, saleStory } = await import("./feed.ts");
+const { canPlay, valueAt } = await import("../profile/pnl-replay.ts");
+const { PnlReplayArt } = await import("../profile/PnlReplayCard.tsx");
 const { TradeCard } = await import("./TradeCard.tsx");
-const { TradeOwnerContext } = await import("./card-session.ts");
+const { SaleStoryContext, TradeOwnerContext } = await import("./card-session.ts");
 test.after(() => aliases.deregister());
 
 type Share = React.ContextType<typeof TradeOwnerContext>;
@@ -98,7 +105,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   assert.match(art.textContent!, /RANK #01/);
   assert.doesNotMatch(art.textContent!, /0x/);
   assert.doesNotMatch(art.outerHTML, /0x/);
-  assert.equal(client.getQueryCache().getAll().length, 1, "only the pre-sale price query");
+  assert.equal(client.getQueryCache().getAll().length, 1, "only the sale's own trades");
   assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
   assert.equal(button(host, "Post on X"), undefined);
 
@@ -171,36 +178,109 @@ test("a wallet's card still posts its transaction", async (t) => {
   assert.match(urls[0]!.searchParams.get("url")!, new RegExp(sale.digest));
 });
 
-test("a sale replays only the available candle closes and keeps realized PnL fixed", async () => {
-  const { replayFrame, canPlay } = await import("../profile/pnl-replay.ts");
-  const props = { p: mira, t: accountSale };
-  const replay = saleReplay(props, "@mira", [{minute: 0, close: "1"}, {minute: 59, close: "3"}]);
-  assert.equal(replayFrame(replay, .5).value, 2);
-  assert.equal(replayFrame(replay, 0).pnl, replayFrame(replay, 1).pnl);
-  assert.ok(replay.line.at(-1)!.at <= accountSale.timestampMs);
-  const { PnlReplayArt } = await import("../profile/PnlReplayCard.tsx");
-  const frame = (progress: number) => renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
-  assert.doesNotMatch(frame(.5), /884\.52|684\.52|342\.26/);
-  assert.match(frame(1), /Cost \$200\.00.*Sold \$884\.52/);
-  assert.match(frame(1), /\+342\.26%/);
-  const thin = saleReplay(props, "@mira", null);
-  assert.deepEqual(thin.line, []);
-  assert.equal(canPlay(thin), true);
-  assert.equal(thin.sale?.cost, 200);
-  assert.equal(thin.sale?.proceeds, 884.52);
+const frames = (replay: PnlReplay) => (progress: number) =>
+  renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
+const shown = (art: string) => [...art.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(([, text]) => text!);
+const marksOf = (art: string) => shown(art).filter((text) => /^(Bought|Presale|Sold) /.test(text));
+
+test("a sale's line runs from the first buy to the sale, with both named at the row's market caps", () => {
+  const { t, story } = saleExamples.one;
+  const replay = saleReplay({ p: mira, t }, "@mira", story);
+  const frame = frames(replay);
+  assert.equal(replay.line[0]!.at, story.trades[0]!.atMs);
+  assert.equal(replay.line.at(-1)!.at, t.timestampMs);
+  assert.deepEqual(marksOf(frame(0)), ["Bought $59K"]);
+  assert.deepEqual(marksOf(frame(0.99)), ["Bought $59K"], "the sale is not told before the line reaches it");
+  assert.deepEqual(marksOf(frame(1)), ["Bought $59K", "Sold $128K"]);
+  assert.equal(shortDollars(fillCap(t.costUsd, t.amount, story.supply)!), "$59K");
+  assert.equal(shortDollars(fillCap(t.usd, t.amount, story.supply)!), "$128K");
+  assert.doesNotMatch(frame(0.5), /116\.95|233\.90|433\.90/);
+  assert.match(frame(1), /\+116\.95%.*\$200\.00 became \$433\.90/);
+  assert.doesNotMatch(frame(1), /1h price|Avg entry/);
+  assert.match(frame(1), /aria-label="[^"]*Bought \$59K market cap\. Sold \$128K market cap"/);
 });
 
-test("the rank appears with the sale result and disappears on rewind, with or without a chart", async () => {
-  const { PnlReplayArt } = await import("../profile/PnlReplayCard.tsx");
-  const candles = [{ minute: 0, close: "2" }, { minute: 59, close: "1" }];
-  for (const history of [candles, null]) {
-    const replay = saleReplay({ p: { ...mira, rank: 575 }, t: accountLoss }, "@mira", history);
-    const frame = (progress: number) => renderToStaticMarkup(<PnlReplayArt replay={replay} progress={progress} />);
-    assert.match(frame(1), /RANK #575.*-15\.15%/);
-    for (const progress of [0, .5, .999]) {
+test("every buy and earlier sale is marked, and only several buys draw the average entry", () => {
+  const { five, part, presale, crowd, loss } = saleExamples;
+  const draw = ({ t, story }: typeof five) => frames(saleReplay({ p: mira, t }, "@mira", story))(1);
+  assert.equal(draw(five).match(/>B<\/text>/g)!.length, 5);
+  assert.deepEqual(marksOf(draw(five)), ["Bought $21K", "Sold $214K"]);
+  assert.match(draw(five), />Avg entry \$31K</);
+  assert.equal(draw(part).match(/>S<\/text>/g)!.length, 2, "the earlier sale is a mark too");
+  assert.match(draw(part), /\$91\.03 became \$335\.16/, "the money is this one sale's");
+  assert.deepEqual(marksOf(draw(presale)), ["Presale $20K", "Sold $1.24M"]);
+  assert.deepEqual(marksOf(draw(loss)), ["Bought $88K", "Sold $33.5K"]);
+  const ladder = saleReplay({ p: mira, t: crowd.t }, "@mira", crowd.story);
+  assert.equal(ladder.marks.length, 24);
+  assert.deepEqual([ladder.marks[0]!.word, ladder.marks.at(-1)!.word], ["Bought", "Sold"]);
+  assert.equal(draw(crowd).match(/>[BS]<\/text>/g)!.length, 2, "a crowd between the two named marks is dots");
+});
+
+test("an earlier sale without a price sits on the line, with no figure made up for it", () => {
+  const { t, story } = saleExamples.part;
+  const trades = story.trades.map((trade, i) => (i === 1 ? { ...trade, usd: null } : trade));
+  const { line, marks } = saleReplay({ p: mira, t }, "@mira", { ...story, trades });
+  assert.equal(marks[1]!.value, valueAt(line, marks[1]!.at));
+});
+
+test("without both the first buy and the sale the card keeps its two amounts and names no buy", () => {
+  const { t, story } = saleExamples.one;
+  const [buy, sold] = story.trades;
+  const broken: (SaleStory | null)[] = [
+    null,
+    { ...story, trades: [] },
+    { ...story, trades: [sold!] },
+    { ...story, points: story.points.slice(5) },
+    { ...story, supply: "0" },
+    { ...story, trades: [{ ...buy!, atMs: sold!.atMs }, sold!] },
+  ];
+  for (const read of broken) {
+    const replay = saleReplay({ p: mira, t }, "@mira", read);
+    assert.deepEqual([replay.line, replay.marks], [[], []]);
+    assert.equal(canPlay(replay), true);
+    assert.match(frames(replay)(1), />Cost<.*>\$200\.00<.*>Sold<.*>\$433\.90</);
+    assert.deepEqual(marksOf(frames(replay)(1)), []);
+  }
+});
+
+test("the rank appears with the sale result and disappears on rewind, with or without a chart", () => {
+  for (const story of [saleExamples.loss.story, null]) {
+    const frame = frames(saleReplay({ p: { ...mira, rank: 575 }, t: saleExamples.loss.t }, "@mira", story));
+    assert.match(frame(1), /RANK #575.*−53\.81%/);
+    for (const progress of [0, 0.5, 0.999]) {
       const art = frame(progress);
-      assert.doesNotMatch(art, /RANK #|15\.15%/);
+      assert.doesNotMatch(art, /RANK #|53\.81%/);
       assert.match(art, /@mira/);
     }
   }
+});
+
+test("an opened card reads its sale once, and an API without the read leaves the two amounts", async (t) => {
+  const { t: fill, story } = saleExamples.one;
+  const { supply, ...answer } = story;
+  const asked: string[] = [];
+  let status = 200;
+  let body: unknown = answer;
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    if (input.startsWith("/api/social/home/market"))
+      return Response.json({ coin_type: fill.coin, supply: { circulating: supply } });
+    if (!input.startsWith("/api/")) return new Response(null, { status: 404 });
+    asked.push(input);
+    return Response.json(body, { status });
+  });
+  const { host, render } = await mount(t);
+  await render(
+    <SaleStoryContext.Provider value={saleStory}><TradeCard p={mira} t={fill} /></SaleStoryContext.Provider>,
+  );
+  await waitFor(() => /Bought \$59K/.test(host.querySelector("svg[role=img]")!.textContent!), "the first buy on the card");
+  assert.deepEqual(asked, ["/api/social/home/smart-money?sale=1%3A2%3A3%3A13"]);
+
+  const signal = new AbortController().signal;
+  for (const old of [{ wallets: [], trades: [] }, { ...answer, sale: "9:9:9:9" }]) {
+    body = old;
+    assert.equal(await saleStory(fill, signal), null, "an answer to another question is not this sale's trades");
+  }
+  for (status of [400, 404]) assert.equal(await saleStory(fill, signal), null);
+  status = 503;
+  await assert.rejects(saleStory(fill, signal), /Read failed/);
 });

@@ -2840,8 +2840,14 @@ What creating a coin or a presale costs, one line each, above its button.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
-| `leaderboard-card-sale` | Winning trade | both |
-| `leaderboard-card-loss` | Losing trade | both |
+| `leaderboard-card-one` | One buy, sold in profit | both |
+| `leaderboard-card-five` | Five buys, with the average entry | both |
+| `leaderboard-card-loss` | Sold at a loss | both |
+| `leaderboard-card-part` | Second part of a position sold | both |
+| `leaderboard-card-presale` | Bought in the presale | both |
+| `leaderboard-card-tiny` | Long ticker, a few cents | both |
+| `leaderboard-card-crowd` | Forty buys | both |
+| `leaderboard-card-unknown` | Buys not known: cost and sale only | both |
 | `leaderboard-card-account` | Account’s trade | both |
 | `leaderboard-card-account-owner` | Share my account’s trade | both |
 

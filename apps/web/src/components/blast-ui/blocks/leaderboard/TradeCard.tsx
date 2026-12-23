@@ -14,9 +14,8 @@ import { saleReplay } from "./sale-replay.ts";
 import { usePnlCardImage, type CardImage } from "../profile/use-pnl-card-image.tsx";
 import { PnlReplayArt, PnlReplayCard } from "../profile/PnlReplayCard.tsx";
 import { canPlay, type PnlReplay } from "../profile/pnl-replay.ts";
-import { saleHourEnd } from "../profile/sale-trace.ts";
 import { confirmedNameQuery } from "./name-query";
-import { SaleHourContext, useTradeOwner, type CardOwner } from "./card-session";
+import { SaleStoryContext, useTradeOwner, type CardOwner } from "./card-session";
 import type { Player } from "./scores";
 import styles from "./Leaderboard.module.css";
 
@@ -60,18 +59,19 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
   const attributed = p.wallet === null
     ? t.wallet === null && t.callsign === p.callsign
     : t.wallet === p.wallet;
-  const saleHour = useContext(SaleHourContext);
-  const end = saleHourEnd(t.timestampMs);
-  const history = useQuery({
-    queryKey: queryKeys.profiles.saleHour(t.coin, end),
-    queryFn: ({ signal }) => saleHour?.(t.coin, end, signal) ?? null,
-    enabled: !!saleHour,
-    staleTime: Infinity, retry: false, refetchOnWindowFocus: false,
+  const readStory = useContext(SaleStoryContext);
+  const story = useQuery({
+    queryKey: queryKeys.profiles.saleStory(t.position),
+    queryFn: ({ signal }) => readStory?.(t, signal) ?? null,
+    enabled: !!readStory,
+    // A sale's story never changes. One that was not there yet is asked for when the card opens again.
+    staleTime: query => query.state.data ? Infinity : 0,
+    retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   }, useAppQueryClient());
   const [format, setFormat] = useState<"video" | "png">("video");
-  const replay = useMemo(() => saleReplay({ p, t }, label, history.data ?? null), [p, t, label, history.data]);
-  const loadingReplay = !!saleHour && history.isPending;
-  const pending = !!resolving || history.isFetching;
+  const replay = useMemo(() => saleReplay({ p, t }, label, story.data ?? null), [p, t, label, story.data]);
+  const loadingReplay = !!readStory && story.isPending;
+  const pending = !!resolving || story.isFetching;
   const playable = !loadingReplay && canPlay(replay);
   const video = playable && format === "video";
   return <div className={styles.tradeCard}>
@@ -80,7 +80,7 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
     </SkeletonRegion>}
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
     <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={loadingReplay ? 0 : 1} />}</div>
-    {history.isError && <KitButton size="sm" onClick={() => void history.refetch()}>Retry replay</KitButton>}
+    {story.isError && <KitButton size="sm" onClick={() => void story.refetch()}>Retry replay</KitButton>}
     {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, pending])} initialReplay={replay} url={shareUrl}
       video={video} pending={pending} />}
   </div>;
