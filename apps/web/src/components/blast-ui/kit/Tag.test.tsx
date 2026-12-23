@@ -85,7 +85,7 @@ test("the verified mask, the coin page's verified mark and an account's badge dr
     assert.doesNotMatch(mask, /width:|height:/, "the mask rule never sizes the mark");
   }
   const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
-  assert.match(deployer, /aria-label="Team verified by Blast"/);
+  assert.match(deployer, /aria-label="Verified"/);
   assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
   // An account's badge draws the same circle, in the padded box that keeps the old rosette's
   // footprint and centre, so the seven rules that size this mark need no change.

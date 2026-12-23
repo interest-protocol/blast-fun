@@ -25,7 +25,7 @@ import { SaleView } from "./SaleView";
  * presale-page test, unchanged).
  */
 
-// What a reader hears: an image is read by its label (the Team verified by Blast check), the rest by its text.
+// What a reader hears: an image is read by its label (the Verified check), the rest by its text.
 const text = (html: string) => html.replace(/<style[^>]*>[^<]*<\/style>/g, " ").replace(/<(?=[^>]*\brole="img")[^>]*\baria-label="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const signedIn = (node: React.ReactNode) => {
   const queries = createTestQueryClient();
