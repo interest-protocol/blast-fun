@@ -1705,7 +1705,7 @@ The frozen position a thesis was posted from, on the thesis's right edge: the si
 | Example | Title | Frame |
 | --- | --- | --- |
 | `position-stamp` | Theses stamped with their position: long name, no price, dust, no live line, no position, private | both |
-| `position-figures-inline` | The same figures in a sentence: both, no price | both |
+| `position-figures-inline` | The writer's own position in the thesis box: dust in full ink, hidden amounts, private | both |
 
 ### PositionWell
 
