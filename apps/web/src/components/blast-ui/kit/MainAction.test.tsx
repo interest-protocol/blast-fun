@@ -23,11 +23,12 @@ async function mount(t: TestContext) {
   const root = createRoot(host);
   t.after(() => act(async () => root.unmount()));
   const ran: string[] = [];
+  let clock = 0;
   const send = async (...events: Sent[]) => {
     const sent = events.map(([type, { at = 0, ...init } = {}]) => {
       const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
       const event = new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init });
-      Object.defineProperty(event, "timeStamp", { value: at });
+      Object.defineProperty(event, "timeStamp", { value: clock + at });
       return event;
     });
     await act(async () => { for (const event of sent) host.querySelector("button")!.dispatchEvent(event); });
@@ -40,6 +41,10 @@ async function mount(t: TestContext) {
     press: (at = 0) => send(down(1, at), ...up(1, at)),
     button: () => host.querySelector("button")!,
     /** The events' own timers run. */
+    /** Nobody touches the button for a while. */
+    pause: () => { clock += 10_000; },
+    /** Another button takes its place. */
+    replace: (props: Partial<MainActionProps>) => act(async () => root.render(<MainAction key={++clock} onPress={() => ran.push("trade")} verb="Buy PIP" {...props} />)),
     settle: (ms = 1) => act(async () => t.mock.timers.tick(ms)),
     said: () => host.querySelector('[role="status"]')!.textContent,
   };
@@ -60,18 +65,49 @@ test("a blocked main button says why and never trades; a press goes to the missi
   assert.deepEqual(view.ran, ["field"]);
 });
 
-test("a fix solves it without trading, and the second tap of a double tap does not trade either", async (t) => {
+test("the second tap of a double tap never trades, whatever the first one did", async (t) => {
   const view = await mount(t);
-  await view.draw({ block: { reason: "Use $5 minimum", fix: () => view.ran.push("fix") } });
-  assert.equal(view.button().getAttribute("aria-disabled"), null);
-  await view.press(1_000);
-  await view.draw({ block: null });
-  await view.press(1_200);
-  assert.deepEqual(view.ran, ["fix"]);
-  await view.send(down(1, 1_400), ...up(1, 1_600));
-  assert.deepEqual(view.ran, ["fix"], "it began too soon, however late it ends");
-  await view.press(1_700);
-  assert.deepEqual(view.ran, ["fix", "trade"]);
+  const run = () => { view.ran.push("first"); };
+  const firsts: Record<string, [button: Partial<MainActionProps>, does: string[]]> = {
+    "a fix": [{ block: { reason: "Use $5 minimum", fix: run } }, ["first"]],
+    "a reason that leads somewhere": [{ block: { reason: "Not enough SUI", tone: "wrong", goTo: run } }, ["first"]],
+    "a reason with nowhere to go": [{ block: { reason: "Not enough SUI for the network fee", tone: "wrong" } }, []],
+    "another action": [{ verb: "Retry progress", onPress: run }, ["first"]],
+    "the same action, whose terms may have changed since": [{ onPress: run }, ["first"]],
+    "a trade under way": [{ working: "Buying…" }, []],
+  };
+  const taps: Record<string, (at: number) => Sent[]> = {
+    "finger or mouse": (at) => [down(1, at), ...up(1, at)],
+    Enter: (at) => [["keydown", { key: "Enter", at }], ["click", { at }], ["keyup", { key: "Enter", at }]],
+    Space: (at) => [["keydown", { key: " ", at }], ["keyup", { key: " ", at }], ["click", { at }]],
+  };
+  for (const [first, [button, does]] of Object.entries(firsts)) {
+    for (const [tap, events] of Object.entries(taps)) {
+      for (const next of [view.draw, view.replace]) {
+        await view.replace(button);
+        await view.send(...events(1_000));
+        await next({});
+        await view.send(...events(1_200));
+        assert.deepEqual(view.ran, does, `${tap} after ${first}`);
+        await view.send(down(1, 1_400), ...up(1, 1_600));
+        assert.deepEqual(view.ran, does, "it began too soon, however late it ends");
+        await view.send(...events(1_700));
+        assert.deepEqual(view.ran.splice(0), [...does, "trade"], "a press of its own counts");
+        view.pause();
+      }
+    }
+  }
+});
+
+test("a screen reader's second click on a reason that clears never trades", async (t) => {
+  const view = await mount(t);
+  await view.draw({ block: { reason: "Not enough SUI for the network fee", tone: "wrong" } });
+  await view.send(["click", { at: 1_000 }]);
+  await view.draw({});
+  await view.send(["click", { at: 1_200 }]);
+  assert.deepEqual(view.ran, []);
+  await view.send(["click", { at: 1_600 }]);
+  assert.deepEqual(view.ran, ["trade"]);
 });
 
 test("a press that starts while the button is off or says something else never trades, even when it ends on a ready button", async (t) => {
@@ -92,8 +128,10 @@ test("a press that starts while the button is off or says something else never t
     await view.draw({});
     await view.send(...SHIFT, ...SPACE_UP);
     assert.deepEqual(view.ran, [], `Space, ${JSON.stringify(state)}`);
+    view.pause();
     await view.press();
     assert.deepEqual(view.ran.splice(0), ["trade"], "the next press counts");
+    view.pause();
   }
 });
 
@@ -118,6 +156,7 @@ test("presses that overlap never trade when they began on a waiting button", asy
     assert.deepEqual(view.ran, [], name);
     await view.press();
     assert.deepEqual(view.ran.splice(0), ["trade"], `${name}: the next press counts`);
+    view.pause();
   }
 });
 
@@ -141,8 +180,10 @@ test("a press that must go as it began runs what the button did then; two that c
     assert.deepEqual(view.ran.splice(0), ran, name);
     await view.send(["pointercancel", { pointerId: 1 }]);
     await view.settle(1_000);
+    view.pause();
     await view.press();
     assert.deepEqual(view.ran.splice(0), ["new"], `${name}: the next press is its own`);
+    view.pause();
   }
 });
 
@@ -172,6 +213,7 @@ test("no ordinary press is lost", async (t) => {
     await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
     await view.send(...ends);
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
+    view.pause();
   }
   await view.draw({ waiting: true });
   await view.press();
@@ -196,6 +238,7 @@ test("waiting keeps the verb; working and done say so; none of them trades", asy
   await view.press();
   assert.deepEqual(view.ran, []);
   await view.draw({});
+  view.pause();
   await view.press();
   assert.deepEqual(view.ran, ["trade"]);
 });

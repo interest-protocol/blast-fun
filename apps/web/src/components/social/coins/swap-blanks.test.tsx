@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { TradeRoute } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { SOCIAL_PRICES_PATH } from "@blast/core/modules/social/contracts/prices.ts";
 
-import { installTestDom, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import type { TradeRouteFinder } from "../trade/trade-estimate.ts";
@@ -194,17 +194,17 @@ test("after a trade both balances are read again; the last numbers stay up while
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_900_000_000n));
   await screen.type("10");
   assert.equal(screen.max().disabled, false);
-  assert.equal(screen.swap().disabled, false);
+  assert.equal(isOff(screen.swap()), false);
 
   api.state.held = [];
   api.state.balances = { [USDC.coinType]: "40000000", [SUI.coinType]: "12000000000" };
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });
-  await waitFor(() => api.state.held!.length === 2 && (screen.max().disabled || screen.swap().disabled), "the form to notice both balances are being read again");
+  await waitFor(() => api.state.held!.length === 2 && (screen.max().disabled || isOff(screen.swap())), "the form to notice both balances are being read again");
   let [pay, receive] = screen.panels();
   assert.match(pay!, /Balance 50 USDC/);
   assert.match(receive!, /Balance 7 SUI/);
   assert.equal(screen.max().disabled, true);
-  assert.equal(screen.swap().disabled, true);
+  assert.deepEqual([isOff(screen.swap()), screen.swap().textContent], [true, "Swap"], "a balance on its way is not a failed one");
   const described = screen.swap().getAttribute("aria-describedby")!.split(" ").map((id) => screen.container.querySelector(`[id="${id}"]`)?.textContent ?? "").join(" ");
   assert.match(described, /Checking your balance…/, "the line beside the waiting button says what it waits for");
 
@@ -215,7 +215,7 @@ test("after a trade both balances are read again; the last numbers stay up while
   assert.match(pay!, /Balance 40 USDC/);
   assert.match(receive!, /Balance 12 SUI/);
   assert.equal(screen.max().disabled, false);
-  assert.equal(screen.swap().disabled, false);
+  assert.equal(isOff(screen.swap()), false);
   assert.equal(api.balanceReads.length, 4, "two reads on opening, two after the trade");
 });
 
@@ -242,7 +242,7 @@ test("a failed balance read of the coin you receive shows no balance, an old pri
   assert.doesNotMatch(receive!, /Balance/);
   assert.match(receive!, /SUI $/, "the unknown dollar value is blank, never a dash");
   assert.doesNotMatch(screen.container.textContent!, /\$8\.00|Low payout|could not load/);
-  assert.equal(screen.swap().disabled, false);
+  assert.equal(isOff(screen.swap()), false);
 });
 
 /** A sealed quote for 10 USDC to 4 SUI, with no dollar value for what you receive. */

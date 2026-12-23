@@ -4,7 +4,7 @@ import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { ActionButton } from "./ActionButton.tsx";
 import clsx from "clsx";
 import { IntentLink, RouteLink } from "../NavigationLink.tsx";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 
 import { CheckIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
@@ -69,7 +69,7 @@ export type KitButtonProps = Omit<
 > &
   KitButtonLook & {
     /** Optional explanation, e.g. focus the first incomplete field. Never submits. */
-    onUnavailablePress?: () => void;
+    onUnavailablePress?: (event: MouseEvent<HTMLButtonElement>) => void;
   } & (
     /** Show a ring while busy and a check on completion. Both block additional presses. */
     | { status?: "idle" | "busy" | "done"; loading?: never; loadingLabel?: never }

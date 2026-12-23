@@ -10,6 +10,7 @@ import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
+import { BALANCE_FAILED, CANT_TRADE, type TradeBlock } from "../../trade/trade-ticket.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
@@ -329,7 +330,7 @@ export function boardLine(cost: string, kind: SwapKind): string {
 
 /** What the V1 controller says about the trade, as `actionView` needs it. */
 export type ControlsState = Readonly<{
-  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string; /** The field that solves the reason. */ field?: "pay" | "get" }>;
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; block?: TradeBlock }>;
   successful: boolean;
   pending: boolean;
   waiting: boolean;
@@ -361,14 +362,6 @@ export type SwapControls = ControlsState & Readonly<{
   flip: () => void;
 }>;
 
-const ENTER_AMOUNT = "Enter an amount.";
-const NO_MARKET = "No market for this trade yet. Choose a different token.";
-
-/** The button's own words for reasons the V1 controllers write as a sentence. */
-const SHORT_REASONS: Readonly<Record<string, string>> = {
-  "This trade wouldn’t go through right now.": "This trade won’t go through now",
-};
-
 /** The button and its line: the board's words over the V1 controller's state. */
 export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDialogView, "action" | "line"> {
   const kind = swapKind(pair);
@@ -381,7 +374,7 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
     line: { text: "Check your wallet or explorer before submitting again.", strong: false },
   };
   if (controls.cta.busy || controls.waiting) return { action: { verb, working: `${doing}…` }, line: null };
-  return { action: readyAction(pair, controls, verb), line: actionLine(controls, kind) };
+  return { action: readyAction(controls, verb), line: actionLine(controls, kind) };
 }
 
 /** The line under the amounts: a quote error, review or warning first, else the money sentence. The button says why it is off, so the line does not. */
@@ -393,24 +386,18 @@ function actionLine(controls: ControlsState, kind: SwapKind): SwapDialogView["li
     return { text: `${warning}${cost} Press again to trade.`, strong: true };
   }
   if (controls.warning !== null) return { text: controls.warning, strong: true };
-  if (controls.cta.reason !== undefined) return null;
   return controls.cost === null ? null : { text: boardLine(controls.cost, kind), strong: false };
 }
 
 /** The button with nothing in flight: sign in, retry, why it is off, or the trade's verb. */
-function readyAction(pair: SwapPair, { cta, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
+function readyAction({ cta, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string): SwapDialogView["action"] {
   if (cta.action === "sign-in") return { verb: "Sign in" };
   if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb };
-  if (cta.reason === ENTER_AMOUNT) return { verb, block: { reason: "Enter an amount", field: "pay" } };
-  // Off with no action is the V1 controller's: it blames the wallet while the balance is still being read.
-  if (inBalancePending && cta.action === null) return { verb, waiting: true };
-  if (retryBalance) return { verb, block: { reason: "Balance didn’t load. Try again", fix: retryBalance } };
-  if (cta.reason === `Not enough ${pair.pay.symbol} for this amount.`) return { verb, block: { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" } };
-  if (cta.reason === NO_MARKET) return { verb, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" } };
-  if (cta.reason !== undefined) return { verb, block: { reason: SHORT_REASONS[cta.reason] ?? cta.reason.replace(/\.$/, ""), tone: "wrong", ...(cta.field && { field: cta.field }) } };
-  // The line above says what failed, with its code.
-  return quoteError === null ? { verb, waiting: true } : { verb, block: { reason: "Can’t trade right now", tone: "wrong" } };
+  if (retryBalance) return { verb, block: { reason: BALANCE_FAILED, fix: retryBalance } };
+  if (cta.block) return { verb, block: cta.block };
+  // The line above says what failed, with its code. A balance being read again may clear it.
+  return quoteError === null || inBalancePending ? { verb, waiting: true } : { verb, block: CANT_TRADE };
 }
 
 /** A press trades (or signs in, or asks again) only while the button shows its verb. */

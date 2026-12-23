@@ -1,12 +1,12 @@
 "use client";
 
-import type { ComponentPropsWithRef } from "react";
+import type { ComponentPropsWithRef, MouseEvent } from "react";
 
 /** Kit internals. All action variants share the same native form, focus and activation rules. */
 export function ActionButton({
   "aria-busy": busy, disabled = false, focusableDisabled = false,
   onUnavailablePress, onClickCapture, onKeyDownCapture, ...props
-}: Omit<ComponentPropsWithRef<"button">, "style"> & { focusableDisabled?: boolean; onUnavailablePress?: () => void }) {
+}: Omit<ComponentPropsWithRef<"button">, "style"> & { focusableDisabled?: boolean; onUnavailablePress?: (event: MouseEvent<HTMLButtonElement>) => void }) {
   const unavailable = disabled || props["aria-disabled"] === true || props["aria-disabled"] === "true" || busy === true || busy === "true";
   return <button
     {...props}
@@ -18,7 +18,7 @@ export function ActionButton({
       if (unavailable) {
         event.preventDefault();
         event.stopPropagation();
-        if (!disabled && busy !== true && busy !== "true") onUnavailablePress?.();
+        if (!disabled && busy !== true && busy !== "true") onUnavailablePress?.(event);
         return;
       }
       onClickCapture?.(event);

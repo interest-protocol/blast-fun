@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useLayoutEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from "react";
 
 import { AlertIcon } from "./icons-overlay.tsx";
 import { KitButton } from "./KitButton.tsx";
@@ -19,13 +19,13 @@ export type ActionBlock = Readonly<{
   goTo?: () => void;
 }>;
 
-export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref" | "className" | "aria-describedby"> & Readonly<{
+export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref" | "className" | "aria-describedby" | "aria-haspopup" | "aria-expanded"> & Readonly<{
   /** What the press does: "Buy PIP", "Place order". Its text, a hidden ticker included, is the button's name. */
   verb: ReactNode;
   /** Null once nothing stands in the way. */
   block?: ActionBlock | null;
-  /** Off with no reason yet, while a balance or session is read. The verb stays, so no reason flashes past. */
-  waiting?: boolean;
+  /** Off with no reason yet, while a price, balance or session is read. The verb stays, so no reason flashes past; words are read out. */
+  waiting?: boolean | string;
   /** The step under way: "Placing order…". Blocks further presses. */
   working?: string | null;
   /** What just happened: "Bought". Shows a check. */
@@ -38,7 +38,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 /** The kit look of each state; a reason sits on the quiet fill. */
 const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
 
-/** The second tap of a double tap on a fix lands on the action it uncovered. */
+/** The second tap of a double tap lands on whatever the first one uncovered. */
 const DOUBLE_TAP_MS = 500;
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
@@ -59,6 +59,12 @@ type Press = Readonly<{
   down: boolean;
 }>;
 
+/** When a press last did something, and the last one that found the button off, with the words it showed. */
+type Recent = Readonly<{ actedAt: number; offAt: number; offWords: string }>;
+
+/** What a button that goes leaves to the one that takes its place in the same update: a retry often draws a new form. */
+let handedOver: Recent | null = null;
+
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
 /**
@@ -68,15 +74,31 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  */
 function usePress(act: Act | null, asPressed: boolean) {
   const presses = useRef<readonly Press[]>([]);
-  const fixedAt = useRef(-Infinity);
+  const recent = useRef<Recent>({ actedAt: -Infinity, offAt: -Infinity, offWords: "" });
   const kind = act?.kind ?? null;
 
   const isDown = (id: Press["id"]) => presses.current.some((press) => press.id === id && press.down);
+  /** The second tap of a double tap: the first did something, or found the button off and saying something else. */
+  const isSecondTap = (began: number, words: string) => {
+    const { actedAt, offAt, offWords } = recent.current;
+    return began - actedAt < DOUBLE_TAP_MS || (began - offAt < DOUBLE_TAP_MS && offWords !== words);
+  };
+  const seeOff = ({ currentTarget, nativeEvent }: SyntheticEvent<HTMLButtonElement>) => {
+    recent.current = { ...recent.current, offAt: nativeEvent.timeStamp, offWords: wordsOf(currentTarget) };
+  };
+  useLayoutEffect(() => {
+    if (handedOver) recent.current = handedOver;
+    return () => {
+      handedOver = recent.current;
+      queueMicrotask(() => { handedOver = null; });
+    };
+  }, []);
   const keep = (isKept: (press: Press) => boolean) => { presses.current = presses.current.filter(isKept); };
 
   function begin(id: Press["id"], event: SyntheticEvent<HTMLButtonElement>, beganHere = true) {
     // Those that ended have had their click by now.
     keep((press) => press.id !== id && press.down);
+    if (kind === null) seeOff(event);
     presses.current = [...presses.current, { id, kind: beganHere ? kind : null, run: act?.run ?? null, words: wordsOf(event.currentTarget), at: event.nativeEvent.timeStamp, down: true }];
   }
   /** The click comes next, within `clickDelay`. */
@@ -100,6 +122,8 @@ function usePress(act: Act | null, asPressed: boolean) {
   }
 
   return {
+    // Without it a key on an off button would not reach the handlers below.
+    onUnavailablePress: seeOff,
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (event.isPrimary) begin(event.pointerId, event);
     },
@@ -127,9 +151,9 @@ function usePress(act: Act | null, asPressed: boolean) {
       const words = wordsOf(event.currentTarget);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || began - fixedAt.current < DOUBLE_TAP_MS) return;
+      if (act === null || isSecondTap(began, words)) return;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
-      if (act.kind === "fix") fixedAt.current = timeStamp;
+      recent.current = { ...recent.current, actedAt: timeStamp };
       if (!asPressed || behind.length === 0) return act.run();
       // Which of two presses clicked is not known: neither goes.
       if (behind.length === 1) behind[0]!.run?.();
@@ -152,7 +176,6 @@ export function MainAction({ verb, block, waiting, working, done, onPress, asPre
       aria-busy={busy}
       aria-disabled={act === null}
       block
-      onUnavailablePress={seePress}
       className={clsx((look === "blocked" || look === "wrong") && styles.blocked, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
@@ -167,9 +190,6 @@ export function MainAction({ verb, block, waiting, working, done, onPress, asPre
     <span className="vh" role="status">{spoken}</span>
   </>;
 }
-
-/** Lets a key on an off button reach `usePress`, so its release does not trade once the button is ready. */
-const seePress = () => {};
 
 type State = Readonly<{
   words: ReactNode;
@@ -190,6 +210,6 @@ function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActi
     if (fix) return { words: reason, spoken: reason, look: "fix", act: { kind: "fix", run: fix } };
     return { words: reason, spoken: reason, look: tone === "wrong" ? "wrong" : "blocked", ...(goTo && { act: { kind: "go", run: goTo } }) };
   }
-  if (waiting) return { words: verb, busy: true };
+  if (waiting) return { words: verb, spoken: typeof waiting === "string" ? waiting : undefined, busy: true };
   return { words: verb, act: { kind: "trade", run: onPress } };
 }
