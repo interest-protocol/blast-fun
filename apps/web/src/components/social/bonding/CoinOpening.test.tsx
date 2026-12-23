@@ -26,6 +26,11 @@ test("the frame shows the row's own figures under the coin page's labels, and a 
   assert.doesNotMatch(shown, /\+5%/, "a launch coin's page has no move beside its cap");
 });
 
+test("a coin on its curve has no pool, so its frame promises no liquidity", () => {
+  assert.doesNotMatch(text({ ...MOON, kind: "bonding" }), /Liquidity/);
+  assert.match(text({ ...MOON, kind: "graduated" }), /Liquidity —/);
+});
+
 test("a row on another window never lends its volume to the day's figure", () => {
   assert.match(text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } }), /24h volume — /);
 });

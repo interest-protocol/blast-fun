@@ -985,12 +985,13 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
 }
 
 /** Promote waits for its offer here, so it goes last. The date and Promote wait for the dev's profile, and Promote for the date: what is shown stays where it is. */
-function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
-  coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
+function PoolMetadata({ coinType, graduated, promote, dev, follow, createdAt, pending }: Readonly<{
+  coinType: string; graduated: boolean; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   const naming = useDevProfile(dev) === undefined;
   const dateWaits = createdAt == null ? pending : naming;
   return <>
+    {graduated && <span className={styles.stage}>Graduated</span>}
     <span className={styles.addresses}>
       <CoinAddress coinType={coinType} />
       <CatalogDev dev={dev} />
@@ -1574,7 +1575,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
-  const metadata = <PoolMetadata coinType={coinType} promote={promotions.link} dev={dev} follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
+  const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
@@ -1591,7 +1592,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <PoolTerminal venue={venue} streamed={live.stats} streamJoining={live.joining}
                 recentCoins={<RecentCoins tabs coinType={coinType} quoteType={quote.coinType} iconUrl={logoUrl} symbol={symbol} />}
-                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
+                identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status="" graduated={graduated} mark={mark} compact metadataInChart />}
                 price={{ coinType: major ? null : coinType, quoteType: quote.coinType, units, read: price, tradeId: livePriceCursor(price),
                   facts: inHeader && <ListedHeaderFacts {...listed} tradeId={livePriceCursor(price)} />,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}

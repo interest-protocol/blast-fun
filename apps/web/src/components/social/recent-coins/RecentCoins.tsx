@@ -52,7 +52,7 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
   const title = [symbol, pinned && "Pinned first", label].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
     <RouteLink href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}
-      destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, address: coinType, logo: coin.iconUrl }}>
+      destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, kind: move.kind, address: coinType, logo: coin.iconUrl }}>
       <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
       {pinned && !current && <Pin filled />}
       <b dir="auto">{symbol}</b>

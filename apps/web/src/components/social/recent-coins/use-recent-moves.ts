@@ -5,6 +5,7 @@ import { useContext } from "react";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { CoinPageRanges } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
@@ -16,7 +17,9 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices.ts";
 import { recentMarketBatches, type RecentCoin } from "./recent-coins.ts";
 
 /** Undefined while loading, null when no reliable comparison is available. */
-export type RecentMove = Readonly<{ change: number | null | undefined; since?: number; name?: string }>;
+export type RecentMove = Readonly<{ change: number | null | undefined; since?: number; name?: string; kind?: OpeningCoin["kind"] }>;
+
+const coinFacts = ({ name, lifecycle }: HomeCoin) => ({ name, ...(lifecycle === "migrated" && { kind: "graduated" as const }) });
 
 export function dayMove(coin: HomeCoin, price: Parameters<typeof coinAtPrice>[1], asOf: number, now: number) {
   if (price === null || (coin.presale_id && coin.lifecycle !== "migrated")) return null;
@@ -59,7 +62,7 @@ function pendingMoves(client: ReturnType<typeof useAppQueryClient>, pending: rea
     const row = snapshot?.coin;
     if (snapshot?.excluded === false) moves.set(coin.coinType, { change: null });
     if (snapshot && row && row.presale_id === coin.presaleId && coinKey(row.coin_type) === coin.coinType) {
-      moves.set(coin.coinType, { change: dayMove(row, undefined, snapshot.as_of.timestamp_ms, now) ?? undefined, since: row.change_24h_from_ms, name: row.name });
+      moves.set(coin.coinType, { change: dayMove(row, undefined, snapshot.as_of.timestamp_ms, now) ?? undefined, since: row.change_24h_from_ms, ...coinFacts(row) });
     }
   }
   return moves;
@@ -74,15 +77,15 @@ function addPageMoves(moves: Map<string, RecentMove>, page: MarketPage, coins: r
   for (const row of page.coins) {
     const key = coinKey(row.coin_type);
     if (!key || key === current || !coins.some(c => c.coinType === key && c.presaleId === row.presale_id)) continue;
-    const { name } = row;
+    const facts = coinFacts(row);
     // A failed refresh may clear the percentage, never the existing link.
     if (now == null) {
-      moves.set(key, { change: null, name });
+      moves.set(key, { change: null, ...facts });
       continue;
     }
     const { as_of } = marketClock(page, row.presale_id ?? row.coin_type);
     const price = newerHomePrice(latest, row, as_of.checkpoint);
-    moves.set(key, { change: dayMove(row, price, as_of.timestamp_ms, now), since: row.change_24h_from_ms, name });
+    moves.set(key, { change: dayMove(row, price, as_of.timestamp_ms, now), since: row.change_24h_from_ms, ...facts });
   }
 }
 

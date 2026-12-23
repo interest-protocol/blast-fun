@@ -217,6 +217,7 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(picks.map((p) => p.name), ["C", "F", "E", "D", "B"]);
   assert.equal(picks[0]!.figures, undefined);
   assert.deepEqual(readPicks(storage).map((p) => p.name), ["C", "F", "E", "D", "B"]);
+  assert.equal(rememberPick(storage, [], homeCoinRow({ ...coin("G", "G"), kind: "graduated" }))[0]!.kind, "graduated");
   assert.deepEqual(rememberPick(storage, [], postRow(thesis("Next leg", "e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: '[{"key":"c:x","href":"javascript:alert(1)"},5,"x"]' })), []);
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);

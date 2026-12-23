@@ -25,10 +25,13 @@ export function CoinOpening({ coin, late = false }: Readonly<{ coin: OpeningCoin
   const phone = usePhoneLayout();
   useLayoutEffect(() => holdPage(cover.current?.parentElement), [phone]);
   return <div className={styles.cover} data-opening-coin="" ref={cover}>
-    <div className={styles.column} inert>
-      <CoinLoading identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />
-    </div>
+    <div className={styles.column} inert><CoinPicture coin={coin} cover late={late} /></div>
   </div>;
+}
+
+/** The frame itself, with what the pressed row knew. */
+export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: OpeningCoin; late: boolean; cover?: boolean }>) {
+  return <CoinLoading cover={cover} identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />;
 }
 
 /**
@@ -74,7 +77,8 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : NO_VALUE}
     cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? NO_VALUE }} change={dayMove(coin)}
     facts={<HeaderFacts facts={[
-      { label: "Liquidity", value: activity?.liquidity?.text },
+      // A coin still on its curve has no pool, so its page has no such figure.
+      { label: "Liquidity", value: coin.kind === "bonding" || coin.kind === "graduating" ? null : activity?.liquidity?.text },
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
       { label: "USD high", value: undefined },

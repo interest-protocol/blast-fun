@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import type { ReactNode } from "react";
+import { PathnameContext, PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { SocialViewerProvider } from "../social/SignInGate";
 import { WatchlistCardView } from "../social/watchlist/WatchlistCard";
@@ -15,6 +16,8 @@ import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx"
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
+import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { RouteFeedback, useRouteFeedback } from "./RouteFeedback.tsx";
 import { TelegramPanel } from "./TelegramPanel.tsx";
 
 test("Telegram reserves the account details and action without offering a connection during a read", () => {
@@ -143,6 +146,38 @@ test("cold visits reserve a neutral header and graduated sales reserve the coin 
   client.setQueryData(queryKeys.presales.detail(fixtureId("mrdn")), fixtureDetail("mrdn"));
   assert.match(at("mrdn"), /Refreshing presale.*Meridian/s);
   client.clear();
+});
+
+test("a sale opened from a row keeps that row's coin while it loads: a market once graduated, else the raise", async () => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { document } = installTestDom();
+  const at = async (kind: "graduated" | "bonding") => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const coin = { symbol: "MRDN", name: "Meridian", logo: null, kind };
+    const client = createTestQueryClient();
+    const show = (pathname: string, page: ReactNode) => act(async () => root.render(withQueryClient(client,
+      <PathnameContext value={pathname}><PathParamsContext value={{ presaleId: fixtureId("mrdn") }}><RouteFeedback>{page}</RouteFeedback></PathParamsContext></PathnameContext>)));
+    function Row() {
+      const open = useRouteFeedback();
+      return <button onClick={() => open?.("/presale/mrdn", coin)}>Open</button>;
+    }
+    await show("/", <Row />);
+    await act(async () => host.querySelector("button")!.click());
+    await show("/presale/mrdn", <SaleLoading />);
+    const seen = { html: host.innerHTML, text: host.textContent! };
+    await act(async () => root.unmount());
+    client.clear();
+    return seen;
+  };
+  const graduated = await at("graduated");
+  assert.match(graduated.html, /data-coin-page=""/);
+  assert.doesNotMatch(graduated.html, /data-route-loading="sale"/);
+  const raising = await at("bonding");
+  assert.match(raising.html, /data-route-loading="sale"/);
+  assert.match(raising.html, /data-sale-content/);
+  assert.match(raising.text, /Meridian \$MRDN/);
 });
 
 test("a sale loader without a route parameter remains a neutral pending view", () => {

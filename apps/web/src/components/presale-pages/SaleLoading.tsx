@@ -7,19 +7,24 @@ import { useState } from "react";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
+import { useOpenedCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { OpenedCoinLoading } from "#web/components/social/bonding/coin-opening.tsx";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/RouteLoading.module.css";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
-import { SaleBackBar, SaleView } from "./SaleView";
+import { SaleBackBar, SaleName, SaleView } from "./SaleView";
 
 export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: string }> = {}) {
   const params = useParams<{ presaleId: string }>();
   const presaleId = knownId ?? params?.presaleId;
   const client = useAppQueryClient();
   const [nowMs] = useState(() => Date.now());
+  const pressed = useOpenedCoin() ?? undefined;
   const cached = presaleId ? client.getQueryData<SocialPresaleDetail>(queryKeys.presales.detail(presaleId)) : undefined;
+  if (pressed?.kind === "graduated") return <OpenedCoinLoading coin={pressed} />;
   if (cached?.presale?.presale_id === presaleId && cached?.presale?.phase === "trading") return <SaleSkeleton listed />;
   if (cached && cached.presale?.presale_id === presaleId && cached.raise && cached.backers) {
     return (
@@ -29,7 +34,8 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
     );
   }
   // A cold link may open either a sale or a traded coin. Wait for the phase before showing a body.
-  return <SaleSkeleton listed={cached?.presale?.presale_id === presaleId && cached?.presale?.phase ? false : undefined} />;
+  const raising = pressed?.kind !== undefined || (cached?.presale?.presale_id === presaleId && cached?.presale?.phase !== undefined);
+  return <SaleSkeleton coin={pressed} listed={raising ? false : undefined} />;
 }
 
 /** The terms cards with their usual row counts; phones fold the allocations below the rules. */
@@ -40,8 +46,11 @@ const SKELETON_CARDS = [
   { title: "Terms", rows: 3, folded: false },
 ];
 
-/** The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card and the terms. */
-export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
+/**
+ * The Sale board's frame while the sale reads: the head (cover, name, pills, meta, actions), the main card and the terms.
+ * `coin` is what the pressed row already showed of it.
+ */
+export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin?: OpeningCoin }>) {
   if (listed) return <CoinLoading />;
   return (
     <div
@@ -59,12 +68,14 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
         <div className={cx("sale-head")}>
           <div aria-hidden="true" className={cx("sale-cover")}>
             <span className={clsx(cx("sale-cover-art"), styles.shape)} />
-            <span className={cx("skeleton-mark")} data-artwork-size={84} />
+            {coin ? <ArtworkMark coinType={coin.address} src={coin.logo} fallbackId={coin.address ?? coin.symbol} size={84} />
+              : <span className={cx("skeleton-mark")} data-artwork-size={84} />}
           </div>
           <div aria-hidden="true" className={cx("sale-id")}>
             <div className={cx("sale-id-text")}>
               <div className={cx("sale-name-row")}>
-                <h1 className={cx("sale-name")}><Text>Presale name</Text> <span className={cx("sale-ticker")}><Text>$Symbol</Text></span></h1>
+                {coin ? <SaleName sale={{ name: coin.name, symbol: coin.symbol, verified_team: coin.verified === true }} />
+                  : <h1 className={cx("sale-name")}><Text>Presale name</Text> <span className={cx("sale-ticker")}><Text>$Symbol</Text></span></h1>}
                 <span className={cx("sale-pills")}>{["Live", "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
               </div>
               <span className={cx("sale-meta skeleton-meta")}>{["Created by 0x0000…0000", "Address 0x0000…0000"].map((byline) => <span key={byline}><Text>{byline}</Text></span>)}</span>

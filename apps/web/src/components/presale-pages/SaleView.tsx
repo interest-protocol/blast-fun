@@ -172,7 +172,7 @@ export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail[
 }
 
 /** The coin's name, ticker and "Verified" badge. */
-function SaleName({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
+export function SaleName({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail["presale"], "name" | "symbol" | "verified_team"> }>) {
   const ticker = `$${sale.symbol.replace(/^\$/, "")}`;
   const distinct = sale.name.trim().replace(/^\$/, "").toLowerCase() !== ticker.slice(1).toLowerCase();
   return (

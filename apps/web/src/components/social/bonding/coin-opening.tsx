@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { useOpeningCoin } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { priceWarning } from "#web/components/blast-ui/service-status.ts";
@@ -24,5 +25,11 @@ export function PressedCoin({ coin }: Readonly<{ coin: OpeningCoin }>) {
   const draw = useSyncExternalStore(onCoinFrame, coinFrame, noFrame);
   const client = useAppQueryClient();
   useEffect(() => readPressedCoin(client, coin.address), [client, coin.address]);
-  return draw ? <>{draw({ coin, late })}</> : null;
+  return draw ? <>{draw({ coin, late, cover: true })}</> : null;
+}
+
+/** The same picture in the page's own place, for a page whose loading screen follows the press. */
+export function OpenedCoinLoading({ coin }: Readonly<{ coin: OpeningCoin }>) {
+  const draw = useSyncExternalStore(onCoinFrame, coinFrame, noFrame);
+  return draw ? <div inert>{draw({ coin, late: false })}</div> : <CoinLoading />;
 }

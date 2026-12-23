@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { idleCode } from "./idle-code.ts";
 import { ABANDONED_NAVIGATION_MS } from "./nav.ts";
-import type { OpeningCoin } from "./opening-coin.ts";
+import { opensMarket, type OpeningCoin } from "./opening-coin.ts";
 
 const NavigationPending = createContext(false);
 
@@ -33,15 +33,21 @@ export function useIdlePreparation() {
 
 const CoinIntentContext = createContext<(() => void) | undefined>(undefined);
 const OpeningCoinContext = createContext<OpeningCoin | null>(null);
+const OpenedCoinContext = createContext<OpeningCoin | null>(null);
 const RouteFeedbackContext = createContext<((href: string, coin?: OpeningCoin) => void) | null>(null);
 
 export function useCoinIntent() {
   return useContext(CoinIntentContext);
 }
 
-/** The coin whose own page is on its way, from the press until that page replaces this one. A sale's page is not one. */
+/** The coin whose market is on its way, from the press until its page replaces this one. A raise is not one. */
 export function useOpeningCoin() {
   return useContext(OpeningCoinContext);
+}
+
+/** The coin whose press led to this page, for the page's own loading screen. */
+export function useOpenedCoin() {
+  return useContext(OpenedCoinContext);
 }
 
 export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
@@ -54,6 +60,7 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
   const pathname = usePathname();
   const [pending, setPending] = useState<{ from: string; to: string; coin?: OpeningCoin } | null>(null);
+  const [opened, setOpened] = useState<{ to: string; coin?: OpeningCoin } | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const clear = useCallback(() => {
@@ -79,17 +86,21 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     window.clearTimeout(timer.current);
     const from = window.location.pathname;
     setPending({ from, to: destination.pathname, coin });
+    setOpened({ to: destination.pathname, coin });
     notify.current?.(destination.pathname);
     timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
   }, [clear]);
 
   const opening = pending?.from === pathname ? pending : null;
-  const openingCoin = opening?.to.startsWith("/coin/") ? opening.coin : undefined;
+  const openingCoin = opening && opensMarket(opening.to, opening.coin) ? opening.coin : null;
+  const openedCoin = opened?.to === pathname ? opened.coin : null;
   return (
     <RouteFeedbackContext value={begin}>
       <NavigationPending value={pending !== null}>
         <CoinIntentContext value={onCoinIntent}>
-          <OpeningCoinContext value={openingCoin ?? null}>{children}</OpeningCoinContext>
+          <OpeningCoinContext value={openingCoin ?? null}>
+            <OpenedCoinContext value={openedCoin ?? null}>{children}</OpenedCoinContext>
+          </OpeningCoinContext>
         </CoinIntentContext>
       </NavigationPending>
       {opening && <OpeningPage symbol={opening.coin?.symbol} />}
