@@ -65,9 +65,9 @@ function recordHeader() {
         tabs: box('[role="tablist"][aria-label="Home lists"]'),
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        // The phone bar has a single portfolio slot in the account group.
+        // The phone bar has a single portfolio slot in the account group. A visitor has "Sign in" there.
         wallet: box('[data-shell-topbar] [data-header-account] > span > [aria-hidden="true"]')
-          ?? box("[data-shell-topbar] [data-header-account] > :last-child")
+          ?? box('[data-shell-topbar] [data-header-account]:not([data-header-account^="guest"]) > :last-child')
           ?? box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
