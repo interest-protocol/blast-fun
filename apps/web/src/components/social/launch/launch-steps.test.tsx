@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
@@ -167,7 +166,7 @@ test("the review sheet has everything the launch sends, a line for each group an
     ...done.draft, description: "The smallest seed on Sui.", tagline: "Plant it.", site: "https://pip.example", x_handle: "pip", first_buy: 100, burnable: false,
     curve_bps: 7_000, recipients: [{ label: "Treasury", address: wallet, bps: 500 }], fee_recipients: [{ label: "", address: fees, bps: 500 }], holders_fee_bps: 4_500,
   } }));
-  for (const said of ["Description, tagline, 2 links", "The smallest seed on Sui.", "Plant it.", "Website https://pip.example", "X @pip", "First buy 100 SUI", "Team wallets 1 · 5%",
+  for (const said of ["links 4 added", "The smallest seed on Sui.", "Plant it.", "Website https://pip.example", "X @pip", "First buy 100 SUI", "Team wallets 1 · 5%",
     `1. Treasury · 5% ${wallet}`, `1. Fee wallet · 5% ${fees}`, "Locked forever 6.94%", "Unsold tokens Locked forever", "Tick spacing", "Decimals 9", "Sell burn Off", "Publishing wallet"]) assert.ok(full.includes(said), `${said} in ${full}`);
 });
 

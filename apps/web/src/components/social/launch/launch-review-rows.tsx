@@ -34,8 +34,8 @@ function linkRows(draft: LaunchDraft): readonly FormFact[] {
 /** What the coin's page will say: the description itself is shown whole above these. */
 export function aboutGroup({ draft }: Pick<LaunchState, "draft">): LaunchReviewGroup {
   const rows = linkRows(draft);
-  const written = [draft.description.trim() && "Description", draft.tagline.trim() && "tagline", rows.length > 0 && `${rows.length} ${rows.length === 1 ? "link" : "links"}`].filter(Boolean).join(", ");
-  return { title: "Description & links", value: written ? written[0]!.toUpperCase() + written.slice(1) : "None", rows, wallets: [] };
+  const added = rows.length + [draft.description, draft.tagline].filter((words) => words.trim()).length;
+  return { title: "Description & links", value: added > 0 ? `${added} added` : "None", rows, wallets: [] };
 }
 
 /** Where the creator's fees go, in the words the form uses. */

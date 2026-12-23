@@ -7,7 +7,7 @@ import { fixtureRoutedQuote, fixtureWallet } from "../../../../test/fixtures/soc
 
 const { document } = installTestDom();
 const { LaunchFixture } = await import("./launch-fixture.testing");
-const { initialLaunchState, issuesOf, launchStore } = await import("./launch-store");
+const { initialLaunchState, launchStore } = await import("./launch-store");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 
 test("a Blast wallet short of its first buy reviews the swap's two amounts; any other wallet keeps “Add X”", async (t) => {
