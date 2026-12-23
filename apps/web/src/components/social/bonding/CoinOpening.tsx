@@ -73,7 +73,7 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
     cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? undefined }} change={dayMove(coin)}
-    facts={<HeaderFacts facts={[
+    facts={<HeaderFacts waiting facts={[
       { label: "Liquidity", value: activity?.liquidity?.text },
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },

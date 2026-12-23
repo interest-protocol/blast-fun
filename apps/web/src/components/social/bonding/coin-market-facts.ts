@@ -48,9 +48,9 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
   timing?: MarketFact["timing"]; fdvTiming?: MarketFact["timing"];
 }>): readonly MarketFact[] {
   const buyerCount = { label: "Buyers", value: buyers?.toLocaleString("en-US") ?? waiting };
-  const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") };
+  const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") ?? waiting };
   return [
-    { label: "Liquidity", value: liquidity, settled: timing?.pending === false },
+    { label: "Liquidity", value: liquidity },
     { label: "24h volume", value: volume, timing },
     ...(holdersFirst ? [holderCount, buyerCount] : [buyerCount, holderCount]),
     topExcludesServices

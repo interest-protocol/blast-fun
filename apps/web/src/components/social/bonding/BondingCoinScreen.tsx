@@ -286,7 +286,7 @@ function PriceValue({ units, price: rawPrice, tradeId }: Readonly<{ units: Price
   const { memeDecimals, quoteDecimals, quoteMark, quoteSymbol } = units;
   const currency = useCoinPriceCurrency();
   const prices = poolPrices(memeDecimals, quoteDecimals, currency?.quoteUsd);
-  if (currency?.pending) return <WaitingFigure sample="00.0K" />;
+  if (currency?.pending) return NO_VALUE;
   return <CoinPriceFigure price={prices.price(rawPrice)} tradeId={tradeId} quoteSymbol={prices.usd ? undefined : quoteSymbol} quoteMark={quoteMark} />;
 }
 
@@ -317,7 +317,7 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   const leads = useMarketCapLeads();
   const supply = useContext(ChartMarketCapSupply);
   if (!leads || !units) return { cap: capRate === undefined ? undefined : null, capUsd: null };
-  if (capRate == null) return { cap: { figure: undefined, reserve: null }, capUsd: null };
+  if (capRate == null) return { cap: { figure: price == null ? missingPrice(pending) : undefined, reserve: null }, capUsd: null };
   const caps = poolPrices(units.memeDecimals, units.quoteDecimals, capRate);
   const circulating = supply && compactFigure(supply.atoms.toString(), supply.decimals);
   return {
@@ -352,7 +352,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId, pending);
   useCoinTabTitle(units?.symbol, capUsd);
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(pending)}
+  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(pending)}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>

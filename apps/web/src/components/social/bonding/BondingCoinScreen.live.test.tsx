@@ -155,6 +155,7 @@ test("both coin price consumers show the best known close at once, and after the
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
+  assert.equal(header(), "—", "a read that found no price has nothing on its way");
   assert.equal(timing()?.getAttribute("data-timing-as-of"), String(curve.provenance.timestampMs));
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: curve.provenance, coveredByLive: true }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "settled");
@@ -162,7 +163,7 @@ test("both coin price consumers show the best known close at once, and after the
   // A quiet pool's close can predate the page's read: it is still the price.
   await publish(checkpoint - 5, "1.25");
   const shown = header();
-  assert.ok(shown && shown !== WAITING);
+  assert.match(shown ?? "", /[1-9]/);
   assert.equal(values()[1], "1.25");
   assert.equal(held(), undefined);
   // A routine page refresh does not hide it.
@@ -177,7 +178,7 @@ test("both coin price consumers show the best known close at once, and after the
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: { ...curve.provenance, checkpoint: checkpoint + 1 } }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await publish(checkpoint + 2, "1.5");
-  assert.ok(header() && header() !== WAITING);
+  assert.match(header() ?? "", /[1-9]/);
   assert.equal(values()[1], "1.5");
   assert.equal(held(), undefined);
 });

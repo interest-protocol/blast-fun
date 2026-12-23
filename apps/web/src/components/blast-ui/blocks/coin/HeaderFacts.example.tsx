@@ -18,7 +18,7 @@ const examples: KitExample[] = [
   },
   {
     id: "header-facts-waiting", title: "Figures still arriving; ATH unknown on a capped history", frame: "both",
-    render: () => <HeaderFacts facts={[
+    render: () => <HeaderFacts waiting facts={[
       { label: "Liquidity", value: undefined }, { label: "24h volume", value: "$184K" },
       { label: "Holders", value: undefined }, { label: "ATH", value: null },
     ]} />,

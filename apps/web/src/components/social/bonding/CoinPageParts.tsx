@@ -55,7 +55,7 @@ export function Fact({ label, children, timing, linkHolders, note }: Readonly<{ 
 }
 
 /** One cell of the row: what it is called, what it reads, and when its number last moved. */
-export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming; /** Its read ended, so no value means there is none. */ settled?: boolean; /** What the label means, opened from it. */ note?: string }>;
+export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming; /** What the label means, opened from it. */ note?: string }>;
 
 /** A fact whose figure has not arrived: the cell keeps its place without a number in it. */
 export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;

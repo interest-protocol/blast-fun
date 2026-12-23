@@ -13,6 +13,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
@@ -223,7 +224,7 @@ export function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
 function volumeFigure(coin: HomeCoin | null, live: LiveCoinStats | null, volume: readonly HomeAmount[] | null, loading: boolean): ReactNode {
   const shared = dayVolume(coin, live);
   if (shared !== null) return <VolumeText volume={shared} />;
-  if (!coin) return loading ? <SkeletonText>0000</SkeletonText> : null;
+  if (!coin) return loading ? <WaitingFigure sample="0000" /> : null;
   if (!volume) return null;
   const sides = { bought: volume, sold: [], committed: [] };
   const dollars = volumeText(sides);
@@ -305,17 +306,20 @@ function saleHolders(coin: HomeCoin | null, latest: LiveCoinStats | null): numbe
   return newestHolders(latest?.holderRead, coin && holderReadOf(coin)) ?? coin?.holders;
 }
 
-function poolMarketFacts({ coin, market, live, holders, volume, phone }: Readonly<{
+function poolMarketFacts({ coin, market, live, holders, volume, phone, loading, marketLoading }: Readonly<{
   coin: HomeCoin | null; market: HomeCoinMarket | null; live: LiveCoinStats | null; holders: number | null | undefined; volume: ReactNode; phone: boolean;
+  /** The first read of the coin, and of its pool, is still out. */
+  loading: boolean; marketLoading: boolean;
 }>): readonly MarketFact[] {
   const depth = market?.liquidity_usd ?? coin?.pool_liquidity?.usd;
   const fdv = live?.fdvUsd ?? market?.fdv_usd;
+  const wait = (reading: boolean) => reading ? <WaitingFigure sample="00.0K" /> : undefined;
   return coinMarketFacts({
-    liquidity: depth == null ? undefined : readableUsd(depth),
+    waiting: wait(loading), liquidity: depth == null ? wait(loading || marketLoading) : readableUsd(depth),
     volume, buyers: coin?.activity?.buyers, holders,
     top: live?.health?.top10Bps ?? coin?.trader_stats?.top10_bps,
     topExcludesServices: coin?.trader_stats?.top10_excludes_services === true,
-    fdv: fdv == null ? undefined : readableUsd(fdv), holdersFirst: phone,
+    fdv: fdv == null ? wait(marketLoading) : readableUsd(fdv), holdersFirst: phone,
   });
 }
 
@@ -342,7 +346,7 @@ type TerminalContent = CoinHeader & Readonly<{
 }>;
 
 function fdvFigure(fdv: string | null | undefined, loading: boolean) {
-  if (fdv == null) return loading ? <SkeletonText>0000</SkeletonText> : null;
+  if (fdv == null) return loading ? <WaitingFigure sample="0000" /> : null;
   return <CopyValue value={`$${fdv}`} label="FDV in USD">{readableUsd(fdv)}</CopyValue>;
 }
 
@@ -357,7 +361,7 @@ function SaleOverview({ coin, holders, market, marketLoading, live, loading, vol
     timing={timing}
     fdvFigure={fdvFigure(fdv, marketLoading)}
     holders={holders}
-    holdersFigure={loading ? <SkeletonText>0000</SkeletonText> : null}
+    holdersFigure={loading ? <WaitingFigure sample="0000" /> : null}
     volumeFigure={volumeFigure(coin, live, volume, loading)}
     venue={venue ?? market?.pool?.venue}
     tradeId={tradeId}
@@ -419,7 +423,7 @@ export function SaleMarketView({
   const timing = overviewTiming(coin && asOf, market?.as_of, nowMs, listening, [loading, failed, marketLoading, marketFailed].some(Boolean));
   const phone = usePhoneLayout();
   const holderCount = saleHolders(coin, latest);
-  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), phone });
+  const poolFacts = poolMarketFacts({ coin, market, live, holders: holderCount, volume: volumeFigure(coin, live, volume, loading), phone, loading, marketLoading });
   const narrow = useNarrowCoin();
   const inHeader = headerFactsShown(header, chart, narrow);
   const overview = header ? <PoolOverview claim={header.claim} coin={coin} facts={poolFacts} inHeader={inHeader} timing={timing} tradeId={tradeId} />
@@ -735,7 +739,8 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   };
   // While the rate is read on a page with a supply, the market cap leads as a skeleton.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
-  const missing = timing.pending ? undefined : NO_VALUE;
+  // A read that found no price, or a pool nothing prices, has nothing on its way.
+  const missing = timing.pending && !priceEmpty && chartedPoolKey(market.pool) !== null ? undefined : NO_VALUE;
   const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, missing);
   return <MarketPriceRow coinHeader={coinHeader} delayed={delayed} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity} facts={facts}
