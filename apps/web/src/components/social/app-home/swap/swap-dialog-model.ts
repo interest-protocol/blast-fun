@@ -354,6 +354,8 @@ export type SwapControls = ControlsState & Readonly<{
   /** The minimum payout shown when a curve trade is pressed. */
   curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
+  /** The paid coin with the balance to show: the last one read, while a new one is on its way. Display only. */
+  shownCoin?: WalletCoinView;
   inBalanceShown: boolean;
   inBalancePending: boolean;
   usesExactBalance: boolean;

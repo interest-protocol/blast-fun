@@ -18,7 +18,7 @@ import { normalizeTradeCoinQuery, SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type Social
 
 import { impactText, impactTone, unavailableText } from "../trades/trade-quote-view";
 import { typeSymbol } from "./coin-display.ts";
-import { amountWith, coinQuantity, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { amountWith, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
 
 /**
  * The coins sheet's universal swap (social feed R3-33; FEATURE-MAP-R3 §14.1):
@@ -420,7 +420,7 @@ export function costSentence(input: Readonly<{ inCoin: WalletCoinView; outCoin: 
   if (quote === null || quote.unavailable_reason !== null || quote.in_coin !== inCoin.coinType || quote.out_coin !== outCoin.coinType) return null;
   const short = quote.offer_refused === "insufficient_balance" ? quote.balance_failure : null;
   // Only the network fee's need is said here: no other place on the screen shows it.
-  if (short?.reason === "gas") return `The network fee needs ${amountWith(amountText(BigInt(short.required_atoms), 9), "SUI")}. You have ${amountWith(amountText(BigInt(short.available_atoms), 9), "SUI")}.`;
+  if (short?.reason === "gas") return `The network fee needs ${amountWith(amountText(BigInt(short.required_atoms), 9), "SUI")}. You have ${amountWith(balanceFigure(BigInt(short.available_atoms), 9), "SUI")}.`;
   if (short) return null;
   if (quote.amount_in === null || quote.min_out === null) return null;
   const verb = tradeAction(inCoin, outCoin, input.focus) === "buy" ? "Pay" : "Sell";
@@ -592,7 +592,7 @@ export function noMatchText(text: string): string {
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
 export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string | null; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : balanceFigure(coin.atoms, coin.decimals) };
   }
   return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? null : priceText(coin.price), amount: null };
 }

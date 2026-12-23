@@ -229,7 +229,10 @@ type CheckWallet = (signer: LaunchpadSigner) => void;
 /** The wallet that signs, checked now and right before each signature: the reads and builds in between take seconds. */
 async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): Promise<LaunchpadSigner> {
   // The wallet's own code loads at the first press.
-  const signer = signers.current() ?? await signers.connect(signers.kinds[0]!).catch(() => { throw new OrderSignError(NOT_READY); });
+  const kind = signers.kinds[0]!;
+  const signer = signers.current() ?? await signers.connect(kind).catch((error: unknown) => {
+    throw kind === "wallet" && isWalletRejection(error) ? new WalletDeclinedError() : new OrderSignError(NOT_READY);
+  });
   checkWallet(signer);
   // Only what the wallet itself answers is a no: a server or a node uses the same words for a failure.
   const ask = async <Signed,>(sign: () => Promise<Signed>): Promise<Signed> => {
@@ -313,9 +316,12 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
    */
   const fail = (message: string, { unsure = false, declined = false, short }: Readonly<{ unsure?: boolean; declined?: boolean; short?: SwapShort }> = {}) => {
     setPhase({ kind: "failed", message, short, declined });
-    const held = swapped !== null && !unsure ? `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}` : null;
-    if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
-    else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
+    const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
+    if (held) {
+      const kept = { sub: `You now have ${held} in your wallet.`, href: currentTransactionUrl(swapDigest), link: "View swap" };
+      if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
+      else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
+    } else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
     if (swapped === null && !unsure) return;
     // The coin is spent, or may be: the next order starts from an empty amount, paid with what the wallet holds now.
     if (swapped !== null) onSwapped();
@@ -371,7 +377,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
     fail(orderFailure(error, swapped !== null), {
       unsure: error instanceof OrderUncertainError || error instanceof PaySwapUnsureError,
-      declined: error instanceof WalletDeclinedError && swapped === null,
+      declined: error instanceof WalletDeclinedError,
       short,
     });
   } finally {
@@ -664,8 +670,9 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 /** `swapped`: the swap that pays for the order already landed, so something was sent. */
 function orderFailure(error: unknown, swapped: boolean): string {
   if (error instanceof OrderUncertainError || error instanceof OrderSignError || error instanceof PaySwapError) return error.message;
-  if (swapped) return "The swap went through, but the order was not placed.";
-  if (error instanceof WalletDeclinedError) return error.message;
+  const declined = error instanceof WalletDeclinedError;
+  if (swapped) return declined ? "The swap went through. You declined the order." : "The swap went through, but the order was not placed.";
+  if (declined) return error.message;
   return "The order could not be placed. Nothing was sent. Try again.";
 }
 

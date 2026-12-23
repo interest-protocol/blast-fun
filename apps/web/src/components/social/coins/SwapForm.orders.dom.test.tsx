@@ -235,7 +235,9 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
   saveCredential(address, { bytes: "terms", signature: "signed" });
   t.after(() => forgetCredential(address));
   const signed: Uint8Array[] = [];
+  let declining = false;
   const signerOf = (owner: string): LaunchpadSigner => ({ kind: "wallet", label: "Test", address: owner, chain: "sui:mainnet", signTransaction: async (bytes) => {
+    if (declining) throw new Error("User rejected the request");
     signed.push(bytes);
     return { bytes: toBase64(bytes), signature: "signature" };
   } });
@@ -253,6 +255,8 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
     asked, signed, address,
     /** The wallet that signs; null when it is gone. */
     connect: (owner: string | null) => { signer = owner === null ? null : signerOf(owner); },
+    /** The trader says no to every signature from now on. */
+    decline: () => { declining = true; },
     /** The one the account menu names; null when it cannot be read. */
     choose: (owner: string | null) => { account = owner; },
     signers: { kinds: ["wallet"], current: () => signer, connect: async () => signer ?? Promise.reject(new Error("no wallet")) } satisfies SignerSource,
@@ -397,6 +401,15 @@ for (const watched of [true, false]) test(`a no in the wallet is a cancel, not a
   if (!watched) return assert.deepEqual([toasts, tones], [[said], ["neutral"]]);
   assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]'), toasts], [null, said, []]);
   assert.equal(text("[data-trade]"), "Place limit sell", "and it can be pressed again");
+});
+
+test("a no to connecting the wallet is a cancel too", async (t) => {
+  const { signers, connect } = orderDesk(t, refused);
+  connect(null);
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: { ...signers, connect: async () => { throw Object.assign(new Error("Rejected"), { code: 4001 }); } } });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]')], [null, "You declined in your wallet. Nothing was sent."]);
 });
 
 test("a server that answers in a wallet's words is a failure, not a cancel", async (t) => {
@@ -597,13 +610,15 @@ test("a press on the $5 minimum fills it in and sends nothing; the next one plac
 const option = (symbol: string) => waitFor(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.querySelector("b")?.textContent === symbol), `the picker lists ${symbol}`);
 
 type Connect = ReturnType<typeof orderDesk>["connect"];
+type OnSwapped = (connect: Connect, decline: () => void) => void;
 
 /** An order paid with 10 SUI in a coin priced in dollars: the swap is quoted to bring `brings` and lands, then `orderSent` is asked for the order. */
-async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: (connect: Connect) => void, orderSent: () => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]")) {
+async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: () => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]")) {
   const toasts: string[] = [];
+  const tones: (string | undefined)[] = [];
   const quoted: [atoms: string, coinType: string][] = [];
   const orderKind = await dcaKind(ME);
-  const { asked, signed, address, connect, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
+  const { asked, signed, address, connect, decline, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
   let wallet = inSui(address);
   suiWallet(t, () => wallet, { down: false });
@@ -631,10 +646,10 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => {
     readsWhenSent = listReads;
     if (signed.length > 1) return orderSent();
-    onSwapped(connect);
+    onSwapped(connect, decline);
     return { $kind: "Transaction", Transaction: { digest: "swap", balanceChanges } };
   });
-  const view = await openTicket(t, { tab, side: "buy", signers, toasts, host: "rail", quote: 0n });
+  const view = await openTicket(t, { tab, side: "buy", signers, toasts, tones, host: "rail", quote: 0n });
   await view.settle();
   await view.type("amount", "10");
   assert.match(view.ticket.textContent!, new RegExp(`Step 1: swap.*SUI.*${usd.symbol}.*Step 2: order`), "both steps are named before the press");
@@ -646,11 +661,11 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
     connect(next.address);
     await view.rereadAccount();
   };
-  return { asked, signed, quoted, toasts, switchTo, view, alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
+  return { asked, signed, quoted, toasts, tones, switchTo, view, notice: view.text('div > [role="status"]') ?? "", alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
 }
 
 /** The swap lands: what is left of the ticket whatever came of the DCA after it. */
-async function routedDca(t: test.TestContext, onSwapped: (connect: Connect) => void, orderSent: () => unknown) {
+async function routedDca(t: test.TestContext, onSwapped: OnSwapped, orderSent: () => unknown) {
   const { view, rereadSince, ...found } = await routed(t, "DCA", "39000000n", onSwapped, orderSent);
   assert.equal(view.field("amount").value, "", "the SUI is spent, so nothing asks to spend it again");
   assert.ok(rereadSince(), "the balances moved, so they are read again");
@@ -745,6 +760,12 @@ for (const [what, now, says] of [["switched", OTHER, /Your wallet changed/], ["g
   assert.deepEqual([asked.length, signed.length], [0, 1]);
   assert.match(alert, says);
   assert.deepEqual(toasts, ["Second transaction failed: order not placed"]);
+});
+
+test("a no to the order after its swap landed is a cancel, and says what the swap left in the wallet", async (t) => {
+  const { signed, toasts, tones, alert, notice } = await routedDca(t, (_connect, decline) => decline(), () => assert.fail("no order"));
+  assert.deepEqual([signed.length, alert, notice], [1, "", "The swap went through. You declined the order."]);
+  assert.deepEqual([toasts, tones], [["Order not placed"], ["neutral"]]);
 });
 
 /** The transaction Aftermath sends for a DCA: the one call Blast allows, paying `recipient`. */

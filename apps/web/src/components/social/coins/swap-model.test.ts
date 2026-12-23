@@ -416,6 +416,7 @@ test("R3-33-AC-3: the picker — your coins by USD value, then the rest; name an
   assert.equal(fullName(SUI), "Sui");
   assert.equal(fullName(KSTL), "Kestrel");
   assert.deepEqual(pickerFigures(SUI, false), { value: "$1,410", amount: "412.38" });
+  assert.equal(pickerFigures({ ...SUI, atoms: 1_614_287_000_000n }, false).amount, "1,614.28", "a balance is never rounded up");
   assert.deepEqual(pickerFigures(SUI, true), { value: "••••", amount: "••••" });
   assert.equal(pickerFigures({ ...SUI, value: 0.4 }, false).value, "$0.40");
   assert.deepEqual(pickerFigures(HLCN, false), { value: "$0.0042", amount: null });
