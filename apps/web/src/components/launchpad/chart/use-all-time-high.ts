@@ -3,7 +3,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { barReader, dollarHigh, dollarOpen, opensAtTrade, type Bar } from "#web/components/charts/kline/candle-bars.ts";
+import { barReader, dollarHigh, dollarOpen, firstRate, opensAtTrade, type Bar } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
@@ -50,26 +50,11 @@ export async function readCandlePage(poolKey: string, request: CandleRequest, de
 }
 
 /**
- * The dollars per quote atom at the coin's first trade, from the quarter hours of its first day. A daily candle has only
- * the day's average, and the quote coin can move more in that day than the coin has since. Undefined when the day has no
- * dollars or the read fails, and the day's average stands in.
- */
-export async function firstTradeRate(pools: ChartSnapshot["pools"], read: ReadCandles): Promise<number | undefined> {
-  const oldest = pools.find(([, { page }]) => page?.candles.length);
-  const day = oldest?.[1].page?.candles[0];
-  if (!oldest || !day?.volumeUsd) return undefined;
-  const page = await read(oldest[0], { interval: "15m", from: day.bucketStart, to: day.bucketStart + DAY_MS, limit: QUARTER_HOURS_PER_DAY }).catch(() => null);
-  const bars = page ? readAtoms([{ source: page.source, page }]) : [];
-  const usd = dollarOpen(bars);
-  return usd ? usd / bars[0]!.open : undefined;
-}
-
-/**
  * The highest and the first price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot
  * prove a lifetime high, so the answer is null rather than the high of what arrived. A curve opens at its launch price
- * (`opening`), before its first trade, as its chart does. `firstRate` is the rate of `firstTradeRate`.
+ * (`opening`), before its first trade, as its chart does.
  */
-export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType, firstRate }: Pick<ChartSource, "opening" | "quoteType"> & Readonly<{ firstRate?: number }> = {}): Lifetime | null {
+export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType }: Pick<ChartSource, "opening" | "quoteType"> = {}): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
@@ -82,9 +67,24 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
   const traded = readAtoms(history);
   const par = traded.some((bar) => bar.rate) ? undefined : dollarCoinPar(quoteType);
   const bars = barsAtPar(traded, par);
-  const open = opening && history[0]?.source === "curve" ? Number(opening.price) : bars[0]!.open;
-  const firstUsd = firstRate ? open * firstRate : dollarOpen([{ ...bars[0]!, open }, ...bars.slice(1)]);
-  return { price, usd: dollarHigh(bars, true), firstUsd, ...(par && { par }) };
+  const launched = opening && history[0]?.source === "curve" ? [{ ...bars[0]!, open: Number(opening.price) }, ...bars.slice(1)] : bars;
+  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched), ...(par && { par }) };
+}
+
+/**
+ * The lifetime with its first price at the quote coin's price of the first trade. A daily candle has only the day's
+ * average, and the quote coin can move more in that day than the coin has since. The quarter hours of the first day say
+ * it nearer. That average stays when they do not answer, or when the day itself has no dollars.
+ */
+export async function atFirstTrade(lifetime: Lifetime | null, pools: ChartSnapshot["pools"], read: ReadCandles): Promise<Lifetime | null> {
+  const days = readAtoms(pools.flatMap(([, { page }]) => page ? [{ source: page.source, page }] : []));
+  const [day] = days;
+  const oldest = pools.find(([, { page }]) => page?.candles[0]?.bucketStart === day?.timestamp);
+  if (!lifetime?.firstUsd || !day?.rate || !oldest) return lifetime;
+  const page = await read(oldest[0], { interval: "15m", from: day.timestamp, to: day.timestamp + DAY_MS, limit: QUARTER_HOURS_PER_DAY }).catch(() => null);
+  if (!page?.candles.length) return lifetime;
+  const average = dollarOpen(days)! / day.open;
+  return { ...lifetime, firstUsd: lifetime.firstUsd / average * firstRate(readAtoms([{ source: page.source, page }]), average) };
 }
 
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
@@ -99,8 +99,7 @@ export function useAllTimeHigh(coinType: string, source: ChartSource, dependenci
     queryFn: async () => {
       const now = Date.now();
       const snapshot = await readChartSnapshot(source, LIFETIME, dependencies, now);
-      const firstRate = await firstTradeRate(snapshot.pools, (pool, request) => readCandlePage(pool, request, dependencies));
-      return lifetimeHigh(snapshot, now, { ...source, firstRate });
+      return atFirstTrade(lifetimeHigh(snapshot, now, source), snapshot.pools, (pool, request) => readCandlePage(pool, request, dependencies));
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());
@@ -128,8 +127,7 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quo
     queryFn: async ({ signal }) => {
       const { readAt, ...pool } = await read.chart(LIFETIME, signal);
       const pools = [[poolKey, pool]] as const;
-      const firstRate = await firstTradeRate(pools, (_, request) => read.candles(request, signal));
-      return lifetimeHigh({ pools }, readAt, { quoteType, firstRate });
+      return atFirstTrade(lifetimeHigh({ pools }, readAt, { quoteType }), pools, (_, request) => read.candles(request, signal));
     },
     ...LIFETIME_CACHE,
   }, useAppQueryClient());
