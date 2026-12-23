@@ -418,7 +418,7 @@ test("Publish names the first gap of an incomplete draft instead of its price; a
   assert.match(pending, /<button[^>]*>(?:(?!<\/button>).)*Add a name/s);
   const complete = view(ready({ ...open, draft: filledSample(), step: "review" }));
   assert.doesNotMatch(complete, /type="checkbox"|I understand|can’t change/);
-  assert.equal(complete.match(/Publishing locks these terms/g)?.length, 1);
+  assert.equal(complete.match(/<dt>After publishing<\/dt>/g)?.length, 1);
 });
 
 test("the review's coin rows show a long name and ticker in full: the ticker breaks only when it cannot fit, nothing is cut to an ellipsis", () => {

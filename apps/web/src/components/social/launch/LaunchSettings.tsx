@@ -3,6 +3,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FormSection } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { venueName } from "@blast/core/lib/format.ts";

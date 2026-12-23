@@ -27,7 +27,7 @@ test("every form shows its parts in one order, and what went wrong right above t
   const button = host.querySelector("button")!;
   const parts = [host.querySelector("input")!, host.querySelector("i")!, host.querySelector("dl")!, alert, button];
   for (const [place, part] of parts.slice(1).entries()) assert.ok(parts[place]!.compareDocumentPosition(part) & window.Node.DOCUMENT_POSITION_FOLLOWING, part.tagName);
-  assert.ok(document.getElementById(button.getAttribute("aria-describedby")!)!.contains(alert), "the button is described by the failure");
+  assert.ok(button.getAttribute("aria-describedby")!.split(" ").some((id) => document.getElementById(id)!.contains(alert)), "the button is described by the failure");
   assert.match(host.querySelector("dl")!.textContent, /You get at least—/);
 
   // Nothing animates here, so a cleared failure is gone at once, never left behind.

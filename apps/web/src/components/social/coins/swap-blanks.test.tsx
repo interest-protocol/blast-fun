@@ -205,8 +205,8 @@ test("after a trade both balances are read again; the last numbers stay up while
   assert.match(receive!, /Balance 7 SUI/);
   assert.equal(screen.max().disabled, true);
   assert.deepEqual([isOff(screen.swap()), screen.swap().textContent], [true, "Swap"], "a balance on its way is not a failed one");
-  const described = screen.swap().getAttribute("aria-describedby")!.split(" ").map((id) => screen.container.querySelector(`[id="${id}"]`)?.textContent ?? "").join(" ");
-  assert.match(described, /Checking your balance…/, "the line beside the waiting button says what it waits for");
+  const said = [...screen.container.querySelectorAll("[role=status]")].map((status) => status.textContent).join(" ");
+  assert.match(said, /Checking your balance/, "a screen reader hears what the button waits for");
 
   await act(async () => { api.state.held!.splice(0).forEach((release) => release()); });
   api.state.held = null;

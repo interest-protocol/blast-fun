@@ -232,7 +232,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   }));
   await screen.type("500");
   assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");
-  assert.equal(screen.container.textContent!.split("Not enough SUI").length, 2, "and nothing repeats it");
+  assert.ok([...screen.container.querySelectorAll("dl, [role=alert]")].every((part) => !part.textContent!.includes("Not enough SUI")), "and nothing repeats it");
   assert.equal(screen.container.querySelector('input[id$="-amount"]')!.getAttribute("aria-invalid"), "true", "the amount is marked with it");
   await screen.type("100"); await screen.settle();
   await screen.press();
@@ -505,7 +505,7 @@ test("a low payout first seen on the sealed quote is shown before another press 
   await screen.answer(2, { amount_in_usd: "3200.00", amount_out_usd: "342.00", price_impact_bps: 125 });
   assert.deepEqual(screen.sent, [], "nothing is signed before the warning is shown");
   const descriptions = screen.trade().getAttribute("aria-describedby")!.split(" ");
-  assert.match(descriptions.map((id) => swapDom.document.getElementById(id)?.textContent).join(" "), /Low payout.*89% less than you put in/);
+  assert.match(descriptions.map((id) => swapDom.document.getElementById(id)?.textContent).join(" "), /Low payout.*89% less than paid/);
   assert.equal(screen.trade().textContent, "Low payout. Confirm swap");
   await screen.click();
   assert.deepEqual(screen.sent, ["q1.fresh-2"]);

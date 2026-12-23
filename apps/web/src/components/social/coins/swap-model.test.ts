@@ -264,7 +264,7 @@ test("price impact: the quote's, with the gate's amber above 3% and red above 10
 
 test("R3-33-AC-7: the network fee tells the truth — Paid by Blast while sponsored; a wallet the server answers wallet-pays pays from its SUI", () => {
   const session = quoteOf({ network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2565136" } });
-  assert.equal(factsOf(session, "wallet").network, "≈ 0.00256\u00a0SUI");
+  assert.equal(factsOf(session, "wallet").network, "≈ 0.00257\u00a0SUI");
   // Before a quote, the wallet read says who pays.
   assert.equal(factsOf(null, "wallet").network, "Paid from your SUI");
   assert.equal(factsOf(null, "sponsored").network, "Paid by Blast");
@@ -281,7 +281,7 @@ test("before the wallet read lands nobody is promised to pay the fee", () => {
   assert.equal(swapWalletFeeOf("sponsored", false), "sponsored");
   // A quote that priced the fee answers for itself, read or not.
   const priced = quoteOf({ network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2565136" } });
-  assert.equal(factsOf(priced, "reading").network, "≈ 0.00256\u00a0SUI");
+  assert.equal(factsOf(priced, "reading").network, "≈ 0.00257\u00a0SUI");
 });
 
 test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", () => {

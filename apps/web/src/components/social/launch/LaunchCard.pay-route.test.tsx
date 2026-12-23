@@ -145,7 +145,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     wallet = "read";
     await act(async () => button().click());
     await planned();
-    assert.ok(container.querySelector('[aria-label="Paid with other coins"]'), "the plan comes once the wallet is read");
+    assert.ok(fact("First buy swap"), "the plan comes once the wallet is read");
   }
 
   // Gas is the one thing no swap pays: the button asks for that alone, as the line above it does, not for the fee too.

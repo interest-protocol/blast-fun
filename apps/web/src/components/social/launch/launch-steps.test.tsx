@@ -278,10 +278,10 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.equal(buyAside.match(/% of target/g)?.length, 1);
   assert.ok(buyAside.indexOf('data-f="first_buy"') < buyAside.indexOf("% of target"));
   assert.ok(buyAside.indexOf("% of target") < buyAside.indexOf("Advanced"));
-  assert.match(text(buyAside), /Launching locks the curve and pool\./);
+  assert.match(text(buyAside), /After launch Curve and pool locked/);
   assert.doesNotMatch(buyAside, /≈/);
   // The launch action describes the irreversible change without a warning card.
-  assert.equal(text(aside).match(/Launching locks the curve and pool\./g)?.length, 1);
+  assert.equal(text(aside).match(/Curve and pool locked/g)?.length, 1);
   assert.doesNotMatch(aside, /cr-warn|can’t change/);
   // The signatures name the coin by its ticker, as presale Publish does (`Publish $MRDN`).
   const signs = [...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
