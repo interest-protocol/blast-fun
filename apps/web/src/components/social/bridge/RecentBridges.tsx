@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -11,14 +11,13 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
-import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
+import { explorerLink, refundPlace, STATUS_GIVE_UP_MS, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeTransferProgress, type BridgeTransfer } from "./BridgeTransferProgress.tsx";
 
 /** Mayan's docs: poll a pending swap every 2 seconds. */
 const STATUS_POLL_MS = 2_000;
-const STATUS_GIVE_UP_MS = 30 * 60_000;
 
 function useSubmissionRows() {
   return useState<readonly BridgeRow[]>([]);
@@ -165,7 +164,13 @@ export function useBridgeRowStatus({ row, sdk, onArrived, now }: Readonly<{ row:
   }, [age, onArrived, queryClient, row, state, toAmount]);
   // Each status is short enough for one line on a phone; the title above already names the chain.
   const refundedTo = refundPlace(row);
-  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
+  return { age, gaveUp: age >= STATUS_GIVE_UP_MS, unknown: unknownStatus(row, status), refundedTo, seenOnSource: status.data?.seenOnSource, state, toAmount };
+}
+
+/** Why a pending row's state is only the history's guess: Mayan's first answer is out, or never came. */
+function unknownStatus(row: BridgeRow, { data, isFetched }: Pick<UseQueryResult<TransferStatus>, "data" | "isFetched">): "reading" | "unread" | null {
+  if (row.state !== "pending" || data) return null;
+  return isFetched ? "unread" : "reading";
 }
 
 function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSource, state, transfer }: Readonly<{

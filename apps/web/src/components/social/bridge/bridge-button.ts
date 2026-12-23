@@ -51,15 +51,16 @@ export function bridgeInButton(action: BridgeAction, { chain, token, atoms, inva
   working: string | null;
 }>, { press, focusAmount, retryBalance }: AmountPaths & Readonly<{ press: () => void }>): BridgeMainAction {
   const button = (state: Partial<BridgeMainAction> = {}): BridgeMainAction => ({ verb: "Bridge", onPress: press, working, ...state });
+  const connect = `Connect ${chain.label} wallet`;
   switch (action.kind) {
     case "paused":
       return button({ block: { reason: "Bridging is paused", tone: "wrong" } });
     case "wait":
-      return button({ waiting: "Loading your account" });
+      return button({ ...(action.connect && { verb: connect }), waiting: "Loading your account" });
     case "signIn":
       return button({ verb: "Sign in" });
     case "connect":
-      return button({ verb: `Connect ${chain.label} wallet` });
+      return button({ verb: connect });
     case "switch":
       return button({ verb: `Switch to ${chain.label}` });
     case "checkSolana":
