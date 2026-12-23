@@ -605,7 +605,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   const initial = await rail.boundingBox();
   await swap.hover();
   await swap.focus();
-  assert.equal(await swap.getAttribute("title"), "Swap");
+  assert.equal(await swap.getAttribute("title"), "Swap (S)");
   assert.deepEqual(await rail.boundingBox(), initial);
   assert.equal(await rail.getAttribute("data-open"), null);
   await rail.getByRole("button", { name: "Service status: Services online" }).waitFor();

@@ -4,7 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
 import { type ReactNode, type Ref, useMemo, useState } from "react";
 import { Notices, Publish, useServiceNotices } from "./service-notices.ts";
-import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
+import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { KitButton } from "./kit/KitButton.tsx";
@@ -94,7 +94,7 @@ export function ServiceStatusButton({ trigger, finalFocus, hotkey, mobile = fals
     <div className={placeClass(navigation, mobile)}>
       <Popover.Root>
         <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`}
-          aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-description={notices.join(" ") || undefined} title="Service status">
+          aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-description={notices.join(" ") || undefined} title={tipWithKey("Service status", hotkey)}>
           <StatusIcon pending={pending} tone={tone} />
           {navigation && <span>Service status</span>}
         </Popover.Trigger>

@@ -37,7 +37,7 @@ import { useListRestoration } from "./list-restoration.ts";
 import { useHeaderExtras } from "./header-extras.tsx";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { DocsIcon, TelegramIcon, XIcon } from "./blocks/home/desktop/desktop-icons.tsx";
-import { keyShortcuts } from "./blocks/home/desktop/hotkeys.ts";
+import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
 
 /** A fixed icon rail and desktop trading dock surround the page. Phones use the shared tab bar. */
 export type AppShellProps = Readonly<{
@@ -192,16 +192,18 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
   moreRef: RefObject<HTMLButtonElement | null>;
   current: ShellNavKey | null; onSearch: () => void; onSwap: () => void;
 }>) {
-  const keys = useHeaderExtras().railKeys;
+  const { railKeys: keys, swapKey: pageSwapKey } = useHeaderExtras();
+  const swapKey = keys?.swap ?? pageSwapKey;
+  const searchKey = keys?.search ?? "/";
   return <>
     <div className={styles.places}>
       <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keys && keyShortcuts(keys.swap)} aria-label="Swap" title="Swap" className={styles.navItem} onClick={onSwap}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={swapKey && keyShortcuts(swapKey)} aria-label="Swap" title={tipWithKey("Swap", swapKey)} className={styles.navItem} onClick={onSwap}>
         <SwapIcon />
       </BoardAction>
       <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
       <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys?.search ?? "/")} aria-label="Search" title={"Search (" + (keys?.search ?? "/") + ")"} className={styles.navItem} onClick={onSearch}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(searchKey)} aria-label="Search" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>
         <SearchIcon />
       </BoardAction>
     </div>
@@ -221,7 +223,7 @@ function RailUtilities() {
   return <div className={styles.utilities}>
     <BoardAction ref={speaker} surface="navigation" className={styles.navItem} aria-label="Sound" aria-description={sound.label}
       aria-haspopup="dialog" aria-expanded={soundOpen} aria-keyshortcuts={soundKey && keyShortcuts(soundKey)}
-      data-sound-on={sound.on || undefined} title={sound.label} onClick={() => setSoundOpen(true)}>
+      data-sound-on={sound.on || undefined} title={tipWithKey(sound.label, soundKey)} onClick={() => setSoundOpen(true)}>
       <SoundGlyph state={sound} />
     </BoardAction>
     <AudioMenu profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger: speaker }} />
@@ -245,7 +247,7 @@ function RailMore({ current, trigger, onFeedback }: Readonly<{
       className={styles.moreMenu}
       label="More"
       placement={moreMenuPlacement}
-      trigger={<BlastMenuTrigger render={<BoardAction ref={trigger} surface="navigation" />} data-more-navigation="" aria-keyshortcuts={railKeys && keyShortcuts(railKeys.more)} aria-label="More" title="More" className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
+      trigger={<BlastMenuTrigger render={<BoardAction ref={trigger} surface="navigation" />} data-more-navigation="" aria-keyshortcuts={railKeys && keyShortcuts(railKeys.more)} aria-label="More" title={tipWithKey("More", railKeys?.more)} className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
     >
       {MORE_TOOLS.map(({ href, Icon, item, label }) => (
         <BlastMenuLinkItem closeOnClick aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
@@ -379,7 +381,7 @@ function ShellFrame({
 
 function RailItem({ item, label, href, icon, current, hotkey }: Readonly<{ hotkey?: string; item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
-    <Link aria-current={current === item ? "page" : undefined} aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-label={label} title={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
+    <Link aria-current={current === item ? "page" : undefined} aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-label={label} title={tipWithKey(label, hotkey)} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
       {icon}
     </Link>
   );
@@ -402,7 +404,7 @@ function NotificationsIconLink({
       aria-keyshortcuts={hotkey && keyShortcuts(hotkey)}
       href={href}
       size="sm"
-      title="Signals"
+      title={tipWithKey("Signals", hotkey)}
     >
       <BellIcon />
       <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />

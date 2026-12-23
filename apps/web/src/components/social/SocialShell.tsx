@@ -26,6 +26,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
+import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
 import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
@@ -160,10 +161,12 @@ const BoardSettings = dynamic(() => import("./app-home/BoardSettings.tsx"), { ss
 
 function useBoardPanel(home: boolean) {
   const [boardPanel, setBoardPanel] = useState<"hotkeys" | "display" | null>(null);
+  const swapKey = useDesktopPrefs().keys.actions.swap;
   const settings = useMemo(() => home ? undefined : {
     onDisplay: () => setBoardPanel("display"),
     onHotkeys: () => setBoardPanel("hotkeys"),
-  }, [home]);
+    swapKey,
+  }, [home, swapKey]);
   if (home && boardPanel) setBoardPanel(null);
   return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
 }
