@@ -241,6 +241,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   assert.equal(screen.trade().textContent, "Swap", "the fee goes in the money sentence; the button keeps its verb");
   assert.match(screen.container.querySelector('[id$="-cost"]')!.textContent!, /Network fee ≈ 0\.00257\u00a0SUI\./);
   await screen.act(async () => secondTap(screen.trade()));
+  await screen.settle();
   assert.equal(calls, 1, "a double tap on Swap never accepts the fee");
   await screen.press();
   assert.equal(calls, 2);
