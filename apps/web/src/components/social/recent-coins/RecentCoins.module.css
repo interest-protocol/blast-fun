@@ -152,7 +152,10 @@
     font-size: .75rem;
   }
   .tabs [data-browsing] .chip {
-    flex-basis: max(6.75rem, calc((100% - .5rem) / 3)); /* An 8-letter ticker is whole; the next coin shows its edge. */
+    /* As wide as its ticker, so 8 letters are whole; the change under it has a fixed width, so nothing moves. */
+    flex: none;
+    min-inline-size: max(5.5rem, calc((100% - .5rem) / 3));
+    max-inline-size: 8.5rem;
     background: transparent;
   }
   .tabs [data-browsing] .chip a {
