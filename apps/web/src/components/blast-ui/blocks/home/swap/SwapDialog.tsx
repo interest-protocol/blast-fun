@@ -6,6 +6,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
 
@@ -19,14 +20,14 @@ import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import type { ActionBlock } from "../../../kit/MainAction.tsx";
-import { FormSetting, TransactionForm } from "../../../kit/TransactionForm.tsx";
+import { TransactionForm } from "../../../kit/TransactionForm.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
-import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
+import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
@@ -205,14 +206,14 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
           back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}
           className={styles.head}
           sub={picking ? undefined : (
-            <p className={clsx("num", styles.price)}>
+            <div className={clsx("num", styles.price)}>
               {view.price ? (
                 <>
                   <span>{view.price.text}</span>
                   {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
                 </>
               ) : null}
-            </p>
+            </div>
           )}
           title={view.title}
         />
@@ -237,9 +238,14 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
   payRef: React.RefObject<HTMLInputElement | null>;
 }>) {
   const { pay, get, flip, action, slippage } = view;
-  const slippageId = useId();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const slippageRef = useRef<HTMLInputElement>(null);
-  const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: () => slippageRef.current?.focus() };
+  const toSlippage = () => {
+    // A closed Details keeps the field out of reach.
+    flushSync(() => setDetailsOpen(true));
+    slippageRef.current?.focus();
+  };
+  const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: toSlippage };
   const inputs = <>
     <AmountField
       id={payId}
@@ -252,7 +258,7 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
         <Dollars usd={pay.usd} />
         <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} off={() => view.empty} onPick={on.onPreset} selected={view.picked} />
       </>}
-      top={<PayBalance pay={pay} short={action.block?.short} />}
+      top={<TradeBalance figure={pay.balance} pending={pay.balance === null && pay.balancePending} tone={action.block?.short ? "down" : null} unit={pay.coin.symbol} />}
       trailing={(
         <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
       )}
@@ -290,14 +296,10 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
     <TransactionForm
       aria-label={view.title}
       inputs={inputs}
-      settings={<FormSetting label="Max slippage" htmlFor={slippageId}>
-        <FieldBox className={styles.slippage} element="div" num surface="toolbar">
-          <FieldBoxInput aria-invalid={slippage.invalid} autoComplete="off" id={slippageId} inputMode="decimal" maxLength={8} {...decimalFieldProps(on.onSlippage)}
-            readOnly={slippage.readOnly} ref={slippageRef} value={slippage.value} />
-          <span aria-hidden="true">%</span>
-        </FieldBox>
-      </FormSetting>}
-      {...quoteRows(view.rows, null)}
+      {...quoteRows(view.rows, <SlippageChoices bps={Math.round(Number(slippage.value) * 100)} disabled={slippage.readOnly} onChange={(bps) => on.onSlippage(String(bps / 100))}
+        typed={{ text: slippage.value, invalid: slippage.invalid, onText: on.onSlippage }} ref={slippageRef} />)}
+      detailsOpen={detailsOpen}
+      onDetailsOpen={setDetailsOpen}
       waiting={view.waiting}
       locked={view.locked}
       error={view.error}
@@ -494,24 +496,6 @@ function CoinButton({ coin, label, off, onClick }: Readonly<{ coin: SwapCoin; la
   );
 }
 
-/**
- * The pay coin's own mark beside its balance, at the board's 14px.
- *
- * It goes through `coinLogoUrl` and the shared failure store for the same reasons `CoinFace` does:
- * the logo is public coin metadata on any host, so it can be a scheme we do not serve, and it can
- * 404. Drawn raw it gave the browser's broken-image icon inside the balance line. A coin whose logo
- * will not load now reads exactly like a coin that has none — the balance alone — and the store
- * means one failure is remembered here, in the dialog's face and in every row at once.
- */
-function BalanceMark({ coin }: Readonly<{ coin: SwapCoin }>) {
-  const images = useCoinImages();
-  const url = coinLogoUrl(coin.logo, coin.key, images.failed);
-  if (!url) return null;
-  // Public metadata can use any HTTPS host; the place's rule sizes it.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img alt={coin.symbol} className="ps-coin" height={14} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={14} />;
-}
-
 /** The coin's logo (`sw-ci`, through the site's image policy), else its letter tile. */
 function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) {
   const images = useCoinImages();
@@ -522,21 +506,6 @@ function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) 
     return <img alt="" className="sw-ci" height={28} loading={lazy ? "lazy" : undefined} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
-}
-
-/** The pay balance: the amount, a skeleton while it is read, else nothing; the line keeps its height either way. */
-function PayBalance({ pay, short }: Readonly<{ pay: SwapDialogView["pay"]; short?: boolean }>) {
-  if (pay.balance === null && !pay.balancePending) {
-    return <span aria-hidden="true" className={clsx("bal", styles.hold)}><WalletIcon className={styles.wallet} /></span>;
-  }
-  return (
-    <span aria-busy={pay.balance === null || undefined} className={clsx("bal", short && styles.short)} title="Balance">
-      <WalletIcon className={styles.wallet} />
-      <span className="vh">Balance </span>
-      {pay.balance ?? <SkeletonText>0.00</SkeletonText>}
-      <BalanceMark coin={pay.coin} />
-    </span>
-  );
 }
 
 /** An amount's dollars, or nothing when there is no price: the line keeps its height, so nothing moves when one arrives. */

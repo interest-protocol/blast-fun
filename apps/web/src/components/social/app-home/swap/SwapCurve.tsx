@@ -20,8 +20,10 @@ import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTra
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
+import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { curveQuoteRows, curveRate } from "#web/components/launchpad/trade/curve-quote-rows.ts";
 import { indicativeEstimate } from "#web/components/launchpad/trade/curve-trade-rail-model.ts";
+import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
@@ -146,10 +148,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
     estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved: moved || updated,
-    rows: { ...curveQuoteRows({
-      estimate: estimate === null || curve === null || bps === null ? null : indicativeEstimate(curve, { ...state.input, amount, slippageBps: bps }, direction),
-      asset: curve, direction, rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null), slippageBps: bps, signers, priceChanged: false,
-    }), pays: estimate === null ? null : curvePays(field, amount, direction, pair.pay.symbol) },
+    rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, pays: curvePays(field, amount, direction, pair.pay.symbol) }),
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
   const outDecimals = pair.get?.decimals ?? 0;
@@ -288,6 +287,22 @@ function selectedCurveRead(read: Session["curve"], coinType: string): SelectedCu
 function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
   if (read.status === "ok") return { status: "ok", live: read.curve.launch.lifecycle === "Live" };
   return { status: read.status };
+}
+
+/** What the trade gives and costs. Without an estimate there is nothing to give, so nothing it pays either. */
+function estimatedRows({ curve, input, slippageBps, estimate, signers, pays }: Readonly<{
+  curve: Curve | null; input: CurveTradeInput; slippageBps: bigint | null; estimate: CurveEstimate | null;
+  signers: ReturnType<typeof useLaunchpadSigners>; pays: QuoteRows["pays"];
+}>): QuoteRows {
+  const { amount, direction } = input;
+  const priced = estimate !== null && curve !== null && slippageBps !== null;
+  return {
+    ...curveQuoteRows({
+      estimate: priced ? indicativeEstimate(curve, { ...input, slippageBps }, direction) : null,
+      asset: curve, direction, rate: curveRate(amount, curve, curve, direction, estimate?.out ?? null), slippageBps, signers, priceChanged: false,
+    }),
+    pays: priced ? pays : null,
+  };
 }
 
 /** The curve, once settled, gives no price for a whole amount and a slippage. */

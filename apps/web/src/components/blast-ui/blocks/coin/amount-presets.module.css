@@ -1,6 +1,6 @@
 /* A mouse needs less room a pick, so the row stands beside the dollars in a laptop's trade card. */
 [data-blast-ui] .row.row.row.row { position: relative; margin-inline-end: 0; }
-[data-blast-ui] .row.row.row > button { min-inline-size: 2rem; padding-inline: 0; }
+[data-blast-ui] .row.row.row > button { min-inline-size: 1.75rem; padding-inline: 0; }
 
 /* Three fields take the room of the three percents and Max, so Edit moves nothing. */
 [data-blast-ui] .percent.percent {

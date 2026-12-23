@@ -1,12 +1,17 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { PencilIcon } from "#web/components/blast-ui/Icons.tsx";
+import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Seg, SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 
@@ -156,9 +161,32 @@ export function TradeDock({ docked, pinned = true, children }: Readonly<{ docked
 
 const SLIPPAGE_STEPS = [50, 100, 200] as const;
 
-/** Max slippage under Trade details, the same three steps on every coin; a saved other value joins them. */
-export function SlippageChoices({ bps, disabled = false, onChange }: Readonly<{ bps: number; disabled?: boolean; onChange: (bps: number) => void }>) {
+/** A form that takes any slippage, not only the three steps: what is typed, and what to do with it. */
+type TypedSlippage = Readonly<{ text: string; invalid: boolean; onText: (text: string) => void }>;
+
+/**
+ * Max slippage under Details, the same three steps on every form; a saved other value joins them. Where any value
+ * may be set, Edit turns them into a field in the same place, which stays until what is typed can be used.
+ */
+export function SlippageChoices({ bps, disabled = false, onChange, typed, ref }: Readonly<{ bps: number; disabled?: boolean; onChange: (bps: number) => void; typed?: TypedSlippage; ref?: Ref<HTMLInputElement> }>) {
+  const [editing, setEditing] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  if (typed && (editing || typed.invalid)) return <FieldBox className={styles.slippage} element="div" num surface="toolbar">
+    <FieldBoxInput aria-invalid={typed.invalid} aria-label="Max slippage" autoComplete="off" autoFocus={editing} inputMode="decimal" maxLength={8} {...decimalFieldProps(typed.onText)}
+      onBlur={() => setEditing(false)} onFocus={() => setEditing(true)} onKeyDown={(event) => {
+        if (event.key !== "Enter" || typed.invalid) return;
+        event.preventDefault();
+        flushSync(() => setEditing(false));
+        edit.current?.focus();
+      }} readOnly={disabled} ref={ref} value={typed.text} />
+    <span aria-hidden="true">%</span>
+  </FieldBox>;
   const items = SLIPPAGE_STEPS.map((step) => ({ value: String(step), label: bpsPercent(step) }));
   if (!items.some((item) => item.value === String(bps))) items.push({ value: String(bps), label: bpsPercent(bps) });
-  return <Seg plain aria-label="Max slippage" items={items} value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
+  const steps = <Seg plain tight={Boolean(typed)} aria-label="Max slippage" items={items} value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
+  if (!typed) return steps;
+  return <span className={styles.steps}>
+    {steps}
+    <KitButton aria-label="Edit max slippage" className={styles.edit} disabled={disabled} icon={<PencilIcon />} onClick={() => setEditing(true)} ref={edit} size="sm" variant="text">Edit</KitButton>
+  </span>;
 }

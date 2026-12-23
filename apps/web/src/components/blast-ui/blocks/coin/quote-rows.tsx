@@ -91,7 +91,7 @@ function saidTerms(newMinimum: string | undefined, against: readonly FormFact[])
 /**
  * A quote as the rows of a `TransactionForm`, the same ones in the same order on every trade: the least you get and
  * the two fees, then under Details the rate, the slippage and the route. A price impact that costs the trader moves up.
- * `slippage` is the choice that sets it, null where the form has it among its settings, left out where it is fixed.
+ * `slippage` is the choice that sets it, left out where it is fixed.
  */
 export function quoteRows(
   { facts, feeLabel = "Blast fee", priceChanged = false, pays = null, warnings = [], extra = [] }: QuoteRows, slippage?: ReactNode,
@@ -114,7 +114,7 @@ export function quoteRows(
     details: [
       { label: "Exchange rate", value: rate && <CopyValue value={rate} label="Exchange rate">{rate}</CopyValue> },
       ...(costly || impact === undefined ? [] : [impactRow]),
-      ...(slippage === null ? [] : [{ label: "Max slippage", value: slippage ?? facts.slippage }]),
+      { label: "Max slippage", value: slippage ?? facts.slippage },
       { label: "Route", value: route && typeof route === "object" ? <RouteValue route={route} /> : route },
       ...extra,
     ],

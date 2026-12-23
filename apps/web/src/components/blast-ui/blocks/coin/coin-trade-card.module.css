@@ -14,7 +14,7 @@
 @media (max-width: 760px) { .card { --ticket-inset: 0px; } }
 
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
-.modes { min-block-size: 2.5rem; }
+.modes { min-block-size: 3.25rem; }
 /* On the desktop the row starts on the same edge as the words under it; a phone spreads it across the sheet. */
 @media (width > 760px) { .modes { padding-inline: var(--blast-space-3); } }
 
@@ -73,7 +73,7 @@
 
 /* The dollar line and, on the pay side, the shares of the balance. It keeps its height with no dollar value. */
 .amtFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.amtFoot > span { flex: 1 0 5rem; min-width: 0; overflow-wrap: anywhere; }
+.amtFoot > span { flex: 1 0 4.5rem; min-width: 0; overflow-wrap: anywhere; }
 
 /* The balance beside its label: the figure on one line, held to its ticker. */
 .balance { min-width: 0; text-align: right; }
@@ -123,3 +123,10 @@
 @media (max-width: 365px) {
   .amtRow { --amount-max-size: 1.75rem; }
 }
+
+/* Any slippage: the steps with Edit at their end, or the field that takes their place. Both are one line, one height. */
+.steps { display: flex; align-items: center; justify-content: flex-end; gap: var(--blast-space-2); }
+[data-blast-ui] .edit.edit { --ic: .75rem; gap: .125rem; padding-inline: 0; font-size: inherit; }
+[data-blast-ui] .edit.edit::before { display: none; }
+[data-blast-ui] .slippage.slippage { --h: 2.25rem; inline-size: 5.25rem; margin-inline-start: auto; font-weight: 600; }
+.slippage input { text-align: end; }
