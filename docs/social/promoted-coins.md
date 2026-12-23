@@ -155,6 +155,24 @@ why an expired order settles at all, and why the buy path now revives one
 before selling anything: the money arrived, so the day is owed whenever they
 come back for it.
 
+They do not have to come back. Every minute each API server takes up to ten
+payments that were sent and whose time ran out, and whose order still waits
+(`settle-unanswered.ts`, shared with coin names). It asks Sui about one that has
+no answer: one that landed starts its day, and one that a node ten minutes past
+its time does not have is closed as never sent. One that is known to have landed
+is tried again for a day after its time. The same pass closes the orders whose
+time ran out unpaid.
+
+Sui nodes drop a transaction after about 14 days, so a transaction that is
+missing a week past its time no longer proves that nobody paid. If no node
+answered for that long, the payment stays open: its buyer cannot buy that boost,
+or any name, and `social.sale_payment` counts it as `outcome: "unknown"` every
+minute. Look its digest up in an explorer, and only while the reservation is
+still `submitted` or `unconfirmed`, set it to `executed` with
+`effects_status = 'success'`, its `gas_used` and `completed_at`, or to `expired`
+if nobody paid. The buyer's next try then gives them what they paid for, or sells
+it. The same count for a few minutes only means that the node is not answering.
+
 What is left after that is the one case where a payment arrives and no day can
 be given: the hold lapsed, the buyer came back later, and by then all four
 spots were taken. A fifth paid day would be a spot we cannot show, so the order
@@ -233,6 +251,9 @@ shares each coin's answer, and behind it one read of all the spots serves every
 coin for ten seconds. At 10,000 visible coin pages that is about 170 requests a
 second at the edge and one pair of small queries every ten seconds.
 
+Settling unanswered payments is one small query a minute on each API server, and
+one node call for each payment still waiting, ten at most, and two small updates.
+
 ## Operating it
 
 `BLAST_PROMOTIONS_PAUSED=1` stops selling. Nothing more can be bought, and the
@@ -256,7 +277,8 @@ The `GET` list also carries, for every recent order, what the gas pool recorded
 for its payment. An order the gas pool recorded as a success that never became
 a day is money we hold with nothing to show for it, and the list flags it. That
 is the one thing on this page to act on without being asked: settle it if a
-spot is free, or refund it.
+spot is free, or refund it. Refund only an order more than two days old: the
+job above gives it the first spot that opens for a day after its payment's time.
 
 One hole in that flag, named here because the list is what we would act on: it
 reads the gas pool's own record, so a payment the pool never finished recording
@@ -277,7 +299,8 @@ a reader deserves to know which ones are closed by code and which by a person.
   order at full price. The buy path now looks for their own lapsed order for
   that coin first and revives the day they paid for. While a payment is still in
   flight it sells nothing at all: signing again is the one thing that must not
-  happen there.
+  happen there. A payment whose answer was lost gets it within minutes, long
+  before a node drops the transaction and it would look as if nobody had paid.
 - **A fifth day on four spots.** Settling a lapsed hold that nothing had swept
   skipped the capacity check. Settling now sweeps under the same lock the claim
   takes, so a lapsed order is held to the same count as a new one.

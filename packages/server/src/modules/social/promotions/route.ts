@@ -241,7 +241,7 @@ async function settle(context: SocialRequestContext): Promise<Response> {
     const settled = await inTransaction((promoted) => settlePromotion(promoted, {
       id, digest: reservation.digest, spots, now,
     }), "social.promotion_settle");
-    if (settled.status === "paid") return context.json(settled.order);
+    if (settled.status === "paid") return context.json(record(settled.order));
   }
   const latest = await inTransaction((promoted) => readPromotion(promoted, id), "social.promotion_reread");
   return context.json(latest ? record(latest) : record(order));
@@ -315,7 +315,7 @@ async function owedDay(
     (promoted) => settlePromotion(promoted, { id: lapsed.promotion_id, digest: reservation.digest, spots, now }),
     "social.promotion_settle_owed",
   );
-  if (settled.status === "paid") return context.json(settled.order);
+  if (settled.status === "paid") return context.json(record(settled.order));
   // Paid, and the board filled while they were away. Their money is on the
   // operator list as owed, and they are told the spots are gone rather than
   // sold a second day for the same coin.

@@ -75,10 +75,12 @@ paid in USDC:
 4. The buyer does not have to stay on the page. Every claim, settle and grant
    first settles any order whose payment the gas pool recorded as executed and
    successful, so a closed tab never lets someone else take a name that was
-   paid for while its name is still free.
+   paid for while its name is still free. A payment whose answer was lost is
+   asked about every minute by the job that boosts use (`promoted-coins.md`, "How the
+   money works").
 
-Before a new purchase the server looks at the buyer's lapsed orders from the
-last day: a paid one whose name is still free becomes that name instead of a
+Before a new purchase the server looks at the buyer's lapsed orders, however
+old: a paid one whose name is still free becomes that name instead of a
 second charge, and one still confirming answers `payment_pending`. The claim
 checks for a payment on its way once more under its lock. The button
 signs only when the order's price equals the price the buyer was shown.

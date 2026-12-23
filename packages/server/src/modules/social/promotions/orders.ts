@@ -404,7 +404,8 @@ export async function releasePromotionHold(orders: PromotedOrders, id: string, n
  * back for it. A coin that holds a spot by then gets this day after the last one
  * paid for it.
  *
- * Returns null when the order is already paid, pulled or gone.
+ * An order this very payment already settled comes back as `paid`: the buyer and
+ * the job that settles unanswered payments may both get here.
  */
 export async function settlePromotion(
   orders: PromotedOrders,
@@ -433,6 +434,7 @@ async function settled(
   const row = rows[0];
   if (row) return { status: "paid", order: promotionRecordOf(row) };
   const current = await readPromotion(orders, request.id);
+  if (current?.state === "paid" && current.digest === request.digest) return { status: "paid", order: current };
   return current?.state === "expired" || current?.state === "held" ? { status: "no_spot" } : { status: "unchanged" };
 }
 

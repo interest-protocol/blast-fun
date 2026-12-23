@@ -86,7 +86,7 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     assert.equal(paid?.hours, 24);
     assert.equal(paid?.ends_at_ms, bought.getTime() + 24 * 3_600_000);
     // Settling again changes nothing: only a hold or a lapsed hold becomes a day.
-    assert.equal((await run((orders) => settlePromotion(orders, { id: held.promotion_id, digest: DIGEST, spots: 4, now: bought }))).status, "unchanged");
+    assert.equal((await run((orders) => settlePromotion(orders, { id: held.promotion_id, digest: DIGEST, spots: 4, now: bought }))).status, "paid", "settling one payment twice gives one day");
 
     const live = await run((orders) => readLivePromotions(orders, new Date(bought.getTime() + 3_600_000)));
     assert.deepEqual(live, [{ coinKey: CURVE, startedAtMs: bought.getTime(), endsAtMs: bought.getTime() + 24 * 3_600_000 }]);

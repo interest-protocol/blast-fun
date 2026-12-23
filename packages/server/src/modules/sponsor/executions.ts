@@ -211,4 +211,17 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
     );
     return result.rowCount === 1;
   }
+
+  /** `submitted` or `unconfirmed` → `expired`: Sui does not have it and never will. True when this call moved it. */
+  async abandon(id: string, now: Date): Promise<boolean> {
+    const result = await autocommitWrite(
+      this.#pool,
+      MODULE,
+      TABLE,
+      `UPDATE ${TABLE} SET state = 'expired', completed_at = $2, updated_at = now()
+       WHERE id = $1 AND state IN ('submitted', 'unconfirmed')`,
+      [id, now],
+    );
+    return result.rowCount === 1;
+  }
 }
