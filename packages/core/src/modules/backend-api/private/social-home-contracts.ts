@@ -32,7 +32,8 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.theses", method: "GET", path: "/api/social/home/theses", maxBodyBytes: 0 },
   { id: "social.home.theses.eligibility", method: "GET", path: "/api/social/me/home/theses/eligibility", maxBodyBytes: 0 },
   { id: "social.home.theses.create", method: "POST", path: "/api/social/me/home/theses", maxBodyBytes: 4096 },
-  { id: "social.portfolio", method: "GET", path: "/api/social/me/portfolio", maxBodyBytes: 0 },
+  // The page reads its signed-in reader's own summary while it renders, so the header's balance is there before the sign-in service answers.
+  { id: "social.portfolio", method: "GET", path: "/api/social/me/portfolio", maxBodyBytes: 0, ssrRead: true },
   { id: "social.portfolio.coins", method: "GET", path: "/api/social/me/portfolio/coins", maxBodyBytes: 0 },
   { id: "social.portfolio.position", method: "GET", path: "/api/social/me/portfolio/position", maxBodyBytes: 0 },
   { id: "social.account.history", method: "GET", path: "/api/social/me/history", maxBodyBytes: 0 },
