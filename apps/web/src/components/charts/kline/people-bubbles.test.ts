@@ -197,7 +197,7 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
     const spacing = 1 + Math.floor(random() * 12);
     const crowd = Array.from({ length: 20 + Math.floor(random() * 180) }, (_, index) => {
       const at = Math.floor(random() * 60), high = 2 + random() * 36, low = high - random() * Math.min(high - 1, 10);
-      return { ...person(`0x${index.toString(16).padStart(64, "0")}`, at, { high, low, own: random() < .03, labels: random() < .1 ? ["whale"] : [] }), bar: T0 + at * MINUTE };
+      return { ...person(`0x${index.toString(16).padStart(64, "0")}`, at, { ...random() < .5 ? sell : {}, high, low, own: random() < .03, labels: random() < .1 ? ["whale"] : [] }), bar: T0 + at * MINUTE };
     });
     const placeAt = (one: Person) => ({ x: (one.bar - T0) / MINUTE * spacing, top: px(one.high), bottom: px(one.low) });
     const bubbles = layoutBubbles(crowd, placeAt, 1_000, 400, size, { topInset: 20 });
@@ -205,9 +205,11 @@ test("no two bubbles ever overlap, rings and +N included, however the trades fal
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       assert.ok(!overlaps(boxes[i]!, boxes[j]!), `round ${round}: ${bubbles[i]!.key} and ${bubbles[j]!.key} overlap`);
     }
+    assert.equal(bubbles.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).length, crowd.length, `round ${round}: every trader is drawn or in a +N`);
     // Each column sits over its own traders: never pushed past them, however many "+NN" columns come before.
-    const columns = Map.groupBy(bubbles, (bubble) => bubble.x);
-    for (const [x, column] of columns) {
+    const columns = Map.groupBy(bubbles, (bubble) => `${bubble.x}:${(bubble.kind === "more" ? bubble.people[0]! : bubble.person).side}`);
+    for (const column of columns.values()) {
+      const x = column[0]!.x;
       const xs = column.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).map((one) => placeAt(one).x);
       assert.ok(x >= Math.max(size / 2 + 4, Math.min(...xs)) && x <= Math.max(size / 2 + 4, Math.max(...xs)), `round ${round}: column at ${x} is off its traders (${Math.min(...xs)}–${Math.max(...xs)})`);
     }
@@ -221,6 +223,17 @@ test("six own-wallet trades on a short touch plot share a reachable overflow but
   assert.equal(centers.length, 4);
   assert.ok(centers.every((y, i) => y >= 54 && y <= 223 && (!i || y - centers[i - 1] >= 50)));
   assert.equal(shown.flatMap(b => b.kind === "more" ? b.people : [b.person]).length, 6);
+});
+
+test("the viewer's sells never hide under their buys where the plot has no room over the candle", () => {
+  // Two neighbouring bars near the top of a phone's plot, each with own buys and sells: one slot fits over them.
+  const mine = [0, 1].flatMap((minute) => [person(ME, minute, { own: true, high: 31, low: 30.5 }), person(ME, minute, { ...sell, own: true, high: 31, low: 30.5 })]);
+  for (const height of [310, 200, 150]) {
+    const shown = layoutBubbles(mine, place, 320, height, 44, { topInset: 32, stackLimit: 1, faceSize: 24 });
+    const ys = shown.map((bubble) => bubble.y).sort((a, b) => a - b);
+    assert.ok(ys.every((y, i) => y >= 54 && y <= height - 22 && (!i || y - ys[i - 1]! >= bubblePitch(44))), `${height}: ${ys.join()}`);
+    assert.equal(shown.flatMap((bubble) => bubble.kind === "more" ? bubble.people : [bubble.person]).length, 4, `${height}: every trade is drawn or in a +N`);
+  }
 });
 
 test("a covered wallet returns on resize and the dev control has its own row", () => {

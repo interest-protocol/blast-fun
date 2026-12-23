@@ -281,11 +281,21 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   const right = width - moreWidth(kept.length, size) + size / 2 - 4;
   if (right < left) return [];
   const anchored = kept.map(entry => ({ ...entry, point: { ...entry.point, x: clamp(entry.point.x, left, right) } }));
-  // Buys sit under their candle and sells over it, so each side lays out its own columns.
-  return (["sell", "buy"] as const).flatMap((side) => placeColumns(
-    columnsOf(anchored.filter((entry) => entry.person.side === side), bubblePitch(size)), size,
-    (column, least) => stackColumn(column, height, size, least, drawn, side),
-  ));
+  // Buys sit under their candle and sells over it, so each side lays out its own columns. A side without room
+  // crosses over: the buys leave slots for the sells near them, and the sells keep clear of the placed buys.
+  const [sells, buys] = (["sell", "buy"] as const).map((side) => anchored.filter((entry) => entry.person.side === side));
+  const lay = (people: readonly Placed[], stack: (column: readonly Placed[], least: number) => Bubble[]) => placeColumns(columnsOf(people, bubblePitch(size)), size, stack);
+  const reach = bubblePitch(size) + moreWidth(kept.length, size);
+  const placedBuys = lay(buys!, (column, least) => stackColumn(column, height, size, least, drawn, "buy",
+    sells!.filter(({ point }) => column.some((entry) => Math.abs(entry.point.x - point.x) < reach)).length));
+  const beside = { ...drawn, pins: [...drawn.pins ?? [], ...placedBuys.flatMap((bubble) => bubblePins(bubble, size))] };
+  return [...lay(sells!, (column, least) => stackColumn(column, height, size, least, beside, "sell")), ...placedBuys];
+}
+
+/** The space a placed bubble takes, ring included, as marks to keep clear of: a wide "+N" is marked at both ends. */
+function bubblePins(bubble: Bubble, size: number): NonNullable<DrawnPrice["pins"]> {
+  const extra = bubble.kind === "more" ? moreWidth(bubble.people.length, size) - size : 0;
+  return (extra ? [0, extra] : [0]).map((dx) => ({ x: bubble.x + dx, y: bubble.y, hit: size + 2 * RING }));
 }
 
 /** People in columns at least one pitch apart: a new one starts once a person sits a pitch past the last one's start. */
@@ -349,8 +359,9 @@ function signalSpace(pins: NonNullable<DrawnPrice["pins"]>, x: number, size: num
  * One column's bubbles: the ranked people that fit, then a "+N" for the rest. Where the
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
+ * `reserve` is how many traders of the other side need a slot too: they get up to half the plot.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice, side: Person["side"] = "sell"): Bubble[] {
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], halfBar = 0 }: DrawnPrice, side: Person["side"], reserve = 0): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -372,13 +383,16 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   const fit = Math.max(above >= top ? Math.floor((above - top) / step) + 1 : 0, below <= bottom ? Math.floor((bottom - below) / step) + 1 : 0);
   const limit = Number.isFinite(space.above) && !fit ? 1 : stackLimit;
   // Leave one reachable group button for overflow, even if every trade is ours.
-  const capacity = Math.floor((bottom - top) / step) + 1;
+  const slotsOnPlot = Math.floor((bottom - top) / step) + 1;
+  const capacity = slotsOnPlot - Math.min(reserve, Math.floor(slotsOnPlot / 2));
   const individual = ranked.length > capacity ? capacity - 1 : capacity;
-  const room = Math.min(individual, roomFor(fit > own ? Math.min(stackLimit, fit) : limit));
+  let room = Math.min(ranked.length, individual, roomFor(fit > own ? Math.min(stackLimit, fit) : limit));
+  const stackOf = (shown: number) => (shown < ranked.length ? shown : shown - 1) * step;
+  // Where the marks leave no gap for the whole stack, more of it folds rather than disappear.
+  while (room > 0 && space.firstFree(top, bottom, stackOf(room)) === null) room--;
   const shown = ranked.slice(0, room);
   const folded = ranked.slice(room).map((entry) => entry.person);
-  const slots = shown.length + (folded.length ? 1 : 0);
-  const stack = (slots - 1) * step;
+  const stack = stackOf(room);
   // Over the price first, stacking up; under it, stacking down, when the top bar leaves no room;
   // otherwise from the top edge down, so the bubbles still never pile on one spot. A bar dragged
   // off the plot anchors at the edge it left by.
