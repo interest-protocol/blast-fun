@@ -283,10 +283,11 @@ test("the full portfolio does not price gain when a same-transaction buy and sel
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
   }));
 
-test("a signed trade costs its swap's price: the pool's dollars when it has none, and no sale of the route's leftover", { skip }, () =>
+test("a signed trade costs its swap's price: the pool's dollars when it has none, and no sale the pool does not show", { skip }, () =>
   withFixture(async ({ admin, own }) => {
+    const at = NOW - 30_000;
     const row = {
-      checkpoint: 80_002, tx_slot: 0, part: 0, timestamp_ms: NOW - 30_000, digest: "Pb2".padEnd(44, "1"),
+      checkpoint: 80_002, tx_slot: 0, part: 0, timestamp_ms: at, digest: "Pb2".padEnd(44, "1"),
       product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: P.migratedLongAgo,
       coin_type: AGED_COIN, quote_type: SUI, quote_amount: "20000000000", coin_amount: "200000000000", quote_refund: null,
       usd_value: null, usd_price_as_of_ms: null, venue: "other", participants_after: null, total_commitments_after: null,
@@ -296,18 +297,38 @@ test("a signed trade costs its swap's price: the pool's dollars when it has none
         // Paid in a third coin: the indexer stores no dollars, the coin's one pool swap says $60.
         { ...row, event_slot: 4294967295, kind: "trade_buy" },
         // A $40 swap of 100 coins that delivered 99.7: the leftover row repeats the swap's SUI.
-        { ...row, checkpoint: 80_003, event_slot: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "40", usd_price_as_of_ms: NOW - 30_000 },
+        { ...row, checkpoint: 80_003, event_slot: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "40", usd_price_as_of_ms: at },
         { ...row, checkpoint: 80_003, event_slot: 4294967295, kind: "trade_sell", coin_amount: "300000000" },
+        // Beside another market's trade the balance row takes its pool swap's slot: the swap says $30, not $90.
+        { ...row, checkpoint: 80_004, event_slot: 1, part: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "90", usd_price_as_of_ms: at },
       ],
     });
     await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
-      (80002, 0, 3, $2, 'bluefin', 'pool', $1, $3, 20000000000, 60), (80003, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 40)`, [AGED_COIN, NOW - 30_000, SUI]);
+      (80002, 0, 3, $2, 'bluefin', 'pool', $1, $3, 20000000000, 60), (80003, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 40),
+      (80004, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 30)`, [AGED_COIN, at, SUI]);
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
-      ($1, $2, 80002, 0, $3, $4, NULL, 200000000000, 0, true), ($1, $2, 80003, 0, $3, $4, NULL, 99700000000, 0, true)`, [KAI_SECOND, AGED_COIN, NOW - 30_000, row.digest]);
-    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = 1299700000000 WHERE coin_type = $1 AND owner = $2", [AGED_COIN, KAI_SECOND]);
-    const mine = await portfolio(await own(KAI), "private, no-store");
-    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
-    assert.deepEqual([aged?.basis_usd, aged?.basis_complete, aged?.value_usd, aged?.pnl_usd], ["400.00", true, "649.85", "249.85"]);
+      ($1, $2, 80002, 0, $3, $4, NULL, 200000000000, 0, true), ($1, $2, 80003, 0, $3, $4, NULL, 99700000000, 0, true),
+      ($1, $2, 80004, 0, $3, $4, NULL, 100000000000, 0, true)`, [KAI_SECOND, AGED_COIN, at, row.digest]);
+    const aged = async (balance: string) => {
+      await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $3 WHERE coin_type = $1 AND owner = $2", [AGED_COIN, KAI_SECOND, balance]);
+      const coin = (await portfolio(await own(KAI), "private, no-store")).coins?.find((held) => held.coin_type === AGED_COIN);
+      return [coin?.basis_usd, coin?.basis_complete, coin?.value_usd, coin?.pnl_usd];
+    };
+    assert.deepEqual(await aged("1399700000000"), ["430.00", true, "699.85", "269.85"]);
+    // Someone else received coins of the $60 swap too: what those 200 cost is not known, the rest stands.
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 80002, 0, $3, $4, NULL, 100000000000, 0, true)", [hex("9f1f7"), AGED_COIN, at, row.digest]);
+    assert.deepEqual(await aged("1399700000000"), ["370.00", false, "699.85", null]);
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_movements WHERE owner = $1", [hex("9f1f7")]);
+    // Buying 100 for $10 and sending 50 away with some USDC: the buy's own swap is no proof of a sale.
+    await seedChainRead(admin, {
+      activity: [
+        { ...row, checkpoint: 80_005, event_slot: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "10", usd_price_as_of_ms: at },
+        { ...row, checkpoint: 80_005, event_slot: 4294967295, kind: "trade_sell", quote_type: USDC, quote_amount: "5000000", coin_amount: "50000000000", usd_value: "5", usd_price_as_of_ms: at },
+      ],
+    });
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES (80005, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 10)", [AGED_COIN, at, SUI]);
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 80005, 0, $3, $4, NULL, 100000000000, 50000000000, true)", [KAI_SECOND, AGED_COIN, at, row.digest]);
+    assert.deepEqual(await aged("1449700000000"), [null, false, "724.85", null]);
   }));
 
 test("summary and full positions include untagged trades of the same sale coin", { skip }, () =>
