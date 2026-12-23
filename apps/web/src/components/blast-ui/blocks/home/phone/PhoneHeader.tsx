@@ -79,7 +79,8 @@ function HeaderAccount({ wallet, accountState, switchingWallet, walletOpen = fal
       <span className="mp-v">Retry account</span>
     </BoardAction>;
   }
-  if (accountState === "loading" || switchingWallet) {
+  // A balance that came with the page is there before the account is: it opens the wallet sheet as soon as the account answers.
+  if (switchingWallet || (accountState === "loading" && !wallet?.value)) {
     return <span>
       <HeaderWalletSkeleton />
       <PendingStatus label={switchingWallet ? "Switching wallets" : "Loading portfolio"} />

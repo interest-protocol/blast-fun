@@ -28,6 +28,7 @@ import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64
 
 import { VIEWER } from "./board.ts";
 import { execute, MANIFEST, objectOf, walletDelta } from "./chain.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_TOKEN } from "./header-account.ts";
 import { checked } from "./reads.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
 
@@ -145,14 +146,16 @@ export function tradeRoutes(): Route[] {
   return [
     {
       method: "GET", path: "/api/social/me/wallet", handle(r) {
-        if (!sessionOf(r)) return unauthorized();
+        const session = sessionOf(r);
+        if (!session) return unauthorized();
+        const own = session === ALTERNATE_TOKEN ? { address: ALTERNATE_ADDRESS, signer: "privy" } : { address: VIEWER.address, signer: "wallet" };
         const coins = walletCoins(r.live.board);
         const balanceCoin = r.url.searchParams.get("balance_coin");
         if (balanceCoin) {
           const coin = coins.find((c) => same(c.coin_type, balanceCoin));
-          return json(checked(socialWalletBalanceSchema, { address: VIEWER.address, coin_type: normalizeStructTag(balanceCoin), atoms: coin?.atoms ?? "0", as_of_ms: Date.now() }));
+          return json(checked(socialWalletBalanceSchema, { address: own.address, coin_type: normalizeStructTag(balanceCoin), atoms: coin?.atoms ?? "0", as_of_ms: Date.now() }));
         }
-        return json(checked(socialWalletSchema, { address: VIEWER.address, signer: "wallet", fee: "sponsored", coins: r.url.searchParams.has("identity") ? null : coins, as_of_ms: Date.now() }));
+        return json(checked(socialWalletSchema, { ...own, fee: "sponsored", coins: r.url.searchParams.has("identity") ? null : coins, as_of_ms: Date.now() }));
       },
     },
     {

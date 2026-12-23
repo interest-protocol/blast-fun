@@ -15,6 +15,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Keyb
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, PanelRightIcon, PieIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { Chip } from "../../../kit/Chip.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -201,6 +202,17 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
         <Drawer finalFocus={pill} onClose={() => setOpen(false)} portfolio={portfolio} />
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** The balance that came with the page, in the finished pill's look and place, while the wallet's own read is on its way. */
+export function DesktopServedBalance({ header, tokens, onOpen }: Pick<DesktopBalanceProps, "header" | "tokens"> & Readonly<{ onOpen: () => void }>) {
+  return (
+    <Chip aria-busy="true" aria-expanded={false} aria-haspopup="dialog" aria-label={`Portfolio ${header.value}. ${holdingsLabel(header, tokens)} Open portfolio.`}
+      className={clsx(styles.pill, toolbar.action)} data-header-balance="loading" num onClick={onOpen}>
+      <BalanceFace header={header} tokens={tokens} />
+      <PanelRightIcon className={styles.drawerIcon} />
+    </Chip>
   );
 }
 

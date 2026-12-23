@@ -25,6 +25,7 @@ import { useWarmProfile } from "../use-warm-profile";
 import { useOpenSignIn, useSocialViewer } from "../SignInGate";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
+import { useServedBalance } from "../use-served-balance";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { openWallet, useWalletSheetOpen } from "./wallet/index.ts";
@@ -61,6 +62,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletSheetOpen();
   const wallet = accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null;
+  const served = useServedBalance(portfolio, activeWallet?.address);
   const showWallet = () => { if (!switchingWallet) openWallet(); };
   const unread = useUnreadNotifications().count > 0;
   const signIn = useOpenSignIn();
@@ -74,7 +76,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
         finalFocus={service.pending || service.tone === "healthy" ? () => bar.current?.querySelector("a") : undefined} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={showWallet}
       accountState={accountState} switchingWallet={switchingWallet}
-      wallet={wallet} walletOpen={walletOpen}
+      wallet={served && accountState === "loading" ? phoneWallet(served.state, amountsHidden) : wallet} walletOpen={walletOpen}
     />
     {children}
     <div className={styles.over}>

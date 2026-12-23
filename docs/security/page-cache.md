@@ -61,6 +61,9 @@ can choose it.
 Rules for twins (also in `apps/web/AGENTS.md`):
 
 - read no viewer data, cookie, request header or query;
+  the layout around it is the strict page's own, so it reads the account and
+  the balance only for a verified sign-in on a page load (`readHeaderSession`,
+  `readHeaderWallet`), and a stored copy's render has neither;
 - never store "missing", "not confirmed" or "unavailable" (see the plan's
   hand-over page; needed before a coin, profile or post family goes on). A
   twin throws when its backend read fails or answers "unavailable", so a

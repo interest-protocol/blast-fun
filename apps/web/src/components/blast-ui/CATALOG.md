@@ -249,6 +249,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `profile-avatar-pending` | Restoring identity | both |
 | `profile-account-pending` | Verifying wallet | both |
 | `profile-account-error` | Account unavailable | both |
+| `phone-header-served-balance` | Balance that came with the page, account still loading | phone |
 | `desktop-header-switching` | Switching wallets, balance pending | desktop |
 | `desktop-header-switching-cached` | Switching wallets, cached amounts withheld | desktop |
 | `phone-header-switching` | Switching wallets, balance pending | phone |
@@ -2286,6 +2287,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | `desktop-portfolio-unpriced` | Portfolio sheet with an unpriced holding | desktop |
 | `desktop-portfolio-long-preset` | Portfolio sheet with an exact fractional Quick Buy | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
+| `desktop-header-served-balance` | Balance that came with the page, account still loading | desktop |
 
 ### DesktopPreset
 
