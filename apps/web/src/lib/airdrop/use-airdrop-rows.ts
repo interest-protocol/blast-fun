@@ -51,9 +51,13 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     amount: draft.amount,
     undo: undo?.text ?? null,
     setMode: (mode: AirdropMode) => edit((now) => ({ ...now, mode })),
-    setAmount: (amount: string) => edit((now) => ({ ...now, amount })),
+    /** Typed over the amount on screen: a file that set its own since keeps it. */
+    setAmount: (amount: string) => edit((now) => (now.amount === draft.amount ? { ...now, amount } : now)),
     change(id: number, patch: Partial<Pick<DraftRow, "address" | "amount">>) {
-      edit((now) => (now.rows.some((row) => row.id === id) ? { ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) } : now));
+      edit((now) => {
+        if (!now.rows.some((row) => row.id === id)) return now;
+        return { ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) };
+      });
     },
     remove(id: number) {
       const empty = newRow();
