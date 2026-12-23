@@ -384,6 +384,9 @@ export function CreatorRecipientField({ form, xAvailable, segmented = false }: R
   );
 }
 
+/** Under the closed Creator fees row, and at the wallet field once it is open: a line above the choice would move it when picked. */
+export const OWN_WALLET_FEES = "Fees go to the wallet you launch with. Sign in the same way to claim them.";
+
 function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; xAvailable: boolean; edit: (value: string) => void }>) {
   const id = useId();
   const { path, value, error, hint, help } = creatorRecipientInput(form, xAvailable);
@@ -421,7 +424,7 @@ function CreatorDestination({ form, xAvailable, edit }: Readonly<{ form: Form; x
             return restored;
           });
         }} />
-      <CrField error={<CrErr message={error} path={path} />} help={help ?? "Can claim creator fees and edit coin metadata."}
+      <CrField error={<CrErr message={error} path={path} />} help={help ?? (recipient.kind === "publishing_wallet" ? OWN_WALLET_FEES : "Can claim creator fees and edit coin metadata.")}
         helpId={id + "-help"} htmlFor={id} label={isX ? "Creator X handle" : "Creator wallet"}>
         <CrIn bad={Boolean(error)} describedBy={id + "-help"} id={id} label={isX ? "Creator X handle" : "Creator wallet"}
           onLeave={launchStore.touch} onValue={changeDestination}

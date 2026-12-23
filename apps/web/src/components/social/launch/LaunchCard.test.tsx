@@ -97,6 +97,21 @@ test("only a launch that pays the publishing wallet says where fees go and how t
   })) assert.doesNotMatch(card({ ...base, draft }), note, name);
 });
 
+test("in the open fee row the note stands at the wallet field, so picking an X account does not move the choice", () => {
+  const base = ready({ recipientOpen: true });
+  const context = { ...base.context, creator_x_available: true };
+  const row = (creator_fee_recipient: string) => {
+    const html = text(card({ ...base, context, draft: { ...base.draft, creator_fee_recipient } }));
+    return html.slice(html.lastIndexOf("Creator fees", html.indexOf("Wallet X account")));
+  };
+  const [above, below] = row("").split("Wallet X account") as [string, string];
+  assert.doesNotMatch(above, /Fees go to/);
+  assert.match(below, /Creator wallet.*Fees go to the wallet you launch with/);
+  const mira = row("@Mira");
+  assert.match(mira, /Wallet X account.*Creator X handle/);
+  assert.doesNotMatch(mira, /Fees go to the wallet you launch with/);
+});
+
 test("a missing X recipient can be retried unchanged and clears only when the recipient changes", () => {
   const base = ready();
   const draft = { ...base.draft, creator_fee_recipient: "@Mira", x_handle: "Coin" };

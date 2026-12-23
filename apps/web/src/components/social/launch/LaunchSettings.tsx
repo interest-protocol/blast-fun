@@ -18,7 +18,7 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 import { CrErr, CrField, CrSeg } from "../create/fields";
 import { splitShades } from "../create/create-colors.ts";
-import { CreatorRecipientField, Field, RecipientRows } from "./LaunchForm";
+import { CreatorRecipientField, Field, OWN_WALLET_FEES, RecipientRows } from "./LaunchForm";
 import { edit, launchAmountsNote, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, amountsUnpriced, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
@@ -162,7 +162,7 @@ export function CreatorFees({ form }: Readonly<{ form: Form }>) {
     ))}
   </div>;
   return <AdvancedRow aside={saved} locked={locked} name="Creator fees" open={recipientOpen}
-    note={recipient.kind === "publishing_wallet" && "Fees go to the wallet you launch with. Sign in the same way to claim them."}
+    note={recipient.kind === "publishing_wallet" && !recipientOpen && OWN_WALLET_FEES}
     onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
     value={<>{creatorRecipientLabel(draft) ?? fallback} · {pct(draft.creator_fee_bps)}</>} warning={warning}>
     <div className={styles.group} data-creator-destination="">
