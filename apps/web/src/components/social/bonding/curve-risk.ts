@@ -4,7 +4,7 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
-import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS } from "@blast/core/modules/social/launch/model.ts";
+import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS, LAUNCH_FIRST_CURVE_SHAPE } from "@blast/core/modules/social/launch/model.ts";
 import type { CoinRiskFact, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import { burnTotal, supplyShare, type BurnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
 
@@ -13,7 +13,7 @@ export type CurveRisk = Readonly<{
   incomplete: boolean;
   gap?: CoinRiskFact;
   start?: CoinRiskFact;
-  caps?: Readonly<{ end: string; open: string; change: CoinRiskFact }>;
+  caps?: Readonly<{ end: string; open: string }>;
   warning?: CoinRiskFact;
   facts: readonly CoinRiskFact[];
   burns: readonly CoinRiskFact[];
@@ -40,21 +40,38 @@ type CurveInput = Readonly<{
   launcher: string | null;
 }>;
 
+/** Under 0.5% either way is the launch form's own rounding (0.12% on the default raise in Bitcoin), not a choice. */
+function isRounding(bps: bigint): boolean {
+  return bps > -50n && bps < 50n;
+}
+
+export const PRICE_CHANGE = "Est. price change";
+
 export const START_AMOUNT_NOTE = "Sets the starting price. Doesn’t count toward the goal.";
 
-/** Compare like units. A new coin with its first tiny buy must not trigger a verdict. */
+/** The starting price beside a default shape's, in like units, and how far off it is. */
+function besideDefault(virtual: bigint, target: bigint, shape: Readonly<{ virtual: number; raise: number }>) {
+  const actual = virtual * BigInt(shape.raise);
+  const normal = target * BigInt(shape.virtual);
+  return { actual, normal, bps: (actual - normal) * 10_000n / normal };
+}
+
+/**
+ * The launch terms' shape against the form's defaults. Today's default opens lowest and the first one
+ * highest, so every coin launched on a default, or between the two, carries no band; outside them the band
+ * grows with the distance from the nearer one. Only the terms count: a first tiny buy must not trigger a verdict.
+ */
 export function shapeCheck(virtual: bigint, target: bigint): CoinRiskFact | null {
   if (virtual <= 0n || target <= 0n) return null;
-  const actual = virtual * BigInt(LAUNCH_CURVE_SHAPE.raise);
-  const normal = target * BigInt(LAUNCH_CURVE_SHAPE.virtual);
-  const [big, small] = actual >= normal ? [actual, normal] : [normal, actual];
+  const today = besideDefault(virtual, target, LAUNCH_CURVE_SHAPE);
+  const first = besideDefault(virtual, target, LAUNCH_FIRST_CURVE_SHAPE);
+  const [big, small] = today.bps < 0n ? [today.normal, today.actual] : [first.actual, first.normal];
   const state = big >= small * 20n ? "extreme" : big >= small * 5n ? "risk" : big >= small * 2n ? "watch" : undefined;
   // With the goal and coins for sale held fixed, the opening price scales
-  // directly with virtualQuote. Keep the symmetric bands above for grading.
-  const change = (big - small) * 10_000n / normal;
+  // directly with virtualQuote. The figure compares with today's default.
+  const change = today.bps < 0n ? -today.bps : today.bps;
   const percent = change >= 1_000_000n ? shortFloorExact({ n: change, scale: 2 }) + "%" : bpsPercent(change);
-  const value = change === 0n ? (actual === normal ? "Default" : "Near default")
-    : percent + (actual > normal ? " above default" : " below default");
+  const value = isRounding(today.bps) || isRounding(first.bps) ? "Default" : percent + (today.bps > 0n ? " above default" : " below default");
   return { label: "Starting price", value, state };
 }
 
@@ -163,14 +180,25 @@ function graduationCaps(input: CurveInput, terms: NonNullable<CurveRead["economi
     const value = divideExact(usd, { n: tokens, scale: 0 });
     return value ? readableUsd(exactText(value)) : "—";
   };
-  const before = terminal * live * terms.liquidityMeme;
-  const after = terms.liquidityQuote * (live - reserve) * reserve;
-  const delta = (after - before) * 10_000n / before;
   return {
     end: cap(terminal, reserve, live),
     open: cap(terms.liquidityQuote, terms.liquidityMeme, live - reserve),
-    change: { label: "Est. market cap change", value: (delta > 0n ? "+" : "") + bpsPercent(delta), decrease: delta < 0n },
   };
+}
+
+/**
+ * How far below the curve's last price the pool may open. Jose, 2026-12-23: 10% is Low, and from 20% to
+ * 30% it turns Medium, then High. The launch form's defaults open level with the curve, as pump's do.
+ */
+function dropBand(drop: bigint): RiskState | undefined {
+  if (drop >= 9_000n) return "extreme";
+  if (drop >= 3_000n) return "risk";
+  return drop >= 2_000n ? "watch" : undefined;
+}
+
+function priceMove(drop: bigint): string {
+  if (isRounding(drop)) return "0%";
+  return (drop < 0n ? "+" : "") + bpsPercent(-drop);
 }
 
 /** Compare quote per token directly, before rounding prices or supply valuations. */
@@ -183,11 +211,7 @@ function graduation(input: CurveInput) {
   const open = terms.liquidityQuote * (reserve ?? terms.terminalCurveMeme);
   if (end <= 0n || open <= 0n) return null;
   const drop = (end - open) * 10_000n / end;
-  const gap: CoinRiskFact = { label: "Est. price change", value: (drop < 0n ? "+" : "") + bpsPercent(-drop),
-    decrease: drop > 0n,
-    // A lower opening price does not mean someone took the difference. Wallet payouts
-    // are graded separately. Keep the safeguards for severe price drops.
-    state: drop >= 9_000n ? "extreme" : drop >= 5_000n ? "risk" : undefined };
+  const gap: CoinRiskFact = { label: PRICE_CHANGE, value: priceMove(drop), state: dropBand(drop) };
   return { gap, caps: graduationCaps(input, terms, terminal, reserve) };
 }
 

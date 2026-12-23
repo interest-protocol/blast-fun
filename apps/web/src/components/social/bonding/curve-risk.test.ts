@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
-import { LAUNCH_DEAD_ADDRESS, launchAmountsForTarget } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, LAUNCH_DEFAULT_RAISE_USD, launchAmountsForTarget, launchDefaultAmounts } from "@blast/core/modules/social/launch/model.ts";
 
-import { coinChecks, dockVerdict, levelReason, shownVerdict } from "./coin-risk.ts";
+import { coinChecks, dockVerdict, levelReason, shownVerdict, THIN_POOL_USD } from "./coin-risk.ts";
 import { curveRisk, shapeCheck } from "./curve-risk.ts";
 
 const unit = 1_000_000_000n;
@@ -27,11 +27,44 @@ test("a default curve with no buyers or one atom raised is neutral", () => {
   }
 });
 
+test("a coin launched on the form's defaults is Low in every quote coin, before anyone buys it", () => {
+  for (const { quote_type, decimals } of CREATE_QUOTES) {
+    // Real price ranges: a meme quote coin, a dollar coin or SUI, and Bitcoin.
+    for (const usd of decimals === 8 ? [60_000, 100_000] : [0.0004, 1, 3.7]) {
+      const draft = { ...blankLaunchDraft(quote_type), ...launchDefaultAmounts(quote_type, usd)! };
+      const atoms = (n: number) => BigInt(Math.round(n * 10_000)) * 10n ** BigInt(decimals) / 10_000n;
+      const curve = curveRisk({ ...input, economics: null, quoteDecimals: decimals,
+        plan: { ...plan, curveMemeBps: BigInt(draft.curve_bps), lpMemeBps: BigInt(draft.pool_bps) },
+        virtual: atoms(draft.virtual_quote), target: atoms(draft.graduation_target), raised: 0n });
+      assert.equal(curve.gap?.value, "0%", `${quote_type} at $${usd}`);
+      assert.equal(curve.warning, undefined);
+      const checks = coinChecks({ curve, holders: { text: "None", value: 0, say: "", unbanded: true } });
+      assert.equal(shownVerdict(checks, "none"), "ok");
+      assert.equal(dockVerdict(checks, "none"), "ok");
+    }
+  }
+  // Both sides of the pool a default launch opens, less Blast's 1.5% of the raise.
+  assert.ok(LAUNCH_DEFAULT_RAISE_USD * 0.985 * 2 > THIN_POOL_USD.medium, "its pool is not a thin one");
+});
+
+// 895 of the 1,063 launches up to 2026-12-22 have the first default's shape, on one of its two splits.
+test("a coin launched on an earlier default stays Low", () => {
+  for (const [curveMemeBps, lpMemeBps, change] of [[7_823n, 1_927n, "0%"], [7_750n, 2_000n, "−4.57%"]] as const) {
+    const curve = curveRisk({ ...input, economics: null, plan: { ...plan, curveMemeBps, lpMemeBps }, virtual: 8_000n * unit, target: 8_000n * unit });
+    assert.equal(curve.start?.value, "Default");
+    assert.equal(curve.gap?.value, change);
+    assert.equal(curve.warning, undefined);
+    assert.equal(curve.incomplete, false);
+  }
+  assert.equal(shapeCheck(12n, 17n)?.state, undefined, "between the two defaults");
+});
+
 test("shape grades use the target, at exact boundaries, on either side", () => {
   for (const [multiple, state] of [[2n, "watch"], [5n, "risk"], [20n, "extreme"]] as const) {
-    assert.equal(shapeCheck(6n * multiple, 17n)?.state, state);
+    assert.equal(shapeCheck(17n * multiple, 17n)?.state, state);
     assert.equal(shapeCheck(6n, 17n * multiple)?.state, state);
-    assert.notEqual(shapeCheck(6n * multiple - 1n, 17n)?.state, state);
+    assert.notEqual(shapeCheck(17n * multiple - 1n, 17n)?.state, state);
+    assert.notEqual(shapeCheck(6n, 17n * multiple - 1n)?.state, state);
   }
   assert.equal(shapeCheck(1n, 0n), null);
   assert.equal(shapeCheck(0n, 1n), null);
@@ -74,7 +107,7 @@ test("USD market caps use the live reserve and deduct pending burns only once", 
   const launch = { ...input, virtual: 100n * unit, target: 300n * unit, burns, economics, quoteDecimals: 6, quoteUsd: "0.001" };
   // 400,000 quote × 1,000 / 200 and 750 quote × 800 / 100, at $0.001 per quote.
   assert.deepEqual(curveRisk(launch).caps, {
-    end: "$2K", open: "$6", change: { label: "Est. market cap change", value: "−99.7%", decrease: true },
+    end: "$2K", open: "$6",
   });
   assert.equal(curveRisk({ ...launch, quoteUsd: null }).caps, undefined);
   assert.equal(curveRisk({ ...launch, quoteUsd: "0" }).caps, undefined);
@@ -136,7 +169,7 @@ test("starting price comparisons show direction and do not depend on buyer depos
   assert.deepEqual(curveRisk(input).facts, curveRisk({ ...input, raised: 500n * unit }).facts);
 });
 
-test("a 25.19% lower pool price with no wallet payouts leaves otherwise Low checks at Low", () => {
+test("a 25.19% lower pool price is Medium by itself, and the default launch beside it stays Low", () => {
   const quote = CREATE_QUOTES.find(q => q.symbol === "ONE")!;
   const target = 20_000_000;
   const defaults = launchAmountsForTarget(quote.quote_type, target)!;
@@ -144,15 +177,14 @@ test("a 25.19% lower pool price with no wallet payouts leaves otherwise Low chec
   const standard = at(defaults.virtual_quote);
   const lower = at(4_235_000);
   const holder = { text: "3.1%", value: 310, say: "3.1%" };
-  assert.equal(standard.gap?.value, "+0.01%");
+  assert.equal(standard.gap?.value, "0%");
   assert.equal(dockVerdict(coinChecks({ curve: standard, largest: holder }), "ok"), "ok");
   assert.equal(lower.gap?.value, "−25.19%");
   assert.equal(lower.start?.state, undefined);
-  assert.equal(lower.gap?.decrease, true);
-  assert.equal(lower.warning, undefined);
+  assert.equal(lower.warning, lower.gap);
   const stats = { curve: lower, largest: holder };
-  assert.equal(dockVerdict(coinChecks(stats), "ok"), "ok");
-  assert.equal(dockVerdict(coinChecks(stats, "watch"), "watch"), "watch");
+  assert.equal(dockVerdict(coinChecks(stats), "ok"), "watch");
+  assert.equal(levelReason(coinChecks(stats), "watch"), "est. price change −25.19%");
   assert.equal(dockVerdict(coinChecks({ ...stats, largest: { text: "12%", value: 1200, say: "12%" } }), "ok"), "risk");
   assert.equal(dockVerdict(coinChecks({ ...stats, unread: true }), "ok"), null);
   assert.equal(dockVerdict(coinChecks(stats), "loading"), null);
@@ -165,23 +197,27 @@ test("a 25.19% lower pool price with no wallet payouts leaves otherwise Low chec
 
 test("sell burns move the projected price across the warning boundary even without a USD rate", () => {
   const economics = { ...input.economics, terminalCurveMeme: 200n, liquidityMeme: 200n,
-    liquidityQuote: (input.virtual + input.target) * 51n / 100n };
+    liquidityQuote: (input.virtual + input.target) * 81n / 100n };
   assert.equal(curveRisk({ ...input, economics }).gap?.state, undefined);
   const burns = { ...input.burns, burned: 0n, pending: 10n, toBurn: 200n };
   for (const quoteUsd of [null, "0.001"]) {
     const curve = curveRisk({ ...input, economics, burns, quoteUsd });
-    assert.equal(curve.gap?.value, "−51.55%");
-    assert.equal(curve.gap?.state, "risk");
+    assert.equal(curve.gap?.value, "−23.05%");
+    assert.equal(curve.gap?.state, "watch");
   }
 });
 
-test("severe price drops still warn even without any wallet payouts", () => {
+// Jose, 2026-12-23: 10% is Low, and from 20% to 30% it turns Medium, then High.
+test("a price drop at graduation is graded without any wallet payouts", () => {
   const at = (drop: bigint) => curveRisk({ ...input, economics: {
     ...input.economics, terminalCurveMeme: 10_000n, liquidityMeme: 10_000n,
     liquidityQuote: (input.virtual + input.target) * (10_000n - drop) / 10_000n,
   } }).gap?.state;
-  assert.equal(at(4_999n), undefined);
-  assert.equal(at(5_000n), "risk");
+  assert.equal(at(1_000n), undefined);
+  assert.equal(at(1_999n), undefined);
+  assert.equal(at(2_000n), "watch");
+  assert.equal(at(2_999n), "watch");
+  assert.equal(at(3_000n), "risk");
   assert.equal(at(8_999n), "risk");
   assert.equal(at(9_000n), "extreme");
 });

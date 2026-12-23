@@ -259,14 +259,25 @@ export function newestHolders(...reads: readonly (HolderRead | null | undefined)
   return newest?.holders ?? null;
 }
 
-/** The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. */
-export function fewHoldersStat(holders: number | null | undefined): CoinStat | undefined {
+/**
+ * The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. On a
+ * coin's first day the row is a fact with no band: every launch starts with few holders (Jose, 2026-12-23).
+ */
+export function fewHoldersStat(holders: number | null | undefined, firstDay = false): CoinStat | undefined {
   if (holders == null || holders >= FEW_HOLDERS) return undefined;
   const text = holders === 0 ? "None" : `Only ${holders}`;
-  return { text, value: holders, say: holders === 0 ? "Nobody holds this coin" : `${text} ${holders === 1 ? "wallet holds" : "wallets hold"} this coin` };
+  const say = holders === 0 ? "Nobody holds this coin" : `${text} ${holders === 1 ? "wallet holds" : "wallets hold"} this coin`;
+  return { text, value: holders, say, ...(firstDay && { unbanded: true as const }) };
 }
 
 const DAY_MS = 86_400_000;
+
+/** The coin was under a day old when this was read. An unknown launch date does not count as new. */
+export function inFirstDay({ launched_ms, opened_ms, activity }: Pick<HomeCoin, "launched_ms" | "opened_ms" | "activity">): boolean {
+  const born = launched_ms ?? opened_ms;
+  return born !== null && born > activity.to_ms - DAY_MS;
+}
+
 /** The venues whose every swap the read counts (`dex_swaps`), and the curve. A pool elsewhere may trade unseen. */
 const COUNTED_VENUES: readonly string[] = ["blast_curve", ...MIGRATOR_VENUES];
 
@@ -342,7 +353,7 @@ export function checkStatsOf({ curve, coin, streamed, latest, devHealth, holders
   return {
     ...stats,
     liq: poolStat(liquidityUsd),
-    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin))),
+    holders: fewHoldersStat(holders ?? newestHolders(latest?.holderRead, holderReadOf(coin)), inFirstDay(coin)),
     // The live frames count a trade before the next read does.
     trades: noTradesStat([coin], latest?.tradedSinceMs),
     ...(curve && { curve }),

@@ -53,6 +53,17 @@ describe("coinChecks", () => {
     assert.equal(coinChecks({ ...shares, snipers: share10(0), holders, trades }, "ok")?.worst, "risk", "nobody holds it and nobody trades it");
   });
 
+  // Jose, 2026-12-23: launching on the defaults must not show a warning, and every launch starts with few holders.
+  it("does not hold few holders against a coin on its first day, and still grades what they hold", () => {
+    const holders = { text: "Only 3", value: 3, say: "", unbanded: true as const };
+    const shares = { top10: share10(210), largest: share10(90), dev: share10(120), holders };
+    const checks = coinChecks(shares);
+    assert.equal(checks?.worst, "ok");
+    assert.equal(checks?.rows.find((row) => row.key === "holders")?.state, undefined, "the count is still there, in plain ink");
+    assert.equal(coinChecks({ ...shares, dev: share10(1_300) })?.worst, "risk", "a dev that kept 13% is High on day one too");
+    assert.equal(coinChecks({ holders })?.worst, undefined, "no launch terms and no shares: nothing to judge");
+  });
+
   it("warns on a thin pool and gives a deep one no credit", () => {
     const pool = (value: number) => coinChecks({ liq: { text: "", value, say: "" } })?.worst;
     assert.deepEqual([0, 999, 1_000, 4_999, 5_000].map(pool), ["risk", "risk", "watch", "watch", undefined]);

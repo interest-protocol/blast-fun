@@ -1,6 +1,6 @@
 import { STAT_WORD, statLabel, TOP10_SERVICES_NOTE, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { FEW_HOLDERS, HIGH_HOLDER_BPS, RISK_RANK, worstFirst, type CoinRiskFact, type CoinRiskModel, type RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
-import type { CurveRisk } from "./curve-risk.ts";
+import { PRICE_CHANGE, type CurveRisk } from "./curve-risk.ts";
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
 /** Exclusive upper bounds in basis points, from the Coin checks board. */
@@ -132,8 +132,9 @@ export function worseShare(key: ShareKey, first: CoinStat, second: CoinStat): Co
 }
 
 /**
- * A check's state. Few holders, or a day with no trades, is Medium: a new coin starts with few. Both
- * at once is High: nobody holds it and nobody trades it. With few holders no share is ever Low.
+ * A check's state. Few holders, or a day with no trades, is Medium. Both at once is High: nobody holds
+ * it and nobody trades it. With few holders no share is ever Low, except on a coin's first day, when
+ * few holders is no warning (`fewHoldersStat`).
  */
 function bandOf(key: CheckKey, stat: CoinStat, stats: CheckStats): RiskState | undefined {
   if (stat.none || stat.unbanded) return undefined;
@@ -141,7 +142,7 @@ function bandOf(key: CheckKey, stat: CoinStat, stats: CheckStats): RiskState | u
   if (key === "holders") return stats.trades ? "risk" : "watch";
   if (key === "trades") return stats.holders ? "risk" : "watch";
   const band = shareBand(key, stat);
-  return band === "ok" && stats.holders ? undefined : band;
+  return band === "ok" && stats.holders && !stats.holders.unbanded ? undefined : band;
 }
 
 /** The part of the Dev row that set its state: the holding unless only the selling reaches it. */
@@ -149,6 +150,14 @@ function devReason(stat: CoinStat, state: RiskState): string {
   const [holding, selling] = stat.text.split(" \u00b7 ");
   const sellingSetIt = stat.sellPercent !== undefined && holdingBand("dev", stat) !== state;
   return sellingSetIt && selling ? `dev ${selling}` : `dev ${holding!.toLowerCase()}`;
+}
+
+/**
+ * On its first day a coin may have no holder to judge, so its launch terms alone can say Low: a coin
+ * launched on the form's defaults is never born a warning (Jose, 2026-12-23).
+ */
+function cleanLaunch({ curve, holders }: CheckStats): RiskState | undefined {
+  return holders?.unbanded && curve && !curve.incomplete && !curve.warning ? "ok" : undefined;
 }
 
 export type CheckRow = Readonly<{ key: CheckKey; stat: CoinStat; state: RiskState | undefined }>;
@@ -178,7 +187,7 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
   // An answered Bundle keeps the card (and its New to Blast row) even when no share has a figure.
   if (rows.length === 0 && !bundle && !stats.curve) return null;
   // Bundle is read outside the stats and counts once it has a band.
-  const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state];
+  const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state, cleanLaunch(stats)];
   const worst = (["extreme", "risk", "watch", "ok"] as const).find((state) => states.includes(state));
   return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }), ...(stats.saleUnmeasured && { saleUnmeasured: true as const }) };
 }
@@ -269,6 +278,8 @@ export function verdictFacts(checks: CoinChecks | null, bundle?: CoinRiskFact | 
  * only when the dev has sold (the percent stays on the coin page's row).
  */
 function shareCardFact(fact: CoinRiskFact): CoinRiskFact {
+  // The full label runs into its neighbour's there.
+  if (fact.label === PRICE_CHANGE) return { ...fact, label: "At graduation" };
   if (fact.label !== CHECK_WORD.dev || !fact.value.startsWith("Holds ")) return fact;
   const [held, selling] = fact.value.slice("Holds ".length).split(" \u00b7 ");
   // "sold 56% of buy" shrinks the cell's figure to half its neighbours'; the cell keeps "sold".
@@ -299,7 +310,7 @@ export function coinRiskModel(input: Readonly<{
   if (input.bundle) cells.push(input.bundle);
   // Only four fit, so the ones that set the level come first.
   cells.sort(worstFirst);
-  if (checks.curve?.warning?.state === level) cells.unshift(checks.curve.warning);
+  if (checks.curve?.warning?.state === level) cells.unshift(shareCardFact(checks.curve.warning));
   const facts = [
     input.holders === null ? null : { label: "Holders", value: input.holders.toLocaleString("en-US"), state: rowOf("holders")?.state },
     share.cap ? { label: "Market cap", value: share.cap } : null,
