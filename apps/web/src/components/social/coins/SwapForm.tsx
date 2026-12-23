@@ -384,6 +384,16 @@ function useDockSide(locked: boolean, dock: SwapFormProps["dock"], select: (side
   useTradeSideRequest(locked ? null : select, dock?.applied);
 }
 
+/** After a swap the form keeps the quote it was made on. */
+function confirmedSnapshot<Live extends Readonly<{ quote: SocialTradeQuote | null; loading: boolean; error: unknown }>>(live: Live, confirmed: SocialTradeQuote | null) {
+  return confirmed === null ? live : { ...live, quote: confirmed, loading: false, error: null };
+}
+
+/** A failure the same press cannot get past. */
+function isFinal(failure: Failure | null): boolean {
+  return failure !== null && failure.retry !== true;
+}
+
 export function useSwapFormControls({
   active,
   inCoin: selectedCoin,
@@ -446,7 +456,7 @@ export function useSwapFormControls({
   const [fee, setFee] = useState<Readonly<{ key: string | null; mist: string }> | null>(null);
   const { key, estimate, sealed, seal, live, setPressed } = useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippageBps });
   const { nowMs } = live;
-  const snapshot = confirmedQuote === null ? live : { ...live, quote: confirmedQuote, loading: false, error: null };
+  const snapshot = confirmedSnapshot(live, confirmedQuote);
   const keys = useRef(new Map<string, string>());
   const inputRef = useRef<HTMLInputElement>(null);
   const scope = useRef<HTMLDivElement>(null);
@@ -498,7 +508,7 @@ export function useSwapFormControls({
     snapshot,
     nowMs,
     busy,
-    failed: shownFailure !== null && shownFailure.retry !== true,
+    failed: isFinal(shownFailure),
     focus,
     estimate: live === estimate,
   });

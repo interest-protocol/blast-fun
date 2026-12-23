@@ -185,12 +185,12 @@ export function SlippageChoices({ bps, disabled = false, onChange, typed, ref }:
   </FieldBox>;
   const items = SLIPPAGE_STEPS.map((step) => ({ value: String(step), label: bpsPercent(step) }));
   const own = items.some((item) => item.value === String(bps)) ? null : bpsPercent(bps);
+  // A press on the step that is already on is a choice too: the form's own default must not replace it later.
   const steps = <Seg plain tight={Boolean(typed)} aria-label="Max slippage" items={own && !typed ? [...items, { value: String(bps), label: own }] : items}
-    value={String(bps)} onValueChange={(value) => onChange(Number(value))} disabled={disabled} />;
+    value={String(bps)} onValueChange={(value) => onChange(Number(value))} onRepick={typed ? () => onChange(bps) : undefined} disabled={disabled} />;
   if (!typed) return steps;
   return <span className={styles.steps}>
-    {/* A press on the step that is already on is a choice too: the form's own default must not replace it later. */}
-    <span onClickCapture={(event) => { if (!disabled && (event.target as Element).closest("[role=radio]")) onChange(bps); }}>{steps}</span>
+    {steps}
     <KitButton aria-label={own ? `Edit max slippage, ${own}` : "Edit max slippage"} className={styles.edit} data-own={own ? "" : undefined} disabled={disabled} icon={<PencilIcon />} onClick={() => setEditing(true)} ref={edit} size="sm" variant="text">{own ?? "Edit"}</KitButton>
   </span>;
 }
