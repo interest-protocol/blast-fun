@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { SkeletonBox, SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
@@ -211,7 +212,7 @@ function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: 
   const author = useLaunchAuthor(wallet, view.curve?.launch.createdAtMs);
   if (!wallet) return null;
   const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
-  return <span className={styles.creator}>
+  return <span className={clsx(styles.creator, styles.lateProfile, !author && styles.pictureRoom)}>
     <CopyAddress inline fullValueTip value={wallet} label={dev ? "Dev" : "Launcher"} copyLabel={dev ? "Copy dev wallet address" : "Copy launcher wallet address"} name={name} />
     {author && <CreatorProfileLink person={{ callsign: author.callsign, avatar_url: author.avatarUrl }} />}
   </span>;
