@@ -479,7 +479,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, condition
   const verb = reviewing ? `Trade updated. Confirm ${conditions.side}` : label;
   return {
     action: {
-      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade,
+      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && conditions.side === "buy",
       block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
       waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
       working: workingWords(state, conditions.side),

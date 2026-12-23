@@ -177,7 +177,7 @@ function TabOrderRow({ id, index, instructions, onKeyDown, total }: Readonly<{
   return (
     <li className={clsx("tb-r", styles.row)} data-drag-source={isDragSource || undefined} data-tb={id} ref={ref}>
       <IconButton aria-describedby={instructions} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        aria-label={`Move ${name}, position ${index + 1} of ${total}`} className={clsx(kitSlots.dragHandle, styles.handle)}
+        aria-label={`Move ${name}, position ${index + 1} of ${total}`} className={clsx(kitSlots.dragHandle, styles.handle)} data-handle=""
         onKeyDown={onKeyDown} ref={handleRef}>
         <GripIcon />
       </IconButton>

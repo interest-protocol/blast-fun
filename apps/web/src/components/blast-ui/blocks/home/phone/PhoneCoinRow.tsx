@@ -84,7 +84,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   const link = { coin, paid, className: rowClass(lane, enter, arrival), enter, pop, rank, factsId: trending ? factsId : undefined };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); }, signs: quickBuy.signs, busy }
     : undefined;
 
   const sell = useCardSell(coin.name, quickSell, pinned);

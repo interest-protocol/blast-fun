@@ -5,10 +5,10 @@
 .value { color: var(--ink); font-size: 0.8125rem; line-height: 1.25rem; text-align: end; }
 .ends { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .slider { margin-inline: 1rem; }
-.control { display: flex; align-items: center; height: 2rem; cursor: pointer; touch-action: none; }
+.control { display: flex; align-items: center; height: 2rem; cursor: var(--blast-cursor-hand, pointer); touch-action: none; }
 .track { position: relative; width: 100%; height: 0.25rem; background: var(--board-tint-20); border-radius: var(--rd-xs, 0.25rem); }
 .fill { position: absolute; height: 100%; background: var(--board-ink-soft); border-radius: inherit; }
-.thumb { display: grid; place-items: center; width: 2rem; height: 2rem; cursor: grab; }
+.thumb { display: grid; place-items: center; width: 2rem; height: 2rem; cursor: var(--blast-cursor-grab, grab); }
 .thumb::before {
   content: "";
   width: 1.25rem;
@@ -17,7 +17,7 @@
   background: var(--board-knob);
   box-shadow: 0 1px 0.1875rem var(--shadow-veil);
 }
-.thumb[data-dragging] { cursor: grabbing; }
+.thumb[data-dragging] { cursor: var(--blast-cursor-grabbing, grabbing); }
 .thumb:focus-within { z-index: 1; }
 .thumb:focus-within::before { outline: 0.125rem solid var(--focus-color, currentColor); outline-offset: 0.1875rem; }
 @supports selector(:has(*)) {
