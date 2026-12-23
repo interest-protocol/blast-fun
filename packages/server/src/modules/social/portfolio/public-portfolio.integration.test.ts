@@ -283,6 +283,33 @@ test("the full portfolio does not price gain when a same-transaction buy and sel
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
   }));
 
+test("a signed trade costs its swap's price: the pool's dollars when it has none, and no sale of the route's leftover", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    const row = {
+      checkpoint: 80_002, tx_slot: 0, part: 0, timestamp_ms: NOW - 30_000, digest: "Pb2".padEnd(44, "1"),
+      product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: P.migratedLongAgo,
+      coin_type: AGED_COIN, quote_type: SUI, quote_amount: "20000000000", coin_amount: "200000000000", quote_refund: null,
+      usd_value: null, usd_price_as_of_ms: null, venue: "other", participants_after: null, total_commitments_after: null,
+    } as const;
+    await seedChainRead(admin, {
+      activity: [
+        // Paid in a third coin: the indexer stores no dollars, the coin's one pool swap says $60.
+        { ...row, event_slot: 4294967295, kind: "trade_buy" },
+        // A $40 swap of 100 coins that delivered 99.7: the leftover row repeats the swap's SUI.
+        { ...row, checkpoint: 80_003, event_slot: 1, kind: "trade_buy", coin_amount: "100000000000", usd_value: "40", usd_price_as_of_ms: NOW - 30_000 },
+        { ...row, checkpoint: 80_003, event_slot: 4294967295, kind: "trade_sell", coin_amount: "300000000" },
+      ],
+    });
+    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
+      (80002, 0, 3, $2, 'bluefin', 'pool', $1, $3, 20000000000, 60), (80003, 0, 1, $2, 'cetus', 'pool', $1, $3, 20000000000, 40)`, [AGED_COIN, NOW - 30_000, SUI]);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
+      ($1, $2, 80002, 0, $3, $4, NULL, 200000000000, 0, true), ($1, $2, 80003, 0, $3, $4, NULL, 99700000000, 0, true)`, [KAI_SECOND, AGED_COIN, NOW - 30_000, row.digest]);
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = 1299700000000 WHERE coin_type = $1 AND owner = $2", [AGED_COIN, KAI_SECOND]);
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.deepEqual([aged?.basis_usd, aged?.basis_complete, aged?.value_usd, aged?.pnl_usd], ["400.00", true, "649.85", "249.85"]);
+  }));
+
 test("summary and full positions include untagged trades of the same sale coin", { skip }, () =>
   withFixture(async ({ admin, own }) => {
     await seedChainRead(admin, {
@@ -361,10 +388,10 @@ test("receipt lag uses an earlier verified balance for every linked wallet or wi
     assert.equal((await result())?.basis_usd, null);
   }));
 
-test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
+test("a raw synthetic buy before the PnL period names its missing classification, unless the wallet signed it", { skip }, () =>
   withFixture(async ({ admin, own, read }) => {
     await admin.query(`
-      UPDATE blast_infra_fixture.activity SET event_slot = 4294967295 WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.activity SET event_slot = 4294967295, tx_sender = '${hex("beef")}' WHERE checkpoint = 80001;
       UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
     `);
     const legacy = await portfolio(await own(KAI), "private, no-store");
@@ -379,6 +406,9 @@ test("a raw synthetic buy before the PnL period names its missing classification
     assert.equal(aged.value_usd, "500.00");
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
     assert.equal(aged.basis_unavailable_reason, "missing_trade_classification");
+    await admin.query("UPDATE blast_infra_fixture.activity SET tx_sender = actor WHERE checkpoint = 80001");
+    const signed = (await portfolio(await own(KAI), "private, no-store")).coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.deepEqual([signed?.basis_usd, signed?.basis_complete, signed?.pnl_usd], ["300.00", true, "200.00"]);
   }));
 
 test("a verified purchase after launch starts fresh when the prior position closed before launch", { skip }, () =>

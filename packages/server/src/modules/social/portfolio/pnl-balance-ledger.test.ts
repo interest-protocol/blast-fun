@@ -51,38 +51,56 @@ test("an ambiguous move still resets when a row is incomplete or the rows do not
     ["presale_claim", "pnl_unordered_balance"]);
 });
 
-const signed = { signed_trade: true };
-const merged = (rows: readonly PnlActivity[], moved: PnlBalanceChange) =>
-  mergePnlBalances([claim, ...rows], [claimed, moved], new Set(), new Set([ME])).slice(1);
+const signed = { signed_trade: true, from_balances: false };
+const net = { signed_trade: true, from_balances: true };
+const mark = (values: Partial<PnlActivity> = {}) =>
+  row("trade_unresolved", "20", 0n, { coin_amount: null, usd_value: null, accounting_complete: false, ...values });
+const added = (rows: readonly PnlActivity[], received: bigint, sent: bigint) =>
+  mergePnlBalances([claim, ...rows], [claimed, change("20", received, sent)], new Set(), new Set([ME])).slice(1)
+    .map((entry) => [entry.kind, entry.coin_amount]);
+const unordered = (after: string) => ["pnl_unordered_balance", after];
 
 test("a swap the wallet signed counts at its own price whatever route it took", () => {
-  const buy = row("trade_buy", "20", 500n, signed), sell = row("trade_sell", "20", 400n, signed);
-  assert.deepEqual(merged([buy], change("20", 700n, 200n)).map((entry) => [entry.kind, entry.usd_value]), [["trade_buy", "1.00"]],
-    "coins that came and went inside the transaction are not a transfer");
-  assert.equal(merged([sell], change("20", 0n, 400n))[0]?.pnl_cost_unknown, undefined);
+  const buy = row("trade_buy", "20", 500n, net);
+  const sell = mergePnlBalances([claim, row("trade_sell", "20", 400n, net)], [claimed, change("20", 0n, 400n)], new Set(), new Set([ME]))[1];
+  assert.deepEqual([sell?.kind, sell?.usd_value, sell?.pnl_cost_unknown, sell?.accounting_complete], ["trade_sell", "1.00", undefined, true]);
+  assert.deepEqual(added([buy], 700n, 200n), [["trade_buy", "500"]], "coins that came and went inside the transaction are not a transfer");
+  assert.deepEqual(added([buy, mark()], 500n, 0n), [["trade_buy", "500"]], "a route over two pools");
+  assert.deepEqual(added([row("trade_buy", "20", 500n, signed), mark()], 500n, 0n), [["trade_buy", "500"], ["trade_unresolved", null], unordered("1500")],
+    "a swap event says nothing of the other two swaps");
+});
 
-  const unresolved = row("trade_unresolved", "20", 0n, { coin_amount: null, usd_value: null, accounting_complete: false });
-  assert.deepEqual(kinds(merged([buy, unresolved], change("20", 500n, 0n))), ["trade_buy"], "a route over two pools");
-  assert.deepEqual(kinds(merged([unresolved], change("20", 0n, 0n))), [], "a route that only passed through the coin");
-  assert.deepEqual(kinds(merged([unresolved], change("20", 500n, 0n))), ["trade_unresolved", "pnl_unordered_balance"]);
-
-  const arbitrage = [row("trade_sell", "20", 300n, signed), row("trade_buy", "20", 300n, { ...signed, accounting_complete: false })];
-  assert.deepEqual(merged(arbitrage, change("20", 300n, 300n)).map((entry) => [entry.kind, entry.accounting_complete]),
-    [["trade_buy", true], ["trade_sell", true]]);
+test("a route through the coin is no trade of it, and a round trip that made money stays unknown", () => {
+  assert.deepEqual(added([mark({ passed_through: true })], 0n, 0n), []);
+  assert.deepEqual(added([mark()], 0n, 0n), [["trade_unresolved", null], unordered("1000")]);
+  assert.deepEqual(added([mark({ passed_through: true })], 500n, 0n), [["trade_unresolved", null], unordered("1500")]);
 });
 
 test("what a signed swap leaves unexplained is the route's fee or a transfer", () => {
-  const buy = row("trade_buy", "20", 1_000n, signed), sell = row("trade_sell", "20", 800n, signed);
-  const amounts = (rows: readonly { kind: string; coin_amount: string | null }[]) => rows.map((entry) => [entry.kind, entry.coin_amount]);
-  assert.deepEqual(amounts(merged([buy], change("20", 997n, 0n))), [["trade_buy", "997"]], "the fee is part of the price");
-  assert.deepEqual(amounts(merged([sell], change("20", 0n, 804n))), [["trade_sell", "804"]]);
-  assert.deepEqual(amounts(merged([buy], change("20", 250n, 0n))), [["trade_buy", "1000"], ["pnl_transfer_out", "750"]]);
-  assert.deepEqual(amounts(merged([buy], change("20", 1_500n, 0n))), [["trade_buy", "1000"], ["pnl_transfer_in", "500"]],
-    "coins the swap did not pay for still have no cost");
+  const buy = row("trade_buy", "20", 1_000n, signed);
+  assert.deepEqual(added([buy], 997n, 0n), [["trade_buy", "997"]], "the fee is part of the price");
+  assert.deepEqual(added([row("trade_sell", "20", 800n, signed)], 0n, 804n), [["trade_sell", "804"]]);
+  assert.deepEqual(added([buy], 250n, 0n), [["trade_buy", "1000"], ["pnl_transfer_out", "750"]]);
+  assert.deepEqual(added([buy], 1_500n, 0n), [["trade_buy", "1000"], ["pnl_transfer_in", "500"]], "coins the swap did not pay for still have no cost");
+});
+
+test("a route's leftover beside the swap is its fee, never a sale", () => {
+  const buy = row("trade_buy", "20", 1_000n, signed);
+  const leftover = (atoms: bigint) => row("trade_sell", "20", atoms, { ...net, usd_value: null, accounting_complete: false });
+  assert.deepEqual(added([buy, leftover(3n)], 997n, 0n), [["trade_buy", "997"]]);
+  assert.deepEqual(added([buy, leftover(300n)], 700n, 0n), [["trade_buy", "1000"], ["trade_sell", "300"], unordered("1700")]);
+});
+
+test("a buy and a sell in one transaction count only when their order is certain", () => {
+  const sell = (atoms: bigint) => row("trade_sell", "20", atoms, signed);
+  const buyBack = (atoms: bigint) => row("trade_buy", "20", atoms, { ...net, accounting_complete: false });
+  assert.deepEqual(added([sell(1_200n), buyBack(300n)], 300n, 1_200n), [["trade_buy", "300"], ["trade_sell", "1200"]], "it held 1,000, so it bought first");
+  assert.deepEqual(added([sell(1_000n), buyBack(1_000n)], 1_000n, 1_000n), [["trade_sell", "1000"], ["trade_buy", "1000"], unordered("1000")]);
+  assert.deepEqual(added([sell(400n), row("trade_buy", "20", 300n, signed)], 300n, 400n), [["trade_sell", "400"], ["trade_buy", "300"]], "two swap events keep their order");
 });
 
 test("a swap someone else signed, or one that moved none of the wallet's coins, keeps the evidence-only rule", () => {
   const delivery = row("trade_buy", "20", 500n);
-  assert.deepEqual(kinds(merged([delivery, row("trade_buy", "20", 100n, signed)], change("20", 500n, 0n))), ["trade_buy", "trade_buy", "pnl_unordered_balance"]);
-  assert.deepEqual(kinds(merged([row("trade_buy", "20", 500n, signed)], change("20", 0n, 0n))), ["trade_buy", "pnl_unordered_balance"]);
+  assert.deepEqual(added([delivery, row("trade_buy", "20", 100n, signed)], 500n, 0n), [["trade_buy", "500"], ["trade_buy", "100"], unordered("1500")]);
+  assert.deepEqual(added([row("trade_buy", "20", 500n, signed)], 0n, 0n), [["trade_buy", "500"], unordered("1000")]);
 });

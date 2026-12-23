@@ -48,6 +48,7 @@ import {
   type CostBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { EXPLAINED_UNRESOLVED, SWAP_USD } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
 
 /**
@@ -245,11 +246,12 @@ export const HOLDER_LEDGER_SQL = `
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
     SELECT a.kind, a.presale_id AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
-      a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
+      a.quote_refund::text AS quote_refund, (${SWAP_USD})::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     FROM chain_read_v1.activity a
     WHERE a.actor = w.address AND a.presale_id = $2::text AND a.kind = ANY($3::text[])
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $5::bigint ELSE $6::bigint END
+      AND NOT ${EXPLAINED_UNRESOLVED}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     LIMIT $4
   ) r
@@ -268,10 +270,11 @@ export const CURVE_HOLDER_LEDGER_SQL = `
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
     SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
-      a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
+      a.quote_refund::text AS quote_refund, (${SWAP_USD})::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     FROM chain_read_v1.activity a
     WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint
+      AND NOT ${EXPLAINED_UNRESOLVED}
     ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     LIMIT $4
   ) r

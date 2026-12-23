@@ -6,7 +6,7 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
-import { SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY, transactionEvidence } from "./trade-evidence.ts";
+import { PASSED_THROUGH, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY, transactionEvidence } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
 type BalanceRow = PnlBalanceChange & { owner: string };
@@ -86,7 +86,8 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
       c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount, coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount,
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${UNPRICED_TRADE_USD}) ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text,
-      (${SIGNED_TRADE}) IS TRUE AS signed_trade
+      (${SIGNED_TRADE}) IS TRUE AS signed_trade,
+      a.event_slot = 4294967295 AS from_balances, ${PASSED_THROUGH} AS passed_through
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a

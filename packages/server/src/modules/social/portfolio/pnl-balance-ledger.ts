@@ -4,6 +4,10 @@ export type PnlActivity = CostBasisRow & Readonly<{
   checkpoint: string; timestamp_ms: string; tx_slot: string;
   /** A swap the wallet itself signed, on any venue: it paid, or got, the swap's price. */
   signed_trade?: boolean;
+  /** Read from the transaction's balance changes, not from a swap event: its amounts are net of every other swap there. */
+  from_balances?: boolean;
+  /** An unresolved row whose route swapped the coin in and out again for the same dollars. */
+  passed_through?: boolean;
 }>;
 export type PnlBalanceChange = Readonly<{
   asset_id: string;
@@ -66,34 +70,59 @@ function executionBalance(rows: readonly PnlActivity[]) {
 const MAX_ROUTE_FEE_BPS = 100n;
 
 /**
+ * The trades among a transaction's signed swaps. Beside a swap event, a balance row without dollars is
+ * not one: it is what the route kept of the coin, set against the coin it paid the pool with.
+ */
+function tradesAmong(swaps: readonly PnlActivity[]): readonly PnlActivity[] {
+  const hasEvent = swaps.some((row) => !row.from_balances);
+  return swaps.filter((row) => !(hasEvent && row.from_balances && row.usd_value === null));
+}
+
+/**
+ * The trades in the order they were made, or null when it is not known: a net trade and the opposite
+ * swap event have no order between them, except that a wallet holding less than it sold bought first.
+ */
+function inOrder(trades: readonly PnlActivity[], held: bigint, sold: bigint): readonly PnlActivity[] | null {
+  const buys = trades.filter((row) => row.kind === "trade_buy");
+  const sells = trades.filter((row) => row.kind === "trade_sell");
+  if (buys.length === 0 || sells.length === 0 || trades.every((row) => !row.from_balances)) return trades;
+  return buys.length === 1 && sells.length === 1 && held < sold ? [...buys, ...sells] : null;
+}
+
+/** Whether every unresolved row is explained: the route passed through the coin, or a net trade counts it. */
+function areMarksExplained(marks: readonly PnlActivity[], swaps: readonly PnlActivity[]): boolean {
+  return swaps.some((row) => row.from_balances) || marks.every((row) => row.passed_through);
+}
+
+/**
  * Owner rule (2026-12-23): whoever signs a swap made it, at the swap's own price. The indexer marks
  * every movement of a transaction it cannot parse as unproven custody, yet a signed swap that moved
  * the wallet's coins needs no other proof. What the wallet's net change says beyond its swaps is the
- * route's fee, part of the price, or else a transfer. False when this rule cannot tell: a row the
- * wallet did not sign, or a swap that moved none of its coins.
+ * route's fee, part of the price, or else a transfer. Null when this rule cannot tell, and the
+ * evidence-only rule decides.
  */
-function appendSignedTrades(result: CostBasisRow[], movement: Movement, bought: bigint, sold: bigint): boolean {
+function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[] | null {
   const { activity, received, sent } = movement;
-  // A route's swaps leave one unresolved row beside its net trade, or alone when it only passed
-  // through the coin. It says nothing the wallet's net change does not.
-  const trades = activity.filter((row) => row.kind !== "trade_unresolved");
+  const marks = activity.filter((row) => row.kind === "trade_unresolved");
+  const swaps = activity.filter((row) => row.kind !== "trade_unresolved");
+  if (activity.length === 0 || !areMarksExplained(marks, swaps)) return null;
   const net = received - sent;
-  const rest = net - (bought - sold);
-  if (trades.length === 0) return activity.length > 0 && rest === 0n;
-  if (!trades.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return false;
+  if (swaps.length === 0) return net === 0n ? [] : null;
+  if (!swaps.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return null;
 
-  const complete = trades.map((row) => ({ ...row, accounting_complete: true }));
-  const fee = -rest;
-  if (complete.length === 1 && fee > 0n && fee * 10_000n <= (bought + sold) * MAX_ROUTE_FEE_BPS) {
+  const trades = tradesAmong(swaps);
+  const { bought, sold } = executionBalance(trades);
+  const complete = inOrder(trades, held, sold)?.map((row) => ({ ...row, accounting_complete: true }));
+  if (!complete) return null;
+  const rest = net - (bought - sold);
+  if (rest === 0n) return complete;
+  if (complete.length === 1 && rest < 0n && -rest * 10_000n <= (bought + sold) * MAX_ROUTE_FEE_BPS) {
     const moved = net < 0n ? -net : net;
-    result.push({ ...complete[0]!, coin_amount: moved.toString() });
-    return true;
+    return [{ ...complete[0]!, coin_amount: moved.toString() }];
   }
-  // Buys first: a route that sells what it just bought sells coins the wallet has a cost for.
-  result.push(...complete.filter((row) => row.kind === "trade_buy"), ...complete.filter((row) => row.kind === "trade_sell"));
-  if (rest > 0n) result.push(custodyRow(movement, "pnl_transfer_in", rest));
-  if (rest < 0n) result.push(custodyRow(movement, "pnl_transfer_out", -rest));
-  return true;
+  // A leftover larger than a fee may have been sold for something the rows do not say.
+  if (trades.length < swaps.length) return null;
+  return [...complete, rest > 0n ? custodyRow(movement, "pnl_transfer_in", rest) : custodyRow(movement, "pnl_transfer_out", -rest)];
 }
 
 function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint, bought: bigint, sold: bigint): void {
@@ -156,14 +185,17 @@ export function mergePnlBalances(
       continue;
     }
     const { opening, bought, sold } = executionBalance(rows);
-    const after = (balances.get(assetId) ?? 0n) + opening + received - sent;
+    const held = (balances.get(assetId) ?? 0n) + opening;
+    const after = held + received - sent;
     if (after < 0n) {
       uncoveredAssets.add(assetId);
       result.push(...rows);
       continue;
     }
     balances.set(assetId, after);
-    if (!appendSignedTrades(result, movement, bought, sold)) appendCustody(result, movement, after, bought, sold);
+    const signed = signedTrades(movement, held);
+    if (signed) result.push(...signed);
+    else appendCustody(result, movement, after, bought, sold);
   }
   return result;
 }

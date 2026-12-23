@@ -37,21 +37,40 @@ const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 429496729
 // someone else: those count only from the wallet's own evidence.
 export const SIGNED_TRADE = `a.kind IN ('trade_buy','trade_sell') AND a.actor = a.tx_sender AND a.quote_amount > 0`;
 
+// A trade read from balance changes has no dollars when more than two coins moved (paying USDC for a coin
+// bought with SUI). Its value is then the coin's own pool swap in that transaction, when that swap is the
+// only trade of the coin there: beside another one, the row is only what a route left over.
+const POOL_SWAP_USD = `CASE WHEN a.event_slot = 4294967295 AND a.kind IN ('trade_buy','trade_sell') AND NOT EXISTS (
+    SELECT FROM chain_read_v1.activity o
+    WHERE (o.actor, o.timestamp_ms, o.checkpoint, o.tx_slot, o.coin_type) = (a.actor, a.timestamp_ms, a.checkpoint, a.tx_slot, a.coin_type)
+      AND o.kind IN ('trade_buy','trade_sell','trade_unresolved') AND (o.event_slot, o.part) <> (a.event_slot, a.part)
+  ) THEN (
+    SELECT min(d.usd_value) FROM chain_read_v1.dex_swap_volume d
+    WHERE (d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type) HAVING count(*) = 1
+  ) END`;
+
 // The trade's own USD stamp prices its quote at that trade (Pyth when the quote has a feed, otherwise
-// the quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use). A trade stored
-// without one takes the price from the coin's own pool in the same transaction: per quote atom when
-// they share the quote, else the value of the route's one swap of the coin.
-export const SWAP_USD = `coalesce(a.usd_value, (
-  SELECT CASE
-    WHEN bool_and(d.quote_type = a.quote_type) THEN trunc(a.quote_amount * sum(d.usd_value) / nullif(sum(d.quote_amount), 0), 18)
-    WHEN count(*) = 1 THEN min(d.usd_value) END
-  FROM chain_read_v1.dex_swap_volume d
-  WHERE (d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type) AND d.usd_value IS NOT NULL))`;
+// the quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use).
+export const SWAP_USD = `coalesce(a.usd_value, ${POOL_SWAP_USD})`;
 
 // A wallet settlement in a quote with no oracle price has no USD value. Value its settled amount
 // at the swap's price per quote atom, in the same quote coin only.
-export const SETTLED_AT_STAMP_USD = `CASE WHEN a.quote_amount > 0 AND s.quote_type = a.quote_type
-  THEN trim_scale(trunc(${SWAP_USD} * s.quote_amount / a.quote_amount, 18)) END`;
+export const SETTLED_AT_STAMP_USD = `coalesce(CASE WHEN a.quote_amount > 0 AND s.quote_type = a.quote_type
+  THEN trim_scale(trunc(a.usd_value * s.quote_amount / a.quote_amount, 18)) END, ${POOL_SWAP_USD})`;
+
+// An unresolved row alone in its transaction: a route that swapped the coin in and out again. Its two
+// swaps' dollars say what it made or lost; under a cent, it is no trade of the coin.
+export const PASSED_THROUGH = `(a.kind = 'trade_unresolved' AND (
+  SELECT count(*) = 2 AND count(d.usd_value) = 2 AND max(d.usd_value) - min(d.usd_value) < 0.01
+  FROM chain_read_v1.dex_swap_volume d
+  WHERE (d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type))) IS TRUE`;
+
+// An unresolved row that hides nothing: the route passed through the coin, or the transaction's net
+// trade beside it already counts every swap.
+export const EXPLAINED_UNRESOLVED = `(${PASSED_THROUGH} OR (a.kind = 'trade_unresolved' AND EXISTS (
+  SELECT FROM chain_read_v1.activity o
+  WHERE (o.actor, o.timestamp_ms, o.checkpoint, o.tx_slot, o.coin_type) = (a.actor, a.timestamp_ms, a.checkpoint, a.tx_slot, a.coin_type)
+    AND o.kind IN ('trade_buy','trade_sell') AND o.event_slot = 4294967295)))`;
 
 // The two evidence sources are disjoint and unique by transaction. Bind both
 // primary keys before joining so a wallet read never scans the historical book.
