@@ -90,7 +90,7 @@ type Fixture = Readonly<{
   admin: Pool;
   watcher: Pool;
   web: Pool;
-  worker: () => SocialWorker;
+  worker: (batchSize?: number) => SocialWorker;
   disableTrading: () => void;
   routes: ReturnType<typeof createSocialNotificationRoutes>;
   logs: Array<Record<string, unknown>>;
@@ -175,14 +175,14 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     });
     const log = (metric: string, fields: Record<string, unknown> = {}) => void logs.push({ metric, ...fields });
     let holder = 0;
-    const worker = () => {
+    const worker = (batchSize = 2) => {
       holder += 1;
       return withSocialCoverage(createSocialWorker({
         selection: { network: FIXTURE_NETWORK, deployment: FIXTURE_FINGERPRINT },
         pool: watcher,
         steps: notificationSteps({
-          batchSize: 2, retentionDays: 90, unlockLeadDays: 7, participantMilestones: async () => [],
-          coinActions: { batchSize: 2, launchpadPackage: LAUNCHPAD, network: FIXTURE_NETWORK, notifyTransfers: true },
+          batchSize, retentionDays: 90, unlockLeadDays: 7, participantMilestones: async () => [],
+          coinActions: { batchSize, launchpadPackage: LAUNCHPAD, network: FIXTURE_NETWORK, notifyTransfers: true },
         }),
         config: { intervalMs: 50, maxBackoffMs: 400, leaseTtlMs: 60_000 },
         holder: `00000000-0000-4000-8000-${holder.toString(16).padStart(12, "0")}`,
@@ -342,4 +342,104 @@ test("following a coin and its dev: each event reaches each follower once, besid
       ["Mira sold $100 of Meridian", "Meridian’s dev"],
     ]);
     assert.ok(page.items.every((item) => item.href === `/coin/${L1}`));
+  }));
+
+test("a dev's sale reaches everybody holding the coin once, but no dust holder, not the dev and no small sale", { skip }, () =>
+  withDatabase(async ({ admin, worker }) => {
+    const { kai, mira, bob, nadia } = ACCOUNTS;
+    // Mira launched both coins and never moved their caps. Whoever the metadata calls the creator is nobody here.
+    await admin.query("UPDATE coins SET launcher = $1, creator = $2 WHERE coin_type = ANY($3)", [mira.wallet, bob.wallet, [C1, C2]]);
+    const second = hex("a22");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', $3)", [second, mira.id, new Date(NOW - 60 * DAY)]);
+    const held = (coin_type: string, owner: string, balance: string) => ({ coin_type, owner, balance, updated_checkpoint: 1_000 });
+    // A coin sells for $100, so a hundredth of one is worth the dollar that counts as holding.
+    await seedChainRead(admin, { coin_balances: [
+      held(C1, kai.wallet, "10000000"), held(C1, bob.wallet, "5000000000"), held(C1, nadia.wallet, "5000000000"),
+      held(C1, second, "5000000000"), held(C1, hex("ff"), "5000000000"),
+      held(C2, bob.wallet, "9999999"),
+    ] });
+    const w = worker();
+    await w.runPass();
+    const sell = (checkpoint: number, fields: Partial<ChainActivityRow> = {}) => buy(checkpoint, mira.wallet, { kind: "trade_sell", ...fields });
+    const big = sell(1_001);
+    const small = sell(1_002, { usd_value: "9.99", coin_amount: "99900000" });
+    const other = sell(1_003, { coin_type: C2 });
+    const bought = buy(1_004, mira.wallet);
+    const stranger = buy(1_005, hex("ff"), { kind: "trade_sell" });
+    await seedChainRead(admin, { activity: [big, small, other, bought, stranger] });
+    await admin.query(marketCut(1_010));
+    await drain(w);
+
+    const keys = [
+      // Kai follows Mira and holds the coin: one row a trade. Bob only holds it.
+      ...[big, other, bought].map((row) => `kai|follow:${activityId(row)}`), `bob|follow:${activityId(big)}`,
+    ].sort();
+    const rows = await stored(admin);
+    assert.deepEqual(keysOf(rows), keys);
+    assert.deepEqual(rows.find((row) => row.account_id === bob.id)!.data, { usd: "100", side: "sell", dev: true, wallet: mira.wallet });
+
+    await admin.query("DELETE FROM social_worker_state WHERE name = 'notify-coin-trades'");
+    await admin.query(`INSERT INTO social_worker_state (name, value) VALUES ('notify-coin-trades', $1)`,
+      [JSON.stringify({ c: 1_000, t: 0, e: 0, p: 0, ts: NOW - 2 * HOUR })]);
+    await w.release();
+    await drain(worker());
+    assert.deepEqual(keysOf(await stored(admin)), keys);
+  }));
+
+test("once the fee cap moves, its owner's sale is the dev's and the launcher's is the launcher's, under one limit", { skip }, () =>
+  withDatabase(async ({ admin, routes, worker }) => {
+    const { kai, mira, bob } = ACCOUNTS;
+    const owner = hex("0e");
+    await admin.query("UPDATE coins SET launcher = $1, metadata = metadata || jsonb_build_object('dev', $2::text) WHERE coin_type = $3", [mira.wallet, owner, C1]);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: C1, owner: bob.wallet, balance: "5000000000", updated_checkpoint: 1_000 }] });
+    const w = worker();
+    await w.runPass();
+    // Checkpoints are minutes. The dev's follows the launcher's within the hour and is no larger, until it is twice as large.
+    const launcher = buy(1_001, mira.wallet, { kind: "trade_sell" });
+    const quiet = buy(1_002, owner, { kind: "trade_sell" });
+    const dev = buy(1_003, owner, { kind: "trade_sell", usd_value: "200" });
+    // What else a launcher without the cap does with the coin is not its news.
+    const bought = buy(1_004, mira.wallet, { usd_value: "900" });
+    await seedChainRead(admin, { activity: [launcher, quiet, dev, bought] });
+    await admin.query(marketCut(1_010));
+    await drain(w);
+    await w.release();
+    const rows = await stored(admin);
+    assert.deepEqual(keysOf(rows), [
+      `bob|follow:${activityId(launcher)}`, `bob|follow:${activityId(dev)}`,
+      // Kai follows Mira and does not hold the coin.
+      `kai|follow:${activityId(launcher)}`, `kai|follow:${activityId(bought)}`,
+    ].sort());
+    assert.equal(rows.find((row) => row.account_id === kai.id && row.data.side === "sell")!.data.launcher, true);
+    const page = await json<SocialNotificationPage>(await routes.page.GET(request(bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
+    assert.deepEqual(page.items.map((item) => [item.title, item.sub]), [["The dev sold $200 of Meridian", ""], ["Mira sold $100 of Meridian", "Meridian’s launcher"]]);
+  }));
+
+test("a dev selling in steps is one alert an hour to each person, and a sale twice as large gets through", { skip }, () =>
+  withDatabase(async ({ admin, worker }) => {
+    const { mira, bob } = ACCOUNTS;
+    await admin.query("UPDATE coins SET launcher = $1, creator = $1 WHERE coin_type = $2", [mira.wallet, C1]);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: C1, owner: bob.wallet, balance: "5000000000", updated_checkpoint: 1_000 }] });
+    const w = worker(500);
+    await w.runPass();
+    // Checkpoints are minutes. Kai follows Mira, Bob holds the coin.
+    const sell = (checkpoint: number, usd: string) => buy(checkpoint, mira.wallet, { kind: "trade_sell", usd_value: usd });
+    const steps = Array.from({ length: 20 }, (_, index) => sell(1_001 + index, "10"));
+    const told = [steps[0]!, sell(1_022, "20"), sell(1_023, "500"), sell(1_083, "10")];
+    const quiet = [sell(1_021, "19.99"), sell(1_040, "600"), sell(1_082, "10"), sell(1_084, "9.99")];
+    await seedChainRead(admin, { activity: [...steps, ...told.slice(1), ...quiet] });
+    await admin.query(marketCut(1_100));
+    // The first pass ends at the coin's twentieth sale.
+    for (let pass = 0; pass < 2; pass += 1) await w.runPass();
+    await w.release();
+    const keys = told.flatMap((row) => ["kai", "bob"].map((name) => `${name}|follow:${activityId(row)}`)).sort();
+    assert.deepEqual(keysOf(await stored(admin)), keys);
+
+    // Read again in passes of two: nobody hears anything twice.
+    await admin.query("UPDATE social_worker_state SET value = $1 WHERE name IN ('notify-coin-trades', 'notify-curve-trades')",
+      [JSON.stringify({ c: 1_000, t: 0, e: 0, p: 0, ts: NOW - 2 * HOUR })]);
+    const again = worker();
+    for (let pass = 0; pass < 16; pass += 1) assert.equal((await again.runPass()).counts.notifications_written, 0);
+    await again.release();
+    assert.deepEqual(keysOf(await stored(admin)), keys);
   }));

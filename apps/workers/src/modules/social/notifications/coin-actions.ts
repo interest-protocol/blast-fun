@@ -1,5 +1,5 @@
-import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { SMALL_TRADE_USD, TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -35,6 +35,18 @@ import {
  *   What a stranger does with the coin is not its news: a busy coin would
  *   bury everything else, and anybody could reach a popular coin's followers
  *   by vesting or airdropping dust.
+ * - The dev is the wallet that owns the coin's fee cap now, the launcher until
+ *   it is claimed (`chain_read_v1.launch_roles`). A launcher who handed the cap
+ *   over and then sells is news too, named as the launcher: otherwise moving
+ *   the cap would hide the sale. "A dev's sale" below is either.
+ * - A coin's holders hear when its dev sells it, followed or not (Jose,
+ *   2026-12-23): accounts whose wallet holds at least `SMALL_TRADE_USD` of the
+ *   coin at the sale's own price.
+ * - A dev selling in many small steps is one alert, not a list: nobody, holder
+ *   or follower, hears of a sale under `DEV_SALE_MIN_USD`, nor of one within
+ *   `DEV_SALE_QUIET_MS` of the last they heard of for that coin, unless it is
+ *   at least twice as large, so a dump after a small sale still gets through.
+ *   The Signals page adds up what the dev sold since (`signals.ts`).
  * - Nobody is told about their own action. Every row with an actor carries
  *   the acting `wallet`, which the reads check against the actor's account.
  *
@@ -43,7 +55,9 @@ import {
  * - `notify-coin-trades`: trades of Blast coins on any venue, dust left out,
  *   in total order `(checkpoint, tx_slot, event_slot, part)`, `batchSize` a
  *   pass, in the data shape `notify-curve-trades` writes (`wallet`, `usd`,
- *   `side`) plus `dex` and `dev`.
+ *   `side`) plus `dex` and `dev`. The devs' own sales go one after the other,
+ *   since each depends on who heard of the one before; `notify-curve-trades`
+ *   leaves them to this step.
  * - `notify-coin-graduations`: a graduation (the same rule and data as the
  *   graduation job) to the coin's followers, under the `funded` switch.
  * - `notify-launch-actions`: curves created, and the launchpad's
@@ -69,12 +83,21 @@ export type CoinActionStepsConfig = Readonly<{
   notifyTransfers: boolean;
 }>;
 
+/** The smallest sale by a coin's dev that anybody hears of; one whose dollars are unknown counts. */
+const DEV_SALE_MIN_USD = 10;
+/** How long a dev's next sales of the coin stay quiet after one somebody heard of. */
+const DEV_SALE_QUIET_MS = 3_600_000;
+/** The most sales of one coin by its dev a pass takes, one statement each; a pass with more ends at that one. */
+const DEV_SALES_A_PASS = 20;
+
 /** A slot past any in a checkpoint. */
 const SLOT_MAX = 4_294_967_295;
 /** The most checkpoints a range step reads in one pass: minutes of chain, so a catch-up is many small passes. */
 const RANGE_MAX = 600;
 /** An activity position. */
 type ActivityCursor = Readonly<{ c: number; t: number; e: number; p: number; ts: number }>;
+/** One as PostgreSQL answers it. */
+type ActivityRow = Readonly<{ c: string; t: number; e: number; p: number; ts: string }>;
 
 /**
  * A trade of a Blast coin, with the launch it belongs to. The curve's pool id
@@ -93,13 +116,12 @@ const COIN_TRADE = `chain_read_v1.activity a
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
-/**
- * The coin's dev: the wallet that launched it, or the one that claimed its
- * creator caps (`coins.creator`), as Home's Dev figures and chart markers
- * name it. `c` is the coin's `chain_read_v1.coins` row, `wallet` the actor.
- */
+/** The wallets behind the coin of type `coinType`, as `roles`. */
+const rolesOf = (coinType: string) => `LEFT JOIN chain_read_v1.launch_roles roles ON roles.coin_type = ${coinType}`;
+
+/** Whether `wallet` is the coin's dev now, as Home's Dev figures and chart markers name it. */
 function isDev(wallet: string): string {
-  return `COALESCE(${wallet} = c.launcher OR ${wallet} = c.creator, false)`;
+  return `COALESCE(${wallet} = roles.dev, false)`;
 }
 
 /** `data.dev` when the actor is the coin's dev, for the row's words. */
@@ -119,25 +141,51 @@ const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
     AND a.kind IN ('trade_buy', 'trade_sell') AND a.coin_type IS NOT NULL AND ${LAUNCH_ID}
     AND ${NOT_DUST}`;
 
+const PASS = `${IN_RANGE}
+    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;
+
+/** The coin's launcher selling it after somebody else became its dev. */
+const LAUNCHER_SALE = `a.kind = 'trade_sell' AND COALESCE(a.actor = roles.launcher, false) AND NOT ${isDev("a.actor")}`;
+/** The coin's dev, or its launcher, selling it. */
+const DEV_SALE = `a.kind = 'trade_sell' AND COALESCE(a.actor IN (roles.dev, roles.launcher), false)`;
+
 /**
- * The trades of one pass as events: after the cursor, up to the batch end,
- * never past the watermark, of Blast coins only. The actor's followers get
- * each; the coin's followers only its dev's. The data is
- * `notify-curve-trades`' shape (`usd`, `side`; `fanOut` adds `wallet`), so a
- * curve trade reads the same whichever step wrote it.
+ * Trades of one pass as events: after the cursor, up to the batch end, never
+ * past the watermark, of Blast coins only. The data is `notify-curve-trades`'
+ * shape (`usd`, `side`; `fanOut` adds `wallet`), so a curve trade reads the
+ * same whichever step wrote it.
  */
-const TRADE_EVENTS = `
+function tradeEvents(columns: string, where: string): string {
+  return `
   SELECT 'follow:' || a.activity_id AS source_key, 'follow' AS kind, curve.pool_id AS launch_id, a.coin_type, a.actor,
     a.timestamp_ms AS occurred_at_ms,
-    jsonb_strip_nulls(jsonb_build_object('usd', a.usd_value::text,
+    jsonb_strip_nulls(jsonb_build_object('usd', trim_scale(${tradeUsdSql("a")})::text,
       'side', CASE WHEN a.kind = 'trade_sell' THEN 'sell' ELSE 'buy' END,
       'dex', CASE WHEN a.venue IS DISTINCT FROM 'blast_curve' THEN true END,
-      ${devFlag("a.actor")})) AS data,
-    'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} AS coin_news
+      ${devFlag("a.actor")}, 'launcher', CASE WHEN ${LAUNCHER_SALE} THEN true END)) AS data,
+    'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} OR ${DEV_SALE} AS coin_news${columns}
   FROM ${COIN_TRADE}
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = a.coin_type
-  WHERE ${IN_RANGE}
-    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;
+  ${rolesOf("a.coin_type")}
+  WHERE ${PASS} AND ${where}`;
+}
+
+/** Every trade but the devs' sales: to the actor's followers, and a dev's buys to the coin's. */
+const TRADE_EVENTS = tradeEvents("", `NOT (${DEV_SALE})`);
+
+/**
+ * The pass's sales by devs, numbered within their coin (`position`), with the
+ * atoms worth `SMALL_TRADE_USD` at the sale's price (`holder_min`).
+ */
+const DEV_SALE_EVENTS = tradeEvents(`,
+    CASE WHEN a.coin_amount > 0 THEN a.coin_amount * ${SMALL_TRADE_USD} / ${tradeUsdSql("a")} END AS holder_min,
+    row_number() OVER (PARTITION BY a.coin_type ORDER BY a.checkpoint, a.tx_slot, a.event_slot, a.part) AS position,
+    a.checkpoint, a.tx_slot, a.event_slot, a.part`,
+  `${DEV_SALE} AND NOT ${tradeUnderUsdSql("a", `${DEV_SALE_MIN_USD}::numeric`)}`);
+
+const DEV_SALES = `
+  SELECT s.position::int AS position, s.checkpoint::text AS c, s.tx_slot AS t, s.event_slot AS e, s.part AS p, s.occurred_at_ms::text AS ts
+  FROM (${DEV_SALE_EVENTS}) s
+  ORDER BY s.checkpoint, s.tx_slot, s.event_slot, s.part`;
 
 /** The `batchSize`-th trade after the cursor, if there are that many before the watermark. */
 const BATCH_END = `
@@ -149,6 +197,41 @@ const BATCH_END = `
 
 const INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, launch_id, actor_account_id, entry_id, occurred_at_ms, data)`;
 const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
+
+/**
+ * Who holds the coins sold (`events`, one sale a coin): each coin's holders are
+ * one index range of balances, and only a wallet that holds enough has its
+ * owner looked up.
+ */
+const HOLDERS = `, holders AS MATERIALIZED (
+    SELECT DISTINCT e.coin_type, holder.account_id
+    FROM events e
+    JOIN chain_read_v1.coin_balances held ON held.coin_type = e.coin_type AND held.balance >= e.holder_min
+    CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = held.owner OFFSET 0) holder
+  )`;
+const HOLDERS_OF_EVENT = `
+    UNION
+    SELECT h.account_id FROM holders h WHERE h.coin_type = e.coin_type`;
+
+/**
+ * Who heard of a sale by the coin's dev in the `DEV_SALE_QUIET_MS` before this
+ * one, unless this one is at least twice as large. Those they heard of in that
+ * time each doubled the one before, so checking all of them is checking the
+ * last. Read once a sale, from the hour's notifications
+ * (`social_notifications_retention_idx`), and hashed for its recipients.
+ */
+const HEARD = `, heard AS MATERIALIZED (
+    SELECT e.launch_id, told.account_id
+    FROM events e
+    CROSS JOIN LATERAL (
+      SELECT n.account_id, n.launch_id, n.data FROM social_notifications n
+      WHERE n.occurred_at_ms > e.occurred_at_ms - ${DEV_SALE_QUIET_MS} AND n.occurred_at_ms <= e.occurred_at_ms AND n.kind = 'follow'
+      OFFSET 0) told
+    WHERE told.launch_id = e.launch_id AND told.data ?| ARRAY['dev', 'launcher'] AND told.data->>'side' = 'sell'
+      AND NOT COALESCE((e.data->>'usd')::numeric >= 2 * (told.data->>'usd')::numeric, false)
+  )`;
+const NOT_HEARD = `
+    AND (e.launch_id, r.account_id) NOT IN (SELECT h.launch_id, h.account_id FROM heard h)`;
 
 /**
  * One event set to its recipients, as one insert. `events` yields
@@ -164,17 +247,27 @@ const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
  * curve coin by its type). `UNION` makes somebody who follows both one
  * recipient, and the `(account_id, source_key)` key makes a later pass, or a
  * second step's insert of the same event, add nothing. Whoever owns the
- * actor's wallet is never a recipient. The acting `wallet` goes in `data`,
- * which the reads check against the named account (`STILL_NAMED`). Both kinds of follow answer to the
- * one switch, `people_you_follow`.
+ * actor's wallet (`acting`, looked up once per wallet, not per recipient) is
+ * never a recipient. The acting `wallet` goes in `data`, which the reads
+ * check against the named account (`STILL_NAMED`). Both kinds of follow
+ * answer to the one switch, `people_you_follow`, and so do holders.
+ *
+ * With `devSales`, `events` is one sale by its dev a coin, with one more
+ * column, `holder_min`: the atoms a wallet must hold for its account to hear of
+ * the sale as a holder, null when that is unknown. Those who just heard of
+ * another (`HEARD`) are left out.
  */
-function fanOut(events: string): string {
+function fanOut(events: string, devSales = false): string {
   return `${INSERT}
-  WITH events (source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data, entry_id, coin_news) AS MATERIALIZED (${events}
-  ), wallets AS MATERIALIZED (
+  WITH events (source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data, entry_id, coin_news${devSales ? ", holder_min" : ""}) AS MATERIALIZED (${events}
+  )${devSales ? HOLDERS + HEARD : ""}, wallets AS MATERIALIZED (
     SELECT w.actor, n.account_id, n.named_from_ms
     FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
     CROSS JOIN LATERAL ${walletNamingSql("w.actor")} AS n
+  ), acting AS MATERIALIZED (
+    SELECT w.actor, o.account_id
+    FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
+    CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = w.actor OFFSET 0) AS o
   ), named AS MATERIALIZED (
     SELECT e.source_key, e.kind, e.launch_id, e.coin_type, e.actor, e.occurred_at_ms, e.data, e.entry_id, e.coin_news,
       w.account_id AS owner_id
@@ -188,16 +281,21 @@ function fanOut(events: string): string {
     SELECT f.follower_account_id AS account_id FROM social_follows f
     WHERE e.owner_id IS NOT NULL AND f.target_kind = 'account' AND f.target_id = e.owner_id::text
     UNION
-    SELECT w.account_id FROM social_watchlist w WHERE e.coin_news AND w.presale_id = e.coin_type
+    SELECT w.account_id FROM social_watchlist w WHERE e.coin_news AND w.presale_id = e.coin_type${devSales ? HOLDERS_OF_EVENT : ""}
   ) AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE COALESCE(pref.people_you_follow, true)
     AND (e.owner_id IS NULL OR r.account_id <> e.owner_id)
-    AND NOT EXISTS (SELECT 1 FROM social_wallet_owners mine WHERE mine.address = e.actor AND mine.account_id = r.account_id)
+    AND NOT EXISTS (SELECT 1 FROM acting mine WHERE mine.actor = e.actor AND mine.account_id = r.account_id)${devSales ? NOT_HEARD : ""}
   ${DEDUPE}`;
 }
 
 const TRADE_INSERT = fanOut(TRADE_EVENTS);
+
+/** The `$11`-th sale of each coin by its dev in the pass, to those it is news to. */
+const DEV_SALE_INSERT = fanOut(`
+  SELECT s.source_key, s.kind, s.launch_id, s.coin_type, s.actor, s.occurred_at_ms, s.data, s.entry_id, s.coin_news, s.holder_min
+  FROM (${DEV_SALE_EVENTS}) s WHERE s.position = $11::int`, true);
 
 /**
  * A graduation to the coin's followers, by the graduation job's own rule,
@@ -224,10 +322,11 @@ const GRADUATED_INSERT = `${INSERT}
   WHERE COALESCE(pref.funded, true)
   ${DEDUPE}`;
 
-/** A Blast coin's curve and its coin row, for an event that names the coin by type (`coinType`). */
+/** A Blast coin's curve, coin row and roles, for an event that names the coin by type (`coinType`). */
 function coinOf(coinType: string): string {
   return `JOIN chain_read_v1.pools curve ON curve.coin_type = ${coinType} AND curve.venue = 'blast_curve'
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type`;
+  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
+  ${rolesOf("curve.coin_type")}`;
 }
 
 /** Curves created inside (`$1`, `$2`]: their launcher launched a coin. Nobody follows the coin yet. */
@@ -383,6 +482,7 @@ const TRANSFER_HIGH = `SELECT least($1::bigint, min(r.through_checkpoint), v.che
 const written = (result: { rowCount: number | null }) => result.rowCount ?? 0;
 
 const TRADE_CURSOR = "notify-coin-trades";
+const cursorOf = ({ c, t, e, p, ts }: ActivityRow): ActivityCursor => ({ c: Number(c), t, e, p, ts: Number(ts) });
 
 async function tradeStep(
   tx: ModuleTransaction<"social">,
@@ -397,12 +497,19 @@ async function tradeStep(
   }
   if (cursor.c >= bounds.checkpoint && cursor.t === SLOT_MAX && cursor.e === SLOT_MAX && cursor.p === SLOT_MAX) return {};
   const from = [cursor.ts, bounds.checkpoint, cursor.c, cursor.t, cursor.e, cursor.p] as const;
-  const { rows } = await tx.read<{ c: string; t: number; e: number; p: number; ts: string }>(BATCH_END, [...from, config.batchSize]);
-  const last = rows[0];
-  const end: ActivityCursor = last ? { c: Number(last.c), t: last.t, e: last.e, p: last.p, ts: Number(last.ts) } : atBound;
-  const trades = await tx.write("social_notifications", TRADE_INSERT, [...from, end.c, end.t, end.e, end.p]);
+  const { rows } = await tx.read<ActivityRow>(BATCH_END, [...from, config.batchSize]);
+  let end = rows[0] ? cursorOf(rows[0]) : atBound;
+  const { rows: sales } = await tx.read<ActivityRow & { position: number }>(DEV_SALES, [...from, end.c, end.t, end.e, end.p]);
+  const lastSale = sales.find((sale) => sale.position === DEV_SALES_A_PASS);
+  if (lastSale) end = cursorOf(lastSale);
+  const pass = [...from, end.c, end.t, end.e, end.p];
+  let total = written(await tx.write("social_notifications", TRADE_INSERT, pass));
+  const positions = lastSale ? DEV_SALES_A_PASS : Math.max(0, ...sales.map((sale) => sale.position));
+  for (let position = 1; position <= positions; position += 1) {
+    total += written(await tx.write("social_notifications", DEV_SALE_INSERT, [...pass, position]));
+  }
   await writeStepCursor(tx, TRADE_CURSOR, end);
-  return { notifications_written: written(trades) };
+  return { notifications_written: total };
 }
 
 /**
@@ -438,7 +545,7 @@ async function rangeStep(
   return { notifications_written: total };
 }
 
-for (const statement of [BATCH_END, TRADE_INSERT, GRADUATED_INSERT, LAUNCH_INSERT, CREATOR_INSERT, VESTING_INSERT, VESTING_HIGH,
+for (const statement of [BATCH_END, TRADE_INSERT, DEV_SALES, DEV_SALE_INSERT, GRADUATED_INSERT, LAUNCH_INSERT, CREATOR_INSERT, VESTING_INSERT, VESTING_HIGH,
   TRANSFER_INSERT, TRANSFER_HIGH]) {
   assertChainReadThroughViews(statement);
 }
@@ -467,6 +574,8 @@ export function coinActionSteps(config: CoinActionStepsConfig): readonly SocialW
 export const COIN_ACTION_STATEMENTS = Object.freeze({
   batchEnd: BATCH_END,
   trades: TRADE_INSERT,
+  devSales: DEV_SALES,
+  devSaleInsert: DEV_SALE_INSERT,
   graduated: GRADUATED_INSERT,
   launch: LAUNCH_INSERT,
   creator: CREATOR_INSERT,

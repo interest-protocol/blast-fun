@@ -34,6 +34,7 @@ export const SOCIAL_HANDLERS = {
   "social.watchlist.put": (request, { client }) => socialWatchlistRoutes().item.PUT(request, client),
   "social.watchlist.delete": (request, { client }) => socialWatchlistRoutes().item.DELETE(request, client),
   "social.notifications.page": (request, { client }) => socialNotificationRoutes().page.GET(request, client),
+  "social.signals.page": (request, { client }) => socialNotificationRoutes().signals.GET(request, client),
   "social.notifications.unread": (request, { client }) => socialNotificationRoutes().unread.GET(request, client),
   "social.notifications.read": (request, { client }) => socialNotificationRoutes().markRead.POST(request, client),
   "social.notifications.read-all": (request, { client }) => socialNotificationRoutes().readAll.POST(request, client),

@@ -180,13 +180,20 @@ function feesOf(row: NotificationRow): string | null {
 
 /**
  * Who acted on a coin: the person by their first name while the naming rule
- * names them, else the coin's dev (a coin's follower gets its dev's actions
- * whether or not the dev has a public Blast account), else the person
+ * names them, else the coin's dev or launcher (a coin's follower gets their
+ * actions whether or not they have a public Blast account), else the person
  * followed: anything else reached the reader through an account follow.
  */
 function coinActor(row: NotificationRow): string {
   if (row.callsign) return first(row.display_name, row.callsign);
-  return row.data.dev === true ? "The dev" : "Someone you follow";
+  const role = coinRole(row);
+  return role ? `The ${role}` : "Someone you follow";
+}
+
+/** What the person who acted is to the coin: its dev, its launcher once somebody else is the dev, or nothing. */
+function coinRole(row: NotificationRow): "dev" | "launcher" | null {
+  if (row.data.dev === true) return "dev";
+  return row.data.launcher === true ? "launcher" : null;
 }
 
 /** A coin trade: "bought" or "sold", in dollars at the trade's own time when the write had them. */
@@ -234,7 +241,8 @@ function followLines(row: NotificationRow, name: string, nowMs: number): Notific
   if (row.launch_id) {
     const title = coinActionTitle(row, coinActor(row), name);
     if (row.why) return { title, sub: `“${row.why}”` };
-    return { title, sub: row.callsign && row.data.dev === true && row.data.action !== "launch" ? `${name}’s dev` : "" };
+    const role = row.data.action === "launch" ? null : coinRole(row);
+    return { title, sub: row.callsign && role ? `${name}’s ${role}` : "" };
   }
   // Dollars at the commit's own time, shared with the tape and ticker's grammar (R3-05).
   const title = usd !== null && Number.isFinite(usd) ? `${who} blasted ${bxUsd(usd)} into ${name}` : `${who} blasted into ${name}`;

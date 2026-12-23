@@ -63,6 +63,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/feed/new", ["GET", "HEAD"]],
   ["/api/social/onboarding/complete", ["POST"]],
   ["/api/social/onboarding/shown", ["POST"]],
+  ["/api/social/me/signals", ["GET", "HEAD"]],
   ["/api/social/me/notifications", ["GET", "HEAD"]],
   ["/api/social/me/watchlist", ["GET", "HEAD"]],
   ["/api/social/me/browsing-history", ["GET", "HEAD", "POST"]],
