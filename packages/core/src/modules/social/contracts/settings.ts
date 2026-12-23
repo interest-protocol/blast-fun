@@ -33,6 +33,9 @@ import { SOCIAL_PRIVACY } from "./me.ts";
  *   already holds), never reset to "no choice". The browser's live flag is per
  *   device; a session copies an explicit choice onto the device when it
  *   starts, and each toggle while signed in writes it back.
+ * - `right_click_buy` (Jose, 2026-12-23): a right-click on a coin in a list
+ *   buys it, as its quick buy button does. It spends money, so it is off until
+ *   the reader turns it on, on every device of the account.
  * - `notifications` (OA-11) sets any of the eight switches; the others keep
  *   their value. An account that never changed one has them all on.
  */
@@ -210,6 +213,7 @@ export const socialSettingsRequestSchema = z.strictObject({
   sound: z.boolean().optional(),
   blast_mode_confirm_actions: z.boolean().optional(),
   withdrawal_undo: z.boolean().optional(),
+  right_click_buy: z.boolean().optional(),
   shell: shellChoicesSchema.optional(),
   trade_presets: tradePresetsSchema.optional(),
   notifications: notificationChangesSchema.optional(),
@@ -233,6 +237,8 @@ export const socialSettingsResponseSchema = z.strictObject({
   blast_mode_confirm_actions: z.boolean(),
   /** Only true enables the three-second withdrawal Undo window. Older servers omit it. */
   withdrawal_undo: z.boolean().optional(),
+  /** Only true lets a right-click on a coin buy it. Older servers omit it. */
+  right_click_buy: z.boolean().optional(),
   /**
    * Absent from a server that does not keep the shell preferences yet (before
    * 0175): the device then keeps its own, exactly as it does for a field the

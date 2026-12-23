@@ -193,7 +193,7 @@ async function settingsBody(response: Response): Promise<SocialSettingsResponse>
 
 /** A settings body with the settings UI-07 (and R3-12's sound switch, not chosen: OA-33) added at their defaults; every portfolio is public (0211). */
 function withDefaults(core: Pick<SocialSettingsResponse, "privacy" | "sharing_since_ms">): SocialSettingsResponse {
-  return { ...core, commit_too_coin_type: null, public_portfolio: true, explorer: "suiscan", sound: null, blast_mode_confirm_actions: false, withdrawal_undo: false, shell: {}, trade_presets: null, notifications: DEFAULT_NOTIFICATION_PREFERENCES };
+  return { ...core, commit_too_coin_type: null, public_portfolio: true, explorer: "suiscan", sound: null, blast_mode_confirm_actions: false, withdrawal_undo: false, right_click_buy: false, shell: {}, trade_presets: null, notifications: DEFAULT_NOTIFICATION_PREFERENCES };
 }
 
 async function refusal(response: Response, status: number, code: string): Promise<void> {
@@ -449,24 +449,26 @@ test("R3-12 with OA-33 (0093, 0099): an account's sound is null until it chooses
     assert.equal(validator.validate("settings-response", { ...before, sound: "off" }).valid, false);
   }));
 
-test("withdrawal Undo requires an explicit choice on this account only", { skip }, () =>
-  withDatabase(async ({ route }) => {
-    const did = ACCOUNTS.onboarded.did;
-    const initial = await settingsBody(await route.GET(get(did), testClient()));
-    assert.equal(initial.withdrawal_undo, false);
-    const enabled = await settingsBody(await route.PUT(put(did, { withdrawal_undo: true }), testClient()));
-    assert.deepEqual(enabled, { ...initial, withdrawal_undo: true });
-    const partial = await settingsBody(await route.PUT(put(did, { blast_mode_confirm_actions: true }), testClient()));
-    assert.equal(partial.withdrawal_undo, true);
-    assert.equal((await settingsBody(await route.GET(get(ACCOUNTS.fresh.did), testClient()))).withdrawal_undo, false);
-    for (const value of [null, "true", 1, {}, []]) {
-      await refusal(await route.PUT(put(did, { withdrawal_undo: value }), testClient()), 400, "invalid_request");
-      assert.equal(validator.validate("settings-request", { withdrawal_undo: value }).valid, false);
-    }
-    assert.deepEqual(await settingsBody(await route.GET(get(did), testClient())), partial);
-    const disabled = await settingsBody(await route.PUT(put(did, { withdrawal_undo: false }), testClient()));
-    assert.deepEqual(disabled, { ...partial, withdrawal_undo: false });
-  }));
+for (const field of ["withdrawal_undo", "right_click_buy"] as const) {
+  test(`${field} is off until the owner turns it on, stays through partial saves and takes only a boolean`, { skip }, () =>
+    withDatabase(async ({ route }) => {
+      const did = ACCOUNTS.onboarded.did;
+      const initial = await settingsBody(await route.GET(get(did), testClient()));
+      assert.equal(initial[field], false);
+      const enabled = await settingsBody(await route.PUT(put(did, { [field]: true }), testClient()));
+      assert.deepEqual(enabled, { ...initial, [field]: true });
+      const partial = await settingsBody(await route.PUT(put(did, { blast_mode_confirm_actions: true }), testClient()));
+      assert.equal(partial[field], true);
+      assert.equal((await settingsBody(await route.GET(get(ACCOUNTS.fresh.did), testClient())))[field], false);
+      for (const value of [null, "true", 1, {}, []]) {
+        await refusal(await route.PUT(put(did, { [field]: value }), testClient()), 400, "invalid_request");
+        assert.equal(validator.validate("settings-request", { [field]: value }).valid, false);
+      }
+      assert.deepEqual(await settingsBody(await route.GET(get(did), testClient())), partial);
+      const disabled = await settingsBody(await route.PUT(put(did, { [field]: false }), testClient()));
+      assert.deepEqual(disabled, { ...partial, [field]: false });
+    }));
+}
 
 test("Blast Mode confirmation defaults off, persists per account across readers, and preserves partial settings", { skip }, () =>
   withDatabase(async ({ route, web }) => {

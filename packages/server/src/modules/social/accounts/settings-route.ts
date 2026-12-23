@@ -27,6 +27,7 @@ type SettingsRow = {
   sound: boolean | null;
   blast_mode_confirm_actions: boolean;
   withdrawal_undo: boolean;
+  right_click_buy: boolean;
   /** Null in each: the account has never chosen this one, and the device keeps its own (0175). */
   shell_theme: ShellTheme | null;
   shell_rail_mini: boolean | null;
@@ -47,6 +48,7 @@ const SETTINGS_COLUMNS = `
     a.sound,
     a.blast_mode_confirm_actions,
     a.withdrawal_undo,
+    a.right_click_buy,
     a.shell_theme,
     a.shell_rail_mini,
     a.shell_aside_collapsed,
@@ -64,9 +66,9 @@ const SETTINGS_COLUMNS = `
  * as JSON, `$8` and `$9` the preset amounts to buy and to sell with (each
  * null: unchanged); a shell change carries only the preferences that moved,
  * and the rest keep their value, chosen or still unchosen. `$10` is the
- * withdrawal Undo choice (null keeps the existing value). Every account is
- * public (0211), so nothing here changes privacy. `RETURNING` gives the new
- * values.
+ * withdrawal Undo choice and `$11` the right-click buy (null keeps the
+ * existing value). Every account is public (0211), so nothing here changes
+ * privacy. `RETURNING` gives the new values.
  */
 const UPDATE_SETTINGS = `
   UPDATE social_accounts AS a SET
@@ -74,6 +76,7 @@ const UPDATE_SETTINGS = `
     sound = COALESCE($3::boolean, a.sound),
     blast_mode_confirm_actions = COALESCE($4::boolean, a.blast_mode_confirm_actions),
     withdrawal_undo = COALESCE($10::boolean, a.withdrawal_undo),
+    right_click_buy = COALESCE($11::boolean, a.right_click_buy),
     commit_too_coin_type = CASE WHEN $5::boolean THEN $6::text ELSE a.commit_too_coin_type END,
     shell_theme = COALESCE($7::jsonb ->> 'theme', a.shell_theme),
     shell_rail_mini = COALESCE(($7::jsonb -> 'rail_mini')::boolean, a.shell_rail_mini),
@@ -110,6 +113,7 @@ function settingsOf(row: SettingsRow, notifications: NotificationPreferences): S
     sound: row.sound === null ? null : row.sound === true,
     blast_mode_confirm_actions: row.blast_mode_confirm_actions === true,
     withdrawal_undo: row.withdrawal_undo === true,
+    right_click_buy: row.right_click_buy === true,
     shell: shellChoicesOf(row),
     // Both rows are written together, so one of them alone means the account has none.
     trade_presets: row.trade_presets_buy && row.trade_presets_sell
@@ -177,6 +181,7 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
           body.sound !== undefined ||
           body.blast_mode_confirm_actions !== undefined ||
           body.withdrawal_undo !== undefined ||
+          body.right_click_buy !== undefined ||
           shell !== null ||
           body.trade_presets !== undefined;
 
@@ -196,6 +201,7 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
                   body.trade_presets ? [...body.trade_presets.buy] : null,
                   body.trade_presets ? [...body.trade_presets.sell] : null,
                   body.withdrawal_undo ?? null,
+                  body.right_click_buy ?? null,
                 ]);
                 row = result.rows[0];
               } else {
@@ -216,6 +222,7 @@ export function createSocialSettingsRoute(dependencies: SocialSettingsRouteDepen
           body.sound !== undefined && "sound",
           body.blast_mode_confirm_actions !== undefined && "blast_mode_confirm_actions",
           body.withdrawal_undo !== undefined && "withdrawal_undo",
+          body.right_click_buy !== undefined && "right_click_buy",
           shell && "shell",
           body.trade_presets !== undefined && "trade_presets",
           notifications && "notifications",
