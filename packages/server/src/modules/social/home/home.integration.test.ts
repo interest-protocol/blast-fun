@@ -40,7 +40,7 @@ import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/ho
 import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
@@ -49,7 +49,7 @@ import { boundedTransactionRead } from "./bounded-read.ts";
 import { createHomeRankPublisher } from "./rank-publisher.ts";
 import { readAppHomeMadeFor, readMadeForCounts } from "./creator-facts.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
-import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_CLOSEST_CURVES, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
@@ -2793,6 +2793,76 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
         [wheels.coinType]: { price: { priceUsd: "0.01", asOfMs } },
       };
     },
+  });
+});
+
+test("A saved coin with a kept price and no market here has its price, day change and line, and nothing a market would add", { skip }, () => {
+  let marketReads = 0;
+  let launchReads = 0;
+  return withFixture(async ({ admin, coins, discover, now }) => {
+    // The day's line keeps the prices on the half hour.
+    const halfHour = 30 * MINUTE;
+    const points = ([[DAY, "2.8"], [2 * HOUR, "3"], [HOUR, "3.2"]] as const).map(([ago, usd]) => [Math.floor((now - ago) / halfHour) * halfHour, usd] as const);
+    await seedChainRead(admin, {
+      price_history: points.map(([at, usd]) => ({ coin_type: SUI, resolution: "5m" as const, bucket_ms: at, usd_price: usd, as_of_ms: at, source: "pyth" as const })),
+      coin_balances: [{ coin_type: SUI, owner: W.jules, balance: "5", updated_checkpoint: 45_000 }],
+      coin_holder_history: [{ coin_type: SUI, checkpoint: 45_000, timestamp_ms: now - HOUR, holders: 7 }],
+    });
+    await admin.query("INSERT INTO coins (coin_type, decimals, launcher, created_checkpoint, created_at_ms, currency_supply) VALUES ($1, 9, '0x2', 1, 1, 10000000000000000000)", [SUI]);
+    const query = `?presale=${encodeURIComponent(SUI)}&presale=${P.orbit}&window=24h&mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&dex_swaps=1&trader_stats=1&live_metrics=1&curve=1`;
+    const page = await ok<HomeCoinsByIds>(await coins(query), "home-coins-page");
+    assert.deepEqual([symbols(page.coins), page.missing], [["SUI", "ORBIT"], []]);
+    const sui = page.coins[0]!;
+    assert.deepEqual([sui.name, sui.decimals, sui.price_usd, sui.price_as_of_ms, sui.change_24h_bps, sui.mobile_market?.change_1h_bps], ["Sui", 9, "3.5", now, 2500, 938]);
+    assert.deepEqual(sui.spark.map(([, usd]) => usd), ["2.8", "3", "3.2", "3.5"]);
+    assert.deepEqual([sui.tradable, sui.launched_ms, sui.curve, sui.fdv_usd, sui.mobile_market?.market_cap_usd, sui.holders], [false, null, null, null, null, null]);
+    assert.deepEqual([sui.dex_volume, sui.dex_swaps, page.pool_volumes?.[SUI], sui.activity.events], [undefined, undefined, null, 0]);
+    assert.deepEqual([sui.top_holders.holders, sui.trader_stats, page.coins[1]!.trader_stats !== undefined], [[], undefined, true]);
+    // My coins reads each coin through its own cache entry.
+    const cached = await ok<HomeCoinsByIds>(await coins(`${query}&by_coin=1`), "home-coins-page");
+    assert.deepEqual([cached.coins[0], cached.missing], [sui, []]);
+    // Its package's publish is no launch, and no tracked pool prices it.
+    assert.deepEqual([marketReads, launchReads], [0, 0]);
+    // With no balance on record, its stats would read as known zeros.
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type = $1", [SUI]);
+    const unheld = await ok<HomeCoinsByIds>(await coins(query.replace("window=24h", "window=1h")), "home-coins-page");
+    assert.deepEqual([unheld.coins[0]!.trader_stats, unheld.coins[1]!.trader_stats !== undefined], [undefined, true]);
+    // By itself, and never in a list.
+    assert.deepEqual(symbols((await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(SUI)}`), "home-coins-page")).coins), ["SUI"]);
+    // The kept price decides, not the coin: another curated coin with no pool joins with its first price.
+    const [gold, silver] = ["XAUM", "XAGM"].map((symbol) => ECOSYSTEM_LIST_COINS.find((coin) => coin.symbol === symbol)!.coinType) as [string, string];
+    const metals = `?presale=${encodeURIComponent(gold)}&presale=${encodeURIComponent(silver)}`;
+    assert.deepEqual((await ok<HomeCoinsByIds>(await coins(metals), "home-coins-page")).missing, [gold, silver]);
+    await seedChainRead(admin, { prices: [{ coin_type: gold, usd_price: "4100", as_of_ms: now, source: "pyth" }] });
+    const priced = await ok<HomeCoinsByIds>(await coins(`${metals}&window=1h`), "home-coins-page");
+    assert.deepEqual([priced.coins.map((coin) => [coin.symbol, coin.price_usd, coin.venue, coin.tradable]), priced.missing], [[["XAUM", "4100", "", false]], [silver]]);
+    // Beside a tracked pool coin, whose read brings every pool's figures, it still takes none.
+    const beside = await ok<HomeCoinsByIds>(await coins(`${metals}&presale=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}&mobile_market=1`), "home-coins-page");
+    assert.equal(marketReads, 1);
+    assert.deepEqual([beside.coins[0]!.price_usd, beside.coins[0]!.fdv_usd, beside.coins[0]!.mobile_market?.market_cap_usd], ["4100", null, null]);
+    // Once anything here lists the coin itself, that market answers for it, never a second row beside it.
+    await seedChainRead(admin, { prices: [{ coin_type: silver, usd_price: "50", as_of_ms: now, source: "pyth" }] });
+    const rowsOf = async (coin: string) => (await admin.query(priceOnlyCoinSource([coin])!)).rowCount;
+    const listings = [
+      [`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms) VALUES ($1,'blast_curve',$2,$3,'live',40000,1)`, [`blast_curve:${hex("ab01")}`, silver, SUI], "pools", "coin_type"],
+      [`INSERT INTO blast_infra_fixture.vaults (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot) VALUES ($1,'launch',$1,$2,'0xf::bluefin::Venue','bluefin',$1,$3,40000,0)`, [hex("ab02"), silver, SUI], "blast_infra_fixture.vaults", "meme_type"],
+    ] as const;
+    for (const [insert, values, table, column] of listings) {
+      assert.equal(await rowsOf(silver), 1);
+      await admin.query(insert, [...values]);
+      assert.equal(await rowsOf(silver), 0, table);
+      await admin.query(`DELETE FROM ${table} WHERE ${column} = $1`, [silver]);
+    }
+    await admin.query("UPDATE blast_infra_fixture.presales SET sale_token = $1 WHERE presale_id = $2", [silver, P.eman]);
+    assert.equal(await rowsOf(silver), 0, "presales");
+    assert.ok(!symbols((await ok<HomeCoinsPage>(await discover("?limit=50"), "home-coins-page")).coins).includes("SUI"));
+  }, {
+    trackedPoolMarket: async () => {
+      marketReads += 1;
+      return Object.fromEntries(ECOSYSTEM_LIST_COINS.map((coin) => [coin.coinType, { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000" }]));
+    },
+    trackedPoolLaunches: async () => { launchReads += 1; return new Map(); },
+    cached: true,
   });
 });
 
