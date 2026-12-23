@@ -49,7 +49,6 @@ export function cashTradeCoin(coinType: string): SocialTradeCoin {
 
 /** The board's amount when the dialog opens paying SUI. */
 export const OPEN_AMOUNT = "10";
-export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["Max", "max"]] as const;
 
 const SLIPPAGE_RANGE = `${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%`;
 export const SLIPPAGE_ERROR = `Enter ${SLIPPAGE_RANGE}.`;

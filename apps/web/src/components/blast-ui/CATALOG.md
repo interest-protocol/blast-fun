@@ -1097,6 +1097,17 @@ A coin's split as a ring beside its legend: one ring for a curve coin's supply, 
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
 
+### AmountPresets
+
+[blocks/coin/AmountPresets.tsx](blocks/coin/AmountPresets.tsx) · examples [blocks/coin/AmountPresets.example.tsx](blocks/coin/AmountPresets.example.tsx) · `/dev/ui#blocks/coin/AmountPresets`
+
+The shares of what you pay with, at the end of a trade form's line: three percents of the trader's own, and Max.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `amount-presets` | Your own percents and Max: Edit sets them | both |
+| `amount-presets-waiting` | Its place while the form loads | both |
+
 ### AmountUnit
 
 [blocks/coin/AmountUnit.tsx](blocks/coin/AmountUnit.tsx) · examples [blocks/coin/AmountUnit.example.tsx](blocks/coin/AmountUnit.example.tsx) · `/dev/ui#blocks/coin/AmountUnit`
@@ -1633,6 +1644,7 @@ Limit and DCA under Buy and Sell, in Market's own shape so switching never moves
 | `order-limit-swap` | Limit buy paid with another coin | both |
 | `order-limit-sell` | Limit sell with a stop loss | both |
 | `order-dca` | DCA buy | both |
+| `order-dca-sell` | DCA sell | both |
 | `order-dca-recipient` | DCA to a wallet still to type | both |
 | `order-signed-out` | Signed out | both |
 | `order-problem` | Under the $5 minimum | both |
