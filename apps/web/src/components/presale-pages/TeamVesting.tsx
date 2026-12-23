@@ -73,7 +73,7 @@ export function TeamVesting({ detail, fallback }: Readonly<{ detail: SocialPresa
   const team = vestingRecipients(detail);
   const recipients = team.length > MOST_GRAPHS ? [] : team;
   const read = useWalletSchedules(recipients.map(recipient => recipient.address));
-  const rows = recipients.flatMap((recipient, index) => saleSchedule(read.pages[index], recipient, detail) ?? []);
+  const rows = recipients.flatMap((recipient, index) => saleSchedule(read.schedules[index], recipient, detail) ?? []);
   const now = useReleaseClock(rows, read.updatedAt, "list");
   if (!recipients.length) return fallback;
   if (read.pending) {

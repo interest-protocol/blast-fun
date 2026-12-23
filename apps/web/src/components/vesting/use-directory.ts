@@ -22,7 +22,7 @@ async function readDirectory(query: string | null, after: string, signal: AbortS
   return page.parse(await response.json());
 }
 
-/** The first page of each wallet's schedules, in order; an unread wallet's is undefined. */
+/** All of each wallet's schedules, in order; undefined for a wallet not read, or with more than one page. */
 export function useWalletSchedules(wallets: readonly string[]) {
   const reads = useQueries({
     queries: wallets.map(wallet => ({
@@ -33,7 +33,7 @@ export function useWalletSchedules(wallets: readonly string[]) {
     })),
   }, useAppQueryClient());
   return {
-    pages: reads.map(read => read.data?.schedules),
+    schedules: reads.map(read => read.data?.next === null ? read.data.schedules : undefined),
     pending: reads.some(read => read.isPending),
     updatedAt: Math.max(0, ...reads.map(read => read.dataUpdatedAt)),
   };

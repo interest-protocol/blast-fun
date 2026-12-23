@@ -25,9 +25,9 @@ const schedule = (id: string, change: Partial<DirectoryRow> = {}): DirectoryRow 
   ...example, schedule_id: `0x${id.repeat(64)}`, coin_type: sale.presale.sale_token, beneficiary: team, total: "180000000", released: "0", terms: linear, ...change,
 });
 
-function render(schedules: readonly DirectoryRow[] | null, wallets: readonly string[] = [team]) {
+function render(schedules: readonly DirectoryRow[] | null, wallets: readonly string[] = [team], next: string | null = null) {
   const client = createTestQueryClient();
-  for (const wallet of schedules ? wallets : []) client.setQueryData(["blast", "vesting", "search", wallet, "first"], { schedules, next: null }, { updatedAt: FIXTURE_NOW });
+  for (const wallet of schedules ? wallets : []) client.setQueryData(["blast", "vesting", "search", wallet, "first"], { schedules, next }, { updatedAt: FIXTURE_NOW });
   const html = renderToStaticMarkup(<QueryProvider client={client}><TeamVesting detail={detailOf(...wallets)} fallback={<p>In words</p>} /></QueryProvider>);
   return { links: [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]), text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
 }
@@ -62,6 +62,7 @@ test("without a schedule to draw the unlocks stay in words, and a read on its wa
   assert.match(render([]).text, /In words/);
   const twin = schedule("2", { terms: { ...linear, period_ms: String(30 * DAY), periods: "6" } });
   assert.match(render([twin, schedule("1")]).text, /In words/, "two that could be the sale's: neither is claimed to be");
+  assert.match(render([schedule("1")], [team], "more").text, /In words/, "another that could be the sale's may be on the next page");
   assert.match(render([schedule("1", { released: "100000000" })]).text, /In words/, "a claim this device's clock has not reached");
   assert.doesNotMatch(render(null).text, /In words|locked/);
 });
