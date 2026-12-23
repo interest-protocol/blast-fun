@@ -88,7 +88,7 @@ test("a disruption says what the user will notice, not a raw state", () => {
 test("a healthy connection reads as the trip it measured, a hurt one as the fault", () => {
   const sui = { status: "healthy" as const, checkpoint: "9007199254740993", timestampMs: 1 };
   const health = { checkedAt: 1, backend: "healthy" as const, sui, latencyMs: { backend: 24, sui: 41 }, readMs: 180 };
-  assert.deepEqual(connectionLabels(null), { you: "Checking\u2026", backend: "Checking\u2026", sui: "Checking\u2026" });
+  assert.deepEqual(connectionLabels(null), { you: null, backend: null, sui: null });
   assert.deepEqual(connectionLabels(health), { you: "180 ms", backend: "24 ms", sui: "41 ms" });
 
   // Past a second the digits turn into seconds, on every row.
@@ -140,7 +140,7 @@ test("a poll's answer becomes the three values a row shows", async (t) => {
   const rows = connectionLabels(answer ?? null);
   assert.equal(rows.backend, "24 ms");
   assert.equal(rows.sui, "41 ms");
-  assert.match(rows.you, /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
+  assert.match(rows.you ?? "", /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
 });
 
 test("the status dot alone reflects delayed prices independently of the services check", async (t) => {

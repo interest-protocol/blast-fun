@@ -147,9 +147,6 @@
   .alertCard.intervalStatus { inset-inline-start: .75rem; translate: 0 -50%; }
 }
 .intervalStatus svg { color: var(--pink-text); }
-@media (prefers-reduced-motion: reduce) {
-  .alertCard.intervalStatus svg { display: none; }
-}
 
 .source {
   display: grid;

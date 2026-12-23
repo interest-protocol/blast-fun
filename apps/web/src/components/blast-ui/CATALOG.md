@@ -122,6 +122,17 @@ A coin's mark: USDC's and SUI's logos (round), a presale coin's icon (square), a
 | --- | --- | --- |
 | `coin-media-poster` | Static poster | both |
 
+### CoinRow
+
+[CoinRow.tsx](CoinRow.tsx) · examples [CoinRow.example.tsx](CoinRow.example.tsx) · `/dev/ui#CoinRow`
+
+A {@link DataRow} about a coin.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-row` | One coin, one row: mark, ticker, copy and figures | both |
+| `coin-row-inset` | A few rows inside a panel that names them | both |
+
 ### CoinTypeTag
 
 [CoinTypeTag.tsx](CoinTypeTag.tsx) · examples [CoinTypeTag.example.tsx](CoinTypeTag.example.tsx) · `/dev/ui#CoinTypeTag`
@@ -160,6 +171,7 @@ The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as muc
 | --- | --- | --- |
 | `data-list-rows` | Search, a switch and rows, long and short | both |
 | `data-list-few` | Two rows keep the frame of five | both |
+| `data-list-missing` | Some rows could not load | both |
 | `data-list-pending` | Loading, in the final shape | both |
 | `data-list-empty` | Nothing yet, in the same frame | both |
 
@@ -279,6 +291,16 @@ Mark trade-driven changes at most once per second.
 | --- | --- | --- |
 | `live-figure-cue` | Tap to advance the live price | both |
 
+### MoreRows
+
+[MoreRows.tsx](MoreRows.tsx) · examples [MoreRows.example.tsx](MoreRows.example.tsx) · `/dev/ui#MoreRows`
+
+The rows after a list: read as its end comes near, or on a press when a search leaves nothing to scroll.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `more-rows` | More to read, reading, a page that failed, and the press alone | both |
+
 ### NavigationLink
 
 [NavigationLink.tsx](NavigationLink.tsx) · examples [NavigationLink.example.tsx](NavigationLink.example.tsx) · `/dev/ui#NavigationLink`
@@ -321,6 +343,16 @@ Page titles and actions share the same type scale and spacing on every tool.
 | --- | --- | --- |
 | `page-title` | Title | both |
 | `page-actions` | With actions | both |
+
+### PageTabs
+
+[PageTabs.tsx](PageTabs.tsx) · examples [PageTabs.example.tsx](PageTabs.example.tsx) · `/dev/ui#PageTabs`
+
+A page's sections: underlined tabs over one panel each.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `page-tabs` | A page's sections, one open | both |
 
 ### PendingPanel
 
@@ -862,6 +894,16 @@ A native range input with the kit's track: ink fill up to the thumb, 44px tall h
 | Example | Title | Frame |
 | --- | --- | --- |
 | `range-slider-replay` | Replay position (40%) | both |
+
+### RetryButton
+
+[kit/RetryButton.tsx](kit/RetryButton.tsx) · examples [kit/RetryButton.example.tsx](kit/RetryButton.example.tsx) · `/dev/ui#kit/RetryButton`
+
+"Try again" after a read that failed.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `retry-button` | A read that failed, alone and beside rows: press it to see it wait | both |
 
 ### Seg
 
@@ -1695,6 +1737,7 @@ The price grid and axes, with no line that could read as a trade.
 | `coin-pool-traders` | Indexed volume | both |
 | `coin-pool-swaps` | Listed pool swaps | both |
 | `coin-pool-partial` | Recent volume | both |
+| `coin-pool-pending` | Top traders on their way, in a row's own columns | both |
 
 ### PositionStamp
 
@@ -1879,6 +1922,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | `coin-traders-hidden` | Hidden amounts | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
+| `coin-buyers-pending` | New to Blast on its way | both |
 | `coin-buyers` | New to Blast | both |
 
 ### TraderSignals
@@ -2099,6 +2143,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-verified` | Verified, three links (Ember, board) | desktop |
 | `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
+| `desktop-coin-row-risk-checking` | Holder snapshot while the risk is read: a skeleton at a level's size | desktop |
 | `desktop-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
@@ -2848,7 +2893,7 @@ What a row of coins opens (a position, a trade): one figure first, how it went u
 
 [blocks/profile/HistoryRow.tsx](blocks/profile/HistoryRow.tsx) · examples [blocks/profile/HistoryRow.example.tsx](blocks/profile/HistoryRow.example.tsx) · `/dev/ui#blocks/profile/HistoryRow`
 
-Each transaction shares the coin list's day heading, icon, age and columns.
+One thing the account did.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2922,24 +2967,6 @@ One position, opened from its row (Jose, 2026-12-17: the coin card was a dump of
 | `position-sheet-gain` | Position in profit, with its PnL card | both |
 | `position-sheet-loss` | Position at a loss | both |
 | `position-sheet-no-cost` | Position with no known cost | both |
-
-### PresaleRows
-
-[blocks/profile/PresaleRows.tsx](blocks/profile/PresaleRows.tsx) · examples [blocks/profile/PresaleRows.example.tsx](blocks/profile/PresaleRows.example.tsx) · `/dev/ui#blocks/profile/PresaleRows`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `presale-mark-status` | Presale icon and status | both |
-| `presales-backed` | Backed presale | both |
-| `presales-no-followed` | No followed presales | both |
-| `presales-record` | Public activity | both |
-| `presales-hidden` | Amounts hidden | both |
-| `presales-created` | Created presale | both |
-| `presales-no-calls` | No public activity | both |
-| `presales-no-created` | No created presales | both |
-| `presales-reads-error` | Presale reads error | both |
-| `presales-reads-loading` | Presale reads loading | both |
-| `presale-claims-loading` | Presale claims loading | both |
 
 ### ProfileBoard
 
@@ -3049,15 +3076,6 @@ PnL day by day over the chosen range, around a line at zero.
 | `record-chart-gap` | A day without a value leaves a gap | both |
 | `record-chart-flat` | No change | both |
 
-### RecordGroup
-
-[blocks/profile/RecordGroup.tsx](blocks/profile/RecordGroup.tsx) · examples [blocks/profile/RecordGroup.example.tsx](blocks/profile/RecordGroup.example.tsx) · `/dev/ui#blocks/profile/RecordGroup`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `record-presales` | Presales in progress | both |
-| `record-presale-result` | Trading return | both |
-
 ### TradeList
 
 [blocks/profile/TradeList.tsx](blocks/profile/TradeList.tsx) · examples [blocks/profile/TradeList.example.tsx](blocks/profile/TradeList.example.tsx) · `/dev/ui#blocks/profile/TradeList`
@@ -3071,33 +3089,6 @@ Every trade, newest first.
 | `trade-list-empty` | No trades yet | both |
 | `trade-list-loading` | Loading | both |
 
-### VestingHistoryList
-
-[blocks/profile/VestingHistoryList.tsx](blocks/profile/VestingHistoryList.tsx) · examples [blocks/profile/VestingHistoryList.example.tsx](blocks/profile/VestingHistoryList.example.tsx) · `/dev/ui#blocks/profile/VestingHistoryList`
-
-Vesting History: every claim and every schedule created, canceled or closed, newest first, in the Schedules list's rows.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `vesting-history-events` | Claims and schedule changes, newest first | both |
-| `vesting-history-hidden` | Hidden balances: figures masked, words kept | both |
-| `vesting-history-more-failed` | The next page failed | both |
-| `vesting-history-empty` | No events for this wallet | both |
-| `vesting-history-failed` | History unavailable | both |
-| `vesting-history-loading` | Loading: rows in the real row's shape | both |
-
-### VestingRecord
-
-[blocks/profile/VestingRecord.tsx](blocks/profile/VestingRecord.tsx) · examples [blocks/profile/VestingRecord.example.tsx](blocks/profile/VestingRecord.example.tsx) · `/dev/ui#blocks/profile/VestingRecord`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `profile-vesting-ready` | Available and upcoming | both |
-| `profile-vesting-hidden` | Hidden balances | both |
-| `profile-vesting-created` | Created schedules: you, an account, a SuiNS name, a wallet | both |
-| `profile-vesting-history` | Past schedules: paid out and cancelled | both |
-| `profile-vesting-loading` | Loading: schedule rows in the real row's shape | both |
-
 ### identity-actions
 
 [blocks/profile/identity-actions.tsx](blocks/profile/identity-actions.tsx) · examples [blocks/profile/identity-actions.example.tsx](blocks/profile/identity-actions.example.tsx) · `/dev/ui#blocks/profile/identity-actions`
@@ -3108,6 +3099,18 @@ Vesting History: every claim and every schedule created, canceled or closed, new
 | `profile-icon-share` | Share action | both |
 | `profile-icon-settings` | Settings action | both |
 | `profile-icon-invites` | Invites action | both |
+
+### tool-frames
+
+[blocks/profile/tool-frames.tsx](blocks/profile/tool-frames.tsx) · examples [blocks/profile/tool-frames.example.tsx](blocks/profile/tool-frames.example.tsx) · `/dev/ui#blocks/profile/tool-frames`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `history-frame` | History before its rows arrive | both |
+| `presales-frame` | Presales before their rows arrive | both |
+| `vesting-frame` | Vesting before its rows arrive | both |
+| `vesting-frame-signed-out` | Vesting with no wallet to read | both |
+| `list-frame-empty` | One list with nothing in it | both |
 
 ### CoinFacts
 

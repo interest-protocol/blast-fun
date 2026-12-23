@@ -195,9 +195,10 @@ test("the chip says Risk over one level, and speaks each check as a short fact",
   assert.equal(chip({ state: "risk", checks: [] }, LINKED_READS.loading)?.getAttribute("aria-label"), "Risk high.", "Bundle is not said before it is known");
 });
 
-test("without a level the chip says Checking or Unrated, why, and the checks it has", () => {
+test("without a level the chip draws a skeleton or says Unrated, and speaks why with the checks it has", () => {
   const checking = chip({ state: "checking", checks: [{ label: "Largest holder", value: "4.8%", state: "ok" }] }, LINKED_READS.none);
-  assert.deepEqual([...checking!.children].map((line) => line.textContent), ["Risk", "Checking…"]);
+  assert.equal(checking?.firstElementChild?.textContent, "Risk");
+  assert.equal(checking?.lastElementChild?.firstElementChild?.getAttribute("aria-hidden"), "true", "a skeleton stands where the level comes");
   assert.equal(checking?.getAttribute("aria-label"), "Risk checking. Still reading who holds this coin. Largest holder 4.8%, low. Bundle None found, low.");
   const unrated = chip({ state: "unrated", checks: [] }, LINKED_READS.failed);
   assert.equal(unrated?.lastElementChild?.textContent, "Unrated");

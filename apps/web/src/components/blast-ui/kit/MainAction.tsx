@@ -20,7 +20,7 @@ export type ActionBlock = Readonly<{
   goTo?: () => void;
 }>;
 
-export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref" | "className" | "aria-describedby" | "aria-haspopup" | "aria-expanded"> & Readonly<{
+export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref" | "type" | "className" | "aria-describedby" | "aria-haspopup" | "aria-expanded"> & Readonly<{
   /** What the press does: "Buy PIP", "Place order". Its text, a hidden ticker included, is the button's name. */
   verb: ReactNode;
   /** Null once nothing stands in the way. */

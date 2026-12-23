@@ -27,11 +27,12 @@
   padding-bottom: 0.25rem;
 }
 
-.actions { display: flex; align-items: center; gap: 0.5rem; }
+/* A title row is as tall as its title: with or without buttons, what follows starts on the same line. */
+.actions { display: flex; align-items: center; gap: 0.5rem; margin-block: -0.25rem; }
 
 /* Mobile board: 32/650 with 36px line height, the row centred and wrapping. */
 @media (max-width: 760px) {
-  .phead { flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .phead { flex-wrap: wrap; align-items: center; gap: 0.75rem 0.5rem; }
   .phead h1 { font-size: 2rem; line-height: 2.25rem; }
 }
 
