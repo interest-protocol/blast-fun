@@ -38,7 +38,6 @@
 }
 
 [data-blast-ui] .searchDialog.searchDialog {
-  block-size: min(36rem, calc(100dvh - 2rem));
-  max-block-size: calc(100dvh - 2rem);
+  block-size: 36rem;
   overflow: hidden;
 }

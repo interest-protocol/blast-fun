@@ -21,7 +21,7 @@ export default function BoardSettings({ panel, close, walletReady }: Readonly<{
     keys: prefs.keys, tabOrder: prefs.tabs, onChange: (keys) => saveDesktopPrefs({ keys }),
     hidden: walletReady ? [] : ["portfolio", "preset", "pay"], open: true, onOpenChange,
   }} />;
-  return <DisplayMenu phone={phone} settings={{ ...density, open: true, setOpen: onOpenChange }}>
+  return <DisplayMenu settings={{ ...density, open: true, setOpen: onOpenChange }}>
     {!phone && <TabOrder tabs={prefs.tabs} {...tabOrderControls(prefs)} />}
   </DisplayMenu>;
 }

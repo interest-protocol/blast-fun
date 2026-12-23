@@ -3,8 +3,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -51,26 +50,12 @@ export function CreationReview({ review, setReview, wallet, confirm, error, canc
     confirming.current = true;
     await confirm().finally(() => { confirming.current = false; });
   }
-  const phone = usePhoneLayout();
-  const open = review !== null;
-  const onOpenChange = (next: boolean) => { if (!next && !wallet.busy) setReview(null); };
-  const finalFocus = () => document.getElementById("vesting-review");
-  const title = "Review vesting";
-  const sub = "Recipient and schedule cannot be changed.";
-  const content = review && <ReviewContent review={review} wallet={wallet} pending={pending} error={error} cancelled={cancelled} create={create} />;
-  if (phone) return <KitSheet open={open} onOpenChange={onOpenChange}>
-    <KitSheetPopup className={styles.modal} finalFocus={finalFocus}>
-      <KitSheetHeader title={title} />
-      <p className={styles.muted}>{sub}</p>
-      {content}
-    </KitSheetPopup>
-  </KitSheet>;
-  return <KitDialog open={open} onOpenChange={onOpenChange}>
-    <KitDialogPopup wide className={styles.modal} finalFocus={finalFocus}>
-      <KitDialogHeader title={title} sub={sub} />
-      {content}
-    </KitDialogPopup>
-  </KitDialog>;
+  return <KitWindow open={review !== null} onOpenChange={next => { if (!next && !wallet.busy) setReview(null); }}>
+    <KitWindowPopup wide className={styles.modal} finalFocus={() => document.getElementById("vesting-review")}
+      title="Review vesting" sub="Recipient and schedule cannot be changed.">
+      {review && <ReviewContent review={review} wallet={wallet} pending={pending} error={error} cancelled={cancelled} create={create} />}
+    </KitWindowPopup>
+  </KitWindow>;
 }
 
 export function ReviewContent({ review, wallet, pending, error, cancelled, create }: Readonly<{

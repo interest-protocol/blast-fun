@@ -9,8 +9,7 @@ import { DiagnosticText } from "./DiagnosticText";
 import styles from "./FeedbackSheet.module.css";
 import { TextArea } from "./kit/FormFields.tsx";
 import { KitButton } from "./kit/KitButton.tsx";
-import { KitDialogHeader } from "./kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "./kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "./kit/KitWindow.tsx";
 import { Seg, type SegItem } from "./kit/Seg.tsx";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
 
@@ -154,12 +153,9 @@ export function FeedbackSheetView({ open, onClose, finalFocus, draft, sending, e
   );
 
   return (
-    <KitSheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <KitSheetPopup finalFocus={phone ? undefined : finalFocus} formLayout={phone ? "sheet" : "wideDialog"}>
-        {phone ? <KitSheetHeader title={title} /> : <KitDialogHeader title={title} />}
-        {body}
-      </KitSheetPopup>
-    </KitSheet>
+    <KitWindow open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <KitWindowPopup finalFocus={phone ? undefined : finalFocus} title={title} wide>{body}</KitWindowPopup>
+    </KitWindow>
   );
 }
 

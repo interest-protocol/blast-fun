@@ -6,8 +6,7 @@ import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 
 import { HomeDisplay, type DisplaySettings } from "../../controls.ts";
 import { use, type ReactNode } from "react";
-import { KitDialog, KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import styles from "./Display.module.css";
 
@@ -29,26 +28,19 @@ export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
   return display && <Collapse className={styles.topPanel} open={display.top} keepMounted={false}>{children}</Collapse>;
 }
 
-export function DisplayMenu({ children, phone = false, settings }: Readonly<{
-  children?: ReactNode; phone?: boolean; settings?: DisplaySettings;
-}>) {
+export function DisplayMenu({ children, settings }: Readonly<{ children?: ReactNode; settings?: DisplaySettings }>) {
   const display = settings ?? use(HomeDisplay);
   if (!display) return children;
-  const panel = (
-    <div className={styles.panel}>
-      <Seg aria-label="Row density" value={display.focus ? "focus" : "standard"} onValueChange={(value) => display.setFocus(value === "focus")}
-        items={[{ value: "focus", label: "Focus" }, { value: "standard", label: "Standard" }]} />
-      <p>{display.focus ? "Compact rows with key figures" : "Charts and trade counts when available"}</p>
-      {children && <div className={styles.order}>{children}</div>}
-    </div>
-  );
-  return phone ? (
-    <KitSheet open={display.open} onOpenChange={display.setOpen}>
-      <KitSheetPopup><KitSheetHeader title="Display" />{panel}</KitSheetPopup>
-    </KitSheet>
-  ) : (
-    <KitDialog open={display.open} onOpenChange={display.setOpen}>
-      <KitDialogPopup solid><KitDialogHeader title="Display" />{panel}</KitDialogPopup>
-    </KitDialog>
+  return (
+    <KitWindow open={display.open} onOpenChange={display.setOpen}>
+      <KitWindowPopup title="Display">
+        <div className={styles.panel}>
+          <Seg aria-label="Row density" value={display.focus ? "focus" : "standard"} onValueChange={(value) => display.setFocus(value === "focus")}
+            items={[{ value: "focus", label: "Focus" }, { value: "standard", label: "Standard" }]} />
+          <p>{display.focus ? "Compact rows with key figures" : "Charts and trade counts when available"}</p>
+          {children && <div className={styles.order}>{children}</div>}
+        </div>
+      </KitWindowPopup>
+    </KitWindow>
   );
 }

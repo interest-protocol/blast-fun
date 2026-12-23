@@ -10,13 +10,12 @@ import { ServiceTag } from "./ServiceTag.tsx";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
 import { useCallback, useContext, useState } from "react";
 import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
@@ -179,7 +178,6 @@ function WalletTags({ tags, smartRule, locked }: Readonly<{ tags?: ReadonlyMap<H
 }
 
 function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
-  const phone = usePhoneLayout();
   // A rotation can make the preview fit. Keep the reader mounted until dismissal.
   const [reading, setReading] = useState(false);
   const [clipped, setClipped] = useState(false);
@@ -192,23 +190,17 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const title = STANCE_LABELS[thesis.stance] + " thesis";
-  const body = <div className={styles.fullThesis} role="region" aria-label="Thesis text" tabIndex={0}>{thesis.text}</div>;
   return <div className={styles.thesisPreview}>
     <span key={thesis.text} ref={measure} className={styles.thesisLines}>{thesis.text}</span>
-    {(clipped || reading) && <KitSheet
+    {(clipped || reading) && <KitWindow
       onOpenChange={open => { if (open) setReading(true); }}
       onOpenChangeComplete={open => { if (!open) setReading(false); }}
     >
-      <KitSheetTrigger aria-label="Read full thesis" render={<KitButton variant="text" className={styles.readThesis} />} />
-      {phone ? <KitSheetPopup>
-        <KitSheetHeader title={title} />
-        {body}
-      </KitSheetPopup> : <KitDialogPopup wide>
-        <KitDialogHeader title={title} />
-        {body}
-      </KitDialogPopup>}
-    </KitSheet>}
+      <KitWindowTrigger aria-label="Read full thesis" render={<KitButton variant="text" className={styles.readThesis} />} />
+      <KitWindowPopup wide title={STANCE_LABELS[thesis.stance] + " thesis"}>
+        <div className={styles.fullThesis} role="region" aria-label="Thesis text" tabIndex={0}>{thesis.text}</div>
+      </KitWindowPopup>
+    </KitWindow>}
   </div>;
 }
 

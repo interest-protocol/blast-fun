@@ -7,11 +7,9 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { KitDialogHeader, KitDialogPopup } from "#web/components/blast-ui/kit/KitDialog.tsx";
-import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonBox, SkeletonLine, SkeletonRegion, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { DistributionMap } from "./DistributionMap.tsx";
 import sourceStyles from "./DistributionMap.module.css";
 import { share } from "./distribution-model.ts";
@@ -109,7 +107,7 @@ function Ownership({ read, units, initial, onShown }: BodyProps) {
   </div></SkeletonRegion>;
 }
 
-/** The map in a dialog on desktop and a sheet on phones, opened from `trigger` (a `KitSheetTrigger`) or by the screen through `open`. */
+/** The map in a dialog on desktop and a sheet on phones, opened from `trigger` (a `KitWindowTrigger`) or by the screen through `open`. */
 export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenChange, finalFocus }: Readonly<{
   read: LinksRead; units: LinkedUnits; trigger?: ReactNode;
   /** Optional control, so a screen can read only while it is open. */
@@ -117,20 +115,18 @@ export function LinkedWalletsOverlay({ read, units, trigger, open: held, onOpenC
   /** Where focus goes on close when there is no `trigger` to return to. */
   finalFocus?: RefObject<HTMLElement | null>;
 }>) {
-  const phone = usePhoneLayout();
   const [own, setOwn] = useState(false);
   function change(next: boolean) {
     // It opens on now, whatever day it was left on.
     if (!next) read.days?.choose(null);
     (onOpenChange ?? setOwn)(next);
   }
-  const body = <LinksBody read={read} units={units} />;
-  return <KitSheet open={held ?? own} onOpenChange={change}>
+  return <KitWindow open={held ?? own} onOpenChange={change}>
     {trigger}
-    {phone
-      ? <KitSheetPopup finalFocus={finalFocus}><KitSheetHeader title={read.distributions ? "Wallet map" : "Connected wallets"} />{body}</KitSheetPopup>
-      : <KitDialogPopup wide className={styles.dialog} finalFocus={finalFocus}><KitDialogHeader title={read.distributions ? "Wallet map" : "Connected wallets"} />{body}</KitDialogPopup>}
-  </KitSheet>;
+    <KitWindowPopup wide className={styles.dialog} finalFocus={finalFocus} title={read.distributions ? "Wallet map" : "Connected wallets"}>
+      <LinksBody read={read} units={units} />
+    </KitWindowPopup>
+  </KitWindow>;
 }
 
 /** The Checks row's value: the figure in its band colour, what it is, and a chevron to the map. */
@@ -161,7 +157,7 @@ export function LinkedCheckRow({ read, units, rowRef, open, onOpenChange }: Read
   return <div ref={rowRef} data-state={links && bundleAnswered(read) ? linkedState(links) : "none"}>
     <dt>Bundle</dt>
     <dd>{links
-      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitSheetTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links) === NO_VALUE ? "No answer yet" : linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitSheetTrigger>} />
+      ? <LinkedWalletsOverlay read={read} units={units} open={open} onOpenChange={onOpenChange} trigger={<KitWindowTrigger render={<BoardAction surface="plain" className={styles.trigger} aria-label={`${linkedFigure(links) === NO_VALUE ? "No answer yet" : linkedFigure(links)}. ${linkedDetail(links)}. Open the map`} />}><CheckValue links={links} /></KitWindowTrigger>} />
         : <SkeletonLine label="Loading" />}</dd>
   </div>;
 }

@@ -1,9 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { KitSheet, KitSheetHeader, KitSheetPopup } from "../../kit/KitSheet.tsx";
-import { KitDialogHeader, KitDialogPopup } from "../../kit/KitDialog.tsx";
-import { usePhoneLayout } from "../../use-shell-prefs.ts";
+import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import styles from "./CoinResultSheet.module.css";
 
 export type SheetFact = Readonly<{ key: string; label: string; value: ReactNode }>;
@@ -29,13 +27,9 @@ export function CoinResultSheet({ title, mark, label, value, result, facts, line
   onClose: () => void;
   onClosed?: () => void;
 }>) {
-  const phone = usePhoneLayout();
-  const Popup = phone ? KitSheetPopup : KitDialogPopup;
-  const Heading = phone ? KitSheetHeader : KitDialogHeader;
   return (
-    <KitSheet open={open} onOpenChange={next => { if (!next) onClose(); }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
-      <Popup className={styles.popup}>
-        <Heading title={title} />
+    <KitWindow open={open} onOpenChange={next => { if (!next) onClose(); }} onOpenChangeComplete={next => { if (!next) onClosed?.(); }}>
+      <KitWindowPopup title={title}>
         <div className={styles.hero}>
           {mark}
           <div className={styles.worth}>
@@ -52,8 +46,8 @@ export function CoinResultSheet({ title, mark, label, value, result, facts, line
         </dl> : null}
         {share ? <div className={styles.share}>{share}</div> : null}
         <div className={styles.actions}>{actions}</div>
-      </Popup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   );
 }
 
