@@ -68,7 +68,7 @@ async function mount(t: TestContext, answer: Answer, held = [WAL]) {
   await act(async () => option.click());
   await waitFor(() => container.querySelector('button[aria-label="Pay with WAL"]'), "WAL is the payment coin");
   await waitFor(() => !max().disabled, "the balance read landed");
-  return { wallet, client, asked, cached, render, field, buy, type, text, retry, max, reread };
+  return { container, wallet, client, asked, cached, render, field, buy, type, text, retry, max, reread };
 }
 
 const ok = (request: SocialTradeQuoteRequest) => Response.json(fixtureQuote(request, [FIXTURE_COINS[0]!, WAL], { quote: "ok", trade: "ok", signedIn: true, fee: "sponsored" }, Date.now()));
@@ -115,6 +115,16 @@ test("a route with too little balance keeps the quote and says Insufficient bala
   assert.match(panel.text(), /You contribute 49.75 USDC/, "the quote stays");
   assert.equal(panel.buy().disabled, true);
   assert.doesNotMatch(panel.text(), /No route/, "a quote exists, so the route is not the problem");
+});
+
+test("paid with another coin, a pick is marked by what is paid, never by what the swap brings", async (t) => {
+  const panel = await mount(t, ok, [{ ...WAL, atoms: 99_500_000_000n }]);
+  const marked = () => panel.container.querySelector('[aria-pressed="true"]')?.textContent ?? null;
+  await panel.type("25");
+  await waitFor(() => /You contribute 49.75 USDC/.test(panel.text()), "the route answered");
+  assert.equal(marked(), null, "49.75 is half of 99.5, but 25 is paid");
+  await panel.type("49.75");
+  assert.equal(marked(), "50%");
 });
 
 test("a late quote for an older amount never answers the newer one", async (t) => {

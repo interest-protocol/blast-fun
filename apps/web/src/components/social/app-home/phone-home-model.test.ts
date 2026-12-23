@@ -6,6 +6,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { quickBuyLabel as desktopLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { chipSort, filterLabel, payAtoms, phoneWallet, quickBuyEnough, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { DEFAULT_PERCENTS, type QuickPercents } from "#web/components/blast-ui/preset-prefs.ts";
 import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
@@ -210,21 +211,21 @@ test("filter button name says what is set", () => {
 test("quick buy sheet: the board's balances, hint, short line and receipt", () => {
   const wallet = { sui: { units: 140.1, usd: 507.162 }, usdc: { units: 1930.12, usd: 1930.12 } };
   const atoms = { sui: "140100000000", usdc: "1930120000" };
-  const ten = quickBuySheetView("10", "sui", wallet, atoms);
+  const ten = quickBuySheetView("10", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
   assert.deepEqual(ten.balances, { SUI: "140.10", USDC: "1,930.12" });
   assert.deepEqual([ten.low, ten.note, ten.receipt], [false, null, { each: "$36.20", left: "14" }]);
-  assert.deepEqual(quickBuySheetView("", "sui", wallet, atoms).note, { text: "Enter an amount.", low: false });
-  assert.equal(quickBuySheetView("", "sui", wallet, atoms).receipt, null);
-  const short = quickBuySheetView("200", "sui", wallet, atoms);
+  assert.deepEqual(quickBuySheetView("", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms).note, { text: "Enter an amount.", low: false });
+  assert.equal(quickBuySheetView("", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, null);
+  const short = quickBuySheetView("200", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
   assert.deepEqual([short.low, short.note, short.receipt], [true, { text: "Not enough SUI. Lower the amount or switch coin.", low: true }, null]);
-  assert.deepEqual(quickBuySheetView("25", "usdc", wallet, atoms).receipt, { each: "$25.00", left: "77" });
-  const unknown = quickBuySheetView("10", "sui", null, null);
+  assert.deepEqual(quickBuySheetView("25", { pay: "usdc", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, { each: "$25.00", left: "77" });
+  const unknown = quickBuySheetView("10", { pay: "sui", percents: DEFAULT_PERCENTS }, null, null);
   assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
 });
 
-test("quick buy sheet: presets are 25, 50, 75% and Max of the balance, each the amount it fills in", () => {
+test("quick buy sheet: presets are your percents and Max of the balance, each the amount it fills in", () => {
   const wallet = { sui: { units: 140.1, usd: 507.162 }, usdc: { units: 0.09, usd: 0.09 } };
-  const presets = (pay: "sui" | "usdc", atoms: Readonly<{ sui: string; usdc: string }> | null) => quickBuySheetView("1", pay, wallet, atoms).presets;
+  const presets = (pay: "sui" | "usdc", atoms: Readonly<{ sui: string; usdc: string }> | null, percents: QuickPercents = DEFAULT_PERCENTS) => quickBuySheetView("1", { pay, percents }, wallet, atoms).presets;
   assert.deepEqual(presets("sui", { sui: "140100000000", usdc: "90000" }), [
     { label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "Max", amount: "140.1" },
   ]);
@@ -235,6 +236,8 @@ test("quick buy sheet: presets are 25, 50, 75% and Max of the balance, each the 
   assert.equal(presets("sui", null).every((preset) => preset.amount === null), true);
   assert.deepEqual(presets("usdc", { sui: "0", usdc: "1930120000" }).map((preset) => preset.amount), ["482.53", "965.06", "1447.59", "1930.12"]);
   assert.deepEqual(presets("usdc", { sui: "0", usdc: "20000" }).map((preset) => preset.amount), ["0.005", "0.01", null, "0.02"], "a share that comes to the amount before it is not pickable, so one tap lights one chip");
+  assert.deepEqual(presets("sui", { sui: "140100000000", usdc: "0" }, [33, 10, 90]).map((preset) => [preset.label, preset.amount]), [["33%", "46.233"], ["10%", "14.01"], ["90%", "126.09"], ["Max", "140.1"]], "the trader's own percents, as on every trade form");
+  assert.deepEqual(presets("usdc", { sui: "0", usdc: "20000" }, [75, 25, 50]).map((preset) => preset.amount), ["0.01", "0.005", null, "0.02"], "in any order, one tap lights one chip");
 });
 
 test("phone Home offers Sell on a tradable coin, in either view", () => {
