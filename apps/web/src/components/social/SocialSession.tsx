@@ -92,8 +92,10 @@ function useSessionAccount(accountSeed?: PrivyAccountSeed, candidate?: SwitchCan
   const pendingPortfolioWallet = initialWallet && account.status === "loading" && account.sessionIdentity === initialWallet.sessionIdentity
     ? initialWallet.address : undefined;
   if (initialWallet && !pendingPortfolioWallet) setInitialWallet(undefined);
-  return useMemo(() => account.status === "loading" ? { ...account, pendingPortfolioWallet, walletCount } : account,
-    [account, pendingPortfolioWallet, walletCount]);
+  // Another person than the server read is signed in: its count says nothing about their wallets.
+  const expected = accountSeed && account.sessionIdentity && accountSeed.did !== account.sessionIdentity ? undefined : walletCount;
+  return useMemo(() => account.status === "loading" ? { ...account, pendingPortfolioWallet, walletCount: expected } : account,
+    [account, pendingPortfolioWallet, expected]);
 }
 
 // Keep the same non-interactive header across the verified viewer remount.

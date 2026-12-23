@@ -205,9 +205,8 @@ function WalletRow({ wallet, onUnlink, unavailable }: Readonly<{
         <WalletIcon />
       </span>
       <span className={styles.text}>
-        <b>{name}</b>
+        <span className={styles.walletName}><b>{name}</b>{unavailable && onUnlink ? <span>Can’t open here</span> : null}</span>
         <CopyValue label={`${name} address`} description={walletSince(wallet)} value={wallet.address}>{shortWallet(wallet.address)}</CopyValue>
-        {unavailable && onUnlink ? <span>Can’t open here. Reconnect or unlink it.</span> : null}
       </span>
       <div className={styles.walletActions}>
         {wallet.kind !== "embedded" && onUnlink ? (

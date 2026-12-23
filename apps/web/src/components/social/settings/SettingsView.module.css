@@ -35,8 +35,10 @@
 /* Wallets: a tonal tile, identity and adjacent wallet actions. */
 .row.wallet { justify-content: flex-start; gap: .75rem; }
 .row.wallet .text { padding-block: 0.5rem; }
-/* A third line, that it cannot open here, arrives after the wallet: it takes the padding, so the row keeps its height. */
-.row.wallet .text:has(> :nth-child(3)) { padding-block: 0; }
+/* That it cannot open here is known after the wallet is: said beside its name, it moves nothing. */
+.walletName { display: flex; align-items: baseline; gap: .5rem; min-width: 0; white-space: nowrap; }
+.walletName > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.walletName > span { flex: none; }
 /* The address copies itself: it keeps its own width, so the tooltip sits over it and the row's empty space stays inert. */
 .row.wallet .text > [data-copy-value] { align-self: flex-start; }
 .walletActions { display: flex; align-items: center; gap: 0.25rem; flex: none; }
@@ -79,7 +81,8 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 /* Match the kit switch track and the Explorer picker. */
 .switchSize.switchSize { flex: none; width: 2.75rem; height: 1.75rem; border-radius: var(--rd-f); }
 .fieldSize.fieldSize { flex: none; width: 11.25rem; height: 2.5rem; border-radius: var(--rd-m); }
-.line { width: 8.75rem; height: .75rem; }
+/* As tall as the address it becomes, so the name over it stays. */
+.line { width: 8.75rem; height: .75rem; margin-block: .25rem; }
 
 @media (max-width: 760px), (pointer: coarse) {
   .fieldSize.fieldSize { height: 44px; }

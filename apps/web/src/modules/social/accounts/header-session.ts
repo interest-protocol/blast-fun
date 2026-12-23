@@ -29,6 +29,12 @@ export function hasPrivySessionCookie(headers: Headers): boolean {
   return (headers.get("cookie") ?? "").split(";").some((part) => /^privy-(?:token|session)=/.test(part.trim()));
 }
 
+/** How many wallets the page holds room for: the read's own count, or one when only a session cookie says there is an account. */
+export function expectedWallets(read: HeaderAccountRead | null, request: Request): number {
+  if (read) return read.walletCount ?? 0;
+  return Number(hasPrivySessionCookie(request.headers) || readWalletSessionToken(request) !== null);
+}
+
 /** A request-local read through the existing me handler; credentials never reach client props. */
 export async function readHeaderSession(
   request: Request,

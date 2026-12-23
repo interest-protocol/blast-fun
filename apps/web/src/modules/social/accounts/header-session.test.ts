@@ -7,7 +7,7 @@ import { SignJWT } from "jose";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { hasPrivySessionCookie, readHeaderSession } from "./header-session.ts";
+import { expectedWallets, hasPrivySessionCookie, readHeaderSession } from "./header-session.ts";
 import { createSocialMeRoute } from "@blast/server/modules/social/accounts/me-route.ts";
 
 const origin = "https://blast.fun";
@@ -71,6 +71,10 @@ test("SSR validates the Privy cookie cryptographically and prefers it to a walle
   assert.equal(result?.session.viewerLoading, false);
   assert.deepEqual(result?.profileSeed, { sessionIdentity: did, avatarUrl });
   assert.equal(result?.walletCount, 0);
+  const expected = (cookie: string, read: Awaited<ReturnType<typeof f.read>> = null) => expectedWallets(read, new Request(origin, { headers: { cookie } }));
+  assert.equal(expected(`privy-token=${jwt}`, result), 0, "the read's own count");
+  // The read did not answer in time: a session has at least one wallet, a visitor none.
+  assert.deepEqual([expected("privy-session=t"), expected(`__Host-blast_wallet=${walletToken}`), expected("")], [1, 1, 0]);
   assert.deepEqual(f.calls, [`privy:${did}`]);
   // The seed carries the additive fields the page asks for: no Blast wallet here, so no main wallet signs.
   assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [], main_wallet: null, signing_wallet: null } });

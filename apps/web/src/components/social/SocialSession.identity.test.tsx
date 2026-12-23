@@ -392,8 +392,10 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
     });
 
     let account!: ReturnType<typeof useSocialAccount>;
+    const room: (number | undefined)[] = [];
     function Probe() {
       account = useSocialAccount();
+      if (account.status === "loading" && account.sessionIdentity) room.push(account.walletCount);
       return null;
     }
 
@@ -480,6 +482,7 @@ for (const scenario of ["match", "mismatch", "expired", "in flight", "cached", "
       }
 
       if (scenario === "mismatch") {
+        assert.deepEqual([...new Set(room)], [undefined], "another person's count holds no room");
         auth.user = { id: privySeedDid, linkedAccounts: [] };
         await render();
         await waitFor(() => reads.length === 2 && account.status === "ready", "new account read after switching to the original account");
