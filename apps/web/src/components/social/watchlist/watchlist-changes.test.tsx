@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 
-import { fixtureSummaries } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+import { FIXTURE_NOW, fixtureDetail, fixtureSummaries } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { WatchlistRow } from "./watchlist-model";
 installTestDom();
@@ -14,6 +14,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { FollowCoin } = await import("./FollowCoin.tsx");
+const { SaleView } = await import("#web/components/presale-pages/SaleView.tsx");
 const { WatchlistCard } = await import("./WatchlistCard.tsx");
 const { WatchlistProvider, useWatchStar } = await import("./Watchlist.tsx");
 
@@ -239,7 +240,8 @@ test("a sibling tab receives only a refresh hint and checks its own account", as
 });
 
 test("a coin that began as a presale is saved under its presale", async (t) => {
-  const sale = fixtureSummaries().find((one) => one.phase === "trading")!;
+  const detail = fixtureDetail("kstl");
+  const sale = detail.presale;
   const client = createTestQueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -257,14 +259,14 @@ test("a coin that began as a presale is saved under its presale", async (t) => {
         return { status: "ok", body: null, httpStatus: 204 };
       },
     }}>
-      <FollowCoin coinType={sale.sale_token} symbol="$MRDN" quoteType={sale.quote_type} sale={sale} />
+      <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />
     </WatchlistProvider>
   </AppRouterContext></QueryProvider>));
-  const button = container.querySelector("button")!;
-  assert.equal(button.getAttribute("aria-label"), "Follow $MRDN");
+  const button = container.querySelector('button[aria-label^="Follow $"]') as HTMLButtonElement;
+  assert.equal(button.getAttribute("aria-label"), "Follow $KSTL");
   await act(async () => button.click());
-  assert.equal(button.getAttribute("aria-label"), "Unfollow $MRDN");
+  assert.equal(button.getAttribute("aria-label"), "Unfollow $KSTL");
   await act(async () => button.click());
-  assert.equal(button.getAttribute("aria-label"), "Follow $MRDN");
+  assert.equal(button.getAttribute("aria-label"), "Follow $KSTL");
   assert.deepEqual(saves, [[sale.presale_id, true], [sale.presale_id, false]]);
 });
