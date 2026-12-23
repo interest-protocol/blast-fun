@@ -10,7 +10,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchDraftResponse, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
-import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordLaunchPublished, requestLaunchStep, requestPostQuantumPublication, type LaunchApiOptions } from "./launch-client.ts";
 import { validPublishingPayment } from "./launch-prepayment.ts";

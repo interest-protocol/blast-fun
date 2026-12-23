@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { presaleAbortMessage, presaleExecutionMessage } from "@blast/core/modules/presale/abort-messages.ts";
 import { CREATE_PUBLISH_BLOCKERS, savedPublishPackageSchema, type CreatePublishStep } from "@blast/core/web/contracts/create.ts";
-import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { cannotRun, findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordPublished, requestPublish, type CreateApiOptions } from "./create-client.ts";
 import { presaleFeeText, publishOffLine } from "./create-review-model.ts";
