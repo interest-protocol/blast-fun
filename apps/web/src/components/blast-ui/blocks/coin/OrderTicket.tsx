@@ -182,9 +182,9 @@ function DcaSettings({ id, dca: { countLabel, count, counts, every, limitLabel, 
       <CountInput id={`${id}-order-count`} field={count} />
       <Presets surface="toolbar" num aria-label={countLabel} options={counts} value={count.value} onPick={count.onChange} />
     </FormSetting>
-    <SpanSetting id={`${id}-order-every`} label="One every" unitLabel="Time between trades" field={every} />
+    <SpanSetting id={`${id}-order-every`} label="Every" unitLabel="Time between trades" field={every} />
     <SwitchSetting id={`${id}-order-limit-on`} label={limitLabel} on={limit.on} onToggle={limit.onToggle}>
-      <CapSetting id={`${id}-order-limit`} label={limit.sign === "+" ? "Below" : "Above"} name={limitLabel} field={limit} />
+      <CapSetting id={`${id}-order-limit`} label="Market cap" name={limitLabel} field={limit} />
     </SwitchSetting>
     {onRecipient && <SwitchSetting id={`${id}-order-recipient-on`} label="Send to another wallet" on={recipient !== undefined} onToggle={(on) => onRecipient(on ? "" : undefined)}>
       <FieldBox surface="toolbar"><FieldBoxInput id={`${id}-order-recipient`} aria-label="Recipient for every trade" value={recipient ?? ""} placeholder="0x…" autoComplete="off" spellCheck={false}

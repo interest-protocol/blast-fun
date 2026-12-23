@@ -392,8 +392,8 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
-    // Nothing to take a share of: not while the balance shown is zero, nor while the one to spend is still read again.
-    empty: controls.inBalanceShown && (!controls.inCoin.atoms || !(controls.shownCoin ?? controls.inCoin).atoms),
+    // No share to take of a zero balance, nor of one still being read: the amount known until then may be an old one.
+    empty: controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms),
     error, notice,
     rows: controls.rows,
     waiting: controls.reading,
