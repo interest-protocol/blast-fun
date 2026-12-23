@@ -152,7 +152,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
           ref={(image) => settledImage(image, logo, images.fail)} />
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
       {logo && hasSpark(coin.spark) ? <span aria-hidden="true" className="k-art-fade" /> : null}
-      {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
+      {hasSpark(coin.spark) ? <Sparkline form="image" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
       {coin.presale ? <span className={styles.presale}><PresaleTag /></span> : null}
       <TradeBubble pop={pop} />

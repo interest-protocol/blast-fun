@@ -5,7 +5,8 @@
   font-variant-numeric: tabular-nums;
 }
 .choice, .summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.choice { min-block-size: 2.75rem; padding-inline: var(--row-inset); border-radius: var(--rd-m); }
+/* Words and switches stand on the panel's own edge, under its title; only the hover fill reaches past them. */
+.choice { min-block-size: 2.75rem; margin-inline: calc(-1 * var(--row-inset)); padding-inline: var(--row-inset); border-radius: var(--rd-m); }
 .choice label {
   flex: 1; display: flex; align-items: center; justify-content: space-between;
   min-block-size: 2.75rem; gap: .25rem; cursor: pointer;
@@ -14,7 +15,9 @@
   display: grid; grid-template-columns: repeat(2, 2rem); justify-items: center;
   align-items: center; flex: none;
 }
-.key { margin-inline-end: 4rem; font-size: .75rem; }
+/* Over the two marks: the blank after them is the kit's small switch, 44px at any text size, and the row's gap. */
+.key { grid-template-columns: repeat(2, 2rem) auto; font-size: .75rem; }
+.key::after { content: ""; inline-size: 44px; margin-inline-start: .5rem; }
 .sign {
   display: grid; place-items: center; inline-size: 2rem; block-size: 2.75rem;
   color: var(--coin-chart-up);
@@ -40,8 +43,8 @@
 .levelLoading { block-size: 1rem; inline-size: 100%; }
 
 .controls {
-  margin: -.25rem;
-  padding: .25rem;
+  margin: -.25rem calc(-1 * var(--row-inset));
+  padding: .25rem var(--row-inset);
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -49,10 +52,10 @@
   font-variant-numeric: tabular-nums;
 }
 .controls[inert] { opacity: .5; }
-.controls + button { flex-shrink: 0; }
+.controls ~ * { flex-shrink: 0; }
 .controls .definition span { color: var(--ink-2); }
 
-.controls h3 { display: flex; justify-content: space-between; padding-inline: var(--row-inset); margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+.controls h3 { display: flex; justify-content: space-between; margin: 0 0 .25rem; font-size: .8125rem; color: var(--muted); font-weight: 600; }
 .controls h3:not(:first-child) { margin-block-start: 1rem; }
 .controls .definition { gap: .25rem; line-height: 1.25rem; }
 .controls .summary { gap: .5rem; font-size: .8125rem; }
@@ -62,16 +65,23 @@
   .info.info[data-touch-guide] { display: none; }
 }
 
-.sign[data-side="line"] { color: var(--muted); }
-.size { margin: 0 var(--row-inset) .25rem; }
-.footer { display: flex; justify-content: space-between; gap: .5rem; padding-block-start: .5rem; }
+/* A line has no side, so its one mark stands between the two columns. */
+.sign[data-side="line"] { grid-column: 1 / -1; color: var(--muted); }
+/* The buttons' words, not their padding, meet the panel's edge. */
+.footer { display: flex; justify-content: space-between; gap: .5rem; margin-inline: -.75rem; padding-block-start: .5rem; }
 
 @media (hover: hover) and (pointer: fine) {
-  .panel.panel { inline-size: min(18.5rem, calc(100vw - 1.5rem)); padding-inline: .75rem; }
-  .controls { max-block-size: min(52dvh, 23rem); }
-  .controls h3:not(:first-child) { margin-block-start: .5rem; }
+  /* Wide enough for "Average entry & exit" on one line beside a scrollbar that takes its own room. */
+  .panel.panel { inline-size: min(18.5rem, calc(100vw - 1.5rem)); }
+  .panel.panel :global(.k-pop-title) { font-size: .9375rem; line-height: 1.25rem; }
+  /* Every row shows at once on a usual screen; a short one scrolls. */
+  .controls { max-block-size: min(60dvh, 31rem); }
+  .controls h3 { font-size: .75rem; line-height: 1rem; }
+  .controls h3:not(:first-child) { margin-block-start: .75rem; }
+  .controls strong { font-size: .8125rem; }
   .controls :is(.choice, .choice label, .sign) { min-block-size: 2rem; block-size: 2rem; }
-  .controls .choice { padding-inline: .5rem; }
-  .controls .size { margin-inline: .5rem; }
-  .controls .signs, .controls .key { grid-template-columns: repeat(2, 1.75rem); }
+  .controls .signs { grid-template-columns: repeat(2, 1.75rem); }
+  .controls .key { grid-template-columns: repeat(2, 1.75rem) auto; }
+  /* A press between two rows belongs to the row under it. */
+  .controls.controls .choice :global(.k-sw)::after { inset-block: -.1875rem; }
 }

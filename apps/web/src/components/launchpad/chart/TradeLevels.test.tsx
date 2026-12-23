@@ -258,6 +258,7 @@ test("Smart Money and Whale share one tape read and switch independently", async
   try {
     await render();
     await act(async () => settleQueries(client));
+    assert.ok([...host.querySelectorAll('[role="switch"]')].every(control => control.classList.contains("sm")), "a full-size switch is as tall as a desktop row, so it touches the next one");
     assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true", "Smart Money starts on at desktop widths");
     assert.equal(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-checked"), "false");
     assert.equal(output(), "Smart Money buy,Smart Money sell");

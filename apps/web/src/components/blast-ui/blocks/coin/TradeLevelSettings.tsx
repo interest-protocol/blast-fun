@@ -85,7 +85,7 @@ function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; 
   return <div data-ui-row="" className={styles.choice}>
     <label htmlFor={id}><HoverTip inPanel say={title} hint={description}><strong>{title}</strong></HoverTip><KeyPair title={title} /></label>
     <HoverTip inPanel say={keyNames[title].join(" · ")} hint={description}>
-      <Switch id={id} aria-label={title} aria-description={description} checked={setting.on} onCheckedChange={setting.toggle} />
+      <Switch size="sm" id={id} aria-label={title} aria-description={description} checked={setting.on} onCheckedChange={setting.toggle} />
     </HoverTip>
   </div>;
 }
@@ -97,7 +97,7 @@ function LineChoice({ line, info }: Readonly<{ line: KeyLine; info: boolean }>) 
     <label htmlFor={id}><HoverTip inPanel say={line.label} hint={line.hint}><strong>{line.label}</strong></HoverTip>
       <span className={styles.signs} aria-hidden="true"><span className={styles.sign} data-side="line"><span className={styles.line} /></span></span>
     </label>
-    <Switch id={id} aria-label={line.label} aria-description={line.hint} checked={line.on} onCheckedChange={line.toggle} />
+    <Switch size="sm" id={id} aria-label={line.label} aria-description={line.hint} checked={line.on} onCheckedChange={line.toggle} />
   </div>;
 }
 
@@ -199,7 +199,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
   const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={<PeopleIcon />} aria-label={label} title={label}>Overlays</DisclosureButton>;
-  const controls = <TraderChoices key={title} info={info} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
+  const controls = <TraderChoices key={title} info={info} phone={phone} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = info ? null : <OverlayFooter visibility={visibility} reset={reset} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>
     <KitSheetTrigger render={trigger} />
@@ -216,14 +216,19 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   </KitPopover>;
 }
 
-function TraderChoices({ info, visibility, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
+/** The smallest trade the chart marks, or what that choice means in the guide. */
+function TradeSize({ info, phone, size }: Readonly<{ info: boolean; phone: boolean; size: MinTradeChoice }>) {
+  return <>
+    <h3>Trade size</h3>
+    {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>
+      : <Seg aria-label="Smallest trade shown" size={phone ? "md" : "sm"} fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
+        value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
+  </>;
+}
+
+function TraderChoices({ info, phone, visibility, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; phone: boolean; allVenues?: boolean }>) {
   return <div className={styles.controls} inert={!info && visibility?.on === false}>
-    {size ? <>
-      <h3>Trade size</h3>
-      {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>
-        : <Seg aria-label="Smallest trade shown" className={styles.size} size="md" fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
-          value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
-    </> : null}
+    {size ? <TradeSize info={info} phone={phone} size={size} /> : null}
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
     {own && <Choice info={info} title="Your trades" hint="Your connected wallet's buys and sells" setting={own} />}
     {dev && <Choice info={info} title="Dev" hint="Dev buys and sells, vesting and transfers" setting={dev} />}

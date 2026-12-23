@@ -95,6 +95,7 @@ function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingW
  */
 function chartOf({ row, coin, timeframe, nowMs }: TrendingRowInput, c1: TrendingChange, dayChange: ReturnType<typeof changeView>): Pick<DesktopTrendingRow, "chartSay" | "chartTrend"> {
   if (coin.sparkPeriod === "Live") return { chartSay: "Live price", chartTrend: undefined };
+  if (coin.sparkPeriod === "Past") return { chartSay: `Price over its last ${coin.sparkSpan}`, chartTrend: "flat" };
   const period = coin.sparkPeriod ?? "24h";
   const change = period === timeframe ? (c1.note ? null : c1) : period === "24h" ? dayChange : null;
   return {
