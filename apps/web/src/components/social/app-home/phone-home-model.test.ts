@@ -260,6 +260,7 @@ test("with no trade yet the ticker names the coins moving now, the biggest rise 
   const shown = movers([view("A", -4_000), view("B", 500), view("C", null), view("D", 40_000)]);
   assert.deepEqual(shown.map((mover) => mover.symbol), ["D", "B", "A", "C"], "biggest rise, then the smaller one, then the fall, then a coin that has not moved");
   assert.equal(shown[0]?.href, "/c/D");
+  assert.equal(shown[0]?.opening?.symbol, "D", "a press can draw the coin's page at once");
   assert.equal(shown[3]?.change, null, "a coin with no move in the window shows no figure");
   assert.deepEqual(movers([]), [], "no board, no movers: the slot stays empty rather than report it");
 });

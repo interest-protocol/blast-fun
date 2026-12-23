@@ -394,6 +394,7 @@ function HintPill({ hint, onBlur, onFocus }: Readonly<{ hint: TickerHintView; on
       className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count ? `${hint.gold ? "gold" : "up"}-${half}` : ""}
+      destinationCoin={{ ...hint.coin, address: hint.coin.toneKey }}
       href={hint.coin.href}
       onBlur={onBlur}
       onFocus={onFocus}
@@ -420,6 +421,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
       className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
+      destinationCoin={{ ...buy.coin, logo: buy.coin.logo ?? null, address: buy.coin.toneKey }}
       href={buy.href}
       onBlur={onBlur}
       onFocus={onFocus}

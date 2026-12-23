@@ -107,6 +107,7 @@ export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVE
     href: view.href,
     logo: view.logo,
     change: view.change,
+    opening: view,
   }));
 }
 
