@@ -413,6 +413,7 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
 /** The step under way, in the button's words. */
 function creationStep({ preparing, checking, wallet }: CreationForm): string | null {
   if (preparing) return "Preparing your review…";
+  // eslint-disable-next-line blast-ui/loading-words -- the step of a press, on its button beside the ring
   if (checking) return "Checking transaction status…";
   return wallet.busy ? wallet.phase : null;
 }
