@@ -11,10 +11,11 @@ import { COST_BASIS_ROWS_PER_WALLET } from "@blast/server/modules/social/portfol
 /** A listed coin's figures as a stamp takes them. */
 export type ListedCoin = Readonly<{ coin_type: string; decimals: number; supply_atoms: string | null; price_usd: string | null }>;
 
-/** The coin's row when it is listed (a tracked pool's coin, `tracked_pool_only` in the holders read's `COIN_SQL`), else `not_found`. */
+/** The coin's row when it is listed (a tracked pool's coin, or a presale's once it is `migrated`, trading), else `not_found`. A curve launch has its own theses. */
 export async function readListedCoinRow(db: ReadableDatabase, coinType: string): Promise<CoinRow> {
   const coin = (await db.read<CoinRow>(COIN_SQL, [coinType])).rows[0];
-  if (!coin?.tracked_pool_only) throw new SocialRouteError("not_found");
+  const listed = coin && (coin.tracked_pool_only || (coin.presale_id !== null && coin.lifecycle === "migrated"));
+  if (!listed) throw new SocialRouteError("not_found");
   return coin;
 }
 

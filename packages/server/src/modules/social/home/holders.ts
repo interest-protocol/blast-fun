@@ -153,19 +153,20 @@ export function parseHoldersLimit(params: URLSearchParams): number {
  * A coin without a sale takes its live supply, else its total, else (a tracked pool coin) the node's circulating
  * supply, as Home's top 10 does.
  */
-export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id,
+export const COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals, c.pool_id, c.lifecycle,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
-    coalesce(cs.supply, cs.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
+    coalesce(cs.supply, cs.total_supply, ps.total_supply)::text AS supply, lp.pool_id AS launch_id, c.tracked_pool_only
   FROM ${HOME_EXACT_COIN_SOURCES} c
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN chain_read_v1.pools lp ON c.presale_id IS NULL AND lp.coin_type = c.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
+  LEFT JOIN chain_read_v1.presale_coin_supply ps ON c.presale_id IS NOT NULL AND ps.coin_type = c.sale_token
   WHERE c.source_id = coalesce((SELECT p.presale_id FROM ${SHOWN_PRESALES} p WHERE p.sale_token = $1 LIMIT 1), $1)
     AND c.sale_token = $1
   LIMIT 1`;
 assertChainReadThroughViews(COIN_SQL);
 
-export type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
+export type CoinRow = Readonly<{ presale_id: string | null; coin_type: string; sale_decimals: number; pool_id: string | null; lifecycle: string; price_usd: string | null; price_as_of_ms: string | null; supply: string | null; launch_id: string | null; tracked_pool_only: boolean }>;
 
 /** $1 account ids: those that share their portfolio. Read on the primary, inside `CONSENT_SQL`. */
 const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_accounts a
@@ -294,17 +295,31 @@ export const MOVED_PAST_BOUND_SQL = `
 assertChainReadThroughViews(MOVED_PAST_BOUND_SQL);
 const BALANCE_TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 
-/** Total dollars paid per whole token bought. Transfers and sales never enter either sum. */
-export function averageBuyUsd(rows: readonly Pick<CostBasisRow, "kind" | "coin_amount" | "usd_value">[], decimals: number): string | null {
+const isPresale = (row: Pick<CostBasisRow, "kind">) => row.kind === "presale_commit" || row.kind === "presale_claim";
+
+/**
+ * Dollars paid per whole token bought, over the buys and the presale claims, a claim at what its commitments paid
+ * less its refund (the cost book's rule). Transfers and sales never enter either sum. Null when any purchase's
+ * dollars or tokens are unknown, or none was made.
+ */
+export function averageBuyUsd(rows: readonly CostBasisRow[], decimals: number): string | null {
+  if (boughtForNothing(payingFills(rows))) return null;
   let total = ZERO_EXACT;
   let atoms = 0n;
   for (const row of rows) {
     if (row.kind === "trade_unresolved") return null;
+    // The book takes an amount it cannot read for none.
+    if (row.kind === "presale_claim" && (atomsOf(row.coin_amount) === null || atomsOf(row.quote_refund) === null)) return null;
     if (row.kind !== "trade_buy") continue;
     const usd = exactDecimal(row.usd_value);
     if (!usd?.n || !row.coin_amount || !/^[1-9][0-9]*$/.test(row.coin_amount)) return null;
     total = addExact(total, usd);
     atoms += BigInt(row.coin_amount);
+  }
+  for (const claim of costBasisBook({ rows: rows.filter(isPresale), truncated: false }).presales.values()) {
+    if (claim.unknown) return null;
+    total = addExact(total, { n: claim.basis, scale: 18 });
+    atoms += claim.tokens;
   }
   return quotePerToken(total.n, total.scale, atoms.toString(), decimals);
 }
@@ -409,20 +424,32 @@ type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly HolderFill[]>
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
 
 /** A public position today does not grant attribution of an acquisition made before linking or sharing. */
-function acquiredBeforeNaming(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, kinds: readonly string[]) {
-  return holder.account_id !== null && fills.some(fill =>
-    kinds.includes(fill.kind) && !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity)));
+function filledBeforeNaming(fill: HolderFill, namedFrom: ReadonlyMap<string, number>) {
+  return !(Number(fill.timestamp_ms) >= (namedFrom.get(fill.actor) ?? Infinity));
 }
 
+function acquiredBeforeNaming(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, kinds: readonly string[]) {
+  return holder.account_id !== null && fills.some(fill => kinds.includes(fill.kind) && filledBeforeNaming(fill, namedFrom));
+}
+
+/**
+ * The holder's average buy. A named holder's buy made before its naming withholds the figure; a presale it entered
+ * or claimed before then is left out, that wallet's alone.
+ */
 function buyPriceOf(holder: HolderRow, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, decimals: number) {
+  if (holder.account_id === null) return averageBuyUsd(fills, decimals);
   if (acquiredBeforeNaming(holder, fills, namedFrom, ["trade_buy"])) return null;
-  return averageBuyUsd(fills, decimals);
+  const hidden = new Set(fills.filter(fill => isPresale(fill) && filledBeforeNaming(fill, namedFrom)).map(saleWalletKey));
+  return averageBuyUsd(fills.filter(fill => !isPresale(fill) || !hidden.has(saleWalletKey(fill))), decimals);
 }
 
 const ACQUISITION_KINDS = ["trade_buy", "presale_claim"];
 /** The rows that paid for an acquisition: a claim spends commitments made before it. */
 const PAYING_KINDS = [...ACQUISITION_KINDS, "presale_commit"];
 const UNKNOWN_BUYS = Object.freeze({ bought_usd: null, first_buy_ms: null });
+
+/** Whether the request hides buys or claims, which every bought figure would tell. */
+const buysHidden = (context: HoldersReadContext) => ACQUISITION_KINDS.some((kind) => context.hiddenKinds.includes(kind));
 
 /** When the holder first bought or claimed tokens of the coin; null when it never did. A refund-only claim delivered nothing. */
 export function firstBuyMs(fills: readonly Pick<HolderFill, "kind" | "coin_amount" | "timestamp_ms">[]): number | null {
@@ -455,8 +482,8 @@ export function payingFills<F extends PayingFill>(fills: readonly F[]): readonly
   return fills.filter(fill => fill.kind === "trade_buy" || deliveredClaim(fill) || (fill.kind === "presale_commit" && claimed.has(saleWalletKey(fill))));
 }
 
-/** A buy, or a commitment that paid for a claim, stamped at no dollars, which `averageBuyUsd` also takes for unpriced. */
-function boughtForNothing(paying: readonly HolderFill[]) {
+/** A buy, or a commitment that paid for a claim, stamped at no dollars: unpriced, never free. */
+function boughtForNothing(paying: readonly CostBasisRow[]) {
   return paying.some(fill => fill.kind !== "presale_claim" && exactDecimal(fill.usd_value)?.n === 0n);
 }
 
@@ -468,7 +495,7 @@ function boughtForNothing(paying: readonly HolderFill[]) {
  */
 function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBasisBook | null, fills: readonly HolderFill[], namedFrom: ReadonlyMap<string, number>, key: string) {
   if (!context.buys) return {};
-  if (book === null || ACQUISITION_KINDS.some(kind => context.hiddenKinds.includes(kind))
+  if (book === null || buysHidden(context)
     || boughtForNothing(payingFills(fills)) || acquiredBeforeNaming(row, payingFills(fills), namedFrom, PAYING_KINDS)) return UNKNOWN_BUYS;
   const bought = coinBoughtUsd(book, key);
   return bought === null ? UNKNOWN_BUYS : { bought_usd: bought, first_buy_ms: firstBuyMs(fills) };
@@ -477,7 +504,7 @@ function boughtFields(context: HoldersReadContext, row: HolderRow, book: CostBas
 function buyFields(context: HoldersReadContext, row: HolderRow, ledgers: HolderLedgers | null, namedFrom: ReadonlyMap<string, number>, decimals: number) {
   if (!context.averageBuy) return {};
   const fills = ledgers?.rows.get(row.who);
-  if (!fills || context.hiddenKinds.includes("trade_buy") || ledgers?.unknown.has(row.who)) return { average_buy_usd: null };
+  if (!fills || buysHidden(context) || ledgers?.unknown.has(row.who)) return { average_buy_usd: null };
   return { average_buy_usd: buyPriceOf(row, fills, namedFrom, decimals) };
 }
 

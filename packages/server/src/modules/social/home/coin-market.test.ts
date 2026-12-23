@@ -191,8 +191,10 @@ test("the holders path asks for the why fields only when told to", () => {
   assert.equal(new URLSearchParams(socialHomeHoldersPath(coin, 10, { why: true }).split("?")[1]).get("why"), "1");
 });
 
+const purchase = { asset_id: "sale", presale_id: "sale", actor: "0xa1", quote_amount: "0", quote_refund: null, coin_amount: "2000000", usd_value: "0.0006" };
+
 test("average buy counts the dollars and tokens of filled purchases only", () => {
-  const fill = { kind: "trade_buy", coin_amount: "2000000", usd_value: "0.0006" } as const;
+  const fill = { ...purchase, kind: "trade_buy" } as const;
   assert.equal(averageBuyUsd([fill], 6), "0.0003");
   const more = { ...fill, coin_amount: "8000000", usd_value: "0.0094" };
   const sale = { ...fill, kind: "trade_sell", usd_value: null } as const;
@@ -206,6 +208,21 @@ test("average buy counts the dollars and tokens of filled purchases only", () =>
   for (const bad of ["avg_buy=0", "avg_buy=1&avg_buy=1"]) {
     assert.throws(() => parseHoldersAverageBuy(new URLSearchParams(bad)), invalid("avg_buy"));
   }
+});
+
+test("average buy counts a presale claim at what its commitments paid, less the refund", () => {
+  const commit = { ...purchase, kind: "presale_commit", quote_amount: "100", coin_amount: null, usd_value: "0.008" } as const;
+  const claim = { ...purchase, kind: "presale_claim", quote_refund: "25", coin_amount: "20000000", usd_value: null } as const;
+  // $0.008 less a quarter refunded is $0.006 for 20 tokens.
+  assert.equal(averageBuyUsd([commit, claim], 6), "0.0003");
+  const buy = { ...purchase, kind: "trade_buy", coin_amount: "20000000", usd_value: "0.01" } as const;
+  assert.equal(averageBuyUsd([commit, claim, buy], 6), "0.0004");
+  assert.equal(averageBuyUsd([commit, { ...claim, quote_refund: "100", coin_amount: "0" }, buy], 6), "0.0005", "a refund bought nothing");
+  // Unknown, never free: no commitment read, one with no dollars, one stamped at none.
+  assert.equal(averageBuyUsd([claim, buy], 6), null);
+  assert.equal(averageBuyUsd([{ ...commit, usd_value: null }, claim, buy], 6), null);
+  assert.equal(averageBuyUsd([{ ...commit, usd_value: "0" }, claim, buy], 6), null);
+  for (const missing of [{ coin_amount: null }, { quote_refund: null }]) assert.equal(averageBuyUsd([commit, { ...claim, ...missing }, buy], 6), null);
 });
 
 test("holder ranks are opt-in and bounded without revealing account identifiers", () => {
