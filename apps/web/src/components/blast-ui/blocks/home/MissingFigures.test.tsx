@@ -59,6 +59,37 @@ test("Home buy and sell cues preserve cents and use native amounts when USD is u
   assert.equal(popView({ id: 4, side: "buy", usd: null, quote: null }).text, "Buy");
 });
 
+test("a coin with a price and no market cap leads with its price on every row and card, with no dash", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const props = { quickBuy: null, onQuickBuy: () => {} };
+  const solo = { marketCap: null, soloPrice: "$3.5", priceUsd: "3.5", activity: undefined, stats: undefined };
+  await act(async () => root.render(<>
+    <div><DesktopCoinRow coin={{ ...priced, ...solo }} lane="graduated" {...props} /></div>
+    <div><PhoneCoinRow coin={{ ...BOARD_NEW[0]!, ...solo }} lane="new" {...props} /></div>
+    <div><PhoneCoinRow coin={{ ...BOARD_GRADUATED[0]!, ...solo }} lane="graduated" {...props} /></div>
+    <div><PhoneCoinCard coin={{ ...BOARD_GRADUATED[0]!, ...solo }} {...props} /></div>
+    <div><DesktopCoinCard coin={{ ...priced, ...solo }} {...props} /></div>
+  </>));
+  for (const view of container.children) {
+    assert.match(view.textContent ?? "", /\$3\.5/);
+    assert.doesNotMatch(view.textContent ?? "", /—|market cap/i);
+    const spoken = [...view.querySelectorAll("*")].flatMap((node) => ["aria-label", "aria-description", "title"].map((name) => node.getAttribute(name) ?? "")).join(" ");
+    assert.doesNotMatch(spoken, /market cap/i);
+    assert.doesNotMatch(view.querySelector("a[aria-description]")?.getAttribute("aria-description") ?? "", /\$3\.5/, "the price is spoken once");
+  }
+  // The table keeps its Market cap cell empty; the coin's byline holds the price for widths without a Price column.
+  const row = { coin: { ...priced, ...solo }, rank: 1, sub: "SUI", blast: false, price: { text: "$3.5", say: "$3.5" }, c1: null, c2: null, chartSay: "", volume: null, holders: null, trades: null, quickBuy: null };
+  await act(async () => root.render(<DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity={false} rows={[row]} sort={null} onSort={() => {}} onQuickBuy={() => {}} />));
+  assert.match(container.querySelector('[class*="narrowPrice"]')?.textContent ?? "", /^Price .*\$3\.5/);
+  assert.match(container.querySelector(".tr-r .tr-cap")?.textContent ?? "", /^No market cap for this coin here/);
+  const lapsed = { ...row, coin: { ...row.coin, soloPrice: null, priceUsd: null }, price: null };
+  await act(async () => root.render(<DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity={false} rows={[lapsed]} sort={null} onSort={() => {}} onQuickBuy={() => {}} />));
+  for (const cell of [".tr-cap", ".tr-pr"]) assert.match(container.querySelector(`.tr-r ${cell}`)?.textContent ?? "", /^No price for .+ right now/);
+});
+
 test("every row shows what a move covers when that is less than the window", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);

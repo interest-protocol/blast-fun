@@ -27,7 +27,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
@@ -167,10 +167,11 @@ function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }:
  */
 function RowFigures({ coin, before, pop, tick }: Readonly<{ coin: DesktopCoin; before: Before; pop?: TradePop | null; tick: number }>) {
   if (coin.presale && !coin.marketCap) return <SaleRaiseFigures presale={coin.presale} />;
+  const lead = leadFigure(coin);
   return (
-    <span aria-hidden="true" className="num lr-end" data-cap={coin.marketCap} data-change={Boolean(coin.change)}>
+    <span aria-hidden="true" className="num lr-end" data-cap={lead?.text} data-change={Boolean(coin.change)}>
       {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-      {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
+      {lead ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={lead.text} tick={tick} /></span> : null}
       {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash period={coin.change.period} text={coin.change.text} tick={tick} /> : null}
     </span>
   );
@@ -181,7 +182,7 @@ function RowFigures({ coin, before, pop, tick }: Readonly<{ coin: DesktopCoin; b
  * the digits that moved. React's "previous render" pattern: state updated during render.
  */
 function useBefore(coin: DesktopCoin, tick: number): Before {
-  const now = { marketCap: coin.marketCap ?? undefined, change: coin.change?.text };
+  const now = { marketCap: leadFigure(coin)?.text, change: coin.change?.text };
   const [seen, setSeen] = useState<Readonly<{ tick: number; now: Before; before: Before }>>({ tick, now, before: {} });
   if (seen.tick !== tick) {
     const next = { tick, now, before: seen.now };

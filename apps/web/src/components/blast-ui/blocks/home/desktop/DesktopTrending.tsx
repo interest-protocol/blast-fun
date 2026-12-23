@@ -27,7 +27,7 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
@@ -217,6 +217,19 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
+/** Why a row has no market cap. A coin with only a price here shows it in its Price column, or its byline (`narrowPrice`). */
+function capNote({ coin, detailsPending }: DesktopTrendingRow): string {
+  if (detailsPending) return "Market cap unavailable";
+  if (coin.soloPrice === null) return missingMarketCap(coin).note;
+  if (coin.soloPrice) return "No market cap for this coin here";
+  return coin.priceUsd ? "Market cap unavailable" : "No market cap until this coin has a price";
+}
+
+function priceNote({ coin, detailsPending }: DesktopTrendingRow): string {
+  if (detailsPending) return "Price unavailable";
+  return coin.soloPrice === null ? missingMarketCap(coin).note : "No price for this coin yet";
+}
+
 function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<{
   row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
 }>) {
@@ -230,7 +243,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
       <SparkCell row={row} />
-      <Figure className="tr-cap" notable={notable?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending}
+      <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
         say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}>
         <span className={styles.stage}>{launchStage(coin, row.blast)}</span>
       </Figure>
@@ -238,7 +251,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
       <VolumeCell onQuickBuy={onQuickBuy} notable={notable?.volume} row={row} timeframe={timeframe} />
       <HoldersCell change={coin.holderChange} count={coin.holders} notable={notable?.holders} pending={pending} text={row.holders} />
-      <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
+      <Figure className="tr-pr" note={priceNote(row)} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
       {liquidity ? <LiquidityCell pending={pending} notable={notable?.liquidity} row={row} /> : null}
       <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
       {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
@@ -309,6 +322,7 @@ function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; bo
       {/* The tag takes room from the age, which steps out whole: the space before its dot is the only break. */}
       <span className={clsx(styles.identity, boosted && styles.beside)}>{boosted ? row.sub.replace(" · ", " ·\u00a0") : row.sub}</span>
       {boosted && <PaidMark />}
+      {coin.soloPrice ? <span className={clsx("num", styles.narrowPrice)}><span className="vh">Price </span><LiveRollText text={coin.soloPrice} /></span> : null}
       <NarrowActivity row={row} />
       {creator}
       <span className={styles.inlineHolders}>
