@@ -17,6 +17,13 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { addTreasuryPayment, type TreasuryPayment } from "../promotions/payment.ts";
 
 export type PublisherTransaction = Readonly<{ transaction: string; digest: string }>;
+type HandedOver = Pick<LaunchPostQuantumDelivery["coin"], "ticket" | "sealed_treasury_cap">;
+export type WorkerHandoff = PublisherTransaction & Readonly<{
+  /** The coin's references as this handoff takes them, once an earlier one that failed has moved them on. */
+  moved?: HandedOver;
+  /** What the treasury is due of a fee the creator pays with the launch, not before (`treasuryShare`). */
+  treasuryMist?: string;
+}>;
 
 export type EffectsTransaction = SuiClientTypes.Transaction<{ effects: true; objectTypes: true }>;
 const PUBLISH_GAS_BUDGET = 2_000_000_000n;
@@ -159,9 +166,10 @@ export function readPinnedPublication(published: EffectsTransaction, terms: Laun
 }
 
 /**
- * What a prepaid fee leaves for the treasury: the fee without the gas its
- * publication used and the most the handoff may use. The creator pays the
- * worker, not the treasury, so that a failed publication can be refunded.
+ * What a post-quantum fee leaves for the treasury: the fee without the gas its
+ * publication used and the most the handoff may use. A prepaid fee goes to the
+ * worker, not the treasury, so that a failed publication can be refunded; the
+ * handoff then sends this on. A fee paid with the launch is split there.
  */
 export function treasuryShare(feeMist: string, published: EffectsTransaction): bigint {
   const { computationCost, storageCost, storageRebate } = published.effects.gasUsed;
@@ -169,7 +177,7 @@ export function treasuryShare(feeMist: string, published: EffectsTransaction): b
   return share > 0n ? share : 0n;
 }
 
-export function workerHandoffTransaction(coin: LaunchPostQuantumDelivery["coin"], recipient: string, payment: Pick<TreasuryPayment, "treasury" | "amountMist"> | null = null): Transaction {
+export function workerHandoffTransaction(coin: HandedOver, recipient: string, payment: Pick<TreasuryPayment, "treasury" | "amountMist"> | null = null): Transaction {
   const tx = new Transaction();
   const owned = ({ object_id, version, digest }: LaunchOwnedObject) => tx.objectRef({ objectId: object_id, version, digest });
   tx.transferObjects([owned(coin.ticket), owned(coin.sealed_treasury_cap)], recipient);
@@ -177,8 +185,20 @@ export function workerHandoffTransaction(coin: LaunchPostQuantumDelivery["coin"]
   return tx;
 }
 
-export function readWorkerHandoff(publication: LaunchPostQuantumDelivery, delivered: EffectsTransaction, recipient: string): LaunchPostQuantumDelivery {
+/** What a handoff that failed leaves the worker: Sui moves an owned object to a new version even when the transaction aborts. */
+export function afterFailedHandoff(coin: HandedOver, failed: EffectsTransaction): HandedOver {
+  function kept(object: LaunchOwnedObject): LaunchOwnedObject {
+    const change = failed.effects.changedObjects.find((entry) => entry.objectId === object.object_id);
+    if (!change?.outputVersion || !change.outputDigest) throw new SocialRouteError("publish_unavailable");
+    return { object_id: object.object_id, version: change.outputVersion, digest: change.outputDigest };
+  }
+
+  return { ticket: kept(coin.ticket), sealed_treasury_cap: kept(coin.sealed_treasury_cap) };
+}
+
+export function readWorkerHandoff(publication: LaunchPostQuantumDelivery, handoff: WorkerHandoff, delivered: EffectsTransaction, recipient: string): LaunchPostQuantumDelivery {
   const effects = delivered.effects;
+  const sent = handoff.moved ?? publication.coin;
   function received(object: LaunchOwnedObject): LaunchOwnedObject {
     const change = effects.changedObjects.find((entry) => entry.objectId === object.object_id);
     if (!change || change.inputVersion !== object.version || change.inputDigest !== object.digest ||
@@ -189,5 +209,5 @@ export function readWorkerHandoff(publication: LaunchPostQuantumDelivery, delive
     return { object_id: object.object_id, version: change.outputVersion, digest: change.outputDigest };
   }
 
-  return { ...publication, coin: { ...publication.coin, ticket: received(publication.coin.ticket), sealed_treasury_cap: received(publication.coin.sealed_treasury_cap) } };
+  return { ...publication, coin: { ...publication.coin, ticket: received(sent.ticket), sealed_treasury_cap: received(sent.sealed_treasury_cap) } };
 }

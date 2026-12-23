@@ -251,7 +251,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         }));
         if (delivered.$kind !== "Transaction") throw new LaunchStepError("launch_ticket_not_delivered");
         const coin = readWorkerPublication({ deployment, fingerprint: saved.plan.deployment_fingerprint, terms: worker, published: result.Transaction });
-        return readWorkerHandoff(coin, delivered.Transaction, publication.creator).coin;
+        return readWorkerHandoff(coin, worker.handoff, delivered.Transaction, publication.creator).coin;
       },
       findBlockedTerm,
       async sponsorCreation({ transaction, validBeforeMs, ...request }) {

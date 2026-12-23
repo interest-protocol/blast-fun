@@ -7,7 +7,7 @@ import { launchPostQuantumDeliverySchema, type LaunchPostQuantumTerms } from "@b
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import type { SocialRequestContext } from "../route-kit/route.ts";
-import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, treasuryShare, workerHandoffTransaction, type EffectsTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
+import { afterFailedHandoff, HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, treasuryShare, workerHandoffTransaction, type EffectsTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
 import {
   postQuantumQuotaDay,
   recordSupersededPlan,
@@ -187,15 +187,18 @@ export async function deliverPostQuantum(context: Write, signal: AbortSignal, dr
   const expired = prior && result === null && await publisher.expiredWithoutExecution(prior, signal);
   const handoff = prior && result?.$kind !== "FailedTransaction" && !expired ? prior :
     await (async () => {
-      const payment = publisher.treasury && terms?.prepayment
-        ? { treasury: publisher.treasury, amountMist: treasuryShare(terms.fee_mist, published) } : null;
-      const proposed = await publisher.prepare(workerHandoffTransaction(publication.coin, creator, payment), signal, HANDOFF_GAS_BUDGET);
+      const moved = result?.$kind === "FailedTransaction" ? afterFailedHandoff(prior?.moved ?? publication.coin, result.FailedTransaction) : prior?.moved;
+      const share = terms ? treasuryShare(terms.fee_mist, published) : 0n;
+      // Once a handoff has failed the next one only delivers: a payment must never keep a paid coin from its creator.
+      const payment = publisher.treasury && terms?.prepayment && !moved ? { treasury: publisher.treasury, amountMist: share } : null;
+      const built = await publisher.prepare(workerHandoffTransaction(moved ?? publication.coin, creator, payment), signal, HANDOFF_GAS_BUDGET);
+      const proposed = { ...built, ...(moved ? { moved } : {}), ...(terms?.prepayment ? {} : { treasuryMist: share.toString() }) };
       return context.transaction((social) => saveWorkerHandoff(social, {
         accountId: draft.accountId, draftId: draft.draftId, publicationDigest: digest, proposed, replaces: prior?.digest ?? null,
       }), { label: "social.launch_post_quantum_handoff" });
     })();
   const effects = result?.$kind === "Transaction" ? result.Transaction : await publisher.execute(handoff, signal);
-  const delivery = readWorkerHandoff(publication, effects, creator);
+  const delivery = readWorkerHandoff(publication, handoff, effects, creator);
   return context.transaction((social) => saveWorkerDelivery(social, {
     accountId: draft.accountId, draftId: draft.draftId, publicationDigest: digest, handoffDigest: handoff.digest, delivery,
   }), { label: "social.launch_post_quantum_delivery" });

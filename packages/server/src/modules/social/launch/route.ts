@@ -74,7 +74,7 @@ import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-c
 import type { LandedPlan, LandedPlanRead, ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchRulesForClient } from "./rules.ts";
 import { deploymentIdentity, observeSuperseded } from "./superseded.ts";
-import { launchStepTransaction, type LaunchFee } from "@blast/server/modules/social/launch/chain.ts";
+import { launchStepTransaction, type LaunchFee, type LaunchStepInput } from "@blast/server/modules/social/launch/chain.ts";
 import {
   assertRoutedLaunchRuns,
   assertRoutingCurrent,
@@ -111,6 +111,7 @@ import {
   saveWorkerDelivery,
   type LaunchCreatorX,
   type LaunchPublication,
+  type PostQuantumPublication,
   type LaunchStepPlan,
   setLaunchCover,
   setLaunchLogo,
@@ -651,12 +652,26 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return publication ? BigInt(publication.launchFeeMist ?? 0) : dependencies.launchFee.currentMist();
   }
 
-  /** The fee a publish request pays: the one it names, which must be the one owed. A page from before the fee names none and starts a launch without it. */
-  async function agreedLaunchFee(publication: LaunchPublication | null, named: string | undefined): Promise<LaunchFee | null> {
+  /**
+   * The fee a publish request pays: the one it names, which must be the one
+   * owed. A page from before the fee names none: it starts a launch without
+   * it, and is refused a launch begun with one, which it may never have shown.
+   */
+  async function agreedLaunchFee(publication: LaunchPublication | null, step: (typeof LAUNCH_PUBLISH_STEPS)[number], named: string | undefined): Promise<LaunchFee | null> {
     if (!dependencies.launchFee || (!publication && named === undefined)) return null;
     const amountMist = await launchFeeMist(publication);
-    if (named !== undefined && BigInt(named) !== amountMist) throw new SocialRouteError("price_changed", { extra: { launch_fee: amountMist.toString() } });
+    if (step !== "register_currency" && BigInt(named ?? 0) !== amountMist) throw new SocialRouteError("price_changed", { extra: { launch_fee: amountMist.toString() } });
     return amountMist > 0n ? { treasury: dependencies.launchFee.treasury, amountMist } : null;
+  }
+
+  /** Who a launch pays. A post-quantum fee not paid before is split: the worker keeps its costs, the treasury gets the rest. */
+  function feesAtLaunch(postQuantum: PostQuantumPublication | undefined, launchFee: LaunchFee | null): Pick<LaunchStepInput, "postQuantum" | "launchFee"> {
+    const share = BigInt(postQuantum?.handoff?.treasuryMist ?? 0);
+    if (!postQuantum || !dependencies.launchFee || share === 0n) return { postQuantum, launchFee };
+    return {
+      postQuantum: { worker: postQuantum.worker, fee_mist: String(BigInt(postQuantum.fee_mist) - share) },
+      launchFee: { treasury: dependencies.launchFee.treasury, amountMist: share },
+    };
   }
 
   async function respond(context: Context, row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
@@ -1700,7 +1715,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const { step, fee: requestedFee, quotes } = publish;
         if (step === "publish_coin" && row.publication?.postQuantum) throw new SocialRouteError("draft_published");
         const postQuantum = feeAtLaunch(row.publication);
-        const launchFee = await agreedLaunchFee(row.publication, publish.launchFee);
+        const launchFee = await agreedLaunchFee(row.publication, step, publish.launchFee);
         const fundingRules = withFee(current, postQuantum?.fee_mist ?? launchFee?.amountMist ?? 0n);
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
@@ -1714,7 +1729,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const coin = await verifiedCoin(context, row, step, body.coin, creator);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
         const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
-          creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored", postQuantum, launchFee, routing: buildRouting });
+          creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored", ...feesAtLaunch(postQuantum, launchFee), routing: buildRouting });
         await assertRoutedRuns(context, transaction, creator, buildRouting, buildRefusal(step, fee, creator, draft, fundingRules, held, routing));
         const executable = await executablePlan(context, transaction, step, fee, creator, draft, fundingRules, held, routing, buildRouting);
         const plan: LaunchPublishPlan = { draft_id: row.draftId, version: row.version,

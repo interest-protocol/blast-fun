@@ -140,15 +140,19 @@ Beside it Blast charges one of two prices, both set on the
     Resetting the draft agrees the current price again.
   - A page that names another price gets `409 price_changed` with the current
     `launch_fee`, and nothing is built. A page that names none, from before the
-    fee, starts a launch without it.
+    fee, starts a launch without it, and gets the same refusal for one begun
+    with a fee, which it may never have shown.
 - **A post-quantum coin** costs its own price instead, never both. The creator
   pays the worker before it publishes the coin, so that a publication that fails
   can be refunded. When the worker hands the coin over, the same transaction
   sends the treasury what is left: the fee, less the gas the publication used
   (about 1.1 SUI) and less 0.1 SUI for the handover. A price below that leaves
-  nothing to send, and the worker pays the rest of the gas from its own SUI. An
-  agreed price that is no longer current answers `409 price_changed` with
-  `post_quantum`, the current terms.
+  nothing to send, and the worker pays the rest of the gas from its own SUI. A
+  page from before prepayment has the creator pay in `create_launch` instead,
+  which splits the price the same way. If a handover fails on chain, the next
+  one only delivers the coin and the worker keeps the fee. An agreed price that
+  is no longer current answers `409 price_changed` with `post_quantum`, the
+  current terms.
 
 The 2 SUI the page asks a wallet to hold is not a price. It is kept back for
 the network fees, and what they do not use stays in the wallet.

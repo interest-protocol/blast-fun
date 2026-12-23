@@ -1622,6 +1622,7 @@ for (const prepaid of [false, true]) test(`post-quantum final launch charges onl
       preparePublication: async (transaction) => ({
         transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: launchDigest,
       }),
+      launchFee: { treasury: OBJECT("7a"), currentMist: async () => 5_000_000_000n },
     });
     const draft = await finishedDraft(routes, png, id, named({ first_buy: 0 }));
     const publish = (step: string, coin: object) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
@@ -1638,7 +1639,7 @@ for (const prepaid of [false, true]) test(`post-quantum final launch charges onl
         creator: KAI.wallet,
         fee: "wallet",
         steps: { publish_coin: { digest: publishDigest } },
-        postQuantum: { ...terms, handoff: { digest: handoffDigest },
+        postQuantum: { ...terms, handoff: { digest: handoffDigest, ...(prepaid ? {} : { treasuryMist: "234567890" }) },
           ...(prepaid ? { prepayment: { state: "paid", payment: { digest: DIGEST } }, delivery: { coin: { coin_type: COIN } } } : {}) },
       }),
     ]);
@@ -1660,10 +1661,11 @@ for (const prepaid of [false, true]) test(`post-quantum final launch charges onl
       const workerAddress = workerPayment.arguments[1];
       assert.equal(workerAddress?.$kind, "Input");
       assert.equal(bcs.Address.parse(Buffer.from(tx.inputs[workerAddress.Input]!.Pure!.bytes, "base64")), terms.worker);
-      const spend = tx.commands.find((command) => command.$kind === "$Intent" && command.$Intent.name === "CoinWithBalance" &&
-        String(command.$Intent.data.balance) === feeMist);
-      assert.ok(spend, "the publishing fee is included in the final user transaction");
     }
+    const spent = tx.commands.flatMap((command) => command.$Intent ? [String(command.$Intent.data.balance)] : []).filter((amount) => amount !== "0");
+    assert.deepEqual(spent, prepaid ? [] : ["234567890", "1000000000"], "the worker keeps its costs and the treasury gets the rest of the same fee");
+    const treasury = toBase64(bcs.Address.serialize(OBJECT("7a")).toBytes());
+    assert.equal(JSON.stringify(tx.inputs).includes(treasury), !prepaid);
 
     await refusal(await routes.draft.PUT(request(KAI.did, path(id), {
       method: "PUT", json: { version: draft.version, draft: named({ first_buy: 10 }) },
@@ -2616,7 +2618,7 @@ for (const full of [false, true]) test(`prepayment is pinned, resumed and refund
   }));
 
 test("a launch keeps the fee agreed when its coin was published, whatever the price becomes", { skip }, () =>
-  withDatabase(async ({ routes: make, png }) => {
+  withDatabase(async ({ admin, routes: make, png }) => {
     const treasury = OBJECT("7a");
     let price = 2_000_000_000n;
     const routes = make({ launchFee: { treasury, currentMist: async () => price }, ownedBalance: async () => 10_000_000_000n });
@@ -2652,7 +2654,10 @@ test("a launch keeps the fee agreed when its coin was published, whatever the pr
     await ok<LaunchPublishPlan>(await priced.publish({ step: "register_currency", coin: registration }));
     const other = await refusal(await priced.publish({ step: "create_launch", coin, launch_fee: "9000000000" }), 409, "price_changed");
     assert.equal(other.launch_fee, "3000000000");
-    assert.deepEqual(await priced.paid(), [true, ["3000000000"]]);
+    // A tab from before the fee, open since the draft was free, may never have shown it.
+    await refusal(await priced.publish({ step: "create_launch", coin }), 409, "price_changed");
+    assert.deepEqual(await priced.paid({ launch_fee: "3000000000" }), [true, ["3000000000"]]);
+    await refusal(await priced.publish({ step: "create_launch", coin }), 409, "price_changed");
 
     // Begun by a page from before the fee: it stays free, also for a page that knows of it.
     const older = await started(uuid(0x151));
@@ -2660,6 +2665,17 @@ test("a launch keeps the fee agreed when its coin was published, whatever the pr
     assert.deepEqual(await older.shown(), ["0", "0"]);
     await ok<LaunchPublishPlan>(await older.publish({ step: "register_currency", coin: registration }));
     assert.deepEqual(await older.paid({ launch_fee: "0" }), [false, []]);
+
+    // Two tabs publish one coin at once, each past the checks above before the other is stored: only one price can win.
+    const racedId = uuid(0x152);
+    const { version } = await finishedDraft(routes, png, racedId, named({ first_buy: 0 }));
+    const plan: LaunchPublishPlan = { draft_id: racedId, version, deployment_fingerprint: deploymentFingerprint(DEPLOYMENT), launchpad_original_package_id: launchpadDeployment(DEPLOYMENT).originalPackageId,
+      core_original_package_id: DEPLOYMENT.packages.core.originalPackageId, steps: [{ kind: "publish_coin", transaction: "{}" }] };
+    const save = (price: { launchFeeMist?: string }) => withTransaction(admin, (tx) =>
+      saveLaunchPublication(tx.forModule("social"), KAI.id, racedId, version, KAI.wallet, "wallet", "publish_coin", { digest: DIGEST, plan }, null, null, price));
+    await save({ launchFeeMist: "4000000000" });
+    await assert.rejects(save({}), { code: "price_changed" });
+    assert.equal((await save({ launchFeeMist: "4000000000" })).digest, DIGEST);
   }));
 
 test("a Blast wallet pays its first buy from another coin; other steps and wallets cannot, and an expired, unrouted or aborted plan is replaced", { skip }, () =>
