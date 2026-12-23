@@ -54,10 +54,11 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
   undo?: string | null;
   fixRequest?: number;
 }>) {
-  const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest);
+  const filled = rows.filter((row) => row.address || row.amount).length;
+  const searchable = filled >= SEARCH_FROM;
+  const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest, searchable);
   const position = new Map(rows.map((row, at) => [row.id, at + 1]));
   const column = amountColumn(amounts, each);
-  const filled = rows.filter((row) => row.address || row.amount).length;
   const appendable = view === "added" && !query;
   function add() {
     setFocus(handlers.onAdd());
@@ -67,7 +68,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
 
   return (
     <div className={styles.rows} data-amounts={column}>
-      <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
+      <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
       {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
       {column ? (
         <div className={styles.rowHead} aria-hidden="true">
@@ -122,11 +123,13 @@ function amountColumn(typed: boolean, each: string | null): "typed" | "same" | u
  * applies falls back by itself (the last row fixed, or amounts turned off). `fixRequest` going
  * up opens the rows to fix on the first of them.
  */
-function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, fixRequest: number) {
+function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, WalletRowNote>, amounts: boolean, fixRequest: number, searchable: boolean) {
   const [page, setPage] = useState(0);
   const [chosenView, setChosenView] = useState<RowsView>("added");
   const [order, setOrder] = useState<readonly number[] | null>(null);
-  const [query, setQuery] = useState("");
+  const [typed, setQuery] = useState("");
+  // A search whose field is gone would hide wallets that Send still pays.
+  const query = searchable ? typed : "";
   const [focus, setFocus] = useState<number | null>(null);
   const [seenFix, setSeenFix] = useState(fixRequest);
   const issues = new Set([...notes].flatMap(([id, note]) => (note.kind === "issue" ? [id] : [])));

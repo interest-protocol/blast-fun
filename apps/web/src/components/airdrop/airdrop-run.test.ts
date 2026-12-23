@@ -56,7 +56,7 @@ function fake(options: Partial<{ execute: (digest: string, call: number) => Chai
   return { deps, signed, sent, saved, built };
 }
 
-const START = () => newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", decimals: 0, recipients: wallets(5), batchSize: 2 });
+const START = () => newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "PIP", decimals: 0, recipients: wallets(5), batchSize: 2 });
 
 test("the first batch sets aside what the rest need, then the rest run and every batch is recorded sent", async () => {
   const chain = fake();
@@ -153,7 +153,7 @@ test("an expired transaction is rebuilt only when two reads, after the epoch, bo
 
 test("a kept airdrop shows the wallets and exact amounts Resume pays", () => {
   const recipients = [{ address: SENDER, atoms: 1_500_000_001n }, { address: PIP.slice(0, 66), atoms: 20n }];
-  const { rows, parsed } = runList(newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", decimals: 9, recipients, batchSize: 500 }));
+  const { rows, parsed } = runList(newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "PIP", decimals: 9, recipients, batchSize: 500 }));
   assert.deepEqual(rows.map(({ address, amount }) => [address, amount]), [[SENDER, "1.500000001"], [PIP.slice(0, 66), "0.00000002"]]);
   assert.deepEqual(parsed.recipients, recipients);
 });

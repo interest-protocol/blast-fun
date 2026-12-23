@@ -26,7 +26,7 @@ export type AirdropRun = Readonly<{
   sender: string;
   coinType: string;
   symbol: string;
-  /** What the amounts count, when that is not the coin: "atoms", for one whose decimals are not known. */
+  /** What the amounts count: the coin, or "atoms" for one whose decimals are not known. Missing in records saved before 23 December 2026. */
   unit?: string;
   decimals: number;
   /** `[address, atoms]`, in send order. */
@@ -86,9 +86,9 @@ export function runList(run: Pick<AirdropRun, "recipients" | "decimals">) {
   return { rows, mode: "listed", amount: "", undo: null, parsed } as const;
 }
 
-/** The unit beside this airdrop's amounts. */
-export function runUnit(run: Pick<AirdropRun, "symbol" | "unit">): string {
-  return run.unit ?? run.symbol;
+/** The unit beside this airdrop's amounts. A record without one and without decimals may count atoms, so it says so. */
+export function runUnit(run: Pick<AirdropRun, "symbol" | "unit" | "decimals">): string {
+  return run.unit ?? (run.decimals === 0 ? "atoms" : run.symbol);
 }
 
 /** Another tab may have sent more of this airdrop, or replaced it: only what is kept says who was paid. */
@@ -96,7 +96,7 @@ export function isSameProgress(kept: AirdropRun, shown: AirdropRun): boolean {
   return kept.id === shown.id && JSON.stringify(kept.batches) === JSON.stringify(shown.batches);
 }
 
-export function newRun(input: Readonly<{ sender: string; coinType: string; symbol: string; unit?: string; decimals: number; recipients: readonly Recipient[]; batchSize: number }>): AirdropRun {
+export function newRun(input: Readonly<{ sender: string; coinType: string; symbol: string; unit: string; decimals: number; recipients: readonly Recipient[]; batchSize: number }>): AirdropRun {
   const recipients = input.recipients.map(({ address, atoms }) => [address, atoms.toString()] as const);
   return {
     version: 1,

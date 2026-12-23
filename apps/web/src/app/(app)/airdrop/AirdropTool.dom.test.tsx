@@ -59,8 +59,8 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { newRun } = await import("#web/components/airdrop/airdrop-run.ts");
 const { readSavedRun, saveRun } = await import("#web/components/airdrop/airdrop-storage.ts");
 
-const keep = (count: number, change: Partial<AirdropRun> = {}): AirdropRun => {
-  const run = { ...newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", decimals: 0, recipients: [wallet(8), wallet(9)].map((address) => ({ address, atoms: 5n })), batchSize: count }), ...change };
+const keep = (count: number, change: Partial<AirdropRun> = {}, wallets = [wallet(8), wallet(9)]): AirdropRun => {
+  const run = { ...newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "atoms", decimals: 0, recipients: wallets.map((address) => ({ address, atoms: 5n })), batchSize: count }), ...change };
   assert.ok(saveRun(run));
   return run;
 };
@@ -87,6 +87,7 @@ async function open(t: TestContext) {
   return {
     container,
     button,
+    type,
     press: (name: string) => act(async () => button(name).click()),
     shown: () => [...container.querySelectorAll<HTMLInputElement>('input[aria-label^="Wallet address"]')].map((field) => field.value),
     async draft(address: string) {
@@ -120,6 +121,8 @@ test("a file that loads after Send never stands in for the wallets being paid: i
   await page.press("Resume");
   await waitFor(() => page.button("Send another"), "the airdrop paid");
   assert.deepEqual(air.paid.map((inputs) => inputs.includes(wallet(1))), [true]);
+  assert.deepEqual(page.shown(), [wallet(1)], "the result stands beside the wallet it paid");
+  assert.match(page.container.textContent, /Your next list is ready/);
   await page.press("Send another");
   assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
   assert.ok(page.button("Send airdrop"));
@@ -138,15 +141,31 @@ test("a stale tab neither forgets nor resumes an airdrop another tab went on wit
   assert.deepEqual(air.paid, [], "cleared in another tab, it may have been paid there");
 });
 
-test("a kept airdrop shows its own wallets, and leaves the draft behind it alone", async (t) => {
-  keep(2);
+test("an airdrop another tab finished shows as sent here, whatever this tab saw before", async (t) => {
+  const run = keep(2);
   const page = await open(t);
-  assert.deepEqual(page.shown(), [wallet(8), wallet(9)]);
-  const finishLoading = await page.upload(`${wallet(2)},7`);
+  air.signs = false;
+  await page.press("Resume");
+  await waitFor(() => page.container.querySelector('[role="alert"]'), "the airdrop declined in the wallet");
+  keep(2, { id: run.id, batches: [{ digest: "d", outcome: "success" }] });
+  await page.press("Resume");
+  await waitFor(() => page.button("Send another"), "the airdrop paid in the other tab");
+  assert.match(page.container.textContent, /Sent to 2 wallets/);
+  assert.deepEqual(air.paid, []);
+});
+
+test("a kept airdrop shows its own wallets, and leaves the draft behind it alone", async (t) => {
+  const kept = [11, 12, 13, 14, 15, 16, 17, 18].map(wallet);
+  keep(8, {}, kept);
+  const page = await open(t);
+  assert.deepEqual(page.shown(), kept);
+  const finishLoading = await page.upload(`${wallet(2)},7\n${wallet(3)},7`);
   await finishLoading();
-  assert.deepEqual(page.shown(), [wallet(8), wallet(9)]);
+  assert.deepEqual(page.shown(), kept);
+  await page.type('input[aria-label="Find a wallet"]', wallet(18));
+  assert.deepEqual(page.shown(), [wallet(18)]);
   await page.press("Resume");
   await waitFor(() => page.button("Send another"), "the kept airdrop paid");
   await page.press("Send another");
-  assert.deepEqual(page.shown(), [wallet(2)]);
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)], "the search ended with its field");
 });

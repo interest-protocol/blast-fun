@@ -31,7 +31,7 @@ import type { AirdropMode } from "#web/lib/airdrop/airdrop-model.ts";
 import { amountText, gasText, hasAtoms, progressTexts, shortfallText } from "#web/components/airdrop/airdrop-text.ts";
 import { runUnit } from "#web/components/airdrop/airdrop-run.ts";
 import { sendAction, type GoTo, type IssueTarget } from "#web/components/airdrop/send-action.ts";
-import { useAirdrop, type AirdropForm } from "#web/components/airdrop/use-airdrop.tsx";
+import { coinUnit, useAirdrop, type AirdropForm } from "#web/components/airdrop/use-airdrop.tsx";
 import { useListDrop } from "#web/components/airdrop/use-list-drop.ts";
 
 const MODES = [
@@ -41,18 +41,16 @@ const MODES = [
 
 export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) {
   const form = useAirdrop(concurrency);
-  // Sending, or stopped part-way: the list is the airdrop's and stays as it is. A finished one has cleared it.
-  const locked = form.running || !!form.unfinished;
+  // Sending, or stopped part-way: the list is the airdrop's and stays as it is.
+  const locked = form.running || !!form.listed;
   const [fixRequest, setFixRequest] = useState(0);
   /** Takes the trader to what Send waits for. */
   function goTo(target: IssueTarget) {
-    if (target === "fix") {
-      setFixRequest((count) => count + 1);
-      requestAnimationFrame(() => landOnField(document.querySelector<HTMLElement>(`#${WALLETS_ID} [aria-invalid="true"]`)));
-      return;
-    }
-    const selector = target === "coin" ? "#airdrop-coin" : target === "amount" ? "#airdrop-amount" : `#${WALLETS_ID} input[aria-label^="Wallet address"]`;
-    landOnField(document.querySelector<HTMLElement>(selector));
+    const land = () => landOnField(document.querySelector<HTMLElement>(TARGETS[target]));
+    if (target === "fix") setFixRequest((count) => count + 1);
+    // The rows to fix, or the next list, have to be drawn first.
+    if (target === "fix" || form.finished) requestAnimationFrame(land);
+    else land();
   }
   return (
     <div className={styles.page}>
@@ -76,14 +74,20 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
 }
 
 const WALLETS_ID = "airdrop-wallets";
+const TARGETS: Readonly<Record<IssueTarget, string>> = {
+  coin: "#airdrop-coin",
+  amount: "#airdrop-amount",
+  rows: `#${WALLETS_ID} input[aria-label^="Wallet address"]`,
+  fix: `#${WALLETS_ID} [aria-invalid="true"]`,
+};
 
 function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boolean }>) {
   const [open, setOpen] = useState(false);
   const hidden = useShellPrefs().amountsHidden;
-  const { unfinished } = form;
-  // While an airdrop can be resumed its own coin stands here, whatever the draft held.
-  const coin = !unfinished || unfinished.coinType === form.coin?.coinType ? form.coin : null;
-  const empty = unfinished?.symbol ?? "Select coin";
+  const { listed } = form;
+  // An airdrop's own coin stands with its wallets, whatever the draft held.
+  const coin = !listed || listed.coinType === form.coin?.coinType ? form.coin : null;
+  const empty = listed?.symbol ?? "Select coin";
   return (
     <section className={clsx("card", styles.section)} aria-labelledby="airdrop-coin-title">
       <div className={styles.heading}>
@@ -119,9 +123,9 @@ function balanceFact(form: AirdropForm, hidden: boolean): BalanceFact {
 
 function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form: AirdropForm; locked: boolean; fixRequest: number; onFix: () => void }>) {
   const file = useRef<HTMLInputElement>(null);
-  const { coin, list, rows, unfinished } = form;
+  const { coin, list, listed, rows } = form;
   const { parsed } = list;
-  const unit = unfinished ? runUnit(unfinished) : coinUnit(coin);
+  const unit = listed ? runUnit(listed) : coinUnit(coin);
   const drop = useListDrop(locked, rows.paste, rows.load);
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.currentTarget.files?.[0];
@@ -176,12 +180,6 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
       />
     </section>
   );
-}
-
-/** An amount of a coin whose decimals are not known is typed and shown in atoms. */
-function coinUnit(coin: AirdropForm["coin"]): string {
-  if (!coin) return "";
-  return coin.metadataAvailable === false ? "atoms" : coin.symbol;
 }
 
 /** The draft's cost, formatted: the total, the wallets, the transactions and the gas. */
