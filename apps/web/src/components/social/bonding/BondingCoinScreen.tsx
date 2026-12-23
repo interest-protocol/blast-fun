@@ -991,11 +991,16 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 
 function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
   const dev = devWallet(page);
-  const callsign = useLaunchAuthor(dev ?? launchWallet(page), view.curve?.launch.createdAtMs)?.callsign;
+  const wallet = dev ?? launchWallet(page);
+  const launchedAt = view.curve?.launch.createdAtMs;
+  const author = useLaunchAuthor(wallet, launchedAt);
+  const callsign = author?.callsign;
   // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
-  const paid = useCreatorWithdrawal(page.launchId, expected, claimant);
+  const withdrew = useCreatorWithdrawal(page.launchId, expected, claimant);
+  // The X handle waits for the dev's profile, so a late picture never moves the fee link.
+  const paid = withdrew && (author !== undefined || !wallet || launchedAt == null);
   const separate = !dev || dev !== claimant;
   return { callsign, assigned, paid, separate };
 }
@@ -1030,7 +1035,7 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
   return <span className={styles.creator}><CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={shortId(dev)} /></span>;
 }
 
-/** Here the dev has no late profile and Promote waits for its offer, so Promote goes last: nothing before it moves. */
+/** Here the dev has no late profile and Promote waits for its offer, so Promote goes last, once the date is known: nothing before it moves, and nor does it. */
 function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
   coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
@@ -1042,7 +1047,7 @@ function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Re
         {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
         {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
       </span>
-      {promote}
+      {(!pending || createdAt != null) && promote}
     </span>
     <CoinProjectLinks links={[]} follow={follow} />
   </>;

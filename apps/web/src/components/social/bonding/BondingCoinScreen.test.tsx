@@ -220,29 +220,41 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.equal(signedWithdrawal({ ...event, kind: "owner_balances_claimed" }, event.actor), true);
   assert.equal(signedWithdrawal({ ...event, kind: "protocol_fees_claimed" }, event.actor), false);
   client.setQueryData([...queryKeys.public, "coin-withdrawal", page.launchId, undefined, undefined, event.actor], signedWithdrawal(event, event.actor));
+  assert.ok(page.curve.state === "available");
+  const author = ["coin-launch-author", { address: event.actor, timestampMs: page.curve.data.launch.createdAtMs }];
+  assert.doesNotMatch(header("claim", 1n), /@moon/, "the X handle waits for the dev's profile");
+  client.setQueryData(author, null);
   const unnamed = header("claim", 1n);
   assert.match(unnamed, /PromoteDev @moon$/);
   // The dev's profile takes the handle's place and names the fees by themselves: behind the dev, where they move nothing.
-  assert.ok(page.curve.state === "available");
-  client.setQueryData(["coin-launch-author", { address: event.actor, timestampMs: page.curve.data.launch.createdAtMs }], { callsign: "nova", avatarUrl: null });
+  client.setQueryData(author, { callsign: "nova", avatarUrl: null });
   assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
-  assert.match(header("claim", 1n, `0x${"ab".repeat(32)}`), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
+  const other = `0x${"ab".repeat(32)}`;
+  assert.doesNotMatch(header("claim", 1n, other), /@moon/);
+  client.setQueryData(["coin-launch-author", { address: other, timestampMs: page.curve.data.launch.createdAtMs }], null);
+  assert.match(header("claim", 1n, other), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
   client.clear();
 });
 
-test("on a first-launchpad coin Promote comes and goes at the end of the row, with its offer", () => {
+test("on a first-launchpad coin Promote comes and goes at the end of the row, once the date is known", () => {
   const coin = BLAST_V1_COINS[0]!;
-  const row = (offer: PromotionRead["offer"] | undefined) => {
+  const row = (offer: PromotionRead["offer"], home?: "listed" | "missing") => {
     const client = createTestQueryClient();
-    if (offer !== undefined) client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
+      coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
+    });
     const addresses = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("[data-coin-chart-header] .addresses")!;
     client.clear();
-    return Array.from(addresses.children, (item) => item.textContent === "Promote" ? "Promote" : item.className);
+    return Array.from(addresses.children, (item) => item.textContent || item.className);
   };
-  const before = row(undefined);
-  assert.deepEqual(before, ["coinAddress", "creator", "headerExtra"]);
-  assert.deepEqual(row(null), before);
-  assert.deepEqual(row({ price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null }), [...before, "Promote"]);
+  const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
+  const date = (cells: string[]) => cells.slice(2).join(" ");
+  assert.match(row(offer).join(" "), /^Coin.*Dev 0x/);
+  assert.doesNotMatch(date(row(offer)), /Promote/, "it waits for the date");
+  assert.match(date(row(null, "listed")), /^Created 13 Aug ’25$/);
+  assert.match(date(row(offer, "listed")), /^Created 13 Aug ’25 Promote$/);
+  assert.match(date(row(offer, "missing")), /^headerExtra Promote$/);
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
