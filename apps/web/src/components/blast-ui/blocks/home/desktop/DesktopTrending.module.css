@@ -233,14 +233,14 @@
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
 
-/* Keep the cap and stage on separate baselines even for coins without a launch.
-   The period belongs to the line: a short window can still carry a neutral day line. */
+/* A launch's cap stands over its stage; an outside coin's stands on the row's own line.
+   A line's period is drawn only where it differs from the column head's. */
 :global([data-blast-ui]) .withStats :global(.tr-cap) {
   display: grid;
-  grid-template-rows: 1.25rem 1rem;
   justify-items: end;
   align-items: center;
 }
+:global([data-blast-ui]) .withStats :global(.tr-cap):has(> .stage) { grid-template-rows: 1.25rem 1rem; }
 .stage,
 .period {
   font-size: .75rem;

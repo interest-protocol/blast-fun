@@ -100,15 +100,6 @@
   border-top-left-radius: var(--rd-m);
   border-top-right-radius: var(--rd-m);
 }
-.step:before {
-  content: "";
-  position: absolute;
-  inset: -0.375rem 0 auto;
-  height: 0.5625rem;
-  border-top-left-radius: var(--rd-s);
-  border-top-right-radius: var(--rd-s);
-  background: var(--metal);
-}
 .place {
   display: block;
   position: relative;
@@ -667,9 +658,6 @@
 }
 .board[aria-busy] :is(.step, .place) {
   background: transparent;
-}
-.board[aria-busy] .step::before {
-  content: none;
 }
 .tradesGhost {
   inline-size: 4.5rem;

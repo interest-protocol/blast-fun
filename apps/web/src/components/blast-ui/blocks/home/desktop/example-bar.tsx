@@ -260,7 +260,7 @@ export function HomeFrameExample(props: HeaderStart) {
         signedIn={!guest} signInHref="#sign-in" viewer={guest ? null : EXAMPLE_VIEWER}>
         <KitDefs />
         <div className="tr">
-          <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"
+          <DesktopTrending label="Trending coins, 1 hour" liquidity={false} onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"
             rows={BOARD_TRENDING.map((entry, n) => ({ ...entry, rank: n + 1 }))} />
         </div>
       </AppShell>

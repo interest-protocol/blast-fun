@@ -145,10 +145,15 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
   </>;
 }
 
+/** The span most lines cover: 6h draws its own line, the other timeframes stand on the day's (`coinSpark`). A row whose line differs names its span. */
+function trendPeriod(timeframe: string): string {
+  return timeframe === "6h" ? "6h" : "24h";
+}
+
 /** The table's figure headers, in column order; Liquidity only where a read carries it. */
 function trendingHeads(timeframe: string, other: string, liquidity: boolean): readonly Head[] {
   return [
-    { key: null, label: "Trend", cls: "tr-sp" },
+    { key: null, label: `Trend ${trendPeriod(timeframe)}`, cls: "tr-sp" },
     { key: "mc", label: "Market cap", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: "tr-c2", spoken: `${other} change` },
@@ -242,10 +247,11 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
       <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
-      <SparkCell row={row} />
+      <SparkCell row={row} usual={trendPeriod(timeframe)} />
       <Figure className="tr-cap" notable={notable?.marketCap} note={capNote(row)} pending={row.detailsPending}
         say={coin.presale ? `${coin.presale.raised} raised of ${coin.presale.target}` : undefined} text={coin.presale?.raised ?? coin.marketCap}>
-        <span className={styles.stage}>{launchStage(coin, row.blast)}</span>
+        {/* A launch keeps the line while its progress is still on the way, so the cap never moves when it lands. */}
+        {row.blast ? <span className={styles.stage}>{launchStage(coin, true)}</span> : null}
       </Figure>
       <ChangeCell change={row.c1} className="tr-n" pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
       <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
@@ -259,11 +265,11 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   );
 }
 
-function SparkCell({ row }: Readonly<{ row: DesktopTrendingRow }>) {
+function SparkCell({ row, usual }: Readonly<{ row: DesktopTrendingRow; usual: string }>) {
   const { spark, sparkPeriod, sparkSpan = sparkPeriod } = row.coin;
   return (
     <span className="tr-sp" role="cell">
-      {hasSpark(spark) ? <>{sparkSpan ? <span aria-hidden="true" className={styles.period}>{sparkSpan}</span> : null}
+      {hasSpark(spark) ? <>{sparkSpan && sparkSpan !== usual ? <span aria-hidden="true" className={styles.period}>{sparkSpan}</span> : null}
         <Sparkline form="table" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
     </span>
   );
@@ -329,7 +335,7 @@ function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; bo
         {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} notable={coin.standout?.holders} />}
       </span>
       {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
-      {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
+      {LIST_STATS.some((key) => coin.stats?.[key]?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
     </span>
   );
 }

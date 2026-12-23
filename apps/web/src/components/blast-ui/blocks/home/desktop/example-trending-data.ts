@@ -22,16 +22,16 @@ type Sample = readonly [name: string, symbol: string, age: string | null, ring: 
 
 const BOARD: readonly Sample[] = [
   ["Snowball", "SNOW", "9h", 99, false, "$0.0000521", "+6.4%", "–", "No 7 day change yet, chart since launch", true, "$2.7K", "$52.1K", "$18.8K", "1,184", "108", "71", "37", 66],
-  ["Sui", "SUI", null, null, false, "$3.20", "+1.1%", "+4.2%", "+9.8% over 7 days", true, "$28.5M", "$11.8B", "$86.4M", "18.4M", "18.3K", "9,650", "8,643", 53],
+  ["Sui", "SUI", null, null, false, "$3.20", "+1.1%", "+4.2%", "+9.8% over 24 hours", true, "$28.5M", "$11.8B", "$86.4M", "18.4M", "18.3K", "9,650", "8,643", 53],
   ["Glint", "GLINT", "20h", 87, true, "$0.0000458", "+7.8%", "–", "No 7 day change yet, chart since launch", true, "$2.4K", "$45.8K", "$16.5K", "968", "86", "60", "26", 70],
   ["Stone Cut", "STONE", "1d", 92, true, "$0.0000482", "+4.1%", "+12.4%", "No 7 day change yet, chart since launch", true, "$2.1K", "$48.2K", "$17.4K", "1,042", "74", "45", "29", 61],
-  ["DeepBook", "DEEP", null, null, false, "$0.142", "+2.8%", "+7.6%", "+14.9% over 7 days", true, "$2.5M", "$512M", "$9.2M", "148K", "1,976", "1,126", "850", 57],
+  ["DeepBook", "DEEP", null, null, false, "$0.142", "+2.8%", "+7.6%", "+14.9% over 24 hours", true, "$2.5M", "$512M", "$9.2M", "148K", "1,976", "1,126", "850", 57],
   ["August", "AUG", "3d", "graduated", false, "$0.000148", "+1.6%", "+3.8%", "No 7 day change yet, chart since launch", true, "$2.7K", "$148K", "$41.6K", "2,316", "88", "48", "40", 55],
   ["Radial", "RAD", "4h", 32, false, "$0.0000126", "+5.2%", "–", "No 7 day change yet, chart since launch", true, "$869", "$12.6K", "$4.5K", "412", "42", "26", "16", 62],
-  ["Walrus", "WAL", null, null, false, "$0.418", "+1.9%", "+5.2%", "−3.1% over 7 days", false, "$1.5M", "$612M", "$7.4M", "91K", "1,290", "706", "584", 55],
+  ["Walrus", "WAL", null, null, false, "$0.418", "+1.9%", "+5.2%", "−3.1% over 24 hours", false, "$1.5M", "$612M", "$7.4M", "91K", "1,290", "706", "584", 55],
   ["Vela", "VELA", "6d", "graduated", true, "$0.0000940", "+2.4%", "+6.3%", "No 7 day change yet, chart since launch", true, "$1.4K", "$94K", "$28.9K", "1,409", "49", "27", "22", 55],
-  ["Cetus", "CETUS", null, null, false, "$0.108", "−0.7%", "+3.1%", "+6.4% over 7 days", true, "$419K", "$98.4M", "$4.1M", "214K", "633", "305", "328", 48],
-  ["Bluefin", "BLUE", null, null, false, "$0.0830", "+2.2%", "+1.6%", "+4.1% over 7 days", true, "$117K", "$24.9M", "$1.1M", "38K", "224", "124", "100", 55],
+  ["Cetus", "CETUS", null, null, false, "$0.108", "−0.7%", "+3.1%", "+6.4% over 24 hours", true, "$419K", "$98.4M", "$4.1M", "214K", "633", "305", "328", 48],
+  ["Bluefin", "BLUE", null, null, false, "$0.0830", "+2.2%", "+1.6%", "+4.1% over 24 hours", true, "$117K", "$24.9M", "$1.1M", "38K", "224", "124", "100", 55],
   ["Sun", "SUN", "4d", "graduated", false, "$0.000121", "−0.8%", "−1.9%", "No 7 day change yet, chart since launch", true, "$955", "$121K", "$35.2K", "1,877", "32", "15", "17", 47],
 ];
 
