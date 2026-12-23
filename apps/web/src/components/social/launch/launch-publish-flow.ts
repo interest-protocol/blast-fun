@@ -4,7 +4,7 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchDraftResponse, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";

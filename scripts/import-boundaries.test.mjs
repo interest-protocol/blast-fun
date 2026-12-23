@@ -115,7 +115,7 @@ test("package boundaries reject static, dynamic and CommonJS imports", async () 
   for (const [filePath, forbidden] of [
     ["packages/core/src/probe.ts", ["hono", "next/server", "react", "server-only", "@/lib/site", "#web/lib/site.ts", "#web/scripts/codemods/clsx-core.ts", "#workers/job.ts", "@blast/web/site", "../../../apps/web/src/site.ts"]],
     ["apps/workers/src/probe.ts", ["hono", "effect", "@/lib/site", "#web/lib/site.ts", "#web/scripts/codemods/clsx-core.ts", "@blast/web/site", "../../web/src/site.ts"]],
-    ["apps/web/src/probe.ts", ["hono/tiny", "#workers/job.ts", "@blast/workers/job", "../../workers/src/job.ts"]],
+    ["apps/web/src/probe.ts", ["hono/tiny", "zod", "#workers/job.ts", "@blast/workers/job", "../../workers/src/job.ts"]],
     ["apps/web/src/probe.test.tsx", ["hono"]],
     ["packages/server/src/modules/analytics/activity.integration.test.ts", ["hono"]],
   ]) {

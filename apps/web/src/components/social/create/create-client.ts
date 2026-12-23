@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import { allowlistEntriesResponseSchema, allowlistResponseSchema } from "@blast/core/modules/presale/contracts/transaction-responses.ts";
 import type { AllowlistEntriesResponse, AllowlistResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import { responseDiagnostic } from "#web/lib/errors.ts";

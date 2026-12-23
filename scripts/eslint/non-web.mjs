@@ -87,6 +87,10 @@ const boundaries = [
     { regex: "^(\\.\\.?/)*\\.\\./(apps/)?web(/|$)", message: "apps/workers must not import from apps/web." },
   ]),
   boundary(["apps/web/**"], webPatterns),
+  boundary(["apps/web/src/**"], [
+    ...webPatterns,
+    { regex: "^zod(/|$)", message: "Import it from @blast/core/lib/zod.ts. The web app's own copy of Zod is a second download on every page that uses it." },
+  ]),
   {
     ...boundary(["packages/server/src/**"], backendImplementation),
     // This integration test exercises the server use case through the backend HTTP handler.

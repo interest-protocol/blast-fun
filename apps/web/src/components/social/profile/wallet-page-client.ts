@@ -1,7 +1,7 @@
 import { walletLaunchesSchema } from "@blast/core/web/contracts/wallet-research.ts";
 import { intervalFor } from "./wallet-interval.ts";
 import { queryOptions } from "@tanstack/react-query";
-import type { z } from "zod";
+import type { z } from "@blast/core/lib/zod.ts";
 import { socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { PUBLIC_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";

@@ -2,7 +2,7 @@
  * The server's refusals of a routed launch step, as words with figures. Only refusals the
  * pay-any-coin fields add are read here; every other refusal keeps `refusalMessage`'s words.
  */
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { LAUNCH_PUBLISH_QUOTE_FIELDS, launchPostQuantumTermsSchema, type LaunchPostQuantumTerms } from "@blast/core/web/contracts/launch.ts";
 import { PublicError, type ErrorDiagnostic } from "#web/lib/errors.ts";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
