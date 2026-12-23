@@ -342,6 +342,45 @@ test("coin names: a hold whose payment is out is never released", { skip: !url }
   }
 });
 
+/** Jose 2026-12-23: the operator's list shows names someone paid for or was given, and orders that owe or returned money. */
+test("coin names: the operator's list leaves out an order nobody paid", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-list-test");
+  try {
+    await withTransaction(web, (transaction) => assignCoinName(transaction.forModule("launchpad-coin-names"), {
+      name: "given", coinKey: CURVE, owner: OTHER, days: 30, assignedBy: "0xop", now: new Date(),
+    }), { label: "coin-names-list-test" });
+    await web.query(
+      `INSERT INTO mission_control_coin_name (name, coin_key, buyer_address, amount_units, currency, price_version, days, state, holds_until, refunded_at, refund_note)
+       VALUES ('waiting', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'held', now() + interval '2 minutes', NULL, NULL),
+              ('walkedaway', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('failed', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('noanswer', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('onitsway', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('refunded', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, now(), 'returned 1 SUI')`,
+      [CURVE, BUYER],
+    );
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
+       SELECT o.id, 'did:privy:coin-names-test', $1, NULL, 'coin_name', p.pool, '\\x01'::bytea, p.digest, 1000, now(), now(), p.state, p.effects, p.gas
+         FROM mission_control_coin_name o
+         JOIN (VALUES ('onitsway', '7', $2, 'executed', 'success', 1), ('failed', '8', $3, 'failed_execution', 'failure', 1),
+                      ('noanswer', '9', $4, 'unconfirmed', NULL, NULL)) p (name, pool, digest, state, effects, gas) ON p.name = o.name`,
+      [BUYER, DIGEST, SECOND_DIGEST, THIRD_DIGEST],
+    );
+    const response = await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"));
+    const { orders } = await response.json() as { orders: { name: string }[] };
+    assert.deepEqual(orders.map(({ name }) => name).sort(), ["given", "noanswer", "onitsway", "refunded"]);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
 /** Holds the server gave up never count against anyone; walked-away holds on one coin cool it down for everyone. */
 test("coin names: released holds are free, and a buyer who keeps walking away from one coin waits", { skip: !url }, async () => {
   const database = await freshTestDatabase();
@@ -416,6 +455,7 @@ test("coin names: an order opened in USDC still becomes its name, and is never h
     assert.equal(settled.order.price_units, "1000000");
     assert.ok(!("currency" in settled.order), "the page that paid in USDC refuses a field it does not know");
 
+    assert.equal((await run((orders) => settleCoinName(orders, { id: next.order.order_id, digest: SECOND_DIGEST, now }))).status, "paid");
     const listed = await (await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { name: string; price_units?: string; price_mist?: string }[] };
     assert.deepEqual(
       listed.orders.map(({ name, price_units, price_mist }) => [name, price_units, price_mist]).sort(),

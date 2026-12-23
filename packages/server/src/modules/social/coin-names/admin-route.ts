@@ -76,7 +76,9 @@ async function list(pool: Pool): Promise<Response> {
   const reader = autocommitReader(pool, "launchpad-coin-names", { label: "admin.coin_names" });
   // Recent orders with what the gas pool recorded for each payment. A payment
   // that succeeded on an order that is not a name is money we owe attention:
-  // those come first, whatever their age.
+  // those come first, whatever their age. An order nobody paid is left out
+  // (Jose 2026-12-23), before the limit, so it never pushes one with money off.
+  // A payment that is out with no answer yet may have landed, so it stays.
   const orders = reader.read<{
     id: string; name: string; coin_key: string; buyer_address: string; amount_units: string; currency: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; revoked_reason: string | null;
@@ -88,6 +90,8 @@ async function list(pool: Pool): Promise<Response> {
             ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) AS owed
        FROM mission_control_coin_name o
        LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'coin_name'
+      WHERE o.state NOT IN ('held', 'expired') OR o.refunded_at IS NOT NULL
+         OR r.effects_status = 'success' OR r.state IN ('submitted', 'unconfirmed')
       ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) DESC,
                (o.state = 'paid') DESC, o.created_at DESC
       LIMIT 200`,
