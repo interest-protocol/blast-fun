@@ -32,22 +32,43 @@ const EXCLUDE_BUY_FEE = `NOT (a.kind = 'trade_sell' AND a.event_slot = 429496729
     = (a.checkpoint, a.tx_slot, a.actor, a.coin_type, a.digest, a.part)
 ) IS TRUE)`;
 
+// The other rows (o) and the pool swaps (d) of the same coin in the transaction of the row a.
+const SAME_TRADE = "(o.actor, o.timestamp_ms, o.checkpoint, o.tx_slot, o.coin_type) = (a.actor, a.timestamp_ms, a.checkpoint, a.tx_slot, a.coin_type)";
+const SAME_SWAP = "(d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type)";
+
 // Owner rule (2026-12-23): whoever signs a swap is its buyer or seller, at the swap's own price, on
 // every venue. An order's fill is signed by a keeper, an opening delivery or a vault execution by
-// someone else: those count only from the wallet's own evidence.
-export const SIGNED_TRADE = `a.kind IN ('trade_buy','trade_sell') AND a.actor = a.tx_sender AND a.quote_amount > 0`;
+// someone else: those count only from the wallet's own evidence. A row read from balance changes
+// needs a pool swap of the coin too: a gift sent while unstaking SUI is not a sale.
+export const SIGNED_TRADE = `a.kind IN ('trade_buy','trade_sell') AND a.actor = a.tx_sender AND a.quote_amount > 0
+  AND (a.event_slot <> 4294967295 OR a.venue <> 'other' OR EXISTS (SELECT FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP}))`;
 
 // A trade read from balance changes has no dollars when more than two coins moved (paying USDC for a coin
 // bought with SUI). Its value is then the coin's own pool swap in that transaction, when that swap is the
-// only trade of the coin there: beside another one, the row is only what a route left over.
+// only trade of the coin there.
 const POOL_SWAP_USD = `CASE WHEN a.event_slot = 4294967295 AND a.kind IN ('trade_buy','trade_sell') AND NOT EXISTS (
-    SELECT FROM chain_read_v1.activity o
-    WHERE (o.actor, o.timestamp_ms, o.checkpoint, o.tx_slot, o.coin_type) = (a.actor, a.timestamp_ms, a.checkpoint, a.tx_slot, a.coin_type)
+    SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE}
       AND o.kind IN ('trade_buy','trade_sell','trade_unresolved') AND (o.event_slot, o.part) <> (a.event_slot, a.part)
-  ) THEN (
-    SELECT min(d.usd_value) FROM chain_read_v1.dex_swap_volume d
-    WHERE (d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type) HAVING count(*) = 1
-  ) END`;
+  ) THEN (SELECT min(d.usd_value) FROM chain_read_v1.dex_swap_volume d WHERE ${SAME_SWAP} HAVING count(*) = 1) END`;
+
+// Beside a swap event, a balance row without dollars that repeats the event's payment is not a trade: it
+// is what the route kept of the coin.
+export const ROUTE_LEFTOVER = `(a.event_slot = 4294967295 AND a.usd_value IS NULL AND EXISTS (
+  SELECT FROM chain_read_v1.activity o WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell')
+    AND o.event_slot < 4294967295 AND (o.quote_type, o.quote_amount) = (a.quote_type, a.quote_amount)))`;
+
+// An unresolved row stands for two or more pool swaps of the coin in one transaction. It hides nothing when
+// their dollars add up to the trades beside it, all one way, or, with no trade beside it, when the route
+// swapped the coin in and out again for the same dollars to the cent.
+export const EXPLAINED_UNRESOLVED = `(a.kind = 'trade_unresolved' AND (
+  SELECT count(d.usd_value) = count(*) AND CASE WHEN beside.trades = 0
+    THEN count(*) = 2 AND max(d.usd_value) - min(d.usd_value) < 0.01
+    ELSE abs(sum(d.usd_value) - beside.usd) <= beside.usd * 0.02 END
+  FROM (
+    SELECT count(*) AS trades, sum(o.usd_value) AS usd FROM chain_read_v1.activity o
+    WHERE ${SAME_TRADE} AND o.kind IN ('trade_buy','trade_sell')
+  ) beside JOIN chain_read_v1.dex_swap_volume d ON ${SAME_SWAP}
+  GROUP BY beside.trades, beside.usd)) IS TRUE`;
 
 // The trade's own USD stamp prices its quote at that trade (Pyth when the quote has a feed, otherwise
 // the quote's pinned SUI pool times SUI Pyth, as trades, charts and market caps use).
@@ -58,19 +79,9 @@ export const SWAP_USD = `coalesce(a.usd_value, ${POOL_SWAP_USD})`;
 export const SETTLED_AT_STAMP_USD = `coalesce(CASE WHEN a.quote_amount > 0 AND s.quote_type = a.quote_type
   THEN trim_scale(trunc(a.usd_value * s.quote_amount / a.quote_amount, 18)) END, ${POOL_SWAP_USD})`;
 
-// An unresolved row alone in its transaction: a route that swapped the coin in and out again. Its two
-// swaps' dollars say what it made or lost; under a cent, it is no trade of the coin.
-export const PASSED_THROUGH = `(a.kind = 'trade_unresolved' AND (
-  SELECT count(*) = 2 AND count(d.usd_value) = 2 AND max(d.usd_value) - min(d.usd_value) < 0.01
-  FROM chain_read_v1.dex_swap_volume d
-  WHERE (d.checkpoint, d.tx_slot, d.coin_type) = (a.checkpoint, a.tx_slot, a.coin_type))) IS TRUE`;
-
-// An unresolved row that hides nothing: the route passed through the coin, or the transaction's net
-// trade beside it already counts every swap.
-export const EXPLAINED_UNRESOLVED = `(${PASSED_THROUGH} OR (a.kind = 'trade_unresolved' AND EXISTS (
-  SELECT FROM chain_read_v1.activity o
-  WHERE (o.actor, o.timestamp_ms, o.checkpoint, o.tx_slot, o.coin_type) = (a.actor, a.timestamp_ms, a.checkpoint, a.tx_slot, a.coin_type)
-    AND o.kind IN ('trade_buy','trade_sell') AND o.event_slot = 4294967295)))`;
+/** A row's dollars: the proven payment (b or s) where one is stored, else the swap's own price. */
+export const TRADE_USD = `(CASE WHEN b.checkpoint IS NOT NULL THEN b.usd_value
+  WHEN s.checkpoint IS NOT NULL THEN coalesce(s.usd_value, ${SETTLED_AT_STAMP_USD}) ELSE ${SWAP_USD} END)`;
 
 // The two evidence sources are disjoint and unique by transaction. Bind both
 // primary keys before joining so a wallet read never scans the historical book.
@@ -85,6 +96,11 @@ export function transactionEvidence(source: "a" | "d") {
 export const TRADE_EVIDENCE_JOIN = `${transactionEvidence("a")} ON a.kind = b.kind
   AND (b.owner, b.coin_type, b.digest, b.event_slot, b.part)
     = (a.actor, a.coin_type, a.digest, a.event_slot, a.part)`;
+
+/** The proven payments of the trade a: b, exact evidence; s, a receipt's settlement. */
+export const TRADE_PAYMENT_JOINS = `${TRADE_EVIDENCE_JOIN}
+  LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s
+    ON (s.checkpoint, s.tx_slot, s.event_slot, s.part) = (a.checkpoint, a.tx_slot, a.event_slot, a.part)`;
 
 // Keep the market tape intact. A vault operator signs the trade, but the
 // vault owns both legs. Older indexers also inferred an opposite balance

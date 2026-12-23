@@ -6,7 +6,9 @@ import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blas
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
-import { PASSED_THROUGH, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY, transactionEvidence } from "./trade-evidence.ts";
+import {
+  EXPLAINED_UNRESOLVED, ROUTE_LEFTOVER, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, WALLET_ACTIVITY, transactionEvidence,
+} from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean };
 type BalanceRow = PnlBalanceChange & { owner: string };
@@ -87,7 +89,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN coalesce(b.usd_value, s.usd_value, ${UNPRICED_TRADE_USD}) ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text,
       (${SIGNED_TRADE}) IS TRUE AS signed_trade,
-      a.event_slot = 4294967295 AS from_balances, ${PASSED_THROUGH} AS passed_through
+      a.event_slot = 4294967295 AS from_balances, ${ROUTE_LEFTOVER} AS route_leftover, ${EXPLAINED_UNRESOLVED} AS explained
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a
@@ -101,9 +103,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], basisStart:
     ) a
     LEFT JOIN (SELECT DISTINCT coin_type FROM chain_read_v1.pools WHERE venue='blast_curve') curve
       ON curve.coin_type = a.coin_type
-    ${TRADE_EVIDENCE_JOIN}
-    LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s
-      ON (s.checkpoint, s.tx_slot, s.event_slot, s.part) = (a.checkpoint, a.tx_slot, a.event_slot, a.part)
+    ${TRADE_PAYMENT_JOINS}
     LEFT JOIN (
       SELECT c.asset_id, c.coin_type, c.presale_id IS NOT NULL AS presale_origin, k.lookup_key
       FROM ${BLAST_LAUNCH_COINS} c

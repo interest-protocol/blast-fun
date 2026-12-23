@@ -4,10 +4,12 @@ export type PnlActivity = CostBasisRow & Readonly<{
   checkpoint: string; timestamp_ms: string; tx_slot: string;
   /** A swap the wallet itself signed, on any venue: it paid, or got, the swap's price. */
   signed_trade?: boolean;
-  /** Read from the transaction's balance changes, not from a swap event: its amounts are net of every other swap there. */
+  /** Read from the transaction's balance changes, not from a swap event. */
   from_balances?: boolean;
-  /** An unresolved row whose route swapped the coin in and out again for the same dollars. */
-  passed_through?: boolean;
+  /** Not a trade: what the route of the swap event beside it kept of the coin. */
+  route_leftover?: boolean;
+  /** An unresolved row that hides no trade: the transaction's pool swaps add up to its other rows. */
+  explained?: boolean;
 }>;
 export type PnlBalanceChange = Readonly<{
   asset_id: string;
@@ -70,15 +72,6 @@ function executionBalance(rows: readonly PnlActivity[]) {
 const MAX_ROUTE_FEE_BPS = 100n;
 
 /**
- * The trades among a transaction's signed swaps. Beside a swap event, a balance row without dollars is
- * not one: it is what the route kept of the coin, set against the coin it paid the pool with.
- */
-function tradesAmong(swaps: readonly PnlActivity[]): readonly PnlActivity[] {
-  const hasEvent = swaps.some((row) => !row.from_balances);
-  return swaps.filter((row) => !(hasEvent && row.from_balances && row.usd_value === null));
-}
-
-/**
  * The trades in the order they were made, or null when it is not known: a net trade and the opposite
  * swap event have no order between them, except that a wallet holding less than it sold bought first.
  */
@@ -87,11 +80,6 @@ function inOrder(trades: readonly PnlActivity[], held: bigint, sold: bigint): re
   const sells = trades.filter((row) => row.kind === "trade_sell");
   if (buys.length === 0 || sells.length === 0 || trades.every((row) => !row.from_balances)) return trades;
   return buys.length === 1 && sells.length === 1 && held < sold ? [...buys, ...sells] : null;
-}
-
-/** Whether every unresolved row is explained: the route passed through the coin, or a net trade counts it. */
-function areMarksExplained(marks: readonly PnlActivity[], swaps: readonly PnlActivity[]): boolean {
-  return swaps.some((row) => row.from_balances) || marks.every((row) => row.passed_through);
 }
 
 /**
@@ -105,12 +93,12 @@ function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[]
   const { activity, received, sent } = movement;
   const marks = activity.filter((row) => row.kind === "trade_unresolved");
   const swaps = activity.filter((row) => row.kind !== "trade_unresolved");
-  if (activity.length === 0 || !areMarksExplained(marks, swaps)) return null;
+  if (activity.length === 0 || !marks.every((row) => row.explained)) return null;
   const net = received - sent;
   if (swaps.length === 0) return net === 0n ? [] : null;
-  if (!swaps.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return null;
+  const trades = swaps.filter((row) => !row.route_leftover);
+  if (!trades.every((row) => row.signed_trade) || (received === 0n && sent === 0n)) return null;
 
-  const trades = tradesAmong(swaps);
   const { bought, sold } = executionBalance(trades);
   const complete = inOrder(trades, held, sold)?.map((row) => ({ ...row, accounting_complete: true }));
   if (!complete) return null;

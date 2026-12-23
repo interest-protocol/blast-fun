@@ -9,7 +9,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { decodeActivityCursor } from "../activity/read.ts";
 import { createReadCache, SHARED_READ_TTL_MS } from "../read-cache.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
-import { SETTLED_AT_STAMP_USD, SWAP_USD, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, TRADE_USD, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 type Cut = { market: string; receipts: string };
 type Row = WalletTrades["trades"][number] & { cursor: string };
@@ -56,8 +56,7 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
     coalesce(b.quote_type, s.quote_type, a.quote_type) AS quote_type, q.symbol AS quote_symbol, q.decimals AS quote_decimals,
     coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_atoms,
     CASE WHEN b.checkpoint IS NOT NULL OR s.checkpoint IS NOT NULL THEN 'wallet' ELSE 'gross' END AS settlement,
-    (CASE WHEN b.checkpoint IS NOT NULL THEN b.usd_value WHEN s.checkpoint IS NOT NULL
-      THEN coalesce(s.usd_value, ${SETTLED_AT_STAMP_USD}) ELSE ${SWAP_USD} END)::text AS usd_value,
+    ${TRADE_USD}::text AS usd_value,
     concat_ws(':', a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part) AS cursor
   FROM (
     SELECT a.activity_id, a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.actor,

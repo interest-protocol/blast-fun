@@ -65,15 +65,14 @@ test("a swap the wallet signed counts at its own price whatever route it took", 
   const sell = mergePnlBalances([claim, row("trade_sell", "20", 400n, net)], [claimed, change("20", 0n, 400n)], new Set(), new Set([ME]))[1];
   assert.deepEqual([sell?.kind, sell?.usd_value, sell?.pnl_cost_unknown, sell?.accounting_complete], ["trade_sell", "1.00", undefined, true]);
   assert.deepEqual(added([buy], 700n, 200n), [["trade_buy", "500"]], "coins that came and went inside the transaction are not a transfer");
-  assert.deepEqual(added([buy, mark()], 500n, 0n), [["trade_buy", "500"]], "a route over two pools");
-  assert.deepEqual(added([row("trade_buy", "20", 500n, signed), mark()], 500n, 0n), [["trade_buy", "500"], ["trade_unresolved", null], unordered("1500")],
-    "a swap event says nothing of the other two swaps");
+  assert.deepEqual(added([buy, mark({ explained: true })], 500n, 0n), [["trade_buy", "500"]], "a route over two pools");
+  assert.deepEqual(added([buy, mark()], 500n, 0n), [["trade_buy", "500"], ["trade_unresolved", null], unordered("1500")], "a buy and a smaller sell");
 });
 
 test("a route through the coin is no trade of it, and a round trip that made money stays unknown", () => {
-  assert.deepEqual(added([mark({ passed_through: true })], 0n, 0n), []);
+  assert.deepEqual(added([mark({ explained: true })], 0n, 0n), []);
   assert.deepEqual(added([mark()], 0n, 0n), [["trade_unresolved", null], unordered("1000")]);
-  assert.deepEqual(added([mark({ passed_through: true })], 500n, 0n), [["trade_unresolved", null], unordered("1500")]);
+  assert.deepEqual(added([mark({ explained: true })], 500n, 0n), [["trade_unresolved", null], unordered("1500")]);
 });
 
 test("what a signed swap leaves unexplained is the route's fee or a transfer", () => {
@@ -86,7 +85,7 @@ test("what a signed swap leaves unexplained is the route's fee or a transfer", (
 
 test("a route's leftover beside the swap is its fee, never a sale", () => {
   const buy = row("trade_buy", "20", 1_000n, signed);
-  const leftover = (atoms: bigint) => row("trade_sell", "20", atoms, { ...net, usd_value: null, accounting_complete: false });
+  const leftover = (atoms: bigint) => row("trade_sell", "20", atoms, { ...net, usd_value: null, route_leftover: true, accounting_complete: false });
   assert.deepEqual(added([buy, leftover(3n)], 997n, 0n), [["trade_buy", "997"]]);
   assert.deepEqual(added([buy, leftover(300n)], 700n, 0n), [["trade_buy", "1000"], ["trade_sell", "300"], unordered("1700")]);
 });
