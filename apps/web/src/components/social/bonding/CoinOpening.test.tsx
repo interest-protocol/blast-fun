@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HeaderExtrasProvider, usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
+import { PressedCoin, warmCoinPage } from "./coin-opening.tsx";
 
 const MOON: OpeningCoin = {
   symbol: "MOON", name: "Moonshot", address: `0x${"0".repeat(62)}c9::moon::MOON`, logo: null,
@@ -36,13 +37,8 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   t.after(() => act(async () => root.unmount()));
-  function List({ late }: { late: boolean }) {
-    usePublishHeaderExtras({ buy: null, prices: late ? "Reconnecting" : "Live" });
-    return <div data-home-lists=""><button>Moonshot</button></div>;
-  }
-  const show = (opening: boolean, late = true) => act(async () => root.render(<HeaderExtrasProvider>
-    <main><div id="view"><nav>Launch</nav><List late={late} /></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
-  </HeaderExtrasProvider>));
+  const show = (opening: boolean) => act(async () => root.render(
+    <main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>));
   await show(false);
   const view = host.querySelector<HTMLElement>("[data-home-lists]")!;
   const row = host.querySelector("button")!;
@@ -50,12 +46,33 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   await show(true);
   assert.equal(view.inert, true);
   assert.equal(host.querySelector<HTMLElement>("nav")!.closest("[inert]"), null, "what stays in view stays in use");
-  await show(true, false);
-  assert.ok(host.querySelector("[data-delayed]"), "late figures stay marked after their list recovers");
   row.blur();
   await show(false);
   assert.equal(view.inert, false);
   assert.ok(document.activeElement === row, "focus is back on the pressed row");
+});
+
+test("figures that were late at the press stay marked, though their list recovers before the frame's code is here", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  function List({ late }: { late: boolean }) {
+    usePublishHeaderExtras({ buy: null, prices: late ? "Reconnecting" : "Live" });
+    return null;
+  }
+  const show = (late: boolean, pressed: boolean) => act(async () => root.render(<HeaderExtrasProvider>
+    <List late={late} />{pressed ? <PressedCoin coin={MOON} /> : null}
+  </HeaderExtrasProvider>));
+  await show(true, false);
+  await show(true, true);
+  await show(false, true);
+  assert.equal(host.childElementCount, 0, "no frame before its code");
+  await act(async () => warmCoinPage());
+  await waitFor(() => host.querySelector("[data-opening-coin]"), "the frame");
+  assert.ok(host.querySelector("[data-delayed]"));
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {

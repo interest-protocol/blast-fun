@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
@@ -8,10 +8,8 @@ import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
-import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
-import { priceWarning } from "#web/components/blast-ui/service-status.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
 
@@ -21,12 +19,14 @@ import styles from "./CoinOpening.module.css";
  * picture of the page, so nothing in it can be pressed or read out; the route status says which coin is opening. Only
  * the picture is inert: an inert cover would let a second tap through to the Buy button of the row under it.
  */
-export function CoinOpening({ coin }: Readonly<{ coin: OpeningCoin }>) {
+export function CoinOpening({ coin, late = false }: Readonly<{ coin: OpeningCoin; late?: boolean }>) {
   const cover = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => holdPage(cover.current?.parentElement), []);
+  // A phone turned to desktop width, or back, brings other lists under the frame.
+  const phone = usePhoneLayout();
+  useLayoutEffect(() => holdPage(cover.current?.parentElement), [phone]);
   return <div className={styles.cover} data-opening-coin="" ref={cover}>
     <div className={styles.column} inert>
-      <CoinLoading identity={<Identity coin={coin} />} price={<Price coin={coin} />} />
+      <CoinLoading identity={<Identity coin={coin} />} price={<Price coin={coin} late={late} />} />
     </div>
   </div>;
 }
@@ -65,11 +65,10 @@ function dayVolumeText(activity: OpeningCoin["activity"]) {
   return activity.volume.text ?? undefined;
 }
 
-function Price({ coin }: Readonly<{ coin: OpeningCoin }>) {
+function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const { amountsHidden } = useShellPrefs();
-  // The figures are the row's at the press: late ones stay marked, whatever their list does meanwhile.
-  const { prices } = useHeaderExtras();
-  const [delayed] = useState(() => priceWarning(prices) !== null || Object.values(coin.stats ?? {}).some((stat) => stat?.old));
+  // The figures are the row's at the press, so late ones stay marked: a late list's, or a row's that calls its own old.
+  const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   const { marketCap, priceUsd, holders, activity } = coin;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : NO_VALUE}
