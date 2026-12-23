@@ -2,7 +2,7 @@
  * Hold to blast, as arithmetic (FEEL-LAYER.md §2).
  *
  * Hold a Blast button and it charges: $50 → $100 → $500 → $1,000, never past
- * the viewer's USDC, one rising tick and one step of pink glow each. Let go and
+ * the viewer's USDC, one step of pink glow each. Let go and
  * a small ball springs out of the button and arcs into that sale's bar.
  *
  * Every threshold, every easing and the flight's three keyframes live here as

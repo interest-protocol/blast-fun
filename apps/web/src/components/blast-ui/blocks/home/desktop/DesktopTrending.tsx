@@ -243,7 +243,7 @@ function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<
   const notable = coin.standout;
   const { paid, rank } = useTrendingPosition(coin.key, row.rank);
   return (
-    <div className="tr-r" data-right-click={row.quickBuy ? "" : undefined} data-tr={coin.symbol} role="row">
+    <div className="tr-r" data-tr={coin.symbol} role="row">
       <TradeFlash pop={row.pop} />
       <span className="tr-c0 num" role="cell">{rank}</span>
       <TrendingCoinCell boosted={paid} row={row} onQuickBuy={onQuickBuy} />
@@ -305,7 +305,7 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopT
       <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
         <span className={clsx("k-row-title k-name", styles.coinTitle)}>
-          <Link destinationCoin={coin} aria-description={tradeDescription(pop)} className={kitSlots.trendingLink} data-coin-link="" href={coin.href}>{coin.name}</Link>
+          <Link destinationCoin={coin} aria-description={tradeDescription(pop)} className={kitSlots.trendingLink} href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag href={coin.href} tip /> : null}
           {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} tip /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
@@ -369,7 +369,7 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   const { coin, quickBuy, quickSell } = row;
   if (!quickBuy) return null;
   return (
-    <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined} data-trade-buttons="">
+    <span className={clsx(styles.buyDock, styles.paired)} data-sell={quickSell ? "" : undefined}>
       <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} routed={!quickBuy.enough && quickBuy.routes} busy={row.busy ?? false} disabled={!quickBuy.amount || (!quickBuy.enough && !quickBuy.routes)} form="desktop"
         label={quickBuyLabel(quickBuy, coin.name)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} signs={quickBuy.signs} presale={Boolean(coin.presale)}
         tip={quickBuyTip(quickBuy, true)} />

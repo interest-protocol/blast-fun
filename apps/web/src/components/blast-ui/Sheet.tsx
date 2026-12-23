@@ -7,7 +7,6 @@ import clsx from "clsx";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { useFeelOpenClose } from "#web/components/blast-feel/use-feel-open-close.ts";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
@@ -48,8 +47,6 @@ import { instantFeedback, keyboardInput } from "./feedback-motion";
  *   disabled under focus drops it on `<body>`). It neither locks the scroll
  *   (`modal="trap-focus"`), nor closes on outside presses (the scrim does,
  *   as the gate's), nor moves focus: the layers do.
- * - Opening and closing answer with the Feel layer's `open` / `close` cue
- *   when the reader caused it (R3-12, `useFeelOpenClose`).
  *
  * A popup renders only in the browser (ui-libraries §3.1): a sheet already
  * open in the server's HTML (a fixture, onboarding on arrival) is written as
@@ -119,7 +116,6 @@ function sheetClass({ hasCta = false, hasDock = false, className }: SheetProps):
 }
 
 export function Sheet(props: SheetProps) {
-  useFeelOpenClose(props.open);
   if (useHydrated()) return <LiveSheet {...props} />;
   return props.open ? <StaticSheet {...props} /> : null;
 }

@@ -18,9 +18,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 
 import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
-import { useRightClickBuy } from "./use-right-click-buy.ts";
 import { useServedBalance, useServedPress } from "./use-served-balance";
-import { useSocialAccount } from "./use-social-account";
 import { SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
@@ -98,8 +96,6 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
   const payBalances = usePayBalanceText(signedIn, balances);
   const pages = useDrawerPages(!loading && desktop?.open === true);
   const [quick, setQuick] = usePresetPrefs();
-  const { account } = useSocialAccount();
-  const rightClick = useRightClickBuy(signedIn && account ? account.account_id : null);
   const profile = useContext(ProfileAnchor);
   const [preset, setPreset] = useState<{ open: boolean; triggerId?: string }>({ open: false });
   // Without an explicit account trigger, Base UI associates the popup with the dock by default.
@@ -113,7 +109,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
       amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
       onAmount={change.onAmount} onPay={change.onPay} onSlippage={change.onSlippage}
       pay={PAY_COIN[quick.pay]} payKey={keys?.pay} presets={quickPercentPresets(quick, balances?.[quick.pay])}
-      slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)} rightClick={rightClick}
+      slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
       dock={presetTrigger} {...preset}
       onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}
     />

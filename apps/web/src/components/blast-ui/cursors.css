@@ -23,16 +23,6 @@
     cursor: var(--blast-cursor-buy, pointer) !important;
   }
 
-  /* Right-click to buy is on: a coin its ⚡ can buy now wears the bolt wherever that press works (`ROW_CONTROL`). */
-  [data-blast-ui][data-right-click-buy] :where([data-right-click]:has([data-quick-buy][data-cursor="buy"])),
-  [data-blast-ui][data-right-click-buy] :where([data-right-click]:has([data-quick-buy][data-cursor="buy"])) :where(:hover:not(:is(a:not([data-coin-link]), button, input, select, textarea, summary, [role="button"], [role="menuitem"], [contenteditable], [data-trade-buttons]), :is(a:not([data-coin-link]), button, input, select, textarea, summary, [role="button"], [role="menuitem"], [contenteditable], [data-trade-buttons]) *)) {
-    cursor: var(--blast-cursor-buy, pointer) !important;
-  }
-
-  [data-blast-ui] [data-trade-buttons] {
-    cursor: var(--blast-cursor-arrow, default);
-  }
-
   [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active,
   [data-blast-ui] :where(button, a[href], summary, [role="button"], [role="tab"]):active :where(:hover) {
     cursor: var(--blast-cursor-pressed, pointer) !important;

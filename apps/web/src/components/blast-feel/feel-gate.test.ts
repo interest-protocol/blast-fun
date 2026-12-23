@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FEEL_FRESH_GESTURE_MS, FEEL_MONEY_EVENT_MS, FEEL_TAP_MIN_GAP_MS, FeelGate } from "./feel-gate.ts";
+import { FEEL_MONEY_EVENT_MS, FeelGate } from "./feel-gate.ts";
 
 function rig() {
   const clock = { now: 1_000, visible: true };
@@ -18,19 +18,6 @@ test("nothing sounds before the first gesture, or while the page is hidden", () 
   assert.equal(gate.admit({ kind: "land" }), true);
 });
 
-test("a finger dragged over a list taps at most once per 60 ms, and only taps are capped", () => {
-  const { clock, gate } = rig();
-  gate.gesture();
-  let taps = 0;
-  for (let n = 0; n < 20; n += 1) {
-    clock.now = 1_000 + n * 10;
-    if (gate.admit({ kind: "tap" })) taps += 1;
-  }
-  assert.equal(taps, 4, "0, 60, 120 and 180 ms");
-  assert.equal(FEEL_TAP_MIN_GAP_MS, 60);
-  assert.equal(gate.admit({ kind: "toggle", on: true }), true);
-});
-
 test("one result sounds once: by its digest for good, and within 300 ms without one", () => {
   const { clock, gate } = rig();
   gate.gesture();
@@ -44,13 +31,4 @@ test("one result sounds once: by its digest for good, and within 300 ms without 
   assert.equal(gate.admit({ kind: "error" }), true, "a different result is its own event");
   clock.now += FEEL_MONEY_EVENT_MS;
   assert.equal(gate.admit({ kind: "buy" }), true);
-});
-
-test("a sheet's own cue needs a gesture within a second; a trade's result does not", () => {
-  const { clock, gate } = rig();
-  gate.gesture();
-  assert.equal(gate.refusal({ kind: "open" }, { fresh: true }), null);
-  clock.now += FEEL_FRESH_GESTURE_MS + 1;
-  assert.equal(gate.refusal({ kind: "open" }, { fresh: true }), "stale");
-  assert.equal(gate.refusal({ kind: "buy" }), null);
 });
