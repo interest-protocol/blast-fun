@@ -19,7 +19,7 @@ import { launchSignLabel } from "./launch-publish-labels.ts";
 import { signLabelText } from "../create/create-review-model.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { launchQuoteFields, planExpiresAtMs, routedLines, type LaunchPayPlan, type PayCoin } from "./launch-pay-plan.ts";
-import { dryRunReason, quoteExpired, routedRefusal } from "./launch-pay-refusal.ts";
+import { dryRunReason, LaunchPriceChanged, quoteExpired, routedRefusal } from "./launch-pay-refusal.ts";
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -122,6 +122,8 @@ export type LaunchPublishInput = Readonly<{
   creator: string;
   fee: PublishSigner["fee"];
   launchSuiMist?: bigint;
+  /** Blast's launch price as the page showed it (`launchFeeOf`); never with `postQuantum`, which has its own. */
+  launchFee?: string;
   postQuantum?: LaunchPostQuantumTerms;
   paymentState?: LaunchDraftResponse["payment_state"];
   sign: PublishSigner["sign"];
@@ -374,6 +376,7 @@ async function workerStep(input: LaunchPublishInput, terms: LaunchPostQuantumTer
     const funding = launchFundingSchema.safeParse(response.error.funding);
     if (funding.success) throw new LaunchFundingError(input.creator, funding.data);
   }
+  if (response.status === "refused" && response.code === "price_changed") throw new LaunchPriceChanged(response.error.post_quantum, response.requestId);
   if (response.status === "refused") throw new PublicError(refusalMessage(response.code, response.error), response);
   if (response.status !== "ok") throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
   if ("refunded" in response.body) {
@@ -553,7 +556,8 @@ export async function assertGasCovered(client: ClientWithCoreApi, creator: strin
  */
 async function prepare(input: LaunchPublishInput, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null, checkpoint: Checkpoint): Promise<Readonly<{ saved: Saved; launchSui?: bigint }>> {
   const routing = input.payment && step !== "register_currency" ? input.payment : null;
-  const request = (quoted: LaunchPayPlan | null) => requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee, launchQuoteFields(quoted));
+  const agreed = step === "register_currency" || input.launchFee === undefined ? {} : { launch_fee: input.launchFee };
+  const request = (quoted: LaunchPayPlan | null) => requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee, { ...launchQuoteFields(quoted), ...agreed });
   const { plan, response } = routing ? await quotedRequest(input, routing, step as "publish_coin" | "create_launch", request) : { plan: null, response: await request(null) };
   if (plan && response.status === "refused") {
     const built = response.error.reason === "plan_already_built" ? await alreadyBuiltLanded(input, step, request) : null;
@@ -647,6 +651,7 @@ async function preparedStep(input: LaunchPublishInput, step: LaunchPublishStepKi
     .with({ status: "refused" }, ({ code, error, requestId }) => {
       const launchId = alreadyCreated(code, error);
       if (launchId) throw new LaunchAlreadyCreated(launchId);
+      if (code === "price_changed") throw new LaunchPriceChanged(undefined, requestId);
       // The refusal's reason (a sponsor's `gas_cap_exceeded`, say) rides on the code line.
       throw new PublicError(refusalMessage(code, error), { code, requestId, reason: (code === "dry_run_failed" ? dryRunReason(error) : undefined) ?? error.reason });
     })

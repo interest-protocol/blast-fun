@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { LAUNCH_PUBLISH_QUOTE_FIELDS } from "@blast/core/web/contracts/launch.ts";
+import { LAUNCH_PUBLISH_QUOTE_FIELDS, launchPostQuantumTermsSchema, type LaunchPostQuantumTerms } from "@blast/core/web/contracts/launch.ts";
 import { PublicError, type ErrorDiagnostic } from "#web/lib/errors.ts";
 
 import { amountWithSymbol, sameCoinType } from "../coins/pay-route";
@@ -45,6 +45,16 @@ export class LaunchReviewAgain extends PublicError {
   constructor(message: string, diagnostic: ErrorDiagnostic = { code: "price_moved" }) {
     super(message, diagnostic);
     this.name = "LaunchReviewAgain";
+  }
+}
+
+/** The launch costs something else than the page showed, mostly because the admin website changed a price; `postQuantum` carries that coin's new terms. */
+export class LaunchPriceChanged extends LaunchReviewAgain {
+  readonly postQuantum: LaunchPostQuantumTerms | undefined;
+  constructor(terms?: unknown, requestId?: string) {
+    super(`The launch cost changed. ${REVIEW_AGAIN}`, { code: "price_changed", ...(requestId ? { requestId } : {}) });
+    this.name = "LaunchPriceChanged";
+    this.postQuantum = launchPostQuantumTermsSchema.safeParse(terms).data;
   }
 }
 

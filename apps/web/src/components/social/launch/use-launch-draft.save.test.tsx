@@ -9,6 +9,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { LaunchPriceChanged } from "./launch-pay-refusal.ts";
+import { launchCosts } from "./launch-payment.ts";
 import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
 import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, showCompletedLaunch, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
@@ -296,6 +298,64 @@ test("a failed publish holds Reset draft until the saved draft can be reconciled
   assert.equal(launchStore.get().staleDraft, false);
   assert.equal(launchStore.get().draft.first_buy, 100);
   assert.ok(startLaunchAgain(), "the server confirmed this draft is still editable");
+});
+
+test("a price that changed is reviewed on the card at its new figure before the launch resumes", async (t) => {
+  const worker = "0x" + "9".repeat(64);
+  const priced = { ...RULES, creation_fee: "2000000000" };
+  const context = { rules: RULES, launch_fee: "0", post_quantum: { worker, fee_mist: "3000000000" }, publish: { available: true, reasons: [] } };
+  let save = () => Promise.resolve();
+  const { draft } = funded({});
+  let answer: Partial<LaunchDraftResponse> = {};
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: () => Promise.resolve(Response.json({ ...stored(), draft, publishing: false, logo_url: "https://example.com/pip.png", rules: priced, launch_fee: "2000000000", ...answer })),
+  });
+  const locks = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+  let launch = () => {};
+  function Probe() {
+    launch = useLaunchPublish(api, () => save(), { current: null });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    if (locks) Object.defineProperty(navigator, "locks", locks);
+    else Reflect.deleteProperty(navigator, "locks");
+  });
+  await act(async () => root.render(<Probe />));
+  const press = async (nextSave: () => Promise<void>, reviewed: Partial<LaunchState> = {}) => {
+    save = nextSave;
+    launchStore.reset(funded({ publishing: false, dirty: false, context, ...reviewed }));
+    await act(async () => launch());
+    await waitFor(() => launchStore.get().publishError, "refusal");
+    const { publishError, reviewAgain } = launchStore.get();
+    assert.equal(/The launch cost changed/.test(publishError!), reviewAgain);
+    return launchStore.get();
+  };
+
+  // The save that comes first answers the new launch price.
+  const launched = await press(async () => launchStore.set({ rules: priced }));
+  assert.equal(launched.reviewAgain, true);
+  assert.equal(launchCosts(launched)?.fee, 2_000_000_000n);
+  assert.equal(launchCosts(initialLaunchState(launched.context))?.fee, 2_000_000_000n, "the next blank coin starts at the new price too");
+  // Another failure, and only the draft read back after it carries the new price.
+  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
+  // Nor may Resume pay for the post-quantum coin another tab has begun in this draft meanwhile.
+  answer = { publishing: true, rules: RULES, launch_fee: "0", payment_state: "waiting", post_quantum: context.post_quantum };
+  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, true);
+  // Nor its larger first buy, even at a lower launch price, while the same amounts are simply tried again.
+  answer = { rules: RULES, launch_fee: "0", draft: { ...draft, first_buy: draft.first_buy + 99 } };
+  assert.equal((await press(() => Promise.reject(new Error("offline")), { rules: priced })).reviewAgain, true);
+  answer = { rules: RULES, launch_fee: "0" };
+  assert.equal((await press(() => Promise.reject(new Error("offline")))).reviewAgain, false);
+  answer = {};
+  // A post-quantum coin does not pay the launch price, so a new one never stops it.
+  assert.equal((await press(async () => launchStore.set({ rules: priced, stored: { ...stored(), publishing: false, launch_fee: "2000000000" } }), { selectPostQuantum: true })).reviewAgain, false);
+  // The post-quantum price is not on the draft, so the refusal's own terms replace the page's.
+  const quantum = await press(() => Promise.reject(new LaunchPriceChanged({ worker, fee_mist: "1000000000" })));
+  assert.equal(launchCosts({ ...quantum, selectPostQuantum: true })?.fee, 1_000_000_000n);
 });
 
 test("an older draft response cannot reopen publishing, but a newer server row can", () => {

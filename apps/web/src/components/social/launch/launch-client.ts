@@ -4,6 +4,7 @@ import {
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   LAUNCH_COIN_PUBLISHED_CAPABILITY,
   LAUNCH_CATALOG_QUOTES_CAPABILITY,
+  LAUNCH_FEE_CAPABILITY,
   LAUNCH_PROGRESS_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
   LAUNCH_RECIPIENT_CAPABILITY,
@@ -50,7 +51,7 @@ const draftCapabilities = { [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_CATALOG_
 const draftPath = (path: string) => `${path}?${new URLSearchParams(draftCapabilities)}`;
 
 function generationPath(path: string, version?: number): string {
-  const query = new URLSearchParams({ ...draftCapabilities, [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1", prepay: "1" });
+  const query = new URLSearchParams({ ...draftCapabilities, [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1", [LAUNCH_FEE_CAPABILITY]: "1", prepay: "1" });
   if (version !== undefined) query.set("version", String(version));
   return `${path}?${query}`;
 }
@@ -101,7 +102,8 @@ export function removeLaunchCover(options: LaunchApiOptions, draftId: string, ve
 /**
  * One step of the publish plan, after the preceding transaction confirmed. `quotes` are the sealed
  * trade quote ids that pay the fee or first buy from another coin (`publish_coin` weighs the wallet
- * in them; `create_launch` swaps them); only those two steps take them.
+ * in them; `create_launch` swaps them); only those two steps take them. `launch_fee` agrees to the
+ * price the page showed, and is left out for a server that quoted none.
  */
 export function requestLaunchStep(
   options: LaunchApiOptions,
@@ -111,10 +113,10 @@ export function requestLaunchStep(
   step: LaunchPublishStepKind,
   coin: LaunchPublishCoin | null,
   fee: "sponsored" | "wallet",
-  quotes: Partial<Record<LaunchPublishQuoteField, string>> = {},
+  payment: Partial<Record<LaunchPublishQuoteField | "launch_fee", string>> = {},
 ): Promise<LaunchApiResult<LaunchPublishPlan>> {
-  if (step === "register_currency" && Object.keys(quotes).length > 0) throw new RangeError("register_currency takes no quotes");
-  return call(options, draftPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}), ...quotes } }, launchPublishResponseSchema);
+  if (step === "register_currency" && Object.keys(payment).length > 0) throw new RangeError("register_currency takes no payment");
+  return call(options, draftPath(socialLaunchDraftPublishPath(draftId)), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}), ...payment } }, launchPublishResponseSchema);
 }
 
 const workerResponse = z.union([
