@@ -54,7 +54,7 @@ type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boo
 /** A Market side that stands still: these tests are about the tickets beside it. */
 function stillController(direction: "buy" | "sell") {
   const state = { phase: "editing" as const, input: { launchId: "0x1", direction, amount: "", slippageBps: 100n }, attempt: 0, notice: null };
-  return { getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit() {}, chooseSigner() {}, cancel() {}, approve() {}, recheck() {}, acknowledge() {} };
+  return { getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit: () => assert.fail("an order must never trade at market"), chooseSigner() {}, cancel() {}, approve: () => assert.fail("an order must never approve a trade at market"), recheck() {}, acknowledge() {} };
 }
 const railControllers = { buy: stillController("buy"), sell: stillController("sell") };
 const railAsset = { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, quote: { coinType: usd.coinType, symbol: usd.symbol, decimals: usd.decimals, iconUrl: null } };

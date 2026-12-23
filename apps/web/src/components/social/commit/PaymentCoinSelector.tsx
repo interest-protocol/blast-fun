@@ -1,7 +1,7 @@
 "use client";
 
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import pickerStyles from "../coins/coins.module.css";
@@ -31,6 +31,9 @@ export function PaymentCoinSelector({ id, coins, busy, selected, accepted, onPic
   if (busy && ownOpen) setOwnOpen(false);
   const opened = open ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
+  // An owner's list closes with the picker it belongs to, so it never opens again by itself.
+  const closeWithPicker = useEffectEvent(() => setOpen(false));
+  useEffect(() => () => closeWithPicker(), []);
   const title = useId();
   const { amountsHidden } = useShellPrefs();
   const listHoldings = useSwapPickerHoldings(true);
