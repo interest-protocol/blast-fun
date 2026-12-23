@@ -3674,6 +3674,8 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
       activity: [
         ...low.map((coin, i) => trade(coin, now - 10 * MINUTE, 49_000 + i)),
         trade(traded, now - MINUTE, 49_200),
+        // Too small to be its last trade or a trader, still a sell in its buy and sell counts.
+        activity("trade_sell", W.late, null, now - 2 * MINUTE, { checkpoint: 49_199, coin_type: traded, coin_amount: "1", quote_amount: "4000", usd_value: "0.004" }),
         // D99's latest trade is 3 hours old: outside the 1h window, still its last trade.
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
       ],
@@ -3756,6 +3758,12 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual(await lines(""), [undefined, undefined, undefined, undefined]);
     const claimed = { from_ms: quietAt, to_ms: quietAt, closes_bps: [10_000] };
     assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined, claimed], "quiet, never traded, traded a minute ago, only claimed");
+    // A coin on its curve brings its buys and sells to a page that asks for the split; a graduated one has `dex_swaps`.
+    const split = appHomeSchema.parse(await ok<AppHome>(await appHome("?window=1h&dex_swaps=1&dex_sides=1"), "app-home"));
+    const splitOf = (symbol: string) => split.columns.graduating.find((coin) => coin.symbol === symbol)?.curve_trades;
+    assert.deepEqual([splitOf("T45"), splitOf("D85")], [{ buys: 1, sells: 1 }, undefined]);
+    assert.ok(split.columns.graduated.every((coin) => coin.curve_trades === undefined));
+    assert.ok(Object.values(page.columns).flat().every((coin) => coin.curve_trades === undefined), "nobody asked");
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
     for (const window of ["5m", "6h", "24h"]) {

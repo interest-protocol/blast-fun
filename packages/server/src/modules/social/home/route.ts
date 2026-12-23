@@ -551,12 +551,13 @@ export async function cachedResponse<T>(
   return response;
 }
 
-/** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and its split only with `dex_sides=1` too. */
+/** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and the splits only with `dex_sides=1` too. */
 function appHomeView(value: AppHome, { dexSwaps, dexSides }: Readonly<{ dexSwaps: boolean; dexSides: boolean }>): AppHome {
   if (dexSwaps && dexSides) return value;
   const columns = { ...value.columns };
   for (const column of APP_HOME_COLUMNS) {
-    columns[column] = columns[column].map((coin) => {
+    columns[column] = columns[column].map((row) => {
+      const coin = { ...row, curve_trades: undefined };
       if (coin.dex_swaps === undefined) return coin;
       const { dex_swaps, ...rest } = coin;
       if (!dexSwaps) return rest;

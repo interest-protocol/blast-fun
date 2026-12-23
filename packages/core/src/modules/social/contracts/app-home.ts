@@ -3,7 +3,7 @@ import { z } from "zod";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { poolLiquiditySchema, homeActivitySchema, homeCoinSchema, homeIntegerSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
+import { poolLiquiditySchema, homeActivitySchema, homeCoinSchema, homeDexSidesSchema, homeIntegerSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -171,6 +171,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   }).optional().describe("Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home returns it with live_metrics=1 where indexed history covers the window."),
   volume_5m: homeRecentVolumeSchema.optional().describe("Trading volume from the first whole minute in the last five minutes through the committed market checkpoint. Check usd_complete before treating a partial sum as a total."),
   activity: appHomeActivitySchema,
+  curve_trades: homeDexSidesSchema.optional().describe("Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers."),
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
