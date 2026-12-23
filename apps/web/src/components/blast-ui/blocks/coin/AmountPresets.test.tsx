@@ -90,27 +90,53 @@ test("Enter and a press elsewhere keep the percents like Done; moving between th
 
 // Safari's blur names nothing for a pressed button; the press on the page still closes the line.
 test("a press on the page is Done where the blur names nothing", async (t) => {
-  const form = await page(t, (onPick) => <><AmountPresets onPick={onPick} /><p>Elsewhere</p></>);
+  const form = await page(t, (onPick) => <><AmountPresets onPick={onPick} /><button type="button">Buy</button><p>Elsewhere</p></>);
   await form.press("Edit");
   await form.type("First", "33");
   await act(async () => form.field("Second").click());
   await act(async () => form.field("First").blur());
   assert.deepEqual(form.values(), ["33", "50", "75"], "a blur to nowhere, a phone's keyboard closing, leaves it open");
-  await act(async () => form.mount.querySelector("p")!.click());
-  assert.equal(form.words(), "33% 50% 75% Max Edit");
-  assert.deepEqual(form.kept(), [33, 50, 75]);
-});
-
-test("a percent in red filled nothing: empty, zero, a fraction, a sign, a letter or past 100", async (t) => {
-  const form = await page(t, (onPick) => <Form onPick={onPick} />);
+  await form.focus(form.button("Buy"));
+  assert.equal(form.words(), "33% 50% 75% Max Edit Buy", "the focus on another control closes it");
   await form.press("Edit");
   await form.type("Second", "60");
-  for (const text of ["", "0", "33.5", "33,5", "-100", "100.5", "101", "1e1", " 5", "x"]) {
+  await act(async () => form.mount.querySelector("p")!.click());
+  assert.equal(form.words(), "33% 60% 75% Max Edit Buy");
+  assert.deepEqual(form.kept(), [33, 60, 75]);
+});
+
+test("a letter never lands; a fraction or a sign stays as typed, so it never trades as another number", async (t) => {
+  const form = await page(t, (onPick) => <Form onPick={onPick} />);
+  await form.press("Edit");
+  await form.type("First", "33");
+  for (const text of ["33x", "1e1", " 5", "x"]) {
     await form.type("First", text);
-    assert.deepEqual([form.values()[0], form.red(), form.amount()], [text, ["First percent"], "600"], `"${text}"`);
+    assert.deepEqual([form.values()[0], form.red(), form.amount()], ["33", [], "330"], `"${text}"`);
+  }
+  await form.type("First", "1");
+  for (const text of ["1.", "1.5", "1,5", "-", "-1", "-100"]) {
+    await form.type("First", text);
+    assert.deepEqual([form.values()[0], form.red(), form.amount()], [text, ["First percent"], "10"], `"${text}"`);
   }
   await form.press("Done");
-  assert.deepEqual([form.words(), form.kept()], ["25% 60% 75% Max Edit", [25, 60, 75]], "the place in red keeps what it had, the good one its own");
+  assert.deepEqual(form.kept(), [25, 50, 75]);
+});
+
+test("zero or past 100 fills nothing, turns red and says what can be typed; an emptied place waits quietly", async (t) => {
+  const form = await page(t, (onPick) => <Form onPick={onPick} />);
+  const said = () => form.mount.querySelector('[role="alert"]')?.textContent ?? null;
+  await form.press("Edit");
+  await form.type("Second", "60");
+  for (const text of ["0", "00", "101", "999"]) {
+    await form.type("First", text);
+    assert.deepEqual([form.values()[0], form.red(), said(), form.amount()], [text, ["First percent"], "Use a whole number, 1 to 100", "600"], `"${text}"`);
+    assert.equal(form.field("First").getAttribute("aria-describedby"), form.mount.querySelector('[role="alert"]')!.id);
+  }
+  await form.type("First", "");
+  assert.deepEqual([form.red(), said(), form.field("First").placeholder, form.amount()], [[], null, "25", "600"]);
+  await form.type("Third", "0");
+  await form.press("Done");
+  assert.deepEqual([form.words(), said(), form.kept()], ["25% 60% 75% Max Edit", null, [25, 60, 75]], "the empty and the red place keep what they had, the good one its own");
 });
 
 test("100 is Max: it fills the whole balance, is not red, and is never a pick of your own", async (t) => {
@@ -135,6 +161,15 @@ test("a percent that is already there fills the amount and is kept once; the oth
   await form.type("Third", "25");
   await form.press("Done");
   assert.deepEqual(form.kept(), [80, 50, 25], "two that trade places both stay");
+  await form.press("Edit");
+  for (const place of ["First", "Second"]) await form.type(place, "33");
+  await form.press("Done");
+  assert.deepEqual(form.kept(), [33, 50, 25], "a new one typed twice stays in the first place");
+  await form.press("Edit");
+  await form.type("Second", "33");
+  await form.type("Third", "50");
+  await form.press("Done");
+  assert.deepEqual(form.kept(), [33, 50, 25], "one that goes back takes its percent again");
 });
 
 test("only a place that was typed in is kept over what another tab saved meanwhile", async (t) => {
@@ -144,6 +179,15 @@ test("only a place that was typed in is kept over what another tab saved meanwhi
   document.cookie = presetPrefsCookieLine({ ...PRESET_DEFAULT_PREFS, slippageBps: 300, percents: [10, 20, 30] }, false);
   await form.press("Done");
   assert.deepEqual([form.words(), form.kept()], ["10% 20% 90% Max Edit", [10, 20, 90]]);
+});
+
+test("a percent that is no news here still counts when another tab let go of it", async (t) => {
+  const form = await page(t, (onPick) => <AmountPresets onPick={onPick} />);
+  await form.press("Edit");
+  await form.type("First", "50");
+  document.cookie = presetPrefsCookieLine({ ...PRESET_DEFAULT_PREFS, percents: [10, 20, 30] }, false);
+  await form.press("Done");
+  assert.deepEqual([form.words(), form.kept()], ["50% 20% 30% Max Edit", [50, 20, 30]]);
 });
 
 test("a line that only holds its place, or waits for the wallet, takes no press and keeps nothing", async (t) => {

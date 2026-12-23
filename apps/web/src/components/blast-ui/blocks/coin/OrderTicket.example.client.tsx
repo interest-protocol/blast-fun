@@ -11,7 +11,7 @@ import { TradeBalance, TradeCoin, TradePanel } from "./CoinTradeCard.tsx";
 import styles from "./order-ticket.module.css";
 import { OrderTicket, type DcaTicket, type LimitTicket, type OrderChoice, type OrderPlan, type OrderTicketAction, type SpanField, type TargetField } from "./OrderTicket.tsx";
 
-type Story = "empty" | "limit-buy" | "limit-swap" | "limit-sell" | "dca" | "dca-recipient" | "signed-out" | "problem" | "short" | "signing" | "failure" | "docked";
+type Story = "empty" | "limit-buy" | "limit-swap" | "limit-sell" | "dca" | "dca-sell" | "dca-recipient" | "signed-out" | "problem" | "short" | "signing" | "failure" | "docked";
 
 const HOUR = String(3_600_000);
 const DAY = String(24 * 3_600_000);
@@ -74,18 +74,18 @@ function useLimit(sell: boolean): LimitTicket {
   return { label: sell ? "Sell when market cap rises to" : "Buy when market cap falls to", target, stop: sell ? { ...stop, on, onToggle } : null, expiry };
 }
 
-function useDca(toWallet: boolean): DcaTicket {
+function useDca(sell: boolean, toWallet: boolean): DcaTicket {
   const [count, setCount] = useState("5");
   const every = useSpan("1", HOUR);
   const [on, setOn] = useState(false);
-  const cap = useTarget("+", "100", [25, 50, 100]);
+  const cap = useTarget(sell ? "−" : "+", sell ? "50" : "100", sell ? [10, 25, 50] : [25, 50, 100]);
   const [recipient, setRecipient] = useState<string | undefined>(toWallet ? "" : undefined);
   return {
-    countLabel: "Buys",
+    countLabel: sell ? "Sells" : "Buys",
     count: { value: count, onChange: setCount },
     counts: ["3", "5", "10", "24"].map((value) => ({ value, label: value })),
     every,
-    limitLabel: "Skip buys above a market cap",
+    limitLabel: sell ? "Skip sells below a market cap" : "Skip buys above a market cap",
     limit: { ...cap, on, onToggle: setOn },
     recipient,
     recipientMissing: recipient !== undefined && !/^0x(?!0+$)[0-9a-f]{64}$/i.test(recipient),
@@ -93,8 +93,8 @@ function useDca(toWallet: boolean): DcaTicket {
   };
 }
 
-const VERBS = { limit: "Place limit buy", sell: "Place limit sell", dca: "Start DCA" };
-const LABELS = { limit: "You pay", sell: "You sell", dca: "Total to spend" };
+const VERBS = { limit: "Place limit buy", sell: "Place limit sell", dca: "Start DCA", dcaSell: "Start DCA sell" };
+const LABELS = { limit: "You pay", sell: "You sell", dca: "Total to spend", dcaSell: "Total to sell" };
 
 /** What stands in the way in each story, first things first. */
 function blockOf(story: Story, amount: string, { recipientMissing }: DcaTicket, setAmount: (amount: string) => void): OrderTicketAction["block"] {
@@ -125,16 +125,20 @@ function limitPlan({ target, stop }: LimitTicket, sell: boolean, amount: number)
   return { before: `If market cap ${sell ? "rises" : "drops"} ${target.percent}% ${at(target)},`, does: <>{sell ? "try to sell for" : "try to buy"} {gets(target.cap)}</> };
 }
 
-function dcaPlan({ count, every, limit }: DcaTicket, amount: number): OrderPlan {
+function dcaPlan({ count, every, limit }: DcaTicket, sell: boolean, amount: number): OrderPlan {
   const trades = Number(count.value);
   const unit = every.units.find(({ value }) => value === every.unit)?.label ?? "";
   const span = (length: number) => `${length} ${unit}${length === 1 ? "" : "s"}`;
   const pace = every.value === "1" ? unit : span(Number(every.value));
+  const each = sell
+    ? (amount ? <CoinAmount named amount={short(amount / trades)} symbol="JOEY" /> : "JOEY")
+    : (amount ? sui(rounded(amount / trades)) : "SUI");
+  const orders = `${trades} ${sell ? "sells" : "buys"} of JOEY`;
   return {
-    does: <>Spend {amount ? sui(rounded(amount / trades)) : "SUI"} every {pace}</>,
+    does: <>{sell ? "Sell" : "Spend"} {each} every {pace}</>,
     after: limit.on
-      ? `Up to ${trades} buys of JOEY, starting now, only below about ${capText(limit.cap)} market cap`
-      : `${trades} buys of JOEY, first now, last in ${span(Number(every.value) * (trades - 1))}`,
+      ? `Up to ${orders}, starting now, only ${sell ? "above" : "below"} about ${capText(limit.cap)} market cap`
+      : `${orders}, first now, last in ${span(Number(every.value) * (trades - 1))}`,
     trades,
   };
 }
@@ -143,30 +147,34 @@ const dockAction = (button: ReactNode) => <div className={styles.dock}>{button}<
 
 /** What the wallet holds of the coin it pays with. */
 function balanceOf(story: Story): string {
-  if (kindOf(story) === "sell") return "2.4M";
+  if (sells(kindOf(story))) return "2.4M";
   return story === "short" ? "1.2" : "140.1";
 }
 
 /** What each story starts with typed in; the others pay 10 SUI. */
-const AMOUNTS: Partial<Record<Story, string>> = { empty: "", problem: "1", short: "1", "limit-sell": "1,200,000", docked: "1,200,000" };
+const AMOUNTS: Partial<Record<Story, string>> = { empty: "", problem: "1", short: "1", "limit-sell": "1,200,000", "dca-sell": "1,200,000", docked: "1,200,000" };
 
 function kindOf(story: Story): keyof typeof VERBS {
+  if (story === "dca-sell") return "dcaSell";
   if (story.startsWith("dca")) return "dca";
   return story === "limit-sell" || story === "docked" ? "sell" : "limit";
 }
 
+const sells = (kind: keyof typeof VERBS) => kind === "sell" || kind === "dcaSell";
+
 export function OrderTicketExample({ story }: Readonly<{ story: Story }>) {
   const kind = kindOf(story);
+  const isDca = kind === "dca" || kind === "dcaSell";
   const [amount, setAmount] = useState(AMOUNTS[story] ?? "10");
   const limit = useLimit(kind === "sell");
-  const dca = useDca(story === "dca-recipient");
+  const dca = useDca(kind === "dcaSell", story === "dca-recipient");
   return <OrderTicket
     id="story"
-    amount={<Amount label={LABELS[kind]} sell={kind === "sell"} balance={balanceOf(story)} value={amount} onChange={setAmount} />}
-    limit={kind === "dca" ? null : limit}
-    dca={kind === "dca" ? dca : null}
-    plan={kind === "dca" ? dcaPlan(dca, read(amount)) : limitPlan(limit, kind === "sell", read(amount))}
-    facts={[...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(kind === "dca" ? "0.28" : "0.08")]}
+    amount={<Amount label={LABELS[kind]} sell={sells(kind)} balance={balanceOf(story)} value={amount} onChange={setAmount} />}
+    limit={isDca ? null : limit}
+    dca={isDca ? dca : null}
+    plan={isDca ? dcaPlan(dca, sells(kind), read(amount)) : limitPlan(limit, kind === "sell", read(amount))}
+    facts={[...(story === "limit-swap" ? [{ label: "Step 1: swap", value: "SUI → USDSUI · 0.3% fee" }, { label: "Step 2: order", value: "0.3% fee" }] : [{ label: "Blast fee", value: "0.3%" }]), network(isDca ? "0.28" : "0.08")]}
     failure={story === "failure" ? "You declined in your wallet. Nothing was sent." : null}
     action={{
       verb: VERBS[kind],

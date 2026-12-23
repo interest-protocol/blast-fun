@@ -1643,6 +1643,7 @@ Limit and DCA under Buy and Sell, in Market's own shape so switching never moves
 | `order-limit-swap` | Limit buy paid with another coin | both |
 | `order-limit-sell` | Limit sell with a stop loss | both |
 | `order-dca` | DCA buy | both |
+| `order-dca-sell` | DCA sell | both |
 | `order-dca-recipient` | DCA to a wallet still to type | both |
 | `order-signed-out` | Signed out | both |
 | `order-problem` | Under the $5 minimum | both |

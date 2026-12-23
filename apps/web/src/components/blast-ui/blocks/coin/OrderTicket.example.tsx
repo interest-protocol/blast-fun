@@ -7,6 +7,7 @@ const examples: KitExample[] = [
   { id: "order-limit-swap", title: "Limit buy paid with another coin", frame: "both", render: () => <OrderTicketExample story="limit-swap" /> },
   { id: "order-limit-sell", title: "Limit sell with a stop loss", frame: "both", render: () => <OrderTicketExample story="limit-sell" /> },
   { id: "order-dca", title: "DCA buy", frame: "both", render: () => <OrderTicketExample story="dca" /> },
+  { id: "order-dca-sell", title: "DCA sell", frame: "both", render: () => <OrderTicketExample story="dca-sell" /> },
   { id: "order-dca-recipient", title: "DCA to a wallet still to type", frame: "both", render: () => <OrderTicketExample story="dca-recipient" /> },
   { id: "order-signed-out", title: "Signed out", frame: "both", render: () => <OrderTicketExample story="signed-out" /> },
   { id: "order-problem", title: "Under the $5 minimum", frame: "both", render: () => <OrderTicketExample story="problem" /> },

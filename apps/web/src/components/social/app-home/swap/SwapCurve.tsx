@@ -100,7 +100,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const payType = pair.pay.coinType;
   const getType = pair.get?.coinType;
   const paidDecimals = payDecimals(curve, direction, pair);
-  const amount = curveAmount(field, paidDecimals);
+  const amount = curveAmount(field, { atoms: pair.pay.atoms, decimals: paidDecimals });
 
   const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {

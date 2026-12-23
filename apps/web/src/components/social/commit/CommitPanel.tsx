@@ -421,10 +421,10 @@ function SwapTerms({ payment, walletFee, quoteCoin }: Readonly<{ payment: Return
 }
 
 /** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
-function CommitPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
+function CommitPresets({ coin: heldCoin, routed, busy, signedIn, input, typed, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; /** The amount in the field: paid with another coin, `input` holds what the swap brings. */ typed: string; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
   const textOf = presetText(heldCoin, walletFee, routed ? null : input);
   return <AmountPresets disabled={busy || !signedIn || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => onPick(textOf?.(pick) ?? "")}
-    selected={(percents) => heldCoin && textOf ? typedPreset(input.typed, (text) => parseAtoms(text, heldCoin.decimals), textOf, percents) : null} />;
+    selected={(percents) => heldCoin && textOf ? typedPreset(typed, (text) => parseAtoms(text, heldCoin.decimals), textOf, percents) : null} />;
 }
 
 /** What a pick types, as plain digits, never "1,500", and nothing for a share of no atoms; null until the balance is read. Paying in the sale's own coin (`commit`), Max stops at what this wallet may still commit. */
@@ -510,7 +510,7 @@ function CommitAmount({ controls, presets }: Readonly<{ controls: ReturnType<typ
           {paymentChoice}
         </div>
         <div className={styles.amtFoot}>
-          <span>{routed ? conversion : null}</span>
+          <span data-routed={routed || undefined}>{routed ? conversion : null}</span>
           {presets}
         </div>
       </div>
@@ -568,9 +568,9 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
 }
 
 function CommitFields({ controls, compact }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; compact?: boolean }>) {
-  const { walletFee, payCoin, balance, routed, busy, session, input, setTyped } = controls;
+  const { walletFee, payCoin, balance, routed, busy, session, input, typed, setTyped } = controls;
   return <>
-    <CommitAmount controls={controls} presets={compact ? undefined : <CommitPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} onPick={setTyped} />} />
+    <CommitAmount controls={controls} presets={compact ? undefined : <CommitPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} typed={typed} onPick={setTyped} />} />
     <CommitPayment compact={compact} controls={controls} />
     <CommitEstimates compact={compact} controls={controls} />
     {!compact ? <CommitExtras controls={controls} /> : null}

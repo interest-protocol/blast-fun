@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type FocusEventHandler, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
@@ -289,7 +289,6 @@ export type PresetsProps<V extends string> = AccessibleName & {
   className?: string;
   /** What else stands on the line, after the presets. */
   children?: ReactNode;
-  onBlur?: FocusEventHandler<HTMLDivElement>;
 };
 
 /**

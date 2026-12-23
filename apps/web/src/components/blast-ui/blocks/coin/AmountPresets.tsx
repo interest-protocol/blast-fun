@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { PencilIcon } from "../../Icons.tsx";
 import { FieldBox, FieldBoxInput, Presets } from "../../kit/Field.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { amountPicks, areQuickPercents, isQuickPercent, percentPick, type AmountPick, type QuickPercents } from "../../preset-prefs.ts";
+import { amountPicks, isQuickPercent, percentPick, type AmountPick, type QuickPercents } from "../../preset-prefs.ts";
 import { useQuickPercents } from "../../use-preset-prefs.tsx";
 import styles from "./amount-presets.module.css";
 
@@ -15,28 +15,37 @@ const PLACES = ["First", "Second", "Third"] as const;
 type Drafts = readonly [string | null, string | null, string | null];
 const UNTOUCHED: Drafts = [null, null, null];
 
-/** The share a typed percent asks for: 100 is Max, and "33.5", "-5" or "0" is nothing rather than a guess. */
+/** The share a typed percent asks for: 100 is Max, and "0", "150", "1.5" or "-5" is nothing rather than a guess. */
 function pickOf(text: string): AmountPick | null {
-  const percent = /^\d{1,3}$/.test(text) ? Number(text) : 0;
+  const percent = /^\d+$/.test(text) ? Number(text) : 0;
   if (percent === 100) return "max";
   return isQuickPercent(percent) ? percentPick(percent) : null;
 }
 
-/** The percents to keep: a place that is no pick of its own, or repeats another, keeps what it had. */
+/** The percent to keep in one place: what was typed there, or what it had when that is no pick of its own. */
+function keptAt(text: string | null, had: number): number {
+  const pick = text === null ? null : pickOf(text);
+  return pick === null || pick === "max" ? had : Number(pick);
+}
+
+/** The percents to keep. One that stands twice stays where it already was, else in the first place; the other keeps what it had. */
 function kept(drafts: Drafts, now: QuickPercents): QuickPercents {
-  const typed = now.map((percent, at) => {
-    const pick = pickOf(drafts[at] ?? String(percent));
-    return pick === null || pick === "max" ? percent : Number(pick);
-  });
-  const next = typed.map((percent, at) => (typed.indexOf(percent) === typed.lastIndexOf(percent) ? percent : now[at]));
-  return areQuickPercents(next) ? next : now;
+  let next: QuickPercents = [keptAt(drafts[0], now[0]), keptAt(drafts[1], now[1]), keptAt(drafts[2], now[2])];
+  const settle = (at: 0 | 1 | 2): number => {
+    const percent = next[at];
+    const had = now.indexOf(percent);
+    return at === (next[had] === percent ? had : next.indexOf(percent)) ? percent : now[at];
+  };
+  // A place that goes back can meet another, so once for each place.
+  for (const _ of PLACES) next = [settle(0), settle(1), settle(2)];
+  return next;
 }
 
 /**
  * The shares of what you pay with, at the end of a trade form's line: three percents of the trader's own,
- * and Max. Edit turns the three into fields in the same place. A typed percent fills the amount at once
- * (one in red filled nothing), and stays as a pick on every trade form. Without `onPick` they only hold
- * their place while the form loads.
+ * and Max. Edit turns the three into fields in the same place. A typed percent fills the amount at once and
+ * stays as a pick on every trade form; one that cannot (0, 150, 1.5) is red and says what can. Without
+ * `onPick` they only hold their place while the form loads.
  */
 export function AmountPresets({ selected, off, disabled = false, onPick, "aria-label": label = "Amount presets" }: Readonly<{
   "aria-label"?: string;
@@ -50,11 +59,13 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
   const [percents, save] = useQuickPercents();
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const range = useId();
   const locked = disabled || !onPick;
   const editing = drafts !== null;
 
   function type(at: number, text: string) {
-    if (!drafts) return;
+    // A letter never lands. A decimal mark or a sign does, in red: swallowed, "1.5" would read, and trade, as 15.
+    if (!drafts || !/^[\d.,-]{0,5}$/.test(text)) return;
     setDrafts([at === 0 ? text : drafts[0], at === 1 ? text : drafts[1], at === 2 ? text : drafts[2]]);
     const pick = pickOf(text);
     if (pick && !off?.(pick)) onPick?.(pick);
@@ -64,17 +75,18 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
     save((now) => kept(drafts, now));
     setDrafts(null);
   }
-  // Going anywhere else on the page is Done too. Safari's blur names no target for a pressed button, so the press itself says it.
-  function onBlur({ currentTarget, relatedTarget }: FocusEvent) {
-    if (relatedTarget && !currentTarget.contains(relatedTarget)) done();
-  }
-  const onPagePress = useEffectEvent((event: MouseEvent) => {
+  // Going anywhere else on the page is Done too: a press, or the focus on another control (Safari gives a pressed button none).
+  const onElsewhere = useEffectEvent((event: Event) => {
     if (!toggle.current?.parentElement?.contains(event.target as Node)) done();
   });
   useEffect(() => {
     if (!editing) return;
-    document.addEventListener("click", onPagePress, true);
-    return () => document.removeEventListener("click", onPagePress, true);
+    document.addEventListener("click", onElsewhere, true);
+    document.addEventListener("focusin", onElsewhere);
+    return () => {
+      document.removeEventListener("click", onElsewhere, true);
+      document.removeEventListener("focusin", onElsewhere);
+    };
   }, [editing]);
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== "Enter") return;
@@ -83,18 +95,21 @@ export function AmountPresets({ selected, off, disabled = false, onPick, "aria-l
     done();
   }
 
+  const wrong = drafts?.map((text) => !!text && pickOf(text) === null) ?? [];
+
   return <Presets aria-label={editing ? "Your percents" : label} className={styles.row} surface="toolbar" disabled={locked} value={editing ? undefined : selected?.(percents) ?? undefined}
     options={editing ? [] : amountPicks(percents).map((pick) => ({ value: pick, label: pick === "max" ? "Max" : `${pick}%`, off: off?.(pick) }))}
-    onPick={(pick) => onPick?.(pick)} onBlur={onBlur}>
+    onPick={(pick) => onPick?.(pick)}>
     {drafts && PLACES.map((place, at) => {
       const text = drafts[at] ?? String(percents[at]);
       return <FieldBox key={place} surface="toolbar" num className={styles.percent}>
-        <FieldBoxInput aria-label={`${place} percent`} aria-invalid={pickOf(text) === null} autoComplete="off" disabled={locked} inputMode="numeric"
-          ref={at === 0 ? focusField : undefined} value={text} onChange={(event) => type(at, event.target.value)}
+        <FieldBoxInput aria-label={`${place} percent`} aria-invalid={wrong[at]} aria-describedby={wrong[at] ? range : undefined} autoComplete="off" disabled={locked} inputMode="numeric"
+          ref={at === 0 ? focusField : undefined} placeholder={String(percents[at])} value={text} onChange={(event) => type(at, event.target.value)}
           onFocus={(event) => event.target.select()} onKeyDown={onKeyDown} />
         <span aria-hidden="true">%</span>
       </FieldBox>;
     })}
+    {wrong.includes(true) && <span id={range} role="alert" className={styles.range}>Use a whole number, 1 to 100</span>}
     <KitButton ref={toggle} variant="text" size="sm" className={styles.edit} disabled={locked} icon={editing ? null : <PencilIcon />}
       aria-label={editing ? undefined : "Edit percents"} onClick={() => (editing ? done() : setDrafts(UNTOUCHED))}>
       {editing ? "Done" : "Edit"}

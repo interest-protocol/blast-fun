@@ -306,6 +306,8 @@
 .paymentCoin:has(select) { padding: 0; }
 .paymentCoin > select { min-height: max(44px, 2.75rem); max-width: 100%; border: 0; padding: 0.5rem 0.75rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .amtFoot > span:last-child { margin-left: auto; text-align: right; }
+/* Paid with another coin, what the swap brings has its own line from the start, so the percents stay put when it arrives. */
+.amtFoot > span[data-routed] { flex: 1 0 100%; min-block-size: 1.25rem; }
 
 /* Buy keeps the decision between persistent navigation and one purchase action. */
 .purchaseRead { display: flex; flex-direction: column; flex: 1; min-height: 0; }

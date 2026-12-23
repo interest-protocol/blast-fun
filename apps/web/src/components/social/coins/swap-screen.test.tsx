@@ -372,9 +372,8 @@ test("on touch the amount keeps its size at rest and every quick amount is the k
   // The shared touch input rule sets 16px at (0,3,0); the amount outranks it without waiting for focus.
   assert.match(touch, /\[data-blast-ui\] \.amtRow\.amtRow input \{ font-size: max\(16px, var\(--amount-font-size, 34px\)\); \}/);
   assert.doesNotMatch(touch, /\.amtRow input:focus/);
-  const presets = [...renderToStaticMarkup(<AmountPresets onPick={() => undefined} />).matchAll(/<button[^>]*class="([^"]*)"/g)];
-  assert.equal(presets.length, 5); // three percents, Max and Edit
-  for (const [, names] of presets) assert.match(names!, /^k-preset\b/);
+  const names = [...renderToStaticMarkup(<AmountPresets onPick={() => undefined} />).matchAll(/<button[^>]*class="([^"]*)"/g)].map(([, name]) => name!.split(" ")[0]);
+  assert.deepEqual(names, ["k-preset", "k-preset", "k-preset", "k-preset", "k-btn"], "three percents and Max, then Edit");
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
 });
 

@@ -51,7 +51,9 @@ function accountWallet(t: test.TestContext, read: () => string | null) {
 
 type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
   /** What the page's coin list says the wallet holds of the traded coin. */
-  listed?: bigint }>;
+  listed?: bigint;
+  /** A coin from outside Blast: no sale behind it. */
+  outside?: boolean }>;
 
 /** A Market side that stands still: these tests are about the tickets beside it. */
 function stillController(direction: "buy" | "sell") {
@@ -70,11 +72,11 @@ function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint 
 }
 
 /** The pooled coin's page, whose Buy and Sell turn. */
-function Swap({ first, listed }: Readonly<{ first: "buy" | "sell"; listed: bigint }>) {
+function Swap({ first, listed, outside }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean }>) {
   const [side, setSide] = useState(first);
-  const traded = { ...coin, atoms: listed };
+  const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
   const [inCoin, outCoin] = side === "buy" ? [usd, traded] : [traded, usd];
-  return <SwapForm active persistent focus={coin.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
+  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
     detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
     trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
       requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
@@ -89,7 +91,7 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000);
@@ -110,7 +112,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
     container.remove();
   };
   t.after(close);
-  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} />;
+  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} />;
   await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => toasts.push(title)}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
@@ -511,13 +513,15 @@ test("a balance that could not be read is read again from the button, then the o
   assert.equal(asked.length, 0, "reading again never places the order");
 });
 
-// Seen on dev.blast.fun, 2026-12-23: Market sold from 24,894 NOGAS while Limit and DCA said "Balance 0", from a coin list that read none.
-for (const tab of ["Limit", "DCA"] as const) for (const [side, host] of [["sell", "swap"], ["sell", "rail"], ["buy", "swap"]] as const) {
-  test(`${tab} ${side} on the ${host} spends from the wallet's own balance, not the page's list`, async (t) => {
+// Seen on dev.blast.fun, 2026-12-23: Market sold from 24,894 NOGAS while Limit and DCA said "Balance 0". A coin that trades in a pool
+// (graduated, or from outside) opens on a list that has read no balance, so it named the coin with none; a coin on its curve reads its own.
+const KINDS = [["graduated coin", { host: "swap", listed: 0n }], ["coin from outside", { host: "swap", listed: 0n, outside: true }], ["coin on its curve", { host: "rail" }]] as const;
+for (const tab of ["Limit", "DCA"] as const) for (const side of ["sell", "buy"] as const) for (const [kind, page] of KINDS) {
+  test(`${tab} ${side} of a ${kind} spends from the wallet's own balance`, async (t) => {
     const { address, signers } = orderDesk(t, refused);
     const spent = side === "sell" ? coin : usd;
     suiWallet(t, () => ({ address, usd: String(24_894n * 10n ** BigInt(spent.decimals)), sui: "0" }), { down: false });
-    const { ticket, press, field, settle } = await openTicket(t, { tab, side, signers, host });
+    const { ticket, press, field, settle } = await openTicket(t, { tab, side, signers, ...page });
     await settle();
     assert.match(ticket.textContent!, new RegExp(`Balance\\s*24,894\\s*${spent.symbol}`));
     const max = [...ticket.querySelectorAll("button")].find((button) => button.textContent === "Max")!;
@@ -731,7 +735,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
   await type("recipient", friend);
   await press("[data-trade]");
   assert.deepEqual([asked[0]!.customRecipient, asked[0]!.delayTimeMs, signed.length], [friend, 0, 1]);
-  assert.deepEqual(toasts, ["DCA out started"]);
+  assert.deepEqual(toasts, ["DCA sell started"]);
   assert.equal(field("recipient"), null, "the other wallet is gone from the form");
   assert.doesNotMatch(ticket.textContent!, new RegExp(friend));
   await type("amount", "4000");
@@ -739,7 +743,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
   assert.equal(asked[1]!.customRecipient, undefined, `the next one pays ${address}`);
   assert.match(text('[role="alert"]') ?? "", /may have been placed. Check Your orders/);
   assert.equal(field("amount").value, "", "an order that may be on chain is never one press from a second");
-  assert.deepEqual(toasts, ["DCA out started"], "nothing claims it failed");
+  assert.deepEqual(toasts, ["DCA sell started"], "nothing claims it failed");
 });
 
 /** The signed-in order action's text inside the sheet's dock, and anywhere on the ticket. */
