@@ -187,14 +187,19 @@ function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
   );
 }
 
+/** Off Home "/" opens Search, unless the trader gave that key to Swap. */
+function keysOffHome(swap: string | undefined): Readonly<{ swap?: string; search?: string }> {
+  return { swap, search: swap === "/" ? undefined : "/" };
+}
+
 function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly<{
   onFeedback: () => void;
   moreRef: RefObject<HTMLButtonElement | null>;
   current: ShellNavKey | null; onSearch: () => void; onSwap: () => void;
 }>) {
-  const { railKeys: keys, swapKey: pageSwapKey } = useHeaderExtras();
-  const swapKey = keys?.swap ?? pageSwapKey;
-  const searchKey = keys?.search ?? "/";
+  const extras = useHeaderExtras();
+  const keys = extras.railKeys;
+  const { swap: swapKey, search: searchKey } = keys ?? keysOffHome(extras.swapKey);
   return <>
     <div className={styles.places}>
       <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
@@ -203,7 +208,7 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
       </BoardAction>
       <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
       <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(searchKey)} aria-label="Search" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>
+      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={searchKey && keyShortcuts(searchKey)} aria-label="Search" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>
         <SearchIcon />
       </BoardAction>
     </div>
