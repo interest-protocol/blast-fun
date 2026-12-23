@@ -165,8 +165,6 @@
 [data-blast-ui] .sourcePick { --control-height: 2.75rem; flex: none; margin-left: auto; max-inline-size: 52%; }
 .sourcePick [data-ui-label] { display: flex; align-items: center; gap: 0.375rem; min-inline-size: 0; }
 .tokenSheet.tokenSheet { gap: 0.75rem; }
-.tokenHeading { position: relative; display: flex; align-items: center; min-block-size: 44px; }
-[data-blast-ui] .tokenHeading > .tokenClose { position: absolute; inset-inline-end: 0; }
 .tokenSheet .tokenList { display: flex; flex-direction: column; flex-shrink: 1; min-block-size: 0; max-block-size: 17rem; overflow-y: auto; overscroll-behavior: contain; }
 .tokenRow { display: flex; gap: 0.5rem; align-items: center; }
 .tokenOption { flex: 1; min-inline-size: 0; }

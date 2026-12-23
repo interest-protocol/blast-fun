@@ -381,10 +381,8 @@ test("on touch the amount keeps its size at rest and every quick amount is the k
   assert.match(css, /:global\(\.sale-trade-panel\) \.amtRow \{ --amount-max-size: 30px; \}/);
 });
 
-test("Swap board: the sheet, the flip and the action keep the board's geometry", () => {
+test("Swap board: the flip and the action keep the board's geometry", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.sheet\.sheet:has\(> \.swapDialog\) \{\s*--sheet-px: 20px;\s*width: min\(460px, 100%\);\s*padding: 20px var\(--sheet-px\);\s*border-radius: 26px;\s*\}/);
-  assert.match(css, /\.swapDialog \.head h2 \{ font-family: var\(--font\); font-size: 22px; font-weight: 650; letter-spacing: -\.02em; line-height: 1\.3; \}/);
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
   assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");

@@ -69,9 +69,9 @@ export function springSheetHome(sheet: HTMLElement, scrim: HTMLElement, release:
   );
 }
 
-/** Whether `target`, or a scroller between it and the scrim, is scrolled away from its top. */
-function scrolledAway(target: Element, scrim: HTMLElement, read: SheetStyleReader): boolean {
-  for (let node: Element | null = target; node !== null && node !== scrim; node = node.parentElement) {
+/** Whether `target`, or a scroller between it and the sheet, is scrolled away from its top. */
+function scrolledAway(target: Element, sheet: HTMLElement, read: SheetStyleReader): boolean {
+  for (let node: Element | null = target; node !== null && node !== sheet.parentElement; node = node.parentElement) {
     if (node.scrollTop > 0 && /auto|scroll/.test(read(node).overflowY ?? "")) return true;
   }
   return false;
@@ -90,7 +90,7 @@ export function bindSheetGesture(host: SheetGestureHost): () => void {
   const begin = (x: number, y: number, target: EventTarget | null) => {
     gesture = null;
     if (!host.enabled() || !(target instanceof Element)) return;
-    if (target.closest(KEEPS_ITS_GESTURES) !== null || scrolledAway(target, scrim, read)) return;
+    if (target.closest(KEEPS_ITS_GESTURES) !== null || scrolledAway(target, sheet, read)) return;
     gesture = new SheetDragGesture(x, y, y - sheet.getBoundingClientRect().top < SHEET_HANDLE_PX);
   };
 

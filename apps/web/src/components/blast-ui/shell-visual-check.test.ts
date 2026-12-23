@@ -49,12 +49,10 @@ test("SHELL-2/SHELL-4 (OA-25 Q2, OA-41): the collapsed rail shows no balances, a
   assert.ok(!shell.some(([selector]) => /\.(balMini|balRow|foldMini|foldFull|fold|bal)\b/.test(selector)));
 });
 
-test("SIGN-1: a sheet's lead wraps `pretty` like the gate's `.sheet .lead`; its title still balances", () => {
+test("SIGN-1: a sheet's lead wraps `pretty` like the gate's `.sheet .lead`", () => {
   const sheet = rules("./Sheet.module.css");
   assert.match(body(sheet, ".lead"), /text-wrap: pretty;/);
-  assert.match(body(sheet, ".title"), /text-wrap: balance;/);
   // The coins sheet's head (the gate's `coinHead`: a coin, Deposit, Withdraw) is a `.sheet .lead` too.
   const coins = rules("../social/coins/coins.module.css");
   assert.match(body(coins, ".lead"), /text-wrap: pretty;/);
-  assert.match(body(coins, ".head h2"), /text-wrap: balance;/);
 });

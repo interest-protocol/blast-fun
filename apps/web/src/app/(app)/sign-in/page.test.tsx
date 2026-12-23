@@ -58,7 +58,7 @@ test("UI-08 (OA-2): inside the Privy session the page is the sign-in sheet's car
     </AppRouterContext>,
   );
   assert.match(html, /<h1 class="sr">Sign in<\/h1><div class="page"><section aria-labelledby="blast-sign-in-page-title" class="card">/);
-  assert.match(html, /<h2 class="title" id="blast-sign-in-page-title">Join Blast<\/h2>/);
+  assert.match(html, /<h2 class="k-title title" id="blast-sign-in-page-title">Join Blast<\/h2>/);
   const methods = [...html.matchAll(/<button[^>]*data-sign-in-method="(\w+)"[^>]*>/g)];
   // Wallet sign-in is offered only once the layout says it is configured (a WalletSessionProvider above).
   assert.deepEqual(methods.map((match) => match[1]), ["x", "google", "wallet"]);

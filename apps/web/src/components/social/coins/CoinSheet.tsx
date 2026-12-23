@@ -438,7 +438,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       <>
         <div className={styles.coinTop}>
           {canBack ? (
-            <BackButton onClick={() => back()} />
+            <BackButton className={styles.back} onClick={() => back()} />
           ) : null}
           <CoinMark coin={coin} size={44} />
           <div className={styles.t}>
@@ -725,7 +725,7 @@ function CoinHead({
         <BackButton className={styles.back} disabled={pending} onClick={onBack} />
       ) : null}
       <div className={styles.headText}>
-        <h2 id={id}>{title}</h2>
+        <h2 className="k-title" id={id}>{title}</h2>
         {coin ? <DisclosureButton aria-label="Change receiving coin" className={styles.receivingCoin} disabled={pending} onClick={onChangeCoin} type="button"><CoinMark coin={coin} size={28} /><span>{coin.name}</span><em className={styles.presaleBadge}>Presale</em></DisclosureButton> : null}
         {lead ? <p className={styles.lead}>{lead}</p> : null}
       </div>
