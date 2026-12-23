@@ -98,8 +98,8 @@ export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: bo
   if (!on) return null;
   return <>
     <div aria-hidden="true" className={styles.frame} />
-    <div aria-label="Buy mode" className={styles.bar} role="group">
-      <strong className={styles.name}><BoltIcon />Buy mode</strong>
+    <div aria-label="Blast mode" className={styles.bar} role="group">
+      <strong className={styles.name}><BoltIcon />Blast mode</strong>
       <BarText news={news}>
         <span><b>Click</b> buys {amount ? `${amount} ${coin}` : "your preset"}</span>
         <span><b>Right click</b> sells 25%</span>

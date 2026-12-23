@@ -69,7 +69,7 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
   const toggle = (): string | null => {
     if (on) {
       leave();
-      return "Buy mode off";
+      return "Blast mode off";
     }
     if (guest) {
       onSignIn();
@@ -77,7 +77,7 @@ export function useBuyMode({ place, ready, wallet, guest, onSignIn }: BuyModeInp
     }
     if (!available) return null;
     setWanted(true);
-    return "Buy mode on";
+    return "Blast mode on";
   };
   return { on, news, wallet: on && wallet ? wallet : null, leave, toggle, register: on ? register : null, entry: place ? { on, toggle } : undefined };
 }

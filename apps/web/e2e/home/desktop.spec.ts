@@ -338,8 +338,9 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await search.waitFor({ state: "hidden" });
   await pop.waitFor();
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
-  // Blast mode stays hidden.
-  assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 0);
+  // One Blast mode, on its own key: the old workspace's B stays gone.
+  await pop.getByRole("button", { name: "Blast mode hotkey, T. Change" }).waitFor();
+  assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 1);
 
   await pop.getByRole("button", { name: "Reset", exact: true }).click();
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).waitFor();

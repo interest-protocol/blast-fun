@@ -78,11 +78,11 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   t.mock.method(performance, "now", () => now);
   const { face, mouse, notes, on, page, quiet, row, sent, status, toggle } = await open(t);
   assert.equal(face(), null);
-  assert.equal(await toggle(), "Buy mode on");
+  assert.equal(await toggle(), "Blast mode on");
   assert.ok(face());
   const copy = page.querySelector("[data-copy]")!;
   // Whoever pressed T by accident and clicks to open a coin: the bar is up and that click trades nothing.
-  assert.match(page.querySelector("[aria-label='Buy mode']")?.textContent ?? "", /Buy mode.*Click buys 2 SUI/);
+  assert.match(page.querySelector("[aria-label='Blast mode']")?.textContent ?? "", /Blast mode.*Click buys 2 SUI/);
   await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
   assert.deepEqual(sent, []);
   assert.deepEqual(notes, ["Click again · CAT"]);
@@ -98,7 +98,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   assert.equal(copy.hasAttribute("inert"), false);
   await act(async () => mouse(row("cat"), "pointerdown", 2, 2));
   assert.equal(notes.at(-1), "You don’t hold this coin · CAT");
-  assert.equal(await toggle(), "Buy mode off");
+  assert.equal(await toggle(), "Blast mode off");
   assert.equal(on(), false);
   assert.equal(face(), null);
   assert.equal(copy.hasAttribute("inert"), false);

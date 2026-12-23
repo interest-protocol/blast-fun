@@ -217,7 +217,7 @@ function HomeSettings() {
   const { buyMode, onDisplay, displayKey, onHotkeys, railKeys } = useHeaderExtras();
   return <>
     {buyMode && <KitMenuItem icon={<BoltIcon />} aria-keyshortcuts={railKeys && keyShortcuts(railKeys.buyMode)} onClick={buyMode.toggle}>
-      {buyMode.on ? "Exit Buy mode" : "Buy mode"}
+      {buyMode.on ? "Exit Blast mode" : "Blast mode"}
     </KitMenuItem>}
     {onDisplay && <KitMenuItem icon={<EyeIcon />} aria-keyshortcuts={displayKey && keyShortcuts(displayKey)} onClick={onDisplay}>
       Display

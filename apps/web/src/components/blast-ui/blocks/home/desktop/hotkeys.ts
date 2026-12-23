@@ -18,7 +18,7 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   account: "Account menu",
   launch: "Launch",
   more: "More menu",
-  buyMode: "Buy mode",
+  buyMode: "Blast mode",
   preset: "Buy preset",
   swap: "Swap",
   portfolio: "Portfolio",

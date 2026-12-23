@@ -27,7 +27,7 @@ export const NOTHING_SENT = "Nothing sent";
 export const CLICK_AGAIN = "Click again";
 export const CHANGED = "Changed, nothing sent";
 export const NOT_ENOUGH = "Not enough, nothing sent";
-export const MOUSE_ONLY = "Buy mode needs a mouse";
+export const MOUSE_ONLY = "Blast mode needs a mouse";
 export const LEAVE_FIRST = "Press Esc to open coins";
 
 type Side = "buy" | "sell";

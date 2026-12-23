@@ -2157,10 +2157,10 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `buy-mode-rows` | Buy mode on a lane | desktop |
-| `buy-mode-cards` | Buy mode on cards | desktop |
-| `buy-mode-table` | Buy mode on the Trending table | desktop |
-| `buy-mode-notes` | Buy mode, what a coin answers when nothing is sent | desktop |
+| `buy-mode-rows` | Blast mode on a lane | desktop |
+| `buy-mode-cards` | Blast mode on cards | desktop |
+| `buy-mode-table` | Blast mode on the Trending table | desktop |
+| `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
 
 ### DesktopCoinCard
 

@@ -30,7 +30,7 @@ const VIEWS: readonly BuyModeView[] = [
 ];
 
 /** Every line a coin can answer with, on the narrowest coin. */
-const NOTES = ["Nothing sent", "Click again", "Changed, nothing sent", "Not enough, nothing sent", "Buy mode needs a mouse", "Press Esc to open coins", "Trade on its way", "Set a Buy preset first", "Reading your balance", "Choose a different payout currency"];
+const NOTES = ["Nothing sent", "Click again", "Changed, nothing sent", "Not enough, nothing sent", "Blast mode needs a mouse", "Press Esc to open coins", "Trade on its way", "Set a Buy preset first", "Reading your balance", "Choose a different payout currency"];
 
 export function BuyModeNotes() {
   const register: BuyModeRegister = (_, face) => {

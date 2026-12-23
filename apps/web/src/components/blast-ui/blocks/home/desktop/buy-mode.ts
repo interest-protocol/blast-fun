@@ -1,6 +1,6 @@
 /*
- * Buy mode on Home, as the coins and the press controller share it: the left button buys and the right
- * one sells, on the whole coin. `BuyMode.tsx` draws it; `social/app-home/buy-mode` listens and sends.
+ * Buy mode on Home, which traders read as "Blast mode". The coins and the press controller share this: the
+ * left button buys and the right one sells, on the whole coin. `BuyMode.tsx` draws it; `social/app-home/buy-mode` listens and sends.
  */
 
 /** What one mouse button does on a coin. */
