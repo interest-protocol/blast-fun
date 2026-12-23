@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { coinCall, onBeat, TradeSounds, type HeardTrade } from "./trade-sound.ts";
+import { onBeat, TradeSounds, type HeardTrade } from "./trade-sound.ts";
 
-type Hit = { clip: string; at: number; rate: number | undefined; cutAt: number | null };
+type Hit = { clip: string; at: number; cutAt: number | null };
 
 function rig(music: number | null = null) {
   const hits: Hit[] = [];
@@ -11,7 +11,7 @@ function rig(music: number | null = null) {
   const sounds = new TradeSounds({
     get now() { return clock.now; },
     play(clip, options) {
-      const hit: Hit = { clip, at: options?.at ?? clock.now, rate: options?.rate, cutAt: null };
+      const hit: Hit = { clip, at: options?.at ?? clock.now, cutAt: null };
       hits.push(hit);
       return { stop: () => { hit.cutAt ??= clock.now; } };
     },
@@ -85,7 +85,7 @@ test("another coin, another tab or losing the turn drops a sound that is still t
   left.clock.now += 0.5;
   left.moved();
   left.hear(110, {}, true);
-  assert.deepEqual([left.heard()[0], left.heard().length], ["buySmall", 5], "the coin's three notes come first there");
+  assert.deepEqual(left.heard(), ["buySmall", "buy"]);
   const lost = rig();
   lost.hear(400, {}, true);
   lost.silence();
@@ -111,19 +111,16 @@ test("size: silent under $1, short, the full ka-ching from $100, more coins from
   assert.deepEqual([clipOf(0.99), clipOf(1), clipOf(null, "sell"), clipOf(100), clipOf(999, "sell"), clipOf(1_000)], [[], ["buySmall"], ["sellSmall"], ["buy"], ["sell"], ["buyHuge"]]);
 });
 
-test("in another tab a small trade is silent, and a big one comes after the coin's own three notes", () => {
-  const { clock, hits, hear, heard } = rig();
+test("in another tab a small trade is silent, and from $100 it is the same ka-ching or its reverse", () => {
+  const { clock, hear, heard } = rig();
   hear(99, {}, true);
   assert.deepEqual(heard(), []);
   hear(400, { side: "sell" }, true);
-  assert.deepEqual(heard(), ["coin", "coin", "coin", "sell"]);
-  assert.deepEqual(hits.slice(0, 3).map(({ rate }) => rate), coinCall("0x1::fluff::FLUFF").rates);
-  assert.ok(hits.every(({ at }, index) => index === 0 || at > hits[index - 1]!.at));
-  assert.deepEqual(coinCall("0x1::fluff::FLUFF"), coinCall("0x1::fluff::FLUFF"));
-  assert.notDeepEqual(coinCall("0x1::fluff::FLUFF"), coinCall("0x2::koi::KOI"));
-  clock.now += 2;
+  clock.now += 1.1;
   hear(200, {}, true);
-  assert.equal(heard().length, 8, "two seconds later the next one gets its whole phrase");
+  clock.now += 1.1;
+  hear(1_000, {}, true);
+  assert.deepEqual(heard(), ["sell", "buy", "buyHuge"]);
 });
 
 test("with music on, a hit lands on the track's half beat and never early", () => {

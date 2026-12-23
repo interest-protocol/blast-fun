@@ -41,7 +41,7 @@ function recorder() {
       createGain: () => ({ ...node(), gain: param() }),
       createDynamicsCompressor: () => ({ ...node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }),
       createBufferSource: () => ({
-        ...node(), buffer: null as unknown, playbackRate: param(), stop: () => { log.stopped += 1; },
+        ...node(), buffer: null as unknown, stop: () => { log.stopped += 1; },
         start(_at: number, offset: number, length: number) {
           const { file } = this.buffer as unknown as { file: string };
           const hit = names.find((entry) => entry.file === file && entry.length === length && Math.abs(entry.start + DECODER_DELAY_S - offset) < 0.0015);
@@ -246,7 +246,7 @@ test("taps play only with their own switch, which leaves trades off", async () =
   const rig = page({ [SOUND_LEVELS_KEY]: '{"volume":40,"taps":true}' });
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(rig.log.loads, ["/audio/blast-taps.mp3"]);
+  assert.deepEqual(rig.log.loads, ["/audio/blast-drawer.mp3"]);
   rig.audio.play({ kind: "buy" });
   rig.audio.play({ kind: "navigate" });
   assert.deepEqual(rig.log.clips, ["nav"]);

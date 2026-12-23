@@ -25,29 +25,6 @@ export function tradeSize(usd: number | null): Size {
   return usd < 1_000 ? 2 : 3;
 }
 
-/** The semitones a coin's call is made of: D major pentatonic, the key of every sound here. */
-const NOTES = [0, 2, 4, 7, 9, 12, 14, 16] as const;
-const CALL_RHYTHMS = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [0, 0.5, 2], [0, 1.5, 2]] as const;
-const CALL_STEP_S = 0.11;
-
-/** The three notes that are always this coin's, drawn from its address, as playing speeds of the `coin` clip. Neighbours are two notes apart or more. */
-export function coinCall(coin: string): Readonly<{ rates: readonly number[]; at: readonly number[] }> {
-  let hash = 2_166_136_261;
-  for (const char of coin) hash = Math.imul(hash ^ char.charCodeAt(0), 16_777_619) >>> 0;
-  const pick = (count: number) => {
-    hash = Math.imul(hash ^ (hash >>> 13), 1_540_483_477) >>> 0;
-    return (hash >>> 8) % count;
-  };
-  const leap = (from: number) => {
-    const far = [...NOTES.keys()].filter((note) => Math.abs(note - from) >= 2);
-    return far[pick(far.length)]!;
-  };
-  const first = pick(NOTES.length);
-  const second = leap(first);
-  const third = leap(second);
-  return { rates: [first, second, third].map((note) => 2 ** (NOTES[note]! / 12)), at: CALL_RHYTHMS[pick(CALL_RHYTHMS.length)]! };
-}
-
 /** Half a beat of Cozy Vinyl Groove. */
 const HALF_BEAT_S = 60 / 136.105 / 2;
 /** The recording drifts a little: where its beat stands, measured every 31 s from 15.5 s in. */
@@ -83,7 +60,7 @@ const CLIPS = {
 
 const smallGain = (usd: number | null) => Math.min(1.15, 0.55 + ((usd ?? 25) / 75) * 0.6);
 
-type Heard = Readonly<{ digest: string; size: Size; usd: number; away: boolean; startsAt: number; hit: Playing; call: readonly Playing[] }>;
+type Heard = Readonly<{ digest: string; size: Size; usd: number; startsAt: number; hit: Playing }>;
 
 export class TradeSounds {
   readonly #voice: TradeVoice;
@@ -100,7 +77,7 @@ export class TradeSounds {
     this.#music = music;
   }
 
-  /** `away`: the page is behind another tab. Only trades of $100 or more sound, after the coin's own call. */
+  /** `away`: the page is behind another tab. Only trades of $100 or more sound. */
   hear(trade: HeardTrade, away: boolean): void {
     if (trade.coin !== this.#coin) {
       this.silence();
@@ -114,15 +91,14 @@ export class TradeSounds {
     // One sound per moment, and it is the biggest trade's: that one takes over from a smaller one.
     const pending = heard !== null && now < heard.startsAt;
     if (heard && size <= heard.size && !(pending && usd > heard.usd)) return;
-    const { startsAt, call } = pending ? heard : this.#start(trade.coin, away && !heard?.away);
+    const startsAt = pending ? heard.startsAt : this.#start();
     const hit = this.#voice.play(CLIPS[trade.side][size], { at: startsAt, gain: size === 1 ? smallGain(trade.usd) : 1 });
     if (!hit) return;
     if (pending) this.#played.delete(heard.digest);
     this.#remember(trade.digest);
     heard?.hit.stop();
-    this.#heard = { digest: trade.digest, size, usd, away, startsAt, hit, call };
-    const ringing = this.#recent.filter((sound) => sound !== heard?.hit);
-    this.#recent = [...ringing, ...(pending ? [] : call), hit].slice(-RECENT_KEPT);
+    this.#heard = { digest: trade.digest, size, usd, startsAt, hit };
+    this.#recent = [...this.#recent.filter((sound) => sound !== heard?.hit), hit].slice(-RECENT_KEPT);
   }
 
   /** Whether a trade of this transaction was heard: an order a keeper filled is not heard again with its toast. */
@@ -153,16 +129,11 @@ export class TradeSounds {
     this.#heard = null;
   }
 
-  /** When a new sound's hit lands: after the coin's call, on the music's beat, or almost at once. */
-  #start(coin: string, called: boolean): Pick<Heard, "startsAt" | "call"> {
+  /** When a new sound lands: on the music's beat, or almost at once. */
+  #start(): number {
     const { now } = this.#voice;
     const soon = now + LEAD_S;
-    if (called) {
-      const { rates, at } = coinCall(coin);
-      const call = rates.map((rate, index) => this.#voice.play("coin", { at: soon + at[index]! * CALL_STEP_S, rate }));
-      return { startsAt: soon + at[2]! * CALL_STEP_S + 0.24, call: call.filter((sound) => sound !== null) };
-    }
     const music = this.#music();
-    return { startsAt: music === null ? soon : onBeat(soon, now, music), call: [] };
+    return music === null ? soon : onBeat(soon, now, music);
   }
 }

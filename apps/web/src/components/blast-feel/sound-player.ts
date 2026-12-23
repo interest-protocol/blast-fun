@@ -6,8 +6,6 @@ export type PlayOptions = Readonly<{
   /** When to start, on the player's own clock; now when absent. */
   at?: number;
   gain?: number;
-  /** How fast it plays: 2 is an octave up. */
-  rate?: number;
 }>;
 
 /** One clip on its way out. `stop` cuts it short, or drops it when it has not started. */
@@ -84,7 +82,7 @@ export class SoundPlayer {
     return Promise.all([resumed, ...files.map((file) => this.#load(context, file))]).then(() => undefined);
   }
 
-  play(clip: SoundClip, { at = 0, gain = 1, rate = 1 }: PlayOptions = {}): Playing | null {
+  play(clip: SoundClip, { at = 0, gain = 1 }: PlayOptions = {}): Playing | null {
     const file = fileOf(clip);
     const bank = this.#banks.get(file);
     const context = this.#context;
@@ -93,7 +91,6 @@ export class SoundPlayer {
     const source = context.createBufferSource();
     const level = context.createGain();
     source.buffer = bank.buffer;
-    source.playbackRate.value = rate;
     level.gain.value = gain;
     source.connect(level);
     level.connect(this.#output);
