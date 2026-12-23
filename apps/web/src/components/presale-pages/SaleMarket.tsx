@@ -630,7 +630,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity, content, openin
         coinType={sale.sale_token}
         symbol={sale.symbol}
         decimals={market.decimals}
-        quote={market.quote}
+        quote={{ coinType: market.quote.type, symbol: market.quote.symbol, decimals: market.quote.decimals }}
         initialControls={opening}
         live
         price={read?.price != null ? read : null}
