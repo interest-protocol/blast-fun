@@ -54,6 +54,11 @@ export const SOCIAL_PORTFOLIO_PATH = "/api/social/me/portfolio";
 export const PORTFOLIO_BASIS_REASON_PARAM = "basis_reason";
 /** Portfolio and position reads opt into `basis_usd_exact`, for the same reason. */
 export const PORTFOLIO_BASIS_EXACT_PARAM = "basis_exact";
+/**
+ * Portfolio and position reads opt into `received_atoms`, the part of the balance somebody sent. Without it such a
+ * coin's basis stays incomplete: a reader that sets the cost against the whole balance would show a false profit.
+ */
+export const PORTFOLIO_RECEIVED_PARAM = "received";
 /** Summary clients opt into the rolling move to preserve older clients' strict response shape. */
 export const PORTFOLIO_ROLLING_MOVE_PARAM = "move_24h";
 
@@ -93,7 +98,7 @@ export type PortfolioPositionStatus = (typeof PORTFOLIO_POSITION_STATUSES)[numbe
 export type CostBasisFigures = Readonly<
   Pick<
     z.infer<typeof portfolioPositionSchema>,
-    "basis_usd" | "basis_usd_exact" | "basis_complete" | "basis_unavailable_reason" | "pnl_usd" | "pnl_multiple"
+    "basis_usd" | "basis_usd_exact" | "received_atoms" | "basis_complete" | "basis_unavailable_reason" | "pnl_usd" | "pnl_multiple"
   >
 >;
 
@@ -261,7 +266,7 @@ export const portfolioBasisUsdSchema = z
   .xor([z.null(), portfolioUsdSchema])
   .register(portfolioSchemaMetadata, {
     description:
-      "R3-32: USD paid for the sale coin held now (average cost, at each acquisition's event time); the known part when basis_complete is false; null when nothing was acquired or nothing of it is known.",
+      "R3-32: USD paid for the bought part of the sale coin held now (average cost, at each acquisition's event time; a holder reward costs $0); the known part when basis_complete is false; null when nothing was acquired or nothing of it is known.",
     id: "basis_usd",
   });
 
@@ -273,9 +278,18 @@ export const portfolioBasisUsdExactSchema = z
     id: "basis_usd_exact",
   });
 
+export const portfolioReceivedAtomsSchema = z
+  .string()
+  .regex(/^(0|[1-9][0-9]*)$/)
+  .register(portfolioSchemaMetadata, {
+    description:
+      "With received=1, beside a complete basis: the part of the balance somebody sent (neither bought, claimed nor paid as a holder reward). The basis and the PnL are the rest's.",
+    id: "received_atoms",
+  });
+
 export const portfolioBasisCompleteSchema = z.boolean().register(portfolioSchemaMetadata, {
   description:
-    "R3-32: false when part of what is held came with no priced acquisition (a transfer in, an airdrop, a reward, a vesting claim, an unpriced commit or trade), or the basis could not be read.",
+    "R3-32: false when part of what is held came with no known price (an unpriced commit or trade; without received=1 also coins somebody sent: a transfer, an airdrop, a vesting claim), or the basis could not be read.",
   id: "basis_complete",
 });
 
@@ -283,14 +297,14 @@ export const portfolioPnlUsdSchema = z
   .xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
   .register(portfolioSchemaMetadata, {
     description:
-      "R3-32: value - basis at the coin's fresh price, signed; null when the basis is zero or unknown, or without a price.",
+      "R3-32: value - basis of the bought part at the coin's fresh price, signed; null when the basis is zero or unknown, or without a price.",
     id: "pnl_usd",
   });
 
 export const portfolioPnlMultipleSchema = z
   .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{4}$/)])
   .register(portfolioSchemaMetadata, {
-    description: "R3-32: value / basis, four places; null with pnl_usd.",
+    description: "R3-32: value / basis of the bought part, four places; null with pnl_usd.",
     id: "pnl_multiple",
   });
 
@@ -327,6 +341,7 @@ export const portfolioPositionSchema = z
       .register(portfolioSchemaMetadata, { type: "integer" }),
     basis_usd: portfolioBasisUsdSchema,
     basis_usd_exact: portfolioBasisUsdExactSchema.optional(),
+    received_atoms: portfolioReceivedAtomsSchema.optional(),
     basis_complete: portfolioBasisCompleteSchema,
     basis_unavailable_reason: basisUnavailableReason,
     pnl_usd: portfolioPnlUsdSchema,
@@ -365,6 +380,7 @@ export const portfolioCoinSchema = z
       .optional(),
     basis_usd: portfolioBasisUsdSchema,
     basis_usd_exact: portfolioBasisUsdExactSchema.optional(),
+    received_atoms: portfolioReceivedAtomsSchema.optional(),
     basis_complete: portfolioBasisCompleteSchema,
     basis_unavailable_reason: basisUnavailableReason,
     pnl_usd: portfolioPnlUsdSchema,
@@ -549,6 +565,7 @@ export const socialPortfolioHistorySchema = z
 export const portfolioCoinPageRowSchema = portfolioCoinSchema.omit({
   basis_usd: true,
   basis_usd_exact: true,
+  received_atoms: true,
   basis_complete: true,
   basis_unavailable_reason: true,
   pnl_usd: true,

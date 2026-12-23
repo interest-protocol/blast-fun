@@ -3,7 +3,7 @@
 .pre { color: var(--muted); font-weight: 600; }
 .status { display: inline-flex; color: var(--muted); }
 
-.msg { font-size: 0.75rem; min-height: 1.0625rem; color: var(--muted); display: flex; align-items: center; gap: 0.375rem; margin-top: 0.1875rem; } /* OA-44: the gate's `.msg { margin-top: 3px }` */
+.msg { font-size: 0.75rem; min-height: 1.125rem; color: var(--muted); display: flex; align-items: center; gap: 0.375rem; margin-top: 0.1875rem; } /* OA-44: the gate's `.msg { margin-top: 3px }` */
 .msg.ok { color: var(--up); }
 .msg.bad { color: var(--down); }
 .msg svg { width: 0.875rem; height: 0.875rem; flex: none; }

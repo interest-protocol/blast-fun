@@ -1,4 +1,4 @@
-import { KEY_CHIP_PAD, KEY_NAME_INSET, keyChipRows, keyLevelName, priceTagRow, registerLevelStudy } from "./level-study.ts";
+import { KEY_CHIP_PAD, KEY_CHIP_TEXT, KEY_NAME_INSET, keyChipRows, keyLevelName, priceTagRow, registerLevelStudy } from "./level-study.ts";
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
@@ -23,7 +23,7 @@ function plainText(chart: Chart) {
 /** A key level's chip, on the name and the axis alike: the price axis's own chip colours, 11px semibold, 16px tall. */
 function chipText(chart: Chart) {
   const styles = chart.getStyles();
-  return { ...plainText(chart), weight: 600, color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color,
+  return { ...plainText(chart), ...KEY_CHIP_TEXT, color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color,
     paddingLeft: KEY_CHIP_PAD, paddingRight: KEY_CHIP_PAD, paddingTop: 2, paddingBottom: 2, borderRadius: 0 };
 }
 

@@ -44,10 +44,10 @@ test("account, profile edits and mutuals retain their published wire shapes; me 
   ]);
   parity("profile-edit-request", socialProfileEditRequestSchema, [
     {}, { callsign: "Pilot", display_name: "Name", picture: "none" }, { display_name: "" },
-    { display_name: "x".repeat(201) }, { display_name: "😀".repeat(200) }, { picture: "upload" }, { extra: true },
+    { display_name: "x".repeat(201) }, { display_name: "😀".repeat(200) }, { picture: "upload" }, { extra: true }, { hide_x: true }, { hide_x: "true" },
   ]);
   const edit = { display_name: null, picture: "source", avatar_url: null, source_avatar_url: null, upload_available: false };
-  parity("profile-edit-response", socialProfileEditSchema, [edit, { ...edit, callsign: "pilot", callsign_editable: true }, { ...edit, avatar_url: "" }, { ...edit, picture: "other" }]);
+  parity("profile-edit-response", socialProfileEditSchema, [edit, { ...edit, callsign: "pilot", callsign_editable: true }, { ...edit, avatar_url: "" }, { ...edit, picture: "other" }, { ...edit, hide_x: true }, { ...edit, hide_x: null }]);
   const mutual = { callsign: "pilot", display_name: null, avatar_url: null };
   parity("profile-mutuals-response", socialProfileMutualsSchema, [
     { accounts: [], total: 0 }, { accounts: [mutual], total: 1 }, { accounts: Array(4).fill(mutual), total: 4 },

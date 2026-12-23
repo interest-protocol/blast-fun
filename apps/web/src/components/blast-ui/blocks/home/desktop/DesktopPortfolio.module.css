@@ -161,8 +161,6 @@
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
    says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
 [data-blast-ui] .row.row .none { color: var(--muted); }
-/* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
-.noGain { cursor: var(--blast-cursor-arrow, default); }
 
 @container home-header (width < 32rem) {
   [data-blast-ui] .pill .tokens { display: none; }

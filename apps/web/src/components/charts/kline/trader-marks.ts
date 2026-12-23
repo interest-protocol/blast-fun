@@ -49,24 +49,31 @@ type Wick = { x: number; high: number; low: number };
 /** The box a key level's name covers at the plot's right edge. */
 export type NameBox = Readonly<{ top: number; bottom: number; left: number; right: number }>;
 
-/** Half a drawn pin and a little air. */
-const PIN_CLEAR = 16;
+/** The space a mark takes, with a little air: its sides on the plot, and its reach from its centre toward the candle (`near`) and away from it (`far`). */
+export type MarkSpace = Readonly<{ left: number; right: number; near: number; far: number }>;
 
-const covers = (x: number, y: number, box: NameBox) =>
-  x + PIN_CLEAR > box.left && x - PIN_CLEAR < box.right && y + PIN_CLEAR > box.top && y - PIN_CLEAR < box.bottom;
+/** Whether a mark centred at `y` covers a name; `step` is the way from its candle: 1 down, -1 up. */
+function covers(y: number, step: 1 | -1, { left, right, near, far }: MarkSpace, box: NameBox): boolean {
+  const [above, below] = step > 0 ? [near, far] : [far, near];
+  return right > box.left && left < box.right && y + below > box.top && y - above < box.bottom;
+}
 
-/** Slide a pin outward past the names it would cover: "Your entry" sits on the very candle of the trader's own buy. */
-function pastNames(from: number, x: number, step: 1 | -1, names: readonly NameBox[]): number {
+/** Slide a mark outward past the names it would cover: "Your entry" sits on the very candle of the trader's own buy. */
+export function pastNames(from: number, step: 1 | -1, space: MarkSpace, names: readonly NameBox[]): number {
   let y = from;
   for (const box of names.slice().sort((a, b) => step * (a.top - b.top))) {
-    if (covers(x, y, box)) y = Math.round(step > 0 ? box.bottom + PIN_CLEAR : box.top - PIN_CLEAR);
+    if (covers(y, step, space, box)) y = Math.round(step > 0 ? box.bottom + space.near : box.top - space.near);
   }
   return y;
 }
 
+/** Half a drawn pin and a little air. */
+const PIN_CLEAR = 16;
+const pinSpace = (x: number): MarkSpace => ({ left: x - PIN_CLEAR, right: x + PIN_CLEAR, near: PIN_CLEAR, far: PIN_CLEAR });
+
 function pinCenter(side: Mark["side"], bar: Wick, x: number, top: number, bottom: number, names: readonly NameBox[]) {
-  const above = pastNames(Math.round(bar.high) - 18, x, -1, names);
-  const below = pastNames(Math.round(bar.low) + 18, x, 1, names);
+  const above = pastNames(Math.round(bar.high) - 18, -1, pinSpace(x), names);
+  const below = pastNames(Math.round(bar.low) + 18, 1, pinSpace(x), names);
   const slots = side === "buy" ? [below, above] : [above, below];
   // A full-height candle can use the nearest edge of the price pane.
   return slots.find(y => y >= top && y <= bottom) ?? (side === "buy" ? bottom : top);
@@ -145,7 +152,7 @@ function staggeredPin(mark: SignalMark, bar: Wick, placed: SignalMark[], min: nu
   });
   for (const slot of slots) {
     const pin = { ...mark, ...slot };
-    if (pin.y < min || pin.y > max || placed.some(other => overlaps(pin, other)) || names.some(box => covers(pin.x, pin.y, box))) continue;
+    if (pin.y < min || pin.y > max || placed.some(other => overlaps(pin, other)) || names.some(box => covers(pin.y, 1, pinSpace(pin.x), box))) continue;
     return pin;
   }
 }

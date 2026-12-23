@@ -67,6 +67,8 @@ export type DesktopPortfolioCoin = Readonly<{
   cost?: string | null;
   /** How much you hold ("140.1 SUI"), shown under the value when there is no cost to show. */
   amount?: string | null;
+  /** The part of it somebody sent ("40K JOEY"): in the value, not in the cost or the gain. Left out when there is none worth naming. */
+  received?: string | null;
   /** Your gain on it: the amount and the percent ("+54.3%"), left out without the exact cost; null when unknown. */
   gain: (DesktopMove & Readonly<{ pct?: string }>) | null;
   /**
@@ -458,13 +460,17 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   );
 }
 
+/** Whose gain it is, when somebody sent part of the coin. */
+const boughtOnly = (received: string) => `Gain on the bought coins. ${received} received.`;
+
 /** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
   if (!coin.value) return coin.amount ? `${coin.name}, ${coin.amount}.` : coin.name;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
   const holding = `${coin.name}, ${amount}worth ${coin.value}`;
-  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.`;
+  const received = coin.received ? ` ${boughtOnly(coin.received)}` : "";
+  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.${received}`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
 
@@ -485,7 +491,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       </span>
     </>
   );
-  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} href={coin.href}>{face}</Link>;
+  if (coin.href) return <Link destinationCoin={{ symbol: coin.symbol, name: coin.name, logo: coin.logo ?? null, address: coin.toneKey, presaleId: coin.presaleId }} aria-label={`${said} Open coin`} className={kitSlots.portfolioCoin} data-coin-link="" href={coin.href}>{face}</Link>;
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 
@@ -500,23 +506,24 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   );
 }
 
-/** Priced holdings can explain a missing gain, for example when cost is unknown. */
+/** Priced holdings can explain a missing gain, for example when cost is unknown. "Received" needs no price. */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
-  if (!coin.value) return <span />;
+  if (!coin.value && !missing.text) return <span />;
   const { gain } = coin;
   if (!gain) {
     const cell = (
-      <span className={clsx("pf-g num", styles.noGain)}>
+      <span className="pf-g num">
         <b aria-hidden="true" className={styles.none}>{missing.text ?? "—"}</b>
       </span>
     );
     return missing.note ? <HoverTip say={missing.note}>{cell}</HoverTip> : cell;
   }
-  return (
+  const cell = (
     <span aria-hidden="true" className="pf-g num" data-dir={gain.dir} data-fx={flash(gain)}>
       <b>{SIGN[gain.dir]}{gain.amount}</b>{gain.pct && <span>{gain.pct}</span>}
     </span>
   );
+  return coin.received ? <HoverTip say={boughtOnly(coin.received)}>{cell}</HoverTip> : cell;
 }
 
 /** Sell and the one-tap buy; cash swaps instead. */
@@ -530,7 +537,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
     );
   }
   return (
-    <span className={clsx("pf-a", tradeStyles.portfolio)}>
+    <span className={clsx("pf-a", tradeStyles.portfolio)} data-trade-buttons="">
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} routed={buy.routed} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
@@ -541,7 +548,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
 function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key: string) => void }>) {
   const missing = coin.gainMissing ?? {};
   return (
-    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol}>
+    <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol} data-right-click={coin.buy ? "" : undefined}>
       <div className={clsx("pf-row", styles.row)}>
         <CoinCell coin={coin} said={rowSaid(coin, missing)} />
         <ValueCell coin={coin} />

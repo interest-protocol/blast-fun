@@ -28,6 +28,8 @@ export type PortfolioWalletBalance = Readonly<{
   amount: string;
   usd: string | null;
   gain?: Readonly<{ pct: string; dir: DeltaDir }>;
+  /** A word in the gain's place, for coins that have none to measure: never beside a `gain`. */
+  note?: string;
 }>;
 
 export type PortfolioWalletProps = Readonly<{
@@ -88,6 +90,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
             <span className={clsx("num", styles.figures)}>
               <span className="wl-val" data-none={balance.usd === null ? "" : undefined}>{balance.usd}</span>
               {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
+              {balance.note ? <span className="wl-amt">{balance.note}</span> : null}
             </span>
           </div>
         ))}

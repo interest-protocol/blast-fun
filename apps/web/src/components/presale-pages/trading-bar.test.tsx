@@ -52,12 +52,12 @@ test("the trade bar follows the app's supported venues", () => {
 test("R3-34-AC-6: the open bar names its target and commitment action; an upcoming or ended sale has no bar", () => {
   const html = (key: string) => classes(renderToStaticMarkup(
     <SocialViewerProvider callsign="kaimoreno" signedIn>
-      <SaleView detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
+      <SaleView commit={{ open: () => undefined }} detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
     </SocialViewerProvider>,
   ));
   const bar = JSDOM.fragment(html("mrdn")).querySelector("div.m-commitbar.onSale");
   assert.equal(bar?.querySelector(".t b.num")?.textContent, "73.68% of target");
   assert.equal(bar?.querySelector(".t span")?.textContent, "Closes in 6h 12m");
-  assert.equal(bar?.querySelector('button.k-btn.pri[type="button"]:disabled')?.textContent, "Commit USDC");
+  assert.equal(bar?.querySelector('button.k-btn.pri[type="button"]:enabled')?.textContent, "Commit USDC");
   for (const key of ["sabl", "cblt", "hlcn"]) assert.doesNotMatch(html(key), /m-commitbar/, key);
 });

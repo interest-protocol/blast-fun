@@ -771,7 +771,7 @@ function SaleHolder({ market, symbol, capUsd, price }: Readonly<{ market: HomeCo
   const quotePerToken = price == null ? null : poolPrices(market.decimals, market.quote.decimals).price(price);
   const quoteUsd = useCoinPriceCurrency()?.rate ?? null;
   const orders = useCoinOrdersLink({ coinType: market.coin_type, quoteType: market.quote.type, capUsd, quotePerToken, quoteUsd, units });
-  return <><HolderLine coinType={market.coin_type} capUsd={capUsd} />{orders}</>;
+  return <><HolderLine coinType={market.coin_type} capUsd={capUsd} units={units} />{orders}</>;
 }
 
 function presaleCap(caps: ReturnType<typeof usePresaleHeadline>["caps"], leads: boolean,

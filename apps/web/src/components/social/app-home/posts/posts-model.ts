@@ -6,6 +6,7 @@
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
+import { fillPercent } from "@blast/core/web/format.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
@@ -113,14 +114,22 @@ function headOf(post: CanonicalPost, sale: FeedItemPresale | null, callFrom: str
 /**
  * The coin when Home has no live read of it: no figure. The read carries a price but no supply, so
  * no market cap, and a bare price on a post is a run of zeros nobody can say (Jose, 2026-12-08:
- * show only what is easy to read and important). The coin's name and link still lead to it.
+ * show only what is easy to read and important). The coin's name and link still lead to it, and a
+ * sale's bar stands from the first frame: added with Home's read, it would push the posts under it down.
  */
-function readCoin(): Omit<LiveCoin, "buy"> {
-  return { marketCap: null, price: null, change: null, spark: null, curve: null };
+function readCoin(sale: FeedItemPresale, nowMs: number): Omit<LiveCoin, "buy"> {
+  return { marketCap: null, price: null, change: null, spark: null, curve: saleFill(sale, nowMs) };
 }
 
-function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined): PostCoin {
-  const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }), ...(live.standout ? { standout: live.standout } : {}) } : readCoin();
+/** How full a raising sale is, 0–100; null for any other. The board's rule (`raisingSales`), so its answer adds or takes no bar. */
+function saleFill({ lifecycle, start_ms, end_ms, raised, raise_target }: FeedItemPresale, nowMs: number): number | null {
+  const reached = BigInt(raised) >= BigInt(raise_target);
+  const raising = lifecycle === "funded" || (lifecycle === "open" && start_ms <= nowMs && (nowMs < end_ms || reached));
+  return raising && raise_target !== "0" ? Math.min(100, fillPercent(Number(raised), Number(raise_target))) : null;
+}
+
+function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined, nowMs: number): PostCoin {
+  const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }), ...(live.standout ? { standout: live.standout } : {}) } : readCoin(sale, nowMs);
   return {
     symbol: sale.symbol,
     name: sale.name,
@@ -155,7 +164,7 @@ export function homePost(item: FeedItem, ctx: PostContext): HomePost | null {
       headKind: kind,
       multiple: callResult === null ? null : multiple(callResult),
       text,
-      coin: sale ? coinOf(sale, live) : null,
+      coin: sale ? coinOf(sale, live, ctx.nowMs) : null,
       // Not yet: no replies read or write exists (needs GET/POST /api/social/items/{entry_id}/replies).
       replies: null,
       rockets: { count: rocketCount(post.rockets, mine.atRead, pressed), pressed },

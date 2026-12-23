@@ -39,7 +39,7 @@ export type PostCoin = Readonly<{
   before?: Readonly<{ marketCap?: string; change?: string }>;
   /** The day's line; null or fewer than two points hides it. */
   spark: readonly number[] | null;
-  /** The bonding curve while it fills, 0–100; null hides the bar. */
+  /** The sale while it fills, 0–100 (a post is about a presale or its coin); null hides the bar. */
   curve: number | null;
   /** Figures at the top of the posts' coins: pink (`laneStandouts`). */
   standout?: Standouts | undefined;
