@@ -49,6 +49,8 @@ export type CurveTradeSession = Readonly<{
   balances: Balances;
   balancesPending?: boolean;
   refresh(): number;
+  /** Reads the balances alone, in place: the ones on screen stay until the new ones land. */
+  rereadBalances(): void;
   direction: TradeDirection;
   setDirection(direction: TradeDirection): void;
   /** Both directions' controllers, gated by `gateWhileUnresolved`: nothing new starts while a trade is unresolved. */
@@ -363,7 +365,7 @@ export function CurveTradeProvider({
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, direction, setDirection, controllers: gated, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, completed }}
     >
       {children}
     </Session>

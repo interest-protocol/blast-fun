@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReactNode } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import type { WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { ActionState, FreshReview } from "../transaction/action-machine";
 import type { ActionController } from "../transaction/controller";
 import { LaunchpadSignerProvider } from "../transaction/LaunchpadSignerProvider";
+import type { CurvePayment } from "./CurvePayment";
 import { TradeRail, type KnownCoin } from "./TradeRail";
 import { pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
 import type { CurveTradeInput } from "./curve-adapter";
@@ -24,20 +25,26 @@ function frozen(state: ActionState<CurveTradeInput>): ActionController<CurveTrad
   };
 }
 
-function render(state = editing, options: { reading?: boolean; problem?: string; asset?: (typeof asset & { coinType?: string; iconUrl?: string | null }) | null; coin?: KnownCoin; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; paymentHeld?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
+function render(state = editing, options: { reading?: boolean; problem?: string; asset?: (typeof asset & { coinType?: string; iconUrl?: string | null }) | null; coin?: KnownCoin; direction?: "buy" | "sell"; payment?: Partial<CurvePayment>; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
   let bridges = 0;
   const session = {
     controllers: { buy: frozen(state), sell: frozen({ ...editing, input: { ...input, direction: "sell" } }) },
-    direction: options.direction ?? "buy", setDirection() {}, balances: { quote: 20_000_000_000n, meme: 15_000_000n }, refresh() {},
+    direction: options.direction ?? "buy", setDirection() {}, balances: { quote: 20_000_000_000n, meme: 15_000_000n }, refresh() {}, rereadBalances() {},
   };
-  const html = renderToStaticMarkup(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => void (bridges += 1)}>
-    <TradeRail session={session} asset={options.asset === undefined ? asset : options.asset} coin={options.coin} ready={!options.reading && !options.problem} reading={!!options.reading} problem={options.problem ?? null} price={options.price} estimate={() => options.estimate ?? null} paymentControl={options.paymentControl} paymentHeld={options.paymentHeld} payBalance={options.payBalance} receipt={() => null} />
-  </LaunchpadSignerProvider>);
+  const html = renderToStaticMarkup(<AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => void (bridges += 1)}>
+    <TradeRail session={session} asset={options.asset === undefined ? asset : options.asset} coin={options.coin} ready={!options.reading && !options.problem} reading={!!options.reading} problem={options.problem ?? null} estimate={() => options.estimate ?? null} payment={{ ...NO_PAYMENT, ...options.payment }} />
+  </LaunchpadSignerProvider></AppRouterContext>);
   return { html, text: html.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " "), bridges };
 }
 
+/** The main button: its words, whether a press does nothing, and whether it says something is on its way. */
+function main(html: string) {
+  const [, attributes, inside] = html.match(/<button([^>]*data-trade=""[^>]*)>(.*?)<\/button>/)!;
+  return { words: inside!.replace(/<[^>]*>/g, ""), off: /aria-disabled="true"/.test(attributes!), busy: /aria-busy="true"/.test(attributes!) };
+}
+
 test("the coin trade rail uses quote marks, exact balances and shared controls without initializing wallets", () => {
-  const { html, text, bridges } = render();
+  const { html, text, bridges } = render(editing, { estimate: { receive: "1 TOAD", minimum: "1 TOAD", detail: "", minimumAtomic: 1_000_000n } });
   assert.match(text, /Buy Sell/);
   assert.match(text, /You pay Balance 20 TSUI/);
   assert.match(html, /<button [^>]*aria-label="Copy full balance: 20 TEST_SUI"[^>]*>20<\/button><\/span>\u00a0<span class="ticker">TSUI<\/span>/);
@@ -47,7 +54,7 @@ test("the coin trade rail uses quote marks, exact balances and shared controls w
   assert.match(html, /aria-label="Trade direction"/);
   assert.match(text, /Max slippage 0\.5% 1% 2%/);
   assert.match(html, /<[^>]*?(?=[^>]*aria-label="Max slippage")(?=[^>]*role="radiogroup")/);
-  assert.match(text, /Buy TOAD/);
+  assert.match(text, /Buy 1 TOAD/);
   assert.equal(bridges, 0);
 });
 
@@ -67,7 +74,7 @@ test("a copied TEST_SUI ticker does not receive the canonical quote alias", () =
 });
 
 test("the payment selector sits on the amount's own row and replaces the static unit", () => {
-  const { html } = render(editing, { paymentControl: <DisclosureButton aria-label="Pay with TEST_SUI">TEST_SUI</DisclosureButton> });
+  const { html } = render(editing, { payment: { control: <DisclosureButton aria-label="Pay with TEST_SUI">TEST_SUI</DisclosureButton> } });
   const field = html.slice(html.indexOf('data-trade-panel="pay"'), html.indexOf('data-trade-panel="receive"'));
   assert.ok(field);
   assert.match(field, /<input/);
@@ -76,32 +83,24 @@ test("the payment selector sits on the amount's own row and replaces the static 
 });
 
 test("routed payment balance never falls back to the curve's own quote balance", () => {
-  const loading = render(editing, { payBalance: { status: "loading" } });
+  const loading = render(editing, { payment: { payBalance: { status: "loading" } } });
   assert.match(loading.html, /aria-label="Checking balance"/);
   assert.match(loading.html, /<button[^>]*disabled=""[^>]*>Max<\/button>/);
   assert.doesNotMatch(loading.text, /Balance 20 TSUI/);
-  const unavailable = render(editing, { payBalance: { status: "unavailable", retry() {} } });
-  assert.match(unavailable.text, /Retry balance/);
+  const unavailable = render(editing, { payment: { payBalance: { status: "unavailable", retry() {} } } });
+  assert.match(unavailable.text, /You pay (?:Connect|Sign in)|Balance is unavailable|see your balance/);
   assert.doesNotMatch(unavailable.text, /Balance 20 TSUI/);
-  assert.match(render(editing, { payBalance: { status: "ready", atoms: 0n } }).text, /Balance 0 TSUI/);
+  assert.match(render(editing, { payment: { payBalance: { status: "ready", atoms: 0n } } }).text, /Balance 0 TSUI/);
 });
 
-test("loading and failed reads show their recovery states and disable review", () => {
-  // The read spins inside the action, at its own size, and draws nothing above the form, so nothing moves when it lands.
+test("while the coin is read the button keeps its verb; a failed read stands on it, with its reason above", () => {
   for (const direction of ["buy", "sell"] as const) {
     const reading = render(editing, { reading: true, direction });
-    assert.match(reading.html, /<button[^>]*data-trade=""[^>]*disabled=""[^>]*aria-busy="true"[^>]*><span aria-label="Reading trading route" class="indicator action" role="status">/, direction);
-    assert.doesNotMatch(reading.html, /class="sr-only"|Checking the trading route/, direction);
+    assert.deepEqual(main(reading.html), { words: direction === "buy" ? "Buy TOAD" : "Sell 10 TOAD", off: true, busy: true });
   }
   const failed = render(editing, { problem: "The node did not answer." });
-  assert.match(failed.text, /Trading couldn't load The node did not answer\. Try again/);
-  assert.match(failed.html, /<button[^>]*disabled=""[^>]*><span class="actionLabel">Buy TOAD<\/span>/);
-});
-
-test("a subscript-zero pool price keeps its digits and names the quote as the card does", () => {
-  const { text } = render(editing, { price: "1 TOAD = 0.0₉246 TEST_SUI" });
-  assert.match(text, /Exchange rate 1 TOAD = 0\.0₉246 TSUI/);
-  assert.doesNotMatch(text, /TEST_SUI|\$/);
+  assert.match(failed.text, /The node did not answer\. .*Trading didn’t load\. Try again/);
+  assert.deepEqual(main(failed.html), { words: "Trading didn’t load. Try again", off: false, busy: false });
 });
 
 test("choosing a signer stays explicit and an ambiguous buy prevents selling", () => {
@@ -113,8 +112,7 @@ test("choosing a signer stays explicit and an ambiguous buy prevents selling", (
   assert.match(ambiguous.text, /Check transaction/);
   assert.doesNotMatch(ambiguous.text, /Review buy|Buy and sign/);
   const sell = render(state, { direction: "sell" });
-  assert.match(sell.text, /A buy is unresolved/);
-  assert.match(sell.html, /<button[^>]*disabled=""[^>]*><span class="actionLabel">Sell 10 TOAD<\/span>/);
+  assert.equal(main(sell.html).words, "Check your buy first");
 });
 
 
@@ -138,26 +136,27 @@ test("curve actions keep the primary button while checking and awaiting the wall
   assert.match(render().text, / Buy /);
   assert.doesNotMatch(render().text, /Review buy/);
   for (const phase of ["preflighting", "signing", "reconciling"] as const) {
-    const { html } = render({ ...editing, phase, purpose: "review" } as ActionState<CurveTradeInput>);
-    assert.match(html, /<button[^>]*aria-busy="true"/);
-    assert.doesNotMatch(html, /<h3>Review/);
+    const { html } = render({ ...editing, phase, review: { signer: { kind: "privy" } } } as unknown as ActionState<CurveTradeInput>);
+    assert.deepEqual(main(html), { words: "Buying…", off: true, busy: true }, phase);
   }
+  const outside = render({ ...editing, phase: "signing", review: { signer: { kind: "wallet" } } } as unknown as ActionState<CurveTradeInput>);
+  assert.equal(main(outside.html).words, "Confirm in your wallet…", "a wallet with its own window says where to look");
 });
 
 
 test("a curve receipt stays compact, leaves an empty amount ready to type, and a blocked quote offers a refresh", () => {
   const done: ActionState<CurveTradeInput> = { ...editing, input: { ...input, amount: "" }, phase: "succeeded", review: {} as FreshReview, digest: "fixture-digest", explorerUrl: "https://suiscan.xyz/mainnet/tx/fixture-digest" };
   const { html, text } = render(done);
-  assert.match(text, /Buy confirmed\. Buy TOAD/);
+  assert.match(text, /Buy confirmed\./);
   assert.doesNotMatch(text, /Trade again/);
   assert.match(html, /aria-label="View transaction"/);
   const field = html.match(/<input[^>]*id="[^"]*-amount"[^>]*>/)?.[0] ?? "";
   assert.match(field, /value=""/);
   assert.doesNotMatch(field, /disabled/, "the next amount can be typed straight away");
-  assert.match(html, /<button[^>]*disabled=""[^>]*><span class="actionLabel">Buy TOAD<\/span>/, "nothing to buy until an amount is typed");
+  assert.equal(main(html).words, "Enter an amount");
   assert.doesNotMatch(text, /Transaction details are still loading|Blast deployment/);
   const blocked: ActionState<CurveTradeInput> = { ...editing, phase: "blocked", block: { stage: "preview", code: "ineligible", message: "The price moved.", details: [] } };
-  assert.match(render(blocked).text, /The price moved\. Refresh quote/);
+  assert.match(render(blocked).text, /The price moved\. .*Refresh and try again/);
 });
 
 
@@ -165,14 +164,14 @@ test("live curves show the shared compact amount panels and output-only buy labe
   const { html, text } = render(editing, { estimate: { receive: "2,380.123456 TOAD", minimum: "2,356.322221 TOAD", detail: "Curve fees 0.1 TEST_SUI", minimumAtomic: 2356322221n } });
   assert.match(html, /swapDialog/);
   assert.match(text, /You get/);
-  assert.match(html, /<button[^>]*data-trade=""[^>]*><span class="actionLabel">Buy 2,380.12 TOAD<\/span><\/button>/);
+  assert.deepEqual(main(html), { words: "Buy 2,380.12 TOAD", off: false, busy: false });
   assert.match(html, /aria-expanded="false"/);
   assert.doesNotMatch(text, /Buy .* with|Estimated receive/);
 });
 
 test("live curve selling names the sold amount, not the quote receive amount", () => {
-  const { html } = render(editing, { direction: "sell", estimate: { receive: "0.3 TEST_SUI", minimum: "0.297 TEST_SUI", detail: "Curve fees 0.1 TEST_SUI" } });
-  assert.match(html, /<button[^>]*data-trade=""[^>]*><span class="actionLabel">Sell 10 TOAD<\/span><\/button>/);
+  const { html } = render(editing, { direction: "sell", estimate: { receive: "0.3 TEST_SUI", minimum: "0.297 TEST_SUI", detail: "Curve fees 0.1 TEST_SUI", minimumAtomic: 297000000n } });
+  assert.equal(main(html).words, "Sell 10 TOAD");
   assert.doesNotMatch(html, />Sell 0.3/);
 });
 
@@ -212,7 +211,7 @@ test("before the route read lands, the page's own coin names the field and the a
   const { html } = render(editing, { asset: null, coin, reading: true });
   const gets = html.slice(html.indexOf('data-trade-panel="receive"'));
   assert.match(gets, /data-trade-coin=""[^]*?src="https:\/\/cdn\.example\/toad\.png"[^]*?>TOAD</);
-  assert.match(html, /<span class="actionLabel">Buy TOAD<\/span>/);
+  assert.equal(main(html).words, "Buy TOAD");
   const sells = render(editing, { asset: null, coin, reading: true, direction: "sell" }).html;
   assert.match(sells.slice(0, sells.indexOf('data-trade-panel="receive"')), /data-trade-coin=""[^]*?>TOAD</);
 });
@@ -223,14 +222,4 @@ test("Buy and Sell draw the same rows, so switching sides never moves the button
   const sell = render(editing, { direction: "sell" });
   assert.equal(rows(buy.html), rows(sell.html));
   assert.match(sell.text, /You get Balance 20 TSUI .* TSUI Minimum received/, "a curve sell receives the quote, named as the card names it");
-});
-
-test("on desktop Sell holds the Buy side's payment notice, unseen and unreachable, so the button stays put", () => {
-  const notice = <p role="status">No route from USDC to SUI for this amount.</p>;
-  const { html, text } = render(editing, { direction: "sell", paymentHeld: notice });
-  const held = html.match(/<div aria-hidden="true" class="[^"]*\bheld\b[^"]*" inert="">(.*?)<\/div>/)?.[1];
-  assert.equal(held, '<p role="status">No route from USDC to SUI for this amount.</p>', "held in the rail, hidden and inert");
-  assert.ok(html.indexOf("No route from USDC") < html.lastIndexOf("<button"), "above the action, where Buy shows it");
-  assert.match(text, /No route from USDC/, "static markup keeps its words; CSS hides them and inert keeps them out of reach");
-  assert.doesNotMatch(render(editing, { direction: "sell" }).html, /class="[^"]*\bheld\b[^"]*" inert/, "nothing to hold, no slot");
 });

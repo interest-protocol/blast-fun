@@ -8,7 +8,7 @@ import { curveBuyOf, decodeTradeAction, encodeTradeAction } from "#web/component
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { buyNoticeOf, missingPayCoinText, nextBuyNotice, paymentFunding, prefilledPayment, railPayBalance, routableBalance, selectedCurvePayment, shortText, usePrefilledPayCoin, type CurvePayPrefill } from "./CurvePayment";
+import { missingPayCoinText, paymentBlock, paymentFunding, prefilledPayment, railPayBalance, routableBalance, selectedCurvePayment, usePrefilledPayCoin, type CurvePayPrefill } from "./CurvePayment";
 import type { CurveTradeInput } from "./curve-adapter";
 
 const quote = { min_out: "123" } as SocialTradeQuote;
@@ -21,23 +21,6 @@ test("a routed payment above the balance is still priced from the refused quote"
   }
   assert.equal(paymentFunding(true, "insufficient-balance", null), null);
   assert.equal(paymentFunding(false, "insufficient-balance", quote), undefined, "unrouted pays with the typed amount");
-});
-
-test("Sell holds only a notice Buy draws above its button, with the quote it was drawn from", () => {
-  assert.equal(buyNoticeOf(true, false, "idle", null), null, "an idle route draws nothing, so nothing is held");
-  assert.equal(buyNoticeOf(true, true, "ready", quote), null, "a ready route sits in the details");
-  assert.equal(buyNoticeOf(false, false, "no-route", null), null, "paid directly");
-  assert.deepEqual(buyNoticeOf(true, false, "no-route", quote), { status: "no-route", quote });
-  const shown = { status: "quoting", quote: null } as const;
-  assert.equal(nextBuyNotice(null, true, shown), shown, "Buy's notice is taken");
-  assert.equal(nextBuyNotice(shown, false, null), shown, "Sell keeps it");
-  assert.equal(nextBuyNotice(shown, true, { status: "quoting", quote }), shown, "same status: the first quote stays, so a fresh quote object never re-renders");
-  assert.equal(nextBuyNotice(shown, true, null), null, "Buy's notice gone: nothing held");
-  const short = (reason: "input" | "gas") => ({ status: "insufficient-balance", quote: { ...quote, balance_failure: { reason, coin_type: "0x2::sui::SUI", required_atoms: "2", available_atoms: "1" } } }) as const;
-  const coinShort = short("input");
-  assert.equal(nextBuyNotice(coinShort, true, short("input")), coinShort, "same wording: kept");
-  const gasShort = short("gas");
-  assert.equal(nextBuyNotice(coinShort, true, gasShort), gasShort, "short of gas instead of the coin: the held copy follows Buy's new wording");
 });
 
 const DEEP = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
@@ -70,17 +53,39 @@ test("Home's ⚡ review on a curve coin opens Buy on the coin it names, with no 
   assert.equal(prefilledPayment({ payKey: "sui", amount: "4.5", seq: 3 }, [sui, deep])?.amount, "4.5");
 });
 
-test("a routed SUI payment keeps the gas reserve, and its shortfall says the figures", () => {
+test("a routed SUI payment keeps the gas reserve", () => {
   assert.equal(routableBalance(SUI_COIN_TYPE, 1_000_000_000n), 1_000_000_000n - SUI_FEE_RESERVE_ATOMS);
   assert.equal(routableBalance(SUI_COIN_TYPE, SUI_FEE_RESERVE_ATOMS), 0n);
   assert.equal(routableBalance(DEEP, 5n), 5n);
-  assert.equal(shortText(sui, 1_000_000_000n), "Not enough SUI: up to 0.98\u00a0SUI can pay, 0.02\u00a0SUI stays for gas.");
   // Max and the over-balance warning use what may pay.
   assert.deepEqual(railPayBalance({ status: "ready", atoms: 1_000_000_000n }, SUI_COIN_TYPE), { status: "ready", atoms: 980_000_000n });
   assert.deepEqual(railPayBalance({ status: "ready", atoms: 5n }, DEEP), { status: "ready", atoms: 5n });
   assert.deepEqual(railPayBalance({ status: "loading" }, SUI_COIN_TYPE), { status: "loading" });
-  assert.equal(shortText(deep, 5n), "Not enough DEEP for this payment.");
-  assert.equal(shortText(sui, null), "Not enough SUI for this payment.");
+});
+
+test("the button says why a payment in another coin cannot go through, and each press only reads or opens", () => {
+  const calls: string[] = [];
+  const paths = { refresh: () => void calls.push("refresh"), reread: () => void calls.push("reread"), pickCoin: () => void calls.push("pick") };
+  const block = (over: Partial<Parameters<typeof paymentBlock>[0]>) =>
+    paymentBlock({ status: "ready", quote: null, selected: sui, balance: { status: "ready", atoms: 1_000_000_000n }, needed: 1n, ...over }, paths);
+  const press = (over: Parameters<typeof block>[0]) => {
+    const { reason, fix, goTo } = block(over)!;
+    (fix ?? goTo)!();
+    return [reason, calls.pop()];
+  };
+  assert.equal(block({}), null);
+  for (const status of ["idle", "quoting"] as const) assert.equal(block({ status, needed: 0n }), null, status);
+  assert.deepEqual(press({ needed: 980_000_001n }), ["Keep 0.02\u00a0SUI for the network fee", "reread"], "the wallet covers it, the fee does not fit");
+  assert.deepEqual(press({ needed: 1_000_000_001n }), ["Not enough SUI", "reread"]);
+  assert.equal(block({ needed: 980_000_000n }), null, "all that may pay");
+  assert.deepEqual(press({ selected: deep, status: "insufficient-balance", balance: { status: "loading" } }), ["Not enough DEEP", "reread"]);
+  const gas = { balance_failure: { reason: "gas", coin_type: SUI_COIN_TYPE, required_atoms: "2", available_atoms: "1" } } as const;
+  assert.deepEqual(press({ selected: deep, status: "insufficient-balance", quote: gas }), ["Not enough SUI for the network fee", "refresh"]);
+  assert.deepEqual(press({ selected: deep, status: "no-route" }), ["Can’t pay with DEEP. Pick another coin", "pick"]);
+  assert.deepEqual(press({ status: "temporary-error" }), ["Price didn’t load. Try again", "refresh"]);
+  assert.deepEqual(press({ status: "expired" }), ["Get a new price", "refresh"]);
+  assert.deepEqual(press({ balance: { status: "unavailable", retry: () => void calls.push("balance") } }), ["Balance didn’t load. Try again", "balance"]);
+  assert.equal(block({ balance: { status: "unavailable", retry: null } }), null, "nothing to read again");
 });
 
 test("Home's pay coin: pending while the wallet reads, then picked, then its amount entered; a missing coin is said with its figure", async () => {
