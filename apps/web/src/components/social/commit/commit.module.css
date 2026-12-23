@@ -263,8 +263,7 @@
   color: var(--ink-2);
 }
 
-/* The quiet footer link: next to a primary action, as §11 renders it for a
- * pending sale and for the Blast dialog. */
+/* The quiet footer link: next to a primary action, in the Blast dialog. */
 .sheetLink {
   min-height: max(44px, 2.75rem);
   border-radius: var(--r-button);
