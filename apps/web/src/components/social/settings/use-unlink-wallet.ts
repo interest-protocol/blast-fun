@@ -296,8 +296,10 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     unlinked.current = true;
     if (!result.body.signed_out || !leaveWallet) {
       refresh();
-      // The wallets together no longer include this one: their old total must not outlive it.
-      forgetAnswer(client, queryKeys.me.portfolioRead(undefined, false));
+      // The wallets together no longer include this one: neither their old total nor a read already out may outlive it.
+      const together = queryKeys.me.portfolioRead(undefined, false);
+      await client.cancelQueries({ queryKey: together, exact: true });
+      forgetAnswer(client, together);
       void invalidateAfter(client, { kind: "balances" });
       toast(unlinkedLine(name, result.body, true));
       return null;
