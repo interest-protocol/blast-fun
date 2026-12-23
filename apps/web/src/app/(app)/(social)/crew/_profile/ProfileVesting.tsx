@@ -9,7 +9,7 @@ import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsL
 import styles from "#web/components/blast-ui/blocks/profile/VestingRecord.module.css";
 import { VestingRecord, VestingRecordSkeleton } from "#web/components/blast-ui/blocks/profile/VestingRecord.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { VestingHeader } from "./VestingHeader.tsx";
+import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";

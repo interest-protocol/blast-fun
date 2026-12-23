@@ -4,14 +4,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
-import { LockIcon, PlusIcon, ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
+import { ScheduleIcon } from "#web/components/blast-ui/kit/icons.tsx";
 import { VestingCarousel, VestingCarouselPending } from "#web/components/blast-ui/blocks/vesting/VestingCarousel.tsx";
 import { VestingFilters, type LockFilter, type VestingTab } from "#web/components/blast-ui/blocks/vesting/VestingFilters.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -22,6 +21,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSchedules.tsx";
 import { scheduleRows, type ScheduleFilter } from "#web/components/social/portfolio/received-schedules.ts";
 import { VestingHistoryList } from "#web/components/blast-ui/blocks/profile/VestingHistoryList.tsx";
+import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
 import { useVestingHistory } from "#web/components/vesting/use-vesting-history.ts";
 import { matchesScope, payable, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { useVestingNames } from "#web/components/vesting/use-vesting-names.ts";
@@ -38,10 +38,7 @@ export function VestingHub({ query, view }: Readonly<{ query: string; view: stri
   const mine = !query && ["mine", "receiving", "created", "history"].includes(view);
   const filter = view === "created" || view === "history" ? view : "receiving";
   return <div className={styles.page}>
-    <PageHeader title={mine ? "My vestings" : "Explore vestings"} actions={<>
-      <KitButtonLink href={mine ? "/vesting" : owner} className={toolbar.action} icon={<LockIcon />}>{mine ? "Explore" : "My vestings"}</KitButtonLink>
-      <KitButtonLink href="/vesting/new" variant="primary" icon={<PlusIcon />} aria-label="Create vesting">Create</KitButtonLink>
-    </>} />
+    <VestingHeader mineHref={mine ? undefined : owner} />
     {mine ? <div className={clsx("card", fade.surface, styles.content)}>
       <MySchedules viewer={viewer} identity={identity} filter={filter} />
     </div> : <Explore key={query} query={query} wallet={identity.wallet?.address ?? null} />}

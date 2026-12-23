@@ -56,6 +56,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
 }>) {
   const { view, query, issues, listed, shown, shownPage, pages, focus, setPage, setQuery, choose, setFocus } = useRowsView(rows, notes, amounts, fixRequest);
   const position = new Map(rows.map((row, at) => [row.id, at + 1]));
+  const column = amountColumn(amounts, each);
   const filled = rows.filter((row) => row.address || row.amount).length;
   const appendable = view === "added" && !query;
   function add() {
@@ -65,10 +66,10 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
   const lastPage = shownPage === pages - 1;
 
   return (
-    <div className={styles.rows} data-amounts={amounts || each !== null || undefined}>
+    <div className={styles.rows} data-amounts={column}>
       <RowTools search={filled >= SEARCH_FROM} query={query} onQuery={setQuery} amounts={amounts} fixCount={issues.size} view={view} onView={choose} />
       {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
-      {amounts || each !== null ? (
+      {column ? (
         <div className={styles.rowHead} aria-hidden="true">
           <span className={styles.rowHeadAmount}>Amount{unit ? ` · ${unit}` : ""}</span>
         </div>
@@ -108,6 +109,12 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
       </div>
     </div>
   );
+}
+
+/** What the amount column holds: an amount per wallet, or the one amount they share. */
+function amountColumn(typed: boolean, each: string | null): "typed" | "same" | undefined {
+  if (typed) return "typed";
+  return each === null ? undefined : "same";
 }
 
 /**

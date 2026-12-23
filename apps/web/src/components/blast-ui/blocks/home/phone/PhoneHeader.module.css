@@ -14,6 +14,12 @@
   gap: 8px;
 }
 
+/* The shell brings the soft edge in with the scroll (AppShell.module.css). A browser that cannot do that gets none:
+   at rest it would dim the title 4px under the bar. */
+@supports not (animation-timeline: scroll()) {
+  [data-blast-ui] .bar.bar::before { content: none; }
+}
+
 /* Trades and quiet-market links share one stable slot, clear of the Buy targets. */
 [data-blast-ui] .tape { flex: 1 1 0; min-width: 0; }
 [data-blast-ui] .tape > [data-home-live-trade] { min-width: 0; padding: 0; }

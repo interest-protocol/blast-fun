@@ -56,6 +56,20 @@ test('a field takes its box from the kit: no fill, edge or ring of its own on a 
   assert.equal(box('.size input[type="range"] { background: var(--track); }'), 0);
 });
 
+test('a page takes its width from the shell, not from a cap of its own', () => {
+  const caps = css => scan(css, sheet).filter(({ message }) => message.startsWith('The shell sets how wide a page is')).length;
+  assert.equal(caps('.page { max-width: 73.75rem; margin: 0 auto; }'), 1);
+  assert.equal(caps('.page { max-inline-size: 1200px; }'), 1);
+  assert.equal(caps('.page { max-width: min(80rem, 100%); }'), 1);
+  assert.equal(caps('.page { max-width: var(--home-measure); }'), 1);
+  assert.equal(caps('.page { max-width: calc(80rem); }'), 1, 'a cap inside calc is a cap');
+  assert.equal(caps('.page { max-width: calc(67.5rem + 2 * var(--page-gutter)); }'), 1);
+  assert.equal(caps('.page { width: min(80rem, 100%); }'), 1, 'and so is a width that stops growing');
+  assert.equal(caps('.map { width: 80rem; } .form { width: min(45rem, 100%); max-width: calc(100% - 50rem); }'), 0, 'a drawing, a short column and the room beside a box are not page caps');
+  assert.equal(caps('.form { max-width: 45rem; } .copy { max-inline-size: 60ch; } .wide { max-width: 100%; }'), 0, 'one short column, a line of text and a full width stay free');
+  assert.equal(caps('@container (max-width: 80rem) { .row { gap: 1rem; } }'), 0);
+});
+
 test('native controls, copied classes and ARIA stand-ins fail even inside blocks', () => {
   for (const code of [
     '<button />', '<input type="radio" />', '<textarea/>', '<select/>', '<dialog />', '<details><summary>Fees</summary></details>',

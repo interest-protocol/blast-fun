@@ -65,7 +65,7 @@ export function ProfilePhoneMenu({ callsign, current, onOpen, warm }: MenuProps)
   const here = (name: string) => group?.name === name ? "location" : undefined;
   const open = (name: string, first: string) => group?.name === name && current ? current : first;
   const links = destinations.filter(([, hash]) => hash !== null && (group?.hashes as readonly string[] | undefined)?.includes(hash));
-  return <div className={styles.phoneMenu}>
+  return <div className={styles.phoneMenu} data-second-bar="">
     <nav aria-label="Profile navigation">
       <KitButtonLink id="phone-profile" size="sm" variant="text" href={profilePath(callsign)} onClick={onOpen} aria-current={group ? undefined : "location"}>Profile</KitButtonLink>
       <KitButtonLink id="phone-activity" size="sm" variant="text" href={open("Activity", "#history")} onClick={onOpen} aria-current={here("Activity")}>Activity</KitButtonLink>
