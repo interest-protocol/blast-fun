@@ -289,11 +289,11 @@
 /* Price leaves before Liquidity: the market cap already says it, and nothing else says how much real money
    is there. Price stays, and Liquidity leaves, where no coin has liquidity or the list is sorted by Price. */
 @container (740px < width <= 1240px) {
-  :global([data-blast-ui]) .withStats:not(.noLiq, :has(:global(.tr-pr)[aria-sort$="scending"])) { --t-price: ; }
-  :global([data-blast-ui]) .withStats:not(.noLiq, :has(:global(.tr-pr)[aria-sort$="scending"])) :global(.tr-pr) { display: none; }
-  .withStats:not(.noLiq, :has(:global(.tr-pr)[aria-sort$="scending"])) .narrowPrice { display: inline; flex: none; color: var(--ink); }
-  :global([data-blast-ui]) .withStats:has(:global(.tr-pr)[aria-sort$="scending"]) { --t-liq: ; }
-  :global([data-blast-ui]) .withStats:has(:global(.tr-pr)[aria-sort$="scending"]) :global(.tr-liq) { display: none; }
+  :global([data-blast-ui]) .withStats:not(.noLiq):not(.byPrice) { --t-price: ; }
+  :global([data-blast-ui]) .withStats:not(.noLiq):not(.byPrice) :global(.tr-pr) { display: none; }
+  .withStats:not(.noLiq):not(.byPrice) .narrowPrice { display: inline; flex: none; color: var(--ink); }
+  :global([data-blast-ui]) .withStats.byPrice { --t-liq: ; }
+  :global([data-blast-ui]) .withStats.byPrice :global(.tr-liq) { display: none; }
 }
 @container (740px < width <= 1120px) {
   :global([data-blast-ui]) .withStats { --t-c2: ; }
