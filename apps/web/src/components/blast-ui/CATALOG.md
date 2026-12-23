@@ -1130,7 +1130,10 @@ Paying for a coin's boost on Trending (`contracts/promotions.ts`).
 | `boost-form-signed-out` | Signed out | both |
 | `boost-form-paying` | Waiting for the wallet | both |
 | `boost-form-short` | Not enough SUI | both |
+| `boost-form-failed` | The payment failed | both |
+| `boost-form-small` | A coin too small to boost | both |
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
+| `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
 | `boost-form-paid` | Paid | both |
 
@@ -1281,7 +1284,11 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-ticker` | Name that doesn't start with the ticker | both |
 | `coin-name-signed-out` | Signed out | both |
 | `coin-name-paying` | Waiting for the wallet | both |
+| `coin-name-empty` | No name yet | both |
 | `coin-name-short` | Not enough USDC | both |
+| `coin-name-closed` | Sales closed while the form was open | both |
+| `coin-name-failed` | The payment failed | both |
+| `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
 | `coin-name-bought` | Bought | both |
 
 ### CoinPosition
@@ -1300,6 +1307,16 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-reading` | Cost still being read | both |
 | `coin-rereading` | Balance read again after a trade | both |
 | `coin-wallets` | Held across two wallets | both |
+
+### CoinPrice
+
+[blocks/coin/CoinPrice.tsx](blocks/coin/CoinPrice.tsx) · examples [blocks/coin/CoinPrice.example.tsx](blocks/coin/CoinPrice.example.tsx) · `/dev/ui#blocks/coin/CoinPrice`
+
+A price with its coin's logo in place of the ticker, never split over two lines.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `coin-price` | In a sentence | both |
 
 ### CoinPromotions
 
@@ -1699,6 +1716,22 @@ In a coin's header: the way down to the page's Promote card (`CoinPromotions`), 
 | `promote-link` | Coin without a name | both |
 | `promote-link-named` | Coin with a name: copy its link | both |
 | `promote-link-long` | Coin whose shortest name is the longest allowed | both |
+
+### PurchaseAction
+
+[blocks/coin/PurchaseAction.tsx](blocks/coin/PurchaseAction.tsx) · examples [blocks/coin/PurchaseAction.example.tsx](blocks/coin/PurchaseAction.example.tsx) · `/dev/ui#blocks/coin/PurchaseAction`
+
+The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then the wallet's step, then what to do next.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `purchase-action` | Ready to pay | both |
+| `purchase-action-signed-out` | Signed out | both |
+| `purchase-action-step` | Waiting for the wallet | both |
+| `purchase-action-block` | Pay is off, and why | both |
+| `purchase-action-retry` | It failed | both |
+| `purchase-action-check` | Paid, and the answer is not in yet | both |
+| `purchase-action-after` | Paid | both |
 
 ### PurchaseStatus
 

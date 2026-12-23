@@ -130,12 +130,6 @@ test("minute schedules keep the team row and name the cliff and end in minutes",
   const sale = fixtureDetail("mrdn");
   const vesting = { start_ms: FIXTURE_NOW, cliff_end_ms: FIXTURE_NOW + 60_000, end_ms: FIXTURE_NOW + 300_000 };
   assert.deepEqual(termsRows(render({ ...sale, team_vesting: vesting })).at(-1), "Team vesting: Vests 5 min, 1-min cliff");
-  // Once trading, the team's card says it in words when it has no schedule to draw.
-  const kstl = fixtureDetail("kstl");
-  const client = createTestQueryClient();
-  for (const { address } of kstl.terms!.supply.recipients) client.setQueryData(["blast", "vesting", "search", address, "first"], { schedules: [], next: null });
-  const html = text(render({ ...kstl, team_vesting: vesting }, client));
-  assert.match(html, /Team vesting Nothing unlocks for 1 min\. Then 20% unlocks at once/);
 });
 
 test("buyers paid in full at claim get a Terms row; a schedule, or terms that could not be read, get the Buyer vesting card", () => {

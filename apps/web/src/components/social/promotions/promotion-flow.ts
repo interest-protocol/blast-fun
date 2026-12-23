@@ -14,8 +14,11 @@ import {
   type PromotionRefusal,
 } from "@blast/core/modules/social/contracts/promotions.ts";
 import { atomsText } from "@blast/core/web/format.ts";
-import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { CoinPriceValue } from "#web/components/blast-ui/blocks/coin/CoinPrice.tsx";
+import { PublicError } from "#web/lib/errors.ts";
 
+import { purchaseFailure, type PurchaseFailure, type Refusal } from "../purchase-failure.ts";
 import { payServerOrder } from "../server-payment.ts";
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
 import { pollSettlement, type SponsoredSigner } from "../sponsored-transaction.ts";
@@ -40,8 +43,8 @@ export function settlePromotion(api: SocialApiOptions, id: string) {
 /** "#2 to #5": the places a boost can hold. The first is never sold. */
 export const PROMOTION_PLACES = `#${PROMOTION_SPOTS[0]} to #${PROMOTION_SPOTS.at(-1)}`;
 
-/** "25 SUI". */
-export const promotionPrice = (offer: Pick<PromotionOffer, "price_mist">) => `${atomsText(offer.price_mist, 9)} SUI`;
+export const promotionPrice = (offer: Pick<PromotionOffer, "price_mist">): CoinPriceValue =>
+  ({ amount: atomsText(offer.price_mist, 9), unit: { id: SUI_COIN_TYPE, symbol: "SUI", coinType: SUI_COIN_TYPE } });
 
 /** "17:20" today, "23 Dec, 17:20" on any other day, in the reader's own clock. */
 export function promotionTime(ms: number, nowMs: number): string {
@@ -50,16 +53,20 @@ export function promotionTime(ms: number, nowMs: number): string {
   return new Date(ms).toLocaleString(undefined, today ? time : { day: "numeric", month: "short", ...time });
 }
 
+/** Why a boost can't be bought, on the button. */
+export const SPOTS_TAKEN = "All spots are taken";
+export const BOOSTS_CLOSED = "Boosts aren’t on sale";
+
 /** A refusal from the buying route, in the buyer's words. */
-export function promotionRefusalText(reason: PromotionRefusal, opens?: string): string {
+export function promotionRefusal(reason: PromotionRefusal, opens?: string): Refusal {
   switch (reason) {
-    case "no_spot": return opens ? `All spots are taken. Next one opens ${opens}.` : "No free spot right now. Try again in a few minutes.";
-    case "changed": return "This coin was just boosted. Press Pay again to add your time after it. Nothing was sent.";
-    case "already_promoted": return "This coin is boosted for the next day already, or someone is paying now. Try again later.";
-    case "unknown_coin": return "This coin can’t be boosted yet.";
-    case "coin_not_eligible": return "This coin can’t be boosted. It needs a $1,000 market cap and a clean name.";
-    case "closed": return "Boosts aren’t on sale right now.";
-    case "cannot_pay": return "Not enough SUI in your Blast wallet.";
+    case "no_spot": return { text: opens ? `Next spot opens ${opens}.` : "A spot can open in a few minutes.", next: { reason: SPOTS_TAKEN, about: "sale" } };
+    case "changed": return { text: "This coin was just boosted. Press Pay again to add your time after it. Nothing was sent.", next: "pay" };
+    case "already_promoted": return { text: "This coin’s next day is paid for already, or someone is paying now.", next: "retry" };
+    case "unknown_coin": return { text: "This coin can’t be boosted yet.", next: "retry" };
+    case "coin_not_eligible": return { text: "A boost needs a $1,000 market cap and a clean name.", next: { reason: "This coin can’t be boosted", about: "sale" } };
+    case "closed": return { text: "Check back later.", next: { reason: BOOSTS_CLOSED, about: "sale" } };
+    case "cannot_pay": return { text: "Add SUI to your Blast wallet.", next: { reason: "Not enough SUI", about: "balance" } };
   }
 }
 
@@ -75,10 +82,7 @@ export async function settledPromotion(api: SocialApiOptions, id: string): Promi
 }
 
 /** `sent`: the order whose payment may be on Sui, for the server to settle. `endsAtMs`: the coin was boosted since the screen read it, until then. */
-export type PromotionOutcome = Readonly<{ sent: string } | { error: string; endsAtMs?: number }>;
-
-const failed = (message: string, diagnostic: Parameters<typeof diagnosticMessage>[1]): PromotionOutcome =>
-  ({ error: diagnosticMessage(message, diagnostic) });
+export type PromotionOutcome = Readonly<{ sent: string } | (PurchaseFailure & { endsAtMs?: number })>;
 
 /**
  * Buys a coin's day on Trending: the server writes the order and builds the SUI
@@ -100,7 +104,7 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   onSend: (id: string) => void;
 }>): Promise<PromotionOutcome> {
   const order = await callSocialApi(api, PROMOTIONS_PATH, { method: "POST", body: { coin_key: coinKey, ends_at_ms: shownEndMs } }, buyResponse);
-  if (order.status !== "ok") return failed("Couldn’t start the payment. Try again.", order);
+  if (order.status !== "ok") return purchaseFailure("Couldn’t start the payment.", order);
   const answer = order.body;
   // An earlier payment of this buyer's answers instead of a new charge.
   if (!("status" in answer)) {
@@ -109,11 +113,12 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   }
   if (answer.status === "refused") {
     const opens = answer.free_at_ms === undefined ? undefined : promotionTime(answer.free_at_ms, Date.now());
-    return { ...failed(promotionRefusalText(answer.reason, opens), { code: `promotion_${answer.reason}` }), ...(answer.ends_at_ms && { endsAtMs: answer.ends_at_ms }) };
+    const { text, next } = promotionRefusal(answer.reason, opens);
+    return { ...purchaseFailure(text, { code: `promotion_${answer.reason}` }, next), ...(answer.ends_at_ms && { endsAtMs: answer.ends_at_ms }) };
   }
   if (answer.price_mist !== offer.price_mist || answer.hours !== offer.hours) {
-    return failed("The price changed. Check it and press Pay again. Nothing was sent.", { code: "promotion_price_changed" });
+    return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "promotion_price_changed" }, "pay");
   }
   const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep, onSend: () => onSend(answer.promotion_id) });
-  return unpaid === null ? { sent: answer.promotion_id } : { error: unpaid };
+  return unpaid === null ? { sent: answer.promotion_id } : { error: unpaid, next: "retry" };
 }

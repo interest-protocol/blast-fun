@@ -101,8 +101,12 @@ function columnsAttribute({ entry, profit }: TapeColumns): string {
   return entry ? (profit ? "figures" : "entry") : (profit ? "profit" : "plain");
 }
 
+const NEVER_BOUGHT = "Received, not bought";
+
 function entryLabel(row: HolderRow) {
   if (row.averageEntry && !row.concentrated) return "Avg entry " + row.averageEntry + " MC";
+  // A service's tag already says why it holds the coin.
+  if (row.neverBought && !row.concentrated && !row.service) return NEVER_BOUGHT;
   return row.share && row.share + " of supply";
 }
 
@@ -209,9 +213,15 @@ function ThesisPreview({ thesis }: Readonly<{ thesis: HolderThesis }>) {
   </div>;
 }
 
+/** Why a holder has no average: it never bought, or its buys are private or unread. */
+function NoAverage({ neverBought }: Pick<HolderRow, "neverBought">) {
+  if (neverBought) return <span title="Sent to this wallet, not bought">Received</span>;
+  return <span role="img" title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>;
+}
+
 function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns; row: HolderRow; hidden: boolean }>) {
   return <>
-    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <span title="Private or incomplete history" aria-label="Average market cap unavailable">—</span>}</td> : null}
+    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{hidden ? HIDDEN_AMOUNT : row.averageEntry ?? <NoAverage neverBought={row.neverBought} />}</td> : null}
     {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={hidden ? undefined : row.profit?.direction}>
       {hidden ? HIDDEN_AMOUNT : row.profit?.text ?? dash}
     </td> : null}
@@ -223,7 +233,7 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
   const quantity = decimals === undefined ? amount : compactBalance(amount);
   const display = unit && unit.length <= 4 && quantity.length + unit.length <= 9 ? <>{quantity}<span className={styles.balanceUnit}> {unit}</span></> : quantity;
   const { primary, secondary } = holderPosition(row, quantity);
-  const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
+  const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.neverBought && NEVER_BOUGHT, row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
   return <CopyValue label="balance" value={unit ? amount + " " + unit : amount} copyValue={amount} description={description}>
     <span><strong>{row.value ? primary : display}</strong>{secondary ? <span data-dir={row.profit?.direction}>{secondary}</span> : row.value && unit && <span>{display}</span>}</span>
   </CopyValue>;
@@ -245,11 +255,17 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
     <span className={styles.mobilePosition}>
       {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
     </span>
-    {!hidden && (row.averageEntry || row.profit) && <div className={styles.extraDetails}>
-      {row.averageEntry && <span>Avg MC <strong>{row.averageEntry}</strong></span>}
-      {row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
-    </div>}
+    {!hidden && <EntryAndProfit row={row} />}
   </td>;
+}
+
+function EntryAndProfit({ row: { averageEntry, neverBought, profit } }: Readonly<{ row: HolderRow }>) {
+  const entry = averageEntry ?? (neverBought ? "Received" : null);
+  if (!entry && !profit) return null;
+  return <div className={styles.extraDetails}>
+    {entry && <span>Avg MC <strong>{entry}</strong></span>}
+    {profit && <span>Profit <strong>{profit.text}</strong></span>}
+  </div>;
 }
 
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;

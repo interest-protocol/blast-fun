@@ -5,6 +5,7 @@ import { JSDOM } from "jsdom";
 
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import { holderRows } from "./holders-tape.ts";
+import { HoldersTape } from "./HoldersTape.tsx";
 import { ServiceTag } from "./ServiceTag.tsx";
 import { SERVICE_LABELS, serviceSaid, serviceTagWord, serviceWord } from "./service-wallets.ts";
 
@@ -50,4 +51,11 @@ test("the holders tape carries each row's service, and leaves it null for everyo
   assert.deepEqual(holderRows(holders, null).map((row) => row.service), [{ kind: "service", name: "Burn address" }, null]);
   const large = holders.map((holder) => ({ ...holder, share_bps: 4_000 }));
   assert.deepEqual(holderRows(large, null).map((row) => row.concentrated), [false, true], "a service wallet's large share is tagged, not warned about");
+});
+
+test("a wallet that never bought says so beside its name and with its balance, where a phone shows them", () => {
+  const holder = { actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" }, balance: "100", share_bps: 100, value_usd: null, basis_usd: null, basis_complete: false, average_entry_usd: null, average_buy_usd: null, bought_usd: "0.00", first_buy_ms: null, pnl_usd: null, pnl_multiple: null, why: null };
+  const said = (extra: object) => renderToStaticMarkup(<HoldersTape holders={[{ ...holder, ...extra }] as unknown as HomeHolderPosition[]} decimals={0} symbol="NOVA" supply={{ atoms: "10000", decimals: 0 }} emptyNote="" />).match(/Received, not bought/g)?.length ?? 0;
+  assert.equal(said({}), 2);
+  assert.equal(said({ bought_usd: null }), 0, "buys that are private or unread are not called received");
 });
