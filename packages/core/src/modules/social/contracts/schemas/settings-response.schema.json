@@ -165,6 +165,9 @@
     },
     "withdrawal_undo": {
       "type": "boolean"
+    },
+    "right_click_buy": {
+      "type": "boolean"
     }
   },
   "required": [
