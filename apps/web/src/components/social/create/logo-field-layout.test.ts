@@ -19,7 +19,11 @@ function onPhones(part: RegExp): Record<string, string> {
 /** On 2026-12-23 the note stood in an 88px column under the logo on Create presale and broke over five lines. */
 test("on phones the logo's size note stands beside the logo, at the full width left", () => {
   assert.equal(onPhones(/\.cr-ident$/)["flex-direction"], "column");
-  assert.equal(onPhones(/\.cr-ident > \.cr-logo-col$/)["grid-template-columns"], "5rem minmax(0, 1fr)");
+  const field = onPhones(/\.cr-ident > \.cr-logo-col$/);
+  assert.equal(field["display"], "grid");
+  assert.equal(field["grid-template-columns"], "5rem minmax(0, 1fr)");
+  // The logo spans every row of the first column, so the words cannot fall under it.
+  assert.equal(onPhones(/\.cr-ident > \.cr-logo-col > \.cr-logo$/)["grid-row"], "1 / 4");
   assert.equal(onPhones(/\.cr-logo-note$/)["max-width"], "none");
 });
 
