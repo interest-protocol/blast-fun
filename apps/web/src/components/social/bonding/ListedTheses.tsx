@@ -14,9 +14,9 @@ import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/pan
 import { healsByItself } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { thesisAuthor } from "./thesis-author.tsx";
-import { notePrivate, pagesWithPrivate, positionOf, stampAmount, stampFigures, stampLive, type PrivateReads, type ThesisPosition } from "./thesis-stamp.ts";
+import { factsOf } from "./thesis-facts.tsx";
+import { notePrivate, pagesWithPrivate, positionOf, stampFigures, stampLive, type PrivateReads } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 
 /**
@@ -132,16 +132,6 @@ function PostedAt({ thesis: { created_at_ms: at }, nowMs }: Readonly<{ thesis: C
 function Stamp({ thesis, symbol }: Readonly<{ thesis: CoinThesis; symbol: string }>) {
   const position = positionOf(thesis.stamp);
   return <PositionStamp figures={stampFigures(position)} live={stampLive(position, thesis.live)} facts={factsOf(position, symbol)} />;
-}
-
-/** The exact position behind the stamp, one tap away; nothing behind a private one. */
-function factsOf(position: ThesisPosition, symbol: string) {
-  if (position.kind === "private") return [];
-  return [
-    ...(position.kind === "none" ? [] : [{ label: "Held", value: `${stampAmount(position)} ${symbol}` }]),
-    ...(position.priceUsd === null ? [] : [{ label: "Price", value: readableUsdPrice(position.priceUsd) }]),
-    { label: "As of", value: <DateStamp at={position.asOfMs} clock plain /> },
-  ];
 }
 
 /** Older theses that could not be read, said under the ones that were. */
