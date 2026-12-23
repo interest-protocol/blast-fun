@@ -228,12 +228,12 @@ export type PricedTraderAccount = Readonly<{
  * The profile's accounting (`lifetimePnl`) for a group of accounts: each account's wallets by kind,
  * its indexed ledger and its holdings (the profile's own reads), and the named sales' identities in
  * one statement. `rowsPerWallet` raises the ledger's in-memory bound for a background read of one
- * long history (`readPnlLedgers`). With `known`, the histories the caller kept, no ledger is read.
+ * long history (`readPnlLedgers`). With `known`, the histories the caller kept for these addresses, no ledger is read.
  */
 export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAccountWalletLister, accountIds: readonly string[], nowMs: number,
   { rowsPerWallet, known }: Readonly<{
     rowsPerWallet?: number;
-    known?: (account: string, holdings: WalletHoldings) => PnlHistory;
+    known?: (account: string, addresses: readonly string[], holdings: WalletHoldings) => PnlHistory;
   }> = {}): Promise<ReadonlyMap<string, PricedTraderAccount>> {
   const answer = new Map<string, PricedTraderAccount>();
   if (accountIds.length === 0) return answer;
@@ -244,7 +244,7 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
   // Each account's wallet checkpoint bounds both activity and receipts on the replica.
   const holdings = await readWalletHoldingsBatch(db, addresses);
   const histories = known
-    ? new Map([...holdings].map(([id, wallet]) => [id, known(id, wallet)]))
+    ? new Map([...holdings].map(([id, wallet]) => [id, known(id, addresses.get(id)!, wallet)]))
     : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "current", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
   const assets = await readPnlAssets(db, [...new Set([...histories.values()].flatMap((history) => history.assetIds))]);
   const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));

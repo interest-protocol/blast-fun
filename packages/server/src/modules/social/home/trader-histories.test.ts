@@ -3,7 +3,7 @@ import test from "node:test";
 import { pnlHistory } from "@blast/server/modules/social/portfolio/pnl.ts";
 import type { CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
-import { createTraderHistories, TRADER_HISTORY_MAX_AGE_MS, TRADER_HISTORY_RETRY_MS, type ReadHistory } from "./trader-histories.ts";
+import { createTraderHistories, TRADER_HISTORY_MAX_AGE_MS, TRADER_HISTORY_RETRY_MS, type ReadHistory, type TraderHistories } from "./trader-histories.ts";
 
 const NOW = 1_800_000_000_000;
 const buy = (asset_id: string): CostBasisLedger["rows"][number] =>
@@ -15,19 +15,21 @@ function wallet(balance: string, status: "ready" | "syncing" = "ready"): WalletH
 }
 const read = (extra: Partial<ReadHistory> = {}): ReadHistory => ({ history, wallets: "w1", holdings: wallet("100"), complete: true, recent: false, ...extra });
 
+const due = (kept: TraderHistories, account: string, wallets: string, at: number) => kept.nextRead(account, wallets) <= at;
+
 test("a kept history answers until the balances or the wallets change, whatever the price", () => {
   const kept = createTraderHistories();
-  assert.equal(kept.due("maya", "w1", NOW), true, "never read");
+  assert.equal(due(kept, "maya", "w1", NOW), true, "never read");
   kept.keep("maya", read(), NOW);
-  assert.equal(kept.due("maya", "w1", NOW + 1), false);
+  assert.equal(due(kept, "maya", "w1", NOW + 1), false);
   assert.equal(kept.find("maya", "w1", wallet("100")), history);
-  assert.equal(kept.due("maya", "w2", NOW + 1), true, "a wallet was linked");
+  assert.equal(due(kept, "maya", "w2", NOW + 1), true, "a wallet was linked");
   assert.equal(kept.find("maya", "w2", wallet("100")).unread, true);
   assert.equal(kept.find("maya", "w1", wallet("99")).unread, true, "coins moved without a trade");
-  assert.equal(kept.due("maya", "w1", NOW + 1), true);
+  assert.equal(due(kept, "maya", "w1", NOW + 1), true);
   kept.keep("maya", read(), NOW);
   kept.expire("maya");
-  assert.equal(kept.due("maya", "w1", NOW + 1), true, "a trade, until it is read");
+  assert.equal(due(kept, "maya", "w1", NOW + 1), true, "a trade, until it is read");
   kept.prune(new Map());
   assert.deepEqual(kept.size(), { accounts: 0, coins: 0 });
 });
@@ -36,7 +38,7 @@ test("each account is read again within the hour, in a minute of its own", () =>
   const kept = createTraderHistories();
   const accounts = Array.from({ length: 1_200 }, (_, index) => `account-${index}`);
   for (const account of accounts) kept.keep(account, read(), NOW);
-  const dueAt = (at: number) => accounts.filter((account) => kept.due(account, "w1", at)).length;
+  const dueAt = (at: number) => accounts.filter((account) => due(kept, account, "w1", at)).length;
   assert.equal(dueAt(NOW + TRADER_HISTORY_MAX_AGE_MS), accounts.length);
   const perMinute = Array.from({ length: 60 }, (_, minute) => dueAt(NOW + (minute + 1) * 60_000) - dueAt(NOW + minute * 60_000));
   assert.ok(Math.max(...perMinute) <= 40, `20 a minute on average, at most ${Math.max(...perMinute)}`);
@@ -49,7 +51,7 @@ test("an incomplete history waits longer each time, and starts over with news", 
   const wait = (extra: Partial<ReadHistory> = {}) => {
     kept.keep("maya", read({ complete: false, ...extra }), at);
     let passed = 0;
-    while (!kept.due("maya", "w1", at + passed)) passed += 60_000;
+    while (!due(kept, "maya", "w1", at + passed)) passed += 60_000;
     at += passed;
     return passed / TRADER_HISTORY_RETRY_MS;
   };
@@ -64,21 +66,34 @@ test("a wallet that is not synced costs no read, and is read as soon as it is", 
   const unread = pnlHistory({ rows: [], truncated: true, unread: true });
   kept.keep("maya", read({ history: unread, holdings: wallet("100", "syncing"), complete: false }), NOW);
   assert.equal(kept.find("maya", "w1", wallet("100", "syncing")).unread, true);
-  assert.equal(kept.due("maya", "w1", NOW + 1), false);
+  assert.equal(due(kept, "maya", "w1", NOW + 1), false);
   kept.find("maya", "w1", wallet("100"));
-  assert.equal(kept.due("maya", "w1", NOW + 1), true);
+  assert.equal(due(kept, "maya", "w1", NOW + 1), true);
   // A known history outlives the time its wallet falls behind.
   kept.keep("maya", read(), NOW);
   kept.keep("maya", read({ history: unread, holdings: wallet("100", "syncing"), complete: false }), NOW + 1);
   assert.equal(kept.find("maya", "w1", wallet("100")), history);
+  assert.equal(due(kept, "maya", "w1", NOW + 1 + TRADER_HISTORY_RETRY_MS), false, "it waits longer each time");
+});
+
+test("a wallet that is never synced is tried once an hour, not every few minutes", () => {
+  const kept = createTraderHistories();
+  const unsynced = read({ history: pnlHistory({ rows: [], truncated: true, unread: true }), holdings: wallet("100", "syncing"), complete: false });
+  let tries = 0;
+  for (let at = NOW; at < NOW + 5 * TRADER_HISTORY_MAX_AGE_MS; at += 30_000) {
+    if (!due(kept, "maya", "w1", at)) continue;
+    kept.keep("maya", unsynced, at);
+    tries += 1;
+  }
+  assert.ok(tries <= 6, `${tries} tries in five hours`);
 });
 
 test("a failed read is not tried again before its wait, and the memory has a limit", () => {
-  const kept = createTraderHistories(2);
+  const kept = createTraderHistories(4);
   kept.fail("maya", "w1", NOW);
   assert.equal(kept.find("maya", "w1", wallet("100")).unread, true);
-  assert.equal(kept.due("maya", "w1", NOW + TRADER_HISTORY_RETRY_MS - 1), false);
-  assert.equal(kept.due("maya", "w1", NOW + TRADER_HISTORY_RETRY_MS), true);
+  assert.equal(due(kept, "maya", "w1", NOW + TRADER_HISTORY_RETRY_MS - 1), false);
+  assert.equal(due(kept, "maya", "w1", NOW + TRADER_HISTORY_RETRY_MS), true);
   for (const account of ["leo", "cy", "ben"]) kept.keep(account, read(), NOW);
   assert.equal(kept.size().coins, 2);
   assert.deepEqual([kept.covers("leo", "w1"), kept.covers("ben", "w1")], [false, true], "the one read longest ago went");

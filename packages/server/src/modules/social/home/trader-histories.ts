@@ -9,8 +9,8 @@ import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wall
 export const TRADER_HISTORY_MAX_AGE_MS = 60 * 60_000;
 /** A history that came out incomplete is read again after this long, then after twice as long each time, up to the maximum age. */
 export const TRADER_HISTORY_RETRY_MS = 2 * 60_000;
-/** Coins over all kept histories. Ours: far above today's few thousand, it only bounds the memory. */
-export const TRADER_HISTORY_MAX_COINS = 100_000;
+/** Accounts and their coins over all kept histories. Ours: far above today's few thousand, it only bounds the memory. */
+export const TRADER_HISTORY_MAX_SIZE = 100_000;
 
 /** The figures of wallets nobody read yet: unknown. */
 const UNREAD: PnlHistory = pnlHistory({ rows: [], truncated: true, unread: true });
@@ -27,7 +27,10 @@ type Kept = Readonly<{
 }>;
 const ANY_BALANCE = "any";
 
-/** The Blast coins held and how many of each. Any transfer, reward or trade that is not undone changes it. */
+/**
+ * The Blast coins held and how many of each. A transfer or a reward changes it, unless another one of the same size
+ * undoes it before the next look: such a pair waits for the hourly read, as a late row does.
+ */
 function balancesDigest(wallet: WalletHoldings): string {
   const held = wallet.holdings.flatMap(({ launch_id, presale_id, coin_type, balance }) =>
     (launch_id !== undefined || presale_id !== null) && balance !== "0" ? [`${coin_type}:${balance}`] : []);
@@ -51,7 +54,7 @@ export type TraderHistories = ReturnType<typeof createTraderHistories>;
  * price changes a figure but no history, so a new price needs none of the account's rows. The history is read again
  * when an account traded, linked a wallet or holds other balances than it did, and at the latest after an hour.
  */
-export function createTraderHistories(maxCoins = TRADER_HISTORY_MAX_COINS) {
+export function createTraderHistories(maxSize = TRADER_HISTORY_MAX_SIZE) {
   const kept = new Map<string, Kept>();
   let coins = 0;
 
@@ -68,7 +71,7 @@ export function createTraderHistories(maxCoins = TRADER_HISTORY_MAX_COINS) {
     coins += entry.history.book.coins.size;
     // The one read longest ago goes first.
     for (const oldest of kept.keys()) {
-      if (coins <= maxCoins) return;
+      if (kept.size + coins <= maxSize) return;
       drop(oldest);
     }
   }
@@ -88,9 +91,10 @@ export function createTraderHistories(maxCoins = TRADER_HISTORY_MAX_COINS) {
     covers(account: string, wallets: string): boolean {
       return kept.get(account)?.wallets === wallets;
     },
-    due(account: string, wallets: string, nowMs: number): boolean {
+    /** When the account's history is to be read again: 0 when it never was for these wallets, or has news. */
+    nextRead(account: string, wallets: string): number {
       const entry = kept.get(account);
-      return entry?.wallets !== wallets || nowMs >= entry.nextReadMs;
+      return entry?.wallets === wallets ? entry.nextReadMs : 0;
     },
     /** The kept history. Unknown while a wallet is not synced, and once the wallets hold something else: then it is due. */
     find(account: string, wallets: string, holdings: WalletHoldings): PnlHistory {
@@ -104,9 +108,11 @@ export function createTraderHistories(maxCoins = TRADER_HISTORY_MAX_COINS) {
     keep(account: string, { history, wallets, holdings, complete, recent }: ReadHistory, nowMs: number): void {
       const before = kept.get(account);
       if (history.unread) {
-        // Nothing was read and it cost nothing. What was known stays; else the wallets' first sync asks for the read.
-        put(account, before?.wallets === wallets ? { ...before, nextReadMs: retryAt(nowMs, 0) }
-          : { history: UNREAD, wallets, balances: null, nextReadMs: nextTurn(account, nowMs), failures: 0 });
+        // Nothing was read. What was known stays and is tried again; else the wallets' first sync asks for the read.
+        if (before?.wallets === wallets && before.balances !== null) {
+          const failures = recent ? 0 : before.failures + 1;
+          put(account, { ...before, failures, nextReadMs: retryAt(nowMs, failures) });
+        } else put(account, { history: UNREAD, wallets, balances: null, nextReadMs: nextTurn(account, nowMs), failures: 0 });
         return;
       }
       const balances = balancesDigest(holdings);

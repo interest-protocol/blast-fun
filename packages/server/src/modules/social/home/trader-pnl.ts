@@ -313,22 +313,22 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
 
   /** The figures for a new price, from the histories in memory. */
   function priceKnown(run: TickRun, accounts: readonly string[], nowMs: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
-    return price(run, accounts, nowMs, { known: (account, holdings) => histories.find(account, run.rows.get(account)!.current_digest, holdings) });
+    return price(run, accounts, nowMs, { known: (account, addresses, holdings) => histories.find(account, walletsDigest(addresses), holdings) });
   }
 
   /** The figures from the accounts' whole histories, which stay in memory. */
   async function priceWhole(run: TickRun, accounts: readonly string[], nowMs: number, rowsPerWallet: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
     const priced = await price(run, accounts, nowMs, { rowsPerWallet });
     for (const account of accounts) {
-      const wallets = run.rows.get(account)!.current_digest;
       const read = priced.get(account);
       if (!read) {
-        histories.fail(account, wallets, nowMs);
+        histories.fail(account, run.rows.get(account)!.current_digest, nowMs);
         // One history can fail the whole group: next time each is read alone, so only that one waits again.
         if (accounts.length > 1) longHistory.add(account);
       } else if (!overBound(read)) {
         run.counts.history_reads += 1;
-        histories.keep(account, { history: read.history, wallets, holdings: read.holdings, complete: read.pnl.history_complete, recent: run.recent.has(account) }, nowMs);
+        // The wallets that were read, not the listed ones: one may have been linked in between.
+        histories.keep(account, { history: read.history, wallets: walletsDigest(read.wallets), holdings: read.holdings, complete: read.pnl.history_complete, recent: run.recent.has(account) }, nowMs);
       }
     }
     return priced;
@@ -379,36 +379,59 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   }
 
   /**
-   * The due accounts in order, split into those whose history is read now and those that only get a new price.
-   * `waiting` counts the ones that have no history yet and come in a later tick.
+   * The due accounts, split into those whose history is read now and those that only get a new price. Accounts with
+   * news go first, then the ones whose read is due longest. `waiting` counts the due ones left for a later tick: they
+   * keep their last figure, so none is ever made from a history that is due.
    */
   function planned(run: TickRun, accounts: readonly string[]): { reads: string[]; prices: string[]; waiting: number } {
-    const plan = { reads: [] as string[], prices: [] as string[], waiting: 0 };
-    let quiet = TRADER_PNL_QUIET_READS;
+    const reads: string[] = [];
+    const prices: string[] = [];
+    const quiet: { account: string; since: number }[] = [];
     for (const account of accounts) {
       const { state, wallets_digest: priced, current_digest: current, attempted_ms: attempted } = run.rows.get(account)!;
       const covered = histories.covers(account, current);
       const news = run.recent.has(account) || state === null || (!covered && priced !== "" && priced !== current);
-      if (news || (quiet > 0 && histories.due(account, current, run.started))) {
-        if (!news) quiet -= 1;
-        plan.reads.push(account);
-      } else if (!covered) plan.waiting += 1;
-      else if (run.started - Number(attempted) >= TRADER_PNL_PRICE_MS) plan.prices.push(account);
+      const since = histories.nextRead(account, current);
+      if (news) reads.push(account);
+      else if (since <= run.started) quiet.push({ account, since });
+      else if (run.started - Number(attempted) >= TRADER_PNL_PRICE_MS) prices.push(account);
     }
-    return plan;
+    quiet.sort((a, b) => a.since - b.since);
+    reads.push(...quiet.splice(0, TRADER_PNL_QUIET_READS).map(({ account }) => account));
+    return { reads, prices, waiting: quiet.length };
+  }
+
+  /** What is kept about the accounts that left the board. */
+  function forgetUnlisted(rows: ReadonlyMap<string, ListableRow>): void {
+    histories.prune(rows);
+    for (const accounts of [longHistory, overLimitAccounts]) {
+      for (const account of accounts) if (!rows.has(account)) accounts.delete(account);
+    }
+  }
+
+  /**
+   * Where this tick's activity scan starts. After a gap (another process had the lease, or no tick came through) the
+   * process starts as a new one does: nothing it keeps may miss what happened meanwhile, and the accounts that traded
+   * then are not all news at once.
+   */
+  function scanStart(started: number): number {
+    const first = started - FIRST_ACTIVITY_LOOKBACK_MS;
+    if (activeSinceMs !== null && activeSinceMs >= first) return activeSinceMs;
+    histories.prune(new Map());
+    return first;
   }
 
   return {
     async tick(signal) {
       const started = now();
-      const scanFrom = activeSinceMs ?? started - FIRST_ACTIVITY_LOOKBACK_MS;
+      const scanFrom = scanStart(started);
       const [listable, active] = await Promise.all([
         primary().read<ListableRow>(LISTABLE_SQL),
         replica().read<{ account_id: string }>(ACTIVE_SQL, [String(scanFrom)]),
       ]);
       const rows = new Map(listable.rows.map((row) => [row.account_id, row]));
       const recent = new Set(active.rows.map((row) => row.account_id).filter((id) => rows.has(id)));
-      histories.prune(rows);
+      forgetUnlisted(rows);
       for (const account of recent) histories.expire(account);
       const { priority, staleIds } = dueQueues(rows, recent, started, waits());
       const run: TickRun = { started, signal, recent, rows, overLimit: [], skipped: 0,

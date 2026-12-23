@@ -75,6 +75,19 @@ test("a read that throws records an attempt for its accounts, so the next tick m
   assert.equal((await refresher.tick()).histories_kept, 2);
 });
 
+test("due reads take turns, the longest due first, and a process that had no turn for a while starts over", async () => {
+  // Twice as many accounts as one tick reads, and every read fails: each is due again two minutes later.
+  const accounts = Array.from({ length: 2 * TRADER_PNL_QUIET_READS }, (_, index) => row(`account-${String(index).padStart(3, "0")}`, "ranked", NOW - index));
+  let now = NOW;
+  const { refresher, attempted } = failingRefresher(accounts, [], () => now);
+  for (let tick = 0; tick < 2; tick += 1, now += 30_000) await refresher.tick();
+  assert.equal(new Set(attempted()).size, accounts.length, "nobody comes twice before everybody came once");
+  const { stale_left } = await refresher.tick();
+  assert.equal(stale_left, 0, "all wait");
+  now += 60 * 60_000;
+  assert.equal((await refresher.tick()).histories_kept, TRADER_PNL_QUIET_READS, "what was kept before the gap is gone");
+});
+
 test("after a restart the known accounts are read a few a tick, and one that just traded is never held back", async () => {
   const known = Array.from({ length: TRADER_PNL_QUIET_READS + 30 }, (_, index) => row(`known-${String(index).padStart(3, "0")}`, "ranked", NOW - index));
   const traded = known.at(-1)!.account_id;
