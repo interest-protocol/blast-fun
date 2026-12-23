@@ -53,9 +53,12 @@ async function panel(t: TestContext, direction: Side) {
     set: (side: Side, state: State) => act(async () => { states[side] = state; for (const listener of listeners) listener(); }),
     press: () => act(async () => button().click()),
     secondTap: () => act(async () => secondTap(button())),
-    send: (type: string, init: PointerEventInit & KeyboardEventInit) => act(async () => {
-      const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
-      button().dispatchEvent(new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init }));
+    /** Events of one moment: a browser clicks right after the finger or the key lifts. */
+    send: (...events: [type: string, init: PointerEventInit & KeyboardEventInit][]) => act(async () => {
+      for (const [type, init] of events) {
+        const Event = type.startsWith("key") ? window.KeyboardEvent : window.PointerEvent;
+        button().dispatchEvent(new Event(type, { bubbles: true, cancelable: true, isPrimary: true, ...init }));
+      }
     }),
   };
 }
@@ -79,15 +82,13 @@ test("a press on a shortage only reads the balance again, and the second tap of 
 test("a finger or a key that went down on the shortage never trades when it lifts on a ready button", async (t) => {
   const rail = await panel(t, "sell");
   await rail.show(SHORT);
-  await rail.send("pointerdown", { pointerId: 1 });
+  await rail.send(["pointerdown", { pointerId: 1 }]);
   await rail.show(FULL);
-  await rail.send("pointerup", { pointerId: 1 });
-  await rail.send("click", { pointerId: 1, detail: 1 });
+  await rail.send(["pointerup", { pointerId: 1 }], ["click", { pointerId: 1, detail: 1 }]);
   await rail.show(SHORT);
-  await rail.send("keydown", { key: " " });
+  await rail.send(["keydown", { key: " " }]);
   await rail.show(FULL);
-  await rail.send("keyup", { key: " " });
-  await rail.send("click", {});
+  await rail.send(["keyup", { key: " " }], ["click", {}]);
   assert.deepEqual(rail.calls(), []);
 });
 
