@@ -35,17 +35,18 @@ export function CoinPicture({ coin, late, cover = false }: Readonly<{ coin: Open
 }
 
 /**
- * Takes the covered page out of the keyboard's reach, and gives it back when the coin never opens, with the focus a
- * keyboard press left on its row. Home's own header, tab bar and dock stay in view, so only its lists are taken.
+ * Takes the covered page and its side column out of the keyboard's reach, and gives them back when the coin never opens,
+ * with the focus a keyboard press left on its row. Home's own header, tab bar and dock stay in view, so only its lists
+ * are taken.
  */
 function holdPage(column: HTMLElement | null | undefined) {
   const page = column?.querySelector<HTMLElement>("[data-home-lists]") ?? column?.querySelector<HTMLElement>("#view");
-  if (!page) return undefined;
+  const covered = [page, column?.parentElement?.querySelector<HTMLElement>(":scope > aside")].filter((part) => part != null);
   const focused = document.activeElement;
-  page.inert = true;
+  for (const part of covered) part.inert = true;
   return () => {
-    page.inert = false;
-    if (focused instanceof HTMLElement && page.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
+    for (const part of covered) part.inert = false;
+    if (focused instanceof HTMLElement && covered.some((part) => part.contains(focused)) && document.activeElement === document.body) focused.focus({ preventScroll: true });
   };
 }
 

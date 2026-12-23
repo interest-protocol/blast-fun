@@ -1597,7 +1597,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                   facts: inHeader && <ListedHeaderFacts {...listed} tradeId={livePriceCursor(price)} />,
                   showCurrency: false, activity: <TradeHeadline activity={cue} /> }}
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
-                foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
+                foot={<span className={styles.byline}>{graduated && <span className={styles.stage}>Graduated</span>}<CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
                 chart={<SectionBoundary subject="chart">
                   <ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider>
                 </SectionBoundary>}

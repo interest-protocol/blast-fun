@@ -217,7 +217,6 @@ test("picks: newest first, five kept, no figures stored, unreadable entries drop
   assert.deepEqual(picks.map((p) => p.name), ["C", "F", "E", "D", "B"]);
   assert.equal(picks[0]!.figures, undefined);
   assert.deepEqual(readPicks(storage).map((p) => p.name), ["C", "F", "E", "D", "B"]);
-  assert.equal(rememberPick(storage, [], homeCoinRow({ ...coin("G", "G"), kind: "graduated" }))[0]!.kind, "graduated");
   assert.deepEqual(rememberPick(storage, [], postRow(thesis("Next leg", "e1", "Kai", "call", "AUG", 0), 0)), [], "posts are not remembered");
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: '[{"key":"c:x","href":"javascript:alert(1)"},5,"x"]' })), []);
   assert.deepEqual(readPicks(store({ [PICKS_KEY]: "not json" })), []);
@@ -228,8 +227,10 @@ test("a picked coin shows Home's live figures, or the market read's when Home do
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
   assert.equal(livePicks([stale], [live], () => undefined)[0]!.figures?.value, "$60K");
   assert.equal(livePicks([stale], [], () => undefined)[0]!.figures, undefined);
+  const graduated = rememberPick(store(), [], homeCoinRow({ ...SNOW, kind: "graduated" }))[0]!;
+  assert.equal(livePicks([graduated], [], () => undefined)[0]!.kind, "graduated", "known before its market is read");
   const market = (coinType: string): DatedMarket => ({
-    coin_type: coinType, presale_id: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
+    coin_type: coinType, presale_id: null, lifecycle: null, change_24h_bps: 340, launched_ms: null, readAtMs: 0,
     mobile_market: { market_cap_usd: "479000" } as DatedMarket["mobile_market"],
   });
   const read = livePicks([stale], [], () => market(SNOW.address))[0]!;

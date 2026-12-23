@@ -52,7 +52,7 @@ export function useOpenedCoin() {
 
 export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   children: ReactNode;
-  onBegin?: (pathname: string) => void;
+  onBegin?: (pathname: string, coin?: OpeningCoin) => void;
   onCoinIntent?: () => void;
 }>) {
   // A new viewer must not resubscribe every link on the board.
@@ -76,7 +76,10 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     };
   }, [clear]);
 
-  if (pending && pending.from !== pathname) setPending(null);
+  if (pending && pending.from !== pathname) {
+    setPending(null);
+    setOpened(pending);
+  }
 
   const begin = useCallback((href: string, coin?: OpeningCoin) => {
     const destination = new URL(href, window.location.href);
@@ -86,8 +89,7 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     window.clearTimeout(timer.current);
     const from = window.location.pathname;
     setPending({ from, to: destination.pathname, coin });
-    setOpened({ to: destination.pathname, coin });
-    notify.current?.(destination.pathname);
+    notify.current?.(destination.pathname, coin);
     timer.current = window.setTimeout(clear, ABANDONED_NAVIGATION_MS);
   }, [clear]);
 

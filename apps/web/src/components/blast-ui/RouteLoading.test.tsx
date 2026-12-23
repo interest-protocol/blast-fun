@@ -16,7 +16,8 @@ import WalletLoading from "#web/app/(app)/(social)/wallet/[address]/loading.tsx"
 import { ProfileLoading } from "#web/app/(app)/(social)/crew/_profile/ProfileLoading.tsx";
 import { FeedSkeleton } from "#web/components/social/FeedSkeleton.tsx";
 import { PostLoading } from "#web/components/social/post/PostLoading.tsx";
-import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
+import { coinFrame, warmCoinPage } from "../social/bonding/coin-frame-code.ts";
 import { RouteFeedback, useRouteFeedback } from "./RouteFeedback.tsx";
 import { TelegramPanel } from "./TelegramPanel.tsx";
 
@@ -152,6 +153,8 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { document } = installTestDom();
+  await act(async () => warmCoinPage());
+  await waitFor(() => coinFrame(), "the frame's code");
   const at = async (kind: "graduated" | "bonding") => {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -161,11 +164,14 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
       <PathnameContext value={pathname}><PathParamsContext value={{ presaleId: fixtureId("mrdn") }}><RouteFeedback>{page}</RouteFeedback></PathParamsContext></PathnameContext>)));
     function Row() {
       const open = useRouteFeedback();
-      return <button onClick={() => open?.("/presale/mrdn", coin)}>Open</button>;
+      return <><button onClick={() => open?.("/presale/mrdn", coin)}>Open</button><button onClick={() => open?.("/presale/other")}>Other</button></>;
     }
+    const press = (index: number) => act(async () => host.querySelectorAll("button")[index]!.click());
     await show("/", <Row />);
-    await act(async () => host.querySelector("button")!.click());
-    await show("/presale/mrdn", <SaleLoading />);
+    await press(0);
+    await show("/presale/mrdn", <><Row /><SaleLoading /></>);
+    // The next press must not take this page's coin away while it still loads.
+    await press(1);
     const seen = { html: host.innerHTML, text: host.textContent! };
     await act(async () => root.unmount());
     client.clear();
@@ -173,6 +179,7 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
   };
   const graduated = await at("graduated");
   assert.match(graduated.html, /data-coin-page=""/);
+  assert.match(graduated.text, /Meridian/);
   assert.doesNotMatch(graduated.html, /data-route-loading="sale"/);
   const raising = await at("bonding");
   assert.match(raising.html, /data-route-loading="sale"/);

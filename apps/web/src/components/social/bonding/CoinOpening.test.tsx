@@ -10,7 +10,7 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
 import { warmCoinPage } from "./coin-frame-code.ts";
-import { PressedCoin } from "./coin-opening.tsx";
+import { OpenedCoinLoading, PressedCoin } from "./coin-opening.tsx";
 
 const MOON: OpeningCoin = {
   symbol: "MOON", name: "Moonshot", address: `0x${"0".repeat(62)}c9::moon::MOON`, logo: null,
@@ -47,17 +47,20 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   const root = createRoot(host);
   t.after(() => act(async () => root.unmount()));
   const show = (opening: boolean) => act(async () => root.render(
-    <main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>));
+    <div><main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
+      <aside>Buy allocation</aside></div>));
   await show(false);
   const view = host.querySelector<HTMLElement>("[data-home-lists]")!;
   const row = host.querySelector("button")!;
   row.focus();
   await show(true);
   assert.equal(view.inert, true);
+  assert.equal(host.querySelector("aside")!.inert, true, "the side column is under the frame too");
   assert.equal(host.querySelector<HTMLElement>("nav")!.closest("[inert]"), null, "what stays in view stays in use");
   row.blur();
   await show(false);
   assert.equal(view.inert, false);
+  assert.equal(host.querySelector("aside")!.inert, false);
   assert.ok(document.activeElement === row, "focus is back on the pressed row");
 });
 
@@ -87,6 +90,8 @@ test("figures that were late at the press stay marked, though their list recover
   await act(async () => warmCoinPage());
   await waitFor(() => host.querySelector("[data-opening-coin]"), "the frame");
   assert.ok(host.querySelector("[data-delayed]"));
+  await act(async () => root.render(<OpenedCoinLoading coin={MOON} />));
+  assert.ok(host.querySelector('[data-coin-page=""] [data-delayed]'), "and on the page's own loading screen");
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {

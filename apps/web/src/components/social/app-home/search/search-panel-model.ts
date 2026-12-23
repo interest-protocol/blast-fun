@@ -366,7 +366,7 @@ export function livePicks(
     const onHome = live.get(pick.key);
     if (onHome) return onHome;
     const listing = pickedListing(pick);
-    if (listing) return listedCoinRow(listing, pick.href, marketFor(listing));
+    if (listing) return { ...listedCoinRow(listing, pick.href, marketFor(listing)), ...(pick.kind && { kind: pick.kind }) };
     return { ...pick, verified: false, verifiedCommunity: false, postQuantum: undefined };
   });
 }
