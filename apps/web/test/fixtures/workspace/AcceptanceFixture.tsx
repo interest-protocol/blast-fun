@@ -44,5 +44,5 @@ export function AcceptanceFixture({ initial }: { initial: Record<string, string 
 }
 function Portfolio() {
   const hidden = useShellPrefs().amountsHidden;
-  return <PortfolioView nowMs={NOW} initialTab="claims" data={{ mode: "ready", portfolio: "ready", figures: portfolioFigures(PORTFOLIO), valuation: portfolioCoverage(PORTFOLIO), today: null, history: { "1w": readyHistory, "1m": readyHistory, all: readyHistory }, isPublic: false, coins: PORTFOLIO_COINS, prices: new Map(), holdingsFailed: false, rewards: { status: "ready", coins: [], latest: [], retry: () => undefined }, holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] }, hidden }} />;
+  return <PortfolioView nowMs={NOW} initialTab="claims" data={{ mode: "ready", portfolio: "ready", figures: portfolioFigures(PORTFOLIO), valuation: portfolioCoverage(PORTFOLIO), today: null, history: { "1w": readyHistory, "1m": readyHistory, all: readyHistory }, coins: PORTFOLIO_COINS, prices: new Map(), holdingsFailed: false, rewards: { status: "ready", coins: [], latest: [], retry: () => undefined }, holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] }, hidden }} />;
 }

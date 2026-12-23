@@ -29,21 +29,6 @@
 .period { flex: none; }
 .lbl { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; font-size: 0.8125rem; color: var(--muted); }
 .sum .lbl .eye { color: var(--muted); }
-.priv {
-  height: 1.5rem;
-  padding: 0 0.5625rem;
-  border-radius: var(--r-inner);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--chip);
-  transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
-}
-.priv svg { width: 0.75rem; height: 0.75rem; }
-@media (hover: hover) and (pointer: fine) { .priv:hover { color: var(--ink); background: var(--hair-2); } }
 .val { overflow-wrap: anywhere; font-family: var(--display); font-size: 3.625rem; font-weight: 650; line-height: 1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 .val .c { color: var(--muted); font-size: .55em; letter-spacing: -.02em; }
 .val[data-long] { font-size: 2.75rem; }
@@ -220,7 +205,7 @@ button.row:active, a.row:active { background: var(--raised); }
   .row { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(8.25rem, auto) 1.125rem; }
 }
 
-@media (prefers-reduced-motion: reduce) { .st, .priv, .row { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .st, .row { transition: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   .chart { transition: none; }

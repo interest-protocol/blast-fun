@@ -85,7 +85,7 @@ test("UI-07: patches merge (switches merge too), apply over the stored settings,
   assert.equal(shown.blast_mode_confirm_actions, true);
   assert.equal(shown.explorer, "suivision");
   assert.deepEqual(shown.notifications, { ...DEFAULT_NOTIFICATION_PREFERENCES, unlocks: false });
-  assert.equal(applyPatch(SETTINGS, { blast_mode_confirm_actions: false }).blast_mode_confirm_actions, false);
+  assert.equal(applyPatch(shown, { blast_mode_confirm_actions: false }).blast_mode_confirm_actions, false);
   assert.deepEqual(applyPatch(SETTINGS, {}), SETTINGS);
   assert.equal(isEmptyPatch({}), true);
   assert.equal(isEmptyPatch({ notifications: {} }), true);

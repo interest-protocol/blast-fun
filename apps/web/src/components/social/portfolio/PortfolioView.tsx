@@ -27,7 +27,6 @@ import { usePortfolioState } from "./use-portfolio-state";
 
 import { Sparkline } from "#web/components/charts/Sparkline.tsx";
 import { EyeIcon, EyeOffIcon, SearchIcon, ArrowDownIcon, ArrowUpIcon, COIN_VERIFIED_LABEL, CoinIdentityMarks } from "#web/components/blast-ui/Icons.tsx";
-import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { RowSkeletons } from "./HoldingsSkeleton";
@@ -44,7 +43,7 @@ import { RewardsSection } from "../rewards/RewardsPage";
 import { VestingOverview } from "#web/components/vesting/VestingOverview.tsx";
 import type { RewardCoinView, RewardPayoutView } from "../rewards/rewards-model";
 import { sparkOf } from "../prices/price-client";
-import { ChevIcon, GlobeIcon, LockIcon } from "../profile/ProfileIcons";
+import { ChevIcon } from "../profile/ProfileIcons";
 import { positionView, vestingView, type HoldingCoin } from "../profile/profile-model";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -129,8 +128,6 @@ export type PortfolioViewData = Readonly<{
   today: Readonly<{ usd: number; pct: number }> | null;
   /** The value chart's ranges (`/me/portfolio/history`); without it the hero draws no period switch and no line. */
   history?: PortfolioHistoryReads;
-  /** The account's public-portfolio setting (OA-10); null until Settings' read answers (no chip yet). */
-  isPublic: boolean | null | undefined;
   coinPage?: PortfolioCoinControls;
   walletSelection?: WalletSelection;
   walletUnavailable?: Readonly<{ message: string; retry: () => void }>;
@@ -177,7 +174,7 @@ export function PortfolioView({
   signIn,
   initialTab = "coins",
 }: Readonly<{ data: PortfolioViewData; nowMs: number; signIn?: ReactNode; initialTab?: PortfolioTab }>) {
-  if (data.mode === "visitor" || data.mode === "no-account") data = { ...data, figures: NO_FIGURES, today: null, isPublic: null, coins: [], holdings: null };
+  if (data.mode === "visitor" || data.mode === "no-account") data = { ...data, figures: NO_FIGURES, today: null, coins: [], holdings: null };
   const run = useShellActions();
   const claims = useToastedClaims(useShellClaimPath(), { toastRefusals: true });
   const { tab, select, card, body } = useHoldingsSwitch(initialTab);
@@ -234,17 +231,6 @@ function WalletFilters({ selection }: Readonly<{ selection: WalletSelection }>) 
   );
 }
 
-function PortfolioPrivacy({ isPublic }: Readonly<{ isPublic: PortfolioViewData["isPublic"] }>) {
-  if (isPublic === undefined) return null;
-  if (isPublic === null) return <span aria-hidden="true" className={styles.priv}><LockIcon /><SkeletonText>Only you</SkeletonText></span>;
-  return (
-    <Link className={styles.priv} href={SETTINGS_PATH}>
-      {isPublic ? <GlobeIcon /> : <LockIcon />}
-      {isPublic ? "Public" : "Only you"}
-    </Link>
-  );
-}
-
 function Welcome({ data, signIn }: Readonly<{ data: PortfolioViewData; signIn?: ReactNode }>) {
   const run = useShellActions();
   return (
@@ -283,7 +269,7 @@ function Hero({ compact, data, signIn }: Readonly<{ compact: boolean; data: Port
     <section aria-busy={busy || undefined} aria-label="Your portfolio" className={clsx("card", styles.hero)} data-compact={compact || undefined} id="pfHero">
       <div className={styles.head}>
         <div className={styles.sum}>
-          <HeroLabel hidden={hidden} isPublic={data.isPublic} label={portfolioValueLabel(busy, subtotal, hidden, figures.total)} />
+          <HeroLabel hidden={hidden} label={portfolioValueLabel(busy, subtotal, hidden, figures.total)} />
           <HeroTotal data={data} busy={busy} subtotal={subtotal} />
           {partial ? <p className={styles.note}>{PARTIAL_BALANCE_NOTE}</p> : null}
           <HeroChange data={data} partial={partial} period={showHistory ? period : "1d"} />
@@ -350,8 +336,8 @@ function AllocationShare({ figure, share, shade }: Readonly<{ figure: PortfolioF
   return <i className="cr-color" data-cr-color={shade} data-k={figure} ref={segment} />;
 }
 
-/** "Total value", the eye and the privacy chip on one line (the Portfolio board). */
-function HeroLabel({ hidden, isPublic, label }: Readonly<{ hidden: boolean; isPublic: PortfolioViewData["isPublic"]; label: string | null }>) {
+/** "Total value" and the eye on one line (the Portfolio board). */
+function HeroLabel({ hidden, label }: Readonly<{ hidden: boolean; label: string | null }>) {
   return (
     <span className={styles.lbl}>
       {label}
@@ -364,7 +350,6 @@ function HeroLabel({ hidden, isPublic, label }: Readonly<{ hidden: boolean; isPu
       >
         {hidden ? <EyeOffIcon /> : <EyeIcon />}
       </IconButton>
-      <PortfolioPrivacy isPublic={isPublic} />
     </span>
   );
 }

@@ -41,7 +41,6 @@ const DATA: PortfolioViewData = {
   portfolio: "ready",
   figures: { total: 4760.34, coins: 3660.34, committed: 850, claimable: 250 },
   today: { usd: 224.84, pct: 4.96 },
-  isPublic: false,
   coins: COINS,
   prices: new Map(),
   holdings: HOLDINGS,
@@ -74,7 +73,7 @@ const tabButton = (root: ParentNode, tab: keyof typeof TAB_LABEL) =>
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 test("pending portfolio and holdings show skeletons, never invented balances or empty states", async () => {
-  const pending = { mode: "loading" as const, portfolio: "loading" as const, holdings: null, coins: [], isPublic: null, today: null };
+  const pending = { mode: "loading" as const, portfolio: "loading" as const, holdings: null, coins: [], today: null };
   for (const tab of ["coins", "presales"] as const) {
     const html = await render(pending, tab);
     assert.match(html, /aria-label="Loading (your holdings|presales|vestings)"/);
@@ -130,7 +129,7 @@ test("public vesting lookup remains available without an owner account", async (
 test("R3-74-AC-1: the hero — Total value, the total in money() form, today's line, the three figures, Withdraw and Deposit", async () => {
   const t = text(await render());
   // The Portfolio board: the eye and the chip beside the label, the move's sign on the dollars, the tiles to the cent.
-  assert.match(t, /Portfolio Withdraw Deposit Total value Only you \$4,760 \.34 \+\$224\.84 \(4\.96%\) today Value breakdown Coins \$3,660\.34 In presales \$850\.00 To claim \$250\.00 Deposit Withdraw/);
+  assert.match(t, /Portfolio Withdraw Deposit Total value \$4,760 \.34 \+\$224\.84 \(4\.96%\) today Value breakdown Coins \$3,660\.34 In presales \$850\.00 To claim \$250\.00 Deposit Withdraw/);
   // An unknown move: no line, and the box keeps its height (CSS min-height).
   assert.doesNotMatch(text(await render({ today: null })), /today/);
 });
@@ -168,10 +167,8 @@ test("the hero's range switch (Portfolio board): it opens on 1W's line, 1D is to
   assert.equal(document.querySelector('#pfHero [aria-label="Loading the value history"]'), null);
 });
 
-test("R3-74-AC-2: the chip links to Settings and reads the account's setting; the eye masks every amount", async () => {
-  assert.match(await render(), /<a class="[^"]*" href="\/settings">.*Only you<\/a>/);
-  assert.match(await render({ isPublic: true }), /href="\/settings"[^>]*>.*Public<\/a>/);
-  assert.doesNotMatch(await render({ isPublic: null }), /href="\/settings"/);
+test("R3-74-AC-2: every portfolio is public, so nothing calls it private; the eye masks every amount", async () => {
+  assert.doesNotMatch(await render(), /href="\/settings"|Only you/);
   const hidden = await render({ hidden: true });
   assert.match(hidden, /aria-label="Show amounts" aria-pressed="true"/);
   assert.match(text(hidden), /\$•••••• Hidden today Value breakdown Coins •••• In presales •••• To claim ••••/);

@@ -18,7 +18,7 @@ import { priceQuery } from "../prices/price-client";
 import type { HoldingCoin } from "../profile/profile-model";
 import { useAmountsHidden, useHydrated, useMePresales } from "../profile/use-profile-data";
 import { useActiveWallet } from "../use-active-wallet";
-import { creatorCommitmentQuery, portfolioQuery, settingsQuery, walletIdentityQuery } from "../queries";
+import { creatorCommitmentQuery, portfolioQuery, walletIdentityQuery } from "../queries";
 import { useAccountWallets, useWalletSuiName, walletSessionName } from "../account-wallets";
 import type { AccountSession } from "../account-selection";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
@@ -86,7 +86,7 @@ function usePortfolioPrices(coins: readonly HoldingCoin[], active: boolean) {
 export function PortfolioScreen({ nowMs, initialTab = "coins" }: Readonly<{ nowMs: number; initialTab?: PortfolioTab }>) {
   const currentTime = useNow(nowMs, 30_000);
   const tab = usePortfolioTab(initialTab);
-  const { viewer, hydrated, status, account, getAccessToken, active, settingsRead, blastWallet, commitment } = usePortfolioAccountReads(tab);
+  const { viewer, hydrated, status, account, getAccessToken, active, blastWallet, commitment } = usePortfolioAccountReads(tab);
   const wallets = useWalletPortfolios(active, (account?.wallets.length ?? 0) > 1);
   useLayoutEffect(() => { canonicalizePortfolio(); }, [tab]);
   const restoration = useListRestoration(`portfolio:${viewer.callsign ?? "visitor"}:${tab}`, null, () => undefined);
@@ -109,7 +109,6 @@ export function PortfolioScreen({ nowMs, initialTab = "coins" }: Readonly<{ nowM
         ...balance.data,
         holdingsErrorMessage: me.status === "error" ? me.message : undefined,
         retryHoldings: me.retry,
-        isPublic: wallets.combined ? undefined : settingsRead.data?.public_portfolio ?? null,
         walletUnavailable: wallets.unavailable,
         holdings,
         holdingsFailed: me.status === "error",
@@ -322,10 +321,9 @@ function usePortfolioAccountReads(tab: PortfolioTab) {
   const client = useAppQueryClient();
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const active = hydrated && account !== null;
-  const settingsRead = useQuery({ ...settingsQuery(getAccessToken, account?.account_id), enabled: active }, client);
   // The Blast wallet the claim path signs with: its launchpad creator fees are claimable in place.
   const blastWallet = useActiveWallet(active && tab === "claims");
   // The account's creator commitment (LP-16): the launches naming it can be claimed in place (LP-17).
   const commitment = useQuery({ ...creatorCommitmentQuery(getAccessToken), enabled: active && tab === "claims" }, client);
-  return { viewer, hydrated, status, account, getAccessToken, active, settingsRead, blastWallet, commitment };
+  return { viewer, hydrated, status, account, getAccessToken, active, blastWallet, commitment };
 }
