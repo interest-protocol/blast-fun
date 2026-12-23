@@ -1,17 +1,17 @@
 import { useSyncExternalStore } from "react";
 import { deviceStore } from "#web/components/ui-libraries/device-store.ts";
 
-/** This device's volume, and whether taps and pages sound. Trades and alerts follow `blast.sound`. */
-export type SoundLevels = Readonly<{ volume: number; taps: boolean }>;
+/** This device's volume. Whether anything sounds is `blast.sound`. */
+export type SoundLevels = Readonly<{ volume: number }>;
 
 export const SOUND_LEVELS_KEY = "blast.soundLevels";
-export const DEFAULT_LEVELS: SoundLevels = Object.freeze({ volume: 70, taps: false });
+export const DEFAULT_LEVELS: SoundLevels = Object.freeze({ volume: 70 });
 
 export function parseLevels(raw: string | null): SoundLevels {
   try {
     const data = JSON.parse(raw ?? "null");
     const volume = Number.isFinite(data?.volume) ? Math.min(100, Math.max(0, data.volume)) : DEFAULT_LEVELS.volume;
-    return { volume, taps: data?.taps === true };
+    return { volume };
   } catch {
     return DEFAULT_LEVELS;
   }

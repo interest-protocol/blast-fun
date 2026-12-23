@@ -11,37 +11,6 @@ at `/dev/ui` (local runs and dev.blast.fun only; production answers 404).
 
 ## Layer 2: components
 
-### AccountBalance
-
-[AccountBalance.tsx](AccountBalance.tsx) · examples [AccountBalance.example.tsx](AccountBalance.example.tsx) · `/dev/ui#AccountBalance`
-
-The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `account-balance-ready` | Wallet amounts | both |
-| `account-balance-hidden` | Amounts hidden | both |
-| `account-balance-empty` | Empty wallet | both |
-| `account-balance-unpriced` | Missing prices | both |
-| `account-balance-switching` | Switching wallet | both |
-| `account-balance-loading` | Loading wallet | both |
-| `account-balance-retry` | Unavailable, then retry | both |
-
-### AccountMenu
-
-[AccountMenu.tsx](AccountMenu.tsx) · examples [AccountMenu.example.tsx](AccountMenu.example.tsx) · `/dev/ui#AccountMenu`
-
-The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `account-menu` | Open | both |
-| `account-menu-closed` | Closed | both |
-| `account-menu-long` | Long display name | both |
-| `account-menu-switching` | Switching wallets | both |
-| `account-menu-guest` | Signed out with sound controls | both |
-| `account-menu-phone` | Phone sheet | phone |
-
 ### AmountFit
 
 [AmountFit.tsx](AmountFit.tsx) · examples [AmountFit.example.tsx](AmountFit.example.tsx) · `/dev/ui#AmountFit`
@@ -89,7 +58,7 @@ The rail, Profile and Settings share the same sound controls.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `blast-menu-docked` | Docked phone menu over the account trigger | phone |
+| `blast-menu-docked` | Docked phone menu over its trigger | phone |
 | `blast-menu-anchored` | Desktop menu leaves the page active | desktop |
 
 ### CoinArtwork

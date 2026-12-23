@@ -1,26 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { FeelNode, FeelSignal } from "./feel-cues.ts";
+import { SIGNAL_CLIPS, type FeelSignalKind } from "./feel-cues.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
 import { startFeelAudio } from "./feel-mount.ts";
 import { FeelScope, type FeelEventTarget, type FeelScopeHost } from "./feel-scope.ts";
 import { adoptAccountSound, FEEL_SOUND_KEY, motionAllowed, resetSoundEnabledCache, setSoundEnabled, soundChangeMark } from "./feel-sound-pref.ts";
-import { SOUND_FILES } from "./sound-clips.ts";
-import { saveLevels, soundLevels, SOUND_LEVELS_KEY } from "./sound-levels.ts";
+import { SOUND_CLIPS, SOUND_FILE } from "./sound-clips.ts";
+import { soundLevels, SOUND_LEVELS_KEY } from "./sound-levels.ts";
 import type { SoundPlayerDependencies } from "./sound-player.ts";
 import { soundStatus } from "./sound-status.ts";
 
 /**
- * Sound defaults to off. While both switches are off nothing plays, nothing is
+ * Sound defaults to off. While the switch is off nothing plays, nothing is
  * downloaded and no audio context is created or resumed. Proved over the
  * provider's own audio path (`startFeelAudio`) with a recording audio context.
  */
 
-const EVERY_SIGNAL: readonly FeelSignal[] = [
-  ...(["buy", "sell", "land", "claim", "error", "notification", "graduation", "tap", "navigate", "fire", "open", "close", "expand", "collapse"] as const).map((kind) => ({ kind })),
-  { kind: "tick", level: 5 }, { kind: "toggle", on: true }, { kind: "follow", on: false },
-];
+const EVERY_SIGNAL = Object.keys(SIGNAL_CLIPS) as FeelSignalKind[];
+
+const PRESS = { button: 0 };
 
 const RATE = 1_000;
 /** A decoder that puts 25 ms of silence first, as Safari's does. */
@@ -28,8 +27,7 @@ const DECODER_DELAY_S = 0.025;
 
 function recorder() {
   const log = { built: 0, resumed: 0, loads: [] as string[], clips: [] as string[], stopped: 0, state: "running", fail: false };
-  const names = (["trades", "taps"] as const).flatMap((file) =>
-    Object.entries(SOUND_FILES[file].clips).map(([clip, [start, length]]) => ({ file, clip, start, length })));
+  const names = Object.entries(SOUND_CLIPS).map(([clip, [start, length]]) => ({ clip, start, length }));
   const node = () => ({ connect: () => undefined, disconnect: () => undefined });
   const param = () => ({ value: 0, setTargetAtTime: () => undefined });
   const context = () => {
@@ -43,15 +41,14 @@ function recorder() {
       createBufferSource: () => ({
         ...node(), buffer: null as unknown, stop: () => { log.stopped += 1; },
         start(_at: number, offset: number, length: number) {
-          const { file } = this.buffer as unknown as { file: string };
-          const hit = names.find((entry) => entry.file === file && entry.length === length && Math.abs(entry.start + DECODER_DELAY_S - offset) < 0.0015);
+          const hit = names.find((entry) => entry.length === length && Math.abs(entry.start + DECODER_DELAY_S - offset) < 0.0015);
           log.clips.push(hit?.clip ?? `nothing at ${offset}`);
         },
       }),
-      decodeAudioData: async (bytes: { file: string }) => {
+      decodeAudioData: async () => {
         const samples = new Float32Array(RATE);
         samples[Math.round((0.1 + DECODER_DELAY_S) * RATE)] = 0.9;
-        return { file: bytes.file, sampleRate: RATE, getChannelData: () => samples };
+        return { sampleRate: RATE, getChannelData: () => samples };
       },
       resume: async () => {
         log.resumed += 1;
@@ -66,7 +63,7 @@ function recorder() {
     load: async (url) => {
       log.loads.push(url);
       if (log.fail) throw new Error("offline");
-      return { file: url === SOUND_FILES.taps.url ? "taps" : "trades" } as unknown as ArrayBuffer;
+      return new ArrayBuffer(0);
     },
   };
   return { log, player };
@@ -101,17 +98,6 @@ const NO_TIMERS: FeelScopeHost = {
   requestAnimationFrame: () => 0,
   cancelAnimationFrame: () => undefined,
 };
-
-function node(selectors: readonly string[], attributes: Readonly<Record<string, string>> = {}): FeelNode {
-  const own = new Set(selectors);
-  const self: FeelNode = {
-    tagName: "BUTTON",
-    matches: (list) => list.split(",").some((part) => own.has(part.trim())),
-    closest: (list) => (self.matches(list) ? self : null),
-    getAttribute: (name) => attributes[name] ?? null,
-  };
-  return self;
-}
 
 /** A page on a device: `localStorage` holding `stored`, `prefers-reduced-motion` as given, a storage event to fire. */
 function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = false, phone = false) {
@@ -148,27 +134,17 @@ test.after(() => {
   delete (globalThis as { window?: unknown }).window;
 });
 
-/** Everything that can ask for a sound, each one a fresh event (so no cap is what keeps it quiet). */
+/** Everything that can ask for a sound, each one its own event (so no cap is what keeps it quiet). */
 async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
   const { events, audio, clock } = rig;
   const step = () => {
     clock.now += 1_000;
   };
-  // The page-wide listeners: a press, a key, a switch, a disclosure, a follow.
-  events.emit("pointerdown", { button: 0, target: node(["button"]) });
-  step();
-  events.emit("keydown", { key: "Enter", repeat: false, target: node(["button"]) });
-  step();
-  events.emit("pointerdown", { button: 0, target: node(["button", '[role="switch"]'], { "aria-checked": "false" }) });
-  events.emit("click", { target: node(["button", '[role="switch"]'], { "aria-checked": "false" }) });
-  events.emit("click", { target: node(["button", "[aria-expanded]"], { "aria-expanded": "false" }) });
-  events.emit("click", { target: node(["button", "[data-feel-follow]"], { "aria-pressed": "false" }) });
-  // Every signal a surface plays through the provider, plain and as a fresh cue right after a gesture.
-  for (const signal of EVERY_SIGNAL) {
+  events.emit("pointerdown", PRESS);
+  events.emit("keydown", { key: "Enter" });
+  for (const kind of EVERY_SIGNAL) {
     step();
-    events.emit("pointerdown", { button: 0, target: null });
-    audio.play(signal);
-    audio.play(signal, { fresh: true });
+    audio.play({ kind });
   }
   // A held blast's release: refused, committed and failed, as motion allows it here.
   for (const quote of [() => "Sale closed.", () => null]) {
@@ -190,8 +166,6 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
   }
 }
 
-const PRESS = { button: 0, target: null };
-
 test("a fresh device stays silent and downloads nothing, whatever happens on the page", async () => {
   const never: Readonly<Record<string, string>>[] = [{}, { [FEEL_SOUND_KEY]: "false" }];
   for (const stored of never) {
@@ -203,15 +177,14 @@ test("a fresh device stays silent and downloads nothing, whatever happens on the
   }
 });
 
-test("a saved opt-in waits for the first press, then plays trades and alerts but no taps", async () => {
+test("a saved opt-in waits for the first press, then plays trades and alerts, and nothing for the press itself", async () => {
   const rig = page({ [FEEL_SOUND_KEY]: "true" });
   assert.equal(soundStatus.getState().state, "waiting");
   assert.deepEqual([rig.log.built, rig.log.loads], [0, []], "a page view alone costs nothing");
-  rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
+  rig.events.emit("pointerdown", PRESS);
   await settle();
   assert.equal(soundStatus.getState().state, "ready");
-  assert.deepEqual(rig.log.loads, ["/audio/blast-kaching.mp3"], "the taps file stays on the server");
-  rig.audio.play({ kind: "navigate" });
+  assert.deepEqual([rig.log.loads, rig.log.clips], [[SOUND_FILE], []]);
   rig.audio.play({ kind: "buy" }, { id: "0xa" });
   rig.audio.play({ kind: "notification" });
   assert.deepEqual(rig.log.clips, ["buy", "alert"], "clips start after the decoder's own delay");
@@ -242,25 +215,17 @@ test("the reader's own toast takes over from the market's sound still to come, u
   assert.deepEqual([rig.log.clips.length, rig.log.stopped], [2, 1]);
 });
 
-test("taps play only with their own switch, which leaves trades off", async () => {
+test("a device that had Taps and pages on hears nothing for it, and keeps its volume", async () => {
   const rig = page({ [SOUND_LEVELS_KEY]: '{"volume":40,"taps":true}' });
-  rig.events.emit("pointerdown", PRESS);
-  await settle();
-  assert.deepEqual(rig.log.loads, ["/audio/blast-drawer.mp3"]);
-  rig.audio.play({ kind: "buy" });
-  rig.audio.play({ kind: "navigate" });
-  assert.deepEqual(rig.log.clips, ["nav"]);
-  saveLevels({ taps: false });
-  rig.audio.play({ kind: "navigate" });
-  assert.deepEqual(rig.log.clips, ["nav"]);
-  assert.equal(soundLevels.get().volume, 40);
+  await everyCue(rig);
+  assert.deepEqual([rig.log.built, rig.log.loads, rig.log.clips, soundLevels.get()], [0, [], [], { volume: 40 }]);
   rig.close();
 });
 
 test("turning it on in the menu plays a buy inside that press; off stops at once, here and from another tab", async () => {
   const rig = page({}, true);
   setSoundEnabled(true);
-  rig.audio.preview("trades");
+  rig.audio.preview();
   await settle();
   assert.deepEqual([rig.log.built, rig.log.clips], [1, ["buy"]]);
   setSoundEnabled(false);
@@ -268,7 +233,7 @@ test("turning it on in the menu plays a buy inside that press; off stops at once
   await everyCue(rig);
   assert.deepEqual([rig.log.clips.length, rig.log.resumed], [1, 0], "nothing new, and no resume");
   adoptAccountSound(true, soundChangeMark());
-  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
+  rig.events.emit("pointerup", { ...PRESS, pointerType: "touch" });
   await settle();
   rig.audio.play({ kind: "land" });
   assert.deepEqual([rig.log.clips.at(-1), rig.log.resumed], ["buy", 1]);
@@ -293,28 +258,22 @@ test("a failed download is reported and the next press tries again", async () =>
   rig.log.fail = true;
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: [], failed: ["trades"] });
+  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: false, failed: true });
   rig.log.fail = false;
   rig.events.emit("pointerdown", PRESS);
   await settle();
-  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: ["trades"], failed: [] });
+  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: true, failed: false });
   assert.equal(rig.log.loads.length, 2);
-  // A file that fails later leaves the one that plays alone.
-  rig.log.fail = true;
-  saveLevels({ taps: true });
-  rig.events.emit("pointerdown", PRESS);
-  await settle();
-  assert.deepEqual(soundStatus.getState(), { state: "ready", loaded: ["trades"], failed: ["taps"] });
   rig.close();
 });
 
 test("a preview answers its own press: only the last one plays, and none that comes late", async () => {
   const rig = page({ [FEEL_SOUND_KEY]: "true" });
-  rig.audio.preview("trades");
-  rig.audio.preview("trades");
+  rig.audio.preview();
+  rig.audio.preview();
   await settle();
   assert.deepEqual(rig.log.clips, ["buy"]);
-  rig.audio.preview("trades");
+  rig.audio.preview();
   rig.clock.now += 2_000;
   await settle();
   assert.deepEqual(rig.log.clips, ["buy"]);

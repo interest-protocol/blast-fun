@@ -1,7 +1,6 @@
 "use client";
 
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
-import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import dynamic from "next/dynamic";
 import { warmCoinPage } from "./bonding/coin-frame-code.ts";
@@ -37,7 +36,6 @@ import { ShellPhone } from "./ShellPhone";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
-import { AccountSwitchItems } from "./AccountSwitchItems";
 import type { RenderAvatar } from "#web/components/blast-ui/shell-avatar-renderer.ts";
 import { useClaimHost } from "./claim/ClaimHost";
 import { useCommitHost } from "./commit/CommitHost";
@@ -54,7 +52,6 @@ import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
 import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
-import { useRightClickBuyPresses } from "./use-right-click-buy.ts";
 import { useSocialAccount } from "./use-social-account";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useHeaderSession, usePendingCallsign, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
@@ -64,7 +61,6 @@ import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
-import { useBridge } from "./bridge/bridge-context";
 import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useRefreshPortfolio } from "./use-shell-portfolio";
 
@@ -128,15 +124,14 @@ function useSocialHeader({
   message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
-  const stable = isLaunchOrProfile(pathname);
   const state = useHeaderAccountState();
   const switchingWallet = useAccountSwitchPending();
-  const headerSession = useHeaderSession(stable ? null : initialSession, {
+  const headerSession = useHeaderSession(isLaunchOrProfile(pathname) ? null : initialSession, {
     signedIn: viewer.signedIn,
     viewer: shellViewer,
     viewerLoading: status === "loading",
     viewerError: status === "error",
-  }, viewer.signOut);
+  });
   const initialAvatar = usePendingHeaderAvatar(initialProfile, {
     loading: status === "loading",
     signingOut: viewer.signingOut,
@@ -152,7 +147,6 @@ function useSocialHeader({
     headerSession,
     desktopSession,
     accountFailure: headerSession.viewerError && !desktopSession.switchingWallet ? { message, retry: refreshAccount } : undefined,
-    headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
 }
@@ -194,17 +188,15 @@ function SocialShellContent({
 }: SocialShellProps) {
   const pathname = usePublicPathname();
   const home = isHomePath(pathname);
-  const bridge = useBridge();
   useListTraversal(isHomePath);
   useEffect(() => isHomePath(pathname) ? idleCode(warmCoinPage) : undefined, [pathname]);
   const { viewer, shellViewer, accountId, watchlistViewerKey, status, sessionIdentity, message, refreshAccount } = useShellViewer();
-  const { desktopSession, accountFailure, headerActions, headerSession, previewAvatar } = useSocialHeader({
+  const { desktopSession, accountFailure, headerSession, previewAvatar } = useSocialHeader({
     pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message, refreshAccount,
   });
   const servedCallsign = usePendingCallsign(initialSession, viewer.sessionPending === true && !viewer.signingOut);
   const warmSettings = useAccountSettingsSync(accountId, viewer.getAccessToken);
   const setSound = useSoundSwitch();
-  useRightClickBuyPresses(accountId);
   const refreshPortfolio = useRefreshPortfolio();
   const shared = useMemo(() => ({ refresh: refreshPortfolio }), [refreshPortfolio]);
   const unread = useUnreadNotificationsState({ accountId, getAccessToken: viewer.getAccessToken });
@@ -251,16 +243,10 @@ function SocialShellContent({
         />
       }
       homeHeader={home}
-      headerActions={headerActions}
-      accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
       aside={home ? null : rail}
-      asideMini={<TrendingCoinStrip />}
       banner={banner}
       cover={<OpeningCoinPage />}
-      bridge={bridge}
-      onAccountMenuOpen={warmSettings}
-      onRetryAccount={refreshAccount}
       overlays={
         <>
           <SignInSheet />
@@ -279,11 +265,12 @@ function SocialShellContent({
           {trade.node}
         </>
       }
-      signInHref={signInHref(pathname)}
       notificationsHref={NOTIFICATIONS_PATH}
       unreadCount={unread.count}
       subscribeNotificationArrivals={subscribeNotificationArrivals}
-      {...headerSession}
+      signedIn={headerSession.signedIn}
+      viewer={headerSession.viewer}
+      viewerLoading={headerSession.viewerLoading}
     >
       <ViewerCallsignPreview value={servedCallsign}>
         <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>

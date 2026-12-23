@@ -47,7 +47,7 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
       aria-label={label}
       aria-pressed={on}
       className={clsx(styles.follow, on && styles.on)}
-      data-feel-follow=""
+      data-follow-button=""
       onClick={toggle}
     >
       {iconOnly ? (on ? <FollowingIcon /> : (

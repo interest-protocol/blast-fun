@@ -52,13 +52,13 @@ export function WalletMenuFrame({ state, linking = false }: Readonly<{ state: Wa
     <div className={walletStyles.picker}>
       <BlastMenuRadioGroup value={active}>
         {rows.map((row: FixtureRow) => (
-          <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home
+          <AccountRow key={row.value} value={row.value} name={row.name} address={row.address}
             xHandle={row.value === "privy" && state !== "x-only" ? "kai_on_x" : null} receiveAddress={row.value === "privy" ? X_WALLET : row.address} pending={pending}
             pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined}
             disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
         ))}
       </BlastMenuRadioGroup>
-      <LinkWalletMenuItem home={walletStyles} pending={pending || linking} onLink={nothing} />
+      <LinkWalletMenuItem classes={walletStyles} pending={pending || linking} onLink={nothing} />
     </div>
   );
 }

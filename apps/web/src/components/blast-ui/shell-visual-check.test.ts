@@ -13,7 +13,6 @@ const rules = (path: string) =>
     ([, selector, body]) => [selector!.trim().replace(/\s+/g, " "), body!] as const,
   );
 const base = rules("./blast-ui.css");
-const shell = rules("./AppShell.module.css");
 const body = (list: typeof base, selector: string) => {
   const found = list.find(([candidate]) => candidate === selector);
   assert.ok(found, `no rule ${selector}`);
@@ -42,11 +41,6 @@ test("FOCUS-1: main, focused from script when Blast mode closes, draws no ring, 
   const main = selectors.indexOf('[data-blast-ui][data-blast-ui] main[tabindex="-1"]:focus-visible');
   assert.ok(ring >= 0 && main > ring, "the main rule comes after the shared focus ring");
   assert.match(body(base, '[data-blast-ui][data-blast-ui] main[tabindex="-1"]:focus-visible'), /box-shadow: none;/);
-});
-
-
-test("SHELL-2/SHELL-4 (OA-25 Q2, OA-41): the collapsed rail shows no balances, and no card or pill is left", () => {
-  assert.ok(!shell.some(([selector]) => /\.(balMini|balRow|foldMini|foldFull|fold|bal)\b/.test(selector)));
 });
 
 test("SIGN-1: a sheet's lead wraps `pretty` like the gate's `.sheet .lead`", () => {

@@ -5,9 +5,9 @@
  * 1. **the quote**, before anything flies. A refusal plays `error`, shakes the
  *    ball where it stands (not under reduced motion), and hands its own words
  *    to `refused`. Nothing is sent.
- * 2. **the flight**: `fire`, then the ball arcs into the sale's bar and the
+ * 2. **the flight**: the ball arcs into the sale's bar and the
  *    bar flashes. With no bar on screen, or under reduced motion, there is no
- *    ball and the commit goes at once — with the same sounds.
+ *    ball and the commit goes at once.
  * 3. **the commit**. The ball landing is not the success signal: the commit's
  *    own answer is, and the commit reports it (the host plays `land` or
  *    `error`, toasts, and the bar's figures move only when a route says so).
@@ -51,7 +51,6 @@ export async function runHeldRelease(deps: HeldReleaseDeps): Promise<HeldRelease
     deps.refused(refusal);
     return "refused";
   }
-  deps.play({ kind: "fire" });
   const landing = deps.motion ? deps.landing() : null;
   if (landing !== null) {
     await deps.fly(landing);

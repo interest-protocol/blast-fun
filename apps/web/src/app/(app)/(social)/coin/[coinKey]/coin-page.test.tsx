@@ -7,7 +7,6 @@ import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 
 import { prerender } from "react-dom/static";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
-import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
 import { CoinScreenBoundary, TradeBoundary } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import {
@@ -16,7 +15,6 @@ import {
 } from "next/dist/client/components/http-access-fallback/http-access-fallback.js";
 
 import { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
-import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import type { ComponentProps } from "react";
 import { chartKey, chartRequest, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import type { ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
@@ -494,30 +492,6 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     if (previous === undefined) delete process.env.BLAST_TRADING_ENABLED;
     else process.env.BLAST_TRADING_ENABLED = previous;
   }
-});
-
-test("a signed-in trader has the wallet pill on a legacy coin page on mobile", async () => {
-  const coinKey = encodeURIComponent(BLAST_V1_COINS[0].coinType);
-  const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
-  const page = await CoinPage(params(coinKey));
-  const html = renderToStaticMarkup(
-    <AppRouterContext value={router}>
-      <PathnameContext value={`/coin/${coinKey}`}>
-        <AppShell
-          portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: null } }}
-          signInHref="/sign-in"
-          signedIn
-          viewer={{ accountId: "a-kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: true }}
-        >
-          {page}
-        </AppShell>
-      </PathnameContext>
-    </AppRouterContext>,
-  );
-  const dom = JSDOM.fragment(html);
-  const wallet = dom.querySelector("main .pageWallet");
-  assert.match(wallet?.textContent ?? "", /\$4,760\.34/);
-  assert.doesNotMatch(wallet?.textContent ?? "", /Fund/, "Deposit lives in the wallet");
 });
 
 function marketDexName(dom: DocumentFragment) {

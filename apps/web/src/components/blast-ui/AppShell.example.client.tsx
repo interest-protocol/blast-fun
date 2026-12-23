@@ -27,9 +27,8 @@ export function ShellExample({ home = false, guest = false, current }: Readonly<
         desktopHeader={<HeaderExample who={guest ? "guest" : "ready"} />}
         home={home}
         notificationsHref="#notifications"
-        portfolio={{ status: "unavailable" }}
+        phoneChrome={null}
         signedIn={!guest}
-        signInHref="#sign-in"
         viewer={guest ? null : { accountId: "a-kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: true }}
       >
         {home ? <BoardShortcuts /> : null}

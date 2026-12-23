@@ -152,7 +152,6 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
     [initialPreset.pay]: initialPreset.amount,
   });
   const [slippage, setSlippage] = useState("1");
-  const [rightClick, setRightClick] = useState(false);
   const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
   const [pending, setPending] = useState<Pending>(null);
   const [{ tick, expiresAt }, setTick] = useState({ tick: 0, expiresAt: 0 });
@@ -174,7 +173,7 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
   const preset = (
     <DesktopPreset amount={quick} balances={presetBalances(who)}
       onAmount={(amount) => setAmounts((now) => ({ ...now, [pay]: amount }))} onPay={setPay} onSlippage={setSlippage}
-      pay={pay} payKey={keys.actions.pay} presets={PRESETS[pay]} slippage={slippage} slippages={["0.5", "1", "3", "5"]} rightClick={{ on: rightClick, onChange: setRightClick }} {...popover("preset")} />
+      pay={pay} payKey={keys.actions.pay} presets={PRESETS[pay]} slippage={slippage} slippages={["0.5", "1", "3", "5"]} {...popover("preset")} />
   );
   const trade = (key: string, side: "buy" | "sell") => {
     setPending({ key, side });
@@ -259,8 +258,8 @@ export function HomeFrameExample(props: HeaderStart) {
   const guest = props.who === "guest";
   return (
     <HeaderExtrasProvider><DesktopHealth value={online}>
-      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" portfolio={{ status: "unavailable" }}
-        signedIn={!guest} signInHref="#sign-in" viewer={guest ? null : EXAMPLE_VIEWER}>
+      <AppShell aside={null} desktopHeader={<HeaderExample {...props} />} home notificationsHref="#notifications" phoneChrome={null}
+        signedIn={!guest} viewer={guest ? null : EXAMPLE_VIEWER}>
         <KitDefs />
         <div className="tr">
           <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"

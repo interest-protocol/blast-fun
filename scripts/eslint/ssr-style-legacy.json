@@ -7,10 +7,6 @@
     "dyn": 4,
     "why": "Chart overlay labels placed from measured chart geometry, which only exists after mount."
   },
-  "apps/web/src/components/charts/SparklinePlot.tsx": {
-    "dyn": 1,
-    "why": "Rendered inside ClientOnly (Sparkline.tsx), never in server HTML."
-  },
   "apps/web/src/components/charts/WalletChartMarkers.tsx": {
     "dyn": 1,
     "why": "Markers come from client chart state after mount."

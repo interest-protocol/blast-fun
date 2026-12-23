@@ -32,7 +32,7 @@ for (const id of launchStates) {
 }
 const count = queue.length;
 const errors = [];
-const menuStories = new Set(['account-menu', 'account-menu-phone']);
+const menuStories = new Set(['blast-menu-docked', 'blast-menu-anchored']);
 
 // A fixed port could be held by another checkout's catalog server, and the check would test that build.
 const freePort = () => new Promise((resolve, reject) => {
@@ -260,14 +260,14 @@ async function checkCoinChart(page, id) {
   }
 }
 
-async function checkAccountMenu(page, width) {
+async function checkMenu(page, width) {
   const menu = page.getByRole('menu');
   await menu.waitFor({ state: 'visible', timeout: 4000 });
   const bounds = await menu.boundingBox();
-  if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Account menu outside viewport');
+  if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1) throw new Error('Menu outside viewport');
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden', timeout: 3000 });
-  await page.getByLabel('Account menu', {exact: true}).click({timeout: 3000});
+  await page.getByLabel('Actions', {exact: true}).and(page.locator('button')).click({timeout: 3000});
   await menu.waitFor({ state: 'visible', timeout: 3000 });
 }
 
@@ -426,7 +426,7 @@ async function worker() {
         await checkLaunchStory(page, id);
       }
       if (id === 'launch-overview-separate-minimum' || id === 'launch-overview-large') await checkLaunchOverview(page);
-      if (menuStories.has(id)) await checkAccountMenu(page, width);
+      if (menuStories.has(id)) await checkMenu(page, width);
       if (thrown) throw new Error('Uncaught ' + thrown.message);
     } catch (error) {
       errors.push(id + ' ' + error.message.slice(0, 180));
