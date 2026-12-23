@@ -344,19 +344,18 @@ test("following a coin and its dev: each event reaches each follower once, besid
     assert.ok(page.items.every((item) => item.href === `/coin/${L1}`));
   }));
 
-test("a dev's sale reaches everybody holding the coin once, but no dust holder, no dev and no small sale", { skip }, () =>
+test("a dev's sale reaches everybody holding the coin once, but no dust holder, not the dev and no small sale", { skip }, () =>
   withDatabase(async ({ admin, worker }) => {
-    const { kai, mira, hidden, bob, nadia } = ACCOUNTS;
-    // Mira launched both coins and another account claimed the caps of Meridian, so both are its dev.
-    await admin.query("UPDATE coins SET launcher = $1, creator = CASE WHEN coin_type = $2 THEN $3 ELSE $1 END WHERE coin_type = ANY($4)",
-      [mira.wallet, C1, hidden.wallet, [C1, C2]]);
+    const { kai, mira, bob, nadia } = ACCOUNTS;
+    // Mira launched both coins and never moved their caps. Whoever the metadata calls the creator is nobody here.
+    await admin.query("UPDATE coins SET launcher = $1, creator = $2 WHERE coin_type = ANY($3)", [mira.wallet, bob.wallet, [C1, C2]]);
     const second = hex("a22");
     await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', $3)", [second, mira.id, new Date(NOW - 60 * DAY)]);
     const held = (coin_type: string, owner: string, balance: string) => ({ coin_type, owner, balance, updated_checkpoint: 1_000 });
     // A coin sells for $100, so a hundredth of one is worth the dollar that counts as holding.
     await seedChainRead(admin, { coin_balances: [
       held(C1, kai.wallet, "10000000"), held(C1, bob.wallet, "5000000000"), held(C1, nadia.wallet, "5000000000"),
-      held(C1, hidden.wallet, "5000000000"), held(C1, second, "5000000000"), held(C1, hex("ff"), "5000000000"),
+      held(C1, second, "5000000000"), held(C1, hex("ff"), "5000000000"),
       held(C2, bob.wallet, "9999999"),
     ] });
     const w = worker();
@@ -385,6 +384,35 @@ test("a dev's sale reaches everybody holding the coin once, but no dust holder, 
     await w.release();
     await drain(worker());
     assert.deepEqual(keysOf(await stored(admin)), keys);
+  }));
+
+test("once the fee cap moves, its owner's sale is the dev's and the launcher's is the launcher's, under one limit", { skip }, () =>
+  withDatabase(async ({ admin, routes, worker }) => {
+    const { kai, mira, bob } = ACCOUNTS;
+    const owner = hex("0e");
+    await admin.query("UPDATE coins SET launcher = $1, metadata = metadata || jsonb_build_object('dev', $2::text) WHERE coin_type = $3", [mira.wallet, owner, C1]);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: C1, owner: bob.wallet, balance: "5000000000", updated_checkpoint: 1_000 }] });
+    const w = worker();
+    await w.runPass();
+    // Checkpoints are minutes. The dev's follows the launcher's within the hour and is no larger, until it is twice as large.
+    const launcher = buy(1_001, mira.wallet, { kind: "trade_sell" });
+    const quiet = buy(1_002, owner, { kind: "trade_sell" });
+    const dev = buy(1_003, owner, { kind: "trade_sell", usd_value: "200" });
+    // What else a launcher without the cap does with the coin is not its news.
+    const bought = buy(1_004, mira.wallet, { usd_value: "900" });
+    await seedChainRead(admin, { activity: [launcher, quiet, dev, bought] });
+    await admin.query(marketCut(1_010));
+    await drain(w);
+    await w.release();
+    const rows = await stored(admin);
+    assert.deepEqual(keysOf(rows), [
+      `bob|follow:${activityId(launcher)}`, `bob|follow:${activityId(dev)}`,
+      // Kai follows Mira and does not hold the coin.
+      `kai|follow:${activityId(launcher)}`, `kai|follow:${activityId(bought)}`,
+    ].sort());
+    assert.equal(rows.find((row) => row.account_id === kai.id && row.data.side === "sell")!.data.launcher, true);
+    const page = await json<SocialNotificationPage>(await routes.page.GET(request(bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
+    assert.deepEqual(page.items.map((item) => [item.title, item.sub]), [["The dev sold $200 of Meridian", ""], ["Mira sold $100 of Meridian", "Meridian’s launcher"]]);
   }));
 
 test("a dev selling in steps is one alert an hour to each person, and a sale twice as large gets through", { skip }, () =>

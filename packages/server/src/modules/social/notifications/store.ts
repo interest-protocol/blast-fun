@@ -58,7 +58,7 @@ export const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM
 
 /** The shown Blast coin of the row aliased `n`, by its `launch_id`. */
 export const LAUNCH_COIN = `(
-    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url, c.decimals, c.launcher, c.creator
+    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url, c.decimals
     FROM chain_read_v1.pools curve
     JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
     WHERE curve.pool_key = 'blast_curve:' || n.launch_id AND curve.venue = 'blast_curve'

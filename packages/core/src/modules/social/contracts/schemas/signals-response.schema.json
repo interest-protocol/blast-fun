@@ -172,9 +172,6 @@
                     }
                   ]
                 },
-                "dev": {
-                  "type": "boolean"
-                },
                 "trades": {
                   "type": "integer",
                   "minimum": 1,
@@ -216,11 +213,26 @@
                 },
                 "new": {
                   "type": "boolean"
+                },
+                "role": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "dev",
+                        "launcher"
+                      ]
+                    }
+                  ],
+                  "description": "The coin's dev (who owns its fee cap), or its launcher once that is somebody else."
                 }
               },
               "required": [
                 "account",
-                "dev",
+                "role",
                 "trades",
                 "usd",
                 "price_usd",
@@ -783,9 +795,6 @@
                     }
                   ]
                 },
-                "dev": {
-                  "type": "boolean"
-                },
                 "trades": {
                   "type": "integer",
                   "minimum": 1,
@@ -827,11 +836,26 @@
                 },
                 "new": {
                   "type": "boolean"
+                },
+                "role": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "dev",
+                        "launcher"
+                      ]
+                    }
+                  ],
+                  "description": "The coin's dev (who owns its fee cap), or its launcher once that is somebody else."
                 }
               },
               "required": [
                 "account",
-                "dev",
+                "role",
                 "trades",
                 "usd",
                 "price_usd",

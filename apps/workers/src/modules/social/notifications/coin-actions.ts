@@ -35,6 +35,10 @@ import {
  *   What a stranger does with the coin is not its news: a busy coin would
  *   bury everything else, and anybody could reach a popular coin's followers
  *   by vesting or airdropping dust.
+ * - The dev is the wallet that owns the coin's fee cap now, the launcher until
+ *   it is claimed (`chain_read_v1.launch_roles`). A launcher who handed the cap
+ *   over and then sells is news too, named as the launcher: otherwise moving
+ *   the cap would hide the sale. "A dev's sale" below is either.
  * - A coin's holders hear when its dev sells it, followed or not (Jose,
  *   2026-12-23): accounts whose wallet holds at least `SMALL_TRADE_USD` of the
  *   coin at the sale's own price.
@@ -112,13 +116,12 @@ const COIN_TRADE = `chain_read_v1.activity a
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
-/**
- * The coin's dev: the wallet that launched it, or the one that claimed its
- * creator caps (`coins.creator`), as Home's Dev figures and chart markers
- * name it. `c` is the coin's `chain_read_v1.coins` row, `wallet` the actor.
- */
+/** The wallets behind the coin of type `coinType`, as `roles`. */
+const rolesOf = (coinType: string) => `LEFT JOIN chain_read_v1.launch_roles roles ON roles.coin_type = ${coinType}`;
+
+/** Whether `wallet` is the coin's dev now, as Home's Dev figures and chart markers name it. */
 function isDev(wallet: string): string {
-  return `COALESCE(${wallet} = c.launcher OR ${wallet} = c.creator, false)`;
+  return `COALESCE(${wallet} = roles.dev, false)`;
 }
 
 /** `data.dev` when the actor is the coin's dev, for the row's words. */
@@ -141,8 +144,10 @@ const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
 const PASS = `${IN_RANGE}
     AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;
 
-/** A coin's dev selling it (`a` the trade, `c` the coin). */
-const DEV_SALE = `a.kind = 'trade_sell' AND ${isDev("a.actor")}`;
+/** The coin's launcher selling it after somebody else became its dev. */
+const LAUNCHER_SALE = `a.kind = 'trade_sell' AND COALESCE(a.actor = roles.launcher, false) AND NOT ${isDev("a.actor")}`;
+/** The coin's dev, or its launcher, selling it. */
+const DEV_SALE = `a.kind = 'trade_sell' AND COALESCE(a.actor IN (roles.dev, roles.launcher), false)`;
 
 /**
  * Trades of one pass as events: after the cursor, up to the batch end, never
@@ -157,10 +162,10 @@ function tradeEvents(columns: string, where: string): string {
     jsonb_strip_nulls(jsonb_build_object('usd', trim_scale(${tradeUsdSql("a")})::text,
       'side', CASE WHEN a.kind = 'trade_sell' THEN 'sell' ELSE 'buy' END,
       'dex', CASE WHEN a.venue IS DISTINCT FROM 'blast_curve' THEN true END,
-      ${devFlag("a.actor")})) AS data,
-    'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} AS coin_news${columns}
+      ${devFlag("a.actor")}, 'launcher', CASE WHEN ${LAUNCHER_SALE} THEN true END)) AS data,
+    'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} OR ${DEV_SALE} AS coin_news${columns}
   FROM ${COIN_TRADE}
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = a.coin_type
+  ${rolesOf("a.coin_type")}
   WHERE ${PASS} AND ${where}`;
 }
 
@@ -196,19 +201,13 @@ const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
 /**
  * Who holds the coins sold (`events`, one sale a coin): each coin's holders are
  * one index range of balances, and only a wallet that holds enough has its
- * owner looked up. A coin's dev is left out by every wallet: neither the
- * account that launched it nor the one that claimed its caps hears of it.
+ * owner looked up.
  */
 const HOLDERS = `, holders AS MATERIALIZED (
     SELECT DISTINCT e.coin_type, holder.account_id
     FROM events e
     JOIN chain_read_v1.coin_balances held ON held.coin_type = e.coin_type AND held.balance >= e.holder_min
     CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = held.owner OFFSET 0) holder
-    WHERE NOT EXISTS (
-      SELECT 1 FROM chain_read_v1.coins c
-      CROSS JOIN LATERAL (VALUES (c.launcher), (c.creator)) AS dev (wallet)
-      CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = dev.wallet OFFSET 0) owner
-      WHERE c.coin_type = e.coin_type AND owner.account_id = holder.account_id)
   )`;
 const HOLDERS_OF_EVENT = `
     UNION
@@ -228,7 +227,7 @@ const HEARD = `, heard AS MATERIALIZED (
       SELECT n.account_id, n.launch_id, n.data FROM social_notifications n
       WHERE n.occurred_at_ms > e.occurred_at_ms - ${DEV_SALE_QUIET_MS} AND n.occurred_at_ms <= e.occurred_at_ms AND n.kind = 'follow'
       OFFSET 0) told
-    WHERE told.launch_id = e.launch_id AND told.data->>'dev' = 'true' AND told.data->>'side' = 'sell'
+    WHERE told.launch_id = e.launch_id AND told.data ?| ARRAY['dev', 'launcher'] AND told.data->>'side' = 'sell'
       AND NOT COALESCE((e.data->>'usd')::numeric >= 2 * (told.data->>'usd')::numeric, false)
   )`;
 const NOT_HEARD = `
@@ -323,10 +322,11 @@ const GRADUATED_INSERT = `${INSERT}
   WHERE COALESCE(pref.funded, true)
   ${DEDUPE}`;
 
-/** A Blast coin's curve and its coin row, for an event that names the coin by type (`coinType`). */
+/** A Blast coin's curve, coin row and roles, for an event that names the coin by type (`coinType`). */
 function coinOf(coinType: string): string {
   return `JOIN chain_read_v1.pools curve ON curve.coin_type = ${coinType} AND curve.venue = 'blast_curve'
-  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type`;
+  LEFT JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
+  ${rolesOf("curve.coin_type")}`;
 }
 
 /** Curves created inside (`$1`, `$2`]: their launcher launched a coin. Nobody follows the coin yet. */

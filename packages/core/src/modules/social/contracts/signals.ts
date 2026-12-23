@@ -18,6 +18,8 @@ import { socialCountSchema } from "./primitives.ts";
  *
  * - `trades`: one row per coin and side, however many trades it took. Each row
  *   carries every person's own share, so picking a person needs no second read.
+ *   A dev's sales are notified at most once an hour or so, and add up here all
+ *   the same.
  * - `bonding` and `presales`: one row per coin or sale with its state **now**.
  *   The newest notification about it supplies the words.
  * - `payouts`: money the caller received (an invite share).
@@ -48,9 +50,9 @@ const totals = {
 };
 
 const signalPersonSchema = z.strictObject({
-  /** Null for a coin's dev without a public Blast account. */
+  /** Null for a coin's dev or launcher without a public Blast account. */
   account: nullable(socialNotificationSchema.shape.actor.options[1]),
-  dev: z.boolean(),
+  role: nullable(z.enum(["dev", "launcher"])).meta({ description: "The coin's dev (who owns its fee cap), or its launcher once that is somebody else." }),
   ...totals,
 });
 
