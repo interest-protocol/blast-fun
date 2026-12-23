@@ -48,7 +48,7 @@ import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-ho
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { promotedSpotsRead } from "@blast/server/config/runtime-config.ts";
-import { parseAppHomeRequest, readAppHome, withUnfilteredLanes, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
+import { hasUnfilteredLane, parseAppHomeRequest, readAppHome, withUnfilteredLanes, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
 import { createTrendingPages } from "./trending-pages.ts";
 import { APP_GRADUATING_BASE, FILLING_CURVES_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, takesPaidSpots, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
@@ -270,7 +270,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const { filters } = options;
       const filteredDb = filters ? limitedReads(replica, filteredReadSlots, BUILD_READ_WAIT_MS) : db;
       // First, so a cold board and its filter build the bases they share once.
-      const board = filters ? await unfiltered(window, hiddenKinds, options) : null;
+      const board = filters && hasUnfilteredLane(filters) ? await unfiltered(window, hiddenKinds, options, readAt) : null;
       const [fresh, graduating, all, sales] = await Promise.all([
         filters ? discoverBase(limitedReads(replica, curvesReadSlots, BUILD_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, "new", ctxRead, readAt),
         filters ? undefined : discoverBase(db, window, APP_GRADUATING_BASE, ctxRead, readAt),
@@ -289,11 +289,20 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const build = options.filters ? limitedBuild(load) : load;
     return [key, sharedLoad(dependencies.shared, `app.home:${version}:${key}`, build, now)];
   };
-  /** The unfiltered board, from its own cache entry: every filter and every visitor share it. */
-  function unfiltered(window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], { liveMetrics }: AppHomeOptions): Promise<AppHome> {
+  /**
+   * The unfiltered board, from its own cache entry: every filter and every visitor share it, and its age counts as the
+   * filtered answer's. A filter waits for a cold one only `BUILD_READ_WAIT_MS`, then answers "try again" and frees its slot.
+   */
+  async function unfiltered(window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], { liveMetrics }: AppHomeOptions, readAt: (ms: number) => void): Promise<AppHome> {
     const [key, load] = appHome(window, hiddenKinds, { liveMetrics });
     const cache = dependencies.caches?.appHome;
-    return cache ? cache.read(key, load) : load(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SocialRouteError("service_unavailable")), BUILD_READ_WAIT_MS); });
+    try {
+      return await Promise.race([cache ? cache.read(key, load, (_, boardReadAt) => readAt(boardReadAt)) : load(readAt), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
