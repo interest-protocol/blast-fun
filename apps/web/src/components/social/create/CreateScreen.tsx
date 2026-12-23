@@ -166,9 +166,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
       const disposition = restoreLocalDraft({ fees, publish, quotes, suiPrice, cetusTiers, bluefinOptions }, guest, recoveryOwnerId);
       updateGuestDisposition(disposition, adoptedGuestSnapshot(disposition, guest));
     }
-    const fee = presaleFeeMist === null ? null : BigInt(presaleFeeMist);
-    // A started publish keeps the price it began with.
-    createStore.set(({ publishLocked, presaleFeeMist: agreed }) => ({ quotes, suiPrice, cetusTiers, bluefinOptions, presaleFeeMist: publishLocked ? agreed ?? fee : fee }));
+    createStore.set({ quotes, suiPrice, cetusTiers, bluefinOptions });
     const current = createStore.get();
     if (status === "loading") {
       setUnknownAccountPhase(current, "loading", fees, publish);
@@ -180,7 +178,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
     }
     if (current.ownerId && current.ownerId !== accountId) {
       adoptedIdentity.current = null;
-      createStore.reset({ fees, publish, presaleFeeMist: fee, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
+      createStore.reset({ fees, publish, presaleFeeMist: current.presaleFeeMist, quotes, suiPrice, cetusTiers, bluefinOptions, nowMs: Date.now() });
     }
     guestDispositionRef.current = createStore.bindGuestOwner(accountId).choice.disposition;
     if (!viewer.signedIn || status === "signed_out") {
@@ -218,6 +216,11 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
     // Refreshed account metadata must not reload the draft while the creator is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer.signedIn, viewer.sessionPending, status, accountId, generation]);
+
+  // Apart from the effect above, so an account change never brings back a price the server has replaced.
+  useLayoutEffect(() => {
+    createStore.set({ presaleFeeMist: presaleFeeMist === null ? null : BigInt(presaleFeeMist) });
+  }, [presaleFeeMist]);
 
   // The wallet that publishes is the one signed in, as in the account menu, never another one the account links.
   const selfAddress = useActiveWallet().wallet?.address ?? null;
@@ -672,7 +675,7 @@ function restoreLocalDraft(patch: Pick<CreateState, "fees" | "publish" | "quotes
   if (disposition === "separate" || disposition === "keep_current") return disposition;
   if (disposition === "adopted") return ownsGuestSnapshot(guest) ? "adopted" : "review";
   if (current.ownerId !== null || current.draftId !== null || current.dirty) return "review";
-  createStore.reset(patch);
+  createStore.reset({ ...patch, presaleFeeMist: current.presaleFeeMist });
   if (guest.status === "canonical" && guest.recoveredFrom === null) {
     createStore.set({ draft: guest.draft, dirty: true });
     return "adopted";

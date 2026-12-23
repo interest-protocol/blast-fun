@@ -186,7 +186,7 @@ function fixture(context: TestContext) {
   const prices: bigint[] = [];
   const input = {
     presaleFee: 10_000_000_000n,
-    onPresaleFee(mist: bigint) { prices.push(mist); },
+    onPriceChanged(mist: bigint) { prices.push(mist); },
     api: { getAccessToken: async () => "token", fetch },
     client,
     storage,
@@ -600,24 +600,36 @@ test("every step agrees to the presale fee, and a wallet short of it is told how
   await assert.rejects(publishPresale(flow.input), /Your wallet needs 10 SUI for the presale fee\. Add SUI, then retry\./);
 });
 
-test("a started publish keeps the fee it began with, until the server names another and the creator goes on", async (context) => {
+test("a price the page did not show is never signed for: a first publish and a started one both stop until it is shown", async (context) => {
   const flow = fixture(context);
-  flow.cancel(3);
-  await assert.rejects(publishPresale(flow.input), /cancelled in your wallet/);
-  // The page was reloaded after the price went up.
-  const reloaded = { ...flow.input, presaleFee: 25_000_000_000n };
-  await assert.rejects(publishPresale(reloaded), /cancelled in your wallet/);
-  assert.equal(flow.requested.at(-1)!.presale_fee, "10000000000");
-
   const { fetch } = flow.input.api;
-  reloaded.api = { ...flow.input.api, fetch: async () => Response.json({ error: { code: "price_changed", message: "The price changed.", presale_fee: "30000000000" } }, { status: 409 }) };
-  await assert.rejects(publishPresale(reloaded), /The presale fee is now 30 SUI\. Resume to agree to it\./);
-  assert.deepEqual(flow.prices, [30_000_000_000n], "the page shows the new price");
-  reloaded.api = { ...flow.input.api, fetch };
+  let price = "25000000000";
+  const refuses = async (...[url, init]: Parameters<typeof globalThis.fetch>) => {
+    const { step, presale_fee } = JSON.parse(String(init?.body)) as { step?: string; presale_fee?: string };
+    if (step === undefined || step === "register_currency" || presale_fee === price) return fetch(url, init);
+    return Response.json({ error: { code: "price_changed", message: "The price changed.", presale_fee: price } }, { status: 409 });
+  };
+  const at = (presaleFee: bigint) => ({ ...flow.input, presaleFee, api: { ...flow.input.api, fetch: refuses } });
+
+  await assert.rejects(publishPresale(at(10_000_000_000n)), /The presale fee is now 25 SUI\. Resume to agree to it\./);
+  assert.deepEqual([flow.prices, flow.signed, flow.stored.size], [[25_000_000_000n], [], 0]);
+
+  // Agreed at 25 SUI; the creator stops at the last signature.
+  flow.cancel(3);
+  await assert.rejects(publishPresale(at(25_000_000_000n)), /cancelled in your wallet/);
+  const signed = flow.signed.length;
+  // Another tab still shows an older price.
+  await assert.rejects(publishPresale(at(10_000_000_000n)), /This presale began with a 25 SUI fee\. Resume to agree to it\./);
+  assert.equal(flow.signed.length, signed);
+
   flow.cancel(0);
-  assert.equal(await publishPresale(reloaded), address("5a1e"));
+  // The server names another price for the creation itself: the started publish takes it, and the old one no longer goes on.
+  price = "30000000000";
+  await assert.rejects(publishPresale(at(25_000_000_000n)), /The presale fee is now 30 SUI\. Resume to agree to it\./);
+  await assert.rejects(publishPresale(at(25_000_000_000n)), /This presale began with a 30 SUI fee\. Resume to agree to it\./);
+  assert.equal(flow.signed.length, signed);
+  assert.equal(await publishPresale(at(30_000_000_000n)), address("5a1e"));
   assert.equal(flow.requested.at(-1)!.presale_fee, "30000000000");
-  assert.equal(flow.stored.size, 0);
 });
 
 test("changed terms, corrupt storage and changed wallet bytes cannot broadcast", async (context) => {

@@ -74,8 +74,10 @@ export type CreateState = Readonly<{
   allowlistUploading: boolean;
   fees: CreateFeePolicy;
   publish: CreatePublishAvailability;
-  /** What the creator is asked to pay for the presale: today's price, or the one a started publish began with. Null while unknown. */
+  /** What creating a presale costs today, as last heard from the server; null while unknown. */
   presaleFeeMist: bigint | null;
+  /** The fee a started publish began with and still pays; null when none has begun. */
+  agreedFeeMist: bigint | null;
   /** The creator's own wallet, shown on the "You" fee row. */
   selfAddress: string | null;
   /** Fields left once (their errors show), and whether Review was pressed with issues (every error shows). */
@@ -123,6 +125,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   fees: CREATE_DEFAULT_FEE_POLICY,
   publish: { available: false, reasons: ["presale_not_deployed"] },
   presaleFeeMist: null,
+  agreedFeeMist: null,
   selfAddress: null,
   touched: new Set(),
   tried: false,
@@ -308,6 +311,11 @@ export function allowlistForChecks(current: CreateState): CreateAllowlistSummary
     };
   }
   return null;
+}
+
+/** The one presale fee every part of the page shows, and the one Publish and Resume agree to. */
+export function shownPresaleFee(current: Pick<CreateState, "agreedFeeMist" | "presaleFeeMist">): bigint | null {
+  return current.agreedFeeMist ?? current.presaleFeeMist;
 }
 
 /** Once signing has begun, price changes don't block resuming a publish. */

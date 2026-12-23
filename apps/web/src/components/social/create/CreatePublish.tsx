@@ -20,7 +20,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useActiveWallet } from "../use-active-wallet";
 import { review } from "./create-navigation";
 import { createBlockedReason, presaleFeeText, publishOffLine } from "./create-review-model";
-import { createStore, type CreateState } from "./create-store";
+import { createStore, shownPresaleFee, type CreateState } from "./create-store";
 import { cx } from "./cx";
 import styles from "./create-panel.module.css";
 
@@ -32,8 +32,8 @@ type Props = Readonly<{ state: CreateState; issues: readonly CreateIssue[]; onPu
 /** The creator's SUI, read once Publish would work, and how much of the fee it lacks. */
 function useFeeBalance(state: CreateState, enabled: boolean) {
   const balance = useWalletCoinBalance(state.selfAddress, SUI_COIN_TYPE, enabled);
+  const fee = shownPresaleFee(state);
   // A re-read keeps the last figure, so the button does not change back and forth.
-  const { presaleFeeMist: fee } = state;
   const held = balance.status === "loading" ? balance.lastAtoms ?? null : balance.status === "ready" ? balance.atoms : null;
   // One that could not be read stops nothing: the server checks it before any signature.
   return {
@@ -84,9 +84,10 @@ function PublishButton({ state, gate, walletPending, describedBy, onPublish }: R
   const run = useShellActions();
   const viewer = useSocialViewer();
   const { started, blocked, addFunds } = gate;
+  const fee = shownPresaleFee(state);
   const paysNow = gate.paying && !started;
   const loading = viewer.sessionPending === true || (paysNow && !blocked && (gate.checking || walletPending));
-  const action = authenticatedAction(viewer, publishLabel(state.presaleFeeMist, started, addFunds), "Sign in", blocked || (paysNow && !state.selfAddress));
+  const action = authenticatedAction(viewer, publishLabel(fee, started, addFunds), "Sign in", blocked || (paysNow && !state.selfAddress));
 
   function press() {
     if (!viewer.signedIn) run("openSignIn");
@@ -106,7 +107,7 @@ function PublishButton({ state, gate, walletPending, describedBy, onPublish }: R
       size="xl"
       variant="primary"
     >
-      {viewer.sessionPending ? publishText(state.presaleFeeMist) : action.label}
+      {viewer.sessionPending ? publishText(fee) : action.label}
     </KitButton>
   );
 }
@@ -128,7 +129,7 @@ export function CreatePublish({ state, issues, onPublish }: Props) {
   return (
     <section aria-label="Publishing" className={styles.publishing}>
       <div className={styles.finish}>
-        <Payment fee={state.presaleFeeMist} held={paying ? held : undefined} />
+        <Payment fee={shownPresaleFee(state)} held={paying ? held : undefined} />
         <p className={styles.gas} id={`${ids}-cost`}>The fee is not refunded. Publishing locks these terms.</p>
       </div>
       <div className={clsx(cx("cr-sticky-action"), styles.action)}>

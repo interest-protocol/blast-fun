@@ -10,7 +10,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { CreateApiOptions } from "./create-client.ts";
 import { review } from "./create-navigation.ts";
-import { createStore, presaleRaiseIssue, type CreateState } from "./create-store.ts";
+import { createStore, presaleRaiseIssue, shownPresaleFee, type CreateState } from "./create-store.ts";
 import { isEmptyPublishCheckpoint, publishStorageKey, savedPresaleFee } from "./create-publish-storage.ts";
 
 type PublishOptions = Readonly<{
@@ -32,7 +32,11 @@ export function useCreatePublish(options: PublishOptions): () => void {
   useEffect(() => {
     const progress = readProgress(draftId, selfAddress);
     if (progress === null) return;
-    createStore.set((current) => ({ publishLocked: true, reviewOpen: true, presaleFeeMist: savedPresaleFee(progress) ?? current.presaleFeeMist }));
+    createStore.set((current) => {
+      // The account may have changed since this render.
+      if (current.draftId !== draftId || current.selfAddress !== selfAddress) return {};
+      return { publishLocked: true, reviewOpen: true, agreedFeeMist: savedPresaleFee(progress) };
+    });
   }, [draftId, selfAddress]);
 
   return useCallback(() => {
@@ -46,10 +50,11 @@ export function useCreatePublish(options: PublishOptions): () => void {
       review([issue]);
       return;
     }
+    const presaleFee = shownPresaleFee(createStore.get());
     publishing.current = true;
     createStore.set({ publishProgress: "Save draft", publishError: null, publishedPresaleId: null, publishLocked: true, reviewOpen: true });
 
-    void runPublishing(options, controller, toast, captureConfirmation(), (presaleId) => {
+    void runPublishing(options, presaleFee, controller, toast, captureConfirmation(), (presaleId) => {
       createStore.set({ publishedPresaleId: presaleId });
       void invalidateAfter(client, { kind: "publish" });
     }).finally(() => {
@@ -60,6 +65,7 @@ export function useCreatePublish(options: PublishOptions): () => void {
 
 async function runPublishing(
   options: PublishOptions,
+  presaleFee: bigint | null,
   controller: AbortController,
   toast: ReturnType<typeof useToast>,
   onConfirmed: PublishConfirmation,
@@ -69,6 +75,7 @@ async function runPublishing(
     if (!navigator.locks) {
       throw new PublicError("This browser can’t safely coordinate publishing. Use a current browser.");
     }
+    if (presaleFee === null) throw new PublicError("The presale fee couldn’t load. Reload the page, then publish.");
     await options.save();
     const draft = requireSavedDraft(options.saving.current);
     if (!hasPublishProgress(draft.draftId, draft.selfAddress)) {
@@ -100,8 +107,8 @@ async function runPublishing(
           draftId: draft.draftId,
           version: draft.version,
           creator: signer.address,
-          presaleFee: draft.presaleFeeMist,
-          onPresaleFee: (presaleFeeMist) => {
+          presaleFee,
+          onPriceChanged: (presaleFeeMist) => {
             if (!controller.signal.aborted) createStore.set({ presaleFeeMist });
           },
           fee: signer.fee,
@@ -134,9 +141,11 @@ function pausePublishing(error: unknown, toast: ReturnType<typeof useToast>) {
 
 function settlePublishing() {
   const current = createStore.get();
+  const progress = readProgress(current.draftId, current.selfAddress);
   createStore.set({
     publishProgress: current.publishError ? current.publishProgress : null,
-    publishLocked: current.publishedPresaleId !== null || hasPublishProgress(current.draftId, current.selfAddress),
+    publishLocked: current.publishedPresaleId !== null || progress !== null,
+    agreedFeeMist: progress === null ? null : savedPresaleFee(progress),
   });
 }
 
@@ -153,8 +162,7 @@ function requireSavedDraft(saving: AbortController | null) {
   ) {
     throw new PublicError("Wait for your draft and images to finish saving, then publish.");
   }
-  if (draft.presaleFeeMist === null) throw new PublicError("The presale fee couldn’t load. Reload the page, then publish.");
-  return { ...draft, draftId: draft.draftId, presaleFeeMist: draft.presaleFeeMist };
+  return { ...draft, draftId: draft.draftId };
 }
 
 function hasPublishProgress(draftId: string | null, creator: string | null): boolean {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { CheckIcon } from "./create-icons";
-import type { CreateState } from "./create-store";
+import { shownPresaleFee, type CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
@@ -97,7 +97,7 @@ function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState;
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
   const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
-  const note = publishNote(waiting, stage, state.publishError !== null, state.presaleFeeMist);
+  const note = publishNote(waiting, stage, state.publishError !== null, shownPresaleFee(state));
   return <SheetCta className={cx(createSlots.launchAction)}>
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
     {note ? <p className={cx("snote")}>{note}</p> : null}

@@ -36,7 +36,7 @@ import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
-import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, type CreateState } from "./create-store";
+import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
@@ -436,7 +436,7 @@ function RaiseOverview({ form }: Readonly<{ form: Form }>) {
       figures={[
         ["Entry MCap", terms.price ? draftShort(draft, terms.price * draft.supply) : NO_VALUE],
         ["Launch MCap", terms.price && terms.launch ? <>{draftShort(draft, terms.fdv)} <span className={cx("muted")}>{premiumText(terms.premium)}</span></> : NO_VALUE],
-        ["Presale fee", paymentAmounts(null, false).number(form.state.presaleFeeMist)],
+        ["Presale fee", paymentAmounts(null, false).number(shownPresaleFee(form.state))],
       ]}
       label="Presale overview"
     />

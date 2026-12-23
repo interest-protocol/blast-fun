@@ -1593,7 +1593,7 @@ function recoveryScreenHarness() {
   dom.document.body.append(container);
   let root = createRoot(container);
   const render = async (signedIn: boolean, identity: SocialMeAccount | null = account, status: "ready" | "signed_out" | "loading" | "error" = signedIn ? "ready" : "signed_out", sessionPending = false) => act(async () => root.render(
-    <AppRouterContext value={router}><SocialAccountContext value={{ status, account: signedIn ? identity : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>,
+    <AppRouterContext value={router}><SocialAccountContext value={{ status, account: signedIn ? identity : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} sessionPending={sessionPending} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} presaleFeeMist="10000000000" quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>,
   ));
   return {
     container, render,
@@ -1611,6 +1611,29 @@ function recoveryScreenHarness() {
     },
   };
 }
+
+test("the presale fee the server last gave stays through sign-in and an account switch; a started publish's own fee does not", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ drafts: [] });
+  createStore.reset();
+  dom.window.sessionStorage.clear();
+  const screen = recoveryScreenHarness();
+  const fees = () => [createStore.get().presaleFeeMist, createStore.get().agreedFeeMist];
+  try {
+    await screen.render(false, null, "loading", true);
+    assert.deepEqual(fees(), [10_000_000_000n, null]);
+    createStore.set({ presaleFeeMist: 25_000_000_000n });
+    await screen.render(false);
+    assert.deepEqual(fees(), [25_000_000_000n, null]);
+    await screen.render(true);
+    createStore.set({ agreedFeeMist: 30_000_000_000n });
+    await screen.render(true, { ...account, account_id: "another-owner" });
+    assert.deepEqual(fees(), [25_000_000_000n, null]);
+  } finally {
+    await screen.close();
+    globalThis.fetch = previousFetch;
+  }
+});
 
 function recoveredBrowserCopies() {
   const retained = "Opus v4 exact retained source";

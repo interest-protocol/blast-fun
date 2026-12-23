@@ -46,10 +46,10 @@ type PublishInput = Readonly<{
   draftId: string;
   version: number;
   creator: string;
-  /** The fee in MIST the page shows. A publish that already began keeps its own. */
+  /** The fee in MIST the page showed when the creator pressed. */
   presaleFee: bigint;
-  /** The price changed: the page shows this one before the creator goes on. */
-  onPresaleFee(mist: bigint): void;
+  /** What a presale costs now, when that is not what the page showed. */
+  onPriceChanged(mist: bigint): void;
   fee: PublishSigner["fee"];
   sign: PublishSigner["sign"];
   progress(message: string): void;
@@ -290,12 +290,12 @@ async function prepareTransaction(
   return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, presale_package: planned.presale_package };
 }
 
-/** Going on after this agrees to the new price, which the page and the refusal both name. */
+/** Resume agrees to the new price: the page and the refusal both show it. */
 function takeNewPrice(input: PublishInput, checkpoint: PublishCheckpoint, current: unknown): void {
   const price = savedPresaleFeeSchema.parse(current);
   checkpoint.presale_fee = price;
   savePublishProgress(input, checkpoint);
-  input.onPresaleFee(BigInt(price));
+  input.onPriceChanged(BigInt(price));
 }
 
 /** The sentence for a publish the server refused: the contract's own reason first. */
@@ -375,7 +375,10 @@ function loadPublishProgress(input: PublishInput): PublishCheckpoint {
     invalid: "Saved publish progress is invalid. Keep this draft and contact support.",
     changed: "This draft changed after publishing started. Resume the original saved terms.",
   });
-  return { ...saved, presale_fee: saved.presale_fee ?? fresh.presale_fee };
+  const agreed = saved.presale_fee ?? fresh.presale_fee;
+  // Another tab began this publish at a price this page did not show.
+  if (agreed !== fresh.presale_fee) throw new PublicError(`This presale began with a ${presaleFeeText(BigInt(agreed))} fee. Resume to agree to it.`);
+  return { ...saved, presale_fee: agreed };
 }
 
 function savePublishProgress(input: PublishInput, checkpoint: PublishCheckpoint): void {
