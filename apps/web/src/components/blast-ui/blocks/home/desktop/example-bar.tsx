@@ -152,6 +152,7 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
     [initialPreset.pay]: initialPreset.amount,
   });
   const [slippage, setSlippage] = useState("1");
+  const [rightClick, setRightClick] = useState(false);
   const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
   const [pending, setPending] = useState<Pending>(null);
   const [{ tick, expiresAt }, setTick] = useState({ tick: 0, expiresAt: 0 });
@@ -173,7 +174,7 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
   const preset = (
     <DesktopPreset amount={quick} balances={presetBalances(who)}
       onAmount={(amount) => setAmounts((now) => ({ ...now, [pay]: amount }))} onPay={setPay} onSlippage={setSlippage}
-      pay={pay} payKey={keys.actions.pay} presets={PRESETS[pay]} slippage={slippage} slippages={["0.5", "1", "3", "5"]} {...popover("preset")} />
+      pay={pay} payKey={keys.actions.pay} presets={PRESETS[pay]} slippage={slippage} slippages={["0.5", "1", "3", "5"]} rightClick={{ on: rightClick, onChange: setRightClick }} {...popover("preset")} />
   );
   const trade = (key: string, side: "buy" | "sell") => {
     setPending({ key, side });
