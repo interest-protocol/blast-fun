@@ -1,7 +1,9 @@
 "use client";
 
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import { use } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RowKeys } from "#web/components/blast-ui/row-keys.ts";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 
 type Paged = Pick<UseInfiniteQueryResult, "isFetching" | "isFetchingNextPage" | "isFetchNextPageError"> & Readonly<{
@@ -17,24 +19,27 @@ const DRAW_FRAMES = 10;
 const nextFrame = () => new Promise(resolve => { window.requestAnimationFrame(resolve); });
 
 /** Brings more rows, then puts the keyboard on the first new one: the button may leave with the last page. A reader who moved on keeps their place. */
-async function bringRows(button: HTMLElement, onMore: () => unknown) {
-  const list = button.closest<HTMLElement>("[data-rows]");
+async function bringRows(button: HTMLElement, keys: () => readonly string[], onMore: () => unknown) {
+  const list = button.closest('[data-slot="data-list"]');
   if (!list || document.activeElement !== button) {
     await onMore();
     return;
   }
-  const firstNew = `[data-item-index="${list.dataset.rows}"] :is(a, button)`;
+  const before = new Set(keys());
   const moved = new AbortController();
   const { signal } = moved;
   for (const move of MOVES) window.addEventListener(move, () => moved.abort(), { capture: true, passive: true, signal });
   await onMore();
   for (let frame = 0; frame < DRAW_FRAMES && !signal.aborted; frame += 1) {
-    const target = list.querySelector<HTMLElement>(firstNew);
-    if (target) {
+    await nextFrame();
+    const added = keys().findIndex(key => !before.has(key));
+    // A second frame without one: the press brought nothing, so the keyboard stays on the button.
+    if (added < 0 && frame > 0) break;
+    const target = list.querySelector<HTMLElement>(`[data-item-index="${added}"] :is(a, button)`);
+    if (target && !signal.aborted) {
       target.focus({ preventScroll: true });
       break;
     }
-    await nextFrame();
   }
   moved.abort();
 }
@@ -49,9 +54,11 @@ type MoreButtonProps = Readonly<{
 }>;
 
 /** The press under a list's last row that brings more of them. */
-export function MoreButton({ onMore, loading = false, disabled, failed = false }: MoreButtonProps) {
-  return <KitButton size="sm" variant="line" loading={loading} loadingLabel="Loading more" disabled={disabled}
-    onClick={event => void bringRows(event.currentTarget, onMore)}>{failed ? "Try again" : "Show more"}</KitButton>;
+export function MoreButton({ onMore, loading = false, disabled = false, failed = false }: MoreButtonProps) {
+  const keys = use(RowKeys);
+  // `aria-disabled` keeps the focus on the button while it waits.
+  return <KitButton size="sm" variant="line" loading={loading} loadingLabel="Loading more" aria-disabled={disabled}
+    onClick={event => void bringRows(event.currentTarget, () => keys?.current() ?? [], onMore)}>{failed ? "Try again" : "Show more"}</KitButton>;
 }
 
 /** The rows after a list: read as its end comes near, or on a press when a search leaves nothing to scroll. */

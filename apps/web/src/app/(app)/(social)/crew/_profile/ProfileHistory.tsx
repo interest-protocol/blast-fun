@@ -24,7 +24,7 @@ import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { historyCsv, historyPage } from "#web/components/social/profile/history.ts";
 import { useAmountsHidden, useWalletPnl } from "#web/components/social/profile/use-profile-data.ts";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
-import { readsOn } from "#web/components/blast-ui/reads-on.ts";
+import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";
 import { AMOUNTS_HIDDEN } from "./ProfileTrades.tsx";
 
 const noToken = async () => null;
@@ -127,13 +127,13 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
   const stale = history.isError && !history.isFetchNextPageError && events.length > 0;
   let empty = <EmptyActivity title="No activity yet" />;
   if (searching && events.length) empty = <NoMatches what="transactions" onClear={clear} />;
-  else if (history.isError) empty = <ActivityError title="Transactions could not load" retry={history.hasNextPage ? undefined : () => history.refetch()}>
+  else if (history.isError) empty = <ActivityError title="Transactions could not load" retry={history.hasNextPage ? undefined : () => readAgain(history)}>
     <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} /></ActivityError>;
   return <DataList action columns={HISTORY_COLUMNS.transactions} empty={empty} items={shown} itemKey={event => event.id} label="Transactions" pending={pending}
     row={event => <HistoryRow event={event} icon={icons.get(event.coin_type)} nowMs={now ?? 0} />}
     search={field(!pending)}
     end={stale || history.hasNextPage ? <>
-      {stale ? <MissingRows text="New transactions could not load." retry={() => history.refetch()} /> : null}
+      {stale ? <MissingRows text="New transactions could not load." retry={() => readAgain(history)} /> : null}
       {history.hasNextPage ? <MoreRows query={history} /> : null}
     </> : undefined}
     virtual />;

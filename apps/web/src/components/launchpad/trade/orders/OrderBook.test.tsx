@@ -51,4 +51,6 @@ test("a search finds an order far past the first page, in one press, by a ticker
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Clear search")!.click());
   await search("zebra");
   assert.equal(rows().length, 1);
+  await search("");
+  assert.equal(rows().length, 10, "reading tickers far down never draws every order");
 });

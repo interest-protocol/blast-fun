@@ -9,9 +9,11 @@ import { PRESALE_COLUMNS, PRESALE_NAMES, PRESALE_TABS, type PresaleTab } from "#
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, MissingRows, NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
@@ -53,7 +55,8 @@ function useBackingWallet() {
     ready: shown !== "active" || active !== undefined,
     waiting: shown === "active" && wallet.isPending,
     failed: shown === "active" && !active && wallet.isError,
-    retry: wallet.refetch,
+    none: shown === "active" && !active,
+    retry: () => readAgain(wallet),
     claims: shown === "active" ? claims : undefined,
   };
 }
@@ -67,6 +70,7 @@ function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
   const positions = me.status === "ready" ? me.value.positions : [];
   let empty = <EmptyActivity title="No backed presales yet" />;
   if (backing.failed) empty = <ReadError title="Your wallet could not load" retry={backing.retry} />;
+  else if (backing.none) empty = <EmptyState title="Connect a wallet to see your backed presales" />;
   else if (me.status === "error") empty = <ReadError title="Backed presales could not load" message={me.message} retry={me.retry} />;
   else if (searching && positions.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={field(!pending)}

@@ -8,13 +8,13 @@ const { createRoot } = await import("react-dom/client");
 const { DataList, DataRow } = await import("./DataList.tsx");
 const { MoreButton } = await import("./MoreRows.tsx");
 
-let answer: (rows: number) => void;
+let answer: (...added: number[]) => void;
 
 function Paged() {
-  const [count, setCount] = useState(2);
-  const more = () => new Promise<void>(resolve => { answer = rows => { setCount(count + rows); resolve(); }; });
+  const [items, setItems] = useState([1, 9]);
+  const more = () => new Promise<void>(resolve => { answer = (...added) => { setItems([...items, ...added].sort((a, b) => a - b)); resolve(); }; });
   return <DataList columns={["Coin", "Value"]} end={<><MoreButton onMore={more} /><button type="button">Clear</button></>} itemKey={String}
-    items={Array.from({ length: count }, (_, index) => index)} label="Coins" row={index => <DataRow href={"/coin/" + index} name={"Coin " + index} value="1" />} />;
+    items={items} label="Coins" row={coin => <DataRow href={"/coin/" + coin} name={"Coin " + coin} value="1" />} />;
 }
 
 test("a press for more rows puts the keyboard on the first new one, unless the reader moved on or none came", async (t) => {
@@ -27,19 +27,17 @@ test("a press for more rows puts the keyboard on the first new one, unless the r
   const press = async (text: string) => { button(text).focus(); await act(async () => button(text).click()); };
 
   await press("Show more");
-  await act(async () => answer(2));
-  await waitFor(() => at() === "/coin/2", "the first new row");
+  await act(async () => answer(5, 6));
+  await waitFor(() => at() === "/coin/5", "the first new row, wherever the list's order puts it");
 
   await press("Show more");
   window.dispatchEvent(testEvent("wheel"));
-  await act(async () => answer(2));
+  await act(async () => answer(10));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
   assert.equal(at(), "Show more", "a reader who scrolled away is left alone");
 
-  // Nothing came; rows that come later by themselves move nobody.
   await press("Show more");
-  await act(async () => answer(0));
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
-  await press("Clear");
-  assert.equal(at(), "Clear");
+  await act(async () => answer());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  assert.equal(at(), "Show more", "a press that brought nothing keeps the keyboard on the button");
 });

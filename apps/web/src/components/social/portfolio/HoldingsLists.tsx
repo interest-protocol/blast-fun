@@ -95,11 +95,11 @@ export function ReadyPositions({ positions, ...row }: Omit<Parameters<typeof Pos
   const { field, matches, searching, clear } = useListSearch("claims:presales", "Presales to claim");
   // A list that was long keeps its search and its place while claims make it shorter.
   const [long, setLong] = useState(false);
-  if (!long && positions.length > MANY) setLong(true);
+  if (!long && (searching || positions.length > MANY)) setLong(true);
   return <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={({ presale }) => presale.presale_id} label="Presales to claim"
     items={positions.filter(({ presale }) => matches(presale.symbol, presale.name, presale.presale_id))}
     empty={<NoMatches what="presales" onClear={clear} />}
-    search={long || searching ? field(true) : undefined} virtual={long}
+    search={long ? field(true) : undefined} virtual={long}
     row={position => <PositionRow {...row} position={position} />} />;
 }
 

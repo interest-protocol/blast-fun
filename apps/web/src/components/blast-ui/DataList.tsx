@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ago } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
@@ -20,6 +20,7 @@ import { RetryButton } from "./kit/RetryButton.tsx";
 import { Seg, type SegProps } from "./kit/Seg.tsx";
 import toolbar from "./kit/Toolbar.module.css";
 import { IntentLink } from "./NavigationLink.tsx";
+import { RowKeys } from "./row-keys.ts";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "./Skeleton.tsx";
 
 type Tone = "up" | "down" | "claim" | null;
@@ -141,17 +142,19 @@ function PendingRows({ label, count }: Readonly<{ label: string; count: number }
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false }: DataListProps<T>) {
+  const keys = useRef<() => readonly string[]>(() => []);
+  useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   return <section aria-label={label} className={styles.list}>
     {search || filter ? <div className={styles.bar}>
       {search ? <Search {...search} /> : null}
       {filter}
     </div> : null}
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-rows={items.length} data-slot="data-list">
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-slot="data-list">
       {inset ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
       {pending ? <PendingRows count={inset ? 1 : 5} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
-      {end ? <div className={styles.end}>{end}</div> : null}
+      {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
     </div>
   </section>;
 }

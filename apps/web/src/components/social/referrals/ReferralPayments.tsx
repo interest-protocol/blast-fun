@@ -13,6 +13,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -58,7 +59,7 @@ export function ReferralPayments({ callsign, getAccessToken }: Readonly<{ callsi
     )),
   }, useAppQueryClient());
   const payments = receipts.data?.months.flatMap(paidCoins) ?? [];
-  const reread = () => receipts.refetch();
+  const reread = () => readAgain(receipts);
   let empty = <EmptyState icon={<WalletIcon />} title="No referral payments yet" />;
   if (payments.length) empty = <NoMatches what="payments" onClear={clear} />;
   // Also when an earlier read found none: a failed one cannot say there are still none.

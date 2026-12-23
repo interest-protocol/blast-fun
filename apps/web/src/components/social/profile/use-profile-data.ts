@@ -144,7 +144,7 @@ export function useMePresales(enabledForPage = true, positionsOnly = false, wall
   const enabled = enabledForPage && hydrated && viewer.signedIn && viewer.callsign !== null;
   const query = useQuery({ ...mePresalesQuery(viewer.getAccessToken ?? noToken, positionsOnly, wallet), enabled }, useAppQueryClient());
   const { refetch } = query;
-  const retry = useCallback(() => refetch(), [refetch]);
+  const retry = useCallback(() => refetch({ cancelRefetch: false }), [refetch]);
   return { ...loadableOf(query, enabled), retry };
 }
 

@@ -5,3 +5,8 @@
 export function readsOn({ hasNextPage, isFetchNextPageError }: Readonly<{ hasNextPage: boolean; isFetchNextPageError: boolean }>) {
   return hasNextPage && !isFetchNextPageError;
 }
+
+/** What a retry press does: joins a read that is already out instead of starting it over. */
+export function readAgain(query: Readonly<{ refetch: (options: { cancelRefetch: false }) => Promise<unknown> }>) {
+  return query.refetch({ cancelRefetch: false });
+}

@@ -11,7 +11,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useTradeFeed } from "#web/components/social/profile/use-trade-feed.ts";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
-import { readsOn } from "#web/components/blast-ui/reads-on.ts";
+import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 /** What a trades list shows: a search over coins and one switch, kept while its rows change. */
@@ -59,7 +59,7 @@ function Trades({ wallets, pnl, nowMs }: Props) {
   const shown = matchingTrades(rows, view, query);
   return <TradeList rows={shown} wallets={scope} results={results} nowMs={now} pending={loading || (!rows.length && !wallets.failed && readsOn(feed))} search={search} filter={filter}
     empty={wallets.failed ? <ActivityError title="Trades could not load" retry={wallets.retry} />
-      : feed.isError && !rows.length ? <ActivityError title="Trades could not load" retry={feed.hasNextPage ? undefined : () => feed.refetch()} />
+      : feed.isError && !rows.length ? <ActivityError title="Trades could not load" retry={feed.hasNextPage ? undefined : () => readAgain(feed)} />
       : active ? <NoMatches what="trades" /> : <EmptyActivity title="No trades yet" />}
     end={feed.hasNextPage ? <MoreRows query={feed} /> : undefined} />;
 }

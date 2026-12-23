@@ -21,5 +21,6 @@ export function RetryButton({ retry, line = false }: RetryButtonProps) {
       setBusy(false);
     }
   };
-  return <KitButton size="sm" variant={line ? "line" : "default"} loading={busy} loadingLabel="Trying again" onClick={() => void press()}>Try again</KitButton>;
+  // `aria-disabled` keeps the focus on the button while it waits.
+  return <KitButton size="sm" variant={line ? "line" : "default"} loading={busy} loadingLabel="Trying again" aria-disabled={false} onClick={() => void press()}>Try again</KitButton>;
 }

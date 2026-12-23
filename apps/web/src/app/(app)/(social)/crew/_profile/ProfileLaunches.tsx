@@ -6,6 +6,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { z } from "zod";
 import type { walletLaunchesSchema } from "@blast/core/web/contracts/wallet-research.ts";
 import { NO_VALUE, shortDollars, signPct } from "@blast/core/web/format.ts";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
@@ -76,7 +77,7 @@ export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{
     pending={pending}
     search={field(!pending)}
     empty={withheld ? <Withheld what="Launches" />
-      : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : failed?.refetch()} />
+      : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : failed && readAgain(failed)} />
       : launches.length ? <NoMatches what="launches" onClear={clear} />
       : <EmptyActivity title="No launches yet" />}
     end={reads.some(read => read.data?.more) ? <span>Latest 50 per wallet</span> : undefined}

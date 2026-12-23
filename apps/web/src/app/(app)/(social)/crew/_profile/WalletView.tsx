@@ -6,6 +6,7 @@ import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
 import type { WalletInterval } from "@blast/core/web/contracts/wallet-research.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { ActivityError, ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
@@ -51,7 +52,7 @@ function WalletByline({ address, callsign }: Readonly<{ address: string; callsig
 /** Always confirm the public mapping again before opening another account's posts. */
 function PublicCalls({ address, nowMs }: Readonly<{ address: string; nowMs: number }>) {
   const page = useQuery({ ...walletPageQuery(address), refetchOnMount: "always", refetchInterval: false }, useAppQueryClient());
-  if (page.isError) return <ActivityError title="Calls could not load" retry={() => page.refetch()} />;
+  if (page.isError) return <ActivityError title="Calls could not load" retry={() => readAgain(page)} />;
   if (!page.isFetchedAfterMount || !page.data) return <ProfileCalls callsign="" loading nowMs={nowMs} />;
   const { callsign } = page.data;
   return callsign ? <ProfileCalls callsign={callsign} key={callsign} nowMs={nowMs} /> : <EmptyState compact title="No public profile behind this wallet" />;

@@ -13,7 +13,7 @@ import { feedItems, feedQuery } from "#web/components/social/feed-query.ts";
 import { profileCallsQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
-import { readsOn } from "#web/components/blast-ui/reads-on.ts";
+import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";
 import { mergedCalls, type Call } from "./profile-calls.ts";
 
 const VIEWS = [{ value: "all", label: "All" }, { value: "wins", label: "Wins" }] as const;
@@ -54,7 +54,7 @@ function useCalls(callsign: string, enabled: boolean) {
   return {
     all, posts, failed,
     pending: backed.isPending || posts.isPending || (!all.length && !failed && readsOn(posts)),
-    retry: () => Promise.all([backed.isError && backed.refetch(), unread && posts.refetch()]),
+    retry: () => Promise.all([backed.isError && readAgain(backed), unread && readAgain(posts)]),
   };
 }
 

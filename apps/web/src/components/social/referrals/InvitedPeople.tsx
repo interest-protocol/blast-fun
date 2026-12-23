@@ -12,6 +12,7 @@ import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
@@ -60,7 +61,7 @@ export function InvitedPeople({ callsign, getAccessToken }: Readonly<{ callsign:
   const pending = invitees.isPending || now === null;
   // A page that failed at the end has its own retry there.
   const stale = invitees.isError && !invitees.isFetchNextPageError && people.length > 0;
-  const reread = () => invitees.refetch();
+  const reread = () => readAgain(invitees);
   let empty = <EmptyState icon={<PeopleIcon />} title="No invites yet" />;
   if (people.length) empty = <NoMatches what="people" onClear={clear} />;
   else if (invitees.isError) empty = <ActivityError title={UNAVAILABLE} retry={reread}>

@@ -18,7 +18,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { NoMatches } from "#web/components/blast-ui/DataList.tsx";
 import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
-import { readsOn } from "#web/components/blast-ui/reads-on.ts";
+import { readAgain, readsOn } from "#web/components/blast-ui/reads-on.ts";
 import { useTradeFilter } from "./ProfileTrades.tsx";
 
 type Sync = Pick<SocialPnl["wallet_sync"], "checkpoint" | "as_of_ms">;
@@ -129,8 +129,8 @@ function receiptWindow({ direct, routes, directHidden, routeHidden }: Sources, s
 
 /** Says when the list is not the whole story, and offers the read again. */
 function missing({ direct, routes, directHidden, routeHidden }: Sources, { routed }: ReturnType<typeof receiptWindow>) {
-  if (directHidden || (direct.isError && !direct.data)) return { text: "Blast trades are missing.", retry: directHidden ? undefined : direct.refetch };
-  if (routes.isError && !routes.data && !routeHidden) return { text: "Swaps from other apps are missing.", retry: routes.refetch };
+  if (directHidden || (direct.isError && !direct.data)) return { text: "Blast trades are missing.", retry: directHidden ? undefined : () => readAgain(direct) };
+  if (routes.isError && !routes.data && !routeHidden) return { text: "Swaps from other apps are missing.", retry: () => readAgain(routes) };
   if (routeHidden || routed.stalled || routed.skipped > 0) return { text: "Some swaps from other apps are missing." };
   return null;
 }
@@ -141,7 +141,7 @@ type Gap = ReturnType<typeof missing>;
 function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
   if (searching) return <NoMatches what="trades" />;
   if (directHidden) return <ActivityError title="Trades could not load" />;
-  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => direct.refetch()} />;
+  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => readAgain(direct)} />;
   // An older page failed: the end of the list offers it again.
   if (more && !gap) return <ActivityError title="Trades could not load" />;
   return gap ? <ActivityError title={gap.text} retry={gap.retry} /> : <EmptyActivity title="No trades yet" />;

@@ -19,6 +19,7 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
@@ -66,7 +67,7 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number, mask
     }
   }
   return { quotes, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
-    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => Promise.all(reads.map(read => read.isError && read.refetch())) };
+    pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => Promise.all(reads.map(read => read.isError && readAgain(read))) };
 }
 
 function belongs(item: Row, tab: Tab) {
@@ -252,7 +253,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
   return <DataList
     action={!likes}
     columns={HISTORY_COLUMNS[tab]}
-    empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => result.refetch()} retry={retry} searching={searching} tab={tab} />}
+    empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => readAgain(result)} retry={retry} searching={searching} tab={tab} />}
     end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
     itemKey={item => "id" in item ? item.id : item.visit.key}
     items={result.isError ? [] : rows}
