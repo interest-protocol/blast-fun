@@ -74,8 +74,10 @@ const leftoverSql = (size: string) => `(a.event_slot = 4294967295 AND a.usd_valu
 export const ROUTE_LEFTOVER = leftoverSql("");
 
 // A leftover of at most 1% of its swap is the route's fee, which no list shows as a sale. A larger one may
-// have been sold for something the rows do not say.
-export const ROUTE_FEE = leftoverSql(" AND a.coin_amount <= o.coin_amount * 0.01");
+// have been sold for something the rows do not say, and one with a payment of its own was sold.
+export const ROUTE_FEE = `(${leftoverSql(" AND a.coin_amount <= o.coin_amount * 0.01")} AND NOT EXISTS (
+  SELECT FROM chain_read_v1.blast_pnl_receipt_settlements p
+  WHERE (p.checkpoint, p.tx_slot, p.event_slot, p.part) = (a.checkpoint, a.tx_slot, a.event_slot, a.part)))`;
 
 // An unresolved row stands for two or more pool swaps of the coin in one transaction. It hides nothing
 // when their dollars add up to the trades beside it: a swap the other way would count twice against them.

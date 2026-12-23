@@ -260,14 +260,14 @@ const rewardRowsSql = (asset: string, coin: string, checkpoint: string) => `
  */
 export const HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
-    r.checkpoint::text AS checkpoint, r.tx_slot::text AS tx_slot, r.route_fee, r.signed_from_balances,
+    r.checkpoint::text AS checkpoint, r.tx_slot::text AS tx_slot, r.route_fee, r.signed_trade,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (SELECT * FROM ((
     SELECT a.kind, $2::text AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part,
-      ${ROUTE_FEE} AS route_fee, (a.event_slot = 4294967295 AND ${SIGNED_TRADE}) IS TRUE AS signed_from_balances
+      ${ROUTE_FEE} AS route_fee, (${SIGNED_TRADE}) IS TRUE AS signed_trade
     FROM chain_read_v1.activity a
     ${TRADE_PAYMENT_JOINS}
     WHERE a.actor = w.address AND a.kind = ANY($3::text[])
@@ -289,14 +289,14 @@ assertChainReadThroughViews(HOLDER_LEDGER_SQL);
  */
 export const CURVE_HOLDER_LEDGER_SQL = `
   SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value, r.timestamp_ms::text AS timestamp_ms,
-    r.checkpoint::text AS checkpoint, r.tx_slot::text AS tx_slot, r.route_fee, r.signed_from_balances,
+    r.checkpoint::text AS checkpoint, r.tx_slot::text AS tx_slot, r.route_fee, r.signed_trade,
     ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (SELECT * FROM ((
     SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, coalesce(b.quote_amount, s.quote_amount, a.quote_amount)::text AS quote_amount,
       coalesce(b.coin_amount, a.coin_amount)::text AS coin_amount, a.quote_refund::text AS quote_refund, ${TRADE_USD}::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part,
-      ${ROUTE_FEE} AS route_fee, (a.event_slot = 4294967295 AND ${SIGNED_TRADE}) IS TRUE AS signed_from_balances
+      ${ROUTE_FEE} AS route_fee, (${SIGNED_TRADE}) IS TRUE AS signed_trade
     FROM chain_read_v1.activity a
     ${TRADE_PAYMENT_JOINS}
     WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint

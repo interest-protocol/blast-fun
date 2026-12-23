@@ -72,7 +72,7 @@ test("PnL remains unavailable before launch, including accounts without linked w
   await assert.rejects(readPnlLedger(inactive, []), { code: "service_unavailable" });
   await assert.rejects(readPnlLedger(inactive, ["wallet-a"]), { code: "service_unavailable" });
   const active = { async read() { return { rows: [{ first_checkpoint: "100" }] }; } } as unknown as ReadableDatabase;
-  assert.deepEqual(await readPnlLedger(active, []), { rows: [], truncated: false });
+  assert.deepEqual(await readPnlLedger(active, []), { rows: [], truncated: false, heldAssets: [] });
 });
 
 test("PnL since launch keeps closed assets and averages partial sells, profits and losses", () => {

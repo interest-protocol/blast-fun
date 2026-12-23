@@ -10,10 +10,10 @@ import { SOCIAL_WALLET_PAGE_ROUTE, type SocialWalletPage } from "@blast/core/mod
 import { sharedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { ledgerByCoinType, readPnlLedger } from "./pnl-ledger.ts";
+import { readPnlLedger, readSettledBasis } from "./pnl-ledger.ts";
 import { lifetimePnl, pnlAssetIds, readPnlAssets } from "./pnl.ts";
-import { costBasisFiguresOf, type CostBasisLedger } from "./cost-basis.ts";
-import { readChainHoldings, readFullnodeHoldings, walletHoldingExactValue, walletHoldingValue } from "./wallet-holdings.ts";
+import { costBasisFiguresOf } from "./cost-basis.ts";
+import { readChainHoldings, readFullnodeHoldings, walletHoldingExactValue, walletHoldingValue, type WalletHoldings } from "./wallet-holdings.ts";
 import { readOwnerBalances, type CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 import { PORTFOLIO_RECEIVED_PARAM, type PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 
@@ -50,17 +50,20 @@ export async function readWalletPnl(db: ReadableDatabase, address: string, nowMs
 const FULLNODE_DEADLINE_MS = 2_000;
 
 /**
- * What the address holds now, from the fullnode, valued as the portfolio values a holding. With the
- * settled `ledger` a row also has its cost and the part somebody sent, as a portfolio coin does: only
- * while the ledger explains the balance, so a buy it has not reached yet is an unknown cost and never
- * a gift. Null when the fullnode fails or is late: the rest of the page still answers.
+ * What the address holds now, from the fullnode, valued as the portfolio values a holding. Asked
+ * with the indexer's view of the `wallet`, a row also has its cost and the part somebody sent, as a
+ * portfolio coin does: only while the ledger explains the balance, so a buy it has not reached yet is
+ * an unknown cost and never a gift. Null when the fullnode fails or is late: the rest of the page still answers.
  */
 export async function readWalletCoins(db: ReadableDatabase, fullnode: CoinsFullnode, address: string, nowMs: number,
-  ledger: Promise<CostBasisLedger | null> | null = null): Promise<PortfolioCoin[] | null> {
+  wallet: Promise<WalletHoldings> | null = null): Promise<PortfolioCoin[] | null> {
   try {
-    const holdings = await readFullnodeHoldings(db, address, await readOwnerBalances(fullnode, address, FULLNODE_DEADLINE_MS));
+    const [holdings, ledger] = await Promise.all([
+      readOwnerBalances(fullnode, address, FULLNODE_DEADLINE_MS).then(balances => readFullnodeHoldings(db, address, balances)),
+      wallet && wallet.then(indexed => readSettledBasis(db, [address], indexed)),
+    ]);
     const measured = holdings.flatMap(coin => coin.decimals === null ? [] : [{ ...coin, decimals: coin.decimals, price: coin.priceUnavailable ? null : coin.price }]);
-    const costOf = costBasisFiguresOf(await ledger, measured, nowMs, { includeExactBasis: true, includeReceived: true });
+    const costOf = costBasisFiguresOf(ledger, measured, nowMs, { includeExactBasis: true, includeReceived: true });
     return holdings.map((coin) => ({
       coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: coin.icon_url,
       presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), balance: coin.balance,
@@ -70,11 +73,6 @@ export async function readWalletCoins(db: ReadableDatabase, fullnode: CoinsFulln
     recordMetric("social.wallet_page_coins", { outcome: "unavailable" });
     return null;
   }
-}
-
-/** The public book as a holding is measured against it; null while the index does not cover the wallet. */
-function settledLedger({ ledger, assets, lifetime }: Awaited<ReturnType<typeof publicWalletBook>>): CostBasisLedger | null {
-  return lifetime.wallet_sync.status === "ready" ? ledgerByCoinType(ledger, assets) : null;
 }
 
 export function walletAddressParameter(request: Request): string {
@@ -109,11 +107,11 @@ export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, no
         }
         const body = await timed("social.wallet_page", async (): Promise<SocialWalletPage> => {
           const nowMs = now();
-          const book = publicPage ? publicWalletBook(chain(), address, nowMs) : null;
+          const wallet = publicPage ? readChainHoldings(chain(), [address]) : null;
           const [callsign, pnl, coins] = await Promise.all([
             readWalletCallsign(identity(), address),
-            book ? book.then(({ lifetime }) => lifetime) : readWalletPnl(chain(), address, nowMs),
-            readWalletCoins(chain(), fullnode(), address, nowMs, book && withCost ? book.then(settledLedger) : null),
+            wallet ? wallet.then(indexed => publicWalletBook(chain(), address, nowMs, indexed)).then(book => book.lifetime) : readWalletPnl(chain(), address, nowMs),
+            readWalletCoins(chain(), fullnode(), address, nowMs, withCost ? wallet : null),
           ]);
           return { address, callsign, pnl, coins };
         }, {}, { sampleRate: 0.1 });

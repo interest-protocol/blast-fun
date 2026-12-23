@@ -188,6 +188,20 @@ test("a page that asks gets each coin's cost, and the coins somebody sent apart 
     await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 80002, 7, $3, 'gift', NULL, 250000000000, 0, false)", [STRANGER, AGED_COIN, NOW - 50_000]);
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = 1000000000000 WHERE owner = $1", [STRANGER]);
     assert.deepEqual(await aged(asked), ["300.00", "300", true, "75.00", "250000000000"]);
+
+    // A wallet's first buy, before any record of it: nothing explains these coins yet.
+    for (const [table, owner] of [["activity", "actor"], ["pnl_receipt_movements", "owner"], ["coin_balances", "owner"]]) {
+      await admin.query(`DELETE FROM blast_infra_fixture.${table} WHERE ${owner} = $1`, [STRANGER]);
+    }
+    assert.deepEqual(await aged(asked), unknown, "a wallet without any record is not called a receiver");
+  }));
+
+test("a coin bought before the PnL period keeps its cost on the page, as in the portfolio", { skip }, () =>
+  withRoute(async (read, admin) => {
+    await admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002");
+    const { coins } = await page(await read(`${STRANGER}?research=page&received=1`));
+    const aged = coins!.find((coin) => coin.coin_type === AGED_COIN)!;
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.received_atoms], ["300.00", true, "200.00", "0"]);
   }));
 
 test("every address shows what it holds; only a public, sharing account's wallet names it", { skip }, () =>

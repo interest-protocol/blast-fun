@@ -7,8 +7,8 @@ export type HolderFill = CostBasisRow & Readonly<{
   tx_slot: string;
   /** What the route of the swap beside it kept of the coins (`ROUTE_FEE`), never a sale. */
   route_fee: boolean;
-  /** Read from the balance changes of a swap the wallet signed itself (`SIGNED_TRADE`). */
-  signed_from_balances: boolean;
+  /** A swap the wallet signed itself (`SIGNED_TRADE`). */
+  signed_trade: boolean;
 }>;
 
 function isSwap(fill: HolderFill): boolean {
@@ -28,25 +28,24 @@ function movedAtoms(swap: HolderFill, fee: HolderFill): string {
 
 /**
  * The ledger by the profile's rule (`signedTrades`): whoever signs a swap made it, at the swap's own price, and what
- * the route kept is part of that price. A transaction with two swaps of the coin has no certain order between a swap
- * event and a balance change, so its rows stay as they were read.
+ * the route kept is part of that price. A transaction with two swaps of the coin, or one somebody else signed, keeps
+ * its rows as they were read: a fee among them leaves the holder's cost unknown.
  */
 export function settledFills(fills: readonly HolderFill[]): readonly HolderFill[] {
-  const swapCounts = new Map<string, number>();
+  const swaps = new Map<string, HolderFill[]>();
   const fees = new Map<string, HolderFill>();
   for (const fill of fills) {
     const transaction = transactionOf(fill);
     if (fill.route_fee) fees.set(transaction, fill);
-    if (isSwap(fill)) swapCounts.set(transaction, (swapCounts.get(transaction) ?? 0) + 1);
+    if (isSwap(fill)) swaps.set(transaction, [...(swaps.get(transaction) ?? []), fill]);
   }
-  return fills.filter((fill) => !fill.route_fee).map((fill) => {
+  return fills.flatMap((fill) => {
     const transaction = transactionOf(fill);
-    if (!isSwap(fill) || swapCounts.get(transaction) !== 1) return fill;
+    const [swap, second] = swaps.get(transaction) ?? [];
+    if (!swap?.signed_trade || second) return [fill];
+    if (fill.route_fee) return [];
+    if (fill !== swap) return [fill];
     const fee = fees.get(transaction);
-    return {
-      ...fill,
-      ...(fee ? { coin_amount: movedAtoms(fill, fee) } : {}),
-      ...(fill.signed_from_balances ? { accounting_complete: true } : {}),
-    };
+    return [{ ...swap, accounting_complete: true, ...(fee ? { coin_amount: movedAtoms(swap, fee) } : {}) }];
   });
 }
