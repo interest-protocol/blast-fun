@@ -152,10 +152,11 @@
     font-size: .75rem;
   }
   .tabs [data-browsing] .chip {
-    /* As wide as its ticker, so 8 letters are whole; the change under it has a fixed width, so nothing moves. */
+    /* As wide as its ticker, so 8 letters are whole, and at most half the row, so two coins are complete.
+       The change under the ticker has a fixed width, so nothing moves. */
     flex: none;
     min-inline-size: max(5.5rem, calc((100% - .5rem) / 3));
-    max-inline-size: 8.5rem;
+    max-inline-size: calc((100% - .25rem) / 2);
     background: transparent;
   }
   .tabs [data-browsing] .chip a {
