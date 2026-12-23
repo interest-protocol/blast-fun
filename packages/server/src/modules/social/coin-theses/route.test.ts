@@ -54,7 +54,7 @@ function routes(chain: Chain = {}, options: Readonly<{ callsign?: string; blocke
       if (sql === COIN_SQL) {
         statements.push("coin");
         return result<Row>(chain.tracked === false ? [] : [{
-          presale_id: null, coin_type: COIN, sale_decimals: 9, pool_id: "0x1", price_usd: "0.5", price_as_of_ms: String(NOW - 1_000),
+          presale_id: null, coin_type: COIN, sale_decimals: 9, pool_id: "0x1", lifecycle: "migrated", price_usd: "0.5", price_as_of_ms: String(NOW - 1_000),
           supply: "100000", launch_id: null, tracked_pool_only: true,
         }]);
       }
