@@ -105,6 +105,8 @@ export const SOCIAL_ERRORS = {
   cover_upload_unavailable: { status: 503, retryAfter: true },
   // Create's details (R3-25): a draft becomes one sale, once.
   draft_published: { status: 409, retryAfter: false },
+  // The presale fee is not what the page showed; the current one is attached.
+  price_changed: { status: 409, retryAfter: false },
   // Withdraw to another chain: the bridge is not available now; a key reused for another withdrawal.
   bridge_unavailable: { status: 503, retryAfter: true },
   bridge_withdraw_conflict: { status: 409, retryAfter: false },
@@ -222,6 +224,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   invalid_cover: "Use a still PNG, JPEG or WebP image under 4 MB, at least 128 pixels on each side.",
   cover_upload_unavailable: "Cover uploads are not available right now.",
   draft_published: "This draft is already published as a sale.",
+  price_changed: "The price changed. Check it and try again.",
   bridge_unavailable: "Withdrawing to that chain is not available right now.",
   bridge_withdraw_conflict: "This withdrawal was already recorded differently. The recorded one is attached.",
   not_creator_recipient: "This launch's creator rights belong to another account or wallet.",

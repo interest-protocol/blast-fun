@@ -880,7 +880,19 @@ test(
       );
       assert.equal(context.status, 200, await context.clone().text());
       assert.equal(context.headers.get("cache-control"), "private, no-store");
-      decodeCreateContext(await context.text());
+      assert.ok(
+        !("presaleFeeMist" in decodeCreateContext(await context.text())),
+        "an older page would refuse the fee",
+      );
+      const priced = await relay(
+        new Request("https://frontend.test/api/social/create-context?presale_fee=1"),
+        "ssr-read",
+      );
+      assert.equal(
+        decodeCreateContext(await priced.text()).presaleFeeMist,
+        null,
+        "no address to pay means no price",
+      );
       await exerciseCpu(children[index], relay, identityHeaders[index], accountId, t);
       assert.equal((await call(path, "DELETE")).status, 204);
       assert.equal((await call(path)).status, 404);
