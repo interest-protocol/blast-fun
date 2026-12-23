@@ -3720,52 +3720,36 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
-test("a filtered board's own reads go two at a time and never in the ordinary builds' turns", { skip, timeout: 60_000 }, () =>
+test("filtered boards hold one of the builds' turns, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
   withFixture(async ({ replica, appHomeInstance }) => {
-    const seen = { active: 0, peak: 0 };
     let gate: Promise<void> | undefined;
-    let waiting = Promise.withResolvers<void>();
+    let held = 0;
     const read = appHomeInstance(() => ({
       async read(...args) {
-        seen.active += 1;
-        seen.peak = Math.max(seen.peak, seen.active);
-        try {
-          if (gate) {
-            waiting.resolve();
-            await gate;
-          }
-          return await replica.read(...args);
-        } finally {
-          seen.active -= 1;
+        if (gate) {
+          held += 1;
+          await gate;
         }
+        return replica.read(...args);
       },
-    }), 1);
-    const day = "?window=24h&live_metrics=1";
-    const lane = (column: string, min: number) => `&${column}_min_holders=${min}`;
-    /** `query` while the reads `held` sends hang, from its first one on. */
-    const whileHeld = async (held: string, query: string) => {
+    }), 3);
+    assert.equal((await read("?window=24h&live_metrics=1")).status, 200);
+    // The first filter hangs on the curves every filter shares, the next on its rows.
+    for (const [min, ordinary] of [[1, "?window=1h&live_metrics=1"], [2, "?window=5m&live_metrics=1"]] as const) {
       const release = Promise.withResolvers<void>();
-      waiting = Promise.withResolvers<void>();
       gate = release.promise;
-      const hanging = read(held);
-      await waiting.promise;
+      held = 0;
+      const filtered = read(`?window=24h&live_metrics=1&graduated_min_holders=${min}`);
+      await sleep(300);
       gate = undefined;
       try {
-        return [(await read(query)).status, hanging] as const;
+        assert.equal(held, 1, "the filter's other reads wait without a turn");
+        assert.equal((await read(ordinary)).status, 200);
       } finally {
         release.resolve();
       }
-    };
-    assert.equal((await read(day)).status, 200);
-    // The first filter also reads the curves every filter shares; the next only its rows.
-    for (const [min, ordinary] of [[1, "?window=1h&live_metrics=1"], [2, "?window=5m&live_metrics=1"]] as const) {
-      const [status, filtered] = await whileHeld(day + lane("graduated", min), ordinary);
-      assert.equal(status, 200, "a cold ordinary board, with one build turn, answers while a filter's read hangs");
       assert.equal((await filtered).status, 200);
     }
-    seen.peak = 0;
-    assert.equal((await read(day + lane("graduated", 3))).status, 200);
-    assert.equal(seen.peak, 2);
   }, { cached: true }));
 
 test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {
