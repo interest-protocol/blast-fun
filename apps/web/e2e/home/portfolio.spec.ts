@@ -709,7 +709,7 @@ test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops
     await sellPreset(page, 25).click();
   };
   await sellQuarter();
-  await page.getByText("Could not read your balance. Nothing was sold. Try again.").waitFor();
+  await page.getByText("Could not read your balance in time. Nothing was sold. Try again.").waitFor();
   await assertEventually(() => august.isEnabled(), "Sell is free again after the failed read");
   assert.equal(quotes.length, 0, "nothing is quoted without a balance");
 

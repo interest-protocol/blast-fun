@@ -12,9 +12,12 @@ const PRESS_LIVES_MS = 8_000;
  */
 export async function withinPress<T>(work: Promise<T>, livesMs = PRESS_LIVES_MS): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = Date.now() + livesMs;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), livesMs); });
   try {
-    return await Promise.race([work, late]);
+    const answer = await Promise.race([work, late]);
+    // A tab that slept can hear the answer before its overdue timer.
+    return Date.now() < deadline ? answer : null;
   } finally {
     clearTimeout(timer);
   }

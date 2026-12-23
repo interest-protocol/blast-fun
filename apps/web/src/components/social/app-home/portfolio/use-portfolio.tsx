@@ -237,16 +237,19 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
     // The button stands on the last finished read. The amount never does.
-    const known = await withinPress(Promise.all([
-      exactBalance(client, viewer.getAccessToken ?? noToken, captureViewer, address, coin.coin_type),
-      planNow(coin, source) ?? resolve(coin),
-    ]));
-    const [from, plan] = known ?? [];
-    if (!from || !plan || !isCurrentViewer()) {
+    // It is read last, so a trade that lands while the route resolves is counted.
+    const readSale = async () => {
+      const plan = planNow(coin, source) ?? await resolve(coin);
+      const from = await exactBalance(client, viewer.getAccessToken ?? noToken, captureViewer, address, coin.coin_type);
+      return from === null ? null : { plan, from };
+    };
+    const sale = await withinPress(readSale());
+    if (!sale || !isCurrentViewer()) {
       clearBusy(scopedKey);
-      if (isCurrentViewer()) kitToast({ text: "Could not read your balance. Nothing was sold. Try again." }, { id: `sell:${key}` });
+      if (isCurrentViewer()) kitToast({ text: "Could not read your balance in time. Nothing was sold. Try again." }, { id: `sell:${key}` });
       return;
     }
+    const { plan, from } = sale;
     if (plan.route === "sheet") {
       clearBusy(scopedKey);
       kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${key}` });

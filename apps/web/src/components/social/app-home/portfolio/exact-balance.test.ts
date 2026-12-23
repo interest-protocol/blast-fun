@@ -25,3 +25,12 @@ test("an answer that comes after the press has gone stale is dropped", async () 
   assert.equal(await press, null);
   assert.equal(await withinPress(Promise.resolve("7"), 10), "7");
 });
+
+test("a tab that slept past the deadline drops an answer that beats its overdue timer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const slow = Promise.withResolvers<string>();
+  const press = withinPress(slow.promise, 10);
+  t.mock.timers.setTime(5_000);
+  slow.resolve("8000000000000");
+  assert.equal(await press, null);
+});

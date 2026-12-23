@@ -7,7 +7,9 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope, type LeaveWallet } from "#web/components/social/SignInGate.tsx";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { forgetAnswer } from "#web/lib/query/client.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
@@ -294,6 +296,8 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     unlinked.current = true;
     if (!result.body.signed_out || !leaveWallet) {
       refresh();
+      // The wallets together no longer include this one: their old total must not outlive it.
+      forgetAnswer(client, queryKeys.me.portfolioRead(undefined, false));
       void invalidateAfter(client, { kind: "balances" });
       toast(unlinkedLine(name, result.body, true));
       return null;
