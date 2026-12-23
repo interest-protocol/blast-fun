@@ -1,0 +1,1225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from_ms": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      ]
+    },
+    "next_cursor": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      ]
+    },
+    "read_through": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        }
+      ]
+    },
+    "trades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "buy",
+              "sell"
+            ]
+          },
+          "coin": {
+            "type": "object",
+            "properties": {
+              "coin_key": {
+                "type": "string",
+                "pattern": "^0x[0-9a-f]{64}$"
+              },
+              "coin_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "icon_url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "coin_key",
+              "coin_type",
+              "name",
+              "symbol",
+              "icon_url"
+            ],
+            "additionalProperties": false
+          },
+          "trades": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "usd": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+              }
+            ],
+            "description": "The dollars at each trade's own time, or null when any of them is unknown."
+          },
+          "price_usd": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+              }
+            ],
+            "description": "The average dollars paid per whole coin, for the change since; null when unknown."
+          },
+          "first_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "last_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "people": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "callsign": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+                        },
+                        "display_name": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "avatar_url": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "verified": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "callsign",
+                        "display_name",
+                        "avatar_url",
+                        "verified"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "dev": {
+                  "type": "boolean"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "usd": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                    }
+                  ],
+                  "description": "The dollars at each trade's own time, or null when any of them is unknown."
+                },
+                "price_usd": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                    }
+                  ],
+                  "description": "The average dollars paid per whole coin, for the change since; null when unknown."
+                },
+                "first_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "last_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "new": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "account",
+                "dev",
+                "trades",
+                "usd",
+                "price_usd",
+                "first_ms",
+                "last_ms",
+                "new"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "side",
+          "coin",
+          "trades",
+          "usd",
+          "price_usd",
+          "first_ms",
+          "last_ms",
+          "new",
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "bonding": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fill",
+                  "follow",
+                  "claim",
+                  "funded",
+                  "soon",
+                  "unlock",
+                  "call_up",
+                  "graduated"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "sub": {
+                "type": "string"
+              },
+              "occurred_at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "read": {
+                "type": "boolean"
+              },
+              "href": {
+                "type": "string",
+                "pattern": "^\\/"
+              },
+              "presale": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "presale_id": {
+                        "type": "string",
+                        "pattern": "^0x[0-9a-f]{64}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "icon_url": {
+                        "type": "string"
+                      },
+                      "coin_type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Canonical sale coin type; optional for older cached responses."
+                      }
+                    },
+                    "required": [
+                      "presale_id",
+                      "name",
+                      "symbol",
+                      "icon_url"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "coin": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "coin_key": {
+                        "type": "string",
+                        "pattern": "^0x[0-9a-f]{64}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "icon_url": {
+                        "type": "string"
+                      },
+                      "coin_type": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "coin_key",
+                      "name",
+                      "symbol",
+                      "icon_url"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "actor": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "callsign": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+                      },
+                      "display_name": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "avatar_url": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "verified": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "callsign",
+                      "display_name",
+                      "avatar_url",
+                      "verified"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "sub",
+              "occurred_at_ms",
+              "read",
+              "href",
+              "presale",
+              "actor"
+            ],
+            "additionalProperties": false
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "curve": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "lifecycle": {
+                    "type": "string",
+                    "enum": [
+                      "opening_round",
+                      "live",
+                      "migration_ready",
+                      "migrated"
+                    ]
+                  },
+                  "progress_bps": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      }
+                    ]
+                  },
+                  "quote_remaining": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9]+$"
+                      }
+                    ]
+                  },
+                  "quote_symbol": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "quote_decimals": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "lifecycle",
+                  "progress_bps",
+                  "quote_remaining",
+                  "quote_symbol",
+                  "quote_decimals"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "note",
+          "new",
+          "curve"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "presales": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fill",
+                  "follow",
+                  "claim",
+                  "funded",
+                  "soon",
+                  "unlock",
+                  "call_up",
+                  "graduated"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "sub": {
+                "type": "string"
+              },
+              "occurred_at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "read": {
+                "type": "boolean"
+              },
+              "href": {
+                "type": "string",
+                "pattern": "^\\/"
+              },
+              "presale": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "presale_id": {
+                        "type": "string",
+                        "pattern": "^0x[0-9a-f]{64}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "icon_url": {
+                        "type": "string"
+                      },
+                      "coin_type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Canonical sale coin type; optional for older cached responses."
+                      }
+                    },
+                    "required": [
+                      "presale_id",
+                      "name",
+                      "symbol",
+                      "icon_url"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "coin": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "coin_key": {
+                        "type": "string",
+                        "pattern": "^0x[0-9a-f]{64}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "symbol": {
+                        "type": "string"
+                      },
+                      "icon_url": {
+                        "type": "string"
+                      },
+                      "coin_type": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "coin_key",
+                      "name",
+                      "symbol",
+                      "icon_url"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "actor": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "callsign": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+                      },
+                      "display_name": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "avatar_url": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "verified": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "callsign",
+                      "display_name",
+                      "avatar_url",
+                      "verified"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "sub",
+              "occurred_at_ms",
+              "read",
+              "href",
+              "presale",
+              "actor"
+            ],
+            "additionalProperties": false
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "open",
+              "closed",
+              "funded",
+              "trading",
+              "cancelled"
+            ]
+          },
+          "start_ms": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            ]
+          },
+          "end_ms": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            ]
+          },
+          "filled_bps": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            ]
+          },
+          "people": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "account": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "callsign": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+                        },
+                        "display_name": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "avatar_url": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "verified": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "callsign",
+                        "display_name",
+                        "avatar_url",
+                        "verified"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "dev": {
+                  "type": "boolean"
+                },
+                "trades": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "usd": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                    }
+                  ],
+                  "description": "The dollars at each trade's own time, or null when any of them is unknown."
+                },
+                "price_usd": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                    }
+                  ],
+                  "description": "The average dollars paid per whole coin, for the change since; null when unknown."
+                },
+                "first_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "last_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "new": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "account",
+                "dev",
+                "trades",
+                "usd",
+                "price_usd",
+                "first_ms",
+                "last_ms",
+                "new"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "note",
+          "new",
+          "phase",
+          "start_ms",
+          "end_ms",
+          "filled_bps",
+          "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "payouts": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "fill",
+              "follow",
+              "claim",
+              "funded",
+              "soon",
+              "unlock",
+              "call_up",
+              "graduated"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "occurred_at_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "href": {
+            "type": "string",
+            "pattern": "^\\/"
+          },
+          "presale": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "presale_id": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "icon_url": {
+                    "type": "string"
+                  },
+                  "coin_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Canonical sale coin type; optional for older cached responses."
+                  }
+                },
+                "required": [
+                  "presale_id",
+                  "name",
+                  "symbol",
+                  "icon_url"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "coin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "coin_key": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "icon_url": {
+                    "type": "string"
+                  },
+                  "coin_type": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "coin_key",
+                  "name",
+                  "symbol",
+                  "icon_url"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "callsign": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+                  },
+                  "display_name": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "avatar_url": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "verified": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "callsign",
+                  "display_name",
+                  "avatar_url",
+                  "verified"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "sub",
+          "occurred_at_ms",
+          "read",
+          "href",
+          "presale",
+          "actor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "moves": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "fill",
+              "follow",
+              "claim",
+              "funded",
+              "soon",
+              "unlock",
+              "call_up",
+              "graduated"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "occurred_at_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "href": {
+            "type": "string",
+            "pattern": "^\\/"
+          },
+          "presale": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "presale_id": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "icon_url": {
+                    "type": "string"
+                  },
+                  "coin_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Canonical sale coin type; optional for older cached responses."
+                  }
+                },
+                "required": [
+                  "presale_id",
+                  "name",
+                  "symbol",
+                  "icon_url"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "coin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "coin_key": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "icon_url": {
+                    "type": "string"
+                  },
+                  "coin_type": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "coin_key",
+                  "name",
+                  "symbol",
+                  "icon_url"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "callsign": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+                  },
+                  "display_name": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "avatar_url": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "verified": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "callsign",
+                  "display_name",
+                  "avatar_url",
+                  "verified"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "sub",
+          "occurred_at_ms",
+          "read",
+          "href",
+          "presale",
+          "actor"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "from_ms",
+    "next_cursor",
+    "read_through",
+    "trades",
+    "bonding",
+    "presales",
+    "payouts",
+    "moves"
+  ],
+  "additionalProperties": false,
+  "title": "The caller's signals",
+  "description": "GET /api/social/me/signals 200: the caller's notifications of one window grouped by coin, side and sale, newest first.",
+  "$id": "https://blast-v2.invalid/social/contracts/signals-response.schema.json"
+}

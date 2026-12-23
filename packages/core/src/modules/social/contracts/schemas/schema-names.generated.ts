@@ -70,6 +70,7 @@ export const SOCIAL_SCHEMA_NAMES = [
   "search-response",
   "settings-request",
   "settings-response",
+  "signals-response",
   "trade-coin-page",
   "trade-quote-request",
   "trade-quote-response",

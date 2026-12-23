@@ -343,3 +343,46 @@ test("following a coin and its dev: each event reaches each follower once, besid
     ]);
     assert.ok(page.items.every((item) => item.href === `/coin/${L1}`));
   }));
+
+test("a dev's sale reaches everybody holding the coin once, but no dust holder, no dev and no small sale", { skip }, () =>
+  withDatabase(async ({ admin, worker }) => {
+    const { kai, mira, hidden, bob, nadia } = ACCOUNTS;
+    // Mira launched both coins and another account claimed the caps of Meridian, so both are its dev.
+    await admin.query("UPDATE coins SET launcher = $1, creator = CASE WHEN coin_type = $2 THEN $3 ELSE $1 END WHERE coin_type = ANY($4)",
+      [mira.wallet, C1, hidden.wallet, [C1, C2]]);
+    const second = hex("a22");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', $3)", [second, mira.id, new Date(NOW - 60 * DAY)]);
+    const held = (coin_type: string, owner: string, balance: string) => ({ coin_type, owner, balance, updated_checkpoint: 1_000 });
+    // A coin sells for $100, so a hundredth of one is worth the dollar that counts as holding.
+    await seedChainRead(admin, { coin_balances: [
+      held(C1, kai.wallet, "10000000"), held(C1, bob.wallet, "5000000000"), held(C1, nadia.wallet, "5000000000"),
+      held(C1, hidden.wallet, "5000000000"), held(C1, second, "5000000000"), held(C1, hex("ff"), "5000000000"),
+      held(C2, bob.wallet, "9999999"),
+    ] });
+    const w = worker();
+    await w.runPass();
+    const sell = (checkpoint: number, fields: Partial<ChainActivityRow> = {}) => buy(checkpoint, mira.wallet, { kind: "trade_sell", ...fields });
+    const big = sell(1_001);
+    const small = sell(1_002, { usd_value: "0.99", coin_amount: "9900000" });
+    const other = sell(1_003, { coin_type: C2 });
+    const bought = buy(1_004, mira.wallet);
+    const stranger = buy(1_005, hex("ff"), { kind: "trade_sell" });
+    await seedChainRead(admin, { activity: [big, small, other, bought, stranger] });
+    await admin.query(marketCut(1_010));
+    await drain(w);
+
+    const keys = [
+      // Kai follows Mira and holds the coin: one row a trade. Bob only holds it.
+      ...[big, small, other, bought].map((row) => `kai|follow:${activityId(row)}`), `bob|follow:${activityId(big)}`,
+    ].sort();
+    const rows = await stored(admin);
+    assert.deepEqual(keysOf(rows), keys);
+    assert.deepEqual(rows.find((row) => row.account_id === bob.id)!.data, { usd: "100", side: "sell", dev: true, wallet: mira.wallet });
+
+    await admin.query("DELETE FROM social_worker_state WHERE name = 'notify-coin-trades'");
+    await admin.query(`INSERT INTO social_worker_state (name, value) VALUES ('notify-coin-trades', $1)`,
+      [JSON.stringify({ c: 1_000, t: 0, e: 0, p: 0, ts: NOW - 2 * HOUR })]);
+    await w.release();
+    await drain(worker());
+    assert.deepEqual(keysOf(await stored(admin)), keys);
+  }));

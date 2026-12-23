@@ -253,6 +253,10 @@ test(
         )
       ).rows[0].notification_id;
       assert.equal((await (await call("me/notifications/unread")).json()).unread_count, 1);
+      const signals = await call("me/signals");
+      assert.equal(signals.status, 200);
+      assert.equal(signals.headers.get("cache-control"), "private, no-store");
+      assert.equal((await signals.json()).read_through, String(notification));
       const marked = await call(`me/notifications/${notification}/read`, "POST", "{}");
       assert.equal(marked.status, 200);
       assert.equal((await marked.json()).unread_count, 0);

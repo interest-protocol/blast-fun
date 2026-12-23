@@ -1,5 +1,5 @@
-import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { SMALL_TRADE_USD, TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -35,6 +35,11 @@ import {
  *   What a stranger does with the coin is not its news: a busy coin would
  *   bury everything else, and anybody could reach a popular coin's followers
  *   by vesting or airdropping dust.
+ * - A coin's holders hear when its dev sells it, followed or not (Jose,
+ *   2026-12-23): a sale of at least `SMALL_TRADE_USD`, to accounts whose
+ *   wallet holds at least that much of the coin at the sale's own price.
+ *   Every sale is its own row, as it is for followers; the Signals page and
+ *   the bell join a dev's many sales into one signal.
  * - Nobody is told about their own action. Every row with an actor carries
  *   the acting `wallet`, which the reads check against the actor's account.
  *
@@ -122,9 +127,10 @@ const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
 /**
  * The trades of one pass as events: after the cursor, up to the batch end,
  * never past the watermark, of Blast coins only. The actor's followers get
- * each; the coin's followers only its dev's. The data is
- * `notify-curve-trades`' shape (`usd`, `side`; `fanOut` adds `wallet`), so a
- * curve trade reads the same whichever step wrote it.
+ * each; the coin's followers only its dev's, and its holders its dev's sales
+ * (`holder_min`: the atoms worth `SMALL_TRADE_USD` at the sale's price). The
+ * data is `notify-curve-trades`' shape (`usd`, `side`; `fanOut` adds
+ * `wallet`), so a curve trade reads the same whichever step wrote it.
  */
 const TRADE_EVENTS = `
   SELECT 'follow:' || a.activity_id AS source_key, 'follow' AS kind, curve.pool_id AS launch_id, a.coin_type, a.actor,
@@ -133,7 +139,9 @@ const TRADE_EVENTS = `
       'side', CASE WHEN a.kind = 'trade_sell' THEN 'sell' ELSE 'buy' END,
       'dex', CASE WHEN a.venue IS DISTINCT FROM 'blast_curve' THEN true END,
       ${devFlag("a.actor")})) AS data,
-    'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} AS coin_news
+    'a:' || a.activity_id AS entry_id, ${isDev("a.actor")} AS coin_news,
+    CASE WHEN a.kind = 'trade_sell' AND ${isDev("a.actor")} AND ${tradeUsdSql("a")} >= ${SMALL_TRADE_USD}
+      THEN a.coin_amount * ${SMALL_TRADE_USD} / ${tradeUsdSql("a")} END AS holder_min
   FROM ${COIN_TRADE}
   LEFT JOIN chain_read_v1.coins c ON c.coin_type = a.coin_type
   WHERE ${IN_RANGE}
@@ -151,6 +159,30 @@ const INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, 
 const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
 
 /**
+ * Who holds the coins their devs sold in this pass, resolved once per coin
+ * however many sales it had: each coin's holders are one index range of
+ * balances, and only a wallet that holds enough for at least one of the sales
+ * has its owner looked up. An account counts by its largest wallet. A coin's
+ * dev is left out by every wallet: neither the account that launched it nor
+ * the one that claimed its caps hears of it.
+ */
+const HOLDERS = `, holders AS MATERIALIZED (
+    SELECT sold.coin_type, holder.account_id, max(held.balance) AS balance
+    FROM (SELECT e.coin_type, min(e.holder_min) AS holder_min FROM events e WHERE e.holder_min IS NOT NULL GROUP BY e.coin_type) sold
+    JOIN chain_read_v1.coin_balances held ON held.coin_type = sold.coin_type AND held.balance >= sold.holder_min
+    CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = held.owner OFFSET 0) holder
+    WHERE NOT EXISTS (
+      SELECT 1 FROM chain_read_v1.coins c
+      CROSS JOIN LATERAL (VALUES (c.launcher), (c.creator)) AS dev (wallet)
+      CROSS JOIN LATERAL (SELECT o.account_id FROM social_wallet_owners o WHERE o.address = dev.wallet OFFSET 0) owner
+      WHERE c.coin_type = sold.coin_type AND owner.account_id = holder.account_id)
+    GROUP BY sold.coin_type, holder.account_id
+  )`;
+const HOLDERS_OF_EVENT = `
+    UNION
+    SELECT h.account_id FROM holders h WHERE h.coin_type = e.coin_type AND h.balance >= e.holder_min`;
+
+/**
  * One event set to its recipients, as one insert. `events` yields
  * `(source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data,
  * entry_id, coin_news)`, one row per event.
@@ -166,18 +198,22 @@ const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
  * second step's insert of the same event, add nothing. Whoever owns the
  * actor's wallet is never a recipient. The acting `wallet` goes in `data`,
  * which the reads check against the named account (`STILL_NAMED`). Both kinds of follow answer to the
- * one switch, `people_you_follow`.
+ * one switch, `people_you_follow`, and so do holders.
+ *
+ * With `holders`, `events` has one more column, `holder_min`: the atoms a
+ * wallet must hold for its account to hear of the event as a holder, null when
+ * holders do not.
  */
-function fanOut(events: string): string {
+function fanOut(events: string, holders = false): string {
   return `${INSERT}
-  WITH events (source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data, entry_id, coin_news) AS MATERIALIZED (${events}
-  ), wallets AS MATERIALIZED (
+  WITH events (source_key, kind, launch_id, coin_type, actor, occurred_at_ms, data, entry_id, coin_news${holders ? ", holder_min" : ""}) AS MATERIALIZED (${events}
+  )${holders ? HOLDERS : ""}, wallets AS MATERIALIZED (
     SELECT w.actor, n.account_id, n.named_from_ms
     FROM (SELECT DISTINCT actor FROM events WHERE actor IS NOT NULL) AS w
     CROSS JOIN LATERAL ${walletNamingSql("w.actor")} AS n
   ), named AS MATERIALIZED (
     SELECT e.source_key, e.kind, e.launch_id, e.coin_type, e.actor, e.occurred_at_ms, e.data, e.entry_id, e.coin_news,
-      w.account_id AS owner_id
+      ${holders ? "e.holder_min, " : ""}w.account_id AS owner_id
     FROM events e
     LEFT JOIN wallets w ON w.actor = e.actor AND e.occurred_at_ms >= w.named_from_ms
   )
@@ -188,7 +224,7 @@ function fanOut(events: string): string {
     SELECT f.follower_account_id AS account_id FROM social_follows f
     WHERE e.owner_id IS NOT NULL AND f.target_kind = 'account' AND f.target_id = e.owner_id::text
     UNION
-    SELECT w.account_id FROM social_watchlist w WHERE e.coin_news AND w.presale_id = e.coin_type
+    SELECT w.account_id FROM social_watchlist w WHERE e.coin_news AND w.presale_id = e.coin_type${holders ? HOLDERS_OF_EVENT : ""}
   ) AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE COALESCE(pref.people_you_follow, true)
@@ -197,7 +233,7 @@ function fanOut(events: string): string {
   ${DEDUPE}`;
 }
 
-const TRADE_INSERT = fanOut(TRADE_EVENTS);
+const TRADE_INSERT = fanOut(TRADE_EVENTS, true);
 
 /**
  * A graduation to the coin's followers, by the graduation job's own rule,

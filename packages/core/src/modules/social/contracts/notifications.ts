@@ -22,6 +22,8 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * Passing curves=1 on page, unread and mark-read requests includes Blast
  * curve trades (follow), 90% bonding (fill) and completed bonds (graduated).
  * Without it the legacy response and read watermark remain unchanged.
+ * Passing signals=1 on unread and mark-read requests counts signals (the rows
+ * of the Signals page, `signals.ts`) instead of notifications.
  *
  * Kinds and the switch (`social_notification_preferences`, 0059) that turns
  * each source off:

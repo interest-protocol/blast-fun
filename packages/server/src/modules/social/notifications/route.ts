@@ -10,11 +10,14 @@ import {
   SOCIAL_NOTIFICATIONS_UNREAD_ROUTE,
   type SocialNotificationUnread,
 } from "@blast/core/modules/social/contracts/notifications.ts";
+import { NOTIFICATION_SIGNALS_PARAMETER, SOCIAL_SIGNALS_ROUTE } from "@blast/core/modules/social/contracts/signals.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { z } from "zod";
 import { readSocialBody, type SocialRouteKit, type SocialRequestContext } from "../route-kit/route.ts";
 import { socialInput } from "../route-kit/validation.ts";
+import { readSignals, readUnreadSignals } from "./signals.ts";
 import {
+  decodeNotificationCursor,
   markNotificationRead,
   markNotificationsRead,
   parseNotificationPage,
@@ -36,9 +39,17 @@ async function emptyBody(request: Request): Promise<void> {
   if (body !== "" && body !== "{}") throw new SocialRouteError("invalid_request");
 }
 
-function includeCurves(context: SocialRequestContext): boolean {
-  return !context.hiddenKinds.includes("trade_buy") && !context.hiddenKinds.includes("trade_sell")
-    && new URL(context.request.url).searchParams.get("curves") === "1";
+const asks = (context: SocialRequestContext, parameter: string) => new URL(context.request.url).searchParams.get(parameter) === "1";
+
+const showsCoins = (context: SocialRequestContext) => !context.hiddenKinds.includes("trade_buy") && !context.hiddenKinds.includes("trade_sell");
+
+const includeCurves = (context: SocialRequestContext) => showsCoins(context) && asks(context, "curves");
+
+/** The unread count the caller asked for: signals (`signals=1`), else notifications. */
+async function unreadOf(db: ReadableDatabase, context: SocialRequestContext): Promise<number> {
+  const accountId = context.account!.account_id;
+  if (asks(context, NOTIFICATION_SIGNALS_PARAMETER)) return (await readUnreadSignals(db, accountId, showsCoins(context))).unread_count;
+  return readUnreadCount(db, accountId, includeCurves(context));
 }
 
 const readAllBody = z.strictObject({ through: notificationIdSchema });
@@ -70,8 +81,11 @@ async function notificationReadThrough(request: Request): Promise<string | null>
  *   from the same statement: the unread index read from the top, above the
  *   "Mark all as read" watermark.
  *
- * Metrics: `social.notifications` with `operation` (`page`, `unread`,
- * `unread_newest`, `read`, `read_all`) through `timed`, sampled for reads.
+ * - The Signals page counts in `social_notification` too. With `signals=1`
+ *   the unread and mark-read answers count signals instead of notifications.
+ *
+ * Metrics: `social.notifications` with `operation` (`page`, `signals`,
+ * `unread`, `unread_newest`, `unread_signals`, `read`, `read_all`) through `timed`, sampled for reads.
  */
 export function createSocialNotificationRoutes(dependencies: SocialNotificationRoutesDependencies) {
   const { kit, database } = dependencies;
@@ -103,24 +117,42 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
         },
       ),
     }),
+    signals: Object.freeze({
+      GET: kit.route(
+        { name: SOCIAL_SIGNALS_ROUTE, auth: "account", account: "required", bucket: "social_notification", cache: "private" },
+        async (context) => {
+          const cursor = new URL(context.request.url).searchParams.get("cursor");
+          const before = cursor === null ? null : decodeNotificationCursor(cursor);
+          const body = await timed(
+            "social.notifications",
+            () => read(context, "social.signals", (db) => readSignals(db, context.account!.account_id, before, now(), showsCoins(context))),
+            { operation: "signals" },
+            { sampleRate: 0.1 },
+          );
+          return context.json(body);
+        },
+      ),
+    }),
     unread: Object.freeze({
       GET: kit.route(
         { name: SOCIAL_NOTIFICATIONS_UNREAD_ROUTE, auth: "account", account: "required", bucket: "social_me_read", cache: "private" },
         async (context) => {
           const accountId = context.account!.account_id;
-          const curves = includeCurves(context);
-          if (new URL(context.request.url).searchParams.get(NOTIFICATION_UNREAD_NEWEST_PARAMETER) === "1") {
+          if (asks(context, NOTIFICATION_UNREAD_NEWEST_PARAMETER)) {
+            const signals = asks(context, NOTIFICATION_SIGNALS_PARAMETER);
             const body = await timed(
               "social.notifications",
-              () => read(context, "social.notifications_unread", (db) => readUnreadNewest(db, accountId, curves)),
-              { operation: "unread_newest" },
+              () => read(context, "social.notifications_unread", (db) => signals
+                ? readUnreadSignals(db, accountId, showsCoins(context))
+                : readUnreadNewest(db, accountId, includeCurves(context))),
+              { operation: signals ? "unread_signals" : "unread_newest" },
               { sampleRate: 0.05 },
             );
             return context.json(body);
           }
           const unread = await timed(
             "social.notifications",
-            () => read(context, "social.notifications_unread", (db) => readUnreadCount(db, accountId, curves)),
+            () => read(context, "social.notifications_unread", (db) => unreadOf(db, context)),
             { operation: "unread" },
             { sampleRate: 0.05 },
           );
@@ -143,7 +175,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
             () =>
               context.transaction(async (social) => {
                 if (!(await markNotificationRead(social, accountId, id, curves))) throw new SocialRouteError("not_found");
-                return readUnreadCount(social, accountId, curves);
+                return unreadOf(social, context);
               }, { label: "social.notifications_read" }),
             { operation: "read" },
           );
@@ -163,7 +195,7 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
             () =>
               context.transaction(async (social) => {
                 await markNotificationsRead(social, accountId, through, curves);
-                return readUnreadCount(social, accountId, curves);
+                return unreadOf(social, context);
               }, { label: "social.notifications_read_all" }),
             { operation: "read_all" },
           );

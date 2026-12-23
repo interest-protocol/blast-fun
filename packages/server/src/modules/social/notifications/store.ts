@@ -11,6 +11,7 @@ import {
   NOTIFICATION_PAGE_DEFAULT_LIMIT,
   NOTIFICATION_PAGE_MAX_LIMIT,
   NOTIFICATION_UNREAD_CAP,
+  type SocialNotification,
   type SocialNotificationPage,
   type SocialNotificationUnreadNewest,
 } from "@blast/core/modules/social/contracts/notifications.ts";
@@ -53,19 +54,22 @@ const STILL_NAMED = `(n.actor_account_id IS NULL OR (
     ))))`;
 
 /** The account's "Mark all as read" watermark (0 before the first). */
-const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM social_notification_reads r WHERE r.account_id = $1)";
+export const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM social_notification_reads r WHERE r.account_id = $1)";
 
-const LAUNCH_COIN = `(
-    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url
+/** The shown Blast coin of the row aliased `n`, by its `launch_id`. */
+export const LAUNCH_COIN = `(
+    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url, c.decimals
     FROM chain_read_v1.pools curve
     JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
     WHERE curve.pool_key = 'blast_curve:' || n.launch_id AND curve.venue = 'blast_curve'
       AND ${liveOriginSql("curve.coin_type", "curve.quote_type")}
       AND c.decimals IS NOT NULL)`;
 
-const CURVE_THROUGH = "(SELECT COALESCE(max(r.curve_read_through), 0) FROM social_notification_reads r WHERE r.account_id = $1)";
+/** The same watermark for coin rows, which only clients asking for coins move. */
+export const CURVE_THROUGH = "(SELECT COALESCE(max(r.curve_read_through), 0) FROM social_notification_reads r WHERE r.account_id = $1)";
 
-const PAGE_SQL = `
+/** Every shown notification of account `$1` with what its words need; `$2` includes coins. A caller adds its own bound. */
+const SHOWN_ROWS = `
   SELECT n.notification_id::text AS id, n.kind, n.presale_id, n.launch_id, c.name AS coin_name, c.symbol AS coin_symbol,
     c.icon_url AS coin_icon_url, c.coin_type, n.occurred_at_ms::text AS occurred_at_ms, n.data,
     (n.read_at IS NOT NULL OR n.notification_id <= CASE WHEN n.launch_id IS NULL THEN through.id ELSE ${CURVE_THROUGH} END) AS read,
@@ -80,15 +84,19 @@ const PAGE_SQL = `
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
   LEFT JOIN social_account_identities i ON i.account_id = n.actor_account_id
-  LEFT JOIN LATERAL ${LAUNCH_COIN} c ON $5::boolean
+  LEFT JOIN LATERAL ${LAUNCH_COIN} c ON $2::boolean
   LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = n.presale_id
   LEFT JOIN ${displayPriceOf("p.sale_token", "n.kind = 'call_up'")} price ON TRUE
   WHERE n.account_id = $1
     AND (n.kind = 'referral_paid' OR p.presale_id IS NOT NULL OR c.coin_type IS NOT NULL)
-    AND ($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))
-    AND ${STILL_NAMED}
+    AND ${STILL_NAMED}`;
+
+const PAGE_SQL = `${SHOWN_ROWS}
+    AND ($3::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($3::bigint, $4::bigint))
   ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
-  LIMIT $4`;
+  LIMIT $5`;
+
+const BY_ID_SQL = `${SHOWN_ROWS} AND n.notification_id = ANY($3::bigint[])`;
 
 /**
  * An account's unread, shown notifications (`n`), shared by the count and the
@@ -197,10 +205,10 @@ export async function readNotificationItems(
 ): Promise<Pick<SocialNotificationPage, "items" | "next_cursor">> {
   const result = await db.read<NotificationRow>(PAGE_SQL, [
     accountId,
+    curves,
     page.before?.occurredAtMs ?? null,
     page.before?.id ?? null,
     page.limit + 1,
-    curves,
   ]);
   const rows = result.rows.slice(0, page.limit);
   const last = rows.at(-1);
@@ -209,6 +217,19 @@ export async function readNotificationItems(
     next_cursor:
       result.rows.length > page.limit && last ? encodeNotificationCursor({ occurredAtMs: Number(last.occurred_at_ms), id: last.id }) : null,
   };
+}
+
+/** The named notifications of `accountId` that it may still see, by ID. */
+export async function readNotificationsById(
+  db: ReadableDatabase,
+  accountId: string,
+  ids: readonly string[],
+  nowMs: number,
+  curves: boolean,
+): Promise<ReadonlyMap<string, SocialNotification>> {
+  if (ids.length === 0) return new Map();
+  const { rows } = await db.read<NotificationRow>(BY_ID_SQL, [accountId, curves, ids]);
+  return new Map(rows.map((row) => [row.id, renderNotification(row, nowMs)]));
 }
 
 /** A page with the unread count (two statements, which may run concurrently on separate connections). */
