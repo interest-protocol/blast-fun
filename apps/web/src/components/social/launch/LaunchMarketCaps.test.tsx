@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CREATE_QUOTES, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { priceQuery } = await import("../prices/price-client.ts");
+const { LaunchMarketCaps } = await import("./LaunchMarketCaps.tsx");
+const { initialLaunchState } = await import("./launch-store.ts");
+
+const WAL = CREATE_QUOTES.find((quote) => quote.symbol === "WAL")!.quote_type;
+const rules = {
+  meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+  creation_fee: "0", protocol_fee_share_bps: 6_500, pool_fee_meme_bps: 5_000, pool_fee_quote_bps: 1_500,
+  quotes: [CREATE_SUI_QUOTE_TYPE, WAL], cetus_tiers: {}, bluefin_options: { status: "ready" as const, min_tick: -443_636, max_tick: 443_636 },
+};
+
+/** The market caps on screen while the rate is read, and once it is there or the read has failed. */
+async function capsAround(t: { after: (done: () => Promise<void>) => void }, usd: string | null, quote = CREATE_SUI_QUOTE_TYPE) {
+  const answer = Promise.withResolvers<void>();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    await answer.promise;
+    return new Response(null, { status: 503 });
+  };
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = realFetch; });
+  const { draft } = initialLaunchState({ rules, publish: { available: true, reasons: [] } });
+  const state = { draft: { ...draft, quote_type: quote, virtual_quote: 268, graduation_target: 759 } };
+  await act(async () => root.render(withQueryClient(client, <LaunchMarketCaps rules={rules} state={state} />)));
+  const read = () => [...container.querySelectorAll("dl")[0]!.querySelectorAll("dd")].map((cell) => [...cell.childNodes]
+    .filter((node) => (node as Element).getAttribute?.("aria-hidden") !== "true").map((node) => node.textContent).join(""));
+  const waiting = read();
+  if (usd === null) await act(async () => { answer.resolve(); await settleQueries(client); });
+  else {
+    client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: quote, window: "1h" }).queryKey, () => ({
+      presale_id: null, coin_type: quote, tier: "5m", from_ms: 0, points: [], price_usd: usd, price_as_of_ms: Date.now(),
+      price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+    }));
+    await waitFor(() => read()[0] !== "", "the market caps");
+  }
+  return { waiting, done: read() };
+}
+
+test("market caps hold their place while the dollar rate is read, and are never shown in the coin first", async (t) => {
+  const { waiting, done } = await capsAround(t, "0.5");
+  assert.deepEqual(waiting, ["", "", ""]);
+  assert.deepEqual(done, ["$164", "$2.4K", "$1.9K"]);
+});
+
+test("with no dollar rate to be had, each market cap names its coin", async (t) => {
+  assert.deepEqual((await capsAround(t, null)).done, ["327 SUI", "4.8K SUI", "3.8K SUI"]);
+  for (const cap of (await capsAround(t, null, WAL)).done) assert.match(cap, /^[\d.]+K? WAL$/);
+});

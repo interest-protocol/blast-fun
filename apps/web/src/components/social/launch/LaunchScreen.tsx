@@ -231,7 +231,13 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
 
 /** `/launch` with its rules still on their way: the frame streams first and the form follows. */
 export function LaunchRoute({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
-  return <Suspense fallback={<LaunchLoading />}><LaunchContext context={context} /></Suspense>;
+  return <><LaunchRate /><Suspense fallback={<LaunchLoading />}><LaunchContext context={context} /></Suspense></>;
+}
+
+/** The pair's dollar rate, asked for as the page opens: the form's first figures are in dollars. */
+function LaunchRate() {
+  useLaunchQuote(useLaunchState().draft.quote_type);
+  return null;
 }
 
 function LaunchContext({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
