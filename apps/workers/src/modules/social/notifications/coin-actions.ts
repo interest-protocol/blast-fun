@@ -109,23 +109,27 @@ type ActivityRow = Readonly<{ c: string; t: number; e: number; p: number; ts: st
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
-/** Sales in any state but cancelled, which sold nothing: the presale pipeline may be behind the coin's first trades. */
-const SALES = `(SELECT * FROM ${SHOWN_PRESALES} known WHERE known.lifecycle <> 'cancelled')`;
+/** The presales a coin can have begun as: a cancelled one sold nothing. */
+export const COIN_SALES = `(SELECT * FROM ${SHOWN_PRESALES} known WHERE known.lifecycle <> 'cancelled')`;
+
+/** Every coin with a curve, as a launch: its curve's pool id (`BLAST_LAUNCH_COINS.launch_id`). */
+const CURVE_COINS = `(
+    SELECT curve.coin_type, curve.pool_id AS coin_key, curve.pool_id AS launch_id, NULL::text AS presale_id,
+      NULL::text AS sale_creator, NULL::int AS sale_decimals
+    FROM chain_read_v1.pools curve WHERE curve.venue = 'blast_curve' AND ${LAUNCH_ID})`;
 
 /**
  * Every Blast coin that trades, by what it began as. `coin_key` is that and
- * the coin's page: a launch (its curve's pool id, `BLAST_LAUNCH_COINS.launch_id`)
- * or a presale, which wins as it does on Home. A graduated coin keeps its curve
- * pool row, so its venue trades find it too (`data.dex` says so).
+ * the coin's page: a launch or a presale, which wins as it does on Home. A
+ * graduated coin keeps its curve pool row, so its venue trades find it too
+ * (`data.dex` says so).
  */
 const BLAST_COINS = `(
-    SELECT curve.coin_type, curve.pool_id AS coin_key, curve.pool_id AS launch_id, NULL::text AS presale_id,
-      NULL::text AS sale_creator, NULL::int AS sale_decimals
-    FROM chain_read_v1.pools curve WHERE curve.venue = 'blast_curve' AND ${LAUNCH_ID}
-      AND NOT EXISTS (SELECT 1 FROM ${SALES} sale WHERE sale.sale_token = curve.coin_type)
+    SELECT curve.* FROM ${CURVE_COINS} curve
+    WHERE NOT EXISTS (SELECT 1 FROM ${COIN_SALES} sale WHERE sale.sale_token = curve.coin_type)
     UNION ALL
     SELECT sale.sale_token, sale.presale_id, NULL, sale.presale_id, sale.creator, sale.sale_decimals::int
-    FROM ${SALES} sale)`;
+    FROM ${COIN_SALES} sale)`;
 
 const COIN_TRADE = `chain_read_v1.activity a
   JOIN ${BLAST_COINS} coin ON coin.coin_type = a.coin_type`;
@@ -345,8 +349,8 @@ const GRADUATED_INSERT = `${INSERT}
   ${DEDUPE}`;
 
 /** A Blast coin and its roles, for an event that names the coin by type (`coinType`). */
-function coinOf(coinType: string): string {
-  return `JOIN ${BLAST_COINS} coin ON coin.coin_type = ${coinType}
+function coinOf(coinType: string, coins = BLAST_COINS): string {
+  return `JOIN ${coins} coin ON coin.coin_type = ${coinType}
   ${ROLES}`;
 }
 
@@ -361,7 +365,7 @@ const LAUNCH_EVENTS = `
 
 /**
  * A launchpad event of type `name` inside (`$1`, `$2`], of package `$3`, from
- * the transactions' native evidence, with its Blast coin: the event's first
+ * the transactions' native evidence, with its curve's coin: the event's first
  * type argument (`Event<Meme, Quote>`). Only the defining module can emit an
  * event type, so matching the launchpad's package rules out look-alikes. `ev`
  * is the event and `e` its transaction.
@@ -369,9 +373,9 @@ const LAUNCH_EVENTS = `
 function launchpadEvents(name: string, joins = ""): string {
   return `chain_read_v1.transaction_evidence e
   CROSS JOIN LATERAL jsonb_array_elements(e.events) AS ev
-  ${coinOf("substring(ev->>'eventType' from '<([^,<>]+)')")}
+  ${coinOf("substring(ev->>'eventType' from '<([^,<>]+)')", CURVE_COINS)}
   ${joins}
-  WHERE e.checkpoint > $1::bigint AND e.checkpoint <= $2::bigint AND e.success AND coin.launch_id IS NOT NULL
+  WHERE e.checkpoint > $1::bigint AND e.checkpoint <= $2::bigint AND e.success
     AND split_part(ev->>'eventType', '<', 1) = $3::text || '::events::${name}'`;
 }
 
@@ -517,7 +521,8 @@ async function tradeStep(
     await writeStepCursor(tx, TRADE_CURSOR, atBound);
     return {};
   }
-  if (cursor.c >= bounds.checkpoint && cursor.t === SLOT_MAX && cursor.e === SLOT_MAX && cursor.p === SLOT_MAX) return {};
+  if (cursor.c > bounds.checkpoint) return {};
+  if (cursor.c === bounds.checkpoint && cursor.t === SLOT_MAX && cursor.e === SLOT_MAX && cursor.p === SLOT_MAX) return {};
   const from = [cursor.ts, bounds.checkpoint, cursor.c, cursor.t, cursor.e, cursor.p] as const;
   const { rows } = await tx.read<ActivityRow>(BATCH_END, [...from, config.batchSize]);
   let end = rows[0] ? cursorOf(rows[0]) : atBound;
@@ -580,14 +585,15 @@ export function coinActionSteps(config: CoinActionStepsConfig): readonly SocialW
   ];
   const network = [config.network];
   return Object.freeze([
-    // Trades and pools are the market pipeline's, so its watermark bounds both reads.
-    { name: "notify-coin-trades", pipeline: "market", run: (tx, bounds) => tradeStep(tx, bounds!, config) },
+    // Trades and pools are the market pipeline's, so its watermark bounds both reads. A step
+    // that asks which coins began as a presale also waits for the presale pipeline.
+    { name: "notify-coin-trades", pipeline: "market", requiredPipelines: ["market", "presale"], run: (tx, bounds) => tradeStep(tx, bounds!, config) },
     { name: "notify-coin-graduations", pipeline: "market", run: (tx, bounds) => rangeStep(tx, "notify-coin-graduations", bounds!, [{ sql: GRADUATED_INSERT }]) },
     { name: "notify-launch-actions", pipeline: "market", run: (tx, bounds) => rangeStep(tx, "notify-launch-actions", bounds!, launchInserts) },
     // Vesting and receipts have their own projections: each step stops at what they cover.
-    { name: "notify-vesting", pipeline: "market", run: (tx, bounds) => rangeStep(tx, "notify-vesting", bounds!, [{ sql: VESTING_INSERT }], { sql: VESTING_HIGH, parameters: network }) },
+    { name: "notify-vesting", pipeline: "market", requiredPipelines: ["market", "presale"], run: (tx, bounds) => rangeStep(tx, "notify-vesting", bounds!, [{ sql: VESTING_INSERT }], { sql: VESTING_HIGH, parameters: network }) },
     ...(config.notifyTransfers
-      ? [{ name: "notify-transfers", pipeline: "market", run: (tx, bounds) => rangeStep(tx, "notify-transfers", bounds!, [{ sql: TRANSFER_INSERT }], { sql: TRANSFER_HIGH, parameters: network }) }] satisfies SocialWorkerStep[]
+      ? [{ name: "notify-transfers", pipeline: "market", requiredPipelines: ["market", "presale"], run: (tx, bounds) => rangeStep(tx, "notify-transfers", bounds!, [{ sql: TRANSFER_INSERT }], { sql: TRANSFER_HIGH, parameters: network }) }] satisfies SocialWorkerStep[]
       : []),
   ] satisfies SocialWorkerStep[]);
 }
