@@ -2666,6 +2666,18 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
       ],
     });
+    // Trading minutes from nine days back: D95's four (one without a price), D90's 25, and one each for D99, whose day
+    // holds no price, and T50, whose day holds two.
+    const pastFrom = Math.floor((now - 9 * DAY) / MINUTE) * MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES
+      ($1, $4::bigint, 0.00002), ($1, $4::bigint + 60000, 0), ($1, $4::bigint + 7200000, 0.00003), ($1, $4::bigint + 86400000, 0.00004),
+      ($2, $4::bigint, 0.00002), ($3, $4::bigint, 0.00002)`, [`blast_curve:${hex("e950")}`, `blast_curve:${hex("e990")}`, `blast_curve:${hex("e450")}`, pastFrom]);
+    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) SELECT $1, $2::bigint + n * 60000, 1 FROM generate_series(0, 24) n",
+      [`blast_curve:${hex("e900")}`, pastFrom]);
+    // On the half hours the day line keeps.
+    const bucket = (ago: number) => Math.floor((now - ago) / (30 * MINUTE)) * 30 * MINUTE;
+    await seedChainRead(admin, { price_history: [2 * HOUR, HOUR].map((ago) => (
+      { coin_type: traded, resolution: "5m" as const, bucket_ms: bucket(ago), usd_price: "0.00001", as_of_ms: bucket(ago), source: "pool" as const })) });
     const orbit = coinOf(P.orbit, "ORBIT");
     await seedChainRead(admin, {
       coin_holder_history: [
@@ -2724,6 +2736,12 @@ test("App Home: New and Bonding rank by fill, and rows carry links and the lates
     assert.equal(row("D90").last_trade_ms, null);
     assert.equal(row("T50").last_trade_ms, now - MINUTE);
     assert.equal(page.columns.new[1]?.last_trade_ms, now - 10 * MINUTE);
+    // Where the day has no line to draw, the row brings its last trading minutes, in its quote coin.
+    assert.deepEqual(row("D95").past_line, { from_ms: pastFrom, closes_bps: [5_000, 7_500, 10_000] });
+    assert.deepEqual(row("D90").past_line, { from_ms: pastFrom + MINUTE, closes_bps: Array(24).fill(10_000) }, "the newest 24 minutes");
+    assert.deepEqual(row("D99").past_line, { from_ms: pastFrom, closes_bps: [10_000] }, "it traded today, but its day holds no price");
+    assert.deepEqual([row("T50").spark.length, row("T50").past_line], [2, undefined], "it traded today and its day has a line");
+    assert.equal(row("D85").past_line, undefined, "nobody ever traded it");
     // Every window reads; a window off the list is refused.
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.activity.window === "1h"), "each row's activity is the page's window");
     for (const window of ["5m", "6h", "24h"]) {

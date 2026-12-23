@@ -42,6 +42,7 @@ import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
 import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
+import { pastLineOf, readPastLines } from "./past-lines.ts";
 
 /**
  * Launches reads its own New and Bonding bases and Discover's whole list, which also holds the
@@ -386,7 +387,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
   const sourceOf = (column: AppHomeColumn, { facts }: Candidate): AppHomeColumn => isPresaleNotTrading(facts) ? "graduated" : column;
   const candidatesFrom = (source: AppHomeColumn) =>
     APP_HOME_COLUMNS.flatMap((column) => columns[column].filter((candidate) => sourceOf(column, candidate) === source));
-  const [assembled, details, heat, recentVolume, creators, madeFor, pros] = await Promise.all([
+  const [assembled, details, heat, recentVolume, creators, madeFor, pros, pastLines] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
@@ -407,6 +408,8 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
+    readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica,
+      picked.flatMap(({ facts }) => livePoolKey(facts) ?? [])), null), { window }),
   ]);
   const byKey = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) =>
     [column, new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]))])) as Record<AppHomeColumn, Map<string, HomeCoin>>;
@@ -424,6 +427,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
         // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
         ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
+        ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
       }, oldest.bounds.clockMs)];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
