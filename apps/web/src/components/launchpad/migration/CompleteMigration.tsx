@@ -356,14 +356,16 @@ const PENDING_FACTS = {
 function ReviewSkeleton({ venue }: Readonly<{ venue: string }>) {
   const facts = PENDING_FACTS[venue.toLowerCase().includes("cetus") ? "cetus" : "bluefin"];
   return (
-    <SkeletonRegion className={styles.reviewPending} label="Checking the migration on Sui">
-      <ReviewLayout
-        facts={facts.map(([label, value]) => ({ key: label, label: <SkeletonText>{label}</SkeletonText>, value: <SkeletonText>{value}</SkeletonText> }))}
-        actions={<>
-          <KitButton variant="primary" className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
-          <KitButton disabled><SkeletonText>Cancel</SkeletonText></KitButton>
-        </>}
-      />
+    <SkeletonRegion label="Checking the migration on Sui">
+      <div aria-hidden="true" className={styles.reviewPending}>
+        <ReviewLayout
+          facts={facts.map(([label, value]) => ({ key: label, label: <SkeletonText>{label}</SkeletonText>, value: <SkeletonText>{value}</SkeletonText> }))}
+          actions={<>
+            <KitButton variant="primary" className={styles.primary} size="xl" disabled><SkeletonText>Approve and sign</SkeletonText></KitButton>
+            <KitButton disabled><SkeletonText>Cancel</SkeletonText></KitButton>
+          </>}
+        />
+      </div>
     </SkeletonRegion>
   );
 }

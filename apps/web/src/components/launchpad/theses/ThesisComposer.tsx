@@ -29,7 +29,7 @@ export function ThesisComposer(props: Props) {
     enabled: active,
   }, useAppQueryClient());
   if (gate.sessionPending || viewer.signingOut || (active && query.isPending)) {
-    return <KitButton className={toolbar.action} disabled loading loadingLabel="Checking wallet"><PlusIcon />Write a thesis</KitButton>;
+    return <KitButton className={toolbar.action} disabled icon={<PlusIcon />} loading loadingLabel="Checking wallet">Write a thesis</KitButton>;
   }
   if (!active) return <KitButtonLink className={toolbar.action} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to post a thesis</KitButtonLink>;
   const wallet = query.data;

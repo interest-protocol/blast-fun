@@ -100,13 +100,15 @@ function LaunchRow({ item, onChoose }: Readonly<{ item: LaunchMatch; onChoose: (
 }
 
 /** The first group on its way, under its own heading and in a launch row's own grid. The status line above already names the search. */
-function SearchSkeleton() {
+function SearchSkeleton({ query }: Readonly<{ query: string }>) {
+  // An ID or address answers in its own group first; words answer in Coins.
+  const info = GROUP_INFO[query.trim().startsWith("0x") ? "onchain" : "coins"];
   return (
     <div aria-hidden="true" className={styles.results}>
       <div className={styles.group}>
         <div className={styles.groupHeader}>
-          <div className={styles.groupTitle}><SkeletonText>{GROUP_INFO.coins.label}</SkeletonText></div>
-          <p className={clsx(styles.order, styles.pendingWrap)}><SkeletonText>{GROUP_INFO.coins.order}</SkeletonText></p>
+          <div className={styles.groupTitle}><SkeletonText>{info.label}</SkeletonText></div>
+          <p className={clsx(styles.order, styles.pendingWrap)}><SkeletonText>{info.order}</SkeletonText></p>
         </div>
         <ol className={styles.list}>
           {[0, 1, 2].map((row) => (
@@ -270,7 +272,7 @@ export function SearchResults({
     case "idle":
       return null;
     case "searching":
-      return <SearchSkeleton />;
+      return <SearchSkeleton query={view.query} />;
     case "invalid":
       return null;
     case "failed":
