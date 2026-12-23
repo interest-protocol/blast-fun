@@ -5,7 +5,7 @@ import { toast as sonner } from "sonner";
 
 import type { SocialProfileEdit } from "@blast/core/modules/social/contracts/profile-page.ts";
 
-import { installTestDom, setInputValue, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ProfileEditField } from "./edit-profile.ts";
 import type { ProfileEditDraft } from "./EditProfileSheet";
 
@@ -35,7 +35,7 @@ const EDIT: SocialProfileEdit = { display_name: "Kai Moreno", picture: "upload",
 
 type Calls = { saves: ProfileEditDraft[]; closes: number };
 
-async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, field?: ProfileEditField): Promise<Calls> {
+async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, avatarUrl: string | null = null, onSave?: (draft: ProfileEditDraft) => Promise<string | null>, loadError?: string, onReopen?: () => void, field?: ProfileEditField, onReload?: () => void): Promise<Calls> {
   const calls: Calls = { saves: [], closes: 0 };
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -51,6 +51,7 @@ async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, a
           initial={initial}
           loadError={loadError}
           onClose={() => void calls.closes++}
+          onReload={onReload}
           onReopen={onReopen}
           onSave={async (draft) => {
             calls.saves.push(draft);
@@ -72,6 +73,13 @@ async function mount(t: TestContext, initial: SocialProfileEdit | null = EDIT, a
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]') as TestElement;
 const buttonNamed = (name: string) => [...sheet().querySelectorAll("button")].find((b) => b.textContent.trim() === name) ?? null;
 const save = () => buttonNamed("Save");
+/** The sheet's main button, whatever it says. */
+const main = () => sheet().querySelector<HTMLButtonElement>(".k-btn.xl.block")!;
+/** It says why the draft cannot be saved, in place of "Save". */
+const blockedBy = (reason: string) => {
+  assert.equal(main().textContent, reason);
+  assert.equal(save(), null);
+};
 
 async function click(element: TestElement | null): Promise<void> {
   assert.ok(element !== null, "the control is on the sheet");
@@ -97,7 +105,7 @@ test("a rejected save keeps the draft open, reports the uncertain result, and pe
   await click(save());
   assert.equal(calls.closes, 0);
   assert.ok(sheet().textContent.includes("The update could not be confirmed. Check your profile and try again."));
-  assert.equal(save()!.hasAttribute("disabled"), false);
+  assert.equal(isOff(save()!), false);
   assert.equal((sheet().querySelector("#edit-profile-name") as TestElement & { value: string }).value, "Kai New");
   await click(save());
   assert.equal(calls.closes, 1);
@@ -146,7 +154,8 @@ test("OA-44: the gate's copy and structure: 89px avatar with the upload badge, t
 
   assert.equal(s.querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "Your handle stays @kaimoreno.");
   assert.doesNotMatch(s.textContent, /\d+\/32/, "no character counter");
-  assert.equal(save()!.hasAttribute("disabled"), true, "nothing changed yet");
+  blockedBy("No changes yet");
+  assert.ok(isOff(main()));
 });
 
 test("OA-44: the avatar opens the file picker from the keyboard, as the gate's `label.ep-av` (Enter and Space)", async (t) => {
@@ -165,7 +174,12 @@ test("OA-44: an empty name says the gate's line and cannot be saved; a new name 
   const msg = sheet().querySelector<HTMLElement>("#edit-profile-name-msg")!;
   assert.equal(msg.textContent, "Your name can’t be empty.");
   assert.equal(msg.getAttribute("data-tone"), "bad");
-  assert.equal(save()!.hasAttribute("disabled"), true);
+  blockedBy("Enter a name");
+  await click(main());
+  assert.equal(document.activeElement?.id, "edit-profile-name", "a press goes to the field");
+  await typeName("K".repeat(33));
+  blockedBy("Shorten your name");
+  assert.deepEqual(calls.saves, []);
 
   await typeName("Kai M");
   assert.equal(sheet().querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "Your handle stays @kaimoreno.");
@@ -187,15 +201,15 @@ test("the bio field explains its limit and an empty draft clears a saved bio", a
     bio.dispatchEvent(testEvent("input", { bubbles: true }));
   });
   assert.equal(bio.getAttribute("aria-invalid"), "true");
-  assert.equal(save()!.hasAttribute("disabled"), true);
-  const hintId = save()!.getAttribute("aria-describedby");
+  blockedBy("Shorten your thesis");
+  const hintId = bio.getAttribute("aria-describedby");
   assert.equal(sheet().querySelector(`#${hintId} [aria-live="polite"]`)?.textContent, "Use at most 160 characters.");
 
   await act(async () => {
     setInputValue(bio, "");
     bio.dispatchEvent(testEvent("input", { bubbles: true }));
   });
-  assert.equal(save()!.hasAttribute("disabled"), false);
+  assert.equal(isOff(save()!), false);
   await click(save());
   assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, bio: "" }]);
 });
@@ -217,16 +231,19 @@ test("the links take a name or a pasted address, send only what changed, and say
   await type("youtube", "https://example.com/@kai");
   assert.equal(field("youtube").getAttribute("aria-invalid"), "true");
   assert.equal(sheet().querySelector("#" + field("youtube").getAttribute("aria-describedby"))?.textContent, "YouTube: use your name there or a link to your profile.");
-  assert.equal(save()!.hasAttribute("disabled"), true);
+  blockedBy("Check the YouTube link");
+  await click(main());
+  assert.equal(document.activeElement, field("youtube"));
 
   await type("telegram", "two words");
   assert.equal(sheet().querySelector("#edit-profile-links-msg")?.textContent, "Telegram and YouTube: use your name there or a link to your profile.");
+  blockedBy("Check the Telegram link");
 
   assert.equal(field("pump").getAttribute("aria-describedby"), null, "a field that is fine does not announce another's mistake");
   await type("youtube", "https://www.youtube.com/@kai/videos");
   await type("telegram", "");
   await type("pump", " @kai_pump ");
-  assert.equal(save()!.hasAttribute("disabled"), false);
+  assert.equal(isOff(save()!), false);
   await click(save());
   assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, links: { telegram: "", youtube: "@kai", pump: "kai_pump" } }]);
 });
@@ -253,7 +270,7 @@ test("OA-13 kept by OA-44: Remove photo stages the generated avatar and saves it
   assert.equal(buttonNamed("Remove photo"), null, "nothing left to remove");
   assert.ok(buttonNamed("Use X photo"));
   assert.equal(sheet().querySelector<HTMLElement>(".av.s89 img"), null, "the generated avatar, not a photo");
-  assert.equal(save()!.hasAttribute("disabled"), false);
+  assert.equal(isOff(save()!), false);
 
   await click(save());
   await act(async () => motion.finishAll());
@@ -284,7 +301,7 @@ test("while its read loads, the sheet draws the page's avatar, not the generated
   await mount(t, null, X_PHOTO);
   assert.equal(sheet().querySelector(".av.s89 img")!.getAttribute("src"), X_PHOTO);
   assert.ok(sheet().querySelector("#edit-profile-name")!.hasAttribute("disabled"));
-  assert.ok(save()!.hasAttribute("disabled"));
+  assert.ok(isOff(save()!));
 });
 
 test("a loaded profile with its photo removed overrides the page's old avatar", async (t) => {
@@ -313,7 +330,7 @@ test("social accounts can edit their saved callsign", async (t) => {
     setInputValue(field, "new_pilot");
     field.dispatchEvent(testEvent("input", { bubbles: true }));
   });
-  assert.equal(save()!.hasAttribute("disabled"), true);
+  assert.ok(isOff(save()!), "until the server says it is free");
   await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
   assert.equal(line(), "Available. Your old links still work.");
   await click(save());
@@ -325,7 +342,44 @@ test("a failed profile read shows its diagnostic without enabling a save", async
   await mount(t, null, null, undefined, "Your profile could not load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
   assert.match(sheet().textContent, /Code: service_unavailable/);
   assert.match(sheet().textContent, /Reference: profile-read-213/);
-  assert.equal(save()!.hasAttribute("disabled"), true);
+  blockedBy("Your profile can’t be edited here");
+  assert.ok(isOff(main()));
+});
+
+test("a profile that did not load is read again from the button", async (t) => {
+  let reads = 0;
+  await mount(t, null, null, undefined, "Your profile could not load.", undefined, undefined, () => void reads++);
+  blockedBy("Your profile didn’t load. Try again");
+  await click(main());
+  assert.equal(reads, 1);
+});
+
+test("the button says what the call sign needs, and checks again when a check failed", async (t) => {
+  const calls = await mount(t, { ...EDIT, callsign: "kaimoreno", callsign_editable: true });
+  const field = sheet().querySelector("#blast-callsign") as TestElement & { type: string };
+  field.type = "text";
+  const type = async (value: string) => {
+    await act(async () => {
+      setInputValue(field, value);
+      field.dispatchEvent(testEvent("input", { bubbles: true }));
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
+  };
+  let answer: () => Response = () => { throw new TypeError("offline"); };
+  t.mock.method(globalThis, "fetch", async () => answer());
+  await type("");
+  blockedBy("Enter a call sign");
+  await type("_");
+  blockedBy("Check the call sign");
+  await click(main());
+  assert.equal(document.activeElement?.id, "blast-callsign");
+  await type("new_pilot");
+  blockedBy("Couldn’t check the call sign. Try again");
+  answer = () => Response.json({ available: false, reason: "reserved" });
+  await click(main());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 460)));
+  blockedBy("Choose another call sign");
+  assert.deepEqual(calls.saves, []);
 });
 
 test("cancelling the photo picker or dismissing a staged picture preserves the current photo without saving", async (t) => {
@@ -333,7 +387,7 @@ test("cancelling the photo picker or dismissing a staged picture preserves the c
   const input = sheet().querySelector('input[type="file"]')!;
   await act(async () => input.dispatchEvent(testEvent("change", { bubbles: true })));
   assert.equal(sheet().querySelector(".av.s89 img")!.getAttribute("src"), UPLOADED);
-  assert.equal(save()!.hasAttribute("disabled"), true);
+  blockedBy("No changes yet");
   await click(buttonNamed("Use X photo"));
   await click(sheet().querySelector('[aria-label="Close"]'));
   assert.equal(calls.closes, 1);

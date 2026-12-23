@@ -174,7 +174,7 @@ function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; link
   }
 
   return <CoinLinksForm fields={LINK_FIELDS} values={values} errors={errors} saving={saving} message={message}
-    canSave={changed && !Object.values(errors).some(Boolean)}
+    changed={changed}
     onChange={(key, value) => {
       setValues((current) => ({ ...current, [key]: linkInputValue(key as LinkKey, value) }));
       setMessage("");

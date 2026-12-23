@@ -88,7 +88,7 @@ test("UI-06 (§6.3): the gold card sums the known parts; an unavailable part mak
 
 test("UI-06 (OA-14, OA-44): the edit sheet's name rule and its copy, the gate's hint and empty line, and the refusals", () => {
   assert.deepEqual(nameCheck("  Kai   Moreno ", "kaimoreno"), { state: "ok", length: 10, message: "Your handle stays @kaimoreno." });
-  assert.deepEqual(nameCheck("   ", "kaimoreno"), { state: "bad", length: 0, message: "Your name can’t be empty." });
+  assert.deepEqual(nameCheck("   ", "kaimoreno"), { state: "bad", length: 0, message: "Your name can’t be empty.", action: "Enter a name" });
   assert.equal(nameCheck("x".repeat(33), "kaimoreno").state, "bad");
   assert.equal(nameCheck("Kai\u200bMoreno", "kaimoreno").state, "bad");
   assert.equal(nameCheck("🚀".repeat(32), "kaimoreno").state, "ok");
