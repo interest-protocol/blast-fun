@@ -725,6 +725,12 @@ function SaleHeaderFacts({ content, market, price, charted }: Readonly<{ content
   return <CoinHeaderFactRow facts={content.facts} coinType={charted && market ? market.coin_type : null} price={price} high={content.recordedHigh} tradeId={content.tradeId} />;
 }
 
+/** Still on its way (undefined, a skeleton), or none: the read found no price, or no chart can price the pool. */
+const missingFigure = (pending: boolean, empty: boolean, uncharted: boolean) => pending && !empty && !uncharted ? undefined : NO_VALUE;
+
+/** A price shown in the quote coin does not end the cap's own wait for its dollar rate. */
+const missingCap = (missing: string | undefined, priced: boolean, rateReading = false) => priced && rateReading ? undefined : missing;
+
 function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, coinHeader, facts }: Readonly<{
   coinHeader: boolean; facts?: ReactNode;
   market: HomeCoinMarket; symbol: string; headline: SaleHeadline; activity: ReactNode; showCurrency: boolean;
@@ -742,9 +748,8 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   // While the rate is read on a page with a supply, the market cap leads as a skeleton.
   const tradeId = shown?.quiet ? null : shown?.cursor ?? null;
   // A read that found no price, or a pool without a chart (`showCurrency`), has nothing on its way.
-  const missing = timing.pending && !priceEmpty && !showCurrency ? undefined : NO_VALUE;
-  // A price shown in the quote coin does not end the cap's own wait for its dollar rate.
-  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, shown && currency?.reading ? undefined : missing);
+  const missing = missingFigure(timing.pending, priceEmpty, showCurrency);
+  const cap = presaleCap(caps, leads, shown, held ? last : null, tradeId, missingCap(missing, shown !== null, currency?.reading));
   return <MarketPriceRow coinHeader={coinHeader} delayed={delayed} showCurrency={showCurrency} priceNamesUnit={shown != null}
     activity={activity} facts={facts}
     timing={timing}

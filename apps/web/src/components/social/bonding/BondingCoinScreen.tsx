@@ -340,6 +340,12 @@ function CoinOrdersLink({ currency, price, ...props }: Omit<Parameters<typeof us
   return useCoinOrdersLink({ ...props, quoteUsd: currency?.rate ?? null, quotePerToken });
 }
 
+/** The headline has no price it may show yet: the read is out, is older than the viewer's own trade, or waits for its units or its rate. */
+function pricePending(read: ChartPriceRead | null, units: PriceUnits | null, ratePending: boolean): boolean {
+  if (!read) return true;
+  return read.price !== null && (read.behindFence === true || !units || ratePending);
+}
+
 function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, dayPeriod = "24h", coinType = null, quoteType, facts, priced = true }: Readonly<{
   /** False when the page knows no pool to read a price from, so none is on its way. */
   priced?: boolean;
@@ -350,11 +356,12 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const last = useLastPrice(price);
   const currency = useCoinPriceCurrency();
   const delayed = usePriceDelay(units?.coinType ?? null, read);
-  const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
-  const { cap, capUsd } = useCapFigure(units, price, last, tradeId, pending && priced);
+  const pending = pricePending(read, units, currency?.pending === true);
+  const waiting = pending && priced;
+  const { cap, capUsd } = useCapFigure(units, price, last, tradeId, waiting);
   useCoinTabTitle(units?.symbol, capUsd);
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(pending && priced)}
+  return <MarketPriceRow coinHeader delayed={delayed} priceLabel="Current pool price" price={price != null && units && !currency?.pending ? <PriceValue units={units} price={price} tradeId={tradeId} /> : missingPrice(waiting)}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
