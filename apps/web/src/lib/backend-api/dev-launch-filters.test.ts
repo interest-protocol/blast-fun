@@ -43,11 +43,17 @@ for (const column of ["new", "graduating", "graduated"] as const) {
     const mark = (row: (typeof board.columns.new)[number], on: boolean) => Object.assign(row, { known_deployer: on, verified_team: on || undefined });
     for (const lane of Object.values(board.columns)) for (const row of lane) mark(row, false);
     const verified = mark(board.columns[column][0]!, true);
-    // The legacy board lists a 44% curve under Bonding; Home shows it first in New, even when New is full.
+    // The legacy board lists a 44% curve under Bonding, and 20 fuller coins without the check come before it.
     if (column === "new") {
+      const { new: fresh, graduating } = board.columns;
+      const at = (row: (typeof fresh)[number], bps: number, n: number) => ({
+        ...row, coin_type: `0x${(n + 1).toString(16).padStart(64, "0")}::c::C`, progress_bps: bps, curve: { ...row.curve!, progress_bps: bps },
+      });
       verified.progress_bps = 4_474;
       verified.curve!.progress_bps = 4_474;
-      board.columns.graduating.splice(-1, 1, board.columns.new.shift()!);
+      const plainRow = mark(fresh[1]!, false);
+      board.columns.new = Array.from({ length: 20 }, (_, n) => at(plainRow, 4_900, n));
+      board.columns.graduating = [...graduating.slice(0, 5), verified];
     }
     const urls: string[] = [];
     const response = await readDevLaunchFilters(request(`window=24h&dex_swaps=1&live_metrics=1&${column}_verified=1`), async (incoming) => {

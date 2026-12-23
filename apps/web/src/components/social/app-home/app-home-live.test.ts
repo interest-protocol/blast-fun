@@ -684,6 +684,10 @@ test("a verified coin that a sell moves from Bonding stays in a New filtered to 
   const sold = stats([[1, live({ progressBps: 4_900 })], [2, live({ progressBps: 4_900 })]]);
   assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1 } }).new, [verified]);
   assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1, progress_bps: 4_950 } }).new, []);
+
+  // An API that still splits the lanes at 40% answers a New market cap floor with this coin in Bonding.
+  const [over, under] = ["18000.00", "900.00"].map((cap, i) => coin(i + 3, { progress_bps: 4_474, market_cap_usd: cap }));
+  assert.deepEqual(liveBoard({ new: [], graduating: [over!, under!], graduated: [] }, [], new Map(), NOW, { new: { min_cap: 5_000 } }).new, [over]);
 });
 
 test("a newer lane sell beats a stale filtered Bonding row without redating its price", () => {

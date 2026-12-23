@@ -69,7 +69,7 @@ export function appHomeFilterFacts(coin: AppHomeCoin): FilterFacts {
     marketCapUsd: coin.market_cap_usd === null ? null : Number(coin.market_cap_usd),
     holders: coin.holders,
     volumeUsd: coin.volume_usd === null ? null : Number(coin.volume_usd),
-    verified: coin.verified_team === true || coin.known_deployer,
+    verified: coin.verified_team === true,
     launchedMs: coin.launched_ms ?? coin.sale?.start_ms ?? null,
     progressBps: coin.progress_bps,
     lastTradeMs: coin.last_trade_ms,

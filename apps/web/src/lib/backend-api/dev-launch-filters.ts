@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomeReadPaths, appHomeSchema } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomeReadPaths, appHomeSchema, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { appHomeFilterFacts, appHomeFilterParams, matchesAppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -73,11 +73,13 @@ export async function readDevLaunchFilters(
   if (!board.success || board.data.window !== read.window) return response;
 
   const { clock_ms: clock } = board.data;
-  // A legacy board can split New and Bonding elsewhere: each row takes the lane Home shows it in, then the filters apply.
-  const lanes = liveBoard(board.data.columns, [], new Map(), clock);
-  const columns = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
-    column, lanes[column].filter((coin) => matchesAppHomeLaneFilter(read.filters[column], appHomeFilterFacts(coin), clock)),
-  ]));
+  // A legacy board can split New and Bonding elsewhere, so each row takes the lane Home shows it in. The filter
+  // runs first: a lane is cut to its size after the coins that do not match are gone.
+  const columns = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
+    const matching = (rows: readonly AppHomeCoin[]) => rows.filter((coin) => matchesAppHomeLaneFilter(read.filters[column], appHomeFilterFacts(coin), clock));
+    const { new: fresh, graduating, graduated } = board.data.columns;
+    return [column, liveBoard({ new: matching(fresh), graduating: matching(graduating), graduated: matching(graduated) }, [], new Map(), clock)[column]];
+  }));
 
   const outgoing = new Headers(source.headers);
   for (const name of ["content-encoding", "content-length", "etag", "last-modified", "set-cookie"]) outgoing.delete(name);
