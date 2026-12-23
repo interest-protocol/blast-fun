@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
-import type { SalePoint } from "../profile/sale-trace.ts";
+import type { SaleStory } from "./feed";
 import type { Player, AccountPlayer } from "./scores";
 import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-type ReadSaleHour = (coin: string, end: number, signal: AbortSignal) => Promise<readonly SalePoint[] | null>;
-export const SaleHourContext = createContext<ReadSaleHour | null>(null);
+type ReadSaleStory = (t: SmartMoneyFill, signal: AbortSignal) => Promise<SaleStory | null>;
+export const SaleStoryContext = createContext<ReadSaleStory | null>(null);
 
 type ShareAccount = {
   account_id: string;
