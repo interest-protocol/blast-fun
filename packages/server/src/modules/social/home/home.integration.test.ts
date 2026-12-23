@@ -3757,28 +3757,28 @@ test("filtered boards stay inside the builds' turns and hold one each, so an ord
         return replica.read(...args);
       },
     }), 3);
-    /** The answer to `query`, whose reads hang until the gate opens, and how many hang now. */
-    const hang = async (query: string) => {
+    /** The answer to `query`, whose reads hang until the gate opens: once `count` reads hang, and no more join them. */
+    const hang = async (query: string, count: number) => {
       const answer = read(query);
+      while (held < count) await sleep(10);
       await sleep(300);
-      return { answer, held };
+      assert.equal(held, count, `${query}: its other reads wait without a turn`);
+      return { answer };
     };
     assert.equal((await read("?window=24h&live_metrics=1")).status, 200);
-    // The first filter hangs on the curves every filter shares, beside an ordinary board that hangs too.
+    // The first filter hangs on the curves every filter shares, beside an ordinary board that hangs too: 3 turns for both.
     let opened = gate = Promise.withResolvers<void>();
-    const curves = await hang("?window=24h&live_metrics=1&graduated_verified=1");
-    const cold = await hang("?window=24h");
+    const curves = await hang("?window=24h&live_metrics=1&graduated_verified=1", 1);
+    const cold = await hang("?window=24h", 3);
     gate = undefined;
     opened.resolve();
-    assert.deepEqual([curves.held, cold.held], [1, 3], "together they send no more than the builds' turns");
     for (const { answer } of [curves, cold]) assert.equal((await answer).status, 200);
     // The next has the curves and hangs on its rows alone.
     held = 0;
     opened = gate = Promise.withResolvers<void>();
-    const rows = await hang("?window=24h&live_metrics=1&new_verified=1");
+    const rows = await hang("?window=24h&live_metrics=1&new_verified=1", 1);
     gate = undefined;
     try {
-      assert.equal(rows.held, 1, "the filter's other reads wait without a turn");
       assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
     } finally {
       opened.resolve();
