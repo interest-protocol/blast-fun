@@ -5,14 +5,15 @@ import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { PRESALE_FEE_DEFAULT_SUI } from "@blast/core/modules/social/contracts/create.ts";
 import { runtimeConfig, type RuntimeConfig } from "@blast/server/config/runtime-config.ts";
 import { ADMIN_CONSOLE_OPERATOR } from "@blast/server/modules/mission-control/operator/auth.ts";
 import { appendSocialOperatorLog } from "@blast/server/modules/social/operator/framework.ts";
 import { readSalePrice, SALE_PRICE_MAX, SALE_PRODUCTS, setSalePrice, type SaleProduct } from "./prices.ts";
 
 /**
- * The admin website's prices (Jose 2026-12-22): what a coin name costs in USDC
- * and a boost in SUI.
+ * The admin website's prices (Jose 2026-12-22): what a coin name costs in USDC,
+ * and a boost and a presale in SUI.
  *
  *   GET                              today's price of each, how long it lasts, whether it is on sale, and its last changes
  *   POST {product, amount, reason}   sets one price for the next buyers
@@ -25,7 +26,7 @@ const HISTORY_LIMIT = 10;
 
 const changeSchema = z.strictObject({
   product: z.enum(SALE_PRODUCTS),
-  /** Whole USDC for a coin name, whole SUI for a boost. */
+  /** Whole USDC for a coin name, whole SUI for a boost or a presale. */
   amount: z.number().int().min(1).max(SALE_PRICE_MAX),
   reason: z.string().trim().min(1).max(500).refine((value) => !/[\u0000-\u001f\u007f]/.test(value)),
 });
@@ -34,11 +35,12 @@ function failure(status: number, code: string, message: string): Response {
   return publicJson({ error: { code, message } }, { status, headers: HEADERS });
 }
 
-type SaleSettings = Pick<RuntimeConfig, "coinNames" | "coinNamesRead" | "promotions" | "promotedSpotsRead">;
+type SaleSettings = Pick<RuntimeConfig, "coinNames" | "coinNamesRead" | "promotions" | "promotedSpotsRead">
+  & Readonly<{ social: Pick<RuntimeConfig["social"], "presaleFeeTreasury"> }>;
 
 type ProductSettings = Readonly<{ amount: number | null; hours: number | null; onSale: boolean }>;
 
-/** What the service's settings say about one product; `amount` and `hours` are null while they sell none of it. */
+/** What the service's settings say about one product; `amount` and `hours` are null while they sell none of it. A presale has no end. */
 function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings {
   if (product === "coin_name") {
     const { coinNames } = config;
@@ -48,6 +50,7 @@ function settingsOf(config: SaleSettings, product: SaleProduct): ProductSettings
       onSale: coinNames !== null && config.coinNamesRead,
     };
   }
+  if (product === "presale") return { amount: PRESALE_FEE_DEFAULT_SUI, hours: null, onSale: config.social.presaleFeeTreasury !== null };
   const { promotions } = config;
   return {
     amount: promotions && Number(promotions.priceMist / 1_000_000_000n),

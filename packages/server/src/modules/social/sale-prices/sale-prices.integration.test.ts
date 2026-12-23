@@ -6,7 +6,7 @@ import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { createAdminPricesRoute } from "./admin-route.ts";
-import { coinNamesAt, readSalePrice } from "./prices.ts";
+import { coinNamesAt, presaleFeeMistAt, readSalePrice } from "./prices.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
@@ -22,7 +22,7 @@ test("the admin website sets a price for the next buyers, and every change keeps
     connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000, lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
   }, "sale-prices-test");
   try {
-    const route = createAdminPricesRoute(() => web, () => ({ coinNames: NAMES, coinNamesRead: true, promotions: null, promotedSpotsRead: false }));
+    const route = createAdminPricesRoute(() => web, () => ({ coinNames: NAMES, coinNamesRead: true, promotions: null, promotedSpotsRead: false, social: { presaleFeeTreasury: NAMES.treasury } }));
     const list = async () => await (await route(new Request(url))).json() as Listed;
     const reader = autocommitReader(web, "launchpad-sale-prices", { label: "sale-prices-test" });
     const selling = async () => coinNamesAt(NAMES, await readSalePrice(reader, "coin_name"));
@@ -30,6 +30,7 @@ test("the admin website sets a price for the next buyers, and every change keeps
     assert.deepEqual((await list()).products, [
       { product: "coin_name", amount: 50, hours: 8_760, on_sale: true, history: [] },
       { product: "boost", amount: null, hours: null, on_sale: false, history: [] },
+      { product: "presale", amount: 10, hours: null, on_sale: true, history: [] },
     ]);
     assert.deepEqual(await selling(), NAMES);
 
@@ -43,9 +44,15 @@ test("the admin website sets a price for the next buyers, and every change keeps
     // A price never opens a sale: a boost has one now and is still closed.
     await change({ product: "boost", amount: 25, reason: "Jose: first price" });
 
-    const [names, boost] = (await list()).products;
+    const presaleFee = async () => presaleFeeMistAt(await readSalePrice(reader, "presale"));
+    assert.equal(await presaleFee(), 10_000_000_000n);
+    assert.equal((await change({ product: "presale", amount: 1, reason: "Jose: testing" })).changed, true);
+    assert.equal(await presaleFee(), 1_000_000_000n);
+
+    const [names, boost, presale] = (await list()).products;
     assert.deepEqual(names?.history.map(({ from, to, reason }) => [from, to, reason]), [[75, 60, "Jose: sale"], [50, 75, "Jose: raise"]]);
     assert.deepEqual([boost?.amount, boost?.on_sale, boost?.history[0]?.from], [25, false, null]);
+    assert.deepEqual([presale?.amount, presale?.on_sale, presale?.history[0]?.from], [1, true, 10]);
   } finally {
     await web.end();
     await database.drop();
