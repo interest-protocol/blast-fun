@@ -3,12 +3,11 @@
 import { HomeDisplay } from "#web/components/blast-ui/controls.ts";
 
 import { initialNavigation } from "#web/lib/first-tap.ts";
-import { Activity, Suspense, use, useEffect, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { Activity, Suspense, use, useState, useId, useImperativeHandle, useMemo, useRef, type ReactNode, type Ref } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
-import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
 import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
@@ -37,27 +36,6 @@ export type AppHomeScreenProps = Readonly<{
   topSeed?: Promise<DehydratedState | null>;
   trading: boolean;
 }>;
-
-function HomeReceiptDock({ launches }: Readonly<{ launches: boolean }>) {
-  const dock = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const outlet = dock.current;
-    if (!outlet || CSS.supports("selector(:has(*))")) return;
-    const shell = outlet.closest("[data-blast-ui]");
-    if (!shell) return;
-    const sync = () => {
-      shell.toggleAttribute("data-top-receipt", Boolean(outlet.querySelector('.k-toast-dock[data-y-position="top"] [data-sonner-toast]')));
-    };
-    const observer = new MutationObserver(sync);
-    observer.observe(outlet, { childList: true, subtree: true });
-    sync();
-    return () => {
-      observer.disconnect();
-      shell.removeAttribute("data-top-receipt");
-    };
-  }, []);
-  return <div className={styles.receiptDock} ref={dock}><KitToaster offset={76} phoneOffset={launches ? 144 : 84} /></div>;
-}
 
 /**
  * Home. A phone gets the phone Home (`PhoneHome`: the board's phone screen); a wider screen gets the
@@ -94,7 +72,6 @@ function HomeBoard({ initial, initialPrefs, publicLaunches, nowMs, phoneOnly, se
     </Activity>
   );
   return <HomeQuickBuy ref={buy} store={home.quickBuys}>
-    <HomeReceiptDock launches={home.tab === "launches"} />
     <HomeDisplay value={{
       open: displayOpen, setOpen: setDisplayOpen,
       focus: Boolean(prefs.focus), top: Boolean(prefs.top),
