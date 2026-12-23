@@ -16,7 +16,7 @@ const { CreatePublish } = await import("./CreatePublish");
 
 const WALLET = `0x${"e1".padStart(64, "0")}`;
 
-test("Publish waits for the wallet and its balance, asks for funds without giving a hidden one away, and reopens a started publish", async (t) => {
+test("Publish says itself what it waits for: the balance, missing funds without giving a hidden balance away, a field, and a started publish", async (t) => {
   const client = createTestQueryClient();
   const container = dom.document.createElement("div");
   // Balances are hidden on the page's root.
@@ -47,34 +47,53 @@ test("Publish waits for the wallet and its balance, asks for funds without givin
     return <CreatePublish issues={[]} onPublish={() => published.push("go")} state={useCreateState()} />;
   }
   const button = () => container.querySelector("button")!;
-  const line = () => container.querySelector('[role="status"][id$="-reason"]')!.textContent;
+  /** A press right after "Add SUI" counts as the second half of a double tap, so this one comes a second later. */
+  const pressLater = () => act(async () => {
+    const event = new window.MouseEvent("click", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "timeStamp", { value: event.timeStamp + 1_000 });
+    button().dispatchEvent(event);
+  });
   const settle = () => act(async () => { await settleQueries(client); });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><ShellActionsProvider><Page /></ShellActionsProvider></SocialViewerProvider>)));
-  assert.equal(button().getAttribute("aria-busy"), "true", "the button is not offered before the balance is known");
+  assert.equal(button().getAttribute("aria-disabled"), "true", "the button is not offered before the balance is known");
   await act(async () => button().click());
   assert.deepEqual(published, []);
 
   first.resolve();
   await settle();
-  assert.equal(button().textContent, "Add funds");
-  assert.equal(line(), "Add 6.75 SUI to continue.");
+  assert.equal(button().textContent, "Add 6.75 SUI for the presale fee");
   await act(async () => button().click());
   assert.deepEqual([deposits.length, published.length], [1, 0]);
   await act(async () => setShellPref("amountsHidden", true));
-  assert.equal(line(), "Add funds to continue.");
+  assert.equal(button().textContent, "Add SUI for the presale fee");
   assert.doesNotMatch(container.textContent!, /3\.25|6\.75/);
 
   atoms = "10000000000";
   await act(async () => { await client.invalidateQueries(); });
   await settle();
   assert.equal(button().textContent, "Publish for 10 SUI");
-  await act(async () => button().click());
+  await pressLater();
   assert.deepEqual(published, ["go"]);
 
   // Closing the sheet of a started publish must not leave the page without a way back to it.
   await act(async () => createStore.set({ publishLocked: true, reviewOpen: false }));
   assert.equal(button().textContent, "View progress");
-  await act(async () => button().click());
+  await pressLater();
   assert.equal(createStore.get().reviewOpen, true);
+  assert.deepEqual(published, ["go"]);
+
+  // With publishing off a press reads the page again, and never while that would cut an upload short.
+  const reload = t.mock.fn();
+  const realLocation = globalThis.location;
+  Object.defineProperty(globalThis, "location", { configurable: true, value: { reload } });
+  t.after(() => Object.defineProperty(globalThis, "location", { configurable: true, value: realLocation }));
+  await act(async () => createStore.set({ publishLocked: false, publish: { available: false, reasons: [] }, logoPreview: "blob:logo" }));
+  assert.equal(button().textContent, "Uploading…");
+  await pressLater();
+  assert.equal(reload.mock.callCount(), 0);
+  await act(async () => createStore.set({ logoPreview: null }));
+  assert.equal(button().textContent, "Publishing is off. Check again");
+  await pressLater();
+  assert.equal(reload.mock.callCount(), 1);
   assert.deepEqual(published, ["go"]);
 });

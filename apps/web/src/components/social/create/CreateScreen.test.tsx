@@ -555,9 +555,11 @@ test("Review's Publish starts on one press for a ready draft, waits for uploads 
   try {
     await render();
     await act(async () => settleQueries(getQueryClient()));
-    const button = () => [...container.querySelectorAll("button")].find((button) => /Publish for 10 SUI|View progress/.test(button.textContent ?? ""))!;
+    const button = () => container.querySelector('section[aria-label="Publishing"] button')!;
+    const off = () => button().getAttribute("aria-disabled") === "true";
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
-    assert.equal(button().disabled, false);
+    assert.equal(button().textContent, "Publish for 10 SUI");
+    assert.equal(off(), false);
     await act(async () => button().click());
     assert.equal(publications, 1);
     createStore.set({ publishLocked: true, publishProgress: "2 of 4 · Register currency" });
@@ -568,20 +570,21 @@ test("Review's Publish starts on one press for a ready draft, waits for uploads 
     assert.equal(createStore.get().reviewOpen, true);
     createStore.set({ publishLocked: false, publishProgress: null, reviewOpen: false, logoPreview: "blob:uploading" });
     await render();
-    assert.equal(button().disabled, true);
+    assert.deepEqual([button().textContent, off()], ["Uploading…", true]);
     createStore.set({ logoPreview: null, allowlistUploading: true });
     await render();
-    assert.equal(button().disabled, true);
+    assert.deepEqual([button().textContent, off()], ["Uploading…", true]);
     createStore.set({ allowlistUploading: false });
     await render();
-    assert.equal(button().disabled, false);
-    // Incomplete drafts stay on Review and cannot publish.
+    assert.equal(off(), false);
+    // An incomplete draft cannot publish: the button names the first gap, and a press opens its field.
     createStore.set({ draft: { ...filledSample(), name: "" } });
     await render();
+    assert.equal(button().textContent, "Add a name");
+    assert.equal(createStore.get().step, "review");
     await act(async () => button().click());
     assert.equal(publications, 1);
-    assert.equal(button().disabled, true);
-    assert.equal(createStore.get().step, "review");
+    assert.deepEqual([createStore.get().step, createStore.get().flash?.path], ["token", "name"]);
   } finally {
     await act(async () => root.unmount());
     container.remove();
