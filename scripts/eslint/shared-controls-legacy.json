@@ -6,7 +6,7 @@
   "apps/web/src/components/blast-ui/RouteLoading.tsx": 1,
   "apps/web/src/components/blast-ui/ServiceStatus.tsx": 0,
   "apps/web/src/components/blast-ui/ThemeControl.tsx": 1,
-  "apps/web/src/components/blast-ui/ToastBody.tsx": 2,
+  "apps/web/src/components/blast-ui/Toasts.tsx": 2,
   "apps/web/src/components/ErrorFallback.tsx": 1,
   "apps/web/src/components/launchpad/activity/ActivityView.tsx": 0,
   "apps/web/src/components/launchpad/chart/ChartView.tsx": 2,

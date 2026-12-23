@@ -1,10 +1,8 @@
 import { toast as sonner } from "sonner";
 
-import { ToastBody, type ToastOptions } from "./ToastBody.tsx";
 import styles from "./Toasts.module.css";
+import { ToastBody, type ShowToast, type ToastOptions } from "./Toasts.tsx";
 import { currentTransactionUrl } from "./use-wallet-explorer.ts";
-
-export type ShowToast = (title: string, options?: ToastOptions) => void;
 
 const PLAIN_MS = 3_600;
 const LINK_MS = 7_000;
