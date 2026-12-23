@@ -1230,7 +1230,8 @@
   }
   /* Identity and project actions share the top line. The metrics span the entire plot. */
   .page[data-coin-page] .terminalHeader {
-    grid-template-columns: 2.5rem minmax(0, max-content) minmax(0, 1fr);
+    /* Dev, Coin and Follow keep their line; a long name shortens first. */
+    grid-template-columns: 2.5rem minmax(0, max-content) minmax(10.5rem, 1fr);
     grid-template-areas: "history history history" "mark name metadata" "price price price";
     grid-template-rows: auto minmax(2.5rem, auto) auto;
     gap: 0 .75rem;
@@ -1255,9 +1256,7 @@
   .page[data-coin-page] .terminalHeader .addresses { --address-preview: none; font-size: .8125rem; font-weight: 550; }
   .page[data-coin-page] .terminalHeader .headerMetadata { container: coin-actions / inline-size; }
   @container coin-actions (width >= 32rem) {
-    .page[data-coin-page] .terminalHeader .addresses .creator { --address-preview: inline; max-inline-size: 9rem; }
-    /* A creator with a Blast profile adds its picture: it needs its own room, or it lands on the coin address. */
-    .page[data-coin-page] .terminalHeader .addresses .creator:has(> a) { max-inline-size: 11rem; }
+    .page[data-coin-page] .terminalHeader .addresses .creator { --address-preview: inline; max-inline-size: 11rem; }
   }
   .page[data-coin-page] .terminalHeader :is(.headerMetadata, .addresses, .coinActions) {
     flex-wrap: wrap; gap: 0 .5rem; margin-inline-start: 0;

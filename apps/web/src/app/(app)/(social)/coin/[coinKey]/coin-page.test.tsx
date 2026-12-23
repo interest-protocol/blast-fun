@@ -526,8 +526,9 @@ function marketDexName(dom: DocumentFragment) {
 
 test("all four legacy coin pages show the verified check, shared chart and their DEX", async () => {
   const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
-  const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
+  const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol, dev }) => {
     const dom = await settledMarkup(await CoinPage(params(encodeURIComponent(coinType))));
+    assert.ok(dom.querySelector(`[data-coin-chart-header] button[aria-label="Dev ${dev.slice(0, 6)}…${dev.slice(-4)}. Copy dev wallet address"]`), name);
     const chart = dom.querySelector('section[aria-label="Price chart"]');
     // Desktop markup: the interval is one of the toolbar's buttons and the range is the return tile under the plot.
     assert.equal(chart?.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent, "15m");
@@ -555,6 +556,7 @@ test("FAITH shows the community mark and a Cetus chart without a deployer badge"
   const heading = dom.querySelector("h1");
   assert.equal(heading?.querySelector(".ticker")?.textContent, "$FAITH");
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
+  assert.equal(dom.querySelector('button[aria-label$="Copy dev wallet address"]'), null);
   assert.equal(dom.querySelector('[aria-label="Verified"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
   assert.equal(marketDexName(dom), "Cetus");
