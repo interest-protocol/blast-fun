@@ -27,7 +27,7 @@ type NamedHolding = Readonly<{ name: "Dev" | "Launcher"; wallet: WalletHolding }
 function HoldingAmount({ name, wallet }: NamedHolding) {
   const { amountsHidden } = useShellPrefs();
   if (wallet.balance === null) return <div>
-    {wallet.waiting ? <><WaitingFigure key={wallet.address} sample={`000.0K ${wallet.symbol}`} /><span className="sr">Reading balance</span></> : <MissingFigure />}
+    {wallet.waiting ? <WaitingFigure key={wallet.address} sample={`000.0K ${wallet.symbol}`} label="Reading balance" /> : <MissingFigure />}
   </div>;
   const amount = atomsGrouped(wallet.balance, wallet.decimals);
   return <div>{amountsHidden ? HIDDEN_AMOUNT : <CopyValue label={`${name.toLowerCase()} balance`} value={amount}>

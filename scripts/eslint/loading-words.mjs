@@ -8,7 +8,9 @@ const verbs = 'Loading|Fetching|Checking|Searching|Finding|Getting|Reading|Looki
 // a price. Checking again…") starts with the error, so it passes.
 const wait = new RegExp(`^\\s*(?:${verbs})\\b[^.]*(?:…|\\.\\.\\.)\\s*$`, 'i');
 // What an element shows needs no ellipsis: the verb alone, or "Loading trades" with no second sentence after it.
-const drawnWait = new RegExp(`${wait.source}|^\\s*(?:${verbs})\\s*$|^\\s*(?:Loading|Fetching|Checking|Refreshing|Restoring)\\b(?!.*\\b(?:failed|stopped|paused)\\b)[^.]*\\.?\\s*$`, 'i');
+// "Checking balance" is short; "Checking this box means you accept the terms" is a sentence.
+const drawnWait = new RegExp(`${wait.source}|^\\s*(?:${verbs})\\s*$|^\\s*(?:Loading|Fetching)\\b[^.]*\\.?\\s*$|^\\s*(?:Checking|Refreshing|Restoring)(?:\\s+[^\\s.]+){1,4}\\.?\\s*$`, 'i');
+const ended = /\b(?:failed|stopped|paused)\b/i;
 const spokenLabel = /^(?:Skeleton\w*|PendingPanel|PendingStatus|LoadingIndicator|SpinnerRow)$/;
 const spokenClass = /(?:^|[\s.])(?:sr|sr-only|srOnly|vh)$/;
 
@@ -62,11 +64,11 @@ function isWordless({ type, right }) {
 }
 
 /** An element's words as one line, with an x where a value goes: "Checking x…". `braces` reads as `text`, for one branch of what it shows. */
-function lineOf({ children }, source, braces, text) {
+function lineOf({ children }, nested, braces, text) {
   return children.map((child) => {
     if (child === braces) return text;
     if (child.type === 'JSXText') return child.value;
-    if (child.type === 'JSXElement') return isSpokenElement(child, source) ? '' : lineOf(child, source);
+    if (child.type === 'JSXElement') return nested(child);
     return child.type === 'JSXExpressionContainer' && !isWordless(child.expression) ? 'x' : '';
   }).join('').replace(/\s+/g, ' ');
 }
@@ -81,14 +83,21 @@ export const loadingWords = {
     const check = (node, text, pattern) => {
       if (pattern.test(text) && !isSpoken(node, sourceCode)) context.report({ node, messageId: 'words' });
     };
+    // The parts inside an element can finish its line ("Loading <b>trades…</b>", "Loading <b>failed</b>") or stand beside it.
+    const wordsOf = (child) => isSpokenElement(child, sourceCode) ? '' : lineOf(child, wordsOf);
+    const checkLine = (node, element, braces, text) => {
+      const line = lineOf(element, wordsOf, braces, text);
+      if (ended.test(line)) return;
+      check(node, drawnWait.test(line) ? line : lineOf(element, () => '', braces, text), drawnWait);
+    };
     const checkString = (node, text) => {
       const braces = shownThrough(node);
-      if (braces) check(node, lineOf(braces.parent, sourceCode, braces, text), drawnWait);
+      if (braces) checkLine(node, braces.parent, braces, text);
       else check(node, text, wait);
     };
     // An element with no words of its own leaves the report to the one inside it.
     const checkElement = (node) => {
-      if (node.children.some((child) => child.type === 'JSXText' && child.value.trim())) check(node, lineOf(node, sourceCode), drawnWait);
+      if (node.children.some((child) => child.type === 'JSXText' && child.value.trim())) checkLine(node, node);
     };
     return {
       Literal(node) { if (typeof node.value === 'string') checkString(node, node.value); },

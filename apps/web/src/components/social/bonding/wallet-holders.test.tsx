@@ -18,9 +18,9 @@ const source = {
   dev: { address: DEV, symbol: "AUG", node: { network: "mainnet", baseUrl: "https://node.test" } as const },
 };
 
-function DevRow({ isError, pages = [page] }: Readonly<{ isError: boolean; pages?: (typeof page)[] }>) {
+function DevRow({ isError, pages = [page], visible = true }: Readonly<{ isError: boolean; pages?: (typeof page)[]; visible?: boolean }>) {
   const snapshot = { isError, data: { pages } } as unknown as Parameters<typeof useWalletHolding>[4];
-  const dev = useWalletHolding(source, "dev", "0x2::sui::SUI", true, snapshot, undefined, isError);
+  const dev = useWalletHolding(source, "dev", "0x2::sui::SUI", visible, snapshot, undefined, isError);
   if (dev?.balance === null) return <output>{"waiting" in dev && dev.waiting ? "waiting" : "none"}</output>;
   return <output>{dev?.balance.toString()}</output>;
 }
@@ -67,8 +67,28 @@ test("a balance is waited for only until its first read answers", async (t) => {
     await act(async () => root.unmount());
     client.clear();
   });
-  await act(async () => root.render(<QueryProvider client={client}><DevRow isError={false} pages={[]} /></QueryProvider>));
+  const show = (row: Parameters<typeof DevRow>[0]) => act(async () => root.render(<QueryProvider client={client}><DevRow {...row} /></QueryProvider>));
+  await show({ isError: true, pages: [], visible: false });
+  assert.equal(container.textContent, "none", "a list that failed before its rows were in view asks nobody");
+  await show({ isError: false, pages: [] });
   assert.equal(container.textContent, "waiting");
   await act(async () => { fail(new TypeError("Failed to fetch")); await settleQueries(client); });
+  assert.equal(container.textContent, "none");
+});
+
+test("a balance that grew too old is not a first wait", async (t) => {
+  t.mock.method(globalThis, "fetch", () => new Promise(() => {}));
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const show = () => act(async () => root.render(<QueryProvider client={client}><DevRow isError={false} /></QueryProvider>));
+  await show();
+  assert.equal(container.textContent, "25");
+  t.mock.method(Date, "now", () => READ_AT + 121_000);
+  await show();
   assert.equal(container.textContent, "none");
 });
