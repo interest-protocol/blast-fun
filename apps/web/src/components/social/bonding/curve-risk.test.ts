@@ -4,7 +4,8 @@ import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, LAUNCH_DEFAULT_RAISE_USD, launchAmountsForTarget, launchDefaultAmounts } from "@blast/core/modules/social/launch/model.ts";
 
-import { coinChecks, dockVerdict, levelReason, shownVerdict, THIN_POOL_USD } from "./coin-risk.ts";
+import { fewHoldersStat } from "./coin-checks.ts";
+import { coinChecks, dockVerdict, judgedChecks, levelReason, riskFacts, shownVerdict, THIN_POOL_USD, type CheckStats, type LinkedVerdictInput } from "./coin-risk.ts";
 import { curveRisk, shapeCheck } from "./curve-risk.ts";
 
 const unit = 1_000_000_000n;
@@ -45,6 +46,19 @@ test("a coin launched on the form's defaults is Low in every quote coin, before 
   }
   // Both sides of the pool a default launch opens, less Blast's 1.5% of the raise.
   assert.ok(LAUNCH_DEFAULT_RAISE_USD * 0.985 * 2 > THIN_POOL_USD.medium, "its pool is not a thin one");
+});
+
+test("an hour-old coin on the defaults still warns for who holds it and who sold", () => {
+  const share = (value: number) => ({ text: `${value / 100}%`, value, say: "" });
+  const fresh = { curve: curveRisk({ ...input, raised: 0n }), holders: fewHoldersStat(3, true) };
+  const level = (stats: CheckStats, linked: LinkedVerdictInput = "none") => judgedChecks({ ...fresh, ...stats }, linked).level;
+  assert.equal(level({ dev: share(100), largest: share(100), top10: share(300) }), "ok");
+  assert.deepEqual([level({ dev: share(500) }), level({ dev: share(1_200) })], ["watch", "risk"]);
+  assert.deepEqual([level({ largest: share(500) }), level({ largest: share(1_100) })], ["watch", "risk"]);
+  assert.deepEqual([level({ top10: share(4_500) }), level({ snipers: share(900) }), level({}, "risk")], ["risk", "risk", "risk"]);
+  assert.equal(level({ dev: { ...share(0), sold: true, sellPercent: 60 } }), "risk", "the dev sold most of its buy");
+  assert.equal(level({ unread: true }), null, "a share nobody has read yet is not Low");
+  assert.deepEqual(riskFacts(coinChecks(fresh)).map(({ label, value, state }) => [label, value, state]), [["Holders", "Only 3 · new coin", undefined]]);
 });
 
 // 895 of the 1,063 launches up to 2026-12-22 have the first default's shape, on one of its two splits.

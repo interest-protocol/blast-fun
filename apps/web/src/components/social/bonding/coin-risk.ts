@@ -258,12 +258,12 @@ export function levelReason(checks: CoinChecks | null, level: RiskState | null, 
   return bundle?.state === level ? `bundle ${bundle.value.replace(/^Yes \u00b7 /, "")}` : null;
 }
 
-/** The checks that have a band, as short facts in the card's order. */
+/** The checks that have a band, and a new coin's few holders, as short facts in the card's order. */
 export function riskFacts(checks: CoinChecks | null): CoinRiskFact[] {
   return (checks?.rows ?? []).flatMap(({ key, stat, state }) => {
     const value = checkValue(stat);
     const note = checkNote(key, stat);
-    return state && value ? [{ label: CHECK_WORD[key], value, state, ...(note && { note }) }] : [];
+    return value && (state || key === "holders") ? [{ label: CHECK_WORD[key], value, ...(state && { state }), ...(note && { note }) }] : [];
   });
 }
 

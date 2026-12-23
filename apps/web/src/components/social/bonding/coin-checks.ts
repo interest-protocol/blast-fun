@@ -261,13 +261,14 @@ export function newestHolders(...reads: readonly (HolderRead | null | undefined)
 
 /**
  * The Holders warning: only when almost nobody holds the coin. An unknown count warns of nothing. On a
- * coin's first day the row is a fact with no band: every launch starts with few holders (Jose, 2026-12-23).
+ * coin's first day the row has no band and says the coin is new: every launch starts with few holders (Jose, 2026-12-23).
  */
 export function fewHoldersStat(holders: number | null | undefined, firstDay = false): CoinStat | undefined {
   if (holders == null || holders >= FEW_HOLDERS) return undefined;
   const text = holders === 0 ? "None" : `Only ${holders}`;
   const say = holders === 0 ? "Nobody holds this coin" : `${text} ${holders === 1 ? "wallet holds" : "wallets hold"} this coin`;
-  return { text, value: holders, say, ...(firstDay && { unbanded: true as const }) };
+  if (firstDay) return { text: `${text} \u00b7 new coin`, value: holders, say: `${say}. The coin is new`, unbanded: true };
+  return { text, value: holders, say };
 }
 
 const DAY_MS = 86_400_000;

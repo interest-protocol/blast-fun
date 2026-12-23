@@ -126,6 +126,7 @@ test("few holders carry no band until the coin is a day old, and an unknown age 
   assert.equal(inFirstDay(aged(null)), false);
   const holders = (launched_ms: number) => checkStatsOf({ coin: saleCoin({ holders: 3, launched_ms }), streamed: null, latest: null, liquidityUsd: null }).holders;
   assert.deepEqual([holders(activity.to_ms - 60_000)?.unbanded, holders(activity.to_ms - 2 * day)?.unbanded], [true, undefined]);
+  assert.deepEqual([holders(activity.to_ms - 60_000)?.text, holders(activity.to_ms - 2 * day)?.text], ["Only 3 · new coin", "Only 3"]);
 });
 
 test("no trades is said only when the newest read counted a whole day and found none", () => {
