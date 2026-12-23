@@ -19,7 +19,7 @@ import { checklistOf } from "./readiness-model";
 import { pickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowHelp, quoteRowStep, quoteSwitchMessage } from "./quote-coins";
 import { QuotePicker } from "./QuoteSheet";
 
-import { fixLabel, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
+import { fixLabel, presaleFeeText, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
 
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
@@ -1022,7 +1022,17 @@ test("the review writes an amount as the presale takes it, cents and all", () =>
 test("the review says what still holds once limits lift: only the wallet cap goes", () => {
   const lifted = (patch: Partial<CreateState["draft"]>) => reviewGroups({ ...ready({ draft: { ...filledSample(), lift: true, lift_hours: 6, launch_when_filled: false, lift_hard_cap: false, ...patch } }), allowlistWallets: null })
     .find((group) => group.title === "Raise")!.rows.find((row) => row.key === "Lift limits near the end")!.value;
-  assert.equal(lifted({ lift_access: "anyone", lift_min: 5.25, lift_max_wallets: 50_000 }), "Last 6 hours: no wallet cap for anyone, at least $5.25 each, 50,000 wallets at most");
+  assert.equal(lifted({ lift_access: "anyone", lift_min: 5.25, lift_max_wallets: 50_000 }), "Last 6 hours: no wallet cap for anyone, from $5.25 each, 50,000 wallets at most");
+  // Whoever could join before still can, at the lower minimum they had.
+  assert.match(lifted({ lift_access: "anyone", lift_min: 25, min_commitment: 10 }), /, from \$10 each,/);
+  assert.match(lifted({ eligibility: "allowlist", lift_access: "anyone", lift_min: 25 }), /, others from \$25 each,/);
   assert.equal(lifted({ lift_access: "eligible" }), "Last 6 hours: no wallet cap for the same wallets");
   assert.equal(lifted({ lift_access: "eligible", lift_hard_cap: true }), "Last 6 hours: no wallet cap for the same wallets, stops at the target");
+});
+
+test("the review promises daily rewards only when holders get a share, and names the whole presale fee", () => {
+  const holders = (holders_bps: number) => reviewGroups({ ...ready({ draft: { ...filledSample(), holders_bps } }), allowlistWallets: null })
+    .find((group) => group.title === "Trading fees")!.rows.find((row) => row.key === "Holders")!.value;
+  assert.deepEqual([holders(5_000), holders(0)], ["50% of the rest · daily rewards", "0% of the rest"]);
+  assert.deepEqual([presaleFeeText(10_004_000_000n), presaleFeeText(10_000_000_000n)], ["10.004 SUI", "10 SUI"]);
 });

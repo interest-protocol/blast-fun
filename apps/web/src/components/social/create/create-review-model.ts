@@ -11,7 +11,7 @@ import { walletLabel } from "./create-field-model";
 import type { CreateState } from "./create-store";
 
 /** "10 SUI": what creating a presale costs. */
-export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 2)} SUI`;
+export const presaleFeeText = (mist: bigint) => `${groupedExact({ n: mist, scale: 9 }, 9)} SUI`;
 
 /**
  * R3-25: the review's `Links` rows (the design's `crLinkList`): each valid
@@ -179,11 +179,20 @@ type ReviewInput = Pick<CreateState, "draft" | "fees" | "nowMs" | "selfAddress">
 const named = (row: { label: string }) => row.label.trim() || "Recipient";
 const days = (count: number) => (count === 1 ? "1 day" : `${count} days`);
 
-/** What changes once limits lift. Only the most one wallet may put in goes; the least and the number of wallets still hold. */
+/**
+ * What changes once limits lift: only the most one wallet may put in goes. The least and the number of wallets still
+ * hold, and whoever could join before still can, at the least set for them.
+ */
 function liftedTerms(draft: CreateDraft): string {
-  const terms = draft.lift_access === "anyone"
-    ? ["no wallet cap for anyone", `at least ${draftMoney(draft, draft.lift_min)} each`, `${draft.lift_max_wallets.toLocaleString("en-US")} wallets at most`]
-    : ["no wallet cap for the same wallets"];
+  const terms: string[] = [];
+  if (draft.lift_access === "anyone") {
+    const least = draft.eligibility === "open"
+      ? `from ${draftMoney(draft, Math.min(draft.lift_min, draft.min_commitment))} each`
+      : `others from ${draftMoney(draft, draft.lift_min)} each`;
+    terms.push("no wallet cap for anyone", least, `${draft.lift_max_wallets.toLocaleString("en-US")} wallets at most`);
+  } else {
+    terms.push("no wallet cap for the same wallets");
+  }
   if (draft.launch_when_filled || draft.lift_hard_cap) terms.push("stops at the target");
   return terms.join(", ");
 }
@@ -250,7 +259,7 @@ function feeRows({ draft, fees, selfAddress }: ReviewInput): readonly ReviewRow[
     : `${pctText(fees.lp_fee_meme_bps)} of token fees / ${pctText(fees.lp_fee_quote_bps)} of ${quoteDisplaySymbol(draftQuote(draft).symbol)} fees`;
   return [
     { key: "Blast", value: blast },
-    { key: "Holders", value: `${pctText(draft.holders_bps)} of the rest · daily rewards` },
+    { key: "Holders", value: `${pctText(draft.holders_bps)} of the rest${draft.holders_bps > 0 ? " · daily rewards" : ""}` },
     ...draft.fee_recipients.map((row) => (row.self
       ? { key: "You", value: `${pctText(row.bps)} of the rest`, ...(selfAddress ? { address: selfAddress } : {}) }
       : { key: named(row), value: `${pctText(row.bps)} of the rest`, address: row.address })),
