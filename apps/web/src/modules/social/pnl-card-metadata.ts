@@ -8,7 +8,7 @@ export function pnlCardShareMetadata(id: string, callsign?: string): Metadata {
   const title = "My Blast PnL";
   const description = "A PnL since launch card shared from Blast.";
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: url },
     robots: { index: false, follow: false },

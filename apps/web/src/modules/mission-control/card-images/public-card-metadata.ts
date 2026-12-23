@@ -14,7 +14,7 @@ export function publicCardMetadata(
   const image = new URL(publicCardImagePath(cardId, "share", recruitTotal), SITE_ORIGIN).href;
 
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: `/card/${cardId}` },
     openGraph: {
