@@ -42,7 +42,7 @@ test("opening two presale maps shares one distribution read despite a missing li
   await waitFor(() => host.querySelectorAll('select[aria-label="Recipient"]').length === 2, "independent samples", 3000);
   assert.equal(urls.filter(u => u.endsWith("/distributions")).length, 1);
   assert.equal(urls.filter(u => u.endsWith("/links")).length, 1);
-  assert.ok(waits.mock.calls.length >= 2 && waits.mock.calls.every(call => call.arguments[0] === 9_000), "the page outwaits the relay's eight seconds");
+  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]).sort((a, b) => b - a), [9_000, 9_000, 3_000], "the two reads outwait the relay, the status beside a refusal does not");
   assert.match(host.textContent!, /Aggregator partner fee/);
 });
 

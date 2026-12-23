@@ -3,6 +3,7 @@
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type RefCallback } from "react";
 import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { HOLDER_HISTORY_WAIT_MS } from "@blast/core/modules/backend-api/holder-history.ts";
 import { readCoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { readCoinLinks, type CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
@@ -25,15 +26,13 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
  */
 
 const LINKS_MS = 60_000;
-/** Holder history can take seconds the first time. The relay waits 8 s for it, and the page a little longer. */
-const HISTORY_TIMEOUT_MS = 9_000;
 /** Names change rarely; the holders list and wallet switcher share this cache. */
 const NAME_MS = 300_000;
 /** At most this many SuiNS lookups per map: the four coloured groups' wallets, then the dev. */
 const NAMED_MAX = 16;
 
 function historyDependencies(expected: ExpectedDeployment | null): ReturnType<typeof browserMarketDependencies> {
-  return { ...browserMarketDependencies(expected), timeoutMs: HISTORY_TIMEOUT_MS };
+  return { ...browserMarketDependencies(expected), timeoutMs: HOLDER_HISTORY_WAIT_MS.page };
 }
 
 /** The creator in the holders' canonical form (`0x` and 64 lowercase hex digits), so the DEV tag matches. */

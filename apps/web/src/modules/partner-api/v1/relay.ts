@@ -3,6 +3,7 @@ import { frontendClientAddress, SHARED_RENDER_ADDRESS } from "@blast/core/module
 import { relayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { INTERNAL_READ_PREFIX } from "@blast/core/modules/backend-api/gateway.ts";
+import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { callBackend, type BackendFetch } from "@blast/core/modules/backend-api/relay-client.ts";
 import { firstPartyReadCodes } from "@blast/server/modules/partner-api/v1/failures.ts";
 import {
@@ -20,9 +21,6 @@ import {
 type ReadHandler = (request: Request) => Promise<Response>;
 
 const TIMEOUT_MS = 5_000;
-/** A coin's holder history can take seconds the first time; the backend itself waits 7 s for it (`launchpad-market/routes.ts`). */
-const HISTORY_PATH = /^\/api\/v1\/market\/coins\/[^/]+\/(?:links|distributions)$/;
-const HISTORY_TIMEOUT_MS = 8_000;
 
 function unavailable(code: string, route?: string): Response {
   return publicErrorResponse(
@@ -94,7 +92,7 @@ export function createBackendRelay(
         headers: relayRequestHeaders(request, options.firstParty),
         signing: { scheme: "gateway", secret, ip: clientAddress, namespace: options.namespace },
         signal: request.signal,
-        timeoutMs: HISTORY_PATH.test(canonicalPath) ? HISTORY_TIMEOUT_MS : TIMEOUT_MS,
+        timeoutMs: readsHolderHistory(canonicalPath) ? HOLDER_HISTORY_WAIT_MS.relay : TIMEOUT_MS,
         redirect: "error",
         fetch: bondingOriginAudit(request, options.fetch, bondingAuditScope !== undefined),
       });

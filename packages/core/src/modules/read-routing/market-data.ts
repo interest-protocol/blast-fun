@@ -73,12 +73,16 @@ const statusCache = processSingleton(
   () => new Map<string, { at: number; reading: Promise<Fetched> }>(),
 );
 
+/** A status is a small read, however long the read it stands beside may take. */
+const STATUS_TIMEOUT_MS = 3_000;
+
 /**
  * One `/v1/status` read per origin per `statusCacheMs`, shared by concurrent
  * reads, for the provenance of a refusal (a 4xx body has none). A failure is
  * not kept.
  */
-function readStatus(dependencies: MarketDataDependencies): Promise<Fetched> {
+function readStatus(read: MarketDataDependencies): Promise<Fetched> {
+  const dependencies = { ...read, timeoutMs: Math.min(read.timeoutMs, STATUS_TIMEOUT_MS) };
   const url = new URL("/v1/status", dependencies.origin);
   if (dependencies.statusCacheMs <= 0) return get(dependencies, url);
   const now = dependencies.now();

@@ -22,6 +22,11 @@ const routes: ReadonlyArray<readonly [string, string, string]> = [
   [`launchpad/wallets/0x${"a".repeat(64)}/launches`, "../../../app/api/launchpad/wallets/[address]/launches/route.ts", `wallets/0x${"a".repeat(64)}/launches`],
   ["launchpad/market/status", "../../../app/api/launchpad/market/status/route.ts", "market/status"],
   [
+    `launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/links`,
+    "../../../app/api/launchpad/market/coins/[coinType]/links/route.ts",
+    `market/coins/0x${"a".repeat(64)}::coin::COIN/links`,
+  ],
+  [
     `launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
     "../../../app/api/launchpad/market/coins/[coinType]/distributions/route.ts",
     `market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
@@ -164,7 +169,7 @@ test("selected frontend public routes always use the signed backend without forw
     assert.equal(verifyGatewayRequest(request, secret, quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env)))?.ip, "198.18.0.1");
   }
   assert.equal(forwarded.length, routes.length, "Each frontend read forwards exactly once");
-  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]), routes.map(([path]) => path.endsWith("/distributions") ? 8_000 : 5_000), "a coin's holder history gets longer than the backend's seven seconds");
+  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]), routes.map(([path]) => /\/(?:links|distributions)$/.test(path) ? 8_000 : 5_000), "a coin's holder history gets longer than the backend's seven seconds");
 });
 
 test("only DeFiLlama reporting routes allow anonymous versioned reads", async (t) => {
