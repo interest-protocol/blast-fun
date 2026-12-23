@@ -35,16 +35,18 @@ export type EditDetailsField = Readonly<{
   placeholder: string;
   pre?: string;
   maxLength: number;
+  /** What the main button says while this field cannot be saved. */
+  action: string;
 }>;
 
 /** The sheet's inputs, in the gate's order. Every one is a metadata column; none is a term of the sale. */
 export const EDIT_DETAILS_FIELDS: readonly EditDetailsField[] = Object.freeze([
-  { key: "tagline", label: "One line about it", placeholder: "What it does, in a line", maxLength: SALE_TAGLINE_MAX * 2 },
-  { key: "site", label: "Website", placeholder: "meridian.finance", maxLength: 120 },
-  { key: "x_handle", label: "X", placeholder: "meridianfx", pre: "@", maxLength: 15 },
-  { key: "telegram", label: "Telegram", placeholder: "meridianfx", pre: "t.me/", maxLength: 32 },
-  { key: "docs_url", label: "Docs", placeholder: "docs.meridian.finance", maxLength: 120 },
-  { key: "audit_url", label: "Audit report", placeholder: "Link to the PDF or page", maxLength: 160 },
+  { key: "tagline", label: "One line about it", placeholder: "What it does, in a line", maxLength: SALE_TAGLINE_MAX * 2, action: "Check the one line about it" },
+  { key: "site", label: "Website", placeholder: "meridian.finance", maxLength: 120, action: "Check the website link" },
+  { key: "x_handle", label: "X", placeholder: "meridianfx", pre: "@", maxLength: 15, action: "Check the X name" },
+  { key: "telegram", label: "Telegram", placeholder: "meridianfx", pre: "t.me/", maxLength: 32, action: "Check the Telegram name" },
+  { key: "docs_url", label: "Docs", placeholder: "docs.meridian.finance", maxLength: 120, action: "Check the docs link" },
+  { key: "audit_url", label: "Audit report", placeholder: "Link to the PDF or page", maxLength: 160, action: "Check the audit link" },
 ]);
 
 export type EditDetailsValues = Readonly<Record<SaleMetadataField, string>>;

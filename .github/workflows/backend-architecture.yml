@@ -25,13 +25,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["services"]' || '["services","server 1/2","server 2/2"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["services"]' || '["services","api 1/2","api 2/2","server 1/5","server 2/5","server 3/5","server 4/5","server 5/5"]') }}
     # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
     outputs:
       total: ${{ steps.passed.outputs.total }}
       passed-0: ${{ steps.passed.outputs.passed-0 }}
       passed-1: ${{ steps.passed.outputs.passed-1 }}
       passed-2: ${{ steps.passed.outputs.passed-2 }}
+      passed-3: ${{ steps.passed.outputs.passed-3 }}
+      passed-4: ${{ steps.passed.outputs.passed-4 }}
+      passed-5: ${{ steps.passed.outputs.passed-5 }}
+      passed-6: ${{ steps.passed.outputs.passed-6 }}
+      passed-7: ${{ steps.passed.outputs.passed-7 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -104,11 +109,11 @@ jobs:
             docker pull "$MISSION_CONTROL_TEST_POSTGRES_IMAGE"
             echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
           fi
-          if [[ "$LANE" == services ]]; then
-            npm run test:integration --workspace @blast/backend-api 2>&1 | tee ci-artifacts/backend-architecture/physical.log
-          else
-            npm run test:integration --workspace @blast/server -- --shard "${LANE#server }" 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log
-          fi
+          # The services lane only pulls the image here, for its database role tests below.
+          case "$LANE" in
+            api*) npm run test:integration --workspace @blast/backend-api -- --shard "${LANE#api }" 2>&1 | tee ci-artifacts/backend-architecture/physical.log ;;
+            server*) npm run test:integration --workspace @blast/server -- --shard "${LANE#server }" 2>&1 | tee ci-artifacts/backend-architecture/shared-server-physical.log ;;
+          esac
       - name: Check database roles and signing workers
         if: matrix.lane == 'services' && (github.event_name != 'pull_request' || github.base_ref != 'main')
         run: |

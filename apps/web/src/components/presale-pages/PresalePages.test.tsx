@@ -91,7 +91,7 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />)));
   // The Sale board: name, ticker and pills; the raise in its coin with its target beside its clock, then the facts.
-  assert.match(words, /Meridian \$MRDN Verified Live Audited Created by Luca Romano/);
+  assert.match(words, /Meridian \$MRDN \$MRDN Verified Live Audited Coin \S+ Dev Luca Romano/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
   assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
@@ -148,14 +148,14 @@ test("the sale header names its creator and links their profile, with a wallet f
   const detail = fixtureDetail("mrdn");
   const render = (creator: typeof detail.creator) => renderToStaticMarkup(<SaleView detail={{ ...detail, creator }} nowMs={FIXTURE_NOW} viewerEntry={null} />).split('</section>')[0]!;
   const named = render(detail.creator);
-  assert.match(text(named), /Created by Luca Romano/);
+  assert.match(text(named), /Dev Luca Romano/);
   assert.match(named, /href="\/@lucaromano"/);
-  assert.match(text(render({ wallet: detail.creator!.wallet, account: { ...detail.creator!.account!, display_name: null } })), /Created by @lucaromano/);
+  assert.match(text(render({ wallet: detail.creator!.wallet, account: { ...detail.creator!.account!, display_name: null } })), /Dev @lucaromano/);
   const wallet = render({ wallet: detail.creator!.wallet, account: null });
-  assert.match(text(wallet), /Created by 0x/);
-  assert.match(wallet, /aria-label="Created by 0x[\da-f]{4}…[\da-f]{4}\. Copy creator wallet address"/);
+  assert.match(text(wallet), /Dev 0x/);
+  assert.match(wallet, /aria-label="Dev 0x[\da-f]{4}…[\da-f]{4}\. Copy dev wallet address"/);
   assert.doesNotMatch(wallet, /lucaromano|Luca Romano/);
-  assert.doesNotMatch(render(null), /Created by/);
+  assert.doesNotMatch(text(render(null)), /\bDev\b/);
 });
 
 test("operator badges stay on the sale and the graduated coin carries its verified mark", () => {
@@ -172,8 +172,8 @@ test("operator badges stay on the sale and the graduated coin carries its verifi
   // The page renders the pills from its own payload: Meridian is verified and audited in the dev fixture.
   const meridian = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const words = text(meridian);
-  assert.match(words, /Meridian \$MRDN Verified Live Audited/);
-  assert.match(meridian, /class="coinVerifiedPill"><svg aria-hidden="true" class="coinVerified lg"/, "the pill supplies the visible label and its check is decorative");
+  assert.match(words, /\$MRDN Verified Live Audited/);
+  assert.equal(new JSDOM(meridian).window.document.querySelectorAll("[data-coin-identity] h1 .coinVerified").length, 1, "one verified mark, beside the name as on a coin page");
   assert.doesNotMatch(words, /LP locked/, "a sale that has not launched has no pool to lock yet");
   const ondine = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("ondn")} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(text(ondine), /Project team unconfirmed/);

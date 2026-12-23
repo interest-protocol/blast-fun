@@ -137,7 +137,8 @@ export function trendingRow(input: TrendingRowInput): DesktopTrendingRow {
     ...chartOf(input, c1, dayChange),
     volume: figures.volume.text,
     volumeLabel: figures.volume.label,
-    liquidity: coin.activity?.liquidity?.text ?? null,
+    // The coin's pool, else its bonding curve from the live feed (`liquidityStat`).
+    liquidity: coin.stats?.liq?.text ?? null,
     holders: figures.holders === null ? null : countText(figures.holders),
     trades: tradesView(row, figures, timeframe),
     quickBuy,

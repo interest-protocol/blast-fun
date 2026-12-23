@@ -1,8 +1,9 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { BookIcon, BurnIcon, CollectIcon, DocIcon, FlagIcon, FomoIcon, GlobeIcon, LinkIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, PumpFunIcon, ReplayIcon, TelegramIcon, TrashIcon, YouTubeIcon } from "./Icons.tsx";
+import { BookIcon, BurnIcon, CoinsIcon, CollectIcon, DocIcon, FlagIcon, FomoIcon, GlobeIcon, LinkIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, PumpFunIcon, ReplayIcon, TelegramIcon, TrashIcon, YouTubeIcon } from "./Icons.tsx";
 
 const examples: KitExample[] = [
   { id: "coin-creator-icons", title: "Claim", frame: "both", render: () => <div><CollectIcon /> Claim</div> },
+  { id: "my-coins-icon", title: "My coins", frame: "both", render: () => <div><CoinsIcon /> My coins</div> },
   { id: "coin-resource-icons", title: "Website, docs and audit", frame: "both", render: () => <div><GlobeIcon /> Website <BookIcon /> Docs <DocIcon /> Audit <LinkIcon /> Link</div> },
   { id: "coin-sell-burn-icon", title: "Sell burn", frame: "both", render: () => <div><BurnIcon /> Sell burn</div> },
   { id: "thesis-action-icons", title: "Thesis actions", frame: "both", render: () => <div><LinkIcon /> Copy link <FlagIcon /> Report <TrashIcon /> Delete</div> },
