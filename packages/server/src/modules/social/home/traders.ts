@@ -17,12 +17,11 @@ import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { HOME_TRADERS_DEFAULT_QUERY, HOME_TRADER_COINS, isHomeV1Window, HOME_DEFAULT_WINDOW, type HomeTradersQuery, type HomeKind, type HomeTrader, type HomeTraderCoin, type HomeTraderPortfolio, type HomeTraderHolding, hasPublicPnl, type HomeTradersPage, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
-import { lifetimePnl, pnlMarkets, pnlAssetIds, readPnlAssets } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { historyMarkets, historyPnl, pnlHistory, readPnlAssets, type PnlHistory } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { participantOf, sideAcross, sideOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { Params, ROW_ORDER, SIDES_GROUP, sidesSelect, homeSpan, readHomeBounds, rowsWithSql, selectHome, visibleKinds, type GroupedRow, type SideRow } from "@blast/server/modules/social/home/sql.ts";
 import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
-import type { CostBasisLedger } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
 import { noteLeaderboard, PRO_TRADERS } from "@blast/server/modules/social/home/pro-traders.ts";
 import { readLiveProfitableTraders, readInfraProfitableTraders, readInfraRankedTraders, readProfitableTraders, readRankedTraders, readLiveMarketTraders, traderRankingReady, type RankedTradersPage } from "@blast/server/modules/social/home/trader-pnl.ts";
@@ -215,10 +214,10 @@ async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLed
   return answer;
 }
 
-/** One account priced by the profile's rule: its wallets, its ledger, its holdings and the figures. */
+/** One account priced by the profile's rule: its wallets, its history, its holdings and the figures. */
 export type PricedTraderAccount = Readonly<{
   wallets: readonly string[];
-  ledger: CostBasisLedger;
+  history: PnlHistory;
   holdings: WalletHoldings;
   pnl: SocialPnl;
   livePnl: SocialPnl;
@@ -229,9 +228,13 @@ export type PricedTraderAccount = Readonly<{
  * The profile's accounting (`lifetimePnl`) for a group of accounts: each account's wallets by kind,
  * its indexed ledger and its holdings (the profile's own reads), and the named sales' identities in
  * one statement. `rowsPerWallet` raises the ledger's in-memory bound for a background read of one
- * long history (`readPnlLedgers`).
+ * long history (`readPnlLedgers`). With `known`, the histories the caller kept, no ledger is read.
  */
-export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAccountWalletLister, accountIds: readonly string[], nowMs: number, rowsPerWallet?: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
+export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAccountWalletLister, accountIds: readonly string[], nowMs: number,
+  { rowsPerWallet, known }: Readonly<{
+    rowsPerWallet?: number;
+    known?: (account: string, holdings: WalletHoldings) => PnlHistory;
+  }> = {}): Promise<ReadonlyMap<string, PricedTraderAccount>> {
   const answer = new Map<string, PricedTraderAccount>();
   if (accountIds.length === 0) return answer;
   const walletsByAccount = lister.walletsForAccounts ? await lister.walletsForAccounts(accountIds) : null;
@@ -240,19 +243,21 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
   const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
   // Each account's wallet checkpoint bounds both activity and receipts on the replica.
   const holdings = await readWalletHoldingsBatch(db, addresses);
-  const ledgers = await readPnlLedgers(db, addresses, holdings, "pnl", "current", rowsPerWallet);
-  const assets = await readPnlAssets(db, [...new Set([...ledgers.values()].flatMap((read) => pnlAssetIds(read)))]);
+  const histories = known
+    ? new Map([...holdings].map(([id, wallet]) => [id, known(id, wallet)]))
+    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "current", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
+  const assets = await readPnlAssets(db, [...new Set([...histories.values()].flatMap((history) => history.assetIds))]);
   const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
-  for (const [id, read] of ledgers) {
-    const ownAssets = pnlAssetIds(read).flatMap((assetId) => {
+  for (const [id, history] of histories) {
+    const ownAssets = history.assetIds.flatMap((assetId) => {
       const asset = assetsByLaunch.get(assetId);
       return asset ? [asset] : [];
     });
     const wallet = holdings.get(id)!;
-    const pnl = lifetimePnl(read, wallet, ownAssets, nowMs);
-    const live = pnlMarkets(read, ownAssets);
-    const livePnl = live.ledger === read ? pnl : lifetimePnl(live.ledger, wallet, live.metadata, nowMs);
-    answer.set(id, { wallets: addresses.get(id)!, ledger: read, holdings: wallet, pnl, livePnl,
+    const pnl = historyPnl(history, wallet, ownAssets, nowMs);
+    const live = historyMarkets(history, ownAssets);
+    const livePnl = live.history === history ? pnl : historyPnl(live.history, wallet, live.metadata, nowMs);
+    answer.set(id, { wallets: addresses.get(id)!, history, holdings: wallet, pnl, livePnl,
       portfolio: { ...traderPortfolioOf(wallet, pnl, nowMs), holdings: traderHoldingsOf(wallet, pnl, nowMs) } });
   }
   return answer;

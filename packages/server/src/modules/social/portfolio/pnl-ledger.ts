@@ -224,6 +224,7 @@ function prepare(wallet: WalletHoldings, cut: string, first: string, rows: Ledge
 
 const empty: CostBasisLedger = { rows: [], truncated: false };
 const unknown: CostBasisLedger = { rows: [], truncated: true };
+const unread: CostBasisLedger = { ...unknown, unread: true };
 const overBound: CostBasisLedger = { rows: [], truncated: true, overLimit: true };
 
 /**
@@ -270,7 +271,7 @@ function walletSlices(
   const slices: Slice[] = [];
   for (const [owner_key, addresses] of owners) {
     const cut = holdings.get(owner_key)?.sync.checkpoint;
-    ledgers.set(owner_key, addresses.length ? unknown : empty);
+    ledgers.set(owner_key, addresses.length ? unread : empty);
     if (!addresses.length || !cut || !market || BigInt(cut) > BigInt(market) || BigInt(cut) < BigInt(first)) continue;
     slices.push({ owner_key, wallets: [...new Set(addresses)], cut });
   }

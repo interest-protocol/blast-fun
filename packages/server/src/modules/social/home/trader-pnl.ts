@@ -3,9 +3,9 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
-import { pnlAssetIds } from "@blast/server/modules/social/portfolio/pnl.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
+import { createTraderHistories } from "@blast/server/modules/social/home/trader-histories.ts";
 
 /**
  * The PnL leaderboard's stored ranking (0215 `social_trader_pnl`): every live account's last
@@ -20,12 +20,13 @@ import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, trader
  * figure cannot be computed right now keeps its last one, served with the time it was computed.
  *
  * The refresher runs in one API process at a time (`trader-pnl-publisher.ts`, a Redis lease).
- * Each tick prices accounts within a time budget, in groups of `LEDGER_ACCOUNTS_PER_READ`, taking
- * groups alternately from:
- * - the priority queue: accounts with Blast activity since the last tick, then accounts with no
- *   row yet, then accounts whose wallets changed since their figure;
- * - the staleness queue: every other row, the longest unattempted first, so unrealized PnL that
- *   moves with prices alone is refreshed within one full pass.
+ * Each tick prices accounts within a time budget, in groups of `LEDGER_ACCOUNTS_PER_READ`. Accounts
+ * with Blast activity since the last tick come first, then accounts with no row yet, then accounts
+ * whose wallets changed since their figure, then every other row, the longest unattempted first.
+ * It takes groups alternately from:
+ * - the accounts whose history has to be read: every trade the wallets ever made;
+ * - the accounts whose history is known (`trader-histories.ts`): only balances and prices are read, so
+ *   unrealized PnL that moves with prices alone is refreshed within one full pass.
  *
  * Interim: blast-infra is the source of rankings. When it publishes the all-time ranking, the
  * route reads that and this table and refresher go.
@@ -43,6 +44,16 @@ export const TRADER_PNL_TICK_BUDGET_MS = 20_000;
 export const TRADER_PNL_LONG_HISTORY_ROWS = 100_000;
 /** A row still due after an attempt without a complete figure waits this long before the next (so it cannot hold the priority queue). */
 export const TRADER_PNL_RETRY_MS = 2 * 60_000;
+/**
+ * A figure whose history is known gets its new price this often. Ours: a full pass took about this long when it read
+ * every history (2026-12-23), so the balances read and the rows written stay what they were.
+ */
+export const TRADER_PNL_PRICE_MS = 3 * 60_000;
+/**
+ * At most this many histories a tick are read for no news: the hourly read, a retry, or the first read after a
+ * restart, which this spreads over about ten minutes. An account that just traded or joined is never held back.
+ */
+export const TRADER_PNL_QUIET_READS = 100;
 /** The first tick of a process looks back this far for recent activity. */
 const FIRST_ACTIVITY_LOOKBACK_MS = 10 * 60_000;
 /**
@@ -104,11 +115,20 @@ export type TraderPnlTick = Readonly<{
   kept: number;
   pending: number;
   long_histories: number;
+  /** Accounts whose history was read this tick: the costly part. */
+  history_reads: number;
+  /** Accounts and coins whose history is in memory after this tick. */
+  histories_kept: number;
+  histories_coins: number;
+  /** Why a figure could not be made: a wallet is not synced, the history does not add up, or a price is missing. */
+  unknown_sync: number;
+  unknown_history: number;
+  unknown_price: number;
   /** Accounts whose history is longer even than `TRADER_PNL_LONG_HISTORY_ROWS`: kept at their last figure, or unlisted. */
   over_limit: readonly string[];
   /** Accounts whose read failed (a statement timeout, the chain read unavailable): attempted, so the queue moves past them. */
   failed: number;
-  /** Rows the staleness queue still had when the tick's budget ran out. */
+  /** Rows still due when the tick ended: its budget ran out, or their first read waits for a later tick. */
   stale_left: number;
   elapsed_ms: number;
 }>;
@@ -118,9 +138,9 @@ export function walletsDigest(addresses: readonly string[]): string {
   return createHash("md5").update([...new Set(addresses)].sort().join(",")).digest("hex");
 }
 
-/** Whether a priced account has Blast launch history: its ledger names a launch asset or it holds a launch coin. */
+/** Whether a priced account has Blast launch history: its rows name a launch asset or it holds a launch coin. */
 function hasHistory(account: PricedTraderAccount): boolean {
-  return pnlAssetIds(account.ledger).length > 0 || Boolean(account.portfolio.holdings?.length);
+  return account.history.assetIds.length > 0 || Boolean(account.portfolio.holdings?.length);
 }
 
 /** The holdings as served (`HomeTraderHolding`), the ten largest, stored with the figure. */
@@ -217,8 +237,10 @@ type TickRun = {
   readonly started: number;
   readonly signal: AbortSignal | undefined;
   readonly recent: ReadonlySet<string>;
-  /** `priced` counts group reads; `long_histories` the accounts read alone with the long bound. */
-  readonly counts: { priced: number; ranked: number; complete: number; kept: number; pending: number; long_histories: number; failed: number };
+  readonly rows: ReadonlyMap<string, ListableRow>;
+  /** `priced` counts accounts priced in a group; `long_histories` the accounts read alone with the long bound. */
+  readonly counts: { priced: number; ranked: number; complete: number; kept: number; pending: number; long_histories: number; history_reads: number;
+    unknown_sync: number; unknown_history: number; unknown_price: number; failed: number };
   readonly overLimit: string[];
   /** Long histories left for the next tick when the budget ran out. */
   skipped: number;
@@ -231,14 +253,22 @@ function recordOutcome(run: TickRun, outcome: StoreOutcome): void {
   else if (outcome === "pending") run.counts.pending += 1;
 }
 
+/** Why an account that was priced has no figure. */
+function recordReason(run: TickRun, { holdings, pnl }: PricedTraderAccount): void {
+  if (holdings.sync.status !== "ready") run.counts.unknown_sync += 1;
+  else if (!pnl.history_complete) run.counts.unknown_history += 1;
+  else run.counts.unknown_price += 1;
+}
+
 /** Only a wallet over the read's row bound (`overLimit`), not a missing price or curve. */
 function overBound(read: PricedTraderAccount | undefined): boolean {
-  return read?.ledger.overLimit === true;
+  return read?.history.overLimit === true;
 }
 
 export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): TraderPnlRefresher {
   const { replica, primary, write, wallets, now } = dependencies;
   const bounds = dependencies.rows ?? { group: COST_BASIS_ROWS_PER_WALLET, long: TRADER_PNL_LONG_HISTORY_ROWS };
+  const histories = createTraderHistories();
   let activeSinceMs: number | null = null;
   // Accounts whose history is over the group bound: priced alone with the long bound, without a
   // group read first, until their whole history fits a group read again.
@@ -252,6 +282,7 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
 
   async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number): Promise<void> {
     const complete = priced !== undefined && priced.pnl.totals.total_usd !== null;
+    if (priced && !complete) recordReason(run, priced);
     const result = complete
       ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, [...completeValues(account, priced, nowMs, run.recent.has(account)), ...liveSnapshot(priced, nowMs)]))
       : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...liveSnapshot(priced, nowMs)]));
@@ -269,10 +300,10 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
    * accounts then records an attempt (its figure stays), so the queue moves past them instead of
    * failing every tick at its head.
    */
-  async function price(run: TickRun, accounts: readonly string[], nowMs: number, rowsPerWallet: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
+  async function price(run: TickRun, accounts: readonly string[], nowMs: number, options: Parameters<typeof priceTraderAccounts>[4]): Promise<ReadonlyMap<string, PricedTraderAccount>> {
     if (!accounts.length) return new Map();
     try {
-      return await priceTraderAccounts(replica(), wallets, accounts, nowMs, rowsPerWallet);
+      return await priceTraderAccounts(replica(), wallets, accounts, nowMs, options);
     } catch (error) {
       if (run.signal?.aborted) throw error;
       run.counts.failed += accounts.length;
@@ -280,9 +311,32 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
     }
   }
 
+  /** The figures for a new price, from the histories in memory. */
+  function priceKnown(run: TickRun, accounts: readonly string[], nowMs: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
+    return price(run, accounts, nowMs, { known: (account, holdings) => histories.find(account, run.rows.get(account)!.current_digest, holdings) });
+  }
+
+  /** The figures from the accounts' whole histories, which stay in memory. */
+  async function priceWhole(run: TickRun, accounts: readonly string[], nowMs: number, rowsPerWallet: number): Promise<ReadonlyMap<string, PricedTraderAccount>> {
+    const priced = await price(run, accounts, nowMs, { rowsPerWallet });
+    for (const account of accounts) {
+      const wallets = run.rows.get(account)!.current_digest;
+      const read = priced.get(account);
+      if (!read) {
+        histories.fail(account, wallets, nowMs);
+        // One history can fail the whole group: next time each is read alone, so only that one waits again.
+        if (accounts.length > 1) longHistory.add(account);
+      } else if (!overBound(read)) {
+        run.counts.history_reads += 1;
+        histories.keep(account, { history: read.history, wallets, holdings: read.holdings, complete: read.pnl.history_complete, recent: run.recent.has(account) }, nowMs);
+      }
+    }
+    return priced;
+  }
+
   async function priceLong(run: TickRun, account: string): Promise<void> {
     const nowMs = now();
-    const read = (await price(run, [account], nowMs, bounds.long)).get(account);
+    const read = (await priceWhole(run, [account], nowMs, bounds.long)).get(account);
     run.counts.long_histories += 1;
     if (overBound(read)) {
       run.overLimit.push(account);
@@ -290,17 +344,21 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
     } else if (read) {
       overLimitAccounts.delete(account);
       // Rows across all its wallets within the group bound: every wallet's fit, so group reads take it again.
-      if (read.pnl.totals.total_usd !== null && read.ledger.rows.length <= bounds.group) longHistory.delete(account);
+      if (read.pnl.totals.total_usd !== null && read.history.rows <= bounds.group) longHistory.delete(account);
     }
     await store(run, account, read, nowMs);
   }
 
-  /** One group read, then its long histories one at a time while the budget lasts (one left over is still due next tick). */
-  async function priceGroup(run: TickRun, taken: readonly string[]): Promise<void> {
-    const group = taken.filter((account) => !longHistory.has(account));
-    const long = taken.filter((account) => longHistory.has(account));
+  /**
+   * One group: `due` accounts have their histories read, the long ones after the others, one at a time while the
+   * budget lasts (one left over is still due next tick). The other accounts only get a new price.
+   */
+  async function priceGroup(run: TickRun, taken: readonly string[], due: boolean): Promise<void> {
+    const alone = (account: string) => due && longHistory.has(account);
+    const group = taken.filter((account) => !alone(account));
+    const long = taken.filter(alone);
     const nowMs = now();
-    const priced = await price(run, group, nowMs, bounds.group);
+    const priced = await (due ? priceWhole(run, group, nowMs, bounds.group) : priceKnown(run, group, nowMs));
     run.counts.priced += group.length;
     for (const account of group) {
       const read = priced.get(account);
@@ -320,6 +378,26 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
     }
   }
 
+  /**
+   * The due accounts in order, split into those whose history is read now and those that only get a new price.
+   * `waiting` counts the ones that have no history yet and come in a later tick.
+   */
+  function planned(run: TickRun, accounts: readonly string[]): { reads: string[]; prices: string[]; waiting: number } {
+    const plan = { reads: [] as string[], prices: [] as string[], waiting: 0 };
+    let quiet = TRADER_PNL_QUIET_READS;
+    for (const account of accounts) {
+      const { state, wallets_digest: priced, current_digest: current, attempted_ms: attempted } = run.rows.get(account)!;
+      const covered = histories.covers(account, current);
+      const news = run.recent.has(account) || state === null || (!covered && priced !== "" && priced !== current);
+      if (news || (quiet > 0 && histories.due(account, current, run.started))) {
+        if (!news) quiet -= 1;
+        plan.reads.push(account);
+      } else if (!covered) plan.waiting += 1;
+      else if (run.started - Number(attempted) >= TRADER_PNL_PRICE_MS) plan.prices.push(account);
+    }
+    return plan;
+  }
+
   return {
     async tick(signal) {
       const started = now();
@@ -330,20 +408,25 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
       ]);
       const rows = new Map(listable.rows.map((row) => [row.account_id, row]));
       const recent = new Set(active.rows.map((row) => row.account_id).filter((id) => rows.has(id)));
+      histories.prune(rows);
+      for (const account of recent) histories.expire(account);
       const { priority, staleIds } = dueQueues(rows, recent, started, waits());
-      const run: TickRun = { started, signal, recent, overLimit: [], skipped: 0,
-        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, failed: 0 } };
-      let fromPriority = priority.length > 0;
-      while ((priority.length || staleIds.length) && inBudget(run)) {
-        const queue = (fromPriority && priority.length) || !staleIds.length ? priority : staleIds;
-        fromPriority = !fromPriority;
-        await priceGroup(run, queue.splice(0, LEDGER_ACCOUNTS_PER_READ));
+      const run: TickRun = { started, signal, recent, rows, overLimit: [], skipped: 0,
+        counts: { priced: 0, ranked: 0, complete: 0, kept: 0, pending: 0, long_histories: 0, history_reads: 0, unknown_sync: 0, unknown_history: 0, unknown_price: 0, failed: 0 } };
+      const { reads, prices, waiting } = planned(run, [...priority, ...staleIds]);
+      let reading = true;
+      while ((reads.length || prices.length) && inBudget(run)) {
+        const due = (reading && reads.length > 0) || !prices.length;
+        reading = !reading;
+        await priceGroup(run, (due ? reads : prices).splice(0, LEDGER_ACCOUNTS_PER_READ), due);
       }
       // The next tick's activity scan starts where this one's did, less the indexing lag.
       activeSinceMs = Math.max(scanFrom, started - ACTIVITY_LAG_MS);
       // A ranking still being filled in is checked again on the next read (`traderRankingReady`).
       if (readiness && !readiness.ready) readiness = undefined;
-      return { ...run.counts, over_limit: run.overLimit, stale_left: staleIds.length + run.skipped, elapsed_ms: now() - started };
+      const { accounts, coins } = histories.size();
+      return { ...run.counts, histories_kept: accounts, histories_coins: coins, over_limit: run.overLimit,
+        stale_left: reads.length + prices.length + waiting + run.skipped, elapsed_ms: now() - started };
     },
   };
 }

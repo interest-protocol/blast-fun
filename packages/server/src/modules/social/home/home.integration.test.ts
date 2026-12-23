@@ -55,7 +55,7 @@ import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { readWalletCallsign } from "@blast/server/modules/social/portfolio/wallet-page-route.ts";
 import { readHomeTraders, readInfraProTraders, type TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
-import { createTraderPnlRefresher, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
+import { createTraderPnlRefresher, TRADER_PNL_PRICE_MS, readInfraProfitableTraders, readProfitableTraders, resetTraderRankingReadiness, type TraderPnlDependencies, type TraderPnlRefresher } from "@blast/server/modules/social/home/trader-pnl.ts";
 import { ACCOUNT_PNL_RANK_PARTIAL_MS, ACCOUNT_PNL_RANK_PROBE_MS, boardInfraFallback, resetAccountPnlRankProbe } from "@blast/server/modules/social/home/account-pnl-rank.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
@@ -1831,16 +1831,22 @@ test("Traders: default and explicit scopes exclude test markets even when the pr
     assert.equal((await read("&markets=live")).total, 0);
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE callsign='maya'");
     await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1 WHERE presale_id=$2", [TEST_SUI_COIN_TYPES[1], P.orbit]);
-    clock += 1000;
-    await refresher.tick();
+    // The next pass gives every figure a new price. The markets shown are decided there too, from the history already known.
+    const nextPass = async () => {
+      clock += TRADER_PNL_PRICE_MS;
+      await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms = $1", [clock]);
+      await refresher.tick();
+    };
+    await nextPass();
     const mixed = (await read("&markets=live")).traders[0]!;
     assert.deepEqual(mixed.holdings?.map(item => item.symbol), ["QUIET"]);
     assert.equal(mixed.portfolio.value_usd, "1.00");
     assert.equal(mixed.holdings?.[0]?.share_bps, 10000);
     assert.deepEqual(mixed.coins.map(item => item.symbol).sort(), ["HALO", "QUIET"]);
     await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
-    clock += 1000;
-    await refresher.tick();
+    // Her last market is gone from her balances as well: the pass sees that, the round after it reads her history again.
+    await nextPass();
+    await nextPass();
     for (const suffix of ["", "&markets=live"]) {
       const result = await marketBoard("?search=@maya" + suffix);
       assert.equal((await result.json()).total, 0);
@@ -1901,14 +1907,15 @@ test("Traders: every account with history ranks all-time from its last complete 
 
     // A wallet stops syncing: its figure can't be computed now, so the account keeps its last one and its time.
     await admin.query("DELETE FROM blast_infra_fixture.wallet_sync WHERE owner = $1", [accounts[7]!.wallet]);
-    // Thirty seconds on: inside the price bound, so the other accounts' figures are computed again.
-    clock = now + 30_000;
+    // The next pass: the other accounts' figures are computed again.
+    clock = now + TRADER_PNL_PRICE_MS;
+    await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms = $1", [clock]);
     const second = await refresher.tick();
     assert.ok(second.kept >= 1, JSON.stringify(second));
     const kept = await ok<HomeTradersPage>(await traders("?search=@alltime007"), "home-traders-page", "public, s-maxage=10");
     assert.deepEqual([kept.total, kept.traders[0]?.portfolio.pnl_usd, kept.traders[0]?.pnl_as_of_ms], [1, "0.00", now]);
     const fresh = await ok<HomeTradersPage>(await traders("?search=@alltime008"), "home-traders-page", "public, s-maxage=10");
-    assert.equal(fresh.traders[0]?.pnl_as_of_ms, now + 30_000);
+    assert.equal(fresh.traders[0]?.pnl_as_of_ms, clock);
 
     // A closed account (0171: private) leaves the board on the next read, without waiting for a tick.
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accounts[9]!.account_id]);
@@ -1961,6 +1968,89 @@ test("Traders refresher: long histories are read alone and ranked, one too long 
     clock = now + 90_000;
     await refresher.tick();
     assert.deepEqual(await state(), { state: "pending", wallets_digest: "" });
+  }));
+
+test("Traders refresher: a history kept in memory gives the figures a full read gives, and news is read at once", { skip }, () =>
+  withFixture(async ({ admin, traderPnl, now }) => {
+    // Several thousand trades; a holder reward; coins somebody sent; two linked wallets.
+    const people = ["heavy", "rewarded", "gifted", "linked"].map((callsign, i) => ({ account_id: uuid(5000 + i), callsign, wallets: [hex((50000 + i).toString(16)), ...(callsign === "linked" ? [hex("c3ff")] : [])] }));
+    const [heavy, rewarded, gifted, linked] = people.map((person) => person.wallets) as [string[], string[], string[], string[]];
+    for (const { account_id, callsign, wallets } of people) {
+      await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+        VALUES ($1, 'did:privy:' || $2::text, $2, $2, 'x-' || $2::text, 'x' || $2::text, 'public', to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0), true)`, [account_id, callsign, now - 3 * DAY]);
+      for (const wallet of wallets) {
+        await admin.query("INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [account_id, wallet, now - 3 * DAY]);
+        await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [wallet, now]);
+      }
+    }
+    const quiet = coinOf(P.quiet, "QUIET");
+    const old = now - 2 * HOUR;
+    const trades = Array.from({ length: 3_000 }, (_, i) => (i % 3 === 2 ? sell : buy)(heavy[0]!, i % 2 ? QUIET : ORBIT, i % 3 === 2 ? 0.9 : 1.1, old + i));
+    const heldBy = (coin: string) => trades.reduce((sum, row) => row.coin_type !== coin ? sum : row.kind === "trade_buy" ? sum + BigInt(row.coin_amount!) : sum - BigInt(row.coin_amount!), 0n);
+    const holds = (owner: string, balance: bigint, coin_type = quiet) => ({ coin_type, owner, balance: String(balance), updated_checkpoint: checkpoint });
+    const ATOMS = 1_000_000_000n;
+    await seedChainRead(admin, {
+      activity: [...trades, buy(rewarded[0]!, QUIET, 1, old), buy(gifted[0]!, QUIET, 1, old), buy(linked[0]!, QUIET, 1, old), buy(linked[1]!, QUIET, 2, old), sell(linked[1]!, QUIET, 1, old + 1)],
+      coin_balances: [holds(heavy[0]!, heldBy(quiet)), holds(heavy[0]!, heldBy(coinOf(P.orbit, "ORBIT")), coinOf(P.orbit, "ORBIT")), holds(rewarded[0]!, 27n * ATOMS), holds(gifted[0]!, 25n * ATOMS), holds(linked[0]!, 20n * ATOMS), holds(linked[1]!, 20n * ATOMS)],
+      prices: [{ coin_type: quiet, usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults (vault_id, meme_type, venue_type, pool_id, quote_type, created_checkpoint, origin_id) VALUES ('history-vault', $1, 'pool', 'history-pool', $2, 1, 'history-origin')`, [quiet, QUOTE]);
+    await admin.query("INSERT INTO blast_infra_fixture.vault_rounds VALUES ('history-round', 'history-vault', 1)");
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES ('history-round', 0, 'history-vault', $1, 7000000000, 0, 60000, 0, 0, $2, 'history-payout', NULL)`, [rewarded[0], old + 2]);
+    const moved = (owner: string, received: bigint, sent: bigint, at: number, digest: string, cp: number) => admin.query(
+      "INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, $3, 0, $4, $5, NULL, $6, $7, false)", [owner, quiet, cp, at, digest, String(received), String(sent)]);
+    await moved(rewarded[0]!, 7n * ATOMS, 0n, old + 2, "history-payout", 60_000);
+    await moved(gifted[0]!, 5n * ATOMS, 0n, old + 3, "history-gift", 60_001);
+
+    let clock = now;
+    const keeping = traderPnl(() => clock);
+    const stored = async () => (await admin.query<{ callsign: string }>(`SELECT i.callsign, t.state, t.pnl_usd::text, t.value_usd::text, t.holdings, t.live_markets - 'computed_ms' AS live_markets, t.live_holdings
+      FROM social_trader_pnl t JOIN social_account_identities i USING (account_id) WHERE i.callsign = ANY($1) ORDER BY i.callsign`, [people.map((person) => person.callsign)])).rows;
+    /** The figures from what `keeping` knows, and what a process that knows nothing makes of the same moment. */
+    const both = async () => {
+      const start = performance.now();
+      const tick = await keeping.tick();
+      const ms = Math.round(performance.now() - start);
+      const kept = await stored();
+      await traderPnl(() => clock).tick();
+      return { tick, ms, kept, full: await stored() };
+    };
+    const priceAt = (usd: string) => admin.query("UPDATE blast_infra_fixture.prices SET usd_price = $1, as_of_ms = $2", [usd, clock]);
+    const figure = (rows: readonly { callsign: string }[], callsign: string) => (rows.find((row) => row.callsign === callsign) as unknown as { pnl_usd: string }).pnl_usd;
+
+    const first = await both();
+    assert.ok(first.tick.history_reads >= people.length, JSON.stringify(first.tick));
+    // 20 bought for $1; 7 more came free and count as profit, 5 somebody sent do not.
+    assert.deepEqual([figure(first.kept, "rewarded"), figure(first.kept, "gifted")], ["0.35", "0.00"]);
+
+    // Past the last trades of the fixture's own accounts, which are read again for a few minutes.
+    clock += TRADER_PNL_PRICE_MS;
+    await keeping.tick();
+    clock += TRADER_PNL_PRICE_MS;
+    await priceAt("0.0713");
+    const priced = await both();
+    // A new price reads no history. Any account may have its hourly turn now, a few at most.
+    assert.ok(priced.tick.history_reads * 2 < priced.tick.priced, JSON.stringify(priced.tick));
+    assert.deepEqual(priced.kept, priced.full);
+    for (const { callsign } of people) assert.notEqual(figure(priced.kept, callsign), figure(first.kept, callsign), callsign);
+
+    // One sells, one sends coins away: the sale shows on the next tick, the transfer on the tick after the next price.
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = balance - 10000000000 WHERE coin_type = $1 AND owner = ANY($2)", [quiet, [linked[0], gifted[0]]]);
+    await seedChainRead(admin, { activity: [sell(linked[0]!, QUIET, 0.5, clock, { checkpoint: 60_010, digest: "history-sale" })] });
+    await moved(linked[0]!, 0n, 10n * ATOMS, clock, "history-sale", 60_010);
+    await moved(gifted[0]!, 0n, 10n * ATOMS, clock, "history-sent", 60_011);
+    clock += 30_000;
+    assert.ok((await keeping.tick()).history_reads >= 1);
+    assert.notEqual(figure(await stored(), "linked"), figure(priced.kept, "linked"));
+    clock += TRADER_PNL_PRICE_MS;
+    await priceAt("0.0713");
+    await keeping.tick();
+    clock += 30_000;
+    const after = await both();
+    assert.deepEqual(after.kept, after.full);
+    assert.notEqual(figure(after.kept, "gifted"), figure(priced.kept, "gifted"));
+    console.log(`Traders refresher, one wallet with ${trades.length} trades: a tick that reads every history ${first.ms}ms, one that knows them ${priced.ms}ms (local disposable PostgreSQL)`);
   }));
 
 test("Traders: the stored ranking serves a 5,000-account board's pages and searches inside its latency budget", { skip }, () =>
