@@ -1,12 +1,16 @@
 # Prices
 
 The admin website sets what everything Blast itself charges for costs (Jose,
-2026-12-22 and 2026-12-23), each from 1 to 100,000 and with a reason:
+2026-12-22 and 2026-12-23), each from 1 to 100,000 whole SUI and with a reason:
 
-- a [coin name](../social/coin-names.md), in whole USDC;
-- a [boost](../social/promoted-coins.md), [creating a presale](../social/presale-fee.md),
-  and [launching a coin or a post-quantum coin](../launchpad/launch-creation.md#what-a-launch-costs),
-  in whole SUI. Launching a coin may also cost 0, and does until a price is set.
+- a [coin name](../social/coin-names.md);
+- a [boost](../social/promoted-coins.md);
+- [creating a presale](../social/presale-fee.md);
+- [launching a coin or a post-quantum coin](../launchpad/launch-creation.md#what-a-launch-costs).
+  Launching a coin may also cost 0, and does until a price is set.
+
+Everything is paid in SUI (Jose, 2026-12-23), so that the treasury holds SUI. A
+coin name was in USDC before that. The number set then stays, and now means SUI.
 
 - The next buyer pays the new price at once. Pages show it within about a minute
   (10 seconds in the backend's shared cache plus the edge's share window). A buyer
@@ -17,15 +21,15 @@ The admin website sets what everything Blast itself charges for costs (Jose,
 - A price never opens or closes a sale. That stays with the service's settings
   (the treasury, the pause and the read switches), and so does who may buy during
   a test.
-- Until a price is set here, the service's own setting applies
-  (`BLAST_COIN_NAME_PRICE_USDC`, `BLAST_PROMOTION_PRICE_SUI`). A presale costs
+- Until a price is set here, a coin name is not sold. A boost costs the service's
+  own setting (`BLAST_PROMOTION_PRICE_SUI`). A presale costs
   10 SUI, and it is on sale once `BLAST_PRESALE_FEE_TREASURY` is set. Launching a
   coin is free, and its price is charged once `BLAST_LAUNCH_FEE_TREASURY` is set.
   A post-quantum coin costs `LAUNCH_POST_QUANTUM_FEE_MIST`.
 
 `/api/admin/prices` uses the same private bearer as the
-[check mark](verified-mark.md). `GET` returns each price, the hours a buyer has it for, whether it is on sale
-and its last ten changes. `POST {product, amount, reason}` sets one; `product` is
+[check mark](verified-mark.md). `GET` returns each price and the coin it is in, the hours a buyer has it for, whether it is on sale
+and its last ten changes, each with the coin it was in. `POST {product, amount, reason}` sets one; `product` is
 `coin_name`, `boost`, `presale`, `coin_launch` or `post_quantum`. The price is one row per product in
 `mission_control_sale_price` (migrations `0229_admin_controls`, `0231_presale_price` and
 `0232_launch_prices`), and every change

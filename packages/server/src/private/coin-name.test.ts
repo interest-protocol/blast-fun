@@ -30,7 +30,7 @@ test("a name and a coin key are read through the shared cache", async () => {
   for (const key of ["X69", COIN]) {
     const response = await handler(loads)(get(key));
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { offer: null, name: LIVE });
+    assert.deepEqual(await response.json(), { sale: null, offer: null, name: LIVE });
   }
   assert.deepEqual(loads, ["x69", COIN]);
 });
@@ -40,7 +40,7 @@ test("the read switch off answers no name without loading one", async () => {
   const loads: string[] = [];
   const response = await handler(loads)(get("x69"));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { offer: null, name: null });
+  assert.deepEqual(await response.json(), { sale: null, offer: null, name: null });
   assert.deepEqual(loads, []);
 });
 
@@ -48,17 +48,16 @@ test("a key that is neither a coin nor a name is refused", async () => {
   assert.equal((await handler()(get("not a name"))).status, 400);
 });
 
-test("the offer is the admin website's price, or the settings' own while it has set none", async () => {
+test("a name is on sale at the admin website's price in SUI, and to a page that still reads USDC it is closed", async () => {
   installRuntimeConfig({ BLAST_COIN_NAME_TREASURY: `0x${"7".repeat(64)}` });
   const offered = async (price: Parameters<typeof sharedCoinName>[3]) => {
     const response = await handler([], price)(get("x69"));
     assert.equal(response.status, 200);
-    return await response.json() as { offer: { price_units: string; price_version: string } | null; name: unknown };
+    return await response.json() as unknown;
   };
-  assert.equal((await offered(async () => ({ price: null }))).offer?.price_units, "50000000");
-  const set = await offered(async () => ({ price: { amount: 75, version: "admin-3" } }));
-  assert.deepEqual([set.offer?.price_units, set.offer?.price_version], ["75000000", "admin-3"]);
+  assert.deepEqual(await offered(async () => ({ price: null })), { sale: null, offer: null, name: LIVE });
+  assert.deepEqual(await offered(async () => ({ price: { amount: 75, version: "admin-3" } })),
+    { sale: { price_mist: "75000000000", price_version: "admin-3", days: 365 }, offer: null, name: LIVE });
   // No price is better than an old one, and the name's link still opens.
-  const failed = await offered(async () => { throw new Error("database down"); });
-  assert.deepEqual([failed.offer, failed.name], [null, LIVE]);
+  assert.deepEqual(await offered(async () => { throw new Error("database down"); }), { sale: null, offer: null, name: LIVE });
 });

@@ -154,7 +154,7 @@ export const SPONSOR_INTENTS = {
    */
   promote: { builder: "server", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false, recovery: "keyed" },
   /**
-   * A coin name's payment (Jose 2026-12-18): USDC from the buyer to the coin-names
+   * A coin name's payment (Jose 2026-12-18): SUI from the buyer to the coin-names
    * treasury, built by the server exactly like `promote` and for the same reasons.
    * No daily cap: each one is paid for.
    */

@@ -36,14 +36,14 @@ export function coinNameKey(raw: string): Key | null {
  * What a name costs today, or null while names are closed (or this process
  * cannot read its settings or the price: a name's link still has to open).
  */
-async function offer(share: Share, load: LoadPrice): Promise<CoinNameRead["offer"]> {
+async function saleNow(share: Share, load: LoadPrice): Promise<CoinNameRead["sale"]> {
   try {
     const open = runtimeConfig().coinNames;
     if (open === null) return null;
     // One read serves every coin and name, so the database sees one per window for the whole fleet.
     const { price } = await share("sale-price:coin_name:v1", load, NAME_SHARE_MS);
     const settings = coinNamesAt(open, price);
-    return { price_units: settings.priceUnits.toString(), price_version: settings.priceVersion, days: settings.days };
+    return settings && { price_mist: settings.priceMist.toString(), price_version: settings.priceVersion, days: settings.days };
   } catch {
     return null;
   }
@@ -62,17 +62,17 @@ async function loadCoinName(key: Key): Promise<Pick<CoinNameRead, "name">> {
 
 /** The handler's read. Tests replace the shared cache or the database, never the lifetime between them. */
 export async function sharedCoinName(key: Key, share?: Share, load = loadCoinName, price: LoadPrice = loadPrice): Promise<CoinNameRead> {
-  if (!coinNamesRead()) return { offer: null, name: null };
+  if (!coinNamesRead()) return { sale: null, offer: null, name: null };
   const cache = share ?? publicReadCache("market");
-  const [{ name }, today] = await Promise.all([
+  const [{ name }, sale] = await Promise.all([
     cache(
       "name" in key ? `coin-name:n:${key.name}` : `coin-name:c:${key.coinKey}`,
       () => load(key),
       "name" in key ? LINK_SHARE_MS : NAME_SHARE_MS,
     ),
-    offer(cache, price),
+    saleNow(cache, price),
   ]);
-  return { offer: today, name };
+  return { sale, offer: null, name };
 }
 
 /**

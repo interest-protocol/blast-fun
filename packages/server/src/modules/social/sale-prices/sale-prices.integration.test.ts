@@ -11,11 +11,11 @@ import { coinNamesAt, launchFeeMistAt, postQuantumTermsAt, presaleFeeMistAt, rea
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
 const url = "https://backend.test/api/admin/prices";
-const NAMES = { treasury: `0x${"7".repeat(64)}`, priceUnits: 50_000_000n, days: 365, priceVersion: "2026-12-18" };
+const NAMES = { treasury: `0x${"7".repeat(64)}`, days: 365 };
 const WORKER = { worker: `0x${"e".repeat(64)}`, fee_mist: "2500000000" };
 const post = (body: unknown) => new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-type Listed = { products: { product: string; amount: number | null; hours: number | null; on_sale: boolean; history: { from: number | null; to: number; reason: string }[] }[] };
+type Listed = { products: { product: string; amount: number | null; currency: string; hours: number | null; on_sale: boolean; history: { from: number | null; to: number; currency: string; reason: string }[] }[] };
 
 test("the admin website sets a price for the next buyers, and every change keeps its reason", { skip }, async () => {
   const database = await freshTestDatabase();
@@ -30,21 +30,21 @@ test("the admin website sets a price for the next buyers, and every change keeps
     const selling = async () => coinNamesAt(NAMES, await readSalePrice(reader, "coin_name"));
 
     assert.deepEqual((await list()).products, [
-      { product: "coin_name", amount: 50, hours: 8_760, on_sale: true, history: [] },
-      { product: "boost", amount: null, hours: null, on_sale: false, history: [] },
-      { product: "presale", amount: 10, hours: null, on_sale: true, history: [] },
-      { product: "coin_launch", amount: 0, hours: null, on_sale: true, history: [] },
-      { product: "post_quantum", amount: 2.5, hours: null, on_sale: true, history: [] },
+      { product: "coin_name", amount: null, currency: "SUI", hours: 8_760, on_sale: false, history: [] },
+      { product: "boost", amount: null, currency: "SUI", hours: null, on_sale: false, history: [] },
+      { product: "presale", amount: 10, currency: "SUI", hours: null, on_sale: true, history: [] },
+      { product: "coin_launch", amount: 0, currency: "SUI", hours: null, on_sale: true, history: [] },
+      { product: "post_quantum", amount: 2.5, currency: "SUI", hours: null, on_sale: true, history: [] },
     ]);
-    assert.deepEqual(await selling(), NAMES);
+    assert.equal(await selling(), null, "a name is not sold before its first price");
 
     const change = async (body: unknown) => await (await route(post(body))).json() as { changed?: boolean };
     assert.equal((await change({ product: "coin_name", amount: 75, reason: "Jose: raise" })).changed, true);
     const first = await selling();
-    assert.deepEqual([first.priceUnits, first.priceVersion], [75_000_000n, "admin-1"]);
+    assert.deepEqual([first?.priceMist, first?.priceVersion], [75_000_000_000n, "admin-1"]);
     assert.equal((await change({ product: "coin_name", amount: 75, reason: "again" })).changed, false, "the same price keeps its version");
     await change({ product: "coin_name", amount: 60, reason: "Jose: sale" });
-    assert.equal((await selling()).priceVersion, "admin-2");
+    assert.equal((await selling())?.priceVersion, "admin-2");
     // A price never opens a sale: a boost has one now and is still closed.
     await change({ product: "boost", amount: 25, reason: "Jose: first price" });
 
@@ -64,9 +64,20 @@ test("the admin website sets a price for the next buyers, and every change keeps
     await change({ product: "post_quantum", amount: 1, reason: "Jose: testing" });
     assert.deepEqual(await quantum(), { worker: WORKER.worker, fee_mist: "1000000000" });
 
+    // Changes logged before 2026-12-23 name no coin: a coin name was in USDC then, a boost in SUI.
+    for (const target of ["coin_name", "boost"]) {
+      await web.query(
+        `INSERT INTO social_operator_log (operator_id, action, target, before, after, reason, acted_at)
+         VALUES ('admin-console', 'price.set', $1, NULL, '{"amount":1}', 'Jose: first test', now() - interval '1 day')`,
+        [target],
+      );
+    }
     const [names, boost, presale, launch, postQuantum] = (await list()).products;
-    assert.deepEqual(names?.history.map(({ from, to, reason }) => [from, to, reason]), [[75, 60, "Jose: sale"], [50, 75, "Jose: raise"]]);
-    assert.deepEqual([boost?.amount, boost?.on_sale, boost?.history[0]?.from], [25, false, null]);
+    assert.deepEqual([names?.amount, names?.on_sale], [60, true]);
+    assert.deepEqual(names?.history.map(({ from, to, currency, reason }) => [from, to, currency, reason]),
+      [[75, 60, "SUI", "Jose: sale"], [null, 75, "SUI", "Jose: raise"], [null, 1, "USDC", "Jose: first test"]]);
+    assert.deepEqual([boost?.amount, boost?.on_sale, boost?.history.map(({ from, to, currency }) => [from, to, currency])],
+      [25, false, [[null, 25, "SUI"], [null, 1, "SUI"]]]);
     assert.deepEqual([presale?.amount, presale?.on_sale, presale?.history[0]?.from], [1, true, 10]);
     assert.deepEqual([launch?.amount, launch?.history.map(({ from, to }) => [from, to])], [0, [[2, 0], [0, 2]]]);
     assert.deepEqual([postQuantum?.amount, postQuantum?.history[0]?.from], [1, 2.5]);

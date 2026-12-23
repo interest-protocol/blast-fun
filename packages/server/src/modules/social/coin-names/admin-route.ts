@@ -49,7 +49,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("refunded"),
     order_id: z.uuidv4(),
-    /** How it was refunded: "returned 50 USDC, tx 8vk…". */
+    /** How it was refunded: "returned 50 SUI, tx 8vk…". */
     note: z.string().trim().min(1).max(200),
   }),
   z.strictObject({
@@ -78,11 +78,11 @@ async function list(pool: Pool): Promise<Response> {
   // that succeeded on an order that is not a name is money we owe attention:
   // those come first, whatever their age.
   const orders = reader.read<{
-    id: string; name: string; coin_key: string; buyer_address: string; amount_units: string;
+    id: string; name: string; coin_key: string; buyer_address: string; amount_units: string; currency: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; revoked_reason: string | null;
     assigned_by: string | null; payment_status: string | null; owed: boolean; refunded_at: Date | null; refund_note: string | null;
   }>(
-    `SELECT o.id, o.name, o.coin_key, o.buyer_address, o.amount_units, o.state, o.digest,
+    `SELECT o.id, o.name, o.coin_key, o.buyer_address, o.amount_units, o.currency, o.state, o.digest,
             o.started_at, o.ends_at, o.revoked_reason, o.assigned_by, r.effects_status AS payment_status,
             o.refunded_at, o.refund_note,
             ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'revoked') AND o.refunded_at IS NULL) IS TRUE) AS owed
@@ -99,7 +99,9 @@ async function list(pool: Pool): Promise<Response> {
       name: row.name,
       coin_key: row.coin_key,
       buyer: row.buyer_address,
+      /** In the base units of `currency`: "USDC" for an order from before names cost SUI. */
       price_units: row.amount_units,
+      currency: row.currency,
       state: row.state,
       digest: row.digest,
       started_at: row.started_at?.toISOString() ?? null,

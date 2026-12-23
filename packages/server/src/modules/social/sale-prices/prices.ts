@@ -1,18 +1,17 @@
 import { MIST_PER_SUI } from "@mysten/sui/utils";
 
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { COIN_NAME_USDC_DECIMALS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { PRESALE_FEE_DEFAULT_SUI } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchPostQuantumTerms } from "@blast/core/modules/social/contracts/launch.ts";
 import type { CoinNameSettings, PromotionSettings } from "@blast/server/config/runtime-config.ts";
 
 /**
- * The prices the admin website sets (`mission_control_sale_price`, 0229): a coin
- * name in whole USDC, everything else in whole SUI. Without a row a product
- * costs what the service's settings say (`BLAST_COIN_NAME_PRICE_USDC`,
- * `BLAST_PROMOTION_PRICE_SUI`, `LAUNCH_POST_QUANTUM_FEE_MIST`), a presale
- * `PRESALE_FEE_DEFAULT_SUI`, and launching a coin nothing. Whether anything is on
- * sale, and to whom, stays with those settings: a price here never opens a sale.
+ * The prices the admin website sets (`mission_control_sale_price`, 0229), all in
+ * whole SUI. Without a row a product costs what the service's settings say
+ * (`BLAST_PROMOTION_PRICE_SUI`, `LAUNCH_POST_QUANTUM_FEE_MIST`), a presale
+ * `PRESALE_FEE_DEFAULT_SUI`, and launching a coin nothing; a coin name is not
+ * sold. Whether anything else is on sale, and to whom, stays with those
+ * settings: a price here never opens a closed sale.
  */
 export const SALE_PRODUCTS = ["coin_name", "boost", "presale", "coin_launch", "post_quantum"] as const;
 export type SaleProduct = (typeof SALE_PRODUCTS)[number];
@@ -53,10 +52,12 @@ export async function setSalePrice(
   return { before, after: { amount: row.amount, version: versionOf(row.revision) } };
 }
 
-/** What a name is sold at: the admin website's price, or the settings' own while it has set none. */
-export function coinNamesAt(settings: CoinNameSettings, price: SalePrice | null): CoinNameSettings {
-  if (price === null) return settings;
-  return { ...settings, priceUnits: BigInt(price.amount) * 10n ** BigInt(COIN_NAME_USDC_DECIMALS), priceVersion: price.version };
+export type CoinNameTerms = CoinNameSettings & Readonly<{ priceMist: bigint; priceVersion: string }>;
+
+/** What a name is sold at, or null while the admin website has set no price: names have no other. */
+export function coinNamesAt(settings: CoinNameSettings, price: SalePrice | null): CoinNameTerms | null {
+  if (price === null) return null;
+  return { ...settings, priceMist: BigInt(price.amount) * MIST_PER_SUI, priceVersion: price.version };
 }
 
 /** The same for a day's boost. Who may buy stays with the settings (`promotionsFor`). */

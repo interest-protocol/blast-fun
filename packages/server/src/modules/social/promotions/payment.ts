@@ -23,15 +23,12 @@ export function promotionPayment(request: TreasuryPayment): Transaction {
 
 /** The payment alone, for a transaction that does more than pay (a presale's creation). The sender pays. */
 export function addTreasuryPayment(tx: Transaction, request: Omit<TreasuryPayment, "buyer">): void {
-  const payment = tx.add(coinWithBalance({ type: request.coinType ?? SUI_COIN_TYPE, balance: request.amountMist, useGasCoin: false }));
+  const payment = tx.add(coinWithBalance({ type: SUI_COIN_TYPE, balance: request.amountMist, useGasCoin: false }));
   tx.transferObjects([payment], request.treasury);
 }
 
-/**
- * A payment to a Blast treasury: `amountMist` base units of `coinType` (SUI when
- * absent). Coin names pay in USDC the same way (`coin-names/route.ts`).
- */
-export type TreasuryPayment = Readonly<{ buyer: string; treasury: string; amountMist: bigint; coinType?: string }>;
+/** A payment to a Blast treasury, always in SUI (Jose 2026-12-23). Coin names pay the same way (`coin-names/route.ts`). */
+export type TreasuryPayment = Readonly<{ buyer: string; treasury: string; amountMist: bigint }>;
 
 /** The payment's `TransactionKind` bytes, with the buyer's coins resolved through `client`. */
 export async function promotionPaymentKind(
@@ -56,7 +53,7 @@ export function shortOfSui(error: unknown): boolean {
   return error instanceof Error && /^Insufficient (balance of|address balance)/.test(error.message);
 }
 
-/** Whether the buyer has too little of the coin they pay in: the wallet is short while the bytes are built, or the dry run refuses them. */
+/** Whether the buyer has too little SUI: the wallet is short while the bytes are built, or the dry run refuses them. */
 export function buyerCannotPay(error: unknown): boolean {
   return shortOfSui(error) || (error instanceof PresaleRouteError && error.code === "dry_run_failed");
 }
