@@ -241,7 +241,6 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
 
 function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonly<{ symbol?: string; row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
-  const entry = row.averageEntry ?? (row.neverBought ? "Received" : null);
   const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
   return <td className={styles.holderDetails} data-expanded={open}>
     {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
@@ -256,11 +255,17 @@ function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonl
     <span className={styles.mobilePosition}>
       {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
     </span>
-    {!hidden && (entry || row.profit) && <div className={styles.extraDetails}>
-      {entry && <span>Avg MC <strong>{entry}</strong></span>}
-      {row.profit && <span>Profit <strong>{row.profit.text}</strong></span>}
-    </div>}
+    {!hidden && <EntryAndProfit row={row} />}
   </td>;
+}
+
+function EntryAndProfit({ row: { averageEntry, neverBought, profit } }: Readonly<{ row: HolderRow }>) {
+  const entry = averageEntry ?? (neverBought ? "Received" : null);
+  if (!entry && !profit) return null;
+  return <div className={styles.extraDetails}>
+    {entry && <span>Avg MC <strong>{entry}</strong></span>}
+    {profit && <span>Profit <strong>{profit.text}</strong></span>}
+  </div>;
 }
 
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;

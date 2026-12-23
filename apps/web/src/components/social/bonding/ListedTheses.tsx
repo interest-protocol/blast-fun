@@ -2,14 +2,12 @@
 
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
-import { bxAgo, personName } from "@blast/core/lib/format.ts";
+import { bxAgo } from "@blast/core/lib/format.ts";
 import type { CoinThesesPage, CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { ThesisList, ThesisPost } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
-import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -17,6 +15,7 @@ import { healsByItself } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
+import { thesisAuthor } from "./thesis-author.tsx";
 import { notePrivate, pagesWithPrivate, positionOf, stampAmount, stampFigures, stampLive, type PrivateReads, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedTheses.module.css";
 
@@ -101,15 +100,6 @@ function MoreTheses({ read, more = "Show more" }: Paged) {
 /** A list of theses, over the button for its next page when there is one. */
 export function ThesisPages({ read, more, children }: Paged & Readonly<{ children: ReactNode }>) {
   return <div className={styles.group}>{children}<MoreTheses read={read} more={more} /></div>;
-}
-
-/** Who wrote a thesis: the picture and the name both open the profile. */
-export function thesisAuthor(author: CoinThesis["author"]) {
-  return {
-    avatar: <Link aria-hidden="true" className={styles.avatar} href={author.path} tabIndex={-1}><AvatarBall decorative name={personName(author)} src={author.avatar_url} toneKey={author.callsign} /></Link>,
-    author: <Link href={author.path} title={`@${author.callsign}`}>{personName(author, "@")}</Link>,
-    verified: author.verified,
-  };
 }
 
 function ListedThesis({ coinType, symbol, thesis, posted, nowMs }: Coin & Posted & Readonly<{ thesis: CoinThesis; nowMs: number }>) {
