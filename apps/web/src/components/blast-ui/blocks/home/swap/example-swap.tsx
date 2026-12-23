@@ -110,7 +110,6 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
   };
 }
 
-const PRESETS = ["25%", "50%", "75%", "Max"] as const;
 const PAY = { coin: SWAP_COINS.SUI, amount: "10", balance: "140.1", usd: "$32.00" };
 
 /** Opened from Swap: 10 SUI, no coin picked yet. */
@@ -123,8 +122,7 @@ export const EMPTY_VIEW: SwapDialogView = {
   get: { coin: null, amount: "0", usd: "$0.00", quickPicks: [SWAP_COINS.USDC, SWAP_COINS.PRISM, SWAP_COINS.DRIFT, SWAP_COINS.MOON] },
   flip: { off: true },
   locked: false,
-  presets: PRESETS,
-  preset: null,
+  picked: () => null,
   slippage: { value: "0.5", error: null, readOnly: false },
   line: null,
   action: { verb: "Swap", block: { reason: "Select a coin", field: "get" } },

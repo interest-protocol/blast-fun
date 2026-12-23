@@ -32,6 +32,8 @@ export type DesktopCoin = Readonly<{
   progress: number | null;
   priceUsd: string | null;
   marketCap: string | null;
+  /** The price of a coin with no market cap here (SUI, for one), shown where others show the cap; null while it has none. */
+  soloPrice?: string | null;
   holders?: number | null;
   holderChange?: RecentHolderChange;
   change: Move | null;
@@ -181,9 +183,15 @@ export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" 
     : `Price change over the last ${period}: no reading yet` };
 }
 
+/** What leads a row or card: the market cap, or the price of a coin that has none here. */
+export function leadFigure(coin: Pick<DesktopCoin, "marketCap" | "soloPrice">): Readonly<{ word: "market cap" | "price"; text: string }> | null {
+  if (coin.marketCap) return { word: "market cap", text: coin.marketCap };
+  return coin.soloPrice ? { word: "price", text: coin.soloPrice } : null;
+}
+
 /** As `missingChange`, for a coin the read has not priced yet. */
-export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
-  return { note: `No market cap read for ${coin.name} yet` };
+export function missingMarketCap(coin: Pick<DesktopCoin, "name" | "soloPrice">) {
+  return { note: coin.soloPrice === undefined ? `No market cap read for ${coin.name} yet` : `No price for ${coin.name} right now` };
 }
 
 /**
@@ -212,8 +220,8 @@ function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[]
 }
 
 /** What a list row says for a market cap or change it does not show: the same reasons a card's dash gives. */
-export function missingFigureWords(coin: Pick<DesktopCoin, "name" | "marketCap" | "change" | "young" | "changeMissing" | "changePeriod">): string[] {
-  return [coin.marketCap ? null : missingMarketCap(coin).note, coin.change ? null : missingChange(coin).note]
+export function missingFigureWords(coin: Pick<DesktopCoin, "name" | "marketCap" | "soloPrice" | "change" | "young" | "changeMissing" | "changePeriod">): string[] {
+  return [leadFigure(coin) ? null : missingMarketCap(coin).note, coin.change ? null : missingChange(coin).note]
     .filter((words): words is string => words !== null);
 }
 

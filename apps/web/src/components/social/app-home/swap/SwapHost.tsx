@@ -25,6 +25,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SwapDialog, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -45,7 +46,7 @@ import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, canPress, choosePair, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
-  pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
+  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_ERROR, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
@@ -373,12 +374,6 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     setPicking(null);
   };
 
-  const pickPreset = (label: string) => {
-    const value = PRESETS.find(([shown]) => shown === label)?.[1];
-    if (value) setField(presetField(value, controls.inCoin, controls.usesExactBalance));
-  };
-  const selected = selectedSellPreset(field, controls.inCoin);
-
   const kind = swapKind(pair);
   const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
@@ -393,8 +388,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     get: getSide(pair, controls.panels, market, amountTyped(shownAmount), picks, controls.successful),
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
-    presets: PRESETS.map(([label]) => label),
-    preset: controls.successful ? null : PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
+    picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
     ...slippageView(state, controls, choosingLocked, action, line),
   };
 
@@ -411,7 +405,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       onFlip={() => { if (!view.flip.off) controls.flip(); }}
       onOpenChange={(open) => { if (!open) onClose(); }}
       onPick={(side) => { if (!choosingLocked) setPicking({ side, query: "" }); }}
-      onPreset={pickPreset}
+      onPreset={(pick) => setField(presetField(pick, controls.inCoin, controls.usesExactBalance))}
       onPress={onPress}
       onQuery={(text) => setPicking((current) => current && { ...current, query: text })}
       onQueryEnter={() => {
@@ -483,7 +477,7 @@ function useSettledQuery(text: string, enabled: boolean): string {
 }
 
 /** V1's preset rule: Max of an exact balance is that balance, fixed. */
-function presetField(value: string, coin: WalletCoinView, exact: boolean): TradeAmount {
+function presetField(value: AmountPick, coin: WalletCoinView, exact: boolean): TradeAmount {
   const preset = sellPresetAmount(value, coin);
   if (!exact || preset.mode !== "all") return preset;
   return exactMaxAmount(coin);

@@ -40,14 +40,15 @@ import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
 import { accountSwitchSignal } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
-import { AmountPresets } from "../coins/AmountPresets.tsx";
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { useBalancesContext } from "../coins/balances.tsx";
 import coinStyles from "../coins/coins.module.css";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate.tsx";
 import { sendSponsored, signExactly } from "../sponsored-transaction.ts";
-import { sellPresetAtoms, typedPreset, type SellPreset } from "../trade/trade-ticket.ts";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
+import { sellPresetAtoms, typedPreset } from "../trade/trade-ticket.ts";
 import { useWalletSession } from "../WalletSession.tsx";
 
 import { BridgeDirection } from "./BridgeDirection.tsx";
@@ -688,8 +689,8 @@ function BridgeOutPresets({ form }: { form: BridgeOutView }) {
   if (balance.status === "unavailable" && balance.retry) return <KitButton disabled={locked} onClick={balance.retry} size="xs" variant="text">Refresh balance</KitButton>;
   if (balance.status !== "ready") return <AmountPresets />;
   const { atoms } = balance;
-  const figure = (preset: SellPreset) => decimal(sellPresetAtoms(preset, { atoms, decimals: input.decimals }).toString(), input.decimals);
-  return <AmountPresets disabled={locked || atoms === ZERO_ATOMS} selected={typedPreset(amount, (text) => parseBridgeAmount(text, input.decimals).atoms, figure)} onPick={(preset) => edit(() => setAmount(figure(preset)))} />;
+  const figure = (preset: AmountPick) => decimal(sellPresetAtoms(preset, { atoms, decimals: input.decimals }).toString(), input.decimals);
+  return <AmountPresets disabled={locked || atoms === ZERO_ATOMS} selected={(percents) => typedPreset(amount, (text) => parseBridgeAmount(text, input.decimals).atoms, figure, percents)} onPick={(preset) => edit(() => setAmount(figure(preset)))} />;
 }
 
 function BridgeOutDestination({ action, chooseChain, form, wallets }: {

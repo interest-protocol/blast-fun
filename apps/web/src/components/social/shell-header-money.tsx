@@ -85,7 +85,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, onCashSwap, preset
     <DesktopPreset
       amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
       onAmount={change.onAmount} onPay={change.onPay} onSlippage={change.onSlippage}
-      pay={PAY_COIN[quick.pay]} payKey={keys?.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
+      pay={PAY_COIN[quick.pay]} payKey={keys?.pay} presets={quickPercentPresets(quick, balances?.[quick.pay])}
       slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
       dock={presetTrigger} {...preset}
       onOpenChange={(open) => setPreset({ open, triggerId: open ? presetTrigger.id : preset.triggerId })}

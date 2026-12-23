@@ -47,8 +47,6 @@ import { useCoinTabTitle } from "#web/modules/launchpad-coin/use-coin-tab-title.
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
-import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
 import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -88,6 +86,7 @@ import { HolderLine } from "./HolderLine.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { useCreatorWithdrawal } from "./creator-rewards.ts";
+import { useDevProfile } from "./use-dev-profile.ts";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
@@ -203,11 +202,17 @@ function launchWallet(page: CoinPage) {
   return page.coin.state === "available" || page.coin.state === "stale" ? page.coin.data.launcher ?? null : null;
 }
 
+/** The dev by their profile now; without a dev, the launcher by their profile at the launch. */
+function useMakerProfile(page: CoinPage, view: View) {
+  const dev = devWallet(page);
+  return useDevProfile(dev ?? launchWallet(page), dev ? "now" : view.curve?.launch.createdAtMs ?? null);
+}
+
 function CreatorByline({ page, view, handle }: Readonly<{ page: CoinPage; view: View; handle?: string }>) {
   const dev = devWallet(page);
   const creator = coinCreatorAddress(page);
   const wallet = dev ?? launchWallet(page);
-  const author = useLaunchAuthor(wallet, view.curve?.launch.createdAtMs);
+  const author = useMakerProfile(page, view);
   if (!wallet) return null;
   const name = author ? `@${author.callsign}` : handle ? `@${handle}` : (wallet === creator && page.creatorName) || shortId(wallet);
   return <span className={clsx(styles.creator, styles.lateProfile, !author && styles.pictureRoom)}>
@@ -917,24 +922,6 @@ function useHeaderFactsShown(chart: ReactNode) {
   return !!chart && !narrow;
 }
 
-// Resolve the public owner at launch. An X attribution or a SuiNS name
-// cannot identify a Blast account for the Follow action.
-function useLaunchAuthor(address: string | null, timestampMs: number | undefined) {
-  const author = address && timestampMs != null ? { address, timestampMs } : null;
-  const { data, isError } = useQuery({
-    queryKey: ["coin-launch-author", author],
-    enabled: !!author,
-    queryFn: async ({ signal }) => {
-      if (!author) return null;
-      const profiles = await loadTraderProfiles([author], AbortSignal.any([signal, AbortSignal.timeout(15000)]));
-      return profiles[traderProfileKey(author)] ?? null;
-    },
-    staleTime: 60_000,
-    retry: false,
-  }, useAppQueryClient());
-  return isError ? null : data;
-}
-
 /** The share card's facts, from the figures the page already shows. */
 function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | null, price: string | null | undefined, rate: string | null | undefined) {
   const { identity, curve } = view;
@@ -954,16 +941,14 @@ function CoinAddress({ coinType }: Readonly<{ coinType: string }>) {
 
 function useCreatorCredit(page: CoinPage, view: View, details: LaunchPageDetails | null, expected: ExpectedDeployment | null) {
   const dev = devWallet(page);
-  const wallet = dev ?? launchWallet(page);
-  const launchedAt = view.curve?.launch.createdAtMs;
-  const author = useLaunchAuthor(wallet, launchedAt);
+  const author = useMakerProfile(page, view);
   const callsign = author?.callsign;
   // Only an account's first caps claim can establish the X recipient.
   const assigned = details?.creatorFeeAssignment?.handleAtAssignment;
   const claimant = assigned && view.coin?.creatorSource === "claim" && !view.fresh?.creatorRecipient ? view.coin.creator : null;
   const withdrew = useCreatorWithdrawal(page.launchId, expected, claimant);
   // The X handle waits for the dev's profile, so a late picture never moves the fee link.
-  const paid = withdrew && (author !== undefined || !wallet || launchedAt == null);
+  const paid = withdrew && author !== undefined;
   const separate = !dev || dev !== claimant;
   return { callsign, assigned, paid, separate };
 }
@@ -989,28 +974,31 @@ function CoinHeaderMetadata({ page, view, details, expected, share, sharePending
   </>;
 }
 
-/**
- * The dev of a first-launchpad coin, from the catalog: the indexer holds no launch for it. No profile is looked up,
- * because the naming rule never names a wallet at a time before its owner linked it, and these launches are older.
- */
+/** The dev of a first-launchpad coin, from the catalog: the indexer holds no launch for it. */
 function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
+  const author = useDevProfile(dev);
   if (!dev) return null;
-  return <span className={styles.creator}><CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={shortId(dev)} /></span>;
+  return <span className={styles.creator}>
+    <CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={author ? `@${author.callsign}` : shortId(dev)} />
+    {author && <CreatorProfileLink person={{ callsign: author.callsign, avatar_url: author.avatarUrl }} />}
+  </span>;
 }
 
-/** Here the dev has no late profile and Promote waits for its offer, so Promote goes last, once the date is known: nothing before it moves, and nor does it. */
+/** Promote waits for its offer here, so it goes last. The date and Promote wait for the dev's profile, and Promote for the date: what is shown stays where it is. */
 function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
   coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
+  const naming = useDevProfile(dev) === undefined;
+  const dateWaits = createdAt == null ? pending : naming;
   return <>
     <span className={styles.addresses}>
       <CoinAddress coinType={coinType} />
       <CatalogDev dev={dev} />
       <span className={styles.headerExtra}>
-        {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
-        {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+        {createdAt != null && !dateWaits && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+        {dateWaits && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
       </span>
-      {(!pending || createdAt != null) && promote}
+      {!naming && !dateWaits && promote}
     </span>
     <CoinProjectLinks links={[]} follow={follow} />
   </>;
@@ -1344,7 +1332,7 @@ function useBondingCheckSource(snapshot: View, page: CoinPage, poolKey: string |
    * two cannot be made to differ by a later change to either.
    */
   const { coin, stats, firstLoading, statsRetry } = useHomeCoin(view.identity.coinType, live.stats);
-  const dev = useCheckDev(page, view);
+  const dev = useCheckDev(page);
   const curve = curveChecks(view, page, useCoinPriceCurrency()?.rate);
   const fallback: CheckStats | undefined = curve?.warning ? { curve, unread: true } : undefined;
   const holders = usePageHolders(view, live.stats);
@@ -1372,12 +1360,10 @@ function curveChecks(view: View, page: CoinPage, quoteUsd?: string | null) {
  * callsign, from the byline's own cached profile read, so a dev holding through an account is
  * left out too. Unknown ownership leaves every holder in.
  */
-function useCheckDev(page: CoinPage, view: View): CheckDev | undefined {
+function useCheckDev(page: CoinPage): CheckDev | undefined {
   const dev = devWallet(page);
-  const createdAtMs = view.curve?.launch.createdAtMs;
-  const author = useLaunchAuthor(dev, createdAtMs);
-  // Without a launch time the profile read never runs: the dev is matched by wallet alone, never waited on.
-  return dev ? { address: dev, callsign: createdAtMs == null || author === null ? null : author?.callsign } : undefined;
+  const author = useDevProfile(dev);
+  return dev ? { address: dev, callsign: author && author.callsign } : undefined;
 }
 
 function BondingChecks({ view, page, poolKey, expected }: Readonly<{
@@ -1409,7 +1395,7 @@ function BondingCheckVerdict({ view, page, poolKey, expected }: Readonly<{
  */
 function useCoinRisk(share: CoinShareModel | null, page: CoinPage, view: View, { stats: streamed, devHealth }: LiveCoin, graduated: boolean, expected: ExpectedDeployment | null): CoinRiskModel | null {
   const { coin, stats: checked, statsRetry } = useHomeCoin(view.identity.coinType, streamed);
-  const dev = useCheckDev(page, view);
+  const dev = useCheckDev(page);
   const holders = usePageHolders(view, streamed);
   const read = useCoinLinks(view.identity.coinType ?? "", expected, Boolean(view.identity.coinType), null, false, false);
   if (!share) return null;
@@ -1576,8 +1562,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
-  // Home has no row for SUI, so My coins cannot show it.
-  const metadata = <PoolMetadata coinType={coinType} promote={promotions.link} dev={dev} follow={coinType !== SUI_COIN_TYPE && <FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
+  const metadata = <PoolMetadata coinType={coinType} promote={promotions.link} dev={dev} follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending} />;
   const mark = <CoinIdentityMarks coinName={name} verified={verified} community={verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? communityMarks(coinType)?.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
