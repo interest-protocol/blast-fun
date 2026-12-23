@@ -65,9 +65,9 @@ function recordHeader() {
         tabs: box('[role="tablist"][aria-label="Home lists"]'),
         balance: box("[data-header-balance]"),
         balanceFormat: visible("[data-header-balance]")?.textContent?.replace(/\d/g, "#") ?? "",
-        // Home's phone ticker leaves a single portfolio slot in the account group.
-        wallet: box('[data-shell-topbar][data-tape] [data-header-account] > span > [aria-hidden="true"]')
-          ?? box("[data-shell-topbar][data-tape] [data-header-account] > :last-child")
+        // The phone bar has a single portfolio slot in the account group.
+        wallet: box('[data-shell-topbar] [data-header-account] > span > [aria-hidden="true"]')
+          ?? box("[data-shell-topbar] [data-header-account] > :last-child")
           ?? box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
@@ -505,8 +505,8 @@ test("Launch keeps the selected wallet when switching to the phone header", asyn
   assert.equal(summaries, 0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("[data-header-launch]:visible > span.tab-ln-c").waitFor({ timeout: 30_000 });
-  const bar = page.locator("header[data-tape]:visible");
-  await bar.locator("[data-home-live-trade]").waitFor();
+  const bar = page.locator("header[data-shell-topbar]:visible");
+  await page.locator("[data-shell-strip] [data-home-live-trade]").waitFor();
   await bar.getByRole("button", { name: /^Portfolio/ }).waitFor();
   assert.equal(await bar.locator("[data-header-wallet]").count(), 0, "wallet switching lives in Profile, as on Home");
   assert.equal(summaries, 0, "the phone frame also reads only the selected wallet");
