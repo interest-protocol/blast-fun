@@ -12,7 +12,6 @@ import {
   type AppHomeCoin,
   type AppHomeLinks,
   httpsUrlSchema,
-  withoutQuietChange,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -435,7 +434,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
       const shortVolume = recentVolume?.get(coin.coin_type);
-      return [withoutQuietChange({ ...row,
+      return [{ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
         ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
@@ -443,7 +442,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
         ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
         ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
-      }, oldest.bounds.clockMs)];
+      }];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };

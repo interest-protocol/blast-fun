@@ -42,8 +42,8 @@ export type HomeCoinView = Readonly<{
   soloPrice?: string | null;
   holders: number | null;
   holderChange?: RecentHolderChange;
-  /** The move as shown, with the basis points it was drawn from, so a caller can rank by it. */
-  change: Move & Readonly<{ bps: number }> | null;
+  /** The move as shown, with the basis points it was drawn from. `untraded`: only its quote coin moved, so no list ranks it by this. */
+  change: Move & Readonly<{ bps: number; untraded?: true }> | null;
   changeMissing: "no-trades" | "no-baseline";
   changePeriod: string;
   age: string | null;
@@ -304,6 +304,7 @@ export function standoutValues(values: readonly (number | string | null | undefi
  * Each needs a minimum first (Jose, 2026-12-09), so tiny figures in a quiet lane stay white.
  */
 type ChangeOf = (row: AppHomeCoin, figure: LiveFigures) => number | null | undefined;
+const ownMove: ChangeOf = (row, figure) => comparableMove(row, figure, windowHasTrades(row, figure, figure.changeWindow));
 
 const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 100, buys: 3, liquidity: 1_000 } as const;
 
@@ -311,7 +312,7 @@ const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 1
  * `changeOf` picks the move a row's change cell shows, when that is not the figure's own (Trending
  * shows the selected timeframe's move, or nothing), so weight never ranks a hidden figure.
  */
-export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[], changeOf: ChangeOf = (_, figure) => figure.changeBps): Standouts[] {
+export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[], changeOf: ChangeOf = ownMove): Standouts[] {
   const of = (key: keyof typeof STANDOUT_FLOOR, pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
     standoutValues(rows.map((row, index) => pick(row, figures[index]!)), STANDOUT_FLOOR[key]);
   const marketCap = of("marketCap", (row, figure) => marketCapOf(row, figure));
@@ -578,19 +579,41 @@ function hasNoMarket(row: Pick<AppHomeCoin, "venue">): boolean {
   return row.venue === "";
 }
 
-/** A shorter pool read cannot disprove the daily comparison. Keep the actual trade verdict
- * separate so a price change never counts as a trade, or supplies another window's move. */
+/**
+ * The move a list ranks by and a line draws: only a traded coin's, so no coin climbs on its quote coin's move.
+ * A shorter pool read cannot disprove the daily comparison. Keep the actual trade verdict
+ * separate so a price change never counts as a trade, or supplies another window's move.
+ */
 export function comparableMove(row: AppHomeCoin, figures: LiveFigures, traded: boolean | null): number | null {
   // A coin priced with no market here moves without a trade we could see.
   if (hasNoMarket(row)) return figures.changeBps;
+  if (figures.quiet) return null;
   const dayOnShortRead = figures.changeWindow === "24h" && row.activity.window !== "24h" && isDexMarket(row);
   return traded === true || (traded === null && dayOnShortRead) ? figures.changeBps : null;
 }
 
-/** The move and why it is missing. An untraded coin has no move to show, never "0%". */
-function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
+/**
+ * The move beside the market cap, both in dollars, as the coin page says it. With no trade in the window only the quote
+ * coin moved it, so it is marked `untraded` (as when no read can tell), and a move under 0.1% stays blank: a card never says "0%" of a still coin.
+ */
+export function shownMove(row: AppHomeCoin, figures: LiveFigures, traded: boolean | null): HomeCoinView["change"] {
+  const move = changeView(comparableMove(row, figures, traded));
+  if (move) return move;
+  return untradedMove(figures.readChangeBps);
+}
+
+/** The dollar move of a coin nobody traded; null under 0.1%. */
+function untradedMove(bps: number | null): HomeCoinView["change"] {
+  const move = changeView(bps);
+  return move && Math.abs(move.bps) >= SMALLEST_SHOWN_BPS ? { ...move, untraded: true } : null;
+}
+
+/** 0.1%, the smallest move a card writes in full. */
+const SMALLEST_SHOWN_BPS = 10;
+
+/** The move and why it is missing. */
+function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null, change: HomeCoinView["change"]): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
   const window = figures.changeWindow;
-  const change = changeView(comparableMove(row, figures, traded));
   const period = shorterPeriod(row, window, nowMs);
   return {
     change: change && period ? { ...change, period } : change,
@@ -607,9 +630,9 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const firstBuy = neverTraded(row, figures);
   const creator = creatorView(row.creator, row.made_for);
   const window = figures.changeWindow;
-  // An untraded coin has no move to show, never "0%".
   const traded = firstBuy ? false : windowHasTrades(row, figures, window, nowMs);
   const move = comparableMove(row, figures, traded);
+  const change = shownMove(row, figures, traded);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -624,7 +647,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     ...(hasNoMarket(row) && { soloPrice: figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null }),
     holders: figures.holders,
     ...(figures.holderChange && nowMs < figures.holderChange.expiresAtMs && { holderChange: figures.holderChange }),
-    ...changeFields(row, figures, nowMs, traded),
+    ...changeFields(row, figures, nowMs, traded, change),
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     links: linksView(row.links),
     hot,
@@ -637,7 +660,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
     standout,
-    ...sparkView(coinSpark(row, figures, trail, nowMs, move), window, move),
+    ...sparkView(coinSpark(row, figures, trail, nowMs, move), window, change?.bps ?? null),
     ...(tick === undefined ? {} : { tick }),
   };
 }
