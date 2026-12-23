@@ -14,5 +14,5 @@
 .ball[data-tone="buyer-gold"] { --k-av-bg: var(--gold-22); --k-av-fg: var(--bonding-gold); }
 .ball[data-tone="buyer-rose"] { --k-av-bg: var(--buyer-rose-22); --k-av-fg: var(--buyer-pink-ink); }
 
-.stack { display: inline-flex; vertical-align: top; margin-inline-end: .375rem; }
-.stack > * + * { margin-inline-start: -.1875rem; }
+.stack { display: inline-flex; vertical-align: top; margin-inline-end: .5rem; }
+.stack > * + * { margin-inline-start: -.25rem; }

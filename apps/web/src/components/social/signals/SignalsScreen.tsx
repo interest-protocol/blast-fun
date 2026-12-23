@@ -92,10 +92,10 @@ function openedFor(kept: Opened | null, wallet: string | null): Opened | null {
   return kept && (kept.wallet === null || kept.wallet === wallet) ? kept : null;
 }
 
-/** Do now for this search: the rows the page opened with and any other claim it knew, and what came `later`. A person's page is about them alone. */
-function toDoFor(who: string | null, { todo, known }: Opened, live: readonly ToDo[], search: ReturnType<typeof useListSearch>, hidden: boolean) {
+/** Do now for this search: the rows the page opened with and any other of the `claims` it knew, and what came `later`. A person's page is about them alone. */
+function toDoFor(who: string | null, { todo, known }: Opened, live: readonly ToDo[], claims: readonly ToDo[], search: ReturnType<typeof useListSearch>, hidden: boolean) {
   if (who !== null) return { shown: [], later: [] };
-  const others = search.searching ? live.filter(({ key, act }) => act.kind === "claim" && known.has(key)) : [];
+  const others = search.searching ? claims.filter(({ key }) => known.has(key)) : [];
   const shown = uniqueItems([...steady(todo, live).rows, ...others]).filter(({ name, mark }) => search.matches(name, mark.symbol));
   return { shown: hidden ? shown.map(maskedToDo) : shown, later: live.filter(({ key }) => !known.has(key)) };
 }
@@ -286,7 +286,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const show = () => setOpened({ wallet: claims.wallet, items: live, people: signalPeople(live), known: new Set(doing.all.map(({ key }) => key)), todo: doing.first });
   // Shown once, whole: the skeletons give way in one step, and what comes later waits.
   if (!opened && settled) show();
-  const { shown: todo, later } = toDoFor(who, first, doing.all, search, hidden);
+  const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
 
   const { act, bolt, runner } = useRowActions({ claims, market, now });
 
