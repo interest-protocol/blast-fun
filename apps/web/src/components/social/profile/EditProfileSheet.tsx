@@ -167,7 +167,7 @@ function loadBlock(loadError: string | null, onReload: (() => void) | undefined)
 const UNCHANGED_NAME: NameCheck = { state: "ok", length: 0, message: "" };
 
 function profileDraftChecks(edit: SocialProfileEdit | null, { name, bio, links }: ReturnType<typeof profileText>, hideXChoice: boolean | undefined, callsignInput: ReturnType<typeof useCallsignInput>) {
-  const nameChanged = edit !== null && normalizeDisplayName(name) !== (edit.display_name ?? "");
+  const nameChanged = edit !== null && normalizeDisplayName(name) !== normalizeDisplayName(edit.display_name ?? "");
   // An account may have no name yet, so only a name being changed has to be one that can be saved.
   const check = nameChanged ? nameCheck(name) : UNCHANGED_NAME;
   const callsignChanged = edit !== null && callsignInput.changed;
@@ -223,7 +223,8 @@ function useEditSheetViewControls({
   /** Reads the profile again after `loadError`, where that can help. */
   onReload?: () => void;
   onClose: () => void;
-  onSave: (draft: ProfileEditDraft) => Promise<ProfileEditSaveResult>;
+  /** `saved` is the last answer: after a refused upload it is newer than `initial`. */
+  onSave: (draft: ProfileEditDraft, saved: SocialProfileEdit | null) => Promise<ProfileEditSaveResult>;
   /** Opens the sheet again after a save that closed it at once was refused (its draft and reason kept). */
   onReopen?: () => void;
   getAccessToken?: () => Promise<string | null>;
@@ -244,6 +245,8 @@ function useEditSheetViewControls({
   const [saving, setSaving] = useState(false);
   /** Set while a save that closed the sheet at once settles: every close until then keeps the draft for a refusal. */
   const keepDraft = useRef(false);
+  /** The sheet finished closing and dropped its draft, so a late refusal must not bring it back. */
+  const dismissed = useRef(false);
   const edit = acknowledged;
   const text = profileText(edit, typed);
   const callsignInput = useCallsignInput(edit?.callsign ?? callsign, getAccessToken);
@@ -287,6 +290,7 @@ function useEditSheetViewControls({
     // "Add links" leaves the page once there is one, so focus lands on Edit instead of nowhere.
     if (document.activeElement === document.body) document.getElementById(EDIT_PROFILE_BUTTON)?.focus({ preventScroll: true });
     if (keepDraft.current) return;
+    dismissed.current = true;
     selection.current = null;
     resetFields();
     callsignInput.onChange(edit?.callsign ?? callsign);
@@ -320,7 +324,7 @@ function useEditSheetViewControls({
   function showFailure(error: NonNullable<ProfileEditSaveResult>) {
     if (typeof error === "string") {
       // The handle may be the reason: ask again, so its field stops saying "Available".
-      if (callsignChanged) callsignInput.onChange(callsignInput.value);
+      if (callsignChanged && !dismissed.current) callsignInput.onChange(callsignInput.value);
       return setMessage(error);
     }
     // Retry only writes the server has yet to confirm.
@@ -332,6 +336,7 @@ function useEditSheetViewControls({
 
   async function save() {
     if (!canSave) return;
+    dismissed.current = false;
     setSaving(true);
     setMessage(null);
     // Name, bio, links and photo choices show on the page at once; a new callsign or upload waits for the server.
@@ -349,7 +354,7 @@ function useEditSheetViewControls({
         ...(hideXChanged ? { hideX } : {}),
         ...(bioChanged ? { bio: text.bio } : {}),
         ...(newLinks ? { links: newLinks } : {}),
-      });
+      }, edit);
       if (instant && error !== null) onReopen();
       if (error !== null) return showFailure(error);
       resetFields();
@@ -630,10 +635,8 @@ export function EditProfileSheet({
       : `Your profile details were saved, but your ${failed} was not saved. Try again or choose another ${failed}.`, result) };
   }
 
-  async function save(draft: ProfileEditDraft): Promise<ProfileEditSaveResult> {
+  async function save(draft: ProfileEditDraft, current: SocialProfileEdit | null): Promise<ProfileEditSaveResult> {
     const instant = !pendingRename.current && !draft.cover && onPreview !== undefined && onReopen !== undefined && draft.callsign === undefined && draft.picture.kind !== "upload";
-    // The last answer, not the one it opened with: a save whose upload failed has already changed the rest.
-    const current = queries.getQueryData<SocialProfileEdit>(queryKeys.me.profileEdit()) ?? edit;
     if (instant && current) {
       onPreview({
         display_name: draft.name !== null ? normalizeDisplayName(draft.name) || null : current.display_name,

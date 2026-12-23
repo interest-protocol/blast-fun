@@ -356,12 +356,14 @@ test("a handle refused at Save is checked again, so its field no longer says Ava
   blockedBy("Choose another handle");
 });
 
-test("an account without a display name can still change the rest", async (t) => {
-  const calls = await mount(t, { ...EDIT, display_name: null }, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
-  await click(hideX());
-  await click(save());
-  assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, hideX: true }]);
-});
+for (const display_name of [null, "Kai   Moreno"]) {
+  test(`a name left alone (${display_name}) neither blocks a save nor goes with it`, async (t) => {
+    const calls = await mount(t, { ...EDIT, display_name }, null, undefined, undefined, undefined, undefined, undefined, { xHandle: "kai_x" });
+    await click(hideX());
+    await click(save());
+    assert.deepEqual(calls.saves, [{ name: null, picture: { kind: "keep" }, hideX: true }]);
+  });
+}
 
 const hideX = () => sheet().querySelector<HTMLElement>('[role="switch"]');
 

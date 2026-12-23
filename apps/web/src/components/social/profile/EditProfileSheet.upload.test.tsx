@@ -41,6 +41,8 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, in
     readFailure: false,
     /** Holds a read's answer, taken when it was asked, until the test lets it go. */
     reading: null as Promise<void> | null,
+    /** The same for a write's answer. */
+    writing: null as Promise<void> | null,
     nameFailure: "none" as Failure,
     coverFailure: "none" as Failure,
     imageFailure: "none" as Failure,
@@ -62,6 +64,7 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, in
     }
     fixture.writes.push(path);
     fixture.owners.push(new URL(String(input), "http://localhost").searchParams.get("owner"));
+    await fixture.writing;
     const failure = path === COVER ? fixture.coverFailure : path === PICTURE ? fixture.imageFailure : fixture.nameFailure;
     if (failure === "network") throw new TypeError("fixture connection lost");
     if (failure === "refused") return Response.json({ error: { code: path === PICTURE || path === COVER ? "picture_upload_unavailable" : "blocked_term" } }, { status: 422 });
@@ -383,6 +386,26 @@ test("close completion clears cancelled name, callsign and photo drafts even whe
   assert.equal(sheet().querySelector<HTMLInputElement>("#blast-callsign")!.value, "kaimoreno");
   assert.equal(photo(), OLD_PHOTO);
   assert.deepEqual(fixture.writes, []);
+});
+
+test("a rename refused after the sheet was closed stays dropped", async (t) => {
+  const { fixture, render } = await mount(t, { autoClose: true, profile: { ...EDIT, callsign: "kaimoreno" } });
+  const handle = () => sheet().querySelector<HTMLInputElement>("#blast-callsign")!;
+  const answer = Promise.withResolvers<void>();
+  fixture.writing = answer.promise;
+  fixture.nameFailure = "refused";
+  handle().type = "text";
+  await act(async () => {
+    setInputValue(handle(), "new_pilot");
+    handle().dispatchEvent(testEvent("input", { bubbles: true }));
+  });
+  await waitFor(() => [...sheet().querySelectorAll("button")].some((button) => button.textContent.trim() === "Save" && !isOff(button)), "the handle is free");
+  await clickSave();
+  await act(async () => sheet().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+  await act(async () => motion.finishAll());
+  await act(async () => { answer.resolve(); await new Promise(resolve => setTimeout(resolve, 5)); });
+  await render(true);
+  assert.equal(handle().value, "kaimoreno");
 });
 
 test("saving a callsign with reduced motion returns focus and reopens with the acknowledged callsign", async (t) => {
