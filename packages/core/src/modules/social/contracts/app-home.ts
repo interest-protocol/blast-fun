@@ -3,7 +3,7 @@ import { z } from "zod";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
+import { homeActivitySchema, homeCoinSchema, homeDexSidesSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -169,6 +169,7 @@ export const appHomeActivitySchema = homeActivitySchema;
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   activity: appHomeActivitySchema,
+  curve_trades: homeDexSidesSchema.optional().describe("Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers."),
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
   volume_5m: homeRecentVolumeSchema.optional().describe("Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint."),
