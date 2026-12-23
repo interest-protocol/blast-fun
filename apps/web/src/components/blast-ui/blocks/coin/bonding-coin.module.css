@@ -1118,8 +1118,13 @@
   .holderGrid .who { --address-inset: .25rem; --address-outset: 0; }
   .holderGrid .holderThesis { padding: .25rem .25rem 1rem; }
 }
+/* A phone gives the explorer arrow's column to the name: the address still copies beside it, and a wallet's own page links there. */
+@container coin-activity (width < 24rem) {
+  .holderGrid.tapeRow { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(4.75rem, max-content); }
+  .holderGrid .holderDetails .explorer { display: none; }
+}
 @container coin-activity (width < 21rem) {
-  .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem 2.75rem; column-gap: .125rem; font-size: .875rem; }
+  .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem; column-gap: .125rem; font-size: .875rem; }
   .holderGrid .mobilePosition { max-inline-size: 4.75rem; }
   .mobilePosition .balanceUnit { display: none; }
   .holderGrid .who button:not(.holderCopy, .walletTags) { font-size: .8125rem; letter-spacing: -.015em; }
@@ -2212,6 +2217,8 @@
 /* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+/* Three figures share a phone's row, so each name keeps to one line. */
+@media (max-width: 760px) { .stats .labelRule { display: none; } }
 
 /* Two-part figures break only between parts. Every part starts with room for a dot, and the row is pulled
    back by that room, so the dot of a part that starts a line falls outside the figure's clipped edge. */

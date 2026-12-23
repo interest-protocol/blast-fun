@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import styles from "./orders-card.module.css";
 
@@ -58,16 +58,20 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
 }>) {
   const [all, setAll] = useState(false);
   const count = rows?.length ?? 0;
-  const heading = <h2>Your orders{count > 0 && <span className={styles.count}>{count} open</span>}{history}</h2>;
-  if (rows === null) {
-    return <section data-coin-surface="" className={styles.card} aria-label="Your orders" aria-busy="true">
-      {heading}
-      <SkeletonRegion label="Loading your orders"><SkeletonBox className={styles.skeleton} /></SkeletonRegion>
-    </section>;
-  }
-  return <section data-coin-surface="" className={styles.card} aria-label="Your orders">
-    {heading}
-    {count === 0 ? <Empty onNew={onNew} limitHidden={limitHidden} onShowLimit={onShowLimit} /> : <ul className={styles.rows}>
+  // Nothing open is one line, not a card: most traders have no order, and the page under it matters more.
+  const quiet = rows === null || (count === 0 && !limitHidden && !error);
+  // One tree for every state: the history's open sheet stays open when the last order fills.
+  return <section data-coin-surface="" className={quiet ? styles.quiet : styles.card} aria-label="Your orders" aria-busy={rows === null || undefined}>
+    <div className={styles.head}>
+      {rows === null
+        ? <SkeletonRegion label="Loading your orders"><SkeletonText>No open orders</SkeletonText></SkeletonRegion>
+        : <h2>{quiet ? "No open orders" : "Your orders"}</h2>}
+      {rows !== null && quiet && <KitButton size="xs" variant="text" onClick={() => onNew("limit")}>Set a limit</KitButton>}
+      {count > 0 && <span className={styles.count}>{count} open</span>}
+      <span className={styles.history}>{history}</span>
+    </div>
+    {count === 0 && !quiet && <Empty onNew={onNew} limitHidden={limitHidden} onShowLimit={onShowLimit} />}
+    {rows !== null && count > 0 && <ul className={styles.rows}>
       {(all ? rows : rows.slice(0, SHOWN)).map((row) => <li key={row.id}>
         <OrderRow row={row} onCancel={onCancel} open={initialOpen === row.id} confirming={initialOpen === row.id && initialConfirming} />
       </li>)}
