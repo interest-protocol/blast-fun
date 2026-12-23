@@ -150,8 +150,8 @@ test("UI-12 (OA-11): star and unstar idempotently; ids and keyset pages, newest 
     assert.deepEqual(after.items.map((row) => row.presale.name), ["Kestrel", "Meridian"]);
     assert.equal(after.total, 2);
 
-    // Starring is not following (the bell): no follow row was written.
-    assert.equal((await admin.query("SELECT 1 FROM social_follows WHERE follower_account_id = $1 AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, KSTL])).rowCount, 0);
+    // Starring a sale is following it, so the sale's "Interested" counts it.
+    assert.equal((await admin.query("SELECT 1 FROM social_follows WHERE follower_account_id = $1 AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, KSTL])).rowCount, 1);
   }));
 
 test("The watchlist keeps a starred sale but hides its multiple past 30 seconds of market lag", { skip }, () =>
@@ -306,7 +306,7 @@ test("A sale followed from the older button is the same follow: its key is liste
     assert.deepEqual(await keys(), [SABL, CBLT, MRDN]);
     for (const id of [MRDN, CBLT]) assert.equal((await send("DELETE", item(id!), KAI)).status, 204);
     assert.deepEqual(await keys(), [SABL]);
-    assert.equal((await admin.query("SELECT 1 FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale'", [kai])).rowCount, 0);
+    assert.equal((await admin.query("SELECT target_id FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale'", [kai])).rows.map((row) => row.target_id).join(), SABL);
   }));
 
 test("UI-12b (OA-17): include=follows lists the stars, then followed presales not starred, in keyset pages; the list filter stays stars only", { skip }, () =>
@@ -323,12 +323,12 @@ test("UI-12b (OA-17): include=follows lists the stars, then followed presales no
 
     // The design's card: Sable and Meridian starred (newest first), then Cobalt followed; Meridian counted once.
     const card = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
-    assert.deepEqual(shown(card), [["Sable", true, false], ["Meridian", true, true], ["Cobalt", false, true]]);
+    assert.deepEqual(shown(card), [["Sable", true, true], ["Meridian", true, true], ["Cobalt", false, true]]);
     assert.equal(card.total, 3);
     assert.equal(card.next_cursor, null);
     // The presale list's filter: the stars only (each still says whether it is followed).
     const stars = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
-    assert.deepEqual(shown(stars), [["Sable", true, false], ["Meridian", true, true]]);
+    assert.deepEqual(shown(stars), [["Sable", true, true], ["Meridian", true, true]]);
     assert.equal(stars.total, 2);
 
     // Keyset pages of one cross from the stars into the follows; of two, the second page starts the follows.
@@ -367,17 +367,17 @@ test("UI-12b (OA-17): include=follows lists the stars, then followed presales no
     // There is one follow: letting go of Meridian takes it off both lists.
     assert.equal((await send("DELETE", item(MRDN!), KAI)).status, 204);
     const saved = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist", KAI), "watchlist-page");
-    assert.deepEqual(shown(saved), [["Sable", true, false]]);
+    assert.deepEqual(shown(saved), [["Sable", true, true]]);
     assert.equal(saved.total, 1);
     const keys = await ok<SocialWatchlistKeys>(await send("GET", "/api/social/me/watchlist/keys", KAI), "watchlist-keys-response");
     assert.deepEqual(keys.keys, [SABL, CBLT]);
     const unstarred = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
-    assert.deepEqual(shown(unstarred), [["Sable", true, false], ["Cobalt", false, true]]);
+    assert.deepEqual(shown(unstarred), [["Sable", true, true], ["Cobalt", false, true]]);
     assert.equal(unstarred.total, 2);
     // Unfollowing a presale not starred takes it out.
     await admin.query("DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = $2", [PRESALE_STORY_ACCOUNTS.kai, CBLT]);
     const unfollowed = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", KAI), "watchlist-page");
-    assert.deepEqual(shown(unfollowed), [["Sable", true, false]]);
+    assert.deepEqual(shown(unfollowed), [["Sable", true, true]]);
     assert.equal(unfollowed.total, 1);
     // Luca follows nothing and starred nothing: an empty card with its total.
     const empty = await ok<SocialWatchlistPage>(await send("GET", "/api/social/me/watchlist?include=follows", LUCA), "watchlist-page");

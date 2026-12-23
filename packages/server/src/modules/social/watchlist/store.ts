@@ -261,7 +261,8 @@ async function savedCoinExists(social: Social, key: string): Promise<boolean> {
  * Stars `presaleId` (a presale id, or a standalone coin's type) for `accountId`,
  * idempotently. The account row is locked first (`FOR NO KEY UPDATE`, as follows do), so concurrent stars by one
  * account count one at a time and the limit holds; a star already there is a
- * success at any count and keeps its time.
+ * success at any count and keeps its time. Starring a sale is following it, so
+ * it writes the follow too.
  */
 export async function star(social: Social, accountId: string, presaleId: string): Promise<void> {
   if (!(await savedCoinExists(social, presaleId))) throw new SocialRouteError("not_found");
@@ -279,6 +280,15 @@ export async function star(social: Social, accountId: string, presaleId: string)
     "INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     [accountId, presaleId],
   );
+  // The sale page's "Interested" counts `social_follows`, which the read replica may see.
+  if (!isCoinKey(presaleId)) {
+    await social.write(
+      "social_follows",
+      `INSERT INTO social_follows (follower_account_id, target_kind, target_id, source)
+       VALUES ($1, 'presale', $2, 'user') ON CONFLICT DO NOTHING`,
+      [accountId, presaleId],
+    );
+  }
 }
 
 export async function unstar(social: Social, accountId: string, presaleId: string): Promise<void> {
