@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { SellJob } from "./SellRunner";
 
 const { document } = installTestDom();
@@ -57,6 +57,8 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     assert.equal(unsold("50", queue!.spent.get(key)), "30");
     await act(() => queue!.reconcile(owner, [], 101));
     assert.equal(unsold("50", queue!.spent.get(key)), "50", "a later deposit of the original amount is fully available");
+    await act(() => queue!.onSettled({ ...job, id: queue!.nextId() }, { kind: "ok", sent: true, digest: "third", recheck: async () => "confirmed" }));
+    await waitFor(() => queue!.pendingSale(key) === undefined, "a sent sale settles on its own, so the next press sells");
     closePage();
     assert.equal(drawer.isOwner(owner), false);
   } finally {

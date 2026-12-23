@@ -1346,6 +1346,9 @@ test("Home uses the coin page bands and never grades the Dev sold sort value as 
   // The newest holder count decides, each with its own date, by checkpoint where both have one.
   const counted = (holders: number, market_checkpoint: number, as_of_ms: number) => ({ ...idle, holders, holders_as_of_ms: as_of_ms, holder_observation: { holders, market_checkpoint, as_of_ms } });
   assert.equal(level(idle, undefined, { live: { holders: 9, holdersAtMs: at + 1 } }), "watch");
+  const fresh = { ...idle, holders: 3, launched_ms: at - 60_000 };
+  assert.equal(level(fresh), "ok", "few holders is no warning on a coin's first day");
+  assert.equal(level(fresh, { ...fresh, activity: { ...fresh.activity, to_ms: at + day } }), "watch", "the newer read is past that day");
   assert.equal(level(counted(40, 100, at), counted(1, 101, at)), "watch");
   assert.equal(level(counted(1, 100, at), counted(40, 101, at)), "ok");
   assert.equal(level(idle, { ...idle, holders: 1, holders_as_of_ms: at + 1 }, { live: { holders: null, holdersAtMs: at + 2 } }), "watch", "a frame that could not count dates no older count");

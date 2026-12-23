@@ -166,7 +166,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await sheet.getByText("MetaMask · 0x1111…1111").waitFor({ timeout: 10_000 });
     await sheet.getByText("Balance 450").waitFor({ timeout: 10_000 });
     assert.equal((await primary(sheet).innerText()).trim(), "Enter an amount", "with a wallet the button asks for an amount");
-    await primary(sheet).click({ force: true });
+    await primary(sheet).click();
+    await sheet.locator("#ws-br-amt:focus").waitFor({ timeout: 5_000 });
     assert.equal(await wallets(sheet).count(), 0, "with a wallet the button no longer opens the list");
     assert.deepEqual(home.wallet.requests(), [], "the Sui wallet is never asked");
   });
@@ -234,7 +235,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(asked.swaps[0]!.userWallet?.toLowerCase(), `0x${"11".repeat(20)}`);
     assert.equal(asked.swaps[0]!.destinationWallet, `0x${"ab".repeat(32)}`, "to the Blast wallet");
     // A Reject is the person's own choice: the panel goes quietly back to the form, ready to press again.
-    await primary(sheet).filter({ hasText: "Bridge 0.01 ETH" }).waitFor({ timeout: 10_000 });
+    await primary(sheet).filter({ hasText: /^Bridge$/ }).waitFor({ timeout: 10_000 });
     assert.equal(await sheet.locator("#ws-br-line[data-err=true]").count(), 0, "no error line");
     assert.ok(!asked.rpc.includes("eth_sendRawTransaction"), "nothing reaches the chain");
     assert.deepEqual(home.wallet.requests(), [], "the Sui wallet is never asked");
