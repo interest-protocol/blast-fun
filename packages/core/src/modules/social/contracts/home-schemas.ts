@@ -636,7 +636,7 @@ export const poolLiquiditySchema = z.strictObject({
 const homePageCoinSchema = homeCoinSchema.extend({
   pool_liquidity: poolLiquiditySchema,
   curve_liquidity: z.strictObject({ usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/) }).optional()
-    .describe("Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1 and live_metrics=1; absent off a curve or without a quote price."),
+    .describe("Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price."),
   recorded_high: z.strictObject({
     usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
     at_ms: feedItemDefinitions.millis,

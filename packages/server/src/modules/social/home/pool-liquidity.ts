@@ -37,10 +37,11 @@ export function liquidityOf(coin: Pick<HomeCoin, "price_usd" | "price_as_of_ms" 
   const reservesAt = Number(row.reserves_as_of_ms);
   if (!Number.isSafeInteger(reservesAt) || reservesAt <= 0 || reservesAt > endMs) return undefined;
   const quote = observedHomePrice(row.quote_usd, row.quote_as_of_ms, endMs);
-  if (coin.price_as_of_ms === null || coin.price_as_of_ms > endMs) return undefined;
-  const newest = observedHomePrice(row.coin_usd ?? null, row.coin_as_of_ms ?? null, endMs);
+  const own = observedHomePrice(coin.price_usd, coin.price_as_of_ms === null ? null : String(coin.price_as_of_ms), endMs);
+  const read = observedHomePrice(row.coin_usd ?? null, row.coin_as_of_ms ?? null, endMs);
+  const newest = own && read ? (read.asOfMs > own.asOfMs ? read : own) : own ?? read;
   const usd = usdOfSides([
-    [row.coin_reserve, newest?.price ?? coin.price_usd, coin.decimals],
+    [row.coin_reserve, newest?.price ?? null, coin.decimals],
     [row.quote_reserve, quote?.price ?? null, coin.quote.decimals],
   ], "exact");
   return usd === null ? undefined : { chain: "sui", pool_key: coin.pool_key, usd, reserves_as_of_ms: reservesAt };
@@ -86,13 +87,14 @@ function curveLiquidityOf(coin: HomeCoin, facts: FactsRow | undefined, row: Rese
  * curve's paid-in quote. An unknown pool, or a side without a price, adds nothing.
  */
 export async function readCoinLiquidity(
-  db: ReadableDatabase, facts: readonly FactsRow[], bounds: Pick<HomeBounds, "marketCheckpoint" | "marketClockMs">, trackedPoolMarket?: HomeReadContext["trackedPoolMarket"],
+  db: ReadableDatabase, facts: readonly FactsRow[], bounds: Pick<HomeBounds, "marketCheckpoint" | "marketClockMs">,
+  { trackedPoolMarket, includeCurveLiquidity }: Pick<HomeReadContext, "trackedPoolMarket" | "includeCurveLiquidity">,
 ) {
   const endMs = bounds.marketClockMs;
   const pools = facts.filter((row) => row.lifecycle === "migrated" && row.pool_id !== null
     && (!row.launch_id || row.curve_lifecycle == null || row.curve_lifecycle === "migrated")
     && MIGRATOR_POOL_KEY.test(`${row.venue}:${row.pool_id}`));
-  const curves = new Map(facts.filter(onCurve).map((row) => [row.coin_type, row]));
+  const curves = new Map((includeCurveLiquidity ? facts.filter(onCurve) : []).map((row) => [row.coin_type, row]));
   const asked = [...pools, ...curves.values()];
   if (endMs === undefined || !asked.length) return undefined;
   const keys = new Map(pools.map((row) => [row.coin_type, `${row.venue}:${row.pool_id}`]));

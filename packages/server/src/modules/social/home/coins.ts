@@ -974,6 +974,8 @@ export type HomeReadContext = Readonly<{
   /** Read each coin's price at the window's start: `minute_change` on 1m, `HOME_WINDOW_OPEN_PARAM` on 5m and 6h. */
   includeWindowOpen?: boolean;
   includePoolLiquidity?: boolean;
+  /** With `includePoolLiquidity`, also carry a filling curve's `HomeCoin.curve_liquidity` (`HOME_CURVE_LIQUIDITY_PARAM`). */
+  includeCurveLiquidity?: boolean;
   includeRecordedHigh?: boolean;
   includeLiveInputs?: boolean;
   includeRollingChange?: boolean;
@@ -1620,7 +1622,7 @@ export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuer
     // Reserves are a pool's latest row only, and the base may be older than it: bound by the base's checkpoint, a coin
     // that just traded would lose its figure. So they are read as of now.
     context.includePoolLiquidity
-      ? readCoinLiquidity(db, page.map(({ facts }) => facts), { marketCheckpoint: Number.MAX_SAFE_INTEGER, marketClockMs: context.nowMs }, context.trackedPoolMarket)
+      ? readCoinLiquidity(db, page.map(({ facts }) => facts), { marketCheckpoint: Number.MAX_SAFE_INTEGER, marketClockMs: context.nowMs }, context)
       : undefined,
   ]);
   const assembled = liquidity ? rows.map(liquidity) : rows;
@@ -1675,7 +1677,7 @@ export async function readHomeCoinsByIds(
   const highCoin = context.includeRecordedHigh && tradesVisible && found.length === 1 ? found[0]?.facts : undefined;
   const [rows, liquidity, high] = await Promise.all([
     step("assemble", () => assembleCoins(db, { read: "home_coins", candidates: found, sides, span, bounds, kinds, actors, scope: "pool", context })),
-    context.includePoolLiquidity ? readCoinLiquidity(db, found.map((item) => item.facts), bounds, context.trackedPoolMarket) : undefined,
+    context.includePoolLiquidity ? readCoinLiquidity(db, found.map((item) => item.facts), bounds, context) : undefined,
     highCoin && !highCoin.tracked_pool_only ? readRecordedHigh(db, highCoin.coin_type, bounds) : undefined,
   ]);
   const coins = rows.map((row) => {
