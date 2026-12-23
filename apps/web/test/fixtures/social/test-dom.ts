@@ -279,7 +279,10 @@ export function isOff(button: Element | null): boolean {
 }
 
 let lastEventAt = 0;
-/** Every event happens a second after the last, so two presses in a test are never taken for a double tap, however fast the machine. */
+/**
+ * Every event happens a second after the last, so two presses in a test are never taken for a double tap, however
+ * fast the machine. Only `timeStamp` moves: timers and `performance.now()` keep their own time.
+ */
 function spreadEvents(window: DOMWindow): void {
   const times = new WeakMap<Event, number>();
   Object.defineProperty(window.Event.prototype, "timeStamp", {

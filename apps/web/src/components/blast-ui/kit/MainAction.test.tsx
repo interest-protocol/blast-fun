@@ -79,12 +79,14 @@ test("the second tap of a double tap never trades, whatever the first one did", 
     "a reason that leads somewhere": [{ block: { reason: "Not enough SUI", tone: "wrong", goTo: run } }, ["first"]],
     "a reason with nowhere to go": [{ block: { reason: "Not enough SUI for the network fee", tone: "wrong" } }, []],
     "another action": [{ verb: "Retry progress", onPress: run }, ["first"]],
-    "the same action, whose terms may have changed since": [{ onPress: run }, ["first"]],
+    "the same action, whose price then got worse": [{ verb: "Buy 47,604 PIP", onPress: run }, ["first"]],
     "a trade under way": [{ working: "Buying…" }, []],
     "a finished trade": [{ done: "Bought" }, []],
+    "a button that waited, and still says the same": [{ verb: "Buy 40,000 PIP", waiting: true }, []],
   };
   const taps: Record<string, (at: number) => Sent[]> = {
-    "finger or mouse": (at) => [down(1, at), ...up(1, at)],
+    finger: (at) => [["pointerdown", { at, pointerId: 2, pointerType: "touch" }], ["pointerup", { at: at + 30, pointerId: 2, pointerType: "touch" }], ["click", { at: at + 30, pointerId: 2, detail: 1 }]],
+    mouse: (at) => [down(1, at), ...up(1, at)],
     Enter: (at) => [["keydown", { key: "Enter", at }], ["click", { at }], ["keyup", { key: "Enter", at }]],
     Space: (at) => [["keydown", { key: " ", at }], ["keyup", { key: " ", at }], ["click", { at }]],
     "a screen reader's click": (at) => [["click", { at }]],
@@ -92,19 +94,55 @@ test("the second tap of a double tap never trades, whatever the first one did", 
   for (const [first, [button, does]] of Object.entries(firsts)) {
     for (const [tap, events] of Object.entries(taps)) {
       for (const next of [view.draw, view.replace]) {
-        await view.draw(button);
-        await view.send(...events(1_000));
-        await next({});
-        await view.send(...events(1_200));
-        assert.deepEqual(view.ran, does, `${tap} after ${first}`);
-        await view.send(down(1, 1_600), ...up(1, 1_800));
-        assert.deepEqual(view.ran, does, "it began too soon, however late it ends");
-        await view.send(...events(2_300));
-        assert.deepEqual(view.ran.splice(0), [...does, "trade"], "a press of its own counts");
-        view.pause();
+        for (const gap of [50, 150, 300]) {
+          await view.draw(button);
+          await view.send(...events(0));
+          await next({ verb: "Buy 40,000 PIP" });
+          await view.send(...events(gap));
+          assert.deepEqual(view.ran, does, `${tap}, ${gap} ms after ${first}`);
+          await view.send(...events(gap + 600));
+          assert.deepEqual(view.ran.splice(0), [...does, "trade"], "a press of its own counts");
+          view.pause();
+        }
       }
     }
   }
+});
+
+test("nor does a second press that began too soon and clicked late, whatever was pressed in between", async (t) => {
+  const view = await mount(t);
+  await view.draw({});
+  const [lift, click] = up(2, 600);
+  // A click that names no pointer can belong to either touch.
+  const between: Record<string, Sent[]> = { "nothing": [], "a key": [SPACE_DOWN], "the next touch, with the same number": [down(2, 530)], "another finger's whole tap": [down(3, 510), ...up(3, 530)] };
+  for (const [name, events] of Object.entries(between)) {
+    await view.press();
+    await view.send(down(2, 400), lift!, ...anonymous([...events, click!]));
+    assert.deepEqual(view.ran.splice(0), ["trade"], name);
+    view.pause();
+    await view.send(["pointercancel", { pointerId: 2 }], ["keyup", { key: " " }]);
+    await view.settle();
+  }
+});
+
+test("nor does a tap right after a click made while another mouse button was down", async (t) => {
+  const view = await mount(t);
+  await view.draw({});
+  await view.send(["click", { detail: 1, pointerId: 1, buttons: 4 }]);
+  await view.press(150);
+  assert.deepEqual(view.ran, []);
+});
+
+test("tapping on and on gets through: an ignored tap does not start the half second again", async (t) => {
+  const view = await mount(t);
+  const tap = (at: number) => view.send(down(1, at), ...anonymous(up(1, at)));
+  await view.draw({ waiting: true });
+  await tap(0);
+  await view.draw({});
+  await tap(300);
+  assert.deepEqual(view.ran, []);
+  await tap(600);
+  assert.deepEqual(view.ran, ["trade"]);
 });
 
 test("nor does the second tap when the reason clears while the first one is still down", async (t) => {
@@ -136,6 +174,7 @@ test("a press that starts while the button is off or says something else never t
     await view.send(...SHIFT, ...up());
     assert.deepEqual(view.ran, [], `finger or mouse, ${JSON.stringify(state)}`);
 
+    view.pause();
     await view.draw(state);
     await view.send(SPACE_DOWN);
     await view.draw({});
@@ -185,19 +224,22 @@ test("a held Enter presses once", async (t) => {
 test("no ordinary press is lost", async (t) => {
   const view = await mount(t);
   const presses: Record<string, [before: Partial<MainActionProps>, begins: Sent[], ends: Sent[]]> = {
-    "a screen reader's click after Enter on a waiting button": [{ waiting: true }, [["keydown", { key: "Enter" }], ["click"], ["keyup", { key: "Enter" }]], [["click"]]],
-    "a screen reader's click after Space on a waiting button": [{ waiting: true }, [SPACE_DOWN, ...SPACE_UP], [["click"]]],
+    "a screen reader's click after Enter on a waiting button": [{ waiting: true }, [["keydown", { key: "Enter" }], ["click"], ["keyup", { key: "Enter" }]], [["click", { at: 500 }]]],
+    "a screen reader's click after Space on a waiting button": [{ waiting: true }, [SPACE_DOWN, ...SPACE_UP], [["click", { at: 500 }]]],
     "a figure that moves under the finger": [{ verb: "Buy 47,604 PIP" }, [down()], up()],
     "a finger after one that scrolled away, in a browser whose click names no pointer": [{ waiting: true }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3), ...anonymous(up(3))]],
     "a tap after a touch on a reason that scrolled away": [{ block: { reason: "Not enough SUI", tone: "wrong" } }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3, 400), ...up(3, 450)]],
     "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
-    "an impatient second tap": [{ waiting: true }, [down(2), ...up(2)], [down(3), ...up(3)]],
+    "a tap half a second after an impatient one": [{ waiting: true }, [down(2), ...up(2)], [down(3, 500), ...up(3, 550)]],
+    "a finger after a mouse let go beside the button, in a browser whose click names no pointer": [{ waiting: true }, [down(1)], [down(2), ...anonymous(up(2))]],
+    "a mouse after it was let go here but pressed elsewhere": [{}, [["pointerup", { pointerId: 1, pointerType: "mouse" }]], [down(1, 60), ...up(1, 90)]],
+    "a mouse after a click of its middle button": [{ waiting: true }, [down(), ["pointerup", { pointerId: 1, pointerType: "mouse" }]], [down(1, 60), ...up(1, 90)]],
     "Space": [{}, [SPACE_DOWN], SPACE_UP],
   };
   for (const [name, [before, begins, ends]] of Object.entries(presses)) {
     await view.draw(before);
     await view.send(...begins);
-    await view.settle();
+    await view.settle(50);
     await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
     await view.send(...ends);
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
@@ -206,10 +248,10 @@ test("no ordinary press is lost", async (t) => {
   await view.draw({ waiting: true });
   await view.press();
   await view.draw({});
-  await view.send(down());
+  await view.send(down(1, 500));
   await view.settle(1_000);
-  await view.send(...up());
-  assert.deepEqual(view.ran, ["trade"], "a slow press right after one on the waiting button");
+  await view.send(...up(1, 1_500));
+  assert.deepEqual(view.ran, ["trade"], "a slow press soon after one on the waiting button");
 });
 
 test("waiting keeps the verb; working and done say so; none of them trades", async (t) => {
@@ -217,6 +259,8 @@ test("waiting keeps the verb; working and done say so; none of them trades", asy
   await view.draw({ waiting: true });
   assert.deepEqual([view.button().textContent, view.button().getAttribute("aria-busy")], ["Buy PIP", "true"]);
   await view.press();
+  await view.draw({ waiting: "Getting a price" });
+  assert.deepEqual([view.button().textContent, view.said()], ["Buy PIP", "Getting a price"], "what it waits for is only read out");
   await view.draw({ working: "Buying PIP…", block: { reason: "Not enough SUI" } });
   assert.deepEqual([view.button().textContent, view.said()], ["Buying PIP…", "Buying PIP…"], "a trade under way outranks a stale reason");
   assert.equal(view.button().getAttribute("aria-busy"), "true");
