@@ -108,8 +108,8 @@ test("a checked team's coin shows and says its mark, and its copy has none", asy
       groups={[{ id: "coins", title: "Coins", rows: [row("real", true), row("copy", false)] }]} active={0} typed onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
   ));
   const [real, copy] = container.querySelectorAll('[role="option"]');
-  assert.equal(real!.getAttribute("aria-label"), "Joey, JOEY, Known deployer");
-  assert.ok(real!.querySelector('.coinVerified[aria-label="Known deployer"]'));
+  assert.equal(real!.getAttribute("aria-label"), "Joey, JOEY, Team verified by Blast");
+  assert.ok(real!.querySelector('.coinVerified[aria-label="Team verified by Blast"]'));
   assert.equal(copy!.getAttribute("aria-label"), "Joey, JOEY");
   assert.equal(copy!.querySelector(".coinVerified"), null);
 });
@@ -137,7 +137,7 @@ test("FAITH and QCAT show their own marks and a same-ticker copy has none", asyn
   assert.ok(quantum!.querySelector(".coinPostQuantum"));
   assert.match(quantum!.getAttribute("aria-label")!, /Post-quantum publishing/);
   assert.equal(quantum!.querySelector("a"), null);
-  assert.equal(container.querySelector('[aria-label="Known deployer"]'), null);
+  assert.equal(container.querySelector('[aria-label="Team verified by Blast"]'), null);
 });
 
 test("late Hot cards reserve space without displacing the first selectable result", async t => {

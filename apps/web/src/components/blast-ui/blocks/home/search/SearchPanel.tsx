@@ -2,7 +2,8 @@
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { CoinVerifiedMark } from "../../../CoinVerifiedMark.tsx";
-import { COIN_VERIFIED_LABEL, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
@@ -27,7 +28,7 @@ export type { SearchTopic } from "./search-topics.ts";
 /** What a coin row's check says; none without one. */
 function verifiedLabel(row: SearchPanelRow): string | undefined {
   if (row.verifiedCommunity) return "Verified community";
-  return row.verified ? COIN_VERIFIED_LABEL : undefined;
+  return row.verified ? VERIFIED_MARK_LABEL : undefined;
 }
 
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */

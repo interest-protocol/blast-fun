@@ -406,8 +406,6 @@ export function VerifiedBadge({ className }: IconProps) {
   );
 }
 
-export const COIN_VERIFIED_LABEL = "Known deployer";
-
 export const PeopleIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="9" cy="8" r="3.2" />

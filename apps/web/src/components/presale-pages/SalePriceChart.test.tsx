@@ -226,7 +226,7 @@ test("the coin's identity carries its essential facts and actions; the supply is
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} watch={{ on: false, toggle: () => undefined }} />));
   const profile = html.slice(html.indexOf("data-coin-identity"), html.indexOf('id="coin-details"'));
   assert.doesNotMatch(profile, /<details/);
-  for (const label of ["Kestrel", "$KSTL", "Graduated", "Known deployer", "Dev", "Follow"]) assert.ok(profile.includes(label), label);
+  for (const label of ["Kestrel", "$KSTL", "Graduated", "Team verified by Blast", "Dev", "Follow"]) assert.ok(profile.includes(label), label);
   assert.doesNotMatch(profile, /Add to watchlist|Presale links/);
   assert.match(profile, /aria-label="Coin [^"]+\. Copy full coin address"/);
   assert.equal(JSDOM.fragment(profile).textContent?.includes(detail.presale.sale_token), false);

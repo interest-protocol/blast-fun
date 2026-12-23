@@ -11,7 +11,8 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { BellIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
+import { BellIcon } from "#web/components/blast-ui/Icons.tsx";
+import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -143,7 +144,7 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
   const coin = watchedCoin(presale, changeBps);
   if (coin) {
     return (
-      <Link aria-label={presale.verifiedTeam ? `${coin.label}, ${COIN_VERIFIED_LABEL}` : coin.label} className={styles.lrow} href={presalePath(presale.presale_id)}>
+      <Link aria-label={presale.verifiedTeam ? `${coin.label}, ${VERIFIED_MARK_LABEL}` : coin.label} className={styles.lrow} href={presalePath(presale.presale_id)}>
         <PresaleMark presale={presale} />
         {presale.verifiedTeam ? <span className={styles.tickNamed}><b className={styles.tick}>{presale.symbol}</b><CoinVerifiedMark /></span> : <b className={styles.tick}>{presale.symbol}</b>}
         <span className={styles.v}>

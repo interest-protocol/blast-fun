@@ -1,9 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { COIN_VERIFIED_LABEL } from "./Icons.tsx";
 import { HoverTip } from "./kit/HoverTip.tsx";
 import { VERIFIED_CHECK_PATH } from "./kit/icons-coin.tsx";
+import { VERIFIED_MARK_LABEL } from "./kit/Tag.tsx";
 
 /**
  * The pink check after a coin's ticker or name when Blast checked who is behind it: the kit
@@ -13,7 +13,7 @@ import { VERIFIED_CHECK_PATH } from "./kit/icons-coin.tsx";
  * already sits inside a tip. It is never a tab stop: its words are its accessible name.
  */
 export function CoinVerifiedMark({ size = "md", decorative = false, community = false, tip = true }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean; community?: boolean; tip?: boolean }>) {
-  const label = community ? "Verified community" : COIN_VERIFIED_LABEL;
+  const label = community ? "Verified community" : VERIFIED_MARK_LABEL;
   const mark = (
     <svg
       aria-hidden={decorative || undefined}
