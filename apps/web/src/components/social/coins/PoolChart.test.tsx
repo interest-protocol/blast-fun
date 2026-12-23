@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { USDC_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import type { ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { MarketStreamHub, type MarketStreamRequest } from "#web/components/launchpad/market-stream-hub.ts";
@@ -53,7 +54,7 @@ async function mount(t: test.TestContext, reply: (path: string, url: URL) => Res
     poolKey={POOL_KEY}
     symbol="KSTL"
     decimals={9}
-    quote={{ symbol: "USDC", decimals: 6 }}
+    quote={USDC_POOL_QUOTE}
     initialControls={initialControls}
     live
     {...coinType ? { coinType } : {}}

@@ -10,7 +10,7 @@ const examples: KitExample[] = [
   { id: "coin-name-signed-out", title: "Signed out", frame: "both", render: () => <CoinNameExample signedIn={false} /> },
   { id: "coin-name-paying", title: "Waiting for the wallet", frame: "both", render: () => <CoinNameExample step="Approve in your wallet" /> },
   { id: "coin-name-empty", title: "No name yet", frame: "both", render: () => <CoinNameExample start="" availability={null} problem={{ reason: "Enter a name", todo: "Use lowercase letters and numbers, up to 20." }} /> },
-  { id: "coin-name-short", title: "Not enough USDC", frame: "both", render: () => <CoinNameExample block={{ reason: "Not enough USDC", tone: "wrong" }} error="Add USDC to your Blast wallet. Code: coin_name_cannot_pay." /> },
+  { id: "coin-name-short", title: "Not enough SUI", frame: "both", render: () => <CoinNameExample block={{ reason: "Not enough SUI", tone: "wrong" }} error="Add SUI to your Blast wallet. Code: coin_name_cannot_pay." /> },
   { id: "coin-name-closed", title: "Sales closed while the form was open", frame: "both", render: () => <CoinNameExample block={{ reason: "Names aren’t on sale" }} /> },
   { id: "coin-name-failed", title: "The payment failed", frame: "both", render: () => <CoinNameExample press="retry" error="The payment didn’t go through. Nothing was sent. Code: service_unavailable." /> },
   { id: "coin-name-unconfirmed", title: "Paid, and the answer is not in yet", frame: "both", render: () => <CoinNameExample press="check" error="Still confirming your payment. You won’t pay twice. Code: coin_name_pending." /> },

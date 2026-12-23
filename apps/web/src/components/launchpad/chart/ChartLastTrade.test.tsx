@@ -216,7 +216,7 @@ test("the pill holds a dash while the page's dollar rate is read, and shows the 
 test("picking the quote coin while the dollar rate is read keeps USD pickable until the read ends with no rate", async t => {
   const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
-  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinPageParts.tsx");
+  const { MarketPriceRow } = await import("#web/components/social/bonding/CoinHeaderParts.tsx");
   const { QueryProvider } = await import("#web/lib/query/provider.tsx");
   const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
   let fail: (error: Error) => void = () => {};

@@ -13,6 +13,10 @@ import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { homeSnapshot } from "#web/lib/backend-api/home-snapshot.ts";
 import { readAppHomeFromBackend } from "#web/lib/backend-api/launches-read.ts";
 
+// A return within 5 minutes draws the last Home at once: the browser keeps the board's reads and refreshes the ones
+// that are due (`followSeeds`, `useHomeBoard`), as it already does on browser Back.
+export const unstable_dynamicStaleTime = 300;
+
 // Home's title is the brand alone (FEATURE-MAP §0.3). `/` serves this page, so `/` is its address.
 export async function generateMetadata({ searchParams }: Readonly<{ searchParams: ReferralSearchParams }>): Promise<Metadata> {
   return { ...await referralPageMetadata(searchParams) ?? { title: { absolute: "Blast" } }, alternates: { canonical: "/" } };

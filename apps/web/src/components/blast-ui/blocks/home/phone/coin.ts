@@ -95,7 +95,7 @@ export type PhoneQuickBuy = Readonly<{
 export function phoneCoinLink(coin: PhoneCoin) {
   return {
     href: coin.href,
-    destinationSymbol: coin.symbol,
+    destinationCoin: coin,
     "data-early-coin": coin.symbol,
   };
 }

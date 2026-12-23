@@ -11,7 +11,7 @@ import { coinNameProblem, NAME_TAKEN, type CoinNameProblem } from "#web/componen
 import type { Refusal } from "../purchase-failure.ts";
 import { callSocialApi, type SocialApiOptions } from "../social-api.ts";
 
-/** The public read for a coin key or a name: its live name and today's offer. Shared at the edge, so no token. */
+/** The public read for a coin key or a name: its live name and what one costs today. Shared at the edge, so no token. */
 export function readCoinName(key: string, signal?: AbortSignal) {
   return callSocialApi(
     { getAccessToken: async () => null, signal },
@@ -21,8 +21,9 @@ export function readCoinName(key: string, signal?: AbortSignal) {
   );
 }
 
+/** Says it shows a price in SUI, so a server that would charge anything else sells nothing. */
 export function orderCoinName(api: SocialApiOptions, coinKey: string, name: string) {
-  return callSocialApi(api, COIN_NAMES_PATH, { method: "POST", body: { coin_key: coinKey, name } }, coinNameOrderResponse);
+  return callSocialApi(api, COIN_NAMES_PATH, { method: "POST", body: { coin_key: coinKey, name, currency: "SUI" } }, coinNameOrderResponse);
 }
 
 export function settleCoinName(api: SocialApiOptions, orderId: string) {
@@ -41,7 +42,7 @@ export function coinNameRefusal(reason: CoinNameRefusal, name: string, ticker: s
     case "too_many_holds": return { text: "Too many unfinished tries. Wait 10 minutes.", next: "retry" };
     case "unknown_coin": return { text: "This coin can’t have a name yet.", next: "retry" };
     case "closed": return { text: "Check back later.", next: { reason: NAMES_CLOSED, about: "sale" } };
-    case "cannot_pay": return { text: "Add USDC to your Blast wallet.", next: { reason: "Not enough USDC", about: "balance" } };
+    case "cannot_pay": return { text: "Add SUI to your Blast wallet.", next: { reason: "Not enough SUI", about: "balance" } };
     case "coin_busy": return { text: "Too many unpaid tries on this coin. Wait an hour.", next: "retry" };
     case "payment_pending": return { text: "Your last payment is still confirming. Wait a minute. You won’t pay twice.", next: "retry" };
     case "paid_name_taken": return { text: "You paid, but someone took the name first. We’ll refund you.", next: { reason: NAME_TAKEN.reason, about: "name" } };

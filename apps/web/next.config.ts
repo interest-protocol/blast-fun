@@ -58,8 +58,9 @@ const nextConfig = (phase: string): NextConfig => ({
     // Drop this override when an isolated Home visit no longer loads unrelated routes.
     preloadEntriesOnStart: false,
     // A page visited in the last 30 s opens from the router's cache instead of
-    // waiting on the server again (Home and Portfolio back and forth). Live
-    // reads on the pages keep their figures current.
+    // waiting on the server again. Live reads on the pages keep their figures
+    // current. A page that reads all its data in the browser says 5 minutes
+    // itself (`unstable_dynamicStaleTime`: Home, Leaderboard, Notifications, Settings).
     staleTimes: { dynamic: 30 },
   },
   // The Blast SDK's Meme template reads its WASM beside its Node entry, so

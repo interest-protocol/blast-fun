@@ -471,7 +471,7 @@
   /* The rail carries Search and the bell on wider screens. */
   [data-blast-ui] .topbar :is(.searchTool, .nb) { display: none; }
   /* A coin page's terminal fills the width, so its top bar spans it too. */
-  .shell:has(:global([data-coin-page])) .topbar { padding-inline: 1rem; }
+  .shell:has(:global([data-coin-page=""])) .topbar { padding-inline: 1rem; }
 }
 @media not all and (max-width: 760px) {
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -729,10 +729,10 @@
   .topbar button.topbarAvatar[aria-haspopup] { background: transparent; box-shadow: none; }
   /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
      A coin page hides the tab bar, so its header keeps Search. */
-  .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
+  .shell:not(:has([data-coin-page=""])) .topbar .searchTool { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
-  .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
+  .shell:has([data-coin-page=""]) .topbar .accountBalance { display: none; }
   .topbar .topbarSignin { margin-left: 0.5rem; }
   .topbar .topbarSignin { min-height: max(44px, 2.75rem); }
   .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }
@@ -845,12 +845,12 @@
 
 /* A coin terminal gives the price chart Home's whole workspace, and stops where the header and the dock stop. */
 @media not all and (max-width: 760px) {
-  .shell.shell:has(:global([data-coin-page])) {
+  .shell.shell:has(:global([data-coin-page=""])) {
     grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
-  .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
-  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
+  .shell:has(:global([data-coin-page=""])) { --shell-page-inline: var(--home-gutter-left); }
+  .shell:has(:global([data-coin-page=""])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
 }
 
 .headerActions {
