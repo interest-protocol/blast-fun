@@ -135,7 +135,7 @@ function Stamp({ thesis, symbol }: Readonly<{ thesis: CoinThesis; symbol: string
 }
 
 /** The exact position behind the stamp, one tap away; nothing behind a private one. */
-function factsOf(position: ThesisPosition, symbol: string) {
+export function factsOf(position: ThesisPosition, symbol: string) {
   if (position.kind === "private") return [];
   return [
     ...(position.kind === "none" ? [] : [{ label: "Held", value: `${stampAmount(position)} ${symbol}` }]),

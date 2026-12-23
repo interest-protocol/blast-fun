@@ -56,6 +56,9 @@ export function stampAmount({ atoms, decimals }: Readonly<{ atoms: string; decim
   return amount ? compactBalance(exactText(amount)) : "0";
 }
 
+/** A holding as it stands, where a posted thesis says what became of it. */
+export const HOLDS_NOW: StampLive = { text: "Holds now" };
+
 const LIVE: Readonly<Record<CoinThesisLive["state"], (pct: string) => StampLive>> = {
   still_holds: () => ({ text: "Still holds", tone: "up" }),
   added: (pct) => ({ text: `Added ${pct}% since`, tone: "up" }),

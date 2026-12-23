@@ -1,23 +1,35 @@
-/* A listed coin's thesis box: the line to write, the position it will carry, then what posting shows. Every state,
-   a visitor's included, keeps the same height, so the theses under it stay put. */
-.box { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 0.5rem; min-height: 5.75rem; margin: 0 0 0.75rem; }
-.gate { justify-self: start; }
+/* A listed coin's thesis box: the thesis as it will be posted, its position in the posted rows' columns. Every state,
+   a visitor's and a failure's included, keeps the same height, so the theses under it stay put. */
+.box { min-height: 7.75rem; margin: 0 0 0.75rem; }
+[data-blast-ui] .post { gap: 0.5rem; }
+/* A matte card, like the theses under it, until it is used. */
+[data-blast-ui] .post:not(:has([aria-invalid="true"])) { background: var(--card); }
+[data-blast-ui] .post:not(:hover, :has([aria-invalid="true"])) { box-shadow: none; }
 
-.row { display: flex; align-items: flex-end; gap: 0.5rem; min-width: 0; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0; min-height: 2.5rem; }
+.me { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.me > :not(.name) { flex: none; }
+.name { min-width: 0; overflow: hidden; font-size: 0.9375rem; font-weight: 700; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
+/* The check sits against the name. */
+.name + * { margin-inline-start: -0.5rem; }
+.face { width: 2.5rem; height: 2.5rem; }
 
-/* One line that grows with the words where the browser can (`field-sizing`); elsewhere it scrolls. */
-.row > .field { flex: 1 1 0; min-width: 0; height: auto; min-height: 2.75rem; max-height: 14rem; padding-block: 0.6875rem; field-sizing: content; }
-.fieldSkeleton { flex: 1 1 0; height: 2.75rem; border-radius: var(--rd-m); background: var(--track); }
+.row { display: flex; align-items: center; gap: 0.75rem; min-width: 0; min-height: 2.75rem; }
+.note { margin: 0; color: var(--ink); font-size: 0.9375rem; line-height: 1.25rem; }
 
-.hint { display: flex; justify-content: space-between; gap: 0.75rem; min-height: 1.25rem; margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
-.hint b { color: var(--ink); font-weight: 600; }
-.hint[data-problem] > :first-child { color: var(--down); }
-/* A failure takes the disclosure's one line, code included; a long reference scrolls sideways rather than wrap. */
-.disclosure { display: block; }
-.disclosure[data-problem] { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; white-space: nowrap; }
-[data-blast-ui] .disclosure :global(.err-code) { display: inline; margin: 0; }
-.counter { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
-.note { margin: 0; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.25rem; }
+/* The words and the line kept under them are Post's height together, so neither a failure nor the count moves anything. */
+.words { display: grid; flex: 1 1 0; grid-template-columns: minmax(0, 1fr); min-width: 0; cursor: text; }
+/* One line that grows with the words where the browser can (`field-sizing`); elsewhere it scrolls. At 16px a touch never
+   zooms the page. */
+[data-blast-ui] .words .field.field { width: 100%; height: auto; min-height: 1.5rem; max-height: 18rem; padding: 0; font-size: 1rem; line-height: 1.5rem; field-sizing: content; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; height: 1.25rem; font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; }
+/* A long error reference scrolls sideways rather than wrap. */
+.failure { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; color: var(--down); scrollbar-width: none; white-space: nowrap; }
+[data-blast-ui] .failure :global(.err-code) { display: inline; margin: 0; }
+.counter { flex: none; margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.counter[data-over] { color: var(--down); }
+/* Wide enough for every label it takes. */
+[data-blast-ui] .row > .send { flex: none; align-self: end; min-width: 6.25rem; }
 
-/* 16px text on touch, so focusing the field never zooms the page. */
-@media (pointer: coarse) { .row > .field { font-size: 1rem; } }
+/* The words start under the name, as on a posted thesis; a phone gives them the whole line. */
+@media (min-width: 761px) { .open .row { margin-inline-start: 3.25rem; } }

@@ -1,18 +1,21 @@
 "use client";
 
-import { useId, useState, type MouseEvent } from "react";
+import { useContext, useId, useState, type MouseEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { COIN_THESES_PER_ACCOUNT_DAY, type CoinThesis, type CoinThesisEligibility, type CoinThesisRefusal } from "@blast/core/web/contracts/coin-theses.ts";
-import { WHY_MAX_CODE_POINTS, validateWhy, whyLength } from "@blast/core/modules/social/whys/validate.ts";
+import { personName } from "@blast/core/lib/format.ts";
+import { WHY_MAX_CODE_POINTS, validateWhy, whyLength, type WhyTextRefusal } from "@blast/core/modules/social/whys/validate.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { PositionFigures } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
-import { TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { FieldGroup, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
@@ -24,7 +27,9 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
-import { positionOf, refusalCopy, stampFigures, type ThesisPosition } from "./thesis-stamp.ts";
+import { SocialAccountContext } from "../use-social-account.ts";
+import { factsOf } from "./ListedTheses.tsx";
+import { HOLDS_NOW, positionOf, refusalCopy, stampFigures, stampLive, type ThesisPosition } from "./thesis-stamp.ts";
 import styles from "./ListedThesisPost.module.css";
 
 const signedOut = async () => null;
@@ -42,7 +47,7 @@ export function ListedThesisPost(props: Props) {
   const gate = useSignInGate();
   if (viewer.signingOut) return <EmptyBox />;
   if (gate.sessionPending) return <BoxSkeleton />;
-  if (!viewer.signedIn) return <div className={styles.box}><KitButtonLink className={styles.gate} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Sign in to post</KitButtonLink></div>;
+  if (!viewer.signedIn) return <ClosedBox symbol={props.symbol}><KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">Sign in to post</KitButtonLink></ClosedBox>;
   return <SignedInBox key={viewer.sessionIdentity} {...props} />;
 }
 
@@ -63,7 +68,7 @@ function SignedInBox({ coinType, symbol, onPosted }: Props) {
   // Once its retries ran out the box waits empty, through each recheck, rather than shimmer on.
   if (eligibility.isPending) return eligibility.isFetchedAfterMount ? <EmptyBox /> : <BoxSkeleton />;
   const refusal = refusalOf(eligibility.data, eligibility.error);
-  if (refusal) return <div className={styles.box}><Refusal reason={refusal} symbol={symbol} /></div>;
+  if (refusal) return <ClosedBox symbol={symbol}><Refusal reason={refusal} symbol={symbol} /></ClosedBox>;
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
   if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
   return (
@@ -86,14 +91,18 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
   const gate = useSignInGate();
   const run = useShellActions();
   const copy = refusalCopy(reason, symbol);
-  if (reason === "no_callsign") return <KitButtonLink className={styles.gate} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">{copy}</KitButtonLink>;
+  if (reason === "no_callsign") return <KitButtonLink href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="lg">{copy}</KitButtonLink>;
   if (reason === "no_wallet") {
     const linkWallet = (event: MouseEvent) => { if (run("openWalletLink")) event.preventDefault(); };
-    return <KitButtonLink className={styles.gate} href={SETTINGS_PATH} onClick={linkWallet} prefetch={false} size="lg">{copy}</KitButtonLink>;
+    return <KitButtonLink href={SETTINGS_PATH} onClick={linkWallet} prefetch={false} size="lg">{copy}</KitButtonLink>;
   }
   return <p className={styles.note} role="status">{copy}</p>;
 }
 
+/**
+ * The thesis as it will be posted: who writes it and the position it carries, in the posted row's own columns, over
+ * the words. What stops the words is on Post; what stopped the post is on the line kept under them.
+ */
 function Composer({ coinType, position, symbol, text, onText, post, onPosted, onAnswered }: Readonly<{
   coinType: string;
   position: ThesisPosition;
@@ -104,17 +113,16 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   onPosted: (thesis: CoinThesis) => void;
   onAnswered: () => void;
 }>) {
-  const { amountsHidden } = useShellPrefs();
   const [failure, setFailure] = useState<string | null>(null);
   const client = useAppQueryClient();
   const write = useMutation({
     mutationFn: post,
     onSuccess: (result) => { if (result.status === "ok") void client.invalidateQueries({ queryKey: queryKeys.home.coinTheses(coinType) }); },
   }, client);
-  const hint = useId();
-  const disclosure = useId();
+  const stamp = useId();
+  const said = useId();
   const checked = text.trim() === "" ? null : validateWhy(text);
-  const problem = checked && !checked.ok ? WHY_TEXT_MESSAGES[checked.code] : null;
+  const problem = checked && !checked.ok ? checked.code : null;
 
   async function submit() {
     if (!checked?.ok || write.isPending) return;
@@ -127,44 +135,85 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
 
   return (
     <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <div className={styles.row}>
-        <TextArea aria-describedby={`${hint} ${disclosure}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={styles.field}
-          disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={`Your thesis on $${symbol}`} resize="none" rows={1} value={text}
-          onChange={(event) => { onText(event.target.value); setFailure(null); }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            if (isEnterSubmit(event)) void submit();
-          }} />
-        <KitButton type="submit" size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>Post</KitButton>
-      </div>
-      <div>
-        <p className={styles.hint} aria-live="polite" data-problem={problem ? "" : undefined} id={hint}>
-          <span>{problem ?? <PostingAs hidden={amountsHidden} position={position} />}</span>
-          {text ? <Counter text={text} /> : null}
-        </p>
-        {/* Post stays pressable after a failure, so what it will carry stays above it. */}
-        <p className={clsx(styles.hint, styles.disclosure)} data-problem={failure ? "" : undefined} id={disclosure}>
-          <span aria-live="polite">{failure ? <DiagnosticText message={failure} /> : null}</span>
-          {failure ? null : DISCLOSURE}
-        </p>
-      </div>
+      <Card open head={<><Me /><div id={stamp}><MyStamp position={position} symbol={symbol} /></div></>}>
+        {/* The label makes the line under the words part of the field's touch target. */}
+        <label className={styles.words}>
+          <TextArea aria-describedby={`${stamp} ${said}`} aria-invalid={problem || failure ? true : undefined} aria-label="Your thesis" className={styles.field}
+            disabled={write.isPending} maxLength={WHY_MAX_CODE_POINTS * 4} placeholder={whyThis(symbol)} resize="none" rows={1} value={text}
+            onChange={(event) => { onText(event.target.value); setFailure(null); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              if (isEnterSubmit(event)) void submit();
+            }} />
+          <span className={styles.line}>
+            <span className={failure ? styles.failure : "sr-only"} aria-live="polite" id={said}>{failure ? <DiagnosticText message={failure} /> : problem && WHY_TEXT_MESSAGES[problem]}</span>
+            <Counter text={text} />
+          </span>
+        </label>
+        <KitButton type="submit" className={styles.send} size="lg" variant="primary" disabled={!checked?.ok} status={write.isPending ? "busy" : "idle"}>{problem ? STOPPED[problem] : "Post"}</KitButton>
+      </Card>
     </form>
   );
 }
 
-function Counter({ text }: Readonly<{ text: string }>) {
-  return <span className={styles.counter} aria-live="off">{whyLength(text.normalize("NFC").trim())}/{WHY_MAX_CODE_POINTS}</span>;
+/** One card for every state: the head over the row. `open` has the writer's picture, so its row starts under their name. */
+function Card({ head, open = false, children }: Readonly<{ head: ReactNode; open?: boolean; children: ReactNode }>) {
+  return (
+    <FieldGroup className={clsx(styles.post, open && styles.open)} variant="amount">
+      <div className={styles.head}>{head}</div>
+      <div className={styles.row}>{children}</div>
+    </FieldGroup>
+  );
 }
 
-/** What any post tells other people, private position or not. */
-const DISCLOSURE = "Posting shows that you hold or have traded this coin.";
+/** The question a thesis answers, in the field and on the box that can't take one yet. */
+const whyThis = (symbol: string) => `Why $${symbol}?`;
 
-/** The position the thesis will carry for good, before it is posted. */
-function PostingAs({ position, hidden }: Readonly<{ position: ThesisPosition; hidden: boolean }>) {
-  if (position.kind === "private") return <>Your position stays private.</>;
-  if (position.kind === "none") return <>Posting as <b>No position{position.traded ? " · Traded before" : null}</b></>;
-  return <>Posting as <b>Held {hidden ? HIDDEN_AMOUNT : <PositionFigures figures={stampFigures(position)} inline />}</b></>;
+/** Why words can't be posted, on Post itself; short enough that Post never changes size. */
+const STOPPED: Readonly<Record<WhyTextRefusal, string>> = { why_has_link: "No links", why_too_long: "Too long", why_invalid: "One line", why_empty: "Post" };
+
+/** From here on the count shows. */
+const COUNT_FROM = WHY_MAX_CODE_POINTS - 40;
+
+function Counter({ text }: Readonly<{ text: string }>) {
+  const length = whyLength(text.normalize("NFC").trim());
+  return length < COUNT_FROM ? null : <span className={styles.counter} aria-live="off" data-over={length > WHY_MAX_CODE_POINTS || undefined}>{length}/{WHY_MAX_CODE_POINTS}</span>;
+}
+
+/** The viewer as their theses show them. */
+function Me() {
+  const viewer = useSocialViewer();
+  const account = useContext(SocialAccountContext)?.account;
+  const person = account ?? { callsign: viewer.callsign ?? "you" };
+  return (
+    <div className={styles.me}>
+      <AvatarBall decorative name={personName(person)} src={account?.avatar_url} toneKey={person.callsign} />
+      <b className={styles.name}>{personName(person, "@")}</b>
+      {account?.verified ? <VerifiedMark size="s" tip /> : null}
+    </div>
+  );
+}
+
+/** The position the thesis will carry for good; a private one says what a post still tells people. */
+function MyStamp({ position, symbol }: Readonly<{ position: ThesisPosition; symbol: string }>) {
+  const { amountsHidden } = useShellPrefs();
+  const label = "Position on your thesis";
+  if (position.kind === "private") return <PositionStamp label={label} figures={stampFigures(position)} live={{ text: "Shows you hold or traded" }} facts={[]} />;
+  if (position.kind === "none") return <PositionStamp label={label} figures={stampFigures(position)} live={stampLive(position, null)} facts={factsOf(position, symbol)} />;
+  const live = { ...HOLDS_NOW, tone: "up" } as const;
+  if (amountsHidden) return <PositionStamp label={label} figures={{ share: null, value: HIDDEN_AMOUNT }} live={live} facts={[]} />;
+  // Quiet in a list, a dust position is the viewer's own here.
+  return <PositionStamp label={label} figures={{ ...stampFigures(position), muted: false }} live={live} facts={factsOf(position, symbol)} />;
+}
+
+/** The box when there is nothing to write yet: what goes here, over the one thing to do or to know first. */
+function ClosedBox({ symbol, children }: Readonly<{ symbol: string; children: ReactNode }>) {
+  return (
+    <div className={styles.box}>
+      <Card head={<b className={styles.name}>{whyThis(symbol)}</b>}>{children}</Card>
+    </div>
+  );
 }
 
 /** The box's place with nothing in it, so the theses under it stay put. */
@@ -176,24 +225,23 @@ function EmptyBox() {
 function BoxSkeleton() {
   return (
     <SkeletonRegion className={styles.box} label="Checking your position">
-      <div aria-hidden="true" className={styles.row}><span className={styles.fieldSkeleton} /></div>
-      <div aria-hidden="true">
-        <p className={styles.hint}><SkeletonText>Posting as Held 1.2% · $4.3K</SkeletonText></p>
-        <p className={styles.hint}><SkeletonText>{DISCLOSURE}</SkeletonText></p>
-      </div>
+      <Card open head={<>
+        <div className={styles.me}><SkeletonBox className={styles.face} round /><b className={styles.name}><SkeletonText>Your name</SkeletonText></b></div>
+        <SkeletonText>1.2% $4.3K</SkeletonText>
+      </>}><SkeletonText>Why this coin?</SkeletonText></Card>
     </SkeletonRegion>
   );
 }
 
-/** The refusals a viewer can meet here, each short enough for one line on a 360px phone. */
+/** The refusals a viewer can meet here, each short enough for the line beside Post on a phone. */
 const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
-  ["position_syncing", "Your wallets are still syncing."],
-  ["not_eligible", "Only holders and past traders can post."],
-  ["thesis_limit", `You can post ${COIN_THESES_PER_ACCOUNT_DAY} theses a day here.`],
-  ["coin_busy", "Too many theses. Try again soon."],
-  ["not_found", "This coin no longer takes theses."],
-  ["blocked_term", "Your thesis has a word that isn’t allowed."],
-  ["rate_limited", "Too many requests. Try again later."],
+  ["position_syncing", "Your wallets are syncing."],
+  ["not_eligible", "For holders and past traders."],
+  ["thesis_limit", `${COIN_THESES_PER_ACCOUNT_DAY} a day here. Try tomorrow.`],
+  ["coin_busy", "Busy now. Try again soon."],
+  ["not_found", "Theses are closed here."],
+  ["blocked_term", "One word isn’t allowed."],
+  ["rate_limited", "Too fast. Try again soon."],
   ["unauthorized", "Sign in again to post."],
   ...Object.entries(WHY_TEXT_MESSAGES),
 ]);
