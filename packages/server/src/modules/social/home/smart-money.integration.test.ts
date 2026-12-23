@@ -3,13 +3,15 @@ import test from "node:test";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { parseSmartMoney, readSmartMoney } from "./smart-money.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { SMART_MONEY_PATH } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { SMART_MONEY_PATH, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
+import { seedChainRead } from "../../../../../core/test/fixtures/modules/database/chain-read-rows.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import {
   createActivityStreamFixture,
   activityWallets,
   activityOrigin,
   activityAssets,
+  activityRow,
   hex,
 } from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
 
@@ -203,7 +205,35 @@ test(
       assert.ok(unnamed.trades.every((row: { callsign: string | null }) => row.callsign === null));
       for (const row of [...(await read("leaderboard=1")).wallets, ...(await read("positions=900:1:0:0")).trades]) assert.equal(row.callsign, null);
       await admin.query("UPDATE social_accounts SET portfolio_public=true");
+      // One sale with the trades behind it: a closed round before it, a presale claim and a buy.
+      const fill = (checkpoint: number, patch: object) => activityRow(now, 0, {
+        checkpoint, timestamp_ms: now - 200_000 + checkpoint, actor: activityWallets.public, tx_sender: activityWallets.public,
+        coin_type: activityAssets.coin, presale_id: activityAssets.sale, ...patch,
+      });
+      await admin.query("DELETE FROM blast_infra_fixture.activity WHERE actor=$1", [activityWallets.public]);
+      await seedChainRead(admin, { activity: [
+        fill(300, { coin_amount: "500", usd_value: "5" }),
+        fill(301, { kind: "trade_sell", coin_amount: "500", usd_value: "9" }),
+        fill(302, { kind: "presale_commit", product: "presale", coin_type: null, coin_amount: null, quote_amount: "100", usd_value: "40" }),
+        fill(303, { kind: "presale_claim", product: "presale", coin_amount: "1000", quote_amount: "0", quote_refund: "50" }),
+        fill(304, { coin_amount: "1000", usd_value: "60" }),
+        fill(305, { coin_type: activityAssets.standalone, presale_id: null, coin_amount: "7", usd_value: "7" }),
+        fill(306, { kind: "trade_sell", coin_amount: "2000", usd_value: "160" }),
+        fill(307, { coin_amount: "1", usd_value: "1" }),
+      ] });
+      await admin.query(
+        `INSERT INTO social_smart_trades VALUES ('306:0:0:0',ARRAY[306,0,0,0],$1,$2,$3,'tx','bluefin','sell',2000,'SUI',20,160,80e18,80e18)`,
+        [activityWallets.public, activityAssets.coin, now - 199_694],
+      );
+      const story: SmartMoneySale = await read("sale=306:0:0:0");
+      assert.deepEqual(story.trades.map((t) => [t.side, t.presale, t.usd, t.amount]),
+        [["buy", true, "20", "1000"], ["buy", false, "60", "1000"], ["sell", false, "160", "2000"]]);
+      assert.deepEqual([story.points[0]!.atMs, story.points.at(-1)!.atMs], [now - 199_697, now - 199_694]);
+      assert.ok(!JSON.stringify(story).includes(activityWallets.public));
+      assert.equal((await request("sale=304:0:0:0")).status, 404);
+      assert.equal((await request("sale=306:0:0:0&wallet=" + activityWallets.public)).status, 400);
       await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1", [CREATE_TEST_SUI_QUOTE_TYPE]);
+      assert.equal((await request("sale=306:0:0:0")).status, 404);
       assert.deepEqual((await read()).wallets, []);
       const unscored = await read("callsign=maya&outcome=all");
       assert.deepEqual([unscored.wallets, unscored.publicWallets, unscored.accountWallets], [[], [], [activityWallets.public, untraded].sort()]);

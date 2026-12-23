@@ -64,7 +64,7 @@ function walk(ledger: CostBasisLedger, assets: readonly PnlAssetMetadata[], time
   return { book, cuts, trades, realized };
 }
 
-async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string; at: number }[]) {
+export async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string; at: number }[]) {
   const prices = new Map<string, string>();
   if (!requests.length) return prices;
   const { rows } = await db.read<{ coin: string; cut: string; price: string }>(`SELECT m.coin, m.at_ms::text AS cut, p.usd_price::text AS price
@@ -75,7 +75,7 @@ async function priceCuts(db: ReadableDatabase, requests: readonly { coin: string
   return prices;
 }
 
-function spread(start: number, end: number, count: number) {
+export function spread(start: number, end: number, count: number) {
   const step = Math.max(1, (end - start) / count);
   return Array.from({ length: count + 1 }, (_, i) => Math.round(start + step * i));
 }

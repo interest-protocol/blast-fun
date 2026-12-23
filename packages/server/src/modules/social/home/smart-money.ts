@@ -35,6 +35,13 @@ function parseBefore(params: URLSearchParams) {
   return before;
 }
 
+/** `?sale=<position>` alone asks for the trades behind one sale (`sale-replay.ts`); null is every other mode. */
+export function parseSale(params: URLSearchParams): string | null {
+  const sale = params.get("sale");
+  if (sale !== null && (params.size !== 1 || !ACTIVITY_ID_PATTERN.test(sale))) invalid();
+  return sale;
+}
+
 export function parseSmartMoney(params: URLSearchParams): Query {
   const keys = [...params.keys()];
   if (new Set(keys).size !== keys.length) invalid();
@@ -282,10 +289,21 @@ export async function readSmartMoney(db: ReadableDatabase, primary: ReadableData
             query.before?.[0] ?? "9223372036854775807",
             query.before?.[1].split(":") ?? [],
           ];
+  return publish(primary, await readCandidates(db, query, args), query);
+}
+
+async function readCandidates(db: ReadableDatabase, query: Query, args: readonly unknown[]): Promise<Candidates> {
   const { rows } = await db.read<Candidates>(statement(query), args);
   if (!rows[0]) throw new SocialRouteError("service_unavailable");
   if (query.positions?.some((id) => BigInt(id.split(":")[0]) > BigInt(rows[0].checkpoint))) {
     throw new SocialRouteError("service_unavailable");
   }
-  return publish(primary, rows[0], query);
+  return rows[0];
+}
+
+/** The wallet and coin of a sale the cards show: the same shown coins and complete positions as their lists. */
+export async function readShownSale(db: ReadableDatabase, sale: string): Promise<Readonly<{ wallet: string; coin: string; decimals: number }>> {
+  const { trades: [trade] } = await readCandidates(db, { mode: "tags", positions: [sale] }, [[sale]]);
+  if (!trade || trade.side !== "sell" || trade.profitUsd === null) throw new SocialRouteError("not_found");
+  return { wallet: trade.wallet, coin: trade.coin, decimals: trade.decimals };
 }

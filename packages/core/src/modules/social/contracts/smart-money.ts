@@ -44,3 +44,23 @@ export type SmartMoneyPage = {
   trades: SmartMoneyFill[];
   next: string | null;
 };
+
+/**
+ * `?sale=<position>`: the trades behind one sale a card shows, from the first buy since the wallet last held none of
+ * the coin to the sale itself, and the coin's price over that time. The line passes through each trade at its own
+ * price. An API without this mode answers 400.
+ */
+export type SmartMoneySaleTrade = {
+  atMs: number;
+  side: "buy" | "sell";
+  /** Tokens a presale delivered, at what the wallet paid in it. */
+  presale: boolean;
+  usd: string;
+  amount: string;
+};
+export type SmartMoneySale = {
+  sale: string;
+  points: { atMs: number; priceUsd: number | null }[];
+  /** Oldest first, the sale last. A long round keeps its first buy and its latest trades. */
+  trades: SmartMoneySaleTrade[];
+};
