@@ -3,11 +3,11 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { SocialAccountWallet } from "@blast/core/modules/social/contracts/me.ts";
 import type { CostBasisFigures } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
-import { mulDiv } from "@blast/core/modules/social/portfolio/cost-book.ts";
+import { createBasisAccumulator, mulDiv } from "@blast/core/modules/social/portfolio/cost-book.ts";
 import { readWalletHoldings, walletHoldingValue, type WalletHolding, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
-import { coinBasisFigures, costBasisBook, ledgerBalance, type CoinLedgerState, type CostBasisBook, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { coinBasisFigures, ledgerBalance, type CoinLedgerState, type CostBasisBook, type CostBasisLedger, type CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
 type AssetMetadata = Readonly<{ quote_type?: string | null; presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
 export type PnlAssetMetadata = AssetMetadata;
@@ -55,17 +55,50 @@ export type PnlHistory = Readonly<{
   heldAssets: readonly string[];
   /** Launches with a row nobody could account for, or without receipts. */
   unaccounted: ReadonlySet<string>;
+  /** What left a launch's cost or realized result unknown, for the launches where something did. */
+  gaps: ReadonlyMap<string, HistoryGap>;
   /** Whether receipts settled the ledger: what it says is held must then be the wallet's whole balance. */
   settled: boolean;
   /** How many rows it was made from. */
   rows: number;
 }> & Pick<CostBasisLedger, "observation" | "overLimit" | "unread">;
 
-export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof costBasisBook>[1]): PnlHistory {
+/**
+ * Coins held from before the period, a presale claim whose commitments have no dollars, a balance change its trades do
+ * not explain, or a trade without dollars or an amount.
+ */
+type HistoryGap = "opening" | "claim" | "movement" | "trade";
+
+function hasGap(coin: CoinLedgerState | undefined): boolean {
+  return coin !== undefined && (coin.unknown || coin.realised === null);
+}
+
+/** The gap the row opened. Coins that left at an unknown cost bring back the gap they had. */
+function gapOpenedBy(row: CostBasisRow, before: HistoryGap | undefined): HistoryGap {
+  if (row.pnl_cost_unknown) return "movement";
+  switch (row.kind) {
+    case "pnl_opening_balance": return "opening";
+    case "presale_claim": return "claim";
+    case "pnl_transfer_in": return before ?? "movement";
+    case "pnl_unordered_balance": return "movement";
+    default: return "trade";
+  }
+}
+
+export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof createBasisAccumulator>[0]): PnlHistory {
+  const { apply, coins, presales, saleCoins } = createBasisAccumulator(observer);
+  const gaps = new Map<string, HistoryGap>();
+  for (const row of ledger.rows) {
+    const id = row.asset_id;
+    const hadGap = hasGap(coins.get(id));
+    apply(row);
+    if (!hadGap && hasGap(coins.get(id))) gaps.set(id, gapOpenedBy(row, gaps.get(id)));
+  }
   const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
   for (const id of ledger.uncoveredAssets ?? []) unaccounted.add(id);
   return {
-    book: costBasisBook(ledger, observer), assetIds: pnlAssetIds(ledger), heldAssets: ledger.heldAssets ?? [], unaccounted,
+    book: { coins, presales, saleCoins, truncated: ledger.truncated }, assetIds: pnlAssetIds(ledger), heldAssets: ledger.heldAssets ?? [],
+    unaccounted, gaps,
     settled: ledger.uncoveredAssets !== undefined, rows: ledger.rows.length,
     observation: ledger.observation, overLimit: ledger.overLimit, unread: ledger.unread,
   };
@@ -279,6 +312,17 @@ export function historyPnl(history: PnlHistory, wallet: WalletHoldings, metadata
     } : UNKNOWN,
     history_complete: historyComplete, wallet_sync: history.observation ? { ...wallet.sync, ...history.observation } : wallet.sync,
   };
+}
+
+/** Why a complete history has no total: each launch without one lacks a fresh price or has a gap. */
+export function unknownReasons({ gaps }: PnlHistory, { assets }: SocialPnl): ReadonlySet<HistoryGap | "price"> {
+  const reasons = new Set<HistoryGap | "price">();
+  for (const asset of assets) {
+    if (asset.total_usd !== null) continue;
+    const costKnown = asset.realized_usd !== null && asset.basis_usd !== null;
+    reasons.add(costKnown ? "price" : gaps.get(asset.launch_id ?? asset.presale_id!)!);
+  }
+  return reasons;
 }
 
 /** The Blast launches named by a wallet's indexed history. */

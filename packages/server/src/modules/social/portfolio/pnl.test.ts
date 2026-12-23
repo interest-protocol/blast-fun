@@ -5,7 +5,7 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { periodResult } from "./pnl-period.ts";
-import { lifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { historyPnl, lifetimePnl, pnlHistory, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 
@@ -139,6 +139,34 @@ test("missing historical USD values and current prices leave PnL since launch un
   assert.equal(pnl([row("trade_buy", "100", null)], "100").totals.total_usd, null, "Known marks cannot establish an unknown cost");
   assert.equal(pnl([row("trade_buy", "100", null), row("trade_sell", "100", "200")], "0").totals.realized_usd, null);
   assert.equal(pnl([row("trade_buy", "100", "100"), row("trade_sell", "100", null)], "0").totals.realized_usd, null);
+});
+
+test("an unknown total names its reason: the price, or what left the cost or the result unknown", () => {
+  const bought = row("trade_buy", "100", "100");
+  const opening = row("pnl_opening_balance", "100", null);
+  const claim = row("presale_claim", "100", null);
+  const sent = row("pnl_transfer_out", "100", null);
+  const returned = row("pnl_transfer_in", "100", null);
+  const cases: readonly (readonly [string, readonly CostBasisRow[], string, readonly string[]])[] = [
+    ["a price", [bought], "100", ["price"]],
+    ["a later gap is not the reason", [opening, row("trade_buy", "100", null)], "200", ["opening"]],
+    ["a sale of coins with a gap", [opening, row("trade_sell", "100", "150")], "0", ["opening"]],
+    ["coins with a gap that left and came back", [opening, sent, returned], "100", ["opening"]],
+    ["an opening commitment", [row("pnl_opening_commitment", "0", null), claim], "100", ["claim"]],
+    ["an opening commitment never claimed", [row("pnl_opening_commitment", "0", null), row("trade_buy", "100", null, { actor: "wallet-b" })], "100", ["trade"]],
+    ["a balance change without an order", [bought, row("pnl_unordered_balance", "100", null)], "100", ["movement"]],
+    ["coins back after such a change", [bought, row("pnl_unordered_balance", "0", null), returned], "100", ["movement"]],
+    ["a sale inside such a change", [bought, row("trade_sell", "100", "150", { pnl_cost_unknown: true })], "0", ["movement"]],
+    ["a sale without dollars", [bought, row("trade_sell", "100", null)], "0", ["trade"]],
+    ["only sent coins sold without dollars", [returned, row("trade_sell", "100", null), row("pnl_unordered_balance", "100", null)], "100", ["movement"]],
+    ["a buy without an amount", [row("trade_buy", "0", "100", { coin_amount: null })], "0", ["trade"]],
+  ];
+  const reasons = (rows: readonly CostBasisRow[], balance: string, price: string | null) => {
+    const history = pnlHistory({ rows, truncated: false });
+    return [...unknownReasons(history, historyPnl(history, wallet(balance, price), metadata, NOW))];
+  };
+  assert.deepEqual(reasons([bought], "100", "2"), []);
+  for (const [name, rows, balance, expected] of cases) assert.deepEqual(reasons(rows, balance, name === "a price" ? null : "2"), expected, name);
 });
 
 test("unpriced presale commitments keep cost and PnL incomplete", () => {
