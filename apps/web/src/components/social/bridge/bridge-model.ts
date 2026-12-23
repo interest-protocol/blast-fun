@@ -4,7 +4,8 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { compareExact, exactAtoms, exactNumber, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
-import { atomsToField, parseAtoms, sellPresetAtoms, type SellPreset } from "../trade/trade-ticket.ts";
+import { atomsToField, parseAtoms, sellPresetAtoms } from "../trade/trade-ticket.ts";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -128,7 +129,7 @@ export function bridgeBalanceText(atoms: bigint, decimals: number): string {
 const millionsFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
 
 /** Apply the preset to the balance available after the native fee reserve. */
-export function presetField(balance: bigint, token: SourceToken, preset: SellPreset): string {
+export function presetField(balance: bigint, token: SourceToken, preset: AmountPick): string {
   const spendable = balance - (token.native ? token.reserve : 0n);
   const atoms = sellPresetAtoms(preset, { atoms: spendable > 0n ? spendable : 0n, decimals: token.decimals });
   return bridgeAmountField(atoms, token.decimals);

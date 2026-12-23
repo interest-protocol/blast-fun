@@ -109,6 +109,12 @@ export function QuickBuySheet() {
   const [quick, setPreset] = usePresetPrefs();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(quick.amount);
+  // Another tab's preset brings its coin at once, so its amount comes with it; one typed here is already the draft.
+  const [seen, setSeen] = useState({ pay: quick.pay, amount: quick.amount });
+  if (seen.pay !== quick.pay || seen.amount !== quick.amount) {
+    setSeen({ pay: quick.pay, amount: quick.amount });
+    setDraft(quick.amount);
+  }
   const { amountsHidden } = useShellPrefs();
   const tradingPortfolio = useHomeTradingPortfolio();
   const atoms = tradingPortfolio?.balances ? { sui: tradingPortfolio.balances.sui.atoms, usdc: tradingPortfolio.balances.usdc.atoms } : null;
@@ -118,7 +124,7 @@ export function QuickBuySheet() {
     setOpen(true);
   });
   const wallet = tradingPortfolio ? shellWallet(tradingPortfolio) ?? null : null;
-  const view = quickBuySheetView(draft, pay, wallet, atoms);
+  const view = quickBuySheetView(draft, quick, wallet, atoms);
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
     const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
