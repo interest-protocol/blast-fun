@@ -54,8 +54,7 @@ import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoi
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 // Both trade paths bring the chain client and its cryptography, so neither is part of a page's first
-// load. While a module loads, the same pending view as the launch lookup keeps the form visible and
-// trading off.
+// load. While a module loads, the form is drawn but takes no input (`loadingControls`).
 const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
   ({ CurveSwap }) => ({ default: CurveSwap }),
   () => ({ default: TradingUnavailable }),
@@ -203,7 +202,7 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <Suspense fallback={<SwapView controls={waitingControls(pair)} state={state} />}>
+      <Suspense fallback={<SwapView controls={loadingControls(pair)} state={state} />}>
         <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
           {(controls) => <SwapView controls={controls} state={state} />}
         </CurveSwap>
@@ -212,7 +211,7 @@ function SwapSession(props: SessionProps) {
   }
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
   return (
-    <Suspense fallback={<SwapView controls={waitingControls(pair)} state={state} />}>
+    <Suspense fallback={<SwapView controls={loadingControls(pair)} state={state} />}>
       <AggregatorSwap active={active} field={field} onEnd={ended} onField={setField} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </AggregatorSwap>
@@ -318,6 +317,14 @@ function curveLookupResult(lookup: UseQueryResult<string | null>, retrying: bool
     pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
     launchId: resolvedCurveLaunch(lookup, retrying, knownLaunch),
   };
+}
+
+/**
+ * The trading code is on its way. The dialog mounts again when it is here, and only that code knows
+ * the exact balance, so nothing can be typed, picked or set to Max before.
+ */
+function loadingControls(pair: SwapPair): SwapControls {
+  return { ...waitingControls(pair), locked: true };
 }
 
 /** Draw the pair without allowing execution until the route is known. */
