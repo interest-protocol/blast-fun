@@ -54,7 +54,7 @@ import { APP_GRADUATING_BASE, FILLING_CURVES_BASE, homeDiscoverBaseKey, parseHol
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
-import { createSemaphore, SemaphoreTimeoutError } from "@blast/server/lib/concurrency.ts";
+import { createSemaphore, SemaphoreTimeoutError, type Semaphore } from "@blast/server/lib/concurrency.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { READ_STEP_SAMPLE_RATE, readStep } from "@blast/server/modules/social/read-steps.ts";
 import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
@@ -83,6 +83,13 @@ import { parseTop25, type HolderHealthHold } from "@blast/server/modules/social/
 /** How long a filtered app Home waits for the build ahead of it, and how many may wait at once. */
 const FILTERED_BUILD_WAIT_MS = 3_000;
 const FILTERED_BUILD_QUEUE = 8;
+/**
+ * Ours: how many of the builds' turns (`buildReads`) the filtered builds may hold at once in one process: one for their
+ * rows and one for the curves every filter shares, apart so a slow refresh of those never holds the rows. Inside the
+ * builds' turns, not beside them, so app Home as a whole still leaves the replica pool a connection for other reads.
+ * The bases a filter shares with the ordinary builds (the whole list, its sales) are read as theirs.
+ */
+const FILTERED_READS = 1;
 /** How long one app Home read waits for its turn, as long as it would for a connection (`DATABASE_CONNECT_TIMEOUT_MS`). */
 const BUILD_READ_WAIT_MS = 5_000;
 
@@ -160,6 +167,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   const trendingPages = createTrendingPages(dependencies.shared, now);
   const filteredSlots = createSemaphore(dependencies.filteredBuilds ?? 1);
   const buildReadSlots = dependencies.buildReads === undefined ? null : createSemaphore(dependencies.buildReads);
+  const filteredRowSlots = createSemaphore(FILTERED_READS);
+  const filteredCurvesSlots = createSemaphore(FILTERED_READS);
   // Only a miss in both caches spends a slot. The bases are shared, so a build behind another is short: a few wait
   // for it, and the rest are told to retry, so arbitrary filters never pile up on a slow read.
   const limitedBuild = (build: ReadLoad<AppHome>): ReadLoad<AppHome> => async (readAt) => {
@@ -241,7 +250,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
    * the app's Graduating, the whole list), cached like Discover's, and one
    * answer per window, visibility and normalized options for the fleet. The flags match the web
    * Discover's, so a 1h or 24h New base is shared with it. Every filtered board shares one base of
-   * all filling curves in place of the first two, so a new filter costs its own rows only. One build carries
+   * all filling curves in place of the first two, so a new filter costs its own rows only, read one
+   * at a time (`FILTERED_READS`). One build carries
    * the DEX swap counts with their split; each response projects them to what
    * its URL asked for (`appHomeView`), so counts and sides share that build.
    */
@@ -258,15 +268,16 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // pool and slow each other and every other read. A Discover page waits with them only when it joins a base
       // they started.
       const db = buildReadSlots ? limitedReads(database(), buildReadSlots, BUILD_READ_WAIT_MS) : database();
+      const oneByOne = (slots: Semaphore) => limitedReads(db, slots, BUILD_READ_WAIT_MS);
       const [fresh, graduating, all, sales] = await Promise.all([
-        discoverBase(db, window, options.filters ? FILLING_CURVES_BASE : "new", ctxRead, readAt),
+        options.filters ? discoverBase(oneByOne(filteredCurvesSlots), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, "new", ctxRead, readAt),
         options.filters ? undefined : discoverBase(db, window, APP_GRADUATING_BASE, ctxRead, readAt),
         discoverBase(db, window, "all", ctxRead, readAt),
         // Trending's own base with its presales (`presales=1`, shared with it): the lanes take the sales raising now (`liveSaleRows`).
         // Optional: a failed read leaves the curves' lanes as they were.
         optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true }, readAt), undefined),
       ]);
-      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating: graduating ?? fresh, all, ...(sales && { sales }) }, options);
+      return readAppHome({ replica: options.filters ? oneByOne(filteredRowSlots) : db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating: graduating ?? fresh, all, ...(sales && { sales }) }, options);
     };
     // Keep old keys for ordinary readers and the publisher. Equal filters share one normalized key.
     const key = JSON.stringify([window, hiddenKinds, ...(options.liveMetrics ? ["live_metrics"] : []),

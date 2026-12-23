@@ -305,7 +305,7 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
 
 /**
  * The app Home for one window from its three bases: each column's coins
- * assembled from its own base (as a Discover page is), their links and
+ * assembled from its own base (as a Discover page is; columns of one base together), their links and
  * latest trades in one more round, and their heat (`heat.ts`, the HOT flame)
  * in one more. The read is as fresh as its oldest base: `clock_ms` and
  * `as_of` are that base's; the flame reads the newest base's clock, since it
@@ -328,23 +328,27 @@ export async function readAppHome(
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
   // A lane's sales come from the sales base, so they are assembled with its commits, not the curves' trades.
-  const saleBase = bases.sales;
-  const fromSales = (column: AppHomeColumn, candidate: Candidate) => column !== "graduated" && saleBase !== undefined && candidate.facts.presale_id !== null;
+  const sourceOf = (column: AppHomeColumn, { facts }: Candidate) =>
+    column !== "graduated" && bases.sales !== undefined && facts.presale_id !== null ? bases.sales : baseOf[column];
   const assemble = (base: HomeDiscoverBase, candidates: readonly Candidate[], step: string) => {
     const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = base;
     return readStep("app_home", step, () => assembleCoins(db.replica, {
       read: "home_discover", candidates, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets,
     }), { window });
   };
-  const [assembled, details, heat, creators, madeFor, pros, pastLines, metrics] = await Promise.all([
-    Promise.all(APP_HOME_COLUMNS.map(async (column) => {
-      const sales = columns[column].filter((candidate) => fromSales(column, candidate));
-      const [coins, saleCoins] = await Promise.all([
-        assemble(baseOf[column], columns[column].filter((candidate) => !fromSales(column, candidate)), `assemble_${column}`),
-        saleBase && sales.length > 0 ? assemble(saleBase, sales, `assemble_${column}_sales`) : [],
-      ]);
-      return [...coins, ...saleCoins];
-    })),
+  // Lanes of one base are assembled together: a filtered New and Bonding share the filling curves, and both lanes the sales.
+  const bySource = Map.groupBy(
+    APP_HOME_COLUMNS.flatMap((column) => columns[column].map((candidate) => ({ column, candidate, source: sourceOf(column, candidate) }))),
+    ({ source }) => source,
+  );
+  const [metrics, assembled, details, heat, creators, madeFor, pros, pastLines] = await Promise.all([
+    // First, so its budget is not spent behind the board's other reads when they take turns (`limitedReads`).
+    options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
+    Promise.all([...bySource].map(async ([source, lanes]) => {
+      const step = `assemble_${[...new Set(lanes.map(({ column }) => column))].join("_")}${source === bases.sales ? "_sales" : ""}`;
+      const coins = await assemble(source, lanes.map(({ candidate }) => candidate), step);
+      return [source, new Map(coins.map((coin) => [coin.presale_id ?? coin.coin_type, coin]))] as const;
+    })).then((entries) => new Map(entries)),
     readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
     readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, pickedTypes, {
@@ -355,12 +359,10 @@ export async function readAppHome(
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
     readStep("app_home", "past_lines", () => optionalSource("app_home_past_lines", () => readPastLines(db.replica, picked.map(({ facts }) => tradedPoolKeys(facts))), null), { window }),
-    options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
   ]);
-  const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
-    const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
-    return [column, columns[column].flatMap((candidate) => {
-      const coin = byKey.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
+  const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
+    column, columns[column].flatMap((candidate) => {
+      const coin = assembled.get(sourceOf(column, candidate))?.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       return [{ ...row,
@@ -372,7 +374,7 @@ export async function readAppHome(
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
         ...pastLineOf(pastLines, row, oldest.bounds.clockMs),
       }];
-    })];
-  })) as Record<AppHomeColumn, AppHomeCoin[]>;
+    }),
+  ])) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };
 }

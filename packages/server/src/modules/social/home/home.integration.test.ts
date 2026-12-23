@@ -41,7 +41,8 @@ import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/m
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { FILLING_CURVES_BASE, HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, readHomeDiscoverBase, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { promotionEligibility } from "@blast/server/modules/social/promotions/eligibility.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
@@ -3505,7 +3506,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
   }));
 
 test("App Home: Graduating is every curve at 40 % or more by fill, however many low curves trade; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
-  withFixture(async ({ admin, appHome, coins, now }) => {
+  withFixture(async ({ replica, admin, appHome, coins, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
     const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null }: { lifecycle?: string; description?: string | null } = {}) => {
@@ -3647,6 +3648,29 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     assert.deepEqual(combined.columns.new[0]?.holder_observation, { ...at, holders: 250 });
     assert.deepEqual(combined.columns.graduating.map((coin) => coin.symbol), ["READY", ...dormant.map((percent) => `D${percent}`)], "a filtered board splits at 50%");
     assert.deepEqual(combined.columns.graduated, withHistory.columns.graduated);
+    // New and Bonding are filled from one base in one go. A copy of it as Bonding's own base fills them apart: the same rows, for more reads.
+    const context: HomeReadContext = {
+      nowMs: now, hiddenKinds: [], terms: null, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
+      includeDexVolume: true, includeCurve: true, includeRecentBuys: true, includeRecentBuyUsd: true, includeDexSwaps: true, includeDexSides: true,
+    };
+    let reads = 0;
+    const counted: ReadableDatabase = { read: (...args) => { reads += 1; return replica.read(...args); } };
+    const [curves, everyCoin, sales] = await Promise.all([
+      readHomeDiscoverBase(replica, "1h", FILLING_CURVES_BASE, context), readHomeDiscoverBase(replica, "1h", "all", context),
+      readHomeDiscoverBase(replica, "1h", "all", { ...context, includePresales: true }),
+    ]);
+    for (const filters of [{ new: { min_holders: 5 } }, { graduating: { progress_bps: 9_000 } }, { graduated: { verified: 1 } }]) {
+      const fill = async (graduating: HomeDiscoverBase) => {
+        reads = 0;
+        const { columns } = await readAppHome({ replica: counted, primary: counted }, "1h", context, { new: curves, graduating, all: everyCoin, sales }, { filters, liveMetrics: true });
+        return { columns, reads };
+      };
+      const together = await fill(curves);
+      const apart = await fill({ ...curves });
+      assert.ok(together.columns.new.length > 0 && together.columns.graduating.length > 0);
+      assert.deepEqual(together.columns, apart.columns);
+      assert.ok(together.reads < apart.reads, `${together.reads} reads together, ${apart.reads} apart`);
+    }
     // Every lane picks from all its coins: any age, any place in the ordinary lists, by the count the row shows.
     const lane = async (column: keyof AppHome["columns"], filter: string) =>
       (await read(`&live_metrics=1&${column}_${filter}`)).columns[column].map((coin) => coin.symbol);
@@ -3718,6 +3742,48 @@ test("App Home bounds cold filtered builds across thresholds while shared and or
     fail = false;
     assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
     assert.equal((await read(`${filtered(String(30 + statuses.indexOf(503)))}&live_metrics=1`)).status, 200, "the rejected request is retryable");
+  }, { cached: true }));
+
+test("filtered boards stay inside the builds' turns and hold one each, so an ordinary board answers while a filter's reads hang", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance }) => {
+    let gate: PromiseWithResolvers<void> | undefined;
+    let held = 0;
+    const read = appHomeInstance(() => ({
+      async read(...args) {
+        if (gate) {
+          held += 1;
+          await gate.promise;
+        }
+        return replica.read(...args);
+      },
+    }), 3);
+    /** The answer to `query`, whose reads hang until the gate opens: once `count` reads hang, and no more join them. */
+    const hang = async (query: string, count: number) => {
+      const answer = read(query);
+      while (held < count) await sleep(10);
+      await sleep(300);
+      assert.equal(held, count, `${query}: its other reads wait without a turn`);
+      return { answer };
+    };
+    assert.equal((await read("?window=24h&live_metrics=1")).status, 200);
+    // The first filter hangs on the curves every filter shares, beside an ordinary board that hangs too: 3 turns for both.
+    let opened = gate = Promise.withResolvers<void>();
+    const curves = await hang("?window=24h&live_metrics=1&graduated_verified=1", 1);
+    const cold = await hang("?window=24h", 3);
+    gate = undefined;
+    opened.resolve();
+    for (const { answer } of [curves, cold]) assert.equal((await answer).status, 200);
+    // The next has the curves and hangs on its rows alone.
+    held = 0;
+    opened = gate = Promise.withResolvers<void>();
+    const rows = await hang("?window=24h&live_metrics=1&new_verified=1", 1);
+    gate = undefined;
+    try {
+      assert.equal((await read("?window=1h&live_metrics=1")).status, 200);
+    } finally {
+      opened.resolve();
+    }
+    assert.equal((await rows.answer).status, 200);
   }, { cached: true }));
 
 test("App Home answers a new filter from the last curves while their refresh is slow, and after it fails", { skip, timeout: 60_000 }, () => {
