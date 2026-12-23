@@ -193,7 +193,8 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
 const PRESS = { button: 0, target: null };
 
 test("a fresh device stays silent and downloads nothing, whatever happens on the page", async () => {
-  for (const stored of [{}, { [FEEL_SOUND_KEY]: "false" }]) {
+  const never: Readonly<Record<string, string>>[] = [{}, { [FEEL_SOUND_KEY]: "false" }];
+  for (const stored of never) {
     const rig = page(stored);
     await everyCue(rig);
     assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.loads, rig.log.clips], [0, 0, [], []]);

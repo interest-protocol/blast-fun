@@ -22,7 +22,7 @@ export function CoinSounds({ coinType, poolKey, quoteDecimals }: Pick<SoundPage,
   const linked = useOwnWallets();
   const rate = useCoinPriceCurrency()?.rate ?? null;
   const page = useEffectEvent((coinType: string): SoundPage => ({
-    coinType, poolKey, quoteDecimals, rate, own: wallet ? new Set([...linked, wallet.address]) : linked,
+    coinType, poolKey, quoteDecimals, rate, own: wallet?.address ? new Set([...linked, wallet.address]) : linked,
   }));
   useEffect(() => {
     const hub = soundEnabled && ready ? tabMarketStream() : null;
