@@ -58,18 +58,29 @@ export type TradeCoinListQuery = Readonly<{
 
 export type TradeCoinCursor = Readonly<{ symbol: string; presaleId: string }>;
 
-/** Ours: eight hex digits are an address, not a name like "0xcat". */
-const ADDRESS_TEXT = /^0x[0-9a-f]{8}/i;
-
-/** `%` and `_` (and the escape itself) match themselves in the search. Address text matches from its start only. */
+/** `%` and `_` (and the escape itself) match themselves in the search. */
 export function likePattern(q: string): string {
-  return `${ADDRESS_TEXT.test(q) ? "" : "%"}${q.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+  return `%${q.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
 }
 
 /** A `likePattern` that matches from the start of the text. */
-function prefixPattern(pattern: string): string {
-  return pattern.replace(/^%/, "");
+const prefixPattern = (pattern: string | null) => pattern && pattern.slice(1);
+
+/** Ours: eight hex digits are an address, not a name like "0xcat". */
+const ADDRESS_TEXT = /^0x[0-9a-f]{8}/;
+
+/**
+ * What a search matches: names and tickers holding `name`, and types starting with `type`. An address matches types
+ * alone, so a coin named after another coin's address is never its answer.
+ */
+export function searchPatterns(q: string): Readonly<{ name: string | null; type: string | null }> {
+  const text = q.toLowerCase();
+  return { name: ADDRESS_TEXT.test(text) ? null : likePattern(q), type: text.startsWith("0x") ? text : null };
 }
+
+/** A coin type that starts with the typed text, its leading zeros written or left out. No wildcard before the text. */
+const typeStartsSql = (column: string, text: string) => `(starts_with(lower(${column}), ${text})
+          OR (${column} LIKE '0x0%' AND starts_with(regexp_replace(lower(${column}), '^0x0+', '0x'), ${text})))`;
 
 /**
  * Sales page by their symbol's first code points, then presale id: a symbol is
@@ -81,7 +92,8 @@ const CURSOR_SYMBOL_LENGTH = 32;
 /** The keyset's symbol: `left(coalesce(sale_symbol, ''), 32)`, as the SQL orders it. */
 const cursorSymbol = (symbol: string | null) => [...(symbol ?? "")].slice(0, CURSOR_SYMBOL_LENGTH).join("");
 
-const SALE_MATCHES_SQL = `
+/** `$1` and `$6` are `searchPatterns`; both null keeps every sale. `anySale` is when a sale out of trading counts too. */
+const saleMatchesSql = (anySale: string) => `
   SELECT ${liveSaleSql("p", "$5::bigint")} AS in_presale, p.presale_id, p.sale_token, p.sale_symbol, p.sale_name, p.sale_icon_url, p.sale_decimals, p.quote_symbol, p.quote_type,
     pr.usd_price::text AS usd_price, pr.as_of_ms::text AS as_of_ms, coalesce(trust.verified_team, false) AS verified_team
   FROM ${SHOWN_PRESALES} p
@@ -90,22 +102,21 @@ const SALE_MATCHES_SQL = `
   WHERE (CASE WHEN $7::text IS NOT NULL THEN p.sale_token = $7
     ELSE ((p.lifecycle = 'migrated' AND p.venue IN ('cetus', 'bluefin', 'aftermath')
       AND (p.venue <> 'aftermath' OR p.pool_id IS NOT NULL))
-      OR ${liveSaleSql("p", "$5::bigint")})
-      AND ($1::text IS NULL OR p.sale_symbol ILIKE $1 ESCAPE '\\' OR p.sale_name ILIKE $1 ESCAPE '\\'
-        OR ($6::boolean AND (p.sale_token ILIKE $1 ESCAPE '\\'
-          OR (p.sale_token LIKE '0x0%' AND regexp_replace(p.sale_token, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $1 ESCAPE '\\'))))
+      OR ${liveSaleSql("p", "$5::bigint")} OR ${anySale})
+      AND (($1::text IS NULL AND $6::text IS NULL) OR p.sale_symbol ILIKE $1 ESCAPE '\\' OR p.sale_name ILIKE $1 ESCAPE '\\'
+        OR ($6::text IS NOT NULL AND ${typeStartsSql("p.sale_token", "$6")}))
     END)
     AND p.sale_token NOT IN (${TEST_SUI_COIN_TYPES_SQL})
     AND coalesce(p.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)
     AND ($2::text IS NULL OR (left(coalesce(p.sale_symbol, ''), ${CURSOR_SYMBOL_LENGTH}) COLLATE "C", p.presale_id COLLATE "C") > ($2::text COLLATE "C", $3::text COLLATE "C"))
 `;
 
-export const TRADE_COIN_LIST_SQL = `${SALE_MATCHES_SQL}
+export const TRADE_COIN_LIST_SQL = `${saleMatchesSql("false")}
   ORDER BY left(coalesce(p.sale_symbol, ''), ${CURSOR_SYMBOL_LENGTH}) COLLATE "C", p.presale_id COLLATE "C"
   LIMIT $4`;
 
-/** The sales a ranked search weighs: checked teams, then full matches (`$8`). */
-export const TRADE_SALE_RANK_SQL = `${SALE_MATCHES_SQL}
+/** The sales a ranked search weighs: checked teams, then full matches (`$8`). An address finds a sale at any stage, as its full type does. */
+export const TRADE_SALE_RANK_SQL = `${saleMatchesSql("($1::text IS NULL AND $6::text IS NOT NULL)")}
   ORDER BY verified_team DESC, coalesce(lower(p.sale_symbol) = $8 OR lower(p.sale_name) = $8, false) DESC, p.presale_id COLLATE "C"
   LIMIT $4`;
 
@@ -132,8 +143,7 @@ const LAUNCH_MATCHES_SQL = `  WHERE c.launch_id IS NOT NULL
     AND c.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL})
     AND coalesce(c.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)
     AND (c.symbol ILIKE $2 ESCAPE '\\' OR c.name ILIKE $2 ESCAPE '\\'
-      OR ($5::boolean AND (c.coin_type ILIKE $2 ESCAPE '\\'
-        OR (c.coin_type LIKE '0x0%' AND regexp_replace(c.coin_type, '0x0+([0-9a-f])', '0x\\1', 'gi') ILIKE $2 ESCAPE '\\'))))`;
+      OR ($5::text IS NOT NULL AND ${typeStartsSql("c.coin_type", "$5")}))`;
 
 /** Public curve matches, ordered by exact match, team verification and prefix. */
 const TRADE_LAUNCH_SEARCH_SQL = `
@@ -266,12 +276,13 @@ async function readKeysetPage(
   // A search's first page leads with the ecosystem coins it names, at most half the page, so sales still show and the keyset cursor keeps an anchor.
   const ecosystem = text ? ecosystemSearchCoins(text).slice(0, Math.floor(query.limit / 2)) : [];
   const launchLimit = Math.max(1, Math.floor(query.limit / 2));
+  const patterns = query.q === null ? { name: null, type: null } : searchPatterns(query.q);
   const [{ rows }, prices, launches] = await Promise.all([
     db.read<CoinRow>(TRADE_COIN_LIST_SQL, [
-      query.q === null ? null : likePattern(query.q),
+      patterns.name,
       query.cursor?.symbol ?? null,
       query.cursor?.presaleId ?? null,
-      query.limit + 1, nowMs, query.q?.startsWith("0x") ?? false, query.includeLaunch ? exactType : null,
+      query.limit + 1, nowMs, patterns.type, query.includeLaunch ? exactType : null,
     ]),
     ecosystem.length ? readEcosystemPrices(db, ecosystem.map((coin) => coin.coinType), nowMs) : new Map<string, string>(),
     text && query.includeLaunch ? readLaunchMatches(db, text, launchLimit) : [],
@@ -306,11 +317,10 @@ const RANKED_VOLUME_BUDGET_MS = 1_000;
  */
 async function readRankedPage(db: ReadableDatabase, text: string, limit: number, nowMs: number): Promise<SocialTradeCoinPage> {
   const ecosystem = ecosystemSearchCoins(text);
-  const contains = likePattern(text);
-  const isType = text.startsWith("0x");
+  const { name, type } = searchPatterns(text);
   const [launches, sales, prices] = await Promise.all([
-    db.read<LaunchCoinRow>(TRADE_LAUNCH_RANK_SQL, [text, contains, prefixPattern(contains), RANKED_MATCHES_MAX, isType]),
-    db.read<CoinRow>(TRADE_SALE_RANK_SQL, [contains, null, null, RANKED_MATCHES_MAX, nowMs, isType, null, text]),
+    db.read<LaunchCoinRow>(TRADE_LAUNCH_RANK_SQL, [text, name, prefixPattern(name), RANKED_MATCHES_MAX, type]),
+    db.read<CoinRow>(TRADE_SALE_RANK_SQL, [name, null, null, RANKED_MATCHES_MAX, nowMs, type, null, text]),
     ecosystem.length ? readEcosystemPrices(db, ecosystem.map((coin) => coin.coinType), nowMs) : new Map<string, string>(),
   ]);
   const found = [...launches.rows.map(wireLaunchCoin), ...sales.rows.map((row) => wireSaleCoin(row, nowMs))].filter((coin) => coin !== null);
@@ -369,9 +379,9 @@ function exactCoinType({ q, cursor }: TradeCoinListQuery): string | null {
 }
 
 async function readLaunchMatches(db: ReadableDatabase, text: string, limit: number): Promise<SocialTradeCoin[]> {
-  const contains = likePattern(text);
+  const { name, type } = searchPatterns(text);
   const { rows } = await db.read<LaunchCoinRow>(TRADE_LAUNCH_SEARCH_SQL, [
-    text, contains, prefixPattern(contains), limit, text.startsWith("0x"),
+    text, name, prefixPattern(name), limit, type,
   ]);
   return rows.flatMap((row) => wireLaunchCoin(row) ?? []);
 }
