@@ -557,7 +557,7 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
     const buy = rowBuy(row, home.quick, nowMs, trading, balances);
     const sell = rowSell(buy) ? quickSell(row) : undefined;
     return coinNode(row, {
-      column: followingColumn(row), figures: figures.changeWindow === window ? figures : { ...figures, changeWindow: window, changeBps: null }, hot: false, nowMs, view: "list",
+      column: followingColumn(row), figures: figures.changeWindow === window ? figures : { ...figures, changeWindow: window, changeBps: null, readChangeBps: null }, hot: false, nowMs, view: "list",
       trending: { rank, blast: row.launch_id !== null || row.presale_id !== null },
       pinned: anchor?.key === key, quickSell: inactive.has(key) && sell ? { ...sell, onSell: () => {} } : sell,
       buy, quickBuys: home.quickBuys,

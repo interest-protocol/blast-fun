@@ -10,16 +10,22 @@ import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
+import { changeView, comparableMove, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, shownMove, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades, type HomeCoinView } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The table's second change column: the day, or the hour when the day is picked (as the boards show). */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1m": "24h", "5m": "24h", "1h": "24h", "6h": "24h", "24h": "1h" };
 
-/** A daily fallback never becomes the selected short period's change. */
+/** The move a list ranks by. A daily fallback never becomes the selected short period's change. */
 export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
   if (figures.changeWindow !== window) return null;
   return comparableMove(row, figures, windowHasTrades(row, figures, window, nowMs));
+}
+
+/** The move a cell shows over `window`: an untraded coin's too, which no list ranks. */
+export function shownWindowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): HomeCoinView["change"] {
+  if (figures.changeWindow !== window) return null;
+  return shownMove(row, figures, windowHasTrades(row, figures, window, nowMs));
 }
 
 /**
@@ -55,7 +61,7 @@ export function followedFigure(row: AppHomeCoin, figures: LiveFigures, sort: str
 
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {
   const period = SPOKEN_WINDOW[window];
-  const view = changeView(windowMove(row, figures, window, nowMs));
+  const view = shownWindowMove(row, figures, window, nowMs);
   if (view) {
     const figure = view.text.replace(/^[+−-]/, "");
     const move = view.dir === "flat" ? figure : `${view.dir} ${figure}`;
