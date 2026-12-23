@@ -31,7 +31,7 @@ type Said = Readonly<{ state: string; shown: ReactNode; failed: boolean }>;
 export function useLeaving(state: string, shown: ReactNode, failed: boolean, target: RefObject<HTMLElement | null>): Said | null {
   const [seen, setSeen] = useState<Said & Readonly<{ left: Said | null }>>({ state, shown, failed, left: null });
   // `shown` is what the form was given, so it only differs when the form was given something else.
-  if (seen.state !== state || seen.shown !== shown) {
+  if (seen.state !== state || seen.failed !== failed || !Object.is(seen.shown, shown)) {
     const last = seen.state === "" ? seen.left : seen;
     setSeen({ state, shown, failed, left: state === "" ? last : null });
   }

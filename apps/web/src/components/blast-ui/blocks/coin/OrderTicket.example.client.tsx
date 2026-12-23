@@ -144,7 +144,7 @@ function dcaFacts({ count, every, limit, recipient }: DcaTicket, sell: boolean, 
   return [
     { label: `Each ${side} of JOEY`, value: each },
     { label: "How often", value: `Every ${spanOf(every, 1).replace(/^1 /, "")}` },
-    { label: `First ${side}`, value: "Now" },
+    { label: limit.on ? "Starts" : `First ${side}`, value: "Now" },
     ...(limit.on ? [
       { label: `Number of ${side}s`, value: `Up to ${trades}` },
       { label: "Only while market cap", value: `Is ${sell ? "above" : "below"} about ${capText(limit.cap)}` },

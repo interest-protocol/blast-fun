@@ -49,7 +49,7 @@ function accountWallet(t: test.TestContext, read: () => string | null) {
   });
 }
 
-type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
+type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; tones?: (string | undefined)[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
   /** What the page's coin list says the wallet holds of the traded coin. */
   listed?: bigint;
   /** A coin from outside Blast: no sale behind it. */
@@ -91,7 +91,7 @@ function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: 
 }
 
 /** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
-async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false }: Ticket) {
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false }: Ticket) {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
   marketAt(1_600_000);
@@ -113,7 +113,7 @@ async function openTicket(t: test.TestContext, { tab, side, phone = false, signe
   };
   t.after(close);
   const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} />;
-  await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => toasts.push(title)}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
+  await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
   const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
   const choose = (name: string) => act(async () => tabOf(name).click());
   await choose(tab);
@@ -380,13 +380,31 @@ test("a wallet that could not be read is asked for again from the button, then t
   assert.equal(asked.length, 1);
 });
 
-test("a no in the wallet is a cancel, not a failure", async (t) => {
-  const { signers } = orderDesk(t, () => Promise.reject(new Error("User rejected the request")));
+for (const watched of [true, false]) test(`a no in the wallet is a cancel, not a failure, ${watched ? "on the ticket" : "in a toast once the ticket is gone"}`, async (t) => {
+  const { signers, address } = orderDesk(t, refused);
+  // The first order also asks for Aftermath's terms, so this no comes from the wallet itself.
+  forgetCredential(address);
+  let decline: () => void = () => {};
+  const asking: SignerSource = { ...signers, current: () => ({ ...signers.current()!, signPersonalMessage: () => new Promise((_, reject) => { decline = () => reject(new Error("User rejected the request")); }) }) };
+  const toasts: string[] = [];
+  const tones: (string | undefined)[] = [];
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: asking, toasts, tones });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  if (!watched) await act(async () => publishMarket(coin.coinType, null));
+  await act(async () => decline());
+  const said = "You declined in your wallet. Nothing was sent.";
+  if (!watched) return assert.deepEqual([toasts, tones], [[said], ["neutral"]]);
+  assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]'), toasts], [null, said, []]);
+  assert.equal(text("[data-trade]"), "Place limit sell", "and it can be pressed again");
+});
+
+test("a server that answers in a wallet's words is a failure, not a cancel", async (t) => {
+  const { signers } = orderDesk(t, () => Promise.reject(new Error("Request cancelled")));
   const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers });
   await type("amount", "5000");
   await press("[data-trade]");
-  assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]')], [null, "You declined in your wallet. Nothing was sent."]);
-  assert.equal(text("[data-trade]"), "Place limit sell", "and it can be pressed again");
+  assert.equal(text('[role="alert"]'), "The order could not be placed. Nothing was sent. Try again.");
 });
 
 for (const watched of [true, false]) test(`a wallet that never connects is told ${watched ? "on the ticket" : "in a toast once the ticket is gone"}`, async (t) => {

@@ -43,15 +43,15 @@ function freeTextCheck(context) {
   const paragraphs = [];
   let transaction = false;
   // The form by the name it has here: `import { TransactionForm as Form }`, or `Kit.TransactionForm`.
-  const forms = new Set(['TransactionForm']);
+  const names = new Set(['TransactionForm']);
   for (const statement of context.sourceCode.ast.body) {
     if (statement.type !== 'ImportDeclaration') continue;
-    for (const { imported, local } of statement.specifiers) if (imported?.name === 'TransactionForm') forms.add(local.name);
+    for (const { imported, local } of statement.specifiers) if (imported?.name === 'TransactionForm') names.add(local.name);
   }
   return {
     JSXOpeningElement(node) {
       if (node.name.name === 'p') paragraphs.push(node);
-      if (forms.has(node.name.name ?? node.name.property?.name)) transaction = true;
+      if (names.has(node.name.name) || node.name.property?.name === 'TransactionForm') transaction = true;
     },
     'Program:exit'() {
       if (transaction) for (const node of paragraphs) context.report({ node, messageId: 'formText' });

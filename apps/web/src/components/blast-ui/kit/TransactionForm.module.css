@@ -29,7 +29,7 @@
 /* The name gives way first: an amount with its coin is one piece and never leaves the form. */
 .facts > div { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
 .facts dt { color: var(--muted); }
-.facts dd { min-inline-size: 0; margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.facts dd { margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
 .facts dd[data-tone="warn"] { color: var(--warn); }
 .facts dd[data-tone="down"] { color: var(--down); }
 .unknown { color: var(--muted); }
