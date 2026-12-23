@@ -13,10 +13,11 @@ import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
 import { chipSort, trendingQuery, viewSort } from "./phone-home-model";
 
 /**
- * How old a page is at mount when it is a replay from the router cache (browser Back) rather than one
+ * How old a page is at mount when it is a replay from the router cache (a return to Home) rather than one
  * just served, and how old the reopened list's rows may be on a return to Home before they are read
- * again. Ours, and not measured: Next keeps a dynamic page 30 s, and a page just served mounts within
- * a few seconds of its read. Rows the browser read carry the browser's own clock, so their age is
+ * again. Ours, and not measured: a link reuses Home for 5 minutes (`unstable_dynamicStaleTime`) and Back
+ * at any age, and a page just served mounts within a few seconds of its read. Rows the browser read
+ * carry the browser's own clock, so their age is
  * exact. Only a seed's time is the server's: a device clock off by more than this is a known limit
  * there. Ahead, every seeded page counts as replayed and is read once more; behind, a replay is not
  * noticed and a seed can lay older rows over the browser's own read, until the list's next live

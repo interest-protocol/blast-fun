@@ -96,6 +96,8 @@ export type AppShellProps = Readonly<{
   notificationsHref?: string | null;
   /** Content above the page (empty by default). */
   banner?: ReactNode;
+  /** Drawn over the page while the next one is on its way: a pressed coin's frame. */
+  cover?: ReactNode;
   /** The right column's cards (≥1220px). On Home they sit under "What's happening"; `null` on Home draws no column at all. */
   aside?: ReactNode;
   /** The collapsed column's own content, below its expand button (Home passes none since the coin rows). */
@@ -529,6 +531,7 @@ function ShellFrame({
   subscribeNotificationArrivals,
   notificationsHref = null,
   banner,
+  cover,
   aside,
   asideMini,
   asideActions,
@@ -657,6 +660,7 @@ function ShellFrame({
               <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
             </CoinPageWalletContext>
           </div>
+          {cover}
         </main>
 
         <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={prefs.asideCollapsed} mini={asideMini} pathname={pathname}>

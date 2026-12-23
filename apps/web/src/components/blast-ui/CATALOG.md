@@ -1668,6 +1668,16 @@ The coin's open limit and DCA orders, under the position.
 | `orders-cancel` | Confirming a cancel | both |
 | `orders-error` | Orders could not load | both |
 
+### PlotSkeleton
+
+[blocks/coin/PlotSkeleton.tsx](blocks/coin/PlotSkeleton.tsx) · examples [blocks/coin/PlotSkeleton.example.tsx](blocks/coin/PlotSkeleton.example.tsx) · `/dev/ui#blocks/coin/PlotSkeleton`
+
+The price grid and axes, with no line that could read as a trade.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `plot-skeleton` | Price history on its way | both |
+
 ### PoolFeeSkeleton
 
 [blocks/coin/PoolFeeSkeleton.tsx](blocks/coin/PoolFeeSkeleton.tsx) · examples [blocks/coin/PoolFeeSkeleton.example.tsx](blocks/coin/PoolFeeSkeleton.example.tsx) · `/dev/ui#blocks/coin/PoolFeeSkeleton`
