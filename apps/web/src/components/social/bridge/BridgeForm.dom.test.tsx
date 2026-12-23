@@ -247,6 +247,10 @@ test("a Solana send that confirms on a check still links its transaction", async
     await act(async () => form.button().click());
     await waitFor(() => /Confirmed on Solana/.test(form.text()), "the confirmed status");
     assert.ok(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-done']"));
+    await act(async () => rememberSolanaSubmission(address, "sol-newer", { slot: 400, blockhash: "blockhash", lastValidBlockHeight: 540 }));
+    assert.match(form.text(), /Last Solana send is pending/, "a send from another tab takes the line");
+    assert.ok(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-newer']"));
+    assert.equal(form.container.querySelector("a[href='https://explorer.solana.com/tx/sol-done']"), null);
   } finally {
     await form.unmount();
   }

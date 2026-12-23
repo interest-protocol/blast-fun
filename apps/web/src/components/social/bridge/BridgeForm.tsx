@@ -693,9 +693,10 @@ function cancelledLine(cancelled: boolean): CardLine | null {
 }
 
 function solanaLine(notice: Readonly<{ text: string; signature?: string }> | null, signature: string | null): CardLine | null {
-  const text = notice?.text ?? (signature ? "Last Solana send is pending." : null);
-  // Once it confirms the saved record is gone, so the notice carries its own signature.
-  return text ? { tone: "note", text, signature: notice?.signature } : null;
+  // Once a send confirms its record is gone, so its notice carries its own signature. A newer send then takes the line.
+  const told = signature && notice?.signature && notice.signature !== signature ? null : notice;
+  const text = told?.text ?? (signature ? "Last Solana send is pending." : null);
+  return text ? { tone: "note", text, signature: told?.signature } : null;
 }
 
 function formMessage(line: CardLine | null, reads: ReturnType<typeof useBridgeReads>, selection: Selection, waitingForWallet: boolean) {

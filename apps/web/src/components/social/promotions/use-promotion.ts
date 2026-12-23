@@ -118,8 +118,12 @@ export function useBoostPayment(coinKey: string | null) {
     checking: settle.isFetching,
     /** What the server says now; null when it gives no answer. */
     check: async () => ask && queries.fetchQuery({ queryKey, queryFn: ask, staleTime: 0, retry: false }).catch(() => null),
-    /** The buyer has seen what they paid for. */
-    seen: () => { if (address && coinKey && sent) dropSentBoost(address, coinKey, sent.id); },
+    /** The buyer has seen what they paid for. False when another card or tab already said so. */
+    seen: () => {
+      if (!address || !coinKey || !sent || readSentBoost(address, coinKey)?.id !== sent.id) return false;
+      dropSentBoost(address, coinKey, sent.id);
+      return true;
+    },
   };
 }
 
@@ -150,7 +154,11 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
   const { bridge, pay, step, error } = usePayBoost({ coin, offer, sale, payment });
-  const { open, paidUntil } = payment;
+  const { open } = payment;
+  // Kept while the form is open: another card or tab may confirm the same payment and forget it.
+  const [receipt, setReceipt] = useState<Readonly<{ until: number; digest: string | null }> | null>(null);
+  if (payment.paidUntil !== null && payment.paidUntil !== receipt?.until) setReceipt({ until: payment.paidUntil, digest: payment.digest });
+  const paidUntil = receipt?.until ?? null;
   const closed = step || open || paidUntil ? "" : closedText(sale);
   const until = open ? open.until : sale.until;
   return {
@@ -163,7 +171,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
       // The end once this is paid; while nothing can be bought, the end the coin has.
       until: until === null ? null : promotionTime(closed ? until : until + offer.hours * HOUR_MS, sale.now),
       bought: paidUntil === null ? null : promotionTime(paidUntil, sale.now),
-      digest: payment.digest,
+      digest: receipt?.digest ?? null,
       signedIn: account,
       step: step || (open && payment.checking ? "Confirming" : ""),
       unconfirmed: open !== null,

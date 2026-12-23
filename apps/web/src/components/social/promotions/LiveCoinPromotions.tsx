@@ -103,8 +103,8 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   const formOpen = sale?.open === true;
   const { paidUntil } = payment;
   const confirmPaid = useEffectEvent((end: number) => {
+    if (!payment.seen() || end <= Date.now()) return;
     toast(`$${coin.symbol} boosted`, { sub: `Until ${promotionTime(end, Date.now())}`, href: currentTransactionUrl(payment.digest) });
-    payment.seen();
   });
   // The open form shows its own payment. One that settles with no form open is confirmed here, once.
   useEffect(() => {

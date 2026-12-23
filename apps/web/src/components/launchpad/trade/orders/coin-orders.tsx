@@ -14,7 +14,7 @@ import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
-import { pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
+import { pastDcaOrders, pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
 import { capAt, capText, moveText, shortSpan, spanText, type OrderMarket, type OrderSide } from "./order-math.ts";
 import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
@@ -174,16 +174,17 @@ function dcaRow(order: DcaOrder, market: OrderMarket, now: number): OrderRowView
 }
 
 /** The transaction of a DCA's newest trade; the service does not promise their order. */
-export function lastTrade({ trades }: Pick<DcaOrder, "trades">): string | null {
+function lastTrade({ trades }: Pick<DcaOrder, "trades">): string | null {
   return trades.toSorted((a, b) => b.txnTimestamp - a.txnTimestamp)[0]?.txnDigest ?? null;
 }
 
 /**
  * A fill happens while the trader is elsewhere, so the page says it when the
- * next read shows it: a DCA part done, or a limit order gone from the open
- * list (its past entry says whether it filled, expired or stopped out).
+ * next read shows it: a DCA part done, or an order gone from the open list
+ * (its past entry says how it ended). Several DCA parts since the last read
+ * share one toast, which links the newest; the order's own panel links each.
  */
-function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; dca: readonly DcaOrder[] }> | null | undefined, address: string | null, coinType: string, units: Units) {
+export function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; dca: readonly DcaOrder[] }> | null | undefined, address: string | null, coinType: string, units: Units) {
   const toast = useToast();
   const seen = useRef<{ address: string | null; limit: Set<string>; dca: Map<string, number> } | null>(null);
   useEffect(() => {
@@ -193,12 +194,16 @@ function useFillNotices(orders: Readonly<{ limit: readonly LimitOrder[] | null; 
     const dca = new Map(orders.dca.map((order) => [order.objectId, order.overview.tradesRemaining]));
     seen.current = { address, limit, dca };
     if (!previous || previous.address !== address || !address) return;
-    for (const order of orders.dca) {
+    const sayParts = (order: DcaOrder) => {
       const before = previous.dca.get(order.objectId);
-      if (before !== undefined && order.overview.tradesRemaining < before) {
-        const side = sideOf(order.overview.allocatedCoin.coin, coinType);
-        toast(`DCA ${side} ${order.overview.totalTrades - order.overview.tradesRemaining} of ${order.overview.totalTrades} done`, { sub: `$${units.symbol}`, href: currentTransactionUrl(lastTrade(order)) });
-      }
+      const { allocatedCoin, totalTrades, tradesRemaining } = order.overview;
+      if (before === undefined || tradesRemaining >= before) return;
+      toast(`DCA ${sideOf(allocatedCoin.coin, coinType)} ${totalTrades - tradesRemaining} of ${totalTrades} done`, { sub: `$${units.symbol}`, href: currentTransactionUrl(lastTrade(order)) });
+    };
+    orders.dca.forEach(sayParts);
+    // The last part takes the order off the open list.
+    if ([...previous.dca.keys()].some((id) => !dca.has(id))) {
+      void pastDcaOrders(address).then((past) => past.filter((order) => !dca.has(order.objectId)).forEach(sayParts)).catch(() => undefined);
     }
     const gone = new Set(orders.limit === null ? [] : [...previous.limit].filter((id) => !limit.has(id)));
     if (gone.size === 0) return;

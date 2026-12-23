@@ -68,7 +68,7 @@ const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
-async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response }>) {
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response }>, cards = 1) {
   const calls: string[] = [];
   const toasts: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -87,7 +87,7 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
   const client = createTestQueryClient();
   const show = (callsign: string | null) => act(async () => {
     root.render(withQueryClient(client, <AppRouterContext value={{} as never}>
-      <SocialViewerProvider signedIn={callsign !== null} callsign={callsign} getAccessToken={async () => "token"}><ToastRoute show={(title, options) => toasts.push([title, options?.href])}><LiveCoinPromotions coin={{ ...coin, listed: true }} /></ToastRoute></SocialViewerProvider>
+      <SocialViewerProvider signedIn={callsign !== null} callsign={callsign} getAccessToken={async () => "token"}><ToastRoute show={(title, options) => toasts.push([title, options?.href])}>{Array.from({ length: cards }, (_, card) => <LiveCoinPromotions key={card} coin={{ ...coin, listed: true }} />)}</ToastRoute></SocialViewerProvider>
     </AppRouterContext>));
   });
   await show("buyer");
@@ -107,6 +107,12 @@ test("a payment whose tab was closed starts its boost on the next visit, even wh
   assert.deepEqual(calls, ["settle"]);
   assert.deepEqual(toasts, [["$X69 boosted", paidUrl]], "confirmed once, with its transaction");
   assert.equal(readSentBoost(wallet, key), null, "the next visit has nothing left to confirm");
+});
+
+test("a boost that ended before anyone came back is not announced", async (t) => {
+  const { toasts } = await sentCard(t, 30 * 60, { read: { ends_at_ms: null, offer }, settle: () => Response.json({ ...order, digest, state: "paid", started_at_ms: Date.now() - 25 * HOUR, ends_at_ms: Date.now() - HOUR }) });
+  await waitFor(() => readSentBoost(wallet, key) === null || null, "the stale payment to go");
+  assert.deepEqual(toasts, []);
 });
 
 const expired = () => Response.json({ ...order, state: "expired", started_at_ms: null, ends_at_ms: null });
@@ -192,6 +198,22 @@ test("an old payment is asked about once more before anyone pays again", async (
   assert.equal([...form()!.querySelectorAll("a")].find((link) => link.textContent === "View transaction")?.href, paidUrl);
   assert.deepEqual(toasts, [], "the open form confirms it");
   assert.deepEqual(calls, ["settle", "settle"]);
+});
+
+test("two cards confirm one payment once, and the form that is open keeps its receipt", async (t) => {
+  let settle = expired;
+  const { toasts, form, button } = await sentCard(t, 11, { read: { ends_at_ms: null, offer }, settle: () => settle(), buy: () => assert.fail("nothing is ordered") }, 2);
+  const open = await button("Boost 25 SUI");
+  await act(() => open.click());
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  settle = paid;
+  const pay = await button("Pay 25 SUI");
+  await act(() => pay.click());
+  await waitFor(() => toasts.length > 0 || null, "the other card's toast");
+  assert.deepEqual(toasts, [["$X69 boosted", paidUrl]]);
+  assert.equal(readSentBoost(wallet, key), null);
+  assert.match(form()!.textContent!, /Paid\./, "never back to Pay");
+  assert.ok([...form()!.querySelectorAll("a")].some((link) => link.href === paidUrl));
 });
 
 test("the order names the end the buyer was shown, and a boost paid for since comes back with its new end", async (t) => {
