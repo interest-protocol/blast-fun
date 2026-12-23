@@ -129,11 +129,11 @@ test("a holding with no known cost keeps its value and says why, without inventi
 
 test("a holding row tells real coins apart: Blast's check after the ticker, and one button that copies the full type", () => {
   const verified = list({ ...kite, verified: true });
-  assert.match(verified, /aria-label="Known deployer"/);
+  assert.match(verified, /aria-label="Team verified by Blast"/);
   assert.match(verified, /aria-label="Copy the KITE coin address"/);
   // Copy stands beside the name's own button, never inside it, so a tap copies without opening the position.
   assert.doesNotMatch(verified, /<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>).)*Copy the KITE/s);
-  assert.doesNotMatch(list(kite), /Known deployer/);
+  assert.doesNotMatch(list(kite), /Team verified by Blast/);
   // Every row copies, SUI and Blast's own V1 coins too: a missing icon reads as a broken row.
   assert.match(list({ ...kite, key: "sui", symbol: "SUI", coinType: "0x2::sui::SUI" }), /Copy the SUI coin address/);
 });

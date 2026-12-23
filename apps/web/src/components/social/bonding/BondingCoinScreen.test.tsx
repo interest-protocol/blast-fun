@@ -80,7 +80,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.doesNotMatch(supply.textContent!, /Curve sales|Rewards & history/);
 });
 
-test("the post-quantum badge opens the coin publication transaction and keeps the known-deployer mark", () => {
+test("the post-quantum badge opens the coin publication transaction and keeps the verified check", () => {
   const page = coinScreenFixture();
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   const doc = new JSDOM(renderToStaticMarkup(coinScreen(page, true, true, digest))).window.document;
@@ -93,7 +93,7 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
   // Inline, the atom is one of the row's glyph controls, not a bordered button.
   assert.ok(publicationLink?.matches(".coinPostQuantumLink:not(.k-btn, .raised)"));
   assert.ok(publicationLink?.querySelector("svg.coinPostQuantum"));
-  assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));
+  assert.ok(doc.querySelector('svg[aria-label="Team verified by Blast"]'));
   assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
   assert.equal(render(page, true).querySelector(selector), null);
 });
@@ -573,17 +573,17 @@ test("known TSUI decimals fill missing indexed fields and unknown quote amounts 
   assert.doesNotMatch(unknown, /8000000000000/);
 });
 
-test("known deployers get an accessible badge beside the ticker without extra text", () => {
+test("verified coins get an accessible badge beside the ticker without extra text", () => {
   const page = coinScreenFixture();
   const verified = render(page, true).querySelector("header")!;
   const unverified = render(page).querySelector("header")!;
-  const mark = verified.querySelector('h1 [role="img"][aria-label="Known deployer"]');
+  const mark = verified.querySelector('h1 [role="img"][aria-label="Team verified by Blast"]');
   assert.ok(mark);
   // Its words show in the styled hover tip, not the browser's title.
   assert.ok(mark.hasAttribute("data-base-ui-tooltip-trigger"));
   assert.equal(mark.querySelector("title"), null);
   assert.equal(verified.querySelector("h1")?.textContent?.match(/\$FROGGY/g)?.length, 1);
-  assert.equal(unverified.querySelector('[aria-label="Known deployer"]'), null);
+  assert.equal(unverified.querySelector('[aria-label="Team verified by Blast"]'), null);
   mark.remove();
   assert.equal(verified.textContent, unverified.textContent);
 });

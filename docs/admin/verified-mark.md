@@ -1,7 +1,7 @@
-# Known deployer badge
+# The check mark: Team verified by Blast
 
-The pink helmet says Blast checked who is behind a coin. It is set only when
-Jose says so, from the password-protected `admin-acl` console's **Known deployer**
+The pink check says Blast checked who is behind a coin. It is set only when
+Jose says so, from the password-protected `admin-acl` console's **Check marks**
 page. The operator CLI keeps
 `coin trust list|history` and `sale trust list|history`, and `sale trust` sets
 only `--audited`.

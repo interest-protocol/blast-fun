@@ -14,7 +14,7 @@ import { FIXTURE_NOW, fixtureDetail, fixtureId, fixtureMine, fixtureViewer } fro
 import { SaleAside, SideBox } from "./SaleAside";
 import { SaleView, TrustBadges } from "./SaleView";
 
-// What a reader hears: an image is read by its label (the Known deployer check), the rest by its text.
+// What a reader hears: an image is read by its label (the Team verified by Blast check), the rest by its text.
 const text = (html: string) => html.replace(/<style[^>]*>[^<]*<\/style>/g, " ").replace(/<(?=[^>]*\brole="img")[^>]*\baria-label="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const signedIn = (node: React.ReactNode, mine = fixtureMine()) => {
   const queries = createTestQueryClient();
@@ -91,7 +91,7 @@ test("UI-10: the sale page shows the design's figures, backers and terms; a visi
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />)));
   // The Sale board: name, ticker and pills; the raise in its coin with its target beside its clock, then the facts.
-  assert.match(words, /Meridian \$MRDN Known deployer Live Audited Created by Luca Romano/);
+  assert.match(words, /Meridian \$MRDN Team verified by Blast Live Audited Created by Luca Romano/);
   // A USDC sale's money figures name the coin, as every other sale's do (owner, 2026-10-27); prices stay in dollars.
   // The committed tween still counts with `usd` (pinned by blast-ui/number-spots.test.ts).
   assert.match(words, /184,221 USDC of 250,000 USDC Closes 4 Oct ’26 6h 12m left 73\.68% funded Backers 1,012 Launches on Cetus Total supply 1B · Fixed/);
@@ -163,7 +163,7 @@ test("operator badges stay on the sale and the graduated coin carries its verifi
   const none = badges({ verified_team: false, audited: false });
   assert.equal(text(none).trim(), "Project team unconfirmed", "a sale nobody checked: the gate's warning");
   assert.match(none, /class="[^"]*sale-pill warn[^"]*"/);
-  assert.equal(text(badges({ verified_team: true, audited: false })).trim(), "", "the Known deployer badge sits by the name");
+  assert.equal(text(badges({ verified_team: true, audited: false })).trim(), "", "the Team verified by Blast badge sits by the name");
   assert.equal(text(badges({ verified_team: false, audited: true })).trim(), "Project team unconfirmed Audited");
   assert.equal(text(badges({ verified_team: true, audited: true })).trim(), "Audited");
 
@@ -172,15 +172,15 @@ test("operator badges stay on the sale and the graduated coin carries its verifi
   // The page renders the pills from its own payload: Meridian is verified and audited in the dev fixture.
   const meridian = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   const words = text(meridian);
-  assert.match(words, /Meridian \$MRDN Known deployer Live Audited/);
-  assert.match(meridian, /class="coinVerifiedPill"><svg aria-hidden="true" class="coinVerified lg"/, "the pill supplies the visible label and its helmet is decorative");
+  assert.match(words, /Meridian \$MRDN Team verified by Blast Live Audited/);
+  assert.match(meridian, /class="coinVerifiedPill"><svg aria-hidden="true" class="coinVerified lg"/, "the pill supplies the visible label and its check is decorative");
   assert.doesNotMatch(words, /LP locked/, "a sale that has not launched has no pool to lock yet");
   const ondine = renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("ondn")} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(text(ondine), /Project team unconfirmed/);
-  assert.doesNotMatch(ondine, /coinVerified/, "an unchecked deployer gets no helmet");
+  assert.doesNotMatch(ondine, /coinVerified/, "an unchecked deployer gets no check");
   assert.doesNotMatch(text(ondine), /Audited/);
   const trading = text(renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("kstl")} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
-  assert.match(trading, /Known deployer/);
+  assert.match(trading, /Team verified by Blast/);
   assert.doesNotMatch(trading, /LP locked|Locked forever/);
   const cancelled = text(renderToStaticMarkup(signedIn(<SaleView detail={fixtureDetail("hlcn")} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
   assert.doesNotMatch(cancelled, /LP locked|No team unlocks — sale cancelled/);

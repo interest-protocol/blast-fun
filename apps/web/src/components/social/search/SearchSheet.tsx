@@ -21,7 +21,8 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransit
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
-import { CloseIcon, COIN_VERIFIED_LABEL, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
 import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
@@ -162,7 +163,7 @@ function postQuantumCoinOptionLabel(coin: SearchCoin) {
     coin.name,
     coinSearchDetails(coin),
     coin.marketCap ? `Market cap ${coin.marketCap}` : null,
-    isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? COIN_VERIFIED_LABEL : null,
+    isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? VERIFIED_MARK_LABEL : null,
     COIN_POST_QUANTUM_LABEL,
     coin.changePct === null ? null : signPct(coin.changePct),
   ].filter(Boolean).join(", ");
