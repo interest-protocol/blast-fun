@@ -24,30 +24,34 @@ const { WalletHost } = await import("./WalletHost.tsx");
 const { closeWallet, openWallet } = await import("./wallet-store.ts");
 
 const ADDRESS = `0x${"ab".repeat(32)}`;
+const EMBEDDED = { type: "wallet", chainType: "sui", connectorType: "embedded", walletClientType: "privy", imported: false, id: "embedded", recoveryMethod: "privy-v2", address: ADDRESS };
 const WAIT_MS = 20_000;
 let accounts = 0;
 
 type Page = "bridge" | "deposit";
-type Server = { made: boolean; reads: number };
+type Server = { made: boolean; reads: number; hangs: boolean };
 
 /** A signed-in account without a wallet. `create` is Privy's answer; `made` is whether the server finds a wallet now. */
-async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>) {
-  const server: Server = { made: false, reads: 0 };
+async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs = false) {
+  const server: Server = { made: false, reads: 0, hangs };
   const native = globalThis.setTimeout;
   let timeUp: (() => void) | undefined;
   t.mock.method(globalThis, "setTimeout", ((run: () => void, ms?: number) => {
     if (ms === WAIT_MS) timeUp = run;
     return native(run, ms);
   }) as typeof setTimeout);
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const { pathname } = new URL(String(input), "https://dev.blast.fun");
     if (pathname !== "/api/social/me/wallet") return Response.json({}, { status: 404 });
     server.reads += 1;
+    if (server.hangs) return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
     return Response.json({ address: server.made ? ADDRESS : null, signer: "privy", fee: "sponsored", coins: server.made ? [] : null, as_of_ms: 1 });
   });
   const createWallet = t.mock.fn(() => create(server));
   const user = { id: `did:privy:new-${accounts += 1}`, linkedAccounts: [] };
-  const runtime = { authenticated: true, user, getAccessToken: async () => "test-token", createWallet } as unknown as PrivyRuntime;
+  // This page's copy of the account never learns of the wallet by itself, as when the answer is lost.
+  const refreshUser = async () => ({ ...user, linkedAccounts: server.made ? [EMBEDDED] : [] });
+  const runtime = { authenticated: true, user, getAccessToken: async () => "test-token", createWallet, refreshUser } as unknown as PrivyRuntime;
   const store = new PrivySourceWalletsStore();
   store.publish({ evm: [], solana: [], connectWallet: () => undefined } as unknown as PrivySourceWallets);
   const router = { push: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
@@ -112,15 +116,29 @@ for (const page of ["bridge", "deposit"] as const) {
     assert.equal(wallet.createWallet.mock.callCount(), 2);
   });
 
-  test(`${page}: a wallet made though its answer was lost is found by Retry, never made twice`, async (t) => {
+  for (const again of ["Retry", "opening it again"]) test(`${page}: a wallet made though its answer was lost is found by ${again}, never made twice`, async (t) => {
     const wallet = await newAccount(t, page, async (server) => {
       server.made = true;
       throw new Error("connection lost");
     });
     await waitFor(wallet.retry, "the way to try again");
-    await act(async () => wallet.retry()?.click());
+    if (again === "Retry") await act(async () => wallet.retry()?.click());
+    else {
+      await wallet.close();
+      await wallet.open();
+    }
     await waitFor(wallet.ready, "the page with its wallet");
     assert.equal(wallet.createWallet.mock.callCount(), 1);
+  });
+
+  test(`${page}: Retry replaces a wallet read that hangs`, async (t) => {
+    const wallet = await newAccount(t, page, async (server) => { server.made = true; }, true);
+    await waitFor(() => wallet.server.reads === 1, "the first read");
+    await wallet.timeUp();
+    await waitFor(wallet.retry, "the way to try again");
+    wallet.server.hangs = false;
+    await act(async () => wallet.retry()?.click());
+    await waitFor(wallet.ready, "the page with its wallet");
   });
 
   test(`${page}: a wallet that takes too long says so, and neither Retry nor opening again makes a second`, async (t) => {

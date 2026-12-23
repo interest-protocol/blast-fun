@@ -206,9 +206,11 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   const address = wallet?.address ?? null;
   const walletName = useWalletSuiName(needsWallet ? address : undefined);
   const activeWallet = needsWallet ? homeWallet(address, walletName) : bridgeWallet;
-  const refreshWallet = useCallback(() => {
+  const refreshWallet = useCallback(async () => {
     refreshAccount();
     void queries.invalidateQueries({ queryKey: queryKeys.me.walletIdentity(walletScope) });
+    // A first read that hangs has no time limit, and reading again would only join it.
+    await queries.cancelQueries({ queryKey: queryKeys.me.wallet(), exact: true });
     return refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
 

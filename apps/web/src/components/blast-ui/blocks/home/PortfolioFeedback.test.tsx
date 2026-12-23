@@ -309,18 +309,19 @@ test("going back keeps the money page's panel until its slide ends, and a page o
   const { root, dispose } = mountHome();
   let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
   let lastLive: boolean | null = null;
-  const render = () => act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
+  // Paging draws inside the press's own `act`, or the wait's: one of its own, left running, held back the next test's drawing.
+  const draw = () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
     total: "$44.00", today: null, hotkey: "P", open: true, coins: [], page,
-    onPage: (next) => { page = next; void render(); },
+    onPage: (next) => { page = next; draw(); },
     // `live` is what stops a withdrawal's countdown at the Back press while the panel is still drawn,
     // so the body records it and the test asserts it rather than ignoring the argument.
     pageBody: (live) => { lastLive = live; return page ? <p data-body="">{page}</p> : null; }, onSell: noop, onBuy: noop,
-  }} />));
+  }} />);
   const press = (find: (button: HTMLButtonElement) => boolean) => act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(find)?.click();
   });
   try {
-    await render();
+    await act(async () => draw());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     const layer = () => dialog.querySelector("[data-body]")?.closest("[inert]") ?? null;
     assert.ok(![...dialog.querySelectorAll("a")].some((link) => link.textContent === "All wallets"));
