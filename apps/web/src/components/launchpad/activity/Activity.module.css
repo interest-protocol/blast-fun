@@ -303,7 +303,7 @@
   }
   .tradeViewport .tradeSummary [data-ui-chevron] { justify-self: end; margin-inline-end: 1rem; }
 }
-/* A wide table gives the fill's market cap a column of its own. A narrower one says it beside or under the value (`.fillCap`). */
+/* A wide table gives the fill's market cap, or its price, a column of its own. A narrower one says it beside or under the value (`.fillCap`). */
 .tradeCap { display: none; }
 @container (min-width: 44rem) {
   .tradeColumns, .tradeViewport[data-market-table] .tradeRow {

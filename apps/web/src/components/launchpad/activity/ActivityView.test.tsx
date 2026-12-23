@@ -803,13 +803,28 @@ test("a trade paid in another stable shows its dollars and market cap, and one p
   assert.match(shown(CREATE_SUI_QUOTE_TYPE, "SUI"), /4 SUI — .*Paid 4 SUI Market cap —/);
 });
 
+// This fails if a coin with no known supply (SUI) keeps an MC column of dashes, or the column's name and the rows disagree.
+test("a coin with no market cap shows each trade's price, and one still being read keeps the market cap column", () => {
+  const state = activity("migrated");
+  const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
+  const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
+  const shown = (supply: { atoms: bigint; decimals: number } | null | undefined) => text(renderToStaticMarkup(
+    <ChartMarketCapSupply value={supply}>{activityElement({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
+      activity: { ...state, view: { ...state.view!, rows } } })}</ChartMarketCapSupply>));
+  for (const none of [null, { atoms: 0n, decimals: 6 }]) {
+    assert.match(shown(none), /Side Age Trader Value Price/);
+    assert.match(shown(none), /at \$2 \$2 price .*Paid 4 USDC Price \$2/);
+    assert.doesNotMatch(shown(none), /MC|[Mm]arket cap/);
+  }
+  assert.match(shown(undefined), /Value MC .*Market cap —/);
+});
+
 test("trade columns use exact USDC fills and keep events separate", () => {
   const state = activity("migrated");
   const buy = state.view!.rows.find(row => row.kind === "venue_buy")!;
   const rows = [{ ...buy, amounts: { meme: 2_000_000n, quote: 4_000_000n } }];
   const trades = activityElement({ compact: true, units: { ...UNITS, quoteType: CREATE_QUOTE_TYPE, quoteSymbol: "USDC", quoteDecimals: 6 },
     activity: { ...state, view: { ...state.view!, rows } } });
-  assert.match(text(renderToStaticMarkup(trades)), /Market cap —/);
   const output = text(renderToStaticMarkup(<ChartMarketCapSupply value={{ atoms: 12_500_000_000n, decimals: 6 }}>{trades}</ChartMarketCapSupply>));
   assert.doesNotMatch(output, /Events Flow/);
   assert.match(output, /Side Age Trader Value MC/);

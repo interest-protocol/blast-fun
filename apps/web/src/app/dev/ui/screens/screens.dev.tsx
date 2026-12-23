@@ -46,6 +46,7 @@ export const screenExamples: readonly CatalogExample[] = [
   ]),
   ...screen("CoinActivityTabs", "CoinActivityTabs.dev.tsx", [
     { id: "coin-activity-trades", title: "Coin activity, trades", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" /></div> },
+    { id: "coin-activity-trades-price", title: "Coin activity, trades of a coin with no known supply", frame: "both", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="trades" worth="Price" /></div> },
     { id: "coin-activity-holders", title: "Coin activity, holders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="holders" /></div> },
     { id: "coin-activity-top", title: "Coin activity, top traders", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="top" /></div> },
     { id: "coin-activity-posts", title: "Coin activity, posts", frame: "desktop", height: 600, render: () => <div className={styles.activity}><CoinActivityTabs tab="posts" /></div> },

@@ -8,6 +8,7 @@ import {
   amountText,
   biggestTrade,
   buyCueOf,
+  dayVolume,
   addPops,
   HOME_POPS_PER_PAGE,
   HOME_POPS_PER_ROW,
@@ -217,6 +218,23 @@ test("a trader's portfolio, P&L and a holder's share as the row writes them", ()
 test("no indexed turnover is zero; unpriced trades remain unavailable", () => {
   assert.equal(volumeText(activity({ bought: [], sold: [], committed: [] })), "$0");
   assert.equal(volumeText(activity({ bought: [sui("1000000000")], sold: [], committed: [] })), null);
+});
+
+// This fails if a quiet curve coin's 24h volume goes blank, or if a window nobody proved empty reads as $0.
+test("a coin page says $0 for a curve nobody traded today, and stays blank when that is not proven", () => {
+  const none = { bought: [], sold: [], committed: [], events: 0, latest_ms: null };
+  const quiet = { venue: "blast_curve", activity: activity(none), curve: { lifecycle: "live", graduation_progress_bps: 100, remaining_quote_atoms: null } } as const;
+  assert.deepEqual(dayVolume(quiet, null), { window: "24h", usd: "0", text: "$0", label: "No trades in the last 24 hours" });
+  const live = (over: object) => ({ volumeUsd: null, volumeComplete: true, tradedSinceMs: 0, ...over });
+  assert.equal(dayVolume(quiet, live({}))?.text, "$0");
+  // The stream saw a trade after the read, or already has the day's figure.
+  assert.equal(dayVolume(quiet, live({ tradedSinceMs: NOW })), null);
+  assert.equal(dayVolume(quiet, live({ volumeUsd: "42" }))?.text, "$42");
+  // Trades without dollars, a coin on a DEX with no covered sum, a curve that migrated, a shorter window.
+  assert.equal(dayVolume({ ...quiet, activity: activity({ ...none, bought: [sui("1000000000")], events: 1 }) }, null), null);
+  assert.equal(dayVolume({ ...quiet, venue: "cetus" }, null), null);
+  assert.equal(dayVolume({ ...quiet, curve: { ...quiet.curve, lifecycle: "migrated" } }, null), null);
+  assert.equal(dayVolume({ ...quiet, activity: activity({ ...none, window: "1h" }) }, null), null);
 });
 
 test("a positive volume under a dollar reads <$1 and never $0; a priced zero stays $0", () => {

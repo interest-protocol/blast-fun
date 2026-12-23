@@ -408,17 +408,29 @@ export function marketVolume(coin: Readonly<{
   return volumeFigure(activity.window, activityVolume(activity), activity.scope);
 }
 
+type DayMarket = Parameters<typeof marketVolume>[0] & Pick<HomeCoin, "venue" | "curve"> & Readonly<{ activity: Pick<HomeActivity, "events" | "from_ms"> }>;
+
 /**
  * A coin page's 24h volume by Home's rule: a newer `coin_stats` frame's `volume_24h` once the stream sends one,
- * else Home's read of the coin (`marketVolume`). Null when neither has a figure.
+ * else Home's read of the coin (`marketVolume`), else `$0` when nobody traded (`isQuietCurve`). Null when the volume is unknown.
  */
 export function dayVolume(
-  coin: Parameters<typeof marketVolume>[0] | null,
-  live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean }> | null,
+  coin: DayMarket | null,
+  live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean; tradedSinceMs: number }> | null,
 ): MarketVolume | null {
-  const volume = live?.volumeUsd != null ? volumeFigure("24h", { usd: live.volumeUsd, usd_complete: live.volumeComplete })
-    : coin ? marketVolume(coin) : null;
+  const streamed = live?.volumeUsd != null ? volumeFigure("24h", { usd: live.volumeUsd, usd_complete: live.volumeComplete }) : null;
+  if (!streamed && coin && isQuietCurve(coin, live?.tradedSinceMs ?? 0)) return { ...noTradesVolume("24h"), text: "$0" };
+  const volume = streamed ?? (coin && marketVolume(coin));
   return volume?.text == null ? null : volume;
+}
+
+/**
+ * The read proves nobody traded in the window. Only a coin still on its Blast curve: its tracked trades are all its
+ * trades. A coin on a DEX has its own covered sum (`dex_volume`), and without one an empty tape proves nothing.
+ */
+function isQuietCurve({ venue, curve, dex_volume, activity }: DayMarket, tradedSinceMs: number): boolean {
+  return venue === "blast_curve" && curve?.lifecycle !== "migrated" && !dex_volume
+    && activity.scope === "pool" && activity.window === "24h" && activity.events === 0 && tradedSinceMs < activity.from_ms;
 }
 
 /** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
