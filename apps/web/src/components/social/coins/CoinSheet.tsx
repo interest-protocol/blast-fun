@@ -4,14 +4,13 @@ import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
-import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -67,7 +66,7 @@ import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
 import type { ContributionReceipt } from "../commit/commit-receipt";
 import { InlineCommit } from "../commit/InlineCommit";
-import { CommitLoadingFooter } from "../commit/CommitFooter.tsx";
+import { CommitFormLoading } from "../commit/CommitFormParts.tsx";
 import type { CommitDraft } from "../commit/CommitPanel";
 import commitStyles from "../commit/commit.module.css";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -532,7 +531,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       {commitKit ? <InlineCommit key={outCoin.presale.presaleId} kit={commitKit} presaleId={outCoin.presale.presaleId}
         purchase={{ active: props.open, onConfirmed: props.onConfirmed, initialPayCoin: inCoin.coinType, initialPaymentCoin: inCoin,
           draft: purchaseDrafts[outCoin.key], onDraftChange: savePurchaseDraft, onDetails: props.onClose, onPendingChange }}
-        fallback={<PresaleLoading symbol={outCoin.symbol} quoteSymbol={outCoin.presale.quoteSymbol} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
+        fallback={<CommitFormLoading presaleId={outCoin.presale.presaleId} purchase quoteCoin={outCoin.presale.quoteSymbol} quoteType={outCoin.presale.quoteType} />} /> : <div className={commitStyles.purchaseRead}><p role="status">Presale purchases are unavailable here.</p><Link className={commitStyles.detailsLink} href={`/presale/${outCoin.presale.presaleId}`} onClick={props.onClose} prefetch={false}>Presale details →</Link></div>}
     </>;
     return (
       <>
@@ -603,26 +602,6 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
   };
   const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && outCoin.presale?.inPresale);
   return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <WalletFailure wallet={props.wallet} onRetry={props.onRetry} /> : null}</div>;
-}
-
-function PresaleLoading({ symbol, quoteSymbol = "COIN" }: Readonly<{ symbol: string; quoteSymbol?: string }>) {
-  return <div className={clsx(commitStyles.panel, commitStyles.purchase)}>
-    <div className={commitStyles.purchaseBody}>
-      <div aria-hidden="true" className={commitStyles.amt}>
-        <div className={commitStyles.amtTop}><span><SkeletonText>You pay</SkeletonText></span><SkeletonText>Balance 0.00 {quoteSymbol}</SkeletonText></div>
-        <div className={commitStyles.amtRow}><b className={commitStyles.amtInput}><SkeletonText>0</SkeletonText></b><CoinIdentity coin={{ key: quoteSymbol, symbol: quoteSymbol, name: quoteSymbol === "TSUI" ? "Test SUI" : quoteSymbol, iconUrl: null, round: true }} showName={false} /></div>
-        <div className={commitStyles.amtFoot}><span /><AmountPresets /></div>
-      </div>
-      <div aria-hidden="true" className={commitStyles.allocation}>
-        <div className={commitStyles.allocationHeading}><span>Estimated allocation</span><b className={commitStyles.estimate}><SkeletonText>≈ 90,000 {symbol}</SkeletonText></b><small><SkeletonText>If the presale closed now</SkeletonText></small></div>
-        <dl className={commitStyles.terms}>{["Payment used", "Your allocation share", "Token availability"].map((label) => <div key={label}><dt>{label}</dt><dd><SkeletonText>Pending terms</SkeletonText></dd></div>)}</dl>
-      </div>
-      <details aria-hidden="true" className={commitStyles.disclosure}><DisclosureSummary tabIndex={-1}><SkeletonText>How this presale works</SkeletonText></DisclosureSummary></details>
-      <span className={commitStyles.detailsLink} aria-hidden="true"><SkeletonText>Presale details →</SkeletonText></span>
-      <details aria-hidden="true" className={clsx(commitStyles.disclosure, commitStyles.optional)}><DisclosureSummary tabIndex={-1}><SkeletonText>Message for your followers · Optional</SkeletonText></DisclosureSummary></details>
-    </div>
-    <CommitLoadingFooter />
-  </div>;
 }
 
 /**

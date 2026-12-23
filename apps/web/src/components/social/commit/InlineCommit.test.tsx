@@ -16,6 +16,7 @@ const motion = recordAnimations();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { InlineCommit } = await import("./InlineCommit");
+const { CommitFormLoading } = await import("./CommitFormParts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 
@@ -54,6 +55,27 @@ test("a delayed purchase read shows its supplied loading status, then the real f
   await act(async () => { read.resolve(factsOf()); });
   assert.ok(container.querySelector('input[inputmode="decimal"]'));
   assert.equal(container.querySelector('[data-presale-state="loading"]'), null);
+});
+
+test("the Buy sheet's form is laid out the same while the presale is read as once it is ready", async (t) => {
+  const client = createTestQueryClient();
+  const read = Promise.withResolvers<CommitFacts>();
+  const quotes = createCommitQuotes<CommitFacts>({ client, read: () => read.promise });
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap"), signedIn: true, signIn() {}, deposit() {}, send: async () => assert.fail("preview only") };
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
+    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: TSUI.coinType }} fallback={<CommitFormLoading presaleId={ALON_ID} purchase quoteCoin="TSUI" quoteType={TSUI.coinType} />} />
+  </SocialViewerProvider>)));
+  const rows = () => [...container.querySelectorAll("dt, summary, a, .amt, .amtRow, .amtFoot, .allocationHeading, .commitTerms")].map((row) => ["DT", "SUMMARY", "A"].includes(row.tagName) ? row.textContent : row.className);
+  const waiting = rows();
+  assert.ok(waiting.includes("Payment allocated"));
+  assert.equal(container.querySelector("button:not([inert] *)")?.nextElementSibling?.textContent, "Loading presale terms");
+  await act(async () => { read.resolve(factsOf()); });
+  await settle();
+  assert.ok(goOf(container), "the real form");
+  assert.deepEqual(waiting, rows());
 });
 
 test("ALON with nullable USD valuations and TSUI 10 reaches an actionable exact-atom payment form", async (t) => {

@@ -2,13 +2,11 @@
 import { atomsToField, parseAtoms } from "#web/components/social/trade/trade-ticket.ts";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
 import clsx from "clsx";
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
@@ -27,7 +25,7 @@ import { useSocialViewer } from "../SignInGate";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { WHY_TEXT_MESSAGES } from "../post/why-client";
 import { commitButton, type CommitButton } from "./commit-button.ts";
-import { CommitLock } from "./CommitFooter.tsx";
+import { CommitEstimate, CommitExtras, CommitLock } from "./CommitFormParts.tsx";
 import styles from "./commit.module.css";
 import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
@@ -532,12 +530,12 @@ export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0])
 }
 
 function CommitFields({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { walletFee, payCoin, balance, routed, busy, session, input, typed, setTyped } = controls;
+  const { walletFee, payCoin, balance, routed, busy, session, input, typed, setTyped, purchase, sale, onDetails, whyError } = controls;
   return <>
     <CommitAmount controls={controls} presets={<CommitPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} typed={typed} onPick={setTyped} />} />
     <CommitPayment controls={controls} />
     <CommitEstimates controls={controls} />
-    <CommitExtras controls={controls} />
+    <CommitExtras onDetails={onDetails} presaleId={sale.presaleId} purchase={purchase} thesisError={whyError}><CommitWhy controls={controls} /></CommitExtras>
   </>;
 }
 
@@ -551,47 +549,15 @@ function CommitPayment({ controls }: Readonly<{ controls: ReturnType<typeof useC
 }
 
 function CommitEstimates({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { purchase, amounts, terms, sale } = controls;
+  const { purchase, amounts, terms, sale, routed, payment, walletFee, quoteCoin } = controls;
   const hasEstimate = amounts.quote > 0;
-  const tokens = !hasEstimate || terms.tokens === null ? "—" : `≈ ${qty(terms.tokens)} ${sale.symbol}`;
-  const fill = hasEstimate ? `${Math.round(terms.fill * 100)}% at current funding` : "—";
-  return <div className={purchase ? styles.allocation : undefined}>
-      {purchase ? <div className={styles.allocationHeading} aria-live="polite">
-        <span>Estimated allocation</span>
-        <b className={styles.estimate}>{tokens}</b>
-        <small>{hasEstimate ? "If the presale closed now" : "Enter an amount to see your estimate"}</small>
-      </div> : null}
-      <CommitTermsList controls={controls} tokens={tokens} fill={fill} />
-  </div>;
-}
-
-function CommitTermsList({ controls, tokens, fill }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; tokens: string; fill: string }>) {
-  const { purchase, amounts, terms, routed, payment, walletFee, quoteCoin } = controls;
-  return <dl className={styles.terms}>
-    {routed ? <div><dt>Transaction details</dt><dd><details><summary>Route, fees and minimum</summary><dl><SwapTerms payment={payment} walletFee={walletFee} quoteCoin={quoteCoin} /></dl></details></dd></div> : null}
-    {!purchase ? <div><dt>Estimated tokens <small>if closed now</small></dt><dd className={styles.num}>{tokens}</dd></div> : null}
-    <div><dt>{purchase ? "Payment allocated" : "Allocation"}</dt><dd>{purchase ? fill : amounts.quote > 0 ? allocationLine(terms) : "—"}</dd></div>
-    <div><dt>Tokens unlock</dt><dd>At launch, no lockup</dd></div>
-  </dl>;
-}
-
-function CommitExtras({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { purchase, sale, whyError, onDetails } = controls;
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (whyError && disclosure.current) disclosure.current.open = true; }, [whyError]);
-  return <>
-      {purchase ? <>
-        <details className={styles.disclosure}>
-          <DisclosureSummary>How this presale works</DisclosureSummary>
-          <p className={styles.context}>Allocation is set at close. Unused payment is refunded; a full refund is available if the target is missed. Claim tokens at launch, with no lockup.</p>
-        </details>
-        <Link className={styles.detailsLink} href={`/presale/${sale.presaleId}`} onClick={onDetails} prefetch={false}>Presale details <span aria-hidden="true">→</span></Link>
-      </> : null}
-      <details className={clsx(styles.disclosure, styles.optional)} ref={disclosure}>
-        <DisclosureSummary>Add a thesis <span>Optional</span></DisclosureSummary>
-        <CommitWhy controls={controls} />
-      </details>
-  </>;
+  const allocation = purchase ? `${Math.round(terms.fill * 100)}% at current funding` : allocationLine(terms);
+  return <CommitEstimate
+    allocation={hasEstimate ? allocation : null}
+    purchase={purchase}
+    route={routed ? <div><dt>Transaction details</dt><dd><details><summary>Route, fees and minimum</summary><dl><SwapTerms payment={payment} walletFee={walletFee} quoteCoin={quoteCoin} /></dl></details></dd></div> : null}
+    tokens={hasEstimate && terms.tokens !== null ? `≈ ${qty(terms.tokens)} ${sale.symbol}` : null}
+  />;
 }
 
 function CommitAction({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {

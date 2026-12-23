@@ -2,7 +2,7 @@
 
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
-import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions, type PromotedCoin } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
@@ -72,7 +72,7 @@ import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.t
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { splitShades } from "#web/components/social/create/create-colors.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { useHeldBlast, type HeldBlastTarget } from "#web/components/social/commit/use-held-blast.ts";
+import { useHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
 import { presalePreviewUrl, presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -1048,11 +1048,16 @@ function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   );
 }
 
-/** The commit bar while the sale takes commitments; reaching a target alone never closes this flow. */
-function CommitBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleDetail; now: number; commit?: SaleCommit }>) {
+/**
+ * The phone's bar while the sale takes commitments; reaching a target alone never closes this flow. A tap opens the
+ * commit dialog, where a visitor finds Sign in. Signed in it is also hold to blast (R3-13): a hold charges
+ * $50 → $1,000 within the wallet's USDC and commits on release through the one commit module.
+ */
+function CommitBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleDetail; now: number; commit: SaleCommit }>) {
   const sale = detail.presale;
   const funding = fundingState(detail, now);
   const gate = useSignInGate();
+  const held = useHeldBlast(funding.open && gate.signedIn && !gate.sessionPending ? heldTargetOfSale(sale) : null);
   if (!funding.open) return null;
   return (
     <div className={cx("m-commitbar onSale")}>
@@ -1060,64 +1065,20 @@ function CommitBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleDeta
         <b className={cx("num")}>{funding.label}</b>
         <span>Closes in <TimeLeft now={now} to={sale.end_ms} /></span>
       </span>
-      <BlastButton commit={commit} gate={gate} held={heldTargetOfSale(sale)} presaleId={sale.presale_id} label={`Commit ${sale.quote_symbol}`} />
+      <KitButton
+        aria-busy={held.blasting || undefined}
+        aria-label={held.ariaLabel}
+        className={held.className}
+        data-charge-level={held.chargeLevel}
+        onClick={() => commit.open(sale.presale_id)}
+        size="xl"
+        variant="primary"
+        wrap
+        {...held.holdProps}
+      >
+        {held.label(`Commit ${sale.quote_symbol}`)}
+      </KitButton>
     </div>
-  );
-}
-
-/**
- * The commit action. A visitor signs in first (the design's gate). A
- * signed-in viewer gets the commit dialog once one is registered (`commit`);
- * until the presale contract is live there is none, and the button stays
- * disabled with a plain reason, so nothing pretends to commit.
- *
- * Under the commit host it is also a hold-to-blast button (R3-13, `held`): a
- * tap opens the dialog as before; a hold charges $50 → $1,000 within the
- * wallet's USDC and commits on release through the one commit module.
- */
-export function BlastButton({
-  commit,
-  gate,
-  presaleId,
-  label,
-  large,
-  describedBy,
-  held: heldTarget,
-}: Readonly<{
-  commit?: SaleCommit;
-  gate: ReturnType<typeof useSignInGate>;
-  presaleId: string;
-  label: string;
-  large?: boolean;
-  describedBy?: string;
-  /** The sale, for hold to blast (`heldTargetOfSale`); without it the button only taps. */
-  held?: HeldBlastTarget;
-}>) {
-  const held = useHeldBlast(gate.signedIn && !gate.sessionPending && commit && heldTarget ? heldTarget : null);
-  if (!gate.signedIn && !commit && !gate.sessionPending) {
-    return (
-      <KitButtonLink block={large} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} size="xl" variant="primary" wrap>
-        {large ? "Sign in to commit" : label}
-      </KitButtonLink>
-    );
-  }
-  return (
-    <KitButton
-      aria-busy={held.blasting || undefined}
-      aria-describedby={commit ? undefined : describedBy}
-      aria-label={held.ariaLabel}
-      block={large}
-      className={held.className}
-      disabled={!commit}
-      onClick={() => commit?.open(presaleId)}
-      data-charge-level={held.chargeLevel}
-      size="xl"
-      variant="primary"
-      wrap
-      {...held.holdProps}
-    >
-      {held.label(label)}
-    </KitButton>
   );
 }
 
@@ -1576,7 +1537,7 @@ export function SaleView({
           {position}
           {board}
           <LiveCoinPromotions coin={promotedSale(sale)} />
-          <CommitBar commit={commit} detail={detail} now={now} />
+          {commit ? <CommitBar commit={commit} detail={detail} now={now} /> : null}
         </div>
       </div>
     </div>

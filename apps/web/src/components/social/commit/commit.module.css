@@ -308,8 +308,7 @@
 .optional { color: var(--muted); padding-top: 0.75rem; }
 .optional summary { font-weight: 400; flex-wrap: wrap; }
 .optional summary > span { font-size: 0.875rem; }
-.optional > :last-child { margin-top: 0.75rem; }
-.purchaseBody > .disclosure[aria-hidden] { pointer-events: none; }
+.optional > :not(summary):last-child { margin-top: 0.75rem; }
 @media (max-width: 380px) {
   .purchase .amtInput { font-size: 2rem; }
   .purchase .estimate { font-size: 1.625rem; }

@@ -13,7 +13,7 @@ import { commitErrorText } from "./commit-input";
 import type { CommitBlastInput } from "./CommitPanel";
 import { COMMIT_COIN_TYPES, commitQuoteUsd } from "./commit-view";
 
-export function saleQuoteCoin(sale: CommitSale, coins: readonly WalletCoinView[] = []): WalletCoinView {
+export function saleQuoteCoin(sale: Pick<CommitSale, "quoteCoin" | "quoteType" | "quoteDecimals">, coins: readonly WalletCoinView[] = []): WalletCoinView {
   const coinType = sale.quoteType ?? COMMIT_COIN_TYPES[sale.quoteCoin];
   const held = coins.find((coin) => coin.coinType === coinType);
   const base = PUBLIC_BASE_COINS.find((coin) => coin.coinType === coinType);
