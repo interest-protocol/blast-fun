@@ -103,7 +103,7 @@ export function OrderTicket({ id, amount, limit, dca, facts, failure, cancelled 
     notice={cancelled}
     locked={action.working !== null}
     action={orderAction(id, action)}
-    dock={dock && ((end) => dock(<div className={styles.end}>{end}</div>))}
+    dock={dock}
   />;
 }
 

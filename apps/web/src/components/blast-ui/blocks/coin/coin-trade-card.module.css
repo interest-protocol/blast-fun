@@ -14,7 +14,7 @@
 @media (max-width: 760px) { .card { --ticket-inset: 0px; } }
 
 /* A laptop's card is 240px inside: "Edit" leaves its pencil out there, so the percents stand apart beside the dollars. */
-@media (width > 760px) and (not (pointer: coarse)) { .card { --pick: 1.9375rem; --pick-edit: 2.125rem; --pick-pencil: none; } }
+@media (width > 760px) and (not (pointer: coarse)) { .card { --pick-edit: 2rem; --pick-pencil: none; } }
 
 /* Market · Limit · DCA keeps its row on every coin, so the amounts start at one height everywhere. */
 .modes { min-block-size: 3.25rem; }
