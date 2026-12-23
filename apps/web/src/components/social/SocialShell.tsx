@@ -2,7 +2,7 @@
 
 import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profileCallsignOf, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import dynamic from "next/dynamic";
 import { warmCoinPage } from "./bonding/coin-frame-code.ts";
 import { OpeningCoinPage } from "./bonding/coin-opening.tsx";
@@ -191,7 +191,7 @@ function SocialShellContent({
   trading = false,
   children,
 }: SocialShellProps) {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const home = isHomePath(pathname);
   const bridge = useBridge();
   useListTraversal(isHomePath);

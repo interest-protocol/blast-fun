@@ -24,12 +24,23 @@ const CASES: Record<string, Case> = {
   query: { path: "/competitions?ref=kai" },
   // A client navigation or prefetch: Next has already hidden `?_rsc=` and `rsc: 1` from the proxy.
   navigation: { path: "/competitions", headers: { "sec-fetch-dest": "empty" } },
-  twinDirect: { path: "/shared-page/feed" },
-  twinDirectSignedIn: { path: "/shared-page/feed", headers: { cookie: "privy-token=x" } },
-  twinPayload: { path: "/shared-page/feed.rsc" },
+  twinDirect: { path: "/shared-page/feed/wide" },
+  twinDirectSignedIn: { path: "/shared-page/feed/wide", headers: { cookie: "privy-token=x" } },
+  twinPayload: { path: "/shared-page/feed/wide.rsc" },
+  twinFolder: { path: "/shared-page/feed" },
   prefix: { path: "/shared-page" },
-  home: { path: "/" },
+  home: { path: "/", headers: { cookie: "__Host-blast_gate=x", referer: "https://x.example/", "x-nonce": "client", "sec-fetch-dest": "document" } },
+  homeHead: { path: "/", method: "HEAD" },
+  homePhone: { path: "/", headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148" } },
+  homePhoneHint: { path: "/", headers: { "sec-ch-ua-mobile": "?1" } },
   feed: { path: "/feed" },
+  homeMember: { path: "/", headers: { cookie: "blast_member=1" } },
+  homePrivy: { path: "/", headers: { cookie: "privy-token=x" } },
+  homeBearer: { path: "/", headers: { authorization: "Bearer x" } },
+  // A saved Home layout or preset is the device's own choice: strict page.
+  homePrefs: { path: "/", headers: { cookie: "blast.appHome.v2=x" } },
+  homeReferral: { path: "/?ref=kai" },
+  homeNavigation: { path: "/", headers: { "sec-fetch-dest": "empty" } },
   coin: { path: "/coin/0x2::sui::SUI" },
 };
 
@@ -96,8 +107,11 @@ function notFoundPage(answer: Answer, name: string) {
 }
 let off: Record<string, Answer>;
 let on: Record<string, Answer>;
-const PAGES = ["anonymous", "head", "member", "privy", "bearer", "query", "navigation", "home", "feed", "coin"];
-const TWIN_ADDRESSES = ["twinDirect", "twinDirectSignedIn", "twinPayload", "prefix"];
+const TWINLESS = ["anonymous", "head", "member", "privy", "bearer", "query", "navigation", "coin"];
+const HOME_STRICT = ["homeMember", "homePrivy", "homeBearer", "homePrefs", "homeReferral", "homeNavigation"];
+const HOME_TWINS = { home: "wide", homeHead: "wide", feed: "wide", homePhone: "phone", homePhoneHint: "phone" };
+const PAGES = [...TWINLESS, ...HOME_STRICT, ...Object.keys(HOME_TWINS)];
+const TWIN_ADDRESSES = ["twinDirectSignedIn", "twinPayload", "twinFolder", "prefix"];
 before(async () => {
   [off, on] = await Promise.all([throughProxy(undefined), throughProxy("home,competitions,coin")]);
 });
@@ -106,20 +120,37 @@ test("with the switch off, every page is built per visit with its own nonce and 
   for (const name of PAGES) assert.ok(hasNonce(off[name]!), name);
   // The competitions cases are served under the address asked for, never rewritten.
   for (const name of ["anonymous", "head", "member", "query", "navigation"]) assert.equal(off[name]!.next, true, name);
-  for (const name of TWIN_ADDRESSES) notFoundPage(off[name]!, name);
+  for (const name of ["twinDirect", ...TWIN_ADDRESSES]) notFoundPage(off[name]!, name);
 });
 
-/**
- * No family has a twin route today: the spike's `/bonding` twin went with the
- * V1 catalog page it copied. Until a family gets one, the switch can change
- * nothing, and every `/shared-page` address is a 404. `page-cache.test.ts`
- * keeps the rules a new twin has to meet.
- */
-test("with no twin, switching a family on changes nothing and the twin addresses stay 404", () => {
-  for (const name of PAGES) {
+test("with home on, an anonymous visit to / or /feed gets the twin for its device, with allowlisted headers, no nonce and a fresh gate cookie", () => {
+  for (const [name, layout] of Object.entries(HOME_TWINS)) {
+    const answer = on[name]!;
+    assert.equal(answer.rewrite, `${ORIGIN}/shared-page/feed/${layout}`, name);
+    assert.ok(!hasNonce(answer), name);
+    assert.match(answer.csp ?? "", /'unsafe-inline'/, name);
+    assert.equal(answer.forwardedCookie, null, `${name}: no cookie reaches the twin`);
+    assert.equal(answer.forwardedReferer, null, `${name}: no referer reaches the twin`);
+    assert.equal(answer.forwardedNonce, null, `${name}: a client-sent x-nonce never reaches the twin`);
+    assert.ok(answer.gateCookie, `${name}: the proxy still issues the gate cookie`);
+  }
+  // A rewrite that re-enters the proxy under the twin's address is served too.
+  assert.equal(on.twinDirect!.next, true);
+  assert.ok(!hasNonce(on.twinDirect!));
+});
+
+test("with home on, any credential, saved choice, query or client navigation keeps the strict page", () => {
+  for (const name of HOME_STRICT) {
+    assert.equal(on[name]!.rewrite, off[name]!.rewrite, name);
+    assert.ok(hasNonce(on[name]!), name);
+  }
+  for (const name of TWIN_ADDRESSES) notFoundPage(on[name]!, name);
+});
+
+test("a family with no twin keeps today's routing even when switched on", () => {
+  for (const name of TWINLESS) {
     assert.equal(on[name]!.rewrite, off[name]!.rewrite, name);
     assert.equal(on[name]!.next, off[name]!.next, name);
     assert.ok(hasNonce(on[name]!), name);
   }
-  for (const name of TWIN_ADDRESSES) notFoundPage(on[name]!, name);
 });

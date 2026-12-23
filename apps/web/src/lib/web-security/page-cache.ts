@@ -20,9 +20,6 @@ export type PageCacheFamily = (typeof PAGE_CACHE_FAMILIES)[number];
  */
 const RETIRED_FAMILIES: readonly string[] = ["bonding"];
 
-/** Internal prefix of the stored twins. Only the proxy's own rewrite serves one. */
-export const SHARED_PAGE_PREFIX = "/shared-page";
-
 /**
  * `BLAST_PAGE_CACHE`: a comma-separated list of families whose anonymous
  * requests go to a stored copy. Empty or unset turns every family off. An
@@ -51,24 +48,6 @@ const FAMILY_PATHS: readonly (readonly [PageCacheFamily, RegExp])[] = [
 /** The family a public page address belongs to, or null for every other path. */
 export function pageCacheFamily(pathname: string): PageCacheFamily | null {
   return FAMILY_PATHS.find(([, pattern]) => pattern.test(pathname))?.[0] ?? null;
-}
-
-/**
- * The stored twin of a public address, or null while the family has none.
- * No family has one on this branch: the spike's `/bonding` twin went with the
- * V1 bonding catalog page. Home's twin (`/shared-page/feed`) is on `main` and
- * arrives with the next merge. The proxy keeps serving twins, so a family's
- * twin route and its entry here are all a twin needs.
- */
-const TWINS: Readonly<Record<string, string>> = {};
-
-export function sharedPageTwin(pathname: string): string | null {
-  return TWINS[pathname] ?? null;
-}
-
-/** The public address of a twin path, or null when the path is no twin. */
-export function sharedPagePublicPath(pathname: string): string | null {
-  return Object.entries(TWINS).find(([, twin]) => twin === pathname)?.[0] ?? null;
 }
 
 /** Cookies a first-time visitor carries that no server render reads (3.1). */
