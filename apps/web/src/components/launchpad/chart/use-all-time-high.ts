@@ -153,8 +153,12 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
     if (!coinType || !known) return;
     // Held against the saved high as it is now, which can be newer than the one drawn. An undefined answer saves nothing.
     client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => {
-      const usd = high?.usd && dollarHigh(barsAtPar(readAtoms(drawn), high.par), opensAtTrade(drawn));
-      return high?.usd && usd && usd > high.usd ? { ...high, usd } : undefined;
+      const bars = readAtoms(drawn);
+      const usd = dollarHigh(barsAtPar(bars, high?.par), opensAtTrade(drawn));
+      if (!high?.usd || !usd || usd <= high.usd) return undefined;
+      const { par, ...raised } = high;
+      // A recorded price ends the count at par, so a later range without dollars cannot pass it.
+      return par && !bars.some((bar) => bar.rate) ? { ...raised, usd, par } : { ...raised, usd };
     });
   }, [client, coinType, drawn, known]);
 }

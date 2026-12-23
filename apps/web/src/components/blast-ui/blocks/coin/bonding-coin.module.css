@@ -2068,7 +2068,8 @@
     .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   }
   /* Liquidity, volume and holders move from the hidden header into the overview on hydration. A listed coin with only its volume there keeps one row. */
-  .page:is([data-bonding-coin], [data-legacy-coin]:has([data-header-facts] > :nth-child(2))) .marketChart:has([data-header-facts]) .marketStats .stats {
+  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats,
+  .page[data-legacy-coin]:has([data-header-facts] > :nth-child(2)) .marketChart:has([data-header-facts]) .marketStats .stats {
     grid-auto-rows: 1fr;
     &::before { content: ""; grid-column: span 3; }
   }
@@ -2076,7 +2077,8 @@
     grid-column: span 2;
   }
   @container (width < 44rem) {
-    .page:is([data-bonding-coin], [data-legacy-coin]:has([data-header-facts] > :nth-child(2))) .marketChart:has([data-header-facts]) .marketStats .stats {
+    .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats,
+    .page[data-legacy-coin]:has([data-header-facts] > :nth-child(2)) .marketChart:has([data-header-facts]) .marketStats .stats {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }

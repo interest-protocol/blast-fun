@@ -83,7 +83,9 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016 }, "its candle left the range");
   assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016 }, "no dollar price in the range");
   client.setQueryData(key, { price: "10", usd: .016, par: .002 });
-  assert.deepEqual(await after(candle(4, "9", null)), { price: "10", usd: .018, par: .002 }, "a history counted at par raises at par");
+  assert.deepEqual(await after(candle(4, "9", null)), { price: "10", usd: 9 * .002, par: .002 }, "a history counted at par raises at par");
+  assert.deepEqual(await after(candle(4, "9", "3")), { price: "10", usd: 9 * .003 }, "a recorded price leads");
+  assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: 9 * .003 }, "and is not passed at par");
   client.setQueryData(key, { price: "10", usd: .016 });
   const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
   assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003 }, "Live opened at a close carried in from before");
