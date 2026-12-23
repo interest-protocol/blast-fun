@@ -42,7 +42,7 @@ export type SocialExplorer = (typeof SOCIAL_EXPLORERS)[number];
 export const DEFAULT_SOCIAL_EXPLORER: SocialExplorer = "suiscan";
 
 /**
- * The notification switches, in the design's order: "Opens soon", "80%
+ * The notification switches, in the design's order: "Sale opens", "80%
  * filled", "Last hour", "Funded", "Claims open", "Unlocks", "People you
  * follow", "Up since your call".
  */

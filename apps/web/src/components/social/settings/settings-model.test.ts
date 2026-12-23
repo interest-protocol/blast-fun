@@ -35,7 +35,7 @@ const SETTINGS: SocialSettingsResponse = {
 test("UI-07: the eight notification rows, in the design's order and words, one per stored switch", () => {
   assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), [...NOTIFICATION_PREFERENCE_KEYS]);
   assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), [
-    "Opens soon", "80% filled", "Last hour", "Funded", "Claims open", "Unlocks", "People you follow", "Up since your call",
+    "Sale opens", "80% filled", "Last hour", "Funded", "Claims open", "Unlocks", "People you follow", "Up since your call",
   ]);
 });
 

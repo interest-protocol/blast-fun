@@ -54,6 +54,7 @@ export async function follow(
   );
 }
 
+/** A followed sale is one follow, whichever list holds it (`watchlist/store.ts`), so both let go of it. */
 export async function unfollow(
   social: Social,
   followerId: string,
@@ -65,4 +66,11 @@ export async function unfollow(
     "DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = $2 AND target_id = $3",
     [followerId, kind, targetId],
   );
+  if (kind === "presale") {
+    await social.write(
+      "social_watchlist",
+      "DELETE FROM social_watchlist WHERE account_id = $1 AND presale_id = $2",
+      [followerId, targetId],
+    );
+  }
 }

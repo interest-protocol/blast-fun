@@ -144,10 +144,19 @@ export async function readWatchlistEntries(
   };
 }
 
-/** Every saved key, sales and curve coins, newest first. */
+/**
+ * Every followed coin's key, sales and curve coins, newest first. A sale followed from the production sale page is a
+ * `social_follows` row: it is the same follow, so it counts here once and `unstar` takes it away.
+ */
 const KEYS_SQL = `
-  SELECT presale_id FROM social_watchlist w WHERE account_id = $1::uuid AND ${visibleKey}
-  ORDER BY created_at DESC, presale_id DESC
+  SELECT k.presale_id FROM (
+    SELECT w.presale_id, w.created_at FROM social_watchlist w WHERE w.account_id = $1::uuid AND ${visibleKey}
+    UNION ALL
+    SELECT f.target_id, f.created_at FROM social_follows f
+    WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'presale' AND ${visibleSale("f.target_id")}
+  ) AS k
+  GROUP BY k.presale_id
+  ORDER BY min(k.created_at) DESC, k.presale_id DESC
   LIMIT ${SOCIAL_WATCHLIST_LIMIT}`;
 
 /** One page of the watchlist's sales with each presale's list summary, exactly as the route answers it. */
@@ -278,4 +287,11 @@ export async function unstar(social: Social, accountId: string, presaleId: strin
     "DELETE FROM social_watchlist WHERE account_id = $1 AND presale_id = $2",
     [accountId, presaleId],
   );
+  if (!isCoinKey(presaleId)) {
+    await social.write(
+      "social_follows",
+      "DELETE FROM social_follows WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = $2",
+      [accountId, presaleId],
+    );
+  }
 }

@@ -117,7 +117,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       ]);
     }
     const follow = (follower: string, kind: "account" | "presale", target: string) =>
-      admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source) VALUES ($1, $2, $3, 'user')", [follower, kind, target]);
+      admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source, created_at) VALUES ($1, $2, $3, 'user', $4)", [follower, kind, target, new Date(NOW - 20 * DAY)]);
     await follow(ACCOUNTS.kai.id, "account", ACCOUNTS.mira.id);
     await follow(ACCOUNTS.kai.id, "account", ACCOUNTS.hidden.id);
     await follow(ACCOUNTS.nadia.id, "account", ACCOUNTS.mira.id);
@@ -130,8 +130,8 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     await seedChainRead(admin, {
       presales: [
         presale(P1, "Meridian", "MRDN"),
-        presale(P2, "Sable", "SABL", { lifecycle: "pending", start_ms: NOW + 30 * 60_000, end_ms: NOW + 10 * DAY }),
-        presale(P_SCHEDULED, "Ondine", "ONDN", { lifecycle: "open", start_ms: NOW + 40 * 60_000, end_ms: NOW + 10 * DAY }),
+        presale(P2, "Sable", "SABL", { lifecycle: "pending", start_ms: 0, end_ms: 0 }),
+        presale(P_SCHEDULED, "Ondine", "ONDN", { lifecycle: "open", start_ms: NOW - 5 * 60_000, end_ms: NOW + 10 * DAY }),
         presale(P3, "Cobalt", "CBLT", { lifecycle: "funded", total_commitments: "1250000000", end_ms: NOW - HOUR }),
         presale(P4, "Tidal", "TIDE", { end_ms: NOW + 30 * 60_000, total_commitments: "730000000" }),
       ],
@@ -250,10 +250,9 @@ test("UI-13: notifications are generated once per recipient and event, within th
       `kai|follow:${activityId(miraBig)}`,
       `kai|soon:${P4}:closes`,
       `bob|unlock:${P3}:${NOW + 7 * DAY - 30 * 60_000}`,
-      `kai|soon:${P2}:opens`,
       `kai|soon:${P_SCHEDULED}:opens`,
       `kai|unlock:${P3}:${NOW + 7 * DAY - 30 * 60_000}`,
-    ].sort(), "the private actor is never named, Nadia's switches are off, history and the 1,100 commit are not read, the old row is gone");
+    ].sort(), "only backers hear of the milestones, a sale not shared yet has not opened, the private actor is never named, Nadia's switches are off, history and the 1,100 commit are not read, the old row is gone");
     const rows = await stored(admin);
     const followRow = rows.find((row) => row.kind === "follow")!;
     assert.deepEqual(followRow.data, { usd: "2000" });
@@ -303,6 +302,50 @@ test("UI-13: notifications are generated once per recipient and event, within th
     await restarted.release();
   }));
 
+test("Following a coin sends one alert when its sale opens, from either follow list, and nothing else during the raise", { skip }, () =>
+  withDatabase(async ({ admin, worker }) => {
+    const { kai, bob, nadia, mira } = ACCOUNTS;
+    const opening = hex("0be1");
+    const early = new Date(NOW - 5 * DAY);
+    const save = (account: string, at: Date) =>
+      admin.query("INSERT INTO social_watchlist (account_id, presale_id, created_at) VALUES ($1, $2, $3)", [account, opening, at]);
+    const follow = (account: string, at: Date) =>
+      admin.query("INSERT INTO social_follows (follower_account_id, target_kind, target_id, source, created_at) VALUES ($1, 'presale', $2, 'user', $3)", [account, opening, at]);
+    await seedChainRead(admin, { presales: [presale(opening, "Harbor", "HRBR", { lifecycle: "pending", start_ms: 0, end_ms: 0 })] });
+    // Kai follows by the icon and by the older button, Bob by the icon, Nadia unfollows before the sale opens.
+    await save(kai.id, early);
+    await follow(kai.id, early);
+    await save(bob.id, early);
+    await save(nadia.id, early);
+    await admin.query("DELETE FROM social_watchlist WHERE account_id = $1", [nadia.id]);
+    const first = worker();
+    await first.runPass();
+    const opened = async () => (await stored(admin)).filter((row) => row.source_key.includes(opening));
+
+    // Shared with its start still ahead: nothing yet, not even an hour before.
+    const start = NOW - 60 * 60_000;
+    await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle = 'open', start_ms = $2, end_ms = $3 WHERE presale_id = $1", [opening, start, NOW + 3 * DAY]);
+    await admin.query(advanceWatermark(1_010, 90 * 60_000, "presale"));
+    await drain(first);
+    assert.deepEqual(await opened(), []);
+
+    // Mira follows once it is open: she saw it open.
+    await save(mira.id, new Date(start + 60_000));
+    await admin.query(advanceWatermark(1_050, 0, "presale"));
+    await drain(first);
+    const expected = [`bob|soon:${opening}:opens`, `kai|soon:${opening}:opens`];
+    assert.deepEqual(keysOf(await opened()), expected);
+    assert.deepEqual((await opened())[0]!.data, { at: "open" });
+
+    // A second server, or a restart with an older cursor, sends nothing twice.
+    await first.release();
+    await admin.query("UPDATE social_worker_state SET value = jsonb_build_object('ms', $1::bigint) WHERE name = 'notify-clock'", [NOW - 3 * HOUR]);
+    const second = worker();
+    await drain(second);
+    assert.deepEqual(keysOf(await opened()), expected);
+    await second.release();
+  }));
+
 test("UI-13: the routes page, count and mark read the caller's own notifications only", { skip }, () =>
   withDatabase(async ({ admin, routes, worker }) => {
     const w = worker();
@@ -331,7 +374,7 @@ test("UI-13: the routes page, count and mark read the caller's own notifications
     const milestone = byKind("fill").find((item) => item.title.includes("backers"))!;
     assert.equal(milestone.title, "Meridian passed 10 backers");
     assert.equal(milestone.sub, "You have $100 in · 8 hours remained when sent");
-    assert.equal(byKind("soon").find((item) => item.title.startsWith("Sable"))?.sub, "You asked to be notified");
+    assert.equal(byKind("soon").find((item) => item.title.startsWith("Ondine"))?.title, "Ondine is open");
     assert.deepEqual(byKind("soon").find((item) => item.title.startsWith("Last hour"))?.sub, "You have $250 in · 73% filled");
     assert.match(byKind("unlock")[0]!.title, /^Cobalt team unlock in (7|6) days$/);
     assert.equal(byKind("unlock")[0]!.sub, "Linear over 365 d from launch");

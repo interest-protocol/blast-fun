@@ -181,6 +181,10 @@ test("T-009-AC-1 (AC-033): PUT twice then DELETE twice on both kinds is 204 each
       await noContent(await send("DELETE", path, kai.did), `${kind} DELETE 2`);
       assert.deepEqual(await followsOf(admin, kai.id), []);
     }
+    // The older button lets go of a sale the icon followed too.
+    await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [kai.id, FIXTURE_PRESALE_ID]);
+    await noContent(await send("DELETE", presalePath(FIXTURE_PRESALE_ID), kai.did), "DELETE of an icon follow");
+    assert.equal((await admin.query("SELECT 1 FROM social_watchlist WHERE account_id = $1", [kai.id])).rowCount, 0);
     // Ten concurrent PUTs of one target still store one row.
     const racers = await Promise.all(Array.from({ length: 10 }, () => send("PUT", presalePath(FIXTURE_PRESALE_ID), kai.did)));
     for (const [n, response] of racers.entries()) await noContent(response, `racer ${n}`);

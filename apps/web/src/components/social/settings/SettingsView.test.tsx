@@ -63,7 +63,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   const html = view();
   assert.deepEqual(headings(html), ORDER);
   assert.deepEqual(switches(html), [
-    ["Opens soon", "true"],
+    ["Sale opens", "true"],
     ["80% filled", "true"],
     ["Last hour", "true"],
     ["Funded", "true"],

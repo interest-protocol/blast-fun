@@ -31,16 +31,17 @@ import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts
  * - `notify-activity`: new `presale_commit` activity in total order
  *   `(checkpoint, tx_slot, event_slot, part)`, at most `batchSize` commits a
  *   pass. `follow` to the actor's followers when the naming rule names the
- *   actor at the commit; `fill` to the sale's followers and backers when the
- *   commit takes the backers count exactly to a `participant_milestones`
- *   value, or the raised total across 80% of the target.
+ *   actor at the commit; `fill` to the sale's backers when the commit takes
+ *   the backers count exactly to a `participant_milestones` value, or the
+ *   raised total across 80% of the target.
  * - `notify-lifecycle`: new `chain_read_v1.presale_lifecycle` rows: `funded`
  *   to backers; `migrated` / `cancelled` → `claim` to backers with an
  *   unclaimed position.
- * - `notify-clock`: the chain clock (the watermark's time) passing an hour
- *   before a pending sale's start (`soon` to followers), an hour before an
- *   open sale's end (`soon` to backers) and the unlock lead before a team
- *   vesting's first unlock, when its cliff ends (`unlock` to backers).
+ * - `notify-clock`: the chain clock (the watermark's time) passing a sale's
+ *   start (`soon` to the coin's followers, the only alert the raise sends
+ *   them: Jose, 2026-12-23), an hour before an open sale's end (`soon` to
+ *   backers) and the unlock lead before a team vesting's first unlock, when
+ *   its cliff ends (`unlock` to backers).
  * - `notify-calls` (market pipeline): a trading USDC sale's coin rising past
  *   `CALL_UP_THRESHOLDS` over the sale's entry price (net raise ÷ tokens
  *   delivered, from a sample of its claims: the price a profile's call shows,
@@ -89,6 +90,8 @@ export type NotificationStepsConfig = Readonly<{
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
+/** How far behind the clock's cursor an opening is still looked for: a sale shared to open at once is indexed after its start. */
+const OPENED_LATE_MS = 10 * 60_000;
 const RETENTION_EVERY_MS = 10 * 60_000;
 const RETENTION_BATCH = 10_000;
 /** An activity position past any slot in a checkpoint. */
@@ -120,27 +123,21 @@ const BATCH_END = `
   OFFSET $7::int - 1 LIMIT 1`;
 
 /**
- * The followers of `$presale` and its backers (sum of commitments), as
- * `(account_id, commitment)`. Each backer wallet's owner is one indexed
- * lookup (`social_wallet_owners` filtered by address reaches every source's
- * address index), never the whole view joined per sale.
+ * The backers of `$presale` as `(account_id, commitment)`, the commitment
+ * summed over their wallets. Each wallet's owner is one indexed lookup
+ * (`social_wallet_owners` filtered by address reaches every source's address
+ * index), never the whole view joined per sale.
  */
-function audience(presale: string, include: Readonly<{ followers: boolean; unclaimedOnly?: boolean }>): string {
-  const followers = include.followers
-    ? `SELECT f.follower_account_id AS account_id, 0::numeric AS commitment
-       FROM social_follows f WHERE f.target_kind = 'presale' AND f.target_id = ${presale}
-       UNION ALL `
-    : "";
-  return `(SELECT who.account_id, sum(who.commitment) AS commitment FROM (
-      ${followers}SELECT o.account_id, pp.commitment
+function backers(presale: string, unclaimedOnly = false): string {
+  return `(SELECT o.account_id, sum(pp.commitment) AS commitment
       FROM chain_read_v1.presale_positions pp
       CROSS JOIN LATERAL (SELECT ow.account_id FROM social_wallet_owners ow WHERE ow.address = pp.wallet OFFSET 0) AS o
-      WHERE pp.presale_id = ${presale} AND pp.commitment > 0${include.unclaimedOnly ? " AND pp.claim_digest IS NULL" : ""}
-    ) AS who GROUP BY who.account_id)`;
+      WHERE pp.presale_id = ${presale} AND pp.commitment > 0${unclaimedOnly ? " AND pp.claim_digest IS NULL" : ""}
+      GROUP BY o.account_id)`;
 }
 
-/** `{c: atoms}` for a backer, nothing for a follower who has not committed. */
-const MINE = `CASE WHEN r.commitment > 0 THEN jsonb_build_object('c', r.commitment::text) ELSE '{}'::jsonb END`;
+/** `{c: atoms}`: what the backer has in the sale. */
+const MINE = `jsonb_build_object('c', r.commitment::text)`;
 
 const INSERT = `INSERT INTO social_notifications (account_id, kind, source_key, presale_id, actor_account_id, entry_id, occurred_at_ms, data)`;
 const DEDUPE = "ON CONFLICT (account_id, source_key) DO NOTHING";
@@ -175,7 +172,8 @@ const FOLLOW_INSERT = `${INSERT}
 /**
  * Backer-count and 80% milestones of the batch: the crossing events are
  * materialized first (one per sale and milestone, the earliest commit), then
- * each event's audience (followers and backers) is read once.
+ * each event's backers are read once. Followers do not hear of them: a
+ * followed coin sends one alert during its raise, when the sale opens.
  */
 const FILL_INSERT = `${INSERT}
   WITH events AS MATERIALIZED (
@@ -200,7 +198,7 @@ const FILL_INSERT = `${INSERT}
   )
   SELECT r.account_id, 'fill', ev.source_key, ev.presale_id, NULL, ev.entry_id, ev.occurred_at_ms, ev.data || ${MINE}
   FROM events ev
-  CROSS JOIN LATERAL ${audience("ev.presale_id", { followers: true })} AS r
+  CROSS JOIN LATERAL ${backers("ev.presale_id")} AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE COALESCE(pref.almost_full, true)
   ${DEDUPE}`;
@@ -208,7 +206,7 @@ const FILL_INSERT = `${INSERT}
 const FUNDED_INSERT = `${INSERT}
   SELECT r.account_id, 'funded', 'funded:' || l.presale_id, l.presale_id, NULL, 'l:' || l.presale_id || ':funded', l.timestamp_ms, ${MINE}
   FROM chain_read_v1.presale_lifecycle l
-  CROSS JOIN LATERAL ${audience("l.presale_id", { followers: false })} AS r
+  CROSS JOIN LATERAL ${backers("l.presale_id")} AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE l.state = 'funded' AND l.checkpoint > $1::bigint AND l.checkpoint <= $2::bigint AND COALESCE(pref.funded, true)
   ${DEDUPE}`;
@@ -217,24 +215,37 @@ const CLAIM_INSERT = `${INSERT}
   SELECT r.account_id, 'claim', 'claim:' || l.presale_id, l.presale_id, NULL, 'l:' || l.presale_id || ':' || l.state, l.timestamp_ms,
     jsonb_build_object('refund', l.state = 'cancelled') || ${MINE}
   FROM chain_read_v1.presale_lifecycle l
-  CROSS JOIN LATERAL ${audience("l.presale_id", { followers: false, unclaimedOnly: true })} AS r
+  CROSS JOIN LATERAL ${backers("l.presale_id", true)} AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE l.state IN ('migrated', 'cancelled') AND l.checkpoint > $1::bigint AND l.checkpoint <= $2::bigint
     AND COALESCE(pref.claims_open, true)
   ${DEDUPE}`;
 
 /**
- * The chain clock passed (`$1`, `$2`]: an hour before a followed sale opens, pending or shared with its scheduled
- * start still ahead (`open` from the share, taking commitments only from `start_ms`).
+ * The chain clock passed (`$1`, `$2`]: a followed sale opened and still takes
+ * commitments, to everybody who followed it before it did. A sale shared to
+ * open at once reaches the index just after its start, so the window reaches
+ * `OPENED_LATE_MS` further back; the key keeps it to one alert.
+ *
+ * A follow is a row of either list: the coin's icon writes
+ * `social_watchlist`, the production sale page still writes `social_follows`.
+ * The key is the one the alert an hour before used, so a sale announced by
+ * that is not announced again.
  */
 const OPENS_INSERT = `${INSERT}
-  SELECT f.follower_account_id, 'soon', 'soon:' || p.presale_id || ':opens', p.presale_id, NULL, NULL,
-    p.start_ms - ${HOUR_MS}, jsonb_build_object('at', 'opens')
+  SELECT f.account_id, 'soon', 'soon:' || p.presale_id || ':opens', p.presale_id, NULL, NULL,
+    p.start_ms, jsonb_build_object('at', 'open')
   FROM ${SHOWN_PRESALES} p
-  JOIN social_follows f ON f.target_kind = 'presale' AND f.target_id = p.presale_id
-  LEFT JOIN social_notification_preferences pref ON pref.account_id = f.follower_account_id
-  WHERE p.lifecycle IN ('pending', 'open') AND p.start_ms - ${HOUR_MS} > $1::bigint AND p.start_ms - ${HOUR_MS} <= $2::bigint
-    AND p.start_ms > $2::bigint AND COALESCE(pref.opens_soon, true)
+  CROSS JOIN LATERAL (
+    SELECT w.account_id FROM social_watchlist w
+    WHERE w.presale_id = p.presale_id AND w.created_at <= to_timestamp(p.start_ms / 1000.0)
+    UNION
+    SELECT s.follower_account_id FROM social_follows s
+    WHERE s.target_kind = 'presale' AND s.target_id = p.presale_id AND s.created_at <= to_timestamp(p.start_ms / 1000.0)
+  ) AS f
+  LEFT JOIN social_notification_preferences pref ON pref.account_id = f.account_id
+  WHERE p.lifecycle = 'open' AND p.start_ms > $1::bigint - ${OPENED_LATE_MS} AND p.start_ms <= $2::bigint
+    AND p.end_ms > $2::bigint AND COALESCE(pref.opens_soon, true)
   ${DEDUPE}`;
 
 /** An hour before a backed open sale closes. */
@@ -242,7 +253,7 @@ const CLOSES_INSERT = `${INSERT}
   SELECT r.account_id, 'soon', 'soon:' || p.presale_id || ':closes', p.presale_id, NULL, NULL,
     p.end_ms - ${HOUR_MS}, jsonb_build_object('at', 'closes') || ${MINE}
   FROM ${SHOWN_PRESALES} p
-  CROSS JOIN LATERAL ${audience("p.presale_id", { followers: false })} AS r
+  CROSS JOIN LATERAL ${backers("p.presale_id")} AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE p.lifecycle = 'open' AND p.end_ms - ${HOUR_MS} > $1::bigint AND p.end_ms - ${HOUR_MS} <= $2::bigint
     AND p.end_ms > $2::bigint AND COALESCE(pref.last_hour, true)
@@ -267,7 +278,7 @@ const UNLOCK_INSERT = `${INSERT}
       AND vs.start_ms + vs.cliff_ms > $2::bigint
     GROUP BY vs.presale_id, vs.start_ms + vs.cliff_ms
   ) AS v
-  CROSS JOIN LATERAL ${audience("v.presale_id", { followers: false })} AS r
+  CROSS JOIN LATERAL ${backers("v.presale_id")} AS r
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE COALESCE(pref.unlocks, true)
   ${DEDUPE}`;

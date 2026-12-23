@@ -16,7 +16,7 @@ import { SETTINGS_PATH, pageLabel, profileCallsignOf } from "#web/components/bla
 
 /** The notification switches, in the design's order, with their title and line. */
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
-  { key: "opens_soon", title: "Opens soon" },
+  { key: "opens_soon", title: "Sale opens" },
   { key: "almost_full", title: "80% filled" },
   { key: "last_hour", title: "Last hour" },
   { key: "funded", title: "Funded" },
