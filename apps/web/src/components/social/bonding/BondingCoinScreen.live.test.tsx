@@ -150,6 +150,7 @@ test("both coin price consumers show the best known close at once, and after the
   const held = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector('strong[aria-hidden="true"]')?.textContent;
   const values = () => [header(), container.querySelector("output")?.textContent];
   const timing = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("[data-timing-state]");
+  const shareWaits = () => container.querySelector('button[aria-label^="Share card"]')?.getAttribute("aria-disabled");
   await render(checkpoint);
   assert.deepEqual(values(), [WAITING, "—"]);
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
@@ -166,6 +167,7 @@ test("both coin price consumers show the best known close at once, and after the
   assert.match(shown ?? "", /[1-9]/);
   assert.equal(values()[1], "1.25");
   assert.equal(held(), undefined);
+  assert.equal(shareWaits(), null);
   // A routine page refresh does not hide it.
   await render(checkpoint + 1);
   assert.equal(header(), shown);
@@ -174,6 +176,10 @@ test("both coin price consumers show the best known close at once, and after the
   await act(async () => noteOwnTrade(page.launchId, checkpoint + 2));
   assert.deepEqual(values(), [WAITING, "—"]);
   assert.equal(held(), shown);
+  // The card keeps the figures it opens with, so it waits too: it read the page's price from before the trade.
+  assert.equal(shareWaits(), "true");
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Share card"]')!.click());
+  assert.equal(document.querySelector('[role="dialog"]'), null);
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { price: null, provenance: { ...curve.provenance, checkpoint: checkpoint + 1 } }));
   assert.equal(timing()?.getAttribute("data-timing-state"), "pending");
@@ -181,6 +187,7 @@ test("both coin price consumers show the best known close at once, and after the
   assert.match(header() ?? "", /[1-9]/);
   assert.equal(values()[1], "1.5");
   assert.equal(held(), undefined);
+  assert.equal(shareWaits(), null);
 });
 
 test("curve progress advances and a delayed trade or page read cannot undo the buy", async (t) => {

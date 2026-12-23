@@ -210,13 +210,17 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
  * offers one, else copies the coin link; Download saves the PNG. The PNG is drawn ahead so Share runs
  * inside the press, as Safari requires.
  */
-export function CoinShare({ model, risk = null, triggerClassName }: Readonly<{ model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string }>) {
+export function CoinShare({ model, risk = null, waiting = false, triggerClassName }: Readonly<{
+  model: CoinShareModel; risk?: CoinRiskModel | null; triggerClassName?: string;
+  /** The page waits for a newer price: the button dims, and a sheet already open stays. */
+  waiting?: boolean;
+}>) {
   const phone = usePhoneLayout();
   const sheet = useShareSheet(model, risk);
   const { shown, card, riskCard, logo, ref } = sheet;
   return <>
     <HoverTip say={`Share card: $${model.symbol}`}>
-      <IconButton className={triggerClassName} size="xs" aria-label={`Share card: $${model.symbol}`} aria-haspopup="dialog" onClick={sheet.open}>
+      <IconButton className={triggerClassName} size="xs" aria-label={`Share card: $${model.symbol}`} aria-haspopup="dialog" aria-disabled={waiting || undefined} onClick={waiting ? undefined : sheet.open}>
         <ShareIcon />
       </IconButton>
     </HoverTip>

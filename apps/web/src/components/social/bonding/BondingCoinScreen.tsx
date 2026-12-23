@@ -894,6 +894,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
     live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const share = currency?.reading ? null : shareModel(page, view, details, price?.price, currency?.rate);
+  const sharePending = useSharePending(priceRead, currency?.reading === true);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
@@ -910,7 +911,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
-          share={share} sharePending={currency?.reading} risk={risk} />}
+          share={share} sharePending={sharePending} risk={risk} />}
         price={<MarketPrice priced={poolKey !== null} units={units} read={priceRead} tradeId={tradeId ? livePriceCursor(price) : null}
           facts={inHeader ? <CoinHeaderFacts view={view} streamed={live.stats} graduated={graduated} price={price?.price} tradeId={tradeId} /> : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
@@ -936,6 +937,15 @@ function curveGraduation(graduated: boolean, lifecycle: string | null, view: Vie
 function useHeaderFactsShown(chart: ReactNode) {
   const narrow = useNarrowCoin();
   return !!chart && !narrow;
+}
+
+/**
+ * Whether the share card, which keeps the figures it opens with, waits: for the quote's rate, or with the headline
+ * for a price that includes the viewer's own trade.
+ */
+function useSharePending(read: ChartPriceRead | null, rateReading: boolean): boolean {
+  const lastPrice = useLastPrice(read?.price);
+  return rateReading || (read === null && lastPrice !== null);
 }
 
 /** The share card's facts, from the figures the page already shows. */
