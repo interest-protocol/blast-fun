@@ -1615,7 +1615,15 @@ export async function readHomeDiscover(db: ReadableDatabase, query: DiscoverQuer
     )
     // An old keyset's page seats no paid coin, so it marks none.
     : { start: undefined, ...pageOf(eligible, query.sort, cursor, query.limit, query.page) };
-  const assembled = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
+  const [rows, liquidity] = await Promise.all([
+    readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window }),
+    // Reserves are a pool's latest row only, and the base may be older than it: bound by the base's checkpoint, a coin
+    // that just traded would lose its figure. So they are read as of now.
+    context.includePoolLiquidity
+      ? readCoinLiquidity(db, page.map(({ facts }) => facts), { marketCheckpoint: Number.MAX_SAFE_INTEGER, marketClockMs: context.nowMs }, context.trackedPoolMarket)
+      : undefined,
+  ]);
+  const assembled = liquidity ? rows.map(liquidity) : rows;
   const coins = start === undefined ? assembled : withPaidSpots(assembled, start, paidUntil);
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,
@@ -1667,7 +1675,7 @@ export async function readHomeCoinsByIds(
   const highCoin = context.includeRecordedHigh && tradesVisible && found.length === 1 ? found[0]?.facts : undefined;
   const [rows, liquidity, high] = await Promise.all([
     step("assemble", () => assembleCoins(db, { read: "home_coins", candidates: found, sides, span, bounds, kinds, actors, scope: "pool", context })),
-    context.includePoolLiquidity ? readCoinLiquidity(db, found.map((item) => item.facts), bounds) : undefined,
+    context.includePoolLiquidity ? readCoinLiquidity(db, found.map((item) => item.facts), bounds, context.trackedPoolMarket) : undefined,
     highCoin && !highCoin.tracked_pool_only ? readRecordedHigh(db, highCoin.coin_type, bounds) : undefined,
   ]);
   const coins = rows.map((row) => {

@@ -192,6 +192,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   };
   const context = (ctx: SocialRequestContext) => ({ nowMs: now(), hiddenKinds: ctx.hiddenKinds, terms, trackedPoolLaunches });
   const wantsMobileMarket = (params: URLSearchParams) => params.get(HOME_MOBILE_MARKET_PARAM) === "1";
+  /** The row's pool liquidity: asked for with the market figures by `live_metrics=1`, alike on Discover and the by-ids read. */
+  const wantsPoolLiquidity = (params: URLSearchParams) => wantsMobileMarket(params) && params.get("live_metrics") === "1";
   const marketOptions = (params: URLSearchParams) => ({
     includeMobileMarket: wantsMobileMarket(params),
     includeLiveInputs: wantsMobileMarket(params) && params.get("live_inputs") === "1",
@@ -306,18 +308,19 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
       const market = marketOptions(params);
       const details = detailOptions(params, query.window, market);
+      const includePoolLiquidity = wantsPoolLiquidity(params);
       // With live curves listed, a paid coin the list leaves out has no trade in the window, so it can never outrank the first place somebody earned.
       const includePromoted = params.get(HOME_PROMOTED_PARAM) === "1" && includePresales && takesPaidSpots(query) && promotedSpotsRead();
       const ctxRead = {
         ...context(ctx), ...market, ...details.options,
-        includePromoted, trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
+        includePoolLiquidity, includePromoted, trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
       };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
         return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt), trendingPages);
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key, ...(includePromoted ? [HOME_PROMOTED_PARAM] : [])]);
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key, ...(includePoolLiquidity ? ["pool_liquidity"] : []), ...(includePromoted ? [HOME_PROMOTED_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**
@@ -355,7 +358,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const holderLimit = parseHolderLimit(params, ids.length);
       const market = marketOptions(params);
       const details = detailOptions(params, window, market);
-      const includePoolLiquidity = market.includeMobileMarket && params.get("live_metrics") === "1";
+      const includePoolLiquidity = wantsPoolLiquidity(params);
       const includeRecordedHigh = includePoolLiquidity && ids.length === 1 && params.get("recorded_high") === "1";
       const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, includePoolLiquidity, includeRecordedHigh,
         trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(ids.length === 1 ? ids[0] : undefined)) };
