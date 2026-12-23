@@ -202,6 +202,14 @@ test("a press does nothing when the amount or address it would send changed unde
     assert.deepEqual(view.ran, []);
   }
   view.pause();
+  await view.draw({ terms: "SUI 2 0xb" });
+  const [lift, click] = up(2);
+  await view.send(down(2), lift!);
+  await view.draw({ terms: "SUI 5 0xb" });
+  await view.settle(1_000);
+  await view.send(click!);
+  assert.deepEqual(view.ran, [], "a click so late that its press is forgotten");
+  view.pause();
   await view.press();
   assert.deepEqual(view.ran, ["trade"], "the next press sends what it shows");
 });

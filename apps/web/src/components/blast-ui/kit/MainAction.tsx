@@ -161,7 +161,8 @@ function usePress(act: Act | null, { asPressed, terms }: Readonly<{ asPressed: b
       lastClickAt = timeStamp;
       if (behind.some((press) => press.kind !== kind || press.offer !== offer)) return;
       // Which press this click ends is not known, so neither is what was on screen when it began. Only a screen reader's click has no press.
-      if (asPressed && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
+      const exact = asPressed || terms !== "";
+      if (exact && behind.length !== 1 && (detail > 0 || behind.length > 1)) return;
       const run = asPressed ? behind[0]?.run : null;
       (run ?? act.run)();
     },

@@ -177,12 +177,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     };
   }
 
+  const lookUpAgain = () => {
+    setLookup(null);
+    setLookups((n) => n + 1);
+  };
   const form = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending, failure }, {
     focus: focusWithdrawField,
-    retryName: () => {
-      setLookup(null);
-      setLookups((n) => n + 1);
-    },
+    retryName: lookUpAgain,
   });
   const busy = count > 0 || sending;
   const max = maxWithdrawAtoms(coin, fee);
@@ -261,8 +262,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent, prefe
     onTo: (text) => {
       if (busy) return;
       setTo(text);
-      // A name typed again is looked up again: its owner may have moved it meanwhile.
-      if (nameToLookUp(text) !== name) setLookup(null);
+      // A name entered again, even the same one, is looked up again: its owner may have moved it meanwhile.
+      lookUpAgain();
       setFailure(null);
     },
     toBad: form.toBad,

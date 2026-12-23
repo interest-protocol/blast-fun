@@ -169,24 +169,25 @@ test("a name that did not load is looked up again from the button, and only a pr
   assert.deepEqual(send.mock.calls.map(({ arguments: [coin, atoms, to] }) => [coin.symbol, atoms, to]), [["SUI", 2_000_000_000n, "0x" + "c".repeat(64)]]);
 });
 
-test("a name typed again waits for its own answer, and never sends to the address it had before", async (t) => {
-  const { button, form, press, send } = await ready(t);
-  const asked = lookups.length;
-  const type = (name: string) => act(async () => form().onTo(name));
-  await type("pal.sui");
-  await waitFor(() => lookups.length === asked + 1, "the first lookup");
-  await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
-  assert.ok(!isOff(button()));
-  await type("pal.su");
-  await type("pal.sui");
-  assert.ok(isOff(button()));
-  await press();
-  assert.equal(send.mock.callCount(), 0);
-  await waitFor(() => lookups.length === asked + 2, "the second lookup");
-  await act(async () => lookups[asked + 1]!.answer("0x" + "d".repeat(64)));
-  await press();
-  assert.deepEqual(send.mock.calls.map(({ arguments: [, , to] }) => to), ["0x" + "d".repeat(64)]);
-});
+for (const [how, typed] of [["typed", ["pal.su", "pal.sui"]], ["pasted", ["pal.sui"]]] as const) {
+  test(`a name ${how} again waits for its own answer, and never sends to the address it had before`, async (t) => {
+    const { button, form, press, send } = await ready(t);
+    const asked = lookups.length;
+    const enter = (name: string) => act(async () => form().onTo(name));
+    await enter("pal.sui");
+    await waitFor(() => lookups.length === asked + 1, "the first lookup");
+    await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
+    assert.ok(!isOff(button()));
+    for (const name of typed) await enter(name);
+    assert.ok(isOff(button()));
+    await press();
+    assert.equal(send.mock.callCount(), 0);
+    await waitFor(() => lookups.length === asked + 2, "the second lookup");
+    await act(async () => lookups[asked + 1]!.answer("0x" + "d".repeat(64)));
+    await press();
+    assert.deepEqual(send.mock.calls.map(({ arguments: [, , to] }) => to), ["0x" + "d".repeat(64)]);
+  });
+}
 
 test("a press sends nothing when the amount, the address, the wallet or the Undo choice changed before it lifts", async (t) => {
   const { button, form, press, render, send } = await ready(t, { status: "ready", undoAccount: "alice" });
