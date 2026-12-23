@@ -187,6 +187,14 @@ test("Top 10 is the ten largest holders' share, not the dev's", () => {
   assert.equal(checkRow(doc, "Dev"), "DevHolds 43.2% · hasn\u2019t soldThe dev holds 43.2% and has never sold");
 });
 
+// A phone hides the rule in this narrow cell, so its name must carry it for the tap and for a screen reader.
+test("Top 10's cell says out loud which wallets it leaves out", () => {
+  const doc = paint({ trader_stats: { top10_bps: FIGURES.top10Bps, top10_excludes_services: true, dev: { bps: FIGURES.devBps, sold: false }, net_usd: null } as HomeCoin["trader_stats"] });
+  assert.equal(cell(doc, "Top 10 excl. services"), "Top 10 excl. services12%");
+  const name = doc.querySelector('[data-market-fact="Top 10 excl. services"] dt button')?.getAttribute("aria-label");
+  assert.match(name ?? "", /^Top 10 excl\. services\. .*leaving out Blast, burn, router/);
+});
+
 /*
  * A coin still filling its curve does not draw this row at all, and that is the board's answer.
  *
