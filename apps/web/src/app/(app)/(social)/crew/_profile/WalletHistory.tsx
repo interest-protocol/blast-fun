@@ -17,7 +17,8 @@ import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { NoMatches } from "#web/components/blast-ui/DataList.tsx";
-import { MoreRows, readsOn } from "#web/components/blast-ui/MoreRows.tsx";
+import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
+import { readsOn } from "#web/components/blast-ui/reads-on.ts";
 import { useTradeFilter } from "./ProfileTrades.tsx";
 
 type Sync = Pick<SocialPnl["wallet_sync"], "checkpoint" | "as_of_ms">;

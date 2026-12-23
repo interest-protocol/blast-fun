@@ -10,7 +10,8 @@ import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useTradeFeed } from "#web/components/social/profile/use-trade-feed.ts";
-import { MoreRows, readsOn } from "#web/components/blast-ui/MoreRows.tsx";
+import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
+import { readsOn } from "#web/components/blast-ui/reads-on.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 /** What a trades list shows: a search over coins and one switch, kept while its rows change. */

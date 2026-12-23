@@ -122,21 +122,38 @@ function VisitRow({ item, now, quote, hidden, busy, onRemove }: VisitProps) {
   />;
 }
 
+type Change = Readonly<{ text: string; tone: "up" | "down" | null; title?: string }>;
+
+const HIDDEN_QUOTE: Readonly<{ cap: string; change: Change }> = { cap: HIDDEN_AMOUNT, change: { text: HIDDEN_AMOUNT, tone: null } };
+
+/** The two prices behind the change, or which one is missing. */
+function changeTitle(before: string | null, now: string | null | undefined) {
+  if (!before) return "No price at last visit";
+  return now ? px(Number(before)) + " → " + px(Number(now)) : "Current price unavailable";
+}
+
+/** What the coin is worth now, and how far it moved since the visit. */
+function quoteFigures(quote: Quote, before: string | null): Readonly<{ cap: string; change: Change }> {
+  const since = sinceVisit(quote?.price ?? null, before);
+  return {
+    cap: quote?.cap ? shortDollars(Number(quote.cap)) : NO_VALUE,
+    change: { text: since?.text ?? NO_VALUE, tone: since && since.direction !== "flat" ? since.direction : null, title: changeTitle(before, quote?.price) },
+  };
+}
+
 function VisitedCoin({ visit, at, now, quote, hidden, action }: Readonly<{
   visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; at: number; now: number; quote: Quote; hidden: boolean; action: ReactNode;
 }>) {
   const icon = quote?.icon ?? null;
-  const change = hidden ? null : sinceVisit(quote?.price ?? null, visit.price);
-  const explanation = !visit.price ? "No price at last visit" : !quote ? "Current price unavailable"
-    : px(Number(visit.price)) + " → " + px(Number(quote.price));
+  const { cap, change } = hidden ? HIDDEN_QUOTE : quoteFigures(quote, visit.price);
   return <CoinRow
     action={action}
     coin={{ type: visit.key, symbol: visit.symbol, icon }}
     href={recentPath({ coinType: visit.key, presaleId: visit.presaleId, symbol: visit.symbol, iconUrl: icon })}
-    note={<span title={hidden ? undefined : explanation}>{hidden ? HIDDEN_AMOUNT : change?.text ?? NO_VALUE}</span>}
-    noteTone={change?.direction === "up" ? "up" : change?.direction === "down" ? "down" : null}
+    note={<span title={change.title}>{change.text}</span>}
+    noteTone={change.tone}
     sub={<><RowTime at={at} now={now} />{quote?.quiet && !hidden ? " · price " + quote.quiet + " old" : null}</>}
-    value={hidden ? HIDDEN_AMOUNT : quote?.cap ? shortDollars(Number(quote.cap)) : NO_VALUE}
+    value={cap}
   />;
 }
 
@@ -195,34 +212,44 @@ function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; 
   </>;
 }
 
-function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
+/** The tab's own read: visits, or likes, which only an account has. */
+function useBrowsing(user: Owner, likes: boolean) {
   const client = useAppQueryClient();
+  const visits = useQuery({ queryKey: queryKeys.me.history(user.owner), queryFn: ({ signal }) => readVisits(user, signal),
+    enabled: !likes, staleTime: 0, retry: false }, client);
+  const reactions = useQuery({ queryKey: [...queryKeys.me.history(user.owner), "likes"], queryFn: ({ signal }) => readLikes(user, signal),
+    enabled: likes && user.owner !== "guest", staleTime: 0, retry: false }, client);
+  return { visits, result: likes ? reactions : visits };
+}
+
+type NothingProps = Readonly<{ tab: Tab; failed: boolean; failedCoins: boolean; searching: boolean; reread: () => void; retry: () => void; onClear: () => void }>;
+
+function Nothing({ tab, failed, failedCoins, searching, reread, retry, onClear }: NothingProps) {
+  if (failed) return <ActivityError title="Couldn’t load history" retry={reread} />;
+  if (failedCoins) return <ActivityError title="Couldn’t load coins" retry={retry} />;
+  if (searching) return <NoMatches what={HISTORY_NAMES[tab].toLowerCase()} onClear={onClear} />;
+  const { title, how } = NOTHING[tab];
+  return <EmptyActivity title={title}>{how}</EmptyActivity>;
+}
+
+function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
   const now = useChartClock(5_000, true) ?? 0;
   const { amountsHidden } = useShellPrefs();
   const { field, matches, searching, clear } = useListSearch("profile:history:" + tab, HISTORY_NAMES[tab]);
   const guest = user.owner === "guest";
   const likes = tab === "likes";
-  const visits = useQuery({ queryKey: queryKeys.me.history(user.owner), queryFn: ({ signal }) => readVisits(user, signal),
-    enabled: !likes, staleTime: 0, retry: false }, client);
-  const reactions = useQuery({ queryKey: [...queryKeys.me.history(user.owner), "likes"], queryFn: ({ signal }) => readLikes(user, signal),
-    enabled: likes && !guest, staleTime: 0, retry: false }, client);
-  const result = likes ? reactions : visits;
+  const { visits, result } = useBrowsing(user, likes);
   const { rows, quotes, loadingCoins, failedCoins, retry } = useHistoryRows(
     visits.data ?? [], result.data ?? [], tab, row => matches(...wordsOf(row)), guest, now, amountsHidden,
   );
   const { busy, failed, forget } = useForget(user, visits.refetch);
   if (likes && guest) return <BrowsingFrame tab={tab} empty={<EmptyState title="Sign in to see your likes" action={<SignInLink />} />} />;
 
-  const { title, how } = NOTHING[tab];
-  let empty = <EmptyActivity title={title}>{how}</EmptyActivity>;
-  if (result.isError) empty = <ActivityError title="Couldn’t load history" retry={() => void result.refetch()} />;
-  else if (failedCoins) empty = <ActivityError title="Couldn’t load coins" retry={retry} />;
-  else if (searching) empty = <NoMatches what={HISTORY_NAMES[tab].toLowerCase()} onClear={clear} />;
   const pending = !result.isError && (result.isPending || !now || loadingCoins);
   return <DataList
     action={!likes}
     columns={HISTORY_COLUMNS[tab]}
-    empty={empty}
+    empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => void result.refetch()} retry={retry} searching={searching} tab={tab} />}
     end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
     itemKey={item => "id" in item ? item.id : item.visit.key}
     items={result.isError ? [] : rows}

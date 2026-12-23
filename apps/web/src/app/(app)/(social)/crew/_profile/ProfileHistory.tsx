@@ -22,7 +22,8 @@ import { linkedWalletScope } from "#web/components/social/queries.ts";
 import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { historyCsv, historyPage } from "#web/components/social/profile/history.ts";
 import { useAmountsHidden, useWalletPnl } from "#web/components/social/profile/use-profile-data.ts";
-import { MoreRows, readsOn } from "#web/components/blast-ui/MoreRows.tsx";
+import { MoreRows } from "#web/components/blast-ui/MoreRows.tsx";
+import { readsOn } from "#web/components/blast-ui/reads-on.ts";
 import { AMOUNTS_HIDDEN } from "./ProfileTrades.tsx";
 
 const noToken = async () => null;

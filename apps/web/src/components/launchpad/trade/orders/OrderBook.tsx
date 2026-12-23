@@ -197,6 +197,17 @@ const NONE: Readonly<Record<OrderView, Readonly<{ title: string; how: string }>>
   past: { title: "No past orders", how: "Finished and cancelled orders show here." },
 };
 
+type NoOrdersProps = Pick<ReturnType<typeof useOrderView>, "view" | "orders" | "failed" | "retry" | "locked"> & Readonly<{ address: string; page: boolean; onClear: () => void }>;
+
+/** No order to list: limits still to unlock, nothing for the search, a read that failed, or none yet. */
+function NoOrders({ address, page, view, orders, failed, retry, locked, onClear }: NoOrdersProps) {
+  if (locked) return <ShowLimits address={address} />;
+  if (orders.length) return <NoMatches what="orders" onClear={onClear} />;
+  if (failed) return <ActivityError title="Orders could not load" retry={retry} />;
+  const { title, how } = NONE[view];
+  return page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
+}
+
 type ListState = Readonly<{ view: OrderView | null; query: string; shown: number }>;
 
 /** One wallet's orders: the DCAs running, the limits waiting, then what is over. */
@@ -204,18 +215,15 @@ function Orders({ address, coinType, page = false, start = null }: Scope & Reado
   const [{ view: chosen, query, shown }, set] = useState<ListState>({ view: start, query: "", shown: PAGE });
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
   useListContent(page ? "profile:orders" : null, { view: chosen, query, shown }, set, { restoreOnMount: true });
-  const { view, orders, pending, failed, retry, locked } = useOrderView({ address, coinType }, chosen);
+  const found = useOrderView({ address, coinType }, chosen);
+  const { view, orders, pending, failed, retry } = found;
   const rows = useSearch(orders, query, shown);
   const now = useClock();
   const { open, sheet } = useOrderSheet(address, orders);
-  const { title, how } = NONE[view];
-  let empty = page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
-  if (locked) empty = <ShowLimits address={address} />;
-  else if (orders.length) empty = <NoMatches what="orders" onClear={() => change({ query: "" })} />;
-  else if (failed) empty = <ActivityError title="Orders could not load" retry={retry} />;
   const stale = failed && orders.length > 0;
   return <>
-    <DataList action label="Orders" columns={view === "past" ? ORDER_COLUMNS.past : ORDER_COLUMNS.open} pending={pending} empty={empty}
+    <DataList action label="Orders" columns={view === "past" ? ORDER_COLUMNS.past : ORDER_COLUMNS.open} pending={pending}
+      empty={<NoOrders {...found} address={address} page={page} onClear={() => change({ query: "" })} />}
       items={rows.slice(0, shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />}
       search={coinType ? undefined : { placeholder: "Search orders", value: query, onChange: pending ? undefined : text => change({ query: text }) }}
       filter={<ListSwitch aria-label="Orders shown" items={ORDER_VIEWS} value={view} onValueChange={next => change({ view: next })} />}
