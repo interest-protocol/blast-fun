@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 
@@ -47,12 +47,6 @@ test("Publish says itself what it waits for: the balance, missing funds without 
     return <CreatePublish issues={[]} onPublish={() => published.push("go")} state={useCreateState()} />;
   }
   const button = () => container.querySelector("button")!;
-  /** A press right after "Add SUI" counts as the second half of a double tap, so this one comes a second later. */
-  const pressLater = () => act(async () => {
-    const event = new window.MouseEvent("click", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "timeStamp", { value: event.timeStamp + 1_000 });
-    button().dispatchEvent(event);
-  });
   const settle = () => act(async () => { await settleQueries(client); });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><ShellActionsProvider><Page /></ShellActionsProvider></SocialViewerProvider>)));
   assert.equal(button().getAttribute("aria-disabled"), "true", "the button is not offered before the balance is known");
@@ -72,13 +66,15 @@ test("Publish says itself what it waits for: the balance, missing funds without 
   await act(async () => { await client.invalidateQueries(); });
   await settle();
   assert.equal(button().textContent, "Publish for 10 SUI");
-  await pressLater();
+  await act(async () => secondTap(button()));
+  assert.equal(published.length, 0, "the second tap of a double tap on Add SUI never publishes");
+  await act(async () => button().click());
   assert.deepEqual(published, ["go"]);
 
   // Closing the sheet of a started publish must not leave the page without a way back to it.
   await act(async () => createStore.set({ publishLocked: true, reviewOpen: false }));
   assert.equal(button().textContent, "View progress");
-  await pressLater();
+  await act(async () => button().click());
   assert.equal(createStore.get().reviewOpen, true);
   assert.deepEqual(published, ["go"]);
 
@@ -89,11 +85,11 @@ test("Publish says itself what it waits for: the balance, missing funds without 
   t.after(() => Object.defineProperty(globalThis, "location", { configurable: true, value: realLocation }));
   await act(async () => createStore.set({ publishLocked: false, publish: { available: false, reasons: [] }, logoPreview: "blob:logo" }));
   assert.equal(button().textContent, "Uploading…");
-  await pressLater();
+  await act(async () => button().click());
   assert.equal(reload.mock.callCount(), 0);
   await act(async () => createStore.set({ logoPreview: null }));
   assert.equal(button().textContent, "Publishing is off. Check again");
-  await pressLater();
+  await act(async () => button().click());
   assert.equal(reload.mock.callCount(), 1);
   assert.deepEqual(published, ["go"]);
 });

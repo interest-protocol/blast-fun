@@ -1,12 +1,19 @@
 "use client";
 
-import type { ComponentPropsWithRef } from "react";
+import type { ComponentPropsWithRef, MouseEvent } from "react";
+
+export type ActionButtonPresses = {
+  /** Every click, before `onClick`, on an off or busy button too. Only to keep track of them. */
+  onAnyClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Optional explanation, e.g. focus the first incomplete field. Never submits. */
+  onUnavailablePress?: () => void;
+};
 
 /** Kit internals. All action variants share the same native form, focus and activation rules. */
 export function ActionButton({
   "aria-busy": busy, disabled = false, focusableDisabled = false,
-  onUnavailablePress, onClickCapture, onKeyDownCapture, ...props
-}: Omit<ComponentPropsWithRef<"button">, "style"> & { focusableDisabled?: boolean; onUnavailablePress?: () => void }) {
+  onAnyClick, onUnavailablePress, onClickCapture, onKeyDownCapture, ...props
+}: Omit<ComponentPropsWithRef<"button">, "style"> & ActionButtonPresses & { focusableDisabled?: boolean }) {
   const unavailable = disabled || props["aria-disabled"] === true || props["aria-disabled"] === "true" || busy === true || busy === "true";
   return <button
     {...props}
@@ -15,6 +22,7 @@ export function ActionButton({
     aria-disabled={unavailable || undefined}
     aria-busy={busy}
     onClickCapture={event => {
+      onAnyClick?.(event);
       if (unavailable) {
         event.preventDefault();
         event.stopPropagation();

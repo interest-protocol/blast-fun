@@ -36,7 +36,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 /** The kit look of each state; a reason sits on the quiet fill. */
 const VARIANTS = { blocked: "default", wrong: "default", fix: "ink", done: "primary" } as const;
 
-/** The second tap of a double tap on a fix lands on the action it uncovered. */
+/** The second tap of a double tap lands on whatever the first one uncovered. */
 const DOUBLE_TAP_MS = 500;
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
@@ -57,6 +57,20 @@ type Press = Readonly<{
 
 const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,]+/g, "");
 
+type Click = Readonly<{ at: number; text: string; off: boolean }>;
+const NO_CLICK: Click = { at: -Infinity, text: "", off: true };
+/**
+ * The click being handled and the one before it, on any main button of the page: what the first tap of a double
+ * tap opens, closes or draws again can leave another main button under the finger.
+ */
+let clicks = { earlier: NO_CLICK, now: NO_CLICK };
+
+/** Too soon after another click, unless that one was an impatient tap on a button that waited and says the same now, figures included. */
+const isSecondTap = (began: number, { textContent }: HTMLButtonElement) => {
+  const { at, off, text } = clicks.earlier;
+  return began - at < DOUBLE_TAP_MS && !(off && text === textContent);
+};
+
 /**
  * A press does only what the button offered when it began (`act`, null while it is off). Otherwise a finger down
  * on "Not enough SUI" or "Sign in" buys if the button turns ready before it lifts, and a held Enter keeps
@@ -64,7 +78,6 @@ const wordsOf = (button: HTMLButtonElement) => button.textContent.replace(/[\d.,
  */
 function usePress(act: Act | null) {
   const presses = useRef<readonly Press[]>([]);
-  const fixedAt = useRef(-Infinity);
   const kind = act?.kind ?? null;
 
   const isDown = (id: Press["id"]) => presses.current.some((press) => press.id === id && press.down);
@@ -96,6 +109,11 @@ function usePress(act: Act | null) {
   }
 
   return {
+    onAnyClick({ currentTarget, nativeEvent }: MouseEvent<HTMLButtonElement>) {
+      clicks = { earlier: clicks.now, now: { at: nativeEvent.timeStamp, text: currentTarget.textContent, off: act === null } };
+    },
+    /** Lets a key on an off button reach the handlers below, so its release does not trade once the button is ready. */
+    onUnavailablePress() {},
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (event.isPrimary) begin(event.pointerId, event);
     },
@@ -123,9 +141,8 @@ function usePress(act: Act | null) {
       const words = wordsOf(event.currentTarget);
       const behind = take(event);
       const began = Math.min(timeStamp, ...behind.map(({ at }) => at));
-      if (act === null || began - fixedAt.current < DOUBLE_TAP_MS) return;
+      if (act === null || isSecondTap(began, event.currentTarget)) return;
       if (behind.some((press) => press.kind !== kind || press.words !== words)) return;
-      if (act.kind === "fix") fixedAt.current = timeStamp;
       act.run();
     },
   };
@@ -146,7 +163,6 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
       aria-busy={busy}
       aria-disabled={act === null}
       block
-      onUnavailablePress={seePress}
       className={clsx((look === "blocked" || look === "wrong") && styles.blocked, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
@@ -161,9 +177,6 @@ export function MainAction({ verb, block, waiting, working, done, onPress, class
     <span className="vh" role="status">{spoken}</span>
   </>;
 }
-
-/** Lets a key on an off button reach `usePress`, so its release does not trade once the button is ready. */
-const seePress = () => {};
 
 type State = Readonly<{
   words: ReactNode;
