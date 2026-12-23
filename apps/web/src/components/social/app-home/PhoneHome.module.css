@@ -1,10 +1,10 @@
 /* Glue for the phone Home: the blocks place themselves (kit.css); these only seat them on the page. */
 
-/* Clear of the floating tab bar and lane pill at the end of the list. */
+/* The last row ends above the shell's bottom edge, which covers the tab bar and the lane pill. */
 .screen {
   position: relative;
   min-height: 100dvh;
-  padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--shell-phone-nav-height) + 5rem);
 }
 
 /* Where the tabs row rests: once this line scrolls under the header, the row is stuck. */
@@ -46,27 +46,6 @@
   inset: 0 0 env(safe-area-inset-bottom, 0px) 0;
   z-index: 40;
   pointer-events: none;
-}
-
-/* The board's fade behind the pill and the bar: solid behind the bar, up to the lane pill's foot when there is
-   one, so no slice of a row shows between them. A painted fade, not a mask behind a transparency query:
-   Safari on iPhone does not answer that query, and the rows showed through there. */
-.screen .over::before {
-  content: "";
-  position: absolute;
-  inset: auto 0 calc(-1 * env(safe-area-inset-bottom, 0px)) 0;
-  height: calc(5.25rem + env(safe-area-inset-bottom, 0px));
-  background: var(--home-phone-dock-fade);
-  /* A row hidden behind the fade cannot be pressed: its Buy would spend. */
-  pointer-events: auto;
-}
-.screen .over:has(> :global(.m-sub))::before {
-  height: calc(9rem + env(safe-area-inset-bottom, 0px));
-  background: var(--home-phone-lanes-fade);
-}
-/* Forced colours drop the gradient; a row under it must still look as covered as it is. */
-@media (forced-colors: active) {
-  .screen .over::before, .screen .over:has(> :global(.m-sub))::before { background: Canvas; }
 }
 
 .over > *,

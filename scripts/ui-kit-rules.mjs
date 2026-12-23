@@ -33,6 +33,9 @@ const typeSizes = new Set([12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 4
 const typeWeights = new Set(['400', '500', '550', '600', '650', '700']);
 const sizeMessage = 'Use a size from the type scale: ' + [...typeSizes].join(' ') + ' px. Nothing under 12.';
 const pressMessage = 'Press a control to scale(.97), a full-width row or card to .99 and a bare glyph to .94.';
+const widthMessage = 'The shell sets how wide a page is: leave the page at its reading width, or name it a board in blast-ui.css.';
+/** The pages outside the app shell share this frame: it takes the same reading width. */
+const pageFrame = /\/PublicPage\.module\.css$/;
 const weightMessage = 'Use a weight from the type scale: ' + [...typeWeights].join(' ') + '.';
 
 function hasColor(value, prop) {
@@ -106,6 +109,14 @@ function drawsBox(prop, value) {
     !/^(?:none|0(?:px)?(?:\s+none)?|transparent|inherit|unset)$/.test(value.replace(/\s*!important$/, '').trim());
 }
 
+/** Whether a declaration caps a box wider than a phone: that is a page, and a page takes its width from the shell. */
+function capsPage(prop, value) {
+  if (!/^max-(?:width|inline-size)$/.test(prop) && !(/^(?:width|inline-size)$/.test(prop) && /\b(?:min|clamp)\(/.test(value))) return false;
+  if (/var\(--(?:home-measure|page-max)\b/.test(value)) return true;
+  // `100% - 50rem` leaves room beside the box; it does not cap it.
+  return [...value.matchAll(/(?<!-\s*)(?<![\d.])([\d.]+)(px|rem)\b/g)].some(([, amount, unit]) => amount * (unit === 'rem' ? 16 : 1) > 760);
+}
+
 /** The element a selector ends on, when it is a field to type in or choose from. */
 function typedField(selector) {
   const last = selector.trim().split(/[\s>+~]+(?![^([]*[)\]])/).at(-1) ?? '';
@@ -127,6 +138,17 @@ function handMadeFields(sheet) {
   return selector => postcss.list.comma(selector).some(one => typedField(one) || wrappers.has(one.trim()));
 }
 
+/** What is wrong with a declaration wherever it stands: a shadow, font, corner, type step or page width of its own. */
+function valueIssues(prop, value) {
+  const ownShadow = /^(?:box-shadow|text-shadow|font-family)$/.test(prop) && !/^(?:inherit|none|var\()/.test(value) && !value.includes('var(--');
+  return [
+    ...(ownShadow ? ['Choose a shared shadow or font token.'] : []),
+    ...(/^border.*radius$/.test(prop) && !sharedRadius.test(value) ? [radiusMessage] : []),
+    ...typeIssues(prop, value),
+    ...(capsPage(prop, value) ? [widthMessage] : []),
+  ];
+}
+
 function cssIssues(file, code, tokens, report) {
   if (themeFiles.includes(file)) return;
   const sheet = postcss.parse(code, { from: file });
@@ -146,11 +168,7 @@ function cssIssues(file, code, tokens, report) {
     if (!file.startsWith(kit) && (kitClass.test(selector) || /\[data-ui-(?:input|button|switch|field|select)\b/.test(selector))
       && (appearance.test(prop) || /^(?:font.*|padding.*|opacity|height|min-height|block-size|--.*)$/.test(prop))) flag(variant);
     if (isField && (/var\(--control-field/.test(value) || drawsBox(prop, value) && isField(selector))) flag(fieldMessage);
-    if (/^(?:box-shadow|text-shadow|font-family)$/.test(prop) && !/^(?:inherit|none|var\()/.test(value) && !value.includes('var(--')) {
-      flag('Choose a shared shadow or font token.');
-    }
-    if (/^border.*radius$/.test(prop) && !sharedRadius.test(value)) flag(radiusMessage);
-    for (const message of typeIssues(prop, value)) flag(message);
+    for (const message of valueIssues(prop, value)) if (message !== widthMessage || !pageFrame.test(file)) flag(message);
     if (scalesOf(prop, value).some(size => ![.94, .97, .99, 1].includes(size)) && isPressed(decl.parent)) flag(pressMessage);
   });
 }

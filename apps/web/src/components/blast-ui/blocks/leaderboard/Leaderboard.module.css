@@ -3,10 +3,6 @@
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.main {
-  max-width: var(--tool-max);
-  margin: auto;
-}
 .x svg {
   width: 1.25rem;
   height: 1.25rem;

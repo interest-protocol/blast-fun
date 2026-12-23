@@ -167,9 +167,9 @@
 .curveChecks table { table-layout: fixed; width: 100%; border-collapse: collapse; }
 .curveChecks th, .curveChecks td { padding-block: .5rem; text-align: end; }
 .curveChecks th { color: var(--ink-2); font-weight: 500; }
-.curveChecks thead th { color: var(--muted); }
+.curveChecks thead th { color: var(--muted); white-space: nowrap; }
 .curveChecks td { color: var(--ink); font-size: .875rem; font-weight: 600; }
-.curveChecks th:first-child { width: 51%; text-align: start; }
+.curveChecks th:first-child { width: 44%; text-align: start; }
 .curveChecks details[open] { padding-bottom: .75rem; }
 @media (max-width: 360px) {
   .curveChecks .curveTitle { font-size: 1rem; }

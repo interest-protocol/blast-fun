@@ -9,7 +9,7 @@ import { unstable_rethrow } from "next/navigation";
 import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import type { useProfileTool } from "#web/components/social/profile/profile-tool.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { VestingHeader } from "./VestingHeader.tsx";
+import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
 const Vesting = lazy(() => import("./ProfileVesting.tsx"));

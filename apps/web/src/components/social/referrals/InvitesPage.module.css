@@ -2,7 +2,6 @@
   display: grid;
   align-items: start;
   gap: var(--s6);
-  max-inline-size: 40rem;
 }
 
 .layout > section {
@@ -11,7 +10,6 @@
 
 @media (min-width: 1055px) {
   .layout {
-    max-inline-size: none;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   /* With nobody invited yet, both empty boxes are one height: Payments and People you invited side by side. */
@@ -29,7 +27,6 @@
 
 .inviteLink {
   grid-column: 1 / -1;
-  max-inline-size: 40rem;
 }
 
 .linkControls,
