@@ -24,9 +24,7 @@ test("the side column stands below the header and level with the page's first ca
   const root = createRoot(container);
   const router = { push() {}, replace() {}, prefetch() {} };
   t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
-    // The header's wrapper has no box, and the phone's bar is hidden at this width.
-    const height = this.matches("[data-desk]") ? 64 : this.matches("[data-shell-desk-header], [data-shell-topbar]") ? 0 : 44;
-    return new window.DOMRect(0, top(this), 44, height);
+    return new window.DOMRect(0, top(this), 44, 44);
   });
   t.after(async () => {
     await act(async () => root.unmount());
@@ -37,9 +35,8 @@ test("the side column stands below the header and level with the page's first ca
       <PathnameContext value={pathname}>
         <AppShell
           aside={<div className="card" data-aside-card="" />}
-          desktopHeader={<header data-desk="" />}
           notificationsHref="/notifications"
-          phoneChrome={<header data-shell-topbar="" />}
+          phoneChrome={null}
           signedIn={false}
           viewer={null}
         >
@@ -55,7 +52,7 @@ test("the side column stands below the header and level with the page's first ca
 
   await render(false, "/invites");
   assert.equal(aside().style.marginTop, "856px", "level with the page's first card");
-  assert.equal(aside().style.top, "64px", "scrolled, it stops under the header, not behind it");
+  assert.equal(aside().style.top, "64px", "scrolled, it stops under the header's row, though no header has mounted yet");
   assert.equal(aside().hasAttribute("data-placed"), true, "the style sheet draws the column only once it is in place");
 
   Object.defineProperty(aside(), "offsetHeight", { value: window.innerHeight + 200, configurable: true });

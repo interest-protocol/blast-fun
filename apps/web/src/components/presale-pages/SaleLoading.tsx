@@ -39,7 +39,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   }
   // A cold link may open either a sale or a traded coin. Wait for the phase before showing a body.
   const raising = pressed?.kind !== undefined || (cached?.presale?.presale_id === presaleId && cached?.presale?.phase !== undefined);
-  return <SaleSkeleton coin={pressed} listed={raising ? false : undefined} />;
+  return <><PageBack header /><SaleSkeleton coin={pressed} listed={raising ? false : undefined} /></>;
 }
 
 /** The terms cards with their usual row counts; phones fold the allocations below the rules. */
@@ -65,7 +65,6 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
       data-sale-page=""
       data-shell-aside="wide"
     >
-      <PageBack header />
       <div className={cx("sale-top")} />
       <div className={cx("sale-main")}>
         <div className={clsx(coinStyles.presaleHead, cx("sale-head"))}>

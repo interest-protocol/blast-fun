@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HeaderExtrasProvider, useHeaderExtras } = await import("#web/components/blast-ui/header-extras.tsx");
+const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { SaleTransition } = await import("./SaleTransition");
 const { SaleView } = await import("./SaleView");
 const { fixtureDetail, FIXTURE_NOW } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
 
@@ -96,4 +98,28 @@ test("contextual Back works without the Navigation API and retains the originati
   assert.equal(window.history.state.__NA, true);
   await act(async () => link.click());
   assert.equal(returns, 1);
+});
+
+test("the way back stays while a presale opens under the reader", async (t) => {
+  const detail = fixtureDetail("sabl");
+  const from = "http://127.0.0.1/?w=7d";
+  const to = `http://127.0.0.1/presale/${detail.presale.presale_id}`;
+  window.history.replaceState(null, "", to);
+  window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, fromLength: window.history.length - 1, to, at: Date.now() }));
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = (phase: typeof detail.presale.phase) => act(async () => root.render(withQueryClient(client, <HeaderExtrasProvider>
+    <HeaderBack />
+    <SaleTransition sale={{ ...detail.presale, phase }}><SaleView detail={{ ...detail, presale: { ...detail.presale, phase } }} nowMs={FIXTURE_NOW} viewerEntry={null} /></SaleTransition>
+  </HeaderExtrasProvider>)));
+  const back = () => container.querySelector("header a")?.getAttribute("href");
+  await show("pending");
+  assert.equal(back(), "/?w=7d");
+  await show("open");
+  assert.ok(container.querySelector('[data-sale-transition="loading"]'));
+  assert.equal(back(), "/?w=7d", "while the skeleton stands over the page");
+  await waitFor(() => container.querySelector('[data-sale-transition="ready"]') !== null, "the opened presale");
+  assert.equal(back(), "/?w=7d");
 });

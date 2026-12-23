@@ -431,20 +431,20 @@ function ShellAside({ pathname, children }: Readonly<{ pathname: string | null; 
     if (!aside) return;
     const place = () => {
       if (getComputedStyle(aside).display === "none") return;
-      const shell = aside.parentElement;
+      const mainTop = document.getElementById("main")?.getBoundingClientRect().top ?? 0;
       const head = document.getElementById("view")?.querySelector<HTMLElement>("[data-page-head]");
       const next = head?.nextElementSibling;
       const surface = next?.matches(SURFACE) ? next : (next?.querySelector(SURFACE) ?? next);
       const card = aside.querySelector<HTMLElement>("[data-aside-card], .card");
       if (!head?.closest("[data-sale-page]") && surface && card) {
         const cardOffset = card.getBoundingClientRect().top - aside.getBoundingClientRect().top;
-        const pageOffset = surface.getBoundingClientRect().top - (document.getElementById("main")?.getBoundingClientRect().top ?? 0);
+        const pageOffset = surface.getBoundingClientRect().top - mainTop;
         aside.style.marginTop = `${Math.max(0, pageOffset - cardOffset)}px`;
       } else {
         aside.style.marginTop = "";
       }
-      // The header's wrapper has no box of its own (`.deskHeader`), so its bar is what is measured.
-      const headerHeight = shell?.querySelector("[data-shell-desk-header] > header")?.getBoundingClientRect().height ?? 0;
+      // The page starts under the header's own row, which holds its height before the header mounts.
+      const headerHeight = mainTop - (aside.parentElement?.getBoundingClientRect().top ?? 0);
       aside.style.top = `${Math.min(headerHeight, window.innerHeight - aside.offsetHeight)}px`;
       aside.dataset.placed = "";
     };
