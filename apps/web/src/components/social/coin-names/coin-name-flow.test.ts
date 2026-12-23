@@ -8,7 +8,7 @@ import { coinNameOutcome } from "./coin-name-flow.ts";
 
 const order = (state: CoinNameRecord["state"]): CoinNameRecord => ({
   order_id: "00000000-0000-4000-8000-000000000000", coin_key: `0x${"c3".repeat(32)}`, name: "x69", state,
-  price_units: "50000000", price_version: "2026-12-18", days: 365, digest: null, started_at_ms: null, ends_at_ms: null, revoked_reason: null,
+  price_units: "50000000000", currency: "SUI", price_version: "2026-12-18", days: 365, digest: null, started_at_ms: null, ends_at_ms: null, revoked_reason: null,
 });
 
 test("only a paid order is a bought name; a held one is checked, never paid twice", () => {
@@ -28,7 +28,7 @@ const said = (reason: Parameters<typeof coinNameRefusal>[0]) => {
 test("the button says why, and the line above says what to do", () => {
   assert.deepEqual(said("not_ticker"), ["Start with x69", "Try x69army."]);
   assert.deepEqual(said("name_taken"), ["Name is taken", "Try another ending."]);
-  assert.deepEqual(said("cannot_pay"), ["Not enough USDC", "Add USDC to your Blast wallet."]);
+  assert.deepEqual(said("cannot_pay"), ["Not enough SUI", "Add SUI to your Blast wallet."]);
   assert.deepEqual(said("reserved"), ["Name is reserved", "Try another ending."]);
 });
 

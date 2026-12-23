@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { coinNameIssue, tickerStem } from "./coin-names.ts";
+import { coinNameIssue, coinNameRead, tickerStem } from "./coin-names.ts";
 
 test("a name starts with the coin's own ticker and may add letters or digits after it", () => {
   assert.equal(coinNameIssue("x69", "X69"), null);
@@ -76,4 +76,10 @@ test("glued slurs and digit stand-ins are refused", () => {
   for (const name of ["x69pedo", "x69rapist", "x69dick", "x69sex", "x69gook", "x69chink", "x695hit", "x69b17ch", "x69fuk", "x69fag", "x69cock"]) {
     assert.equal(coinNameIssue(name, "X69"), "blocked", name);
   }
+});
+
+test("a price in USDC, from a backend before names cost SUI, is never read as a sale, and the name still opens its coin", () => {
+  const name = { name: "x69", coin_key: `0x${"a".repeat(64)}::x69::X69`, ends_at_ms: 1_800_000_000_000 };
+  const old = { offer: { price_units: "1000000", price_version: "admin-2", days: 365 }, name };
+  assert.deepEqual(coinNameRead.parse(old), { sale: null, offer: null, name });
 });
