@@ -30,7 +30,7 @@ import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast.tsx";
-import { curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { curveAmount, curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -99,6 +99,8 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const matches = curve !== null && quote !== null && curvePairMatchesQuote(pair, direction, quote.coinType, curve.launch.memeType);
   const payType = pair.pay.coinType;
   const getType = pair.get?.coinType;
+  const paidDecimals = payDecimals(curve, direction, pair);
+  const amount = curveAmount(field, { atoms: pair.pay.atoms, decimals: paidDecimals });
 
   const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {
@@ -113,9 +115,9 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   useEffect(() => {
     const current = controller.getState();
     if (bps === null || !matches || !EDITABLE_PHASES.has(current.phase)) return;
-    if (current.input.amount === field.typed && current.input.direction === direction && current.input.slippageBps === bps) return;
-    controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: bps });
-  }, [controller, direction, field.typed, bps, matches]);
+    if (current.input.amount === amount && current.input.direction === direction && current.input.slippageBps === bps) return;
+    controller.edit({ ...current.input, direction, amount, slippageBps: bps });
+  }, [controller, direction, amount, bps, matches]);
 
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
@@ -129,7 +131,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     return () => clearTimeout(timer);
   }, [active, controller, direction, state]);
 
-  const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
+  const parsed = parseTradeAmount(amount, paidDecimals);
   const amountAtoms = parsed.ok ? parsed.atomic : null;
   const settled = matches && !refreshing;
   const estimate = settled ? curveEstimate(curve, direction, amountAtoms, bps) : null;
@@ -137,7 +139,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
   const base = curveControls({
-    pair, direction, signedIn: viewer.signedIn, typed: field.typed,
+    pair, direction, signedIn: viewer.signedIn, typed: amount,
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
     estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved,
@@ -152,7 +154,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
     inBalancePending: balance === null && session.balancesPending === true,
-    usesExactBalance: false,
+    usesExactBalance: balance !== null,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: (acceptedMinimumOut) => {
       if (!viewer.signedIn) {
@@ -166,7 +168,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
       controller.edit({
         ...current.input,
         direction,
-        amount: field.typed,
+        amount,
         slippageBps: bps,
         minimumOut: acceptedMinimumOut,
       });

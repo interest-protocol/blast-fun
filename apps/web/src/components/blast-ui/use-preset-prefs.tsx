@@ -8,8 +8,10 @@ import {
   parsePresetPrefs,
   presetPrefsCookieLine,
   LEGACY_PRESET_COOKIE,
+  DEFAULT_PERCENTS,
   PRESET_PREFS_COOKIE,
   type PresetPrefs,
+  type QuickPercents,
 } from "./preset-prefs.ts";
 
 function cookieValue(name: string): string | undefined {
@@ -63,11 +65,11 @@ function writePrefs(prefs: PresetPrefs): void {
 }
 
 /**
- * Two presets are the same choice when all four figures match. Built field by field in a fixed
+ * Two presets are the same choice when all their figures match. Built field by field in a fixed
  * order, because the preset is constructed three ways (the defaults, the parser, `withPresetQuick`)
  * whose key orders differ, and a raw `JSON.stringify` would call equal presets different.
  */
-const keyOf = (prefs: PresetPrefs) => JSON.stringify([prefs.pay, prefs.amount, prefs.amounts.sui, prefs.amounts.usdc, prefs.slippageBps]);
+const keyOf = (prefs: PresetPrefs) => JSON.stringify([prefs.pay, prefs.amount, prefs.amounts.sui, prefs.amounts.usdc, prefs.slippageBps, prefs.percents]);
 
 export type PresetStore = readonly [PresetPrefs, (change: (now: PresetPrefs) => PresetPrefs) => void];
 
@@ -76,7 +78,9 @@ export type PresetStore = readonly [PresetPrefs, (change: (now: PresetPrefs) => 
  *
  * The preset is one choice, never merged field by field: a hybrid of this tab's amount and another
  * tab's pay coin would spend the wrong coin. So when another tab has saved a newer preset, this tab
- * takes it **whole** — on a change here, and when the tab comes back into view or focus. A cookie
+ * takes it **whole** — on a change here, and when the tab comes back into view or focus. The percents
+ * spend nothing by themselves, so they are a second choice in the same cookie: a change to one of the
+ * two keeps the other as last stored. A cookie
  * that has not changed since this tab last looked is not adopted, so a dropped write (a blocked or
  * expired cookie) keeps this visit's choice instead of falling back to the defaults.
  */
@@ -109,8 +113,15 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     };
   }, []);
   const update = (change: (now: PresetPrefs) => PresetPrefs) => {
-    const next = change(latest.current);
-    if (keyOf(next) === keyOf(latest.current)) return;
+    const now = latest.current;
+    const changed = change(now);
+    const stored = cookiePrefs(now);
+    const ownPercents = changed.percents !== now.percents;
+    let next = changed;
+    // Another tab stored a preset since: a change here is made over that one's other choice.
+    if (keyOf(stored) !== seen.current) next = ownPercents ? change(stored) : { ...changed, percents: stored.percents };
+    // Nothing changed. Percents always store: ones that read the same here can be news to another tab.
+    if (keyOf(changed) === keyOf(now) && !ownPercents) return;
     latest.current = next;
     setPrefs(next);
     const before = seen.current;
@@ -144,4 +155,16 @@ export function usePresetPrefs(): PresetStore {
   const store = useContext(PresetContext);
   if (!store) throw new Error("usePresetPrefs needs a PresetPrefsProvider: the ⚡ preset is the shell's, and its default figures are not anyone's choice");
   return store;
+}
+
+/**
+ * The trader's own percents, kept with the preset. A form outside the shell (a catalog page) starts from
+ * the usual three and keeps a change for itself: a percent says what it does, so none can mislead.
+ */
+export function useQuickPercents(): readonly [QuickPercents, (change: (now: QuickPercents) => QuickPercents) => void] {
+  const store = useContext(PresetContext);
+  const [own, setOwn] = useState(DEFAULT_PERCENTS);
+  if (!store) return [own, setOwn];
+  const [prefs, update] = store;
+  return [prefs.percents, (change) => update((now) => ({ ...now, percents: change(now.percents) }))];
 }
