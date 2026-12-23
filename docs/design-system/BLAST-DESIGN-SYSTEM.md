@@ -788,7 +788,8 @@ pink active tab underline, neutral focus and meaningful live feedback.
     leads somewhere if it can: `fix` solves it ("Use $5 minimum") and is
     drawn in ink, never in the trade's pink; `goTo` moves to the missing
     field. A press does only what the button said when it began, so one that
-    starts on a reason or on "Sign in" never trades. It is never a submit
+    starts on a reason or on "Sign in" never trades, and the second tap of a
+    double tap does nothing. It is never a submit
     button: Enter in a field does not trade. Nothing beside the button
     repeats the reason. A failure with a code keeps its sentence and code on
     the line above. While a balance or quote is read the verb stays and no
