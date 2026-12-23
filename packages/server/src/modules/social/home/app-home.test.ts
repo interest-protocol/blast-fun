@@ -4,12 +4,11 @@ import test from "node:test";
 
 import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { appHomeBaseReads, appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
 import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
-import { livePoolKey, parseHomeCoinsWindow, selectHomeDiscoverPage, tradedPoolKeys, type Candidate } from "@blast/server/modules/social/home/coins.ts";
+import { livePoolKey, parseHomeCoinsWindow, tradedPoolKeys, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
