@@ -8,7 +8,7 @@ const { createRoot } = await import("react-dom/client");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
-const { useDevHolding } = await import("./wallet-holders.ts");
+const { useWalletHolding } = await import("./wallet-holders.ts");
 
 const DEV = `0x${"d".repeat(64)}`;
 const READ_AT = Date.now();
@@ -19,8 +19,8 @@ const source = {
 };
 
 function DevRow({ isError }: Readonly<{ isError: boolean }>) {
-  const snapshot = { isError, data: { pages: [page] } } as unknown as Parameters<typeof useDevHolding>[3];
-  return <output>{useDevHolding(source, "0x2::sui::SUI", true, snapshot, undefined, isError)?.balance?.toString() ?? "none"}</output>;
+  const snapshot = { isError, data: { pages: [page] } } as unknown as Parameters<typeof useWalletHolding>[4];
+  return <output>{useWalletHolding(source, "dev", "0x2::sui::SUI", true, snapshot, undefined, isError)?.balance?.toString() ?? "none"}</output>;
 }
 
 // This fails if one failed read of the holder list turns the dev's known balance into a dash, if the

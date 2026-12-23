@@ -31,7 +31,7 @@ const SUI = 1_000_000_000n;
 /** A launch raising 915 SUI on the default split, from this much starting liquidity (322.9 is the default). */
 const launched = (virtual: bigint) => curveRisk({
   plan: { curveMemeBps: 8_194n, lpMemeBps: 1_556n, protocolMemeBps: 250n, lpQuoteBps: 9_850n, protocolQuoteBps: 150n, recipients: [] },
-  economics: null, virtual, target: 915n * SUI, raised: 0n, quote: "SUI", quoteDecimals: 9, quoteUsd: "3.3", launcher: null,
+  economics: null, virtual, target: 915n * SUI, raised: 0n, quote: "SUI", quoteDecimals: 9, quoteUsd: "3.3", dev: null, launcher: null,
   amount: (n) => String(n / SUI), burns: { sell: null, supply: SUI * SUI, burned: 0n, pending: 0n, toBurn: SUI * SUI * 8_194n / 10_000n * virtual / (virtual + 915n * SUI) },
 });
 
@@ -40,6 +40,7 @@ const CASES = {
   dead: { stats: { ...shares(0, 0), dev: devCheck({ devBps: 0, devSold: true }), holders: fewHoldersStat(1), trades: noTrades }, read: holding(1), holders: 1, liquidity: null, stage: "bonding" },
   fresh: { stats: { ...shares(210, 90), dev: devCheck({ devBps: 120, devSold: false }), holders: fewHoldersStat(4, true) }, read: holding(4), holders: 4, liquidity: null, stage: "bonding" },
   launch: { stats: { curve: launched(3_229n * SUI / 10n), holders: fewHoldersStat(0, true) }, read: holding(0), holders: 0, liquidity: null, stage: "bonding" },
+  handed: { stats: { ...shares(1_810, 160), dev: devCheck({ devBps: 163, devSold: false }), launcher: devCheck({ devBps: 102, devSold: true, devBoughtBps: "4000", devSoldBps: "2700" }, "launcher") }, read: LINKED_READS.none, holders: 214, liquidity: "$18.2K", stage: "graduated" },
   drop: { stats: { ...shares(210, 90), curve: launched(190n * SUI), holders: fewHoldersStat(4, true) }, read: holding(4), holders: 4, liquidity: null, stage: "bonding" },
   thin: { stats: { ...shares(1_390, 240), dev: devCheck({ devBps: 249, devSold: false }), trades: noTrades, liq: poolStat("913") }, read: LINKED_READS.none, holders: 40, liquidity: "$913", stage: "graduated" },
 } as const satisfies Record<string, Case>;
