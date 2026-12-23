@@ -53,15 +53,23 @@ test('the checks before a push read the checkout they run in, not the folder Git
   assert.equal(result.stdout.trim(), 'mode=quick dir=none');
 });
 
-test('the unit test lanes pass on their shard and leave web out of the other lane', t => {
+test('the unit test lanes pass on their shard, and the other lanes share out the rest', t => {
   const { run } = fixture(t);
   const web = run('bash', 'scripts/contributor-checks.sh', 'web', '2/3');
   assert.equal(web.status, 0, web.stderr);
   assert.match(web.stdout, /test -w @blast\/web shard=2\/3/);
-  const other = run('bash', 'scripts/contributor-checks.sh', 'other');
-  assert.equal(other.status, 0, other.stderr);
-  assert.match(other.stdout, /run test:other[\s\S]*run test:partner-live/);
-  assert.doesNotMatch(other.stdout, /@blast\/web|lint|typecheck/);
+  const lanes = Object.fromEntries(['backend', 'packages', 'build', 'baseline'].map(lane => {
+    const result = run('bash', 'scripts/contributor-checks.sh', lane);
+    return [lane, result.stdout];
+  }));
+  assert.match(lanes.backend, /run test:backend[\s\S]*run test:partner-live/);
+  assert.match(lanes.packages, /run test:packages/);
+  assert.match(lanes.build, /run build -w @blast\/web/);
+  assert.match(lanes.baseline, /run lint[\s\S]*run typecheck/);
+  for (const lane of ['backend', 'packages', 'build']) assert.doesNotMatch(lanes[lane], /run lint|typecheck/, lane);
+  assert.doesNotMatch(lanes.baseline, /run build/);
+  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  assert.equal(scripts['test:other'], 'npm run test:backend && npm run test:packages', 'local and CI run the same suites');
 });
 
 test('main runs React and types without the build or unit suites', t => {
