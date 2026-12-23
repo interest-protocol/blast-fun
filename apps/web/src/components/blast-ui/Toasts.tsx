@@ -26,7 +26,7 @@ export type ToastOptions = Readonly<{
   sub?: string;
   titleContent?: ReactNode;
   /** The viewer's own transaction. `pending`: sent, and Sui does not show it yet. */
-  transaction?: Readonly<{ digest: string | null; status: "confirmed" | "pending"; side?: "buy" | "sell" }>;
+  transaction?: Readonly<{ digest: string | null; status: "confirmed" | "pending" }>;
   /** A link that is not the transaction on the viewer's explorer, which `transaction` already gives. */
   href?: string;
   link?: string;
@@ -53,7 +53,8 @@ function toastLife({ life, tone, action, transaction, href }: ToastOptions): num
 }
 
 function toastClass({ tone, sub, href, action, transaction }: ToastOptions): string | undefined {
-  if (tone === "error") return styles.error;
+  // A transaction keeps one layout however it ended: only the icon and the words change.
+  if (tone === "error" && !transaction) return styles.error;
   return sub || href || action || transaction ? styles.rich : undefined;
 }
 

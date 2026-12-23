@@ -101,6 +101,7 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
 .text > span { font-size: 0.8125rem; opacity: .72; }
 
 .link {
+  position: relative;
   width: max-content;
   margin-top: 0.25rem;
   display: inline-flex;
@@ -111,6 +112,9 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
   color: var(--toast-link);
   border-radius: var(--rd-s);
 }
+
+/* A finger gets the full target without making the toast taller. */
+@media (pointer: coarse) { .link::after { content: ""; position: absolute; inset: -0.75rem -0.5rem; } }
 
 .link svg { width: 0.8125rem; height: 0.8125rem; }
 
@@ -140,7 +144,7 @@ ol.toasts > li.toast.error[data-sonner-toast] {
   padding: 0.25rem 0.25rem 0.25rem 0.75rem;
 }
 
-.error .errorIcon {
+.tick.errorIcon {
   width: 1.5rem;
   height: 1.5rem;
   background: var(--down-soft);
@@ -203,16 +207,16 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 /* The desktop dock (`HomeDock.module.css`: 3.25rem tall, .75rem up) stays clear. */
 @media (min-width: 761px) {
   :global(html):has(:global([data-shell-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; }
-  /* A narrow coin page keeps its trade bar above the dock. */
-  :global(html):has(:global([data-coin-trade-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
+  /* A coin page keeps its trade bar, or on a short window the ticket's own button, above the dock. */
+  :global(html):has(:is(:global([data-coin-trade-dock]), :global([data-trade-action]))) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
   /* The portfolio drawer (`DesktopPortfolio.module.css`) covers the right side: a sale made there shows its result
      beside it. The region moves with the drawer's own timing, so a toast glides back as the drawer closes. */
   ol.toasts[data-sonner-toaster] { transition: right 280ms cubic-bezier(.2, .8, .2, 1); }
-  [data-blast-ui][data-side-drawer] ol.toasts[data-sonner-toaster] {
-    right: calc(min(32.5rem, 100vw) + 1rem);
-    width: min(21.5rem, 100vw - 32.5rem - 2rem);
-  }
-  [data-blast-ui][data-side-drawer] ol.toasts > li.toast[data-sonner-toast] { width: 100%; }
+}
+
+/* Beside the 36.75rem drawer while a whole toast fits there; a narrower window shows it over the drawer. */
+@media (min-width: 60.25rem) {
+  [data-blast-ui][data-side-drawer] ol.toasts[data-sonner-toaster] { right: calc(36.75rem + 1rem); }
 }
 
 @media (max-width: 760px) {

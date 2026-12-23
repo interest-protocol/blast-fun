@@ -28,7 +28,7 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { fetchWalletIdentity } from "#web/components/social/coins/coins-client.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
@@ -117,6 +117,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
   const { getAccessToken } = useSocialViewer();
   const signers = useLaunchpadSigners();
   const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const id = useId();
   const walletIdentity = wallet?.identity;
   const currentIdentity = useRef(walletIdentity);
@@ -147,10 +148,13 @@ function useFeeUpdate({ config, launchId, open }: Props) {
   }
 
   async function checkReceipt(tx: FeeSplitReceipt) {
+    const sameViewer = captureViewer();
     const result = await reconcileFeeSplit(client, deployment, launchId, tx);
     await query.refetch();
     setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
-    if (result.status === "succeeded") toast(success[tx.kind].replace(/\.$/, ""), { id: `fee-split:${tx.digest}`, transaction: { digest: tx.digest, status: "confirmed" } });
+    if (result.status === "succeeded" && sameViewer()) toast(success[tx.kind].replace(/\.$/, ""), {
+      id: `fee-split:${tx.digest}`, transaction: { digest: tx.digest, status: "confirmed" },
+    });
     if (result.status !== "pending") {
       clearReceipt(receiptKey, tx.digest);
       setReceipt((current) => current?.digest === tx.digest ? null : current);

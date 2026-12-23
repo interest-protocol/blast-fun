@@ -145,7 +145,7 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   assert.deepEqual(options, {
     id: `trade:${built(quote, "blast", bytes).digest}`,
     sub: "KSTL → USDC · Cetus",
-    transaction: { digest: built(quote, "blast", bytes).digest, side: "sell", status: "confirmed" },
+    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed" },
   });
   assert.deepEqual(h.played, ["sell"]);
   assert.equal(h.moved(), 1, "the balances read again");
@@ -374,7 +374,8 @@ test("a swap reported as expired after it was sent is refused, and still followe
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }), settled: { ...trade, status: "failed", failure_code: "expired", transaction_bytes: null } });
   let followed = 0;
   const result = await sendTrade({ ...h.deps, follow: () => { followed += 1; } }, { quote, coins: COINS_SELL });
-  assert.equal(result.status, "refused");
+  assert.ok(result.status === "refused");
+  assert.equal(result.digest, trade.digest, "its toast can become the receipt if the trade lands");
   assert.equal(followed, 1);
 });
 

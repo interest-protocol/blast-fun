@@ -5,7 +5,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 
-import { claimOwnTrade, tradeToastId } from "./own-trades.ts";
+import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
 
 type Side = "buy" | "sell";
 type Status = "confirmed" | "pending";
@@ -43,5 +43,12 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount 
   claimOwnTrade(receiptId, coin.coinType, side);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid, amount });
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, side, status } });
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status } });
+}
+
+/** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */
+export function showFailedTrade(id: string, digest: string | null, message: string) {
+  const receiptId = digest ? tradeToastId(digest) : id;
+  dropOwnTrade(receiptId);
+  showToast(message, { tone: "error", id: receiptId, transaction: { digest, status: "confirmed" } });
 }

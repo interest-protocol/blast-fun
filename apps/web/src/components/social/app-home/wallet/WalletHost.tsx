@@ -244,9 +244,8 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     return { status: "sent", digest: result.digest };
   };
 
-  const onSent = (sent: WithdrawSent, closing: boolean) => {
+  const onSent = (sent: WithdrawSent) => {
     showToast(`Sent ${sent.amountText}`, { transaction: { digest: sent.digest, status: "confirmed" } });
-    if (closing) closeWallet(place);
   };
 
   const withdrawing = active && view === "withdraw";
@@ -264,7 +263,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
     return { status: "ready", undoAccount: transactionDelayEnabled(settings.data) ? account.account_id : undefined };
   };
   const withdraw = useWalletWithdraw({
-    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent,
+    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent, onDone: () => closeWallet(place),
     preference: withdrawalPreference(),
   });
 

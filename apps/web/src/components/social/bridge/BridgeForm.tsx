@@ -510,6 +510,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
     };
     setTransfer({ terms });
     let signedHash: string | undefined;
+    let onTheWay = true;
     const record = (hash: string) => {
       signedHash = hash;
       setTransfer({ terms, hash });
@@ -528,14 +529,15 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sol
         return;
       }
       if (source.kind !== "solana" || !signedHash) throw error;
+      onTheWay = false;
       console.error("Solana bridge submission could not be confirmed", error);
     }
     routeEvent(fresh, chain, token);
     clearSentAmount(source);
     // The arrival updates this toast (`BridgeCard`).
-    if (signedHash && sameViewer()) toast(`Sent ${fromAmount} ${token.symbol} from ${info.label}`, {
+    if (signedHash && sameViewer()) toast(`Sending ${fromAmount} ${token.symbol} from ${info.label}`, {
       id: `bridge:${signedHash}`,
-      sub: "On the way to your Blast wallet",
+      sub: onTheWay ? "On the way to your Blast wallet" : "Solana has not confirmed it yet",
       transaction: { digest: signedHash, status: "pending" },
       href: explorerLink(signedHash),
     });

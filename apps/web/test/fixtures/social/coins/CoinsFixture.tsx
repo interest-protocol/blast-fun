@@ -25,7 +25,7 @@ function tradedFixtureToast(toast: ReturnType<typeof useToast>, outcome: TradeOu
     },
     { in: inCoin, out: outCoin },
   );
-  toast(title, { ...(sub ? { sub } : {}), transaction: { digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", side: quote.side, status: "confirmed" } });
+  toast(title, { ...(sub ? { sub } : {}), transaction: { digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", status: "confirmed" } });
 }
 
 /**

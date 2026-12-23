@@ -16,7 +16,7 @@ const examples: KitExample[] = [
         title="Bought 47,566 MOON for 10 SUI"
         options={{
           titleContent: <TradeFill verb="Bought" first={{ amount: "47,566", symbol: "MOON" }} second={{ amount: "10", symbol: "SUI", coinType: "0x2::sui::SUI" }} />,
-          transaction: { digest, side: "buy", status: "confirmed" },
+          transaction: { digest, status: "confirmed" },
         }}
       />
     ),
@@ -45,7 +45,7 @@ const examples: KitExample[] = [
         title="Sold 1,284,117,650,000 SUPERCALIFRAGILISTIC for 0.000000482 SUI"
         options={{
           titleContent: <TradeFill verb="Sold" first={{ amount: "1,284,117,650,000", symbol: "SUPERCALIFRAGILISTIC" }} second={{ amount: "0.000000482", symbol: "SUI", coinType: "0x2::sui::SUI" }} />,
-          transaction: { digest, side: "sell", status: "confirmed" },
+          transaction: { digest, status: "confirmed" },
         }}
       />
     ),

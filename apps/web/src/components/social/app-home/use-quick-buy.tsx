@@ -20,13 +20,15 @@ import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignIn
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
+import { tradeToastId } from "./own-trades";
+import { followTrade } from "../trade/trade-settlement";
 import { quickBaseRoute, readQuickWallet, reviewAction } from "./quick-pay-route";
 import { amountWithSymbol } from "../coins/pay-route";
 import type { TradeKit } from "../trade/trade-kit";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
-import { showTradeReceipt } from "./trade-receipt-toast.tsx";
+import { showFailedTrade, showTradeReceipt } from "./trade-receipt-toast.tsx";
 
 /** How long a finished sign-out may take to render signed out before sign-in stops waiting for it. */
 const SIGN_IN_AFTER_SIGN_OUT_MS = 10_000;
@@ -91,6 +93,36 @@ async function routedSwap(kit: TradeKit | null, buy: RowBuy, job: QuickBuyJob): 
   }
 }
 
+/** How a tap ended, as one toast; a buy that was only sent is followed until Sui settles it. */
+function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kind: "ok" | "failed" | "cancelled" }>) {
+  if (outcome.kind === "failed" || outcome.kind === "cancelled") {
+    const digest = outcome.kind === "failed" ? outcome.digest : undefined;
+    showToast(outcome.message, {
+      tone: outcome.kind === "failed" ? "error" : "neutral",
+      // Sent and not found in time: if it lands after all, the same toast says so.
+      id: digest ? tradeToastId(digest) : `quick-buy:${job.key}`,
+      transaction: digest ? { digest, status: "pending" } : undefined,
+    });
+    return;
+  }
+  const coin = job.buy.action.coin;
+  const receipt = {
+    id: `quick-buy:${job.key}`,
+    coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
+    side: "buy",
+    digest: outcome.digest,
+    paid: outcome.paid ?? `${job.buy.amount} ${job.buy.pill.coin}`,
+  } as const;
+  showTradeReceipt({ ...receipt, status: outcome.sent ? "pending" : "confirmed" });
+  if (!outcome.sent || !outcome.recheck) return;
+  // Its runner is gone long before a slow buy settles, so the shell follows it.
+  void followTrade(outcome.recheck, job.isCurrentViewer).then((now) => {
+    if (now === "pending" || !job.isCurrentViewer()) return;
+    if (now === "confirmed") showTradeReceipt({ ...receipt, status: "confirmed" });
+    else showFailedTrade(receipt.id, outcome.digest, diagnosticMessage("Buy failed on Sui. You can try again.", { code: "execution_failed" }));
+  });
+}
+
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
  * does nothing; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
@@ -138,19 +170,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
       if (!run("openTrade", encodeTradeAction(outcome.action)) && job.href) router.push(job.href);
       return;
     }
-    if (outcome.kind === "failed" || outcome.kind === "cancelled") {
-      showToast(outcome.message, { tone: outcome.kind === "failed" ? "error" : "neutral", id: `quick-buy:${job.key}` });
-      return;
-    }
-    const coin = job.buy.action.coin;
-    showTradeReceipt({
-      id: `quick-buy:${job.key}`,
-      coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
-      side: "buy",
-      status: outcome.sent ? "pending" : "confirmed",
-      digest: outcome.digest,
-      paid: outcome.paid ?? `${job.buy.amount} ${job.buy.pill.coin}`,
-    });
+    showBuyResult(job, outcome);
   }, [dispatch, run, router]);
 
   // A wallet that checks out (a background recheck, or a link made elsewhere) retires any reconnect

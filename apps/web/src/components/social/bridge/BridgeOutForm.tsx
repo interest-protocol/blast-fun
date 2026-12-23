@@ -270,6 +270,7 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const queryClient = useAppQueryClient();
   const { changed: balancesChanged } = useBalancesContext();
+  const toast = useToast();
   const accountKey = sender ? `blast:mayan-send:${sender}` : null;
   const recorded = useSyncExternalStore(subscribeSendRecords, () => accountKey ? readBrowserStorage("local", accountKey) : null, () => null);
   const pending = parseReceipt(recorded);
@@ -289,13 +290,16 @@ function useBridgeOutRecovery({ sender, signedIn, sheetOpen, setNotice }: {
     void withSendLock(accountKey, async () => {
       if (controller.signal.aborted || readBrowserStorage("local", accountKey) !== recorded) return;
       dropSendRecord(accountKey);
-      if (resolution.state === "executed") balancesChanged();
+      if (resolution.state === "executed") {
+        balancesChanged();
+        toast("Bridge transfer sent", { id: `bridge:${resolution.digest}`, transaction: { digest: resolution.digest, status: "confirmed" } });
+      }
       void queryClient.invalidateQueries({ queryKey: ["bridge", "out", "recent", sessionIdentity, sender] });
     }, controller.signal).catch((error: unknown) => {
       if (!controller.signal.aborted) console.error("Couldn’t clear the settled bridge record", error);
     });
     return () => controller.abort();
-  }, [accountKey, balancesChanged, queryClient, recorded, resolution, sender, sessionIdentity]);
+  }, [accountKey, balancesChanged, queryClient, recorded, resolution, sender, sessionIdentity, toast]);
 
   function acknowledge() {
     if (settlement.isError || settlement.isFetching || !accountKey || !recorded || !resolution?.canAcknowledge || resolution.digest !== pending?.digest) return;
@@ -492,7 +496,6 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
       toast(`Sent ${decimal(ask.amountIn64, input.decimals)} ${from} to ${info.label}`, {
         id: `bridge:${digest}`,
         transaction: { digest, status: "confirmed" },
-        href: explorerLink(digest),
       });
     }
     setTransfer({ terms });

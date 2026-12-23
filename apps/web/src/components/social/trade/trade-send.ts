@@ -15,7 +15,7 @@ import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
-import { tradeToastId } from "../app-home/own-trades";
+import { dropOwnTrade, tradeToastId } from "../app-home/own-trades";
 import { tradeWords } from "../app-home/trade-receipt-toast";
 import { sentToast, tradedToast } from "./trade-result";
 
@@ -80,9 +80,9 @@ function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, inpu
 
 export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInput): Promise<TradeSendResult> {
   const { quote, coins } = input;
-  const refuse = (code: string | null, message: string): TradeSendResult => {
+  const refuse = (code: string | null, message: string, digest?: string | null): TradeSendResult => {
     if (code !== "rejected") deps.play({ kind: "error" });
-    return { status: "refused", code, message };
+    return { status: "refused", code, message, ...(digest ? { digest } : {}) };
   };
   if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
   const wallet = await deps.wallet();
@@ -110,7 +110,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   moved();
   // Read while the trade was on its way, a balance can still be the old one: it is read again once the trade settles.
   const check = followSent(deps, client, input, result, moved);
-  if (result.status === "failed") return refuse(result.code, result.message);
+  if (result.status === "failed") return refuse(result.code, result.message, result.undecided ? result.trade?.digest : null);
   try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
   const title = tradeTitle(deps, input, result);
   return settlementResult(result, title, input.trackPending ? check : undefined);
@@ -121,11 +121,13 @@ function followSent(deps: TradeSendDependencies, client: ClientWithCoreApi, inpu
   const digest = result.trade?.digest ?? null;
   const open = result.status === "pending" || (result.status === "failed" && result.undecided === true);
   if (!open || digest === null) return undefined;
+  // A surface that shows its own receipt and rechecks the trade also says how it ended.
+  const callerTells = input.trackPending === true && input.receiptToast === "caller";
   const check = tradeCheck(client, digest, (now) => {
     moved();
-    settledToast(deps, input, digest, now, result.status === "pending");
+    if (!callerTells) settledToast(deps, input, digest, now, result.status === "pending");
   });
-  deps.follow?.(check);
+  if (!callerTells) deps.follow?.(check);
   return check;
 }
 
@@ -149,7 +151,7 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
       id,
       titleContent: words.titleContent,
       ...(sub === null ? {} : { sub }),
-      transaction: { digest, side, status: fill ? "confirmed" : "pending" },
+      transaction: { digest, status: fill ? "confirmed" : "pending" },
     });
   } catch { /* The submitted transaction remains successful or pending. */ }
   return title;
@@ -158,12 +160,17 @@ function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: 
 /** A trade that was only sent has settled: the same toast now says how it ended. One already reported as failed speaks up only if it landed. */
 function settledToast(deps: TradeSendDependencies, input: TradeSendInput, digest: string, now: "confirmed" | "failed", announced: boolean) {
   const { side } = input.quote;
-  const shown = { id: tradeToastId(digest), transaction: { digest, side, status: "confirmed" } } as const;
+  const shown = { id: tradeToastId(digest), transaction: { digest, status: "confirmed" } } as const;
   try {
     if (now === "confirmed") {
-      const { title, titleContent } = tradeWords(side, "confirmed", tradedCoin(input));
+      const coin = tradedCoin(input);
+      const { title, titleContent } = tradeWords(side, "confirmed", coin);
+      deps.own?.(shown.id, coin.coinType, side);
       deps.toast(title, { ...shown, titleContent });
-    } else if (announced) deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
+      return;
+    }
+    dropOwnTrade(shown.id);
+    if (announced) deps.toast("Trade failed on Sui", { ...shown, tone: "error", sub: "No coins were traded." });
   } catch { /* Feedback is best effort. */ }
 }
 

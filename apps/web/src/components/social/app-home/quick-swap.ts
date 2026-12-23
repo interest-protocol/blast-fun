@@ -5,7 +5,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
 import { warmTrade } from "../trade/load-trade";
-import type { TradeKit, TradeSendInput, TradeSettlement } from "../trade/trade-kit";
+import type { TradeKit, TradeSendInput, TradeSendResult, TradeSettlement } from "../trade/trade-kit";
 import { isOffered } from "../trades/trade-quote-view";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
@@ -18,7 +18,8 @@ export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 
 export type QuickSwapOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
-  | Readonly<{ kind: "failed"; message: string }>
+  /** `digest`: it was sent, and could still land. */
+  | Readonly<{ kind: "failed"; message: string; digest?: string }>
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
 
@@ -106,13 +107,19 @@ async function quickSwap(
     if (!input.canSubmit()) return { kind: "fallback" };
     const result = await kit.send({ ...input, quote: answer.quote, receiptToast: "caller" });
     if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
+    if (result.status === "refused") return refusedSwap(result);
     return result.status === "pending"
       ? { kind: "ok", sent: true, digest: result.digest, recheck: result.recheck }
       : { kind: "ok", sent: false, digest: result.digest };
   } catch {
     return { kind: "failed", message: `Couldn’t check the ${selling ? "sale" : "buy"}. See your activity before trying again.` };
   }
+}
+
+function refusedSwap({ code, digest, message }: Extract<TradeSendResult, { status: "refused" }>): QuickSwapOutcome {
+  const words = shortMessage(message);
+  if (code === "rejected") return { kind: "cancelled", message: words };
+  return { kind: "failed", message: words, ...(digest ? { digest } : {}) };
 }
 
 function usableOffer(quote: SocialTradeQuote, request: SocialTradeQuoteRequest): boolean {

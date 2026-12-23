@@ -9,7 +9,7 @@ import { blastWalletSigner } from "#web/components/social/commit/commit-signers.
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/social/coins/signers.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { createMainnetClient, signExactly } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { useActiveWallet, useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
@@ -53,6 +53,7 @@ export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
   const queries = useAppQueryClient();
   const toast = useToast();
+  const captureViewer = useCaptureViewerScope();
   const active = useActiveWallet();
   const sender = active.wallet?.address ? normalizeSuiAddress(active.wallet.address) : null;
   const signing = useAirdropSigner();
@@ -106,6 +107,7 @@ export function useAirdrop(concurrency: number) {
     setRunning(true);
     setError(null);
     const owner = prepared.sender;
+    const sameViewer = captureViewer();
     const outcome = await withAirdropLock(owner, async () => {
       // Another tab may have sent batches since this one loaded: start from what is kept now. A different
       // kept airdrop means this tab is stale (another tab finished this one, or started another): send nothing.
@@ -134,7 +136,7 @@ export function useAirdrop(concurrency: number) {
     setRunning(false);
     // Every wallet paid: the list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.
-    if (paidInFull(outcome)) {
+    if (paidInFull(outcome) && sameViewer()) {
       draft.rows.reset();
       const paid = runRecipients(outcome);
       toast(`Airdrop sent to ${paid.length} wallet${paid.length === 1 ? "" : "s"}`, {

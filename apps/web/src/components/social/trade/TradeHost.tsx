@@ -6,7 +6,6 @@ import type { SuiGrpcClient } from "@mysten/sui/grpc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { useFeelSound } from "#web/components/blast-feel/index.ts";
-import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -72,7 +71,6 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   const captureViewer = useCaptureViewerScope();
   const run = useShellActions();
   const toast = useToast();
-  const { explorer } = useDevicePrefs();
   const feel = useFeelSound();
   const contextBalances = useBalancesContext();
   const balances = shellBalances ?? contextBalances;
@@ -110,10 +108,10 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
 
   // The kit's send runs with the shell as it is at the call.
   const readyViewer = signedIn && !viewer.sessionPending ? viewerKey : null;
-  const latest = useRef({ toast, explorer, feel, balances, readyViewer });
+  const latest = useRef({ toast, feel, balances, readyViewer });
   useLayoutEffect(() => {
-    latest.current = { toast, explorer, feel, balances, readyViewer };
-  }, [toast, explorer, feel, balances, readyViewer]);
+    latest.current = { toast, feel, balances, readyViewer };
+  }, [toast, feel, balances, readyViewer]);
 
   const tradeKit = useMemo<TradeKit>(
     () => ({

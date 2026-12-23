@@ -5,13 +5,13 @@ import { showToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
 import { NOT_SOLD } from "#web/components/social/app-home/quick-swap.ts";
-import { showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
+import { showFailedTrade, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
-import { tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
+import { followTrade } from "#web/components/social/trade/trade-settlement.ts";
 
 const importSellRunner = () => import("./SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
@@ -50,10 +50,6 @@ function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) =
   if (!unsentSell(job, outcome, replan)) showToast("Quick Sell unavailable. Use Swap.", { tone: "neutral", id: `sell:${job.key}` });
 }
 
-function notifyRevertedSale(job: SellJob, digest: string | null, outcome: SellOutcome) {
-  if (outcome.kind !== "reverted") return;
-  showToast(outcome.message, { tone: "error", id: digest ? tradeToastId(digest) : `sell:${job.key}`, transaction: { digest, side: "sell", status: "confirmed" } });
-}
 
 function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
   const { coin } = job;
@@ -102,27 +98,34 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
       waiting.current = [];
     });
   };
+  /** A sent sale has settled: the coin can be sold again, and its toast says how it ended. */
+  const settlePending = useCallback((key: string, pending: PendingSale, status: "confirmed" | "failed") => {
+    if (pendingSales.current.get(key) !== pending) return;
+    const { job, digest } = pending;
+    pendingSales.current.delete(key);
+    setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
+    refresh();
+    if (status === "confirmed") showTradeReceipt(saleReceipt(job, "confirmed", digest));
+    else showFailedTrade(`sell:${job.key}`, digest, diagnosticMessage("Sale failed on Sui. You can try again.", { code: "execution_failed" }));
+  }, [refresh]);
+
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
     const key = saleKey(job.owner, job.key);
     const currentViewer = job.isCurrentViewer();
-    const pending = pendingSales.current.get(key);
-    if (outcome.kind === "confirmed" || outcome.kind === "reverted") {
-      if (pending?.job.id !== job.id) return;
-      pendingSales.current.delete(key);
-      setSpent(current => outcome.kind === "reverted" ? releaseSale(current, job) : new Map(current));
-      if (currentViewer) {
-        refresh();
-        notifyRevertedSale(job, pending.digest, outcome);
-      }
-      return;
-    }
     clearBusy(key);
     if (outcome.kind !== "ok") {
       if (currentViewer) saleStopped(job, outcome, (coin) => replan.current(coin));
       return;
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
-    if (outcome.sent) pendingSales.current.set(key, { job, digest: outcome.digest, recheck: outcome.recheck ?? pendingStatus });
+    if (outcome.sent) {
+      const pending = { job, digest: outcome.digest, recheck: outcome.recheck ?? pendingStatus };
+      pendingSales.current.set(key, pending);
+      const waiting = () => job.isCurrentViewer() && pendingSales.current.get(key) === pending;
+      if (outcome.recheck) void followTrade(outcome.recheck, waiting).then((status) => {
+        if (status !== "pending" && waiting()) settlePending(key, pending, status);
+      });
+    }
     setSpent((current) => new Map(current).set(key, {
       ...spend(current.get(key), job.from, job.atoms),
       owner: job.owner, coin: job.key, readAt: job.readAt ?? 0,
@@ -130,7 +133,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     if (!currentViewer) return;
     refresh();
     showTradeReceipt(saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest));
-  }, [clearBusy, refresh]);
+  }, [clearBusy, refresh, settlePending]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
@@ -138,14 +141,8 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     const status = await pending.recheck().catch(() => "pending" as const);
     clearBusy(scopedKey);
     if (!isCurrentViewer() || pendingSales.current.get(scopedKey) !== pending) return;
-    if (status === "failed") {
-      onSettled({ ...pending.job, isCurrentViewer }, { kind: "reverted", message: diagnosticMessage("Sale failed on Sui. You can try again.", { code: "execution_failed" }) });
-    } else if (status === "confirmed") {
-      onSettled({ ...pending.job, isCurrentViewer }, { kind: "confirmed" });
-      showTradeReceipt(saleReceipt(pending.job, "confirmed", pending.digest));
-    } else {
-      showTradeReceipt(saleReceipt(pending.job, "pending", pending.digest));
-    }
+    if (status === "pending") showTradeReceipt(saleReceipt(pending.job, "pending", pending.digest));
+    else settlePending(scopedKey, pending, status);
   };
 
   // An equal balance later may be a new deposit. Retire a confirmed debit once a newer

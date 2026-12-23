@@ -34,11 +34,11 @@ const FOLLOW_MAX_MS = 5 * 60_000;
  * Looks for a sent trade until it settles, whatever is on screen: its form may be closed long before. It never gives up
  * while `wanted`: a lost connection and a trade that is not coming look the same from here, and by then a look is rare.
  */
-export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<void> {
+export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<TradeSettlement> {
   for (let look = 0; ; look += 1) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS)));
-    if (!wanted()) return;
+    if (!wanted()) return "pending";
     const now = await check().catch(() => "pending" as const);
-    if (now !== "pending") return;
+    if (now !== "pending") return now;
   }
 }

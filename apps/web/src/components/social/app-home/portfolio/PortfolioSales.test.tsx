@@ -57,6 +57,11 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     assert.equal(unsold("50", queue!.spent.get(key)), "30");
     await act(() => queue!.reconcile(owner, [], 101));
     assert.equal(unsold("50", queue!.spent.get(key)), "50", "a later deposit of the original amount is fully available");
+    await act(async () => {
+      queue!.onSettled({ ...job, id: queue!.nextId() }, { kind: "ok", sent: true, digest: "third", recheck: async () => "confirmed" });
+      await new Promise((resolve) => setTimeout(resolve, 2_200));
+    });
+    assert.equal(queue!.pendingSale(key), undefined, "a sent sale settles on its own, so the next press sells");
     closePage();
     assert.equal(drawer.isOwner(owner), false);
   } finally {

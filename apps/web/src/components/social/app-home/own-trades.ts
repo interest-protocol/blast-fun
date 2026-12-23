@@ -38,6 +38,11 @@ export function claimOwnTrade(receiptId: string, coinType: string, side: "buy" |
   claims.set(receiptId, { key, atMs });
 }
 
+/** The trade failed on Sui: no fill of the viewer's is coming, so its receipt answers for no report. */
+export function dropOwnTrade(receiptId: string) {
+  claims.delete(receiptId);
+}
+
 /**
  * Whether this reported trade is one the viewer just made, going by the receipts on this tab. `tx`
  * identifies the transaction reported (`checkpoint:slot`): the receipt that matches it keeps it, so every

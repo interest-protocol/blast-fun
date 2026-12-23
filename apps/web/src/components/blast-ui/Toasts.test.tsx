@@ -132,7 +132,7 @@ test("OA-28 M1: a toast has a tick, bold title, subtitle, explorer link and dism
 const DIGEST = "4".repeat(44);
 
 test("every transaction reads the same: a check, what happened, View transaction and Dismiss, for 10 s", () => {
-  showToast("Bought MOON", { transaction: { digest: DIGEST, side: "buy", status: "confirmed" } });
+  showToast("Bought MOON", { transaction: { digest: DIGEST, status: "confirmed" } });
   assert.equal(latest().duration, 10_000);
   assert.equal(latest().className, "rich");
   const done = markup(latest());

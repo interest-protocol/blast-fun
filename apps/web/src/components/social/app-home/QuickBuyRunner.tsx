@@ -21,6 +21,9 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import type { TradeSettlement } from "../trade/trade-kit";
+import { readTradeSettlement } from "../trade/trade-settlement";
 import type { RowBuy } from "./phone-home-model";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
 
@@ -33,10 +36,11 @@ export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; walle
  */
 export type QuickBuyOutcome =
   /** `paid`: what the buy spent when it was not the Quick Buy amount ("12.4 USDC → 5 SUI"). */
-  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; paid?: string }>
+  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; paid?: string; recheck?: () => Promise<TradeSettlement> }>
   /** Only a coin a tap cannot route on its own could pay: the trade sheet opens on it. Nothing was sent. */
   | Readonly<{ kind: "review"; message: string; action: TradeAction }>
-  | Readonly<{ kind: "failed"; message: string }>
+  /** `digest`: it was sent, and could still land. */
+  | Readonly<{ kind: "failed"; message: string; digest?: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -88,7 +92,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
         <CurveTradeProvider preflightOnly={direct} displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
-          <CurveRun direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
+          <CurveRun client={chain.client} direct={direct} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
     </CoinTradeSignerProvider>
@@ -98,7 +102,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
 /** Home's rows follow the market feed on their own; the session refreshes its own reads. */
 function keepHomeLive() {}
 
-function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ direct: boolean }>) {
+function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonly<{ client: ClientWithCoreApi; direct: boolean }>) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
   const kit = useTradeKit();
@@ -206,7 +210,11 @@ function CurveRun({ direct, job, onSettled, onDone }: JobProps & Readonly<{ dire
     settled.current = true;
     if (step.kind === "done") {
       // The session stays mounted until the fill's event is read (its sound and verified report).
-      onSettled(job, { kind: "ok", sent: step.sent, digest: step.digest, ...(paid.current ? { paid: paid.current } : {}) });
+      onSettled(job, {
+        kind: "ok", sent: step.sent, digest: step.digest,
+        ...(paid.current ? { paid: paid.current } : {}),
+        ...(step.sent ? { recheck: () => readTradeSettlement(client, step.digest) } : {}),
+      });
       return;
     }
     if (step.kind === "cancelled") {

@@ -178,7 +178,7 @@ export function CurveTradeProvider({
           ...words,
           id: tradeToastId(digest),
           href: explorerUrl ?? undefined,
-          transaction: { digest, side: direction, status },
+          transaction: { digest, status },
         });
         if (!delivered) return;
         // The toast is the trader's proof of this trade, so the live tape leaves it out.
@@ -365,7 +365,7 @@ export function CurveTradeProvider({
             id,
             href: explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined,
             titleContent: <CurveTradeFill trade={read} curve={latestCurve.curve} iconUrl={coinIconUrl} />,
-            transaction: { digest, side: read.kind === "Bought" ? "buy" : "sell", status: "confirmed" },
+            transaction: { digest, status: "confirmed" },
           });
         }
       },
