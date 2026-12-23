@@ -24,10 +24,8 @@ export function useCheckLinks(coinType: string, expected: ExpectedDeployment | n
  * The risk level beside Buy and the checks behind it, from the card's figures. On a phone the card sits far below the
  * docked bar, so the bar starts the linked-wallets read itself: once, sharing the card's cache entry,
  * and without polling (the card polls while it is on screen, and the map while it is open). Until that answer is in it shows only
- * High (`dockVerdict`) and otherwise "pending", a skeleton holding the chip's room so Buy and Sell do
- * not move when the level lands. That holds from first paint: the read starts with the coin, not with
- * the card's figures, so the room is held while either is on its way. Null once there is nothing to
- * say (no figures once the read has answered): only then do Buy and Sell take the row.
+ * High (`dockVerdict`) and otherwise "pending", a skeleton in the chip's room. The read starts with the coin, not with
+ * the card's figures. Once both have answered the chip always says something (`dockVerdictState`). Null without a coin.
  */
 export function useCheckVerdict(
   source: CheckSource | null,
@@ -43,9 +41,10 @@ export function useCheckVerdict(
   const read = withFewHolders(links, !!stats?.holders);
   const linked = linkedCheckState(read);
   const checks = stats ? judgedChecks(stats, linked).checks : null;
-  // A card still waiting on Top 10 and Dev holds the chip's room, so Buy and Sell do not move when they land.
-  const figures = checks?.unread || (!source && sourceLoading) ? "loading" : source ? "ready" : "missing";
-  const level = dockVerdictState(dockVerdict(checks, linked), figures, linked);
-  const verdict = level === null || level === "pending" ? level : { state: level, checks: verdictFacts(checks) };
+  // From the stats, not `checks`: those are null when no check has a figure. Only a listed coin's row is read again.
+  const settled = source && stats?.unread ? "unread" : "settled";
+  const figures = !source && sourceLoading ? "loading" : settled;
+  const state = dockVerdictState(dockVerdict(checks, linked), figures, linked);
+  const verdict = state === "pending" ? state : { state, checks: verdictFacts(checks) };
   return { verdict: coinType ? verdict : null, read, open, onOpenChange };
 }
