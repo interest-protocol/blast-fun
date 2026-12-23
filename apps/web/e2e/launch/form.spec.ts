@@ -38,7 +38,7 @@ async function checkComposition(card: Locator, size: 15 | 18) {
     const form = node.querySelector("[data-transaction-form]")!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const gap = (el: Element) => parseFloat(getComputedStyle(el).rowGap) / rem;
-    const overview = node.querySelector('dl[aria-label="Launch overview"]')!;
+    const overview = node.querySelector('dl[aria-label="Market cap"]')!;
     const figure = getComputedStyle(overview.querySelector("dd")!);
     const pair = node.querySelector('[data-f="quote_type"]')!;
     const buy = node.querySelector('[data-f="first_buy"]')!.closest("[data-ui-field]")!;
@@ -178,7 +178,7 @@ for (const frame of ["phone", "desktop"] as const) {
     for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
     assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
     assert.ok(await button(page, /^Trading pair, SUI/).isVisible());
-    const figures = settings.locator('dl[aria-label="Launch overview"] dd');
+    const figures = settings.locator('dl[aria-label="Market cap"] dd');
     await figures.filter({ hasText: /^\$[\d.]+K$/ }).nth(1).waitFor();
     assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in SUI");
     const balance = settings.getByTitle("Wallet balance");
@@ -374,9 +374,8 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
     const url = new URL(request.url());
     if (url.pathname === "/api/social/me/portfolio" || url.searchParams.has("balance_coin")) reads.push(request.url());
   });
-  const overview = settings.locator('dl[aria-label="Launch overview"] dd');
   await choosePair(page, "USDC");
-  assert.equal(await overview.last().locator('[title="SUI"]').count(), 1, "publishing still requires SUI");
+  assert.equal(await settings.locator("[data-total] [title=SUI]").count(), 1, "publishing still requires SUI");
   assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
   for (const symbol of ["WAL", "DEEP"]) {
@@ -578,7 +577,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const sizes = frame === "phone" ? [[390, 844], [320, 680], [360, 800], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
     const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
     await card.getByTitle("Wallet balance").waitFor();
-    const overview = card.locator('dl[aria-label="Launch overview"]');
+    const overview = card.locator('dl[aria-label="Market cap"]');
     for (const mode of [{ contrast: "more" }, { forcedColors: "active" }] as const) {
       await page.emulateMedia({ contrast: "no-preference", forcedColors: "none", ...mode });
       assert.equal(await overview.evaluate(node => getComputedStyle(node).borderBottomWidth), "1px", JSON.stringify(mode));

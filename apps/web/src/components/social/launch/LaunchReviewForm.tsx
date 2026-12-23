@@ -49,7 +49,7 @@ export function LaunchReviewForm({ state, rules, payment, onConfirm, onLeave, ti
 
   return <div className={styles.review}>
     <ReviewHead state={state} titleRef={titleRef} />
-    <LaunchMarketCaps rules={rules} state={state} />
+    <div className={styles.reviewCaps}><LaunchMarketCaps rules={rules} state={state} /></div>
     <TransactionForm aria-label="Review launch" {...end} action={{ asPressed: true, onPress: confirm, ...action, block: action.block ? leaving(action.block, onLeave) : null, "data-confirm-launch": "" }}
       details={launchFinePrint(state, payment, amountsHidden)} dock={dock} locked={false}
       settings={<Groups rules={rules} state={state} />} />

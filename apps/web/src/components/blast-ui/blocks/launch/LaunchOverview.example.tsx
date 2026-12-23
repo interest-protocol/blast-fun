@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { KitExample } from "../../kit/catalog/example.ts";
 import { kitSlots } from "../../kit/board-slots.ts";
-import { valuation } from "./launch-values.tsx";
+import { FactRows } from "../../kit/TransactionForm.tsx";
+import { requiredBalance, valuation } from "./launch-values.tsx";
 import { LaunchUnit } from "./LaunchUnit.tsx";
 import { LaunchOverview, OverviewFigures } from "./LaunchOverview.tsx";
 import styles from "./LaunchOverview.example.module.css";
@@ -14,6 +15,17 @@ function frame(children: ReactNode) {
 const sui = { opening: valuation(2_296, "SUI", "0.566"), graduation: valuation(33_740, "SUI", "0.566"), pool: valuation(26_540, "SUI", "0.566") };
 const unpriced = { opening: valuation(2_296, "SUI"), graduation: valuation(33_740, "SUI"), pool: valuation(26_540, "SUI") };
 const large = { opening: valuation(123_450, "USDC"), graduation: valuation(98_765_000, "USDC"), pool: valuation(77_650_000, "USDC") };
+
+/** What the wallet needs, in its row above the button. */
+function needs({ minimum = false, separate = false, paid = false, pending = false }) {
+  const own = minimum ? 3_500_000_000n : 1_900_000_000n;
+  const quote = separate ? { symbol: "USDC", decimals: 6 } : { symbol: "SUI", decimals: 9 };
+  const value = requiredBalance({
+    finish: paid, restoring: pending,
+    costs: { valid: true, own, required: own + 100_000_000n, minimum, separate, buy: separate ? 1_234_560_000n : 0n, quote },
+  });
+  return <FactRows rows={[{ label: "Required balance", value, total: true }]} />;
+}
 
 const examples: KitExample[] = [
   {
@@ -35,6 +47,30 @@ const examples: KitExample[] = [
   {
     id: "launch-overview-unavailable", title: "Supply over 100%", frame: "both",
     render: () => frame(<LaunchOverview opening="—" graduation="—" pool="—" />),
+  },
+  {
+    id: "launch-overview-paid", title: "Already paid", frame: "both",
+    render: () => frame(<><LaunchOverview {...sui} />{needs({ paid: true })}</>),
+  },
+  {
+    id: "launch-overview-minimum", title: "Minimum plus gas", frame: "both",
+    render: () => frame(<><LaunchOverview {...sui} />{needs({ minimum: true })}</>),
+  },
+  {
+    id: "launch-overview-separate", title: "Separate first buy and gas", frame: "both",
+    render: () => frame(<><LaunchOverview {...large} />{needs({ separate: true })}</>),
+  },
+  {
+    id: "launch-overview-separate-minimum", title: "First buy and minimum plus gas", frame: "both",
+    render: () => frame(<><LaunchOverview {...large} />{needs({ separate: true, minimum: true })}</>),
+  },
+  {
+    id: "launch-overview-payment-pending", title: "Waiting for payment", frame: "both",
+    render: () => frame(<><LaunchOverview {...sui} />{needs({ pending: true })}</>),
+  },
+  {
+    id: "launch-overview-valuations-pending", title: "Waiting for valuations", frame: "both",
+    render: () => frame(<><LaunchOverview opening="—" graduation="—" pool="—" />{needs({})}</>),
   },
   {
     id: "launch-overview-presale", title: "Presale terms", frame: "both",

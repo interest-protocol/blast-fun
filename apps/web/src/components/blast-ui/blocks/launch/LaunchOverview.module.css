@@ -19,7 +19,7 @@
 }
 .summary > div:nth-child(2) { text-align: center; }
 .summary > div:last-child { text-align: end; }
-.summary[data-path] > div:not(:first-child) > dt::before { content: "→ " / ""; }
+.summary[data-path] > div:not(:first-child) > dt::before { content: "\2192\20" / ""; }
 /* Use Home’s figure hierarchy. Settings and payment keep their own boundaries. */
 .summary dd {
   margin: 0;

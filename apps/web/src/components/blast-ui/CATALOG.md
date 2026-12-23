@@ -2791,6 +2791,12 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `launch-overview-large` | Large market caps | both |
 | `launch-overview-loading` | Loading settings | both |
 | `launch-overview-unavailable` | Supply over 100% | both |
+| `launch-overview-paid` | Already paid | both |
+| `launch-overview-minimum` | Minimum plus gas | both |
+| `launch-overview-separate` | Separate first buy and gas | both |
+| `launch-overview-separate-minimum` | First buy and minimum plus gas | both |
+| `launch-overview-payment-pending` | Waiting for payment | both |
+| `launch-overview-valuations-pending` | Waiting for valuations | both |
 | `launch-overview-presale` | Presale terms | both |
 
 ### LaunchPair

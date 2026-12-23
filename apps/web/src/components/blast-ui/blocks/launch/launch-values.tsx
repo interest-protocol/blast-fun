@@ -18,11 +18,11 @@ export function valuation(value: number, symbol: string, usdRate?: string | null
   return <span title={`${compact(value)} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
 }
 
-export function requiredBalance(payment: Payment, compact = false) {
+export function requiredBalance(payment: Payment) {
   const { costs } = payment;
   if (payment.finish) return <>Paid</>;
   if (payment.restoring || !costs?.valid) return <>—</>;
-  const { number, buyAmount } = paymentAmounts(costs, !compact);
+  const { number, buyAmount } = paymentAmounts(costs);
   return <>{number(costs.minimum ? costs.own : costs.required)}{costs.minimum && " + gas"}{costs.separate && <> + {buyAmount(costs.buy)}</>}</>;
 }
 
