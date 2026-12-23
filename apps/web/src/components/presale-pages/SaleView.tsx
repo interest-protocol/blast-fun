@@ -57,6 +57,7 @@ import { bpsMultiple } from "@blast/core/lib/bps.ts";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
 import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import { PoolCoinLinks } from "#web/components/social/bonding/PoolCoinLinks.tsx";
 import { ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
@@ -184,26 +185,41 @@ const saleLinkRows = (metadata: SocialSaleMetadata | null) => [
   { label: "Audit", url: metadata?.audit_url },
 ].flatMap(({ label, url }) => url ? [{ label, url }] : []);
 
-/** The coin header's row for a sale, raising or graduated: Coin, Promote and Dev, then Share, follow, the links and the creator's edits. */
-function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleDetail; details: ReturnType<typeof useSaleDetails> }>) {
-  const sale = detail.presale;
+/**
+ * A sale's Share, follow, project links and the creator's edits. Once it trades it shares the same card as every
+ * other coin; before that there is no market cap to put on one, so Share sends the presale's page.
+ */
+function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: ReturnType<typeof useSaleDetails> }>) {
   const { metadata, editable } = details;
   const [editing, setEditing] = useState(false);
+  const links = saleLinkRows(metadata);
+  const follow = <FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />;
+  const edits = editable && <>
+    <IconButton aria-haspopup="dialog" aria-label="Edit details" className={coinStyles.projectLink} onClick={() => setEditing(true)} size="xs" title="Edit details"><PencilIcon /></IconButton>
+    <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
+  </>;
+  if (sale.phase === "trading") return <TradingSaleLinks sale={sale} metadata={metadata} links={links} follow={follow}>{edits}</TradingSaleLinks>;
+  return <CoinProjectLinks links={links} follow={<><SaleShareMenu metadata={metadata} sale={sale} />{follow}</>}>{edits}</CoinProjectLinks>;
+}
+
+function TradingSaleLinks({ sale, metadata, ...row }: Readonly<{ sale: Sale; metadata: SocialSaleMetadata | null }> & Pick<Parameters<typeof PoolCoinLinks>[0], "links" | "follow" | "children">) {
+  const { market } = useSaleMarketReads(sale);
+  return <PoolCoinLinks {...row} poolKey={poolKeyOf(market?.pool)}
+    units={market && { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }}
+    coin={{ coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), name: sale.name, iconUrl: sale.icon_url, quoteSymbol: sale.quote_symbol,
+      graduated: true, note: metadata?.tagline, url: presalePreviewUrl({ ...sale, metadata }) }} />;
+}
+
+/** The coin header's row for a sale, raising or graduated: Coin, Promote and Dev, then `SaleHeaderLinks`. */
+function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleDetail; details: ReturnType<typeof useSaleDetails> }>) {
+  const sale = detail.presale;
   return <>
     <span className={coinStyles.addresses}>
       {sale.sale_token ? <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span> : null}
       <CoinPromoteLink coin={promotedSale(sale)} />
       <SaleCreator creator={detail.creator} />
     </span>
-    <CoinProjectLinks links={saleLinkRows(metadata)} follow={<>
-      <SaleShareMenu metadata={metadata} sale={sale} />
-      <FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />
-    </>}>
-      {editable && <>
-        <IconButton aria-haspopup="dialog" aria-label="Edit details" className={coinStyles.projectLink} onClick={() => setEditing(true)} size="xs" title="Edit details"><PencilIcon /></IconButton>
-        <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
-      </>}
-    </CoinProjectLinks>
+    <SaleHeaderLinks sale={sale} details={details} />
   </>;
 }
 
@@ -1291,7 +1307,7 @@ function PoolTrades({ sale, market, poolKey }: Readonly<{ sale: Sale; market: Ho
     coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), iconUrl: sale.icon_url, memeDecimals: market.decimals,
     quoteType: quote.coinType, quoteSymbol: quote.symbol, quoteDecimals: quote.decimals,
   };
-  return <IndexedPoolTrades trades={trades} units={units} entering={cue?.fresh ? cue.cursor : null} />;
+  return <IndexedPoolTrades trades={trades} units={units} cue={cue} />;
 }
 
 /**

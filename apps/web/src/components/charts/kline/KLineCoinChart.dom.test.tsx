@@ -28,7 +28,7 @@ function history(corrected = false): DrawnSeries[] {
   } }];
 }
 
-test("on phones only the history note follows the plot", async (t) => {
+test("on phones only the history note follows the plot, and the last trade is read out without being drawn", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const { EarlierCandlesFrom } = await import("./chart-coin.ts");
@@ -45,7 +45,10 @@ test("on phones only the history note follows the plot", async (t) => {
   const plot = container.querySelector("[data-kline-plot]")!;
   const note = container.querySelector("[data-earlier-candles]");
   assert.ok(note && (plot.compareDocumentPosition(note) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
-  assert.equal(container.querySelector("[data-chart-last-trade]"), null);
+  const spoken = container.querySelectorAll("[data-chart-last-trade]");
+  assert.equal(spoken.length, 1);
+  assert.ok(spoken[0]!.closest(".sr-only"), "a phone's plot has no room for the flag");
+  assert.match(spoken[0]!.textContent, /^Last tradeBuy 1/);
 });
 
 test("quiet history opens on actual activity and corrections preserve an inspected timestamp and zoom", async (t) => {

@@ -121,8 +121,8 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean, amountsHidden:
  */
 export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "down" }>;
 
-/** A move's size with no direction: held unseen in a move's slot while its figure waits, so nothing below shifts when it lands. */
-const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
+/** A usual move's size with no direction: held unseen in a move's slot while its figure waits, so nothing beside or below shifts when it lands. */
+const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(1000)} <span>24h</span></> };
 
 /**
  * The price's move, green or red; hidden with the trader's amounts. `held`: kept unseen while an
@@ -207,13 +207,13 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
 }>) {
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
-  const headline = <>
+  const figure = <>
     <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>
       <FigureLabel cap={cap} priceLabel={priceLabel} />
     </span>
     <PriceSlot price={lead} reserve={leadReserve} />
-    <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
+  const move = <HeadlineChange cap={cap} change={change} reserve={leadReserve} />;
   const detail = cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
     {cap && <>
       <span className={coinHeader ? undefined : "sr-only"}>Price </span>
@@ -221,6 +221,6 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts,
       {!coinHeader && holder}
     </>}
   </span>;
-  if (!coinHeader) return <>{headline}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}>{headline}</div>{detail}{facts}{cap && holder}</>;
+  if (!coinHeader) return <>{figure}{move}{detail}</>;
+  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{move}</div>{detail}{facts}{cap && holder}</>;
 }

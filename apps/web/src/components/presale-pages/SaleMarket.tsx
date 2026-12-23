@@ -5,7 +5,7 @@ import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -62,6 +62,7 @@ import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-fa
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { CoinSounds } from "#web/components/launchpad/chart/CoinSounds.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
@@ -566,8 +567,6 @@ export function SaleMarket({
   }));
   const { query, marketQuery, market, live, coin, stats } = useSaleMarketReads(sale);
   useReportListening(live.live);
-  // A phone hides it from sight; screen readers keep it.
-  const lastTrade = <ChartLastTrade placement="headline" showAge />;
   return (
     <SaleMarketView
       header={header}
@@ -600,9 +599,9 @@ export function SaleMarket({
       listening={listening}
       chart={(extras, content) => {
         if (market?.pool) return <PooledSaleChart key={`${market.pool.venue}:${market.pool.id}`} sale={sale} market={market}
-          pool={market.pool} opening={opening} extras={extras} activity={lastTrade} content={content} />;
+          pool={market.pool} opening={opening} extras={extras} content={content} />;
         const pending = firstRead(marketQuery) && isMigratorVenue(sale.venue);
-        const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={lastTrade} timing={{ pending }}
+        const price = <MarketPriceRow coinHeader={!!content} price={pending ? undefined : NO_VALUE} cap={null} reserveCurrency={content ? undefined : sale.quote_symbol} activity={pending ? null : LAST_TRADE} timing={{ pending }}
           facts={content && <SaleHeaderFacts content={content} market={null} price={null} charted={false} />} />;
         const chart = pending ? <CompactChartLoading controls={opening} />
           : <SalePriceChart embedded={!!content} sale={sale} trade={null} enabled={!firstRead(marketQuery)} windows={windows} note={extras.note} />;
@@ -615,24 +614,34 @@ export function SaleMarket({
   );
 }
 
-function PooledSaleChart({ sale, market, pool, extras, activity, content, opening }: Readonly<{
+/** The last trade in words, for a header with no chart under it to carry the flag. */
+const LAST_TRADE = <ChartLastTrade placement="headline" showAge />;
+
+/** Puts the feed's last trade on the chart's newest candle, as on every coin page. */
+function LastTradeOnChart({ children }: Readonly<{ children: ReactNode }>) {
+  const source = useContext(ChartTradeContext);
+  const onChart = useMemo(() => source && { ...source, placement: "candle" as const }, [source]);
+  return <ChartTradeContext value={onChart}>{children}</ChartTradeContext>;
+}
+
+function PooledSaleChart({ sale, market, pool, extras, content, opening }: Readonly<{
   opening: ChartControls;
   content?: TerminalContent;
   sale: SocialPresaleDetail["presale"];
   market: HomeCoinMarket;
   pool: NonNullable<HomeCoinMarket["pool"]>;
   extras: MarketExtras;
-  activity: ReactNode;
 }>) {
   const poolKey = chartedPoolKey(pool);
   // The headline and chart hold to the same price read. Other venues have no tracked price history.
   const read = usePresalePoolRead(pool);
   const uncharted = <EmptyState icon={<ChartLineIcon />} title="No price history for this pool yet">The chart starts with the first recorded swap.</EmptyState>;
-  const frame = (chart: ReactNode) => (
-    <SaleChartCard content={content} market={market} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={activity} showCurrency={!poolKey || chart === uncharted}>
-      {chart}
-    </SaleChartCard>
-  );
+  const frame = (chart: ReactNode) => {
+    const charted = poolKey !== null && chart !== uncharted;
+    return <SaleChartCard content={content} market={market} launchedMs={sale.launched_ms} symbol={sale.symbol.replace(/^\$/, "")} move={extras.move} activity={charted ? null : LAST_TRADE} showCurrency={!charted}>
+      {charted ? <LastTradeOnChart>{chart}</LastTradeOnChart> : chart}
+    </SaleChartCard>;
+  };
   return <ChartCoin value={content ? market.coin_type : null}><CoinPriceCurrencyProvider quoteType={market.quote.type} quoteSymbol={market.quote.symbol}>
     <ChartMarketCapSupply value={market.supply && { atoms: market.supply.circulating, decimals: market.decimals }}>
       {poolKey !== null ? <PoolChart

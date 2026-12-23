@@ -7,7 +7,6 @@ import { useTradeLevels, LevelControls } from "./use-trade-levels.ts";
 import { ChartPriceStatus } from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.tsx";
 import { PlotSkeleton } from "#web/components/blast-ui/blocks/coin/PlotSkeleton.tsx";
 import { DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
-import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import type { KLineCoinChartProps } from "#web/components/charts/kline/KLineCoinChart.tsx";
@@ -977,7 +976,6 @@ function CompactChartFrame({ head, notices, timing, footer, children }: Readonly
   useDesktopPlotFit(chart, plot);
   return <div className={styles.chart} data-compact-chart="" ref={chart}>
     <div className={styles.compactHead} data-coin-panel={tools === null ? undefined : tools ? "open" : "closed"} inert={tools === false} ref={controls}>{head}</div>
-    <ChartLastTrade />
     <div className={styles.plotFrame}>
       <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
       <div className={styles.plotNotices}>{notices}</div>

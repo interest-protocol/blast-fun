@@ -509,6 +509,7 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
   const { poolTradesKey } = await import("../coins/indexed-pool-live.ts");
@@ -544,7 +545,7 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
   const root = createRoot(container);
   t.after(async () => { history.resolve(); await act(async () => root.unmount()); client.clear(); live.restore(); });
   await act(async () => root.render(withQueryClient(client,
-    <LiveScreen enabled><LegacyCoinScreen {...wal} chart={null} trade={null} legacy={false} /></LiveScreen>,
+    <LiveScreen enabled><LegacyCoinScreen {...wal} chart={<ChartLastTrade placement="candle" showAge />} trade={null} legacy={false} /></LiveScreen>,
   )));
   const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
   await act(async () => socket.emit("hint", { type: "hello", provenance: provenance(41), set: true }));
@@ -568,15 +569,18 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
     socket.emit("market", frame);
   });
   assert.equal(rows().length, 1, "the streamed row is visible before either secondary history read completes");
-  assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 2\.50\sSUI/);
   assert.equal(flashes().length, 1, "the foreground trade flashes once");
+  // On 2026-12-23 a listed coin named its last trade in the header while every other coin had it on the chart.
+  assert.equal(container.querySelectorAll("[data-chart-last-trade]").length, 1);
+  assert.ok(container.querySelector('button[aria-label^="Share"]'), "a listed coin shares the same card as a launched one");
   await act(async () => {
     history.resolve();
     await waitFor(() => client.getQueryState(poolTradesKey(secondary))?.status === "success", "the secondary trade history arrives", 2_000);
     socket.emit("market", frame);
   });
   assert.equal(rows().length, 1, "history and repeat receipt keep the same trade once");
-  assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 2\.50\sSUI/);
   assert.equal(flashes().length, 1, "catch-up does not flash the amount again");
 });
 
@@ -586,6 +590,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
   const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
   const { poolTradesKey } = await import("../coins/indexed-pool-live.ts");
   const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
@@ -651,7 +656,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     return Response.json({ trades: rows, provenance: provenance(history.checkpoint) });
   });
   await act(async () => root.render(withQueryClient(client,
-    <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<ChartTrades />} trade={null} legacy={false} /></LiveScreen>,
+    <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<><ChartTrades /><ChartLastTrade placement="candle" showAge /></>} trade={null} legacy={false} /></LiveScreen>,
   )));
   const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
   await act(async () => {
@@ -675,7 +680,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await snapshot(41, []);
   await act(async () => { await settleQueries(client); });
   await waitFor(() => rows().length === 1, "the older pinned trade survives an empty shared window", 2_000);
-  assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 2\.50\sSUI/);
   const startedReads = poolReads.length;
 
   const older = Array.from({ length: 17 }, (_, index) => ({
@@ -683,7 +688,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   }));
   await snapshot(42, [shared(42, "2500000"), ...older]);
   assert.equal(rows().length, 19);
-  assert.match(pill()?.textContent ?? "", /Sell 2\.5\sDEEP/);
+  assert.match(pill()?.textContent ?? "", /Sell 2\.50\sDEEP/);
   assert.equal(flashes().length, 0);
   const delayed = shared(43, "2750000", 1);
   await emit({ kind: "swap", swap: delayed });
@@ -745,7 +750,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const resumed = shared(47, "3500000");
   await emit({ kind: "swap", swap: resumed });
   await emit({ kind: "swap", swap: resumed });
-  assert.match(pill()?.textContent ?? "", /Sell 3\.5\sDEEP/);
+  assert.match(pill()?.textContent ?? "", /Sell 3\.50\sDEEP/);
   assert.equal(flashes().length, 2, "the next genuine fill flashes once");
   assert.equal(highlighted().length, 2, "new trade feedback resumes after a gap");
   assert.equal(poolReads.length, historyStart + pinnedReads.length);
@@ -760,7 +765,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     socket.emit("status", { state: "live", pool_key: primary, checkpoint: 47, cursor: unfinished.cursor, provenance: provenance(47) });
     socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 47, cursor: markedAlternate.cursor, provenance: provenance(47) });
   });
-  await waitFor(() => /Buy 4\.4\sSUI/.test(pill()?.textContent ?? ""), "the unreceived slot in the partial checkpoint reaches the pill quietly", 3_000);
+  await waitFor(() => /Buy 4\.40\sSUI/.test(pill()?.textContent ?? ""), "the unreceived slot in the partial checkpoint reaches the pill quietly", 3_000);
   await act(async () => { await settleQueries(client); });
   assert.match(recent(), /3\.5\sDEEP/, "the received fill from that checkpoint stays visible");
   assert.match(recent(), /4\.4\sSUI/, "the distinct missed fill is recovered");
@@ -774,7 +779,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
       provenance: { ...provenance(48), timestamp_ms: pinned.timestamp_ms }, summary: { coin: wal.coinType }, trade: pinned,
     });
   });
-  assert.match(pill()?.textContent ?? "", /Buy 4\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 4\.50\sSUI/);
   assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sDEEP/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
 
@@ -929,6 +934,20 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     await act(async () => root.unmount());
     client.clear();
   }
+});
+
+test("a graduated coin's desktop header keeps the holder count's place while it is read", async (t) => {
+  const { document, window } = installTestDom();
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); window.localStorage.clear(); });
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...BLAST_V1_COINS[2]!} chart={<p>Chart</p>} trade={null} />)));
+  assert.deepEqual([...container.querySelectorAll("[data-header-facts] dt")].map((cell) => cell.textContent), ["Liquidity", "24h volume", "Holders"]);
 });
 
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {

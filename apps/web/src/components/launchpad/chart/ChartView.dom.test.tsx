@@ -146,7 +146,7 @@ test("a link's range and interval open the chart when nothing is saved", async (
   assert.equal(node.textContent, "all / 15m");
 });
 
-test("compact style controls keep one chart and the trade cue above it", async () => {
+test("compact style controls keep one chart, with no last-trade line above it", async () => {
   const poolKey = "blast_curve:0x1";
   const venuePoolKey = `bluefin:0x${"a7".repeat(32)}`;
   const page = { poolKey, source: "curve" as const, venue: "blast_curve" as const, interval: "1m" as const, migration: null, candles: [{ bucketStart: 1_790_337_600_000, open: "1", high: "2", low: "1", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 }] };
@@ -174,7 +174,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
     };
     const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1) => (
       <AppRouterContext value={router as never}>
-      <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI" }}>
+      <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI", placement: "headline" }}>
       <ChartView
         compact
         source={{ expected: null, curvePoolKey: poolKey, venuePoolKey, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9, opening: { timestampMs: 1_790_337_617_000, price: "0.5" } }}
@@ -198,13 +198,10 @@ test("compact style controls keep one chart and the trade cue above it", async (
     const render = (...args: Parameters<typeof compactChart>) => act(async () => root.render(compactChart(...args)));
     assert.doesNotMatch(renderToStaticMarkup(compactChart([])), /data-kline-plot/, "the chart loads in the browser only");
     await render([], buy, poolKey, "2", 0);
-    const cue = container.querySelector("[data-trade-cue]");
-    assert.equal(cue?.textContent, "Buy · 0.1\u00a0SUI", "an observed trade remains readable without plotted geometry");
     assert.equal(container.querySelector("[data-kline-plot]"), null);
     await render([]);
     assert.equal(container.querySelector("[data-stream-notice]"), null);
-    assert.equal(container.querySelector("[data-trade-cue]"), cue, "showing the plot retains the original cue");
-    assert.ok(container.querySelector("[data-chart-last-trade]")?.nextElementSibling?.querySelector("[data-kline-plot]"), "the readout sits immediately above the real chart figure");
+    assert.equal(container.querySelector("[data-chart-last-trade]"), null, "a trade the page names in its header has no second line above the chart");
     assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
     assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "a handful of trades still draws candles, so there is no style picker");
     await render([], buy, poolKey, "2", 10);
@@ -307,7 +304,7 @@ test("opening the chart's picker focuses its card, not its first field (focusing
   }
 });
 
-test("Live draws candles on every screen and keeps the newest trade cue", async (t) => {
+test("Live draws candles on every screen with the newest trade as the flag on the chart", async (t) => {
   const start = 1_800_000_000_000;
   const now = start;
   t.mock.method(Date, "now", () => now);
@@ -341,7 +338,7 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
       data: { ...page, poolKey: migration.venuePoolKey, source: "venue" as const, venue: "cetus" as const, migration, candles: [candle(now - 65_000, "93")] },
     } : { state: "empty" as const, provenance: checkpoint });
     return act(async () => root.render(
-    <WalletTradesProvider deployer={null}><TradeHistory row={history} /><ChartTradeContext value={{ trade, poolKey, receivedAt: trade ? performance.now() : null, decimals: 9, symbol: "SUI" }}><ChartView
+    <WalletTradesProvider deployer={null}><TradeHistory row={history} /><ChartTradeContext value={{ trade, poolKey, receivedAt: trade ? performance.now() : null, decimals: 9, symbol: "SUI", placement: "candle" }}><ChartView
       compact
       livePreset
       source={{ expected: null, curvePoolKey: poolKey, venuePoolKey: migration?.venuePoolKey ?? null, migration, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
@@ -366,10 +363,11 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
 
   const buy = { cursor: "2:0:1:0", timestampMs: now, side: "buy" as const, price: "93", quoteAmount: 20n, memeAmount: 1_000_000_000n };
   await render(buy);
-  assert.match(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent ?? "", /^Buy/);
+  const flag = () => container.querySelector('[data-chart-last-trade="candle"] [data-solid-activity]')?.textContent ?? "";
+  assert.match(flag(), /^Buy /);
   await render(buy, { position: "2:0:2:0", checkpoint: 2, timestampMs: now, digest: "newer", kind: "curve_sell",
     source: "user", actor: null, lifecycle: null, amounts: { quote: 100_000_000n, meme: 1_000_000_000n } });
-  assert.equal(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent, "Sell · 0.1\u00a0SUI", "newer history wins the cue");
+  assert.match(flag(), /^Sell 0\.1/, "newer history wins the cue");
 
   await render(null, null, "traded");
   assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1, "a graduated coin is one chart");

@@ -768,7 +768,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --creator-violet: #3b2f66;
   --creator-violet-ink: #cfc4ff;
   --cyan-14: rgba(95,214,242, 0.14);
-  --down-on-card-36: color-mix(in srgb, var(--down) 36%, var(--card));
   --down-on-track-20: color-mix(in srgb, var(--down) 20%, var(--track));
   --down-on-track-28: color-mix(in srgb, var(--down) 28%, var(--track));
   --down-tint-10: color-mix(in srgb, var(--down) 10%, transparent);
@@ -828,7 +827,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-fill-high: var(--c-fill-hi, var(--chip));
   --board-fill-secondary: var(--c-fill-2, var(--chip));
   --shadow-veil: #0008;
-  --up-on-card-36: color-mix(in srgb, var(--up) 36%, var(--card));
   --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
   --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
   --up-tint-33: color-mix(in srgb, var(--up) 33%, transparent);

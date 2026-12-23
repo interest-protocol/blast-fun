@@ -565,6 +565,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         {!phone && <Floats hovered={view.hovered} />}
         {showPrint && <CandlePrint interval={interval} anchor={view.print} hovered={view.hovered} away={view.away} />}
+        {/* A phone's plot has no room for the flag; screen readers still hear the last trade. */}
+        {phone && <div className="sr-only"><ChartLastTrade placement="candle" showAge /></div>}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />

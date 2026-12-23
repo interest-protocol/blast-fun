@@ -265,11 +265,11 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const initialCap = beforeCap();
   assert.match(initialCap ?? "", /^\$/, "the desktop graduation estimate stays in USD in quote mode");
   const baseline = figures();
-  const headline = () => container.querySelector('[data-chart-last-trade="headline"]');
-  const tradeAge = () => headline()?.querySelector("time") ?? null;
-  const tradeCue = () => headline()?.querySelector("[data-solid-activity]") ?? null;
-  const status = () => headline()?.querySelector('[role="status"]')?.textContent;
-  assert.ok(headline(), "the chart listens before the first event");
+  const flag = () => container.querySelector('[data-chart-last-trade="candle"]');
+  const tradeAge = () => flag()?.querySelector("time") ?? null;
+  const tradeCue = () => flag()?.querySelector("[data-solid-activity]") ?? null;
+  const status = () => flag()?.querySelector('[role="status"]')?.textContent;
+  assert.ok(flag(), "the chart listens before the first event");
   assert.equal(container.querySelector("[data-coin-chart-header] [data-chart-last-trade]"), null);
   assert.equal(status(), "");
   assert.equal(tradeAge(), null);
@@ -284,10 +284,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.match(beforeCap() ?? "", /^\$/);
   assert.notEqual(beforeCap(), initialCap, "the desktop estimate follows live reserves");
   const firstAge = tradeAge();
-  assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
+  assert.equal(container.querySelectorAll("[data-chart-last-trade]").length, 1, "the chart's flag is the page's only last trade");
   assert.equal(firstAge?.getAttribute("datetime"), tradeIso);
   assert.equal(container.querySelectorAll("[data-solid-activity]").length, 1);
-  assert.equal(headline()?.firstElementChild?.textContent, "Last trade");
+  assert.equal(flag()?.firstElementChild?.textContent, "Last trade");
   assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI");
   assert.equal(tradeCue()?.nextElementSibling, tradeAge());
   assert.equal(status(), "New buy");
@@ -298,7 +298,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   // Equal-size trades preserve the inline age element when figures stay the same.
   await send(11, after);
   assert.equal(tradeAge()?.getAttribute("datetime"), firstAge!.getAttribute("datetime"));
-  assert.equal(tradeAge(), firstAge, "equal-size trades reuse the headline readout");
+  assert.equal(tradeAge(), firstAge, "equal-size trades reuse the readout");
   const secondAge = tradeAge();
   const secondCue = tradeCue();
   await send(11, null);
@@ -569,7 +569,8 @@ test("a quiet bonding coin shows Home's newer 24h move and holder count until th
     publishChartPrice(CURVE_POOL_KEY, null);
     client.clear();
   });
-  const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  // Its header left the move out whenever the page had a chart, while a listed coin's showed it (2026-12-23).
+  const slots = { activity: null, chart: <p>Chart</p>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>

@@ -85,3 +85,13 @@ test("the order-type row holds the height of a tab with its hint, drawn or not",
   assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), row);
   assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], row);
 });
+
+/** The market cap spans the price and the move under it. Shared evenly, its width left a price with no move 46px short of the edge. */
+test("on a phone the market cap widens the price's column, never the move's", () => {
+  const columns: string[] = [];
+  css.walkRules(/^\.page\[data-coin-page\] \.terminalHeader$/, (rule) => {
+    if ((rule.parent as postcss.AtRule).params !== "(max-width: 760px)") return;
+    rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+  });
+  assert.deepEqual(columns, ["minmax(0, 1fr) minmax(max-content, 0fr) auto"]);
+});

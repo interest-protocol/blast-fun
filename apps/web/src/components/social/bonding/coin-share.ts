@@ -3,7 +3,7 @@ import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/v
 import { coinPagePath, shortCoinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { coinIdentity, pageLifecycle, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { shortNote, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
@@ -49,6 +49,31 @@ function stage(lifecycle: string | null | undefined, curve: boolean): CoinShareM
   return curve ? "bonding" : "trading";
 }
 
+/** The pair as the card names it: SUI goes without saying. */
+const pairedWith = (quoteSymbol: string) => quoteSymbol && quoteSymbol !== "SUI" ? quoteSymbol : null;
+
+/** A coin that never had a Blast curve, or whose presale ended: the card's facts are the header's own figures. */
+export type PoolCoinShare = Readonly<{
+  coinType: string; symbol: string; name: string | null; iconUrl: string | null; quoteSymbol: string; graduated: boolean;
+  note?: string | null;
+  /** Where the card's link and code lead; the coin's own page unless it lives elsewhere, as a presale does. */
+  url?: string;
+}>;
+
+export function poolCoinShareModel(coin: PoolCoinShare, capUsd: string | null, priceUsd: string | null): CoinShareModel {
+  const { coinType, symbol, name, iconUrl, quoteSymbol, graduated, note, url } = coin;
+  return {
+    coinType, symbol, name, iconUrl,
+    quote: pairedWith(quoteSymbol),
+    stage: graduated ? "graduated" : "trading",
+    cap: capUsd && readableUsd(capUsd),
+    price: priceUsd && readableUsdPrice(priceUsd),
+    start: null, end: null, progress: null, sellBurnBps: null,
+    note: shortNote(note),
+    url: url ?? new URL(coinPagePath(coinType), SITE_ORIGIN).href,
+  };
+}
+
 /** The card's facts from the page's own reads: no request of its own. */
 export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
   const { page, coinType, quoteSymbol, quoteDecimals, economics } = input;
@@ -63,7 +88,7 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
     iconUrl: input.iconUrl,
     symbol: input.symbol,
     name: input.name,
-    quote: quoteSymbol && quoteSymbol !== "SUI" ? quoteSymbol : null,
+    quote: pairedWith(quoteSymbol),
     stage: stage(input.lifecycle, input.opening !== null || input.terminal !== null),
     cap: capText(now, rate, quoteSymbol),
     start: capText(atoms(input.opening), rate, quoteSymbol),

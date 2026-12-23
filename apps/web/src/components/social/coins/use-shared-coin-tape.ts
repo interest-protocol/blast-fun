@@ -6,8 +6,8 @@ import { COIN_SWAP_TAPE_LIMIT, type MarketCoinSwap } from "@blast/core/modules/l
 import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
-import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
-import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
+import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
+import type { CoinTradeCue } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { cursorCheckpoint, tabMarketStream, type CoinTapeCoverage } from "#web/components/launchpad/market-stream-hub.ts";
 import { withLiveRows } from "./indexed-pool-live.ts";
 
@@ -31,15 +31,16 @@ export function coinSwapRow(swap: MarketCoinSwap): ActivityRow {
   };
 }
 
-function solidCue(swap: MarketCoinSwap, fresh: boolean): SolidCue {
-  const quote = coinSwapUnits(swap);
+function tradeCue(swap: MarketCoinSwap, fresh: boolean): CoinTradeCue {
+  const { quoteType, quoteSymbol, quoteDecimals } = coinSwapUnits(swap);
   return {
-    cursor: swap.cursor,
-    kind: swap.side,
-    amount: solidNativeAmount(swap.quote_amount, quote.quoteDecimals, quote.quoteSymbol),
+    trade: { cursor: swap.cursor, timestampMs: swap.timestamp_ms, side: swap.side, quoteAmount: BigInt(swap.quote_amount) },
+    receivedAt: fresh ? performance.now() : null,
+    decimals: quoteDecimals,
+    symbol: quoteSymbol,
+    quoteType,
+    tradeUsd: swap.usd_value,
     venue: swap.venue,
-    large: solidLarge(swap.usd_value),
-    fresh,
   };
 }
 
@@ -49,7 +50,7 @@ type Tape = Readonly<{
   chartPool: VenuePoolKey;
   chartRows: readonly ActivityRow[];
   coverage: readonly [CoinTapeCoverage, ...CoinTapeCoverage[]];
-  cue: SolidCue | null;
+  cue: CoinTradeCue | null;
 }>;
 export type SharedCoinTape =
   | Readonly<{ data: Tape; live: boolean }>
@@ -60,15 +61,15 @@ export function coveredCheckpoint(span: CoinTapeCoverage, checkpoint: number): b
 }
 
 /** A retained shared cue and pinned history stay quiet during a source change. */
-export function latestCoinTapeCue(tape: SharedCoinTape, history: SolidCue | null, pinned: SolidCue | null): SolidCue | null {
+export function latestCoinTapeCue(tape: SharedCoinTape, history: CoinTradeCue | null, pinned: CoinTradeCue | null): CoinTradeCue | null {
   const retained = tape.data?.cue;
-  let latest = retained && (tape.live ? retained : { ...retained, fresh: false });
+  let latest = retained && (tape.live ? retained : { ...retained, receivedAt: null });
   for (const candidate of [tape.live ? null : pinned, history]) {
     if (!candidate) continue;
-    const checkpoint = cursorCheckpoint(candidate.cursor);
+    const checkpoint = cursorCheckpoint(candidate.trade.cursor);
     if (checkpoint === null || (tape.live && checkpoint >= tape.data.coverage[0].fromCheckpoint)) continue;
     if (tape.data?.coverage.some((span) => coveredCheckpoint(span, checkpoint))) continue;
-    if (!latest || compareEventCursors(latest.cursor, candidate.cursor) < 0) latest = candidate;
+    if (!latest || compareEventCursors(latest.trade.cursor, candidate.trade.cursor) < 0) latest = candidate;
   }
   return latest ?? null;
 }
@@ -107,7 +108,7 @@ export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled
             return {
               coin, coverage: [{ fromCheckpoint, throughCheckpoint }, ...priorCoverage], swaps: recent,
               chartPool, chartRows: newChartRows.length ? withLiveRows(retainedChartRows, newChartRows) : retainedChartRows,
-              cue: recent[0] ? solidCue(recent[0], fresh) : null,
+              cue: recent[0] ? tradeCue(recent[0], fresh) : null,
             };
           });
         },

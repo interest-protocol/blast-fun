@@ -1,73 +1,64 @@
 "use client";
 
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge } from "../activity/solid-event.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { EASE_OUT, T1, T3 } from "#web/components/blast-ui/motion-tokens.ts";
-import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { formatAmountShort, formatTime } from "../coin/coin-format.ts";
+import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { formatTime } from "../coin/coin-format.ts";
 import { useLatestActivityTrade } from "../activity/wallet-trades.tsx";
 import { dustQuoteUsd, isTradeUnderDollar, tradeFloor } from "../activity/small-trades.ts";
-import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigure.tsx";
-import { lastTradeUsd, recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
+import { recordedTradeUsd, tradeInOtherQuote } from "./last-trade-usd.ts";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
 import { ChartTradeContext, type ChartTradeCue, type ChartTradeSource, type TradePlacement } from "./chart-trade-context.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency.tsx";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./ChartLastTrade.module.css";
 
-const FADE_OUT_START_MS = 1_000;
-const CUE_DURATION_MS = FADE_OUT_START_MS + T3;
-const MAX_QUOTE_ATOMS = BigInt("18446744073709551615"); // On-chain coin amounts are u64.
+/** Trades closer together than one cue lasts are announced once. */
+const CUE_DURATION_MS = 1_000 + T3;
 
 /** `usd`: the trade's recorded dollar value, when the source has one. */
 type LastTrade = Pick<ChartTradeCue, "cursor" | "timestampMs" | "side" | "quoteAmount"> & Readonly<{ usd?: string | null; venue?: string }>;
 
-/** An accepted stream trade or the latest trade from activity history. */
-export function ChartLastTrade({ placement = "chart", showAge = false, renderMarker }: Readonly<{
-  placement?: TradePlacement;
+/**
+ * An accepted stream trade or the latest trade from activity history: on the newest candle of a coin's chart, or
+ * in words in the header of a page whose market has no chart.
+ */
+export function ChartLastTrade({ placement, showAge = false, renderMarker }: Readonly<{
+  placement: TradePlacement;
   renderMarker?: (timestamp: number | undefined, content: ReactNode) => ReactNode;
   showAge?: boolean;
-}> = {}) {
+}>) {
   const source = useContext(ChartTradeContext);
   const history = useLatestActivityTrade();
   const currency = useCoinPriceCurrency();
-  const shown = source && (source.placement ?? "chart") === placement ? source : null;
+  const shown = source?.placement === placement ? source : null;
   const { observed, small } = streamTrade(shown, currency);
   const trade = shown ? latestTrade(history, observed) : null;
-  const { usd, ownRate } = useLastTradeUsd(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
+  const ownRate = useOwnQuoteRate(trade, trade === observed ? shown?.tradeUsd : trade?.usd, shown, currency);
   if (!shown) return null;
   const cue = trade === observed && shown.receivedAt !== null && !small ? observed : null;
-  const largeBuy = placement !== "chart" && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
-  if (placement !== "chart") {
-    const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} showAge={showAge} />;
-    return renderMarker ? renderMarker(trade?.timestampMs, content) : content;
-  }
-  return <LastTradeSlot trade={trade} usd={usd} cue={cue} decimals={shown.decimals} symbol={shown.symbol}
-    placement={placement} largeBuy={largeBuy} />;
+  const largeBuy = isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
+  const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} showAge={showAge} />;
+  return renderMarker ? renderMarker(trade?.timestampMs, content) : content;
 }
 
 /**
- * The trade in dollars when the page shows USD. A trade in another quote coin than the page's (a SUI
- * swap on a USDsui pool) with no recorded value takes that coin's own rate: the tab's shared stream or
- * its 60 s read, never the page's rate. While the rate that prices it is read (the page's for its own
- * quote, the trade's own for another), the amount holds a skeleton rather than show the quote coin first.
- * `ownRate`: that other quote's rate, for the large-buy cue.
+ * The rate of the trade's own quote coin, for the large-buy cue: only for a trade in another quote coin than the
+ * page's (a SUI swap on a USDsui pool) with no recorded value, which the page's rate cannot price. It is the
+ * tab's shared stream or its 60 s read.
  */
-function useLastTradeUsd(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
+function useOwnQuoteRate(trade: LastTrade | null, recordedUsd: string | null | undefined, shown: ChartTradeSource | null, currency: ReturnType<typeof useCoinPriceCurrency>) {
   const otherQuote = !!trade && !recordedTradeUsd(recordedUsd) && currency?.currency === "usd" && tradeInOtherQuote(shown?.quoteType, currency.quoteType);
-  const own = useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true });
-  if (!trade || !shown) return { usd: null, ownRate: own.rate };
-  const usd = lastTradeUsd(trade.quoteAmount, recordedUsd, shown, currency, own.rate) ?? (own.pending || (!otherQuote && currency?.pending) ? NO_VALUE : null);
-  return { usd, ownRate: own.rate };
+  return useQuoteUsdState(otherQuote ? shown?.quoteType ?? null : null, { live: true }).rate;
 }
 
 /**
@@ -126,62 +117,13 @@ function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
     large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
     venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
   } : null;
-  return <TradeHeadline activity={activity} labelled={showAge} timestamp={trade?.timestampMs} status={status} />;
-}
-
-/** Keep SolidActivity mounted before the first event so it can distinguish a new print from history. */
-export function TradeHeadline({ activity, labelled = true, timestamp, status }: Readonly<{
-  activity: SolidCue | null; labelled?: boolean; timestamp?: number; status?: RefObject<HTMLSpanElement | null>;
-}>) {
-  const showLabel = labelled && activity !== null;
-  return <span data-chart-last-trade="headline">
+  const showLabel = showAge && activity !== null;
+  // SolidActivity stays mounted before the first event so it can tell a new print from history.
+  return <span data-chart-last-trade={source.placement}>
     {showLabel && <span>Last trade</span>}
-    <SolidActivity cue={activity} showSide={labelled} />
-    {showLabel && timestamp != null && <TradeAge at={timestamp} />}
-    {status && <span className="sr-only" role="status" ref={status} />}
-  </span>;
-}
-
-function LastTradeSlot({ trade, usd, cue, decimals, symbol, placement, largeBuy }: Readonly<{
-  trade: LastTrade | null;
-  usd: string | null;
-  cue: ChartTradeCue | null;
-  decimals: number | null;
-  symbol: string;
-  placement: TradePlacement;
-  largeBuy: boolean;
-}>) {
-  const { amountsHidden } = useShellPrefs();
-  const headline = placement === "headline";
-  // Reserve the same number of lines for every trade size in this quote currency.
-  const widthSample = useMemo(() => {
-    if (decimals == null) return "Sell";
-    const digits = Math.max(formatAmountShort(MAX_QUOTE_ATOMS, decimals).length, formatAmountShort(BigInt(1), decimals).length);
-    const side = headline ? "Large buy" : "Sell";
-    return `${side} · ${"8".repeat(digits)} ${symbol}`;
-  }, [decimals, headline, symbol]);
-  const fill = useTradeFill(cue, trade?.side, headline);
-  const highlight = largeBuy && !amountsHidden;
-  const status = useTradeNotice(headline ? cue : null, highlight);
-  return <div className={styles.slot} data-chart-last-trade={placement} data-idle={!trade || undefined}>
-    <span className={styles.label} data-idle={!trade || undefined}>Last trade{trade && <> <TradeAge at={trade.timestampMs} /></>}</span>
-    <span aria-hidden="true" className={styles.measure} data-width-sample={widthSample} />
-    {trade && <LastTradeValue trade={trade} usd={usd} decimals={decimals} symbol={symbol} hidden={amountsHidden} highlight={highlight} fill={fill} />}
-    {headline && <span className="sr-only" role="status" ref={status} />}
-  </div>;
-}
-
-function LastTradeValue({ trade, usd, decimals, symbol, hidden, highlight, fill }: Readonly<{
-  trade: LastTrade; usd: string | null; decimals: number | null; symbol: string; hidden: boolean; highlight: boolean;
-  fill: RefObject<HTMLSpanElement | null>;
-}>) {
-  const side = trade.side === "sell" ? "Sell" : highlight ? "Large buy" : "Buy";
-  const quote = decimals === null ? null : formatAmountShort(trade.quoteAmount, decimals) + " " + symbol;
-  const shown = usd ?? quote;
-  const amount = shown !== null && hidden ? HIDDEN_AMOUNT : shown;
-  return <span className={styles.value} data-trade-cue={trade.side}>
-    <span aria-hidden="true" className={styles.fill} ref={fill} />
-    <span className={styles.text}>{side}{amount !== null && <>{" · "}{amount === NO_VALUE ? <WaitingFigure sample="00.0K" /> : amount}</>}</span>
+    <SolidActivity cue={activity} showSide={showAge} />
+    {showLabel && trade && <TradeAge at={trade.timestampMs} />}
+    <span className="sr-only" role="status" ref={status} />
   </span>;
 }
 
@@ -202,43 +144,6 @@ function useTradeNotice(cue: ChartTradeCue | null, largeBuy: boolean) {
   }, [cue, largeBuy]);
 
   return status;
-}
-
-function useTradeFill(cue: ChartTradeCue | null, side: LastTrade["side"] | undefined, headline: boolean) {
-  const fill = useRef<HTMLSpanElement>(null);
-  const animation = useRef<Animation | null>(null);
-  // A retained cursor can supply the text on mount without replaying its animation.
-  const seenCursor = useRef(cue?.cursor);
-  const lastArrival = useRef(-Infinity);
-  const cursor = cue?.cursor;
-
-  useLayoutEffect(() => {
-    const layer = fill.current;
-    if (!layer?.animate || prefersReducedMotion()) return;
-    const current = animation.current;
-    if (current && layer.dataset.fillSide !== side) {
-      const opacity = Number(getComputedStyle(layer).opacity);
-      current.cancel();
-      animation.current = null;
-      if (opacity > 0) layer.animate([{ opacity, easing: EASE_OUT }, { opacity: 0 }], { duration: T1 });
-    }
-    if (!cursor || !side || (seenCursor.current && compareEventCursors(cursor, seenCursor.current) <= 0)) return;
-    seenCursor.current = cursor;
-    if (document.visibilityState === "hidden" || behindModal(layer)) return;
-    const now = performance.now();
-    const quiet = now - lastArrival.current >= CUE_DURATION_MS;
-    lastArrival.current = now;
-    if (!quiet) return;
-    layer.dataset.fillSide = side;
-    animation.current = layer.animate([
-      { opacity: 0, easing: EASE_OUT, ...(headline && { transform: "scale(.96)" }) },
-      { opacity: 1, offset: T1 / CUE_DURATION_MS, ...(headline && { transform: "scale(1)" }) },
-      { opacity: 1, offset: FADE_OUT_START_MS / CUE_DURATION_MS, easing: EASE_OUT },
-      { opacity: 0 },
-    ], { duration: CUE_DURATION_MS });
-  }, [cursor, headline, side]);
-
-  return fill;
 }
 
 function TradeAge({ at }: Readonly<{ at: number }>) {
