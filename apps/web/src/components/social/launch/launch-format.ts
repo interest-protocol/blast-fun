@@ -59,7 +59,7 @@ export function poolOpensAtGraduation(pool: number, terminal: number): boolean {
 
 /**
  * How the price moves from the curve's last trade into the pool, and why the market cap can fall more than that:
- * unsold tokens leave the supply at graduation, burned or locked. Null when it cannot be worked out.
+ * unsold coins leave the supply at graduation, burned or locked. Null when it cannot be worked out.
  */
 export function poolPrice(figures: Pick<LaunchFigures, "poolAtCurveSupply" | "terminal"> | null, unsoldBps: number, burnable: boolean): PoolPrice | null {
   if (!figures) return null;
@@ -71,7 +71,7 @@ export function poolPrice(figures: Pick<LaunchFigures, "poolAtCurveSupply" | "te
   if (unsoldBps === 0) return { price, lower };
   const gone = burnable ? "burned" : "locked";
   const why = same
-    ? `Unsold tokens are ${gone} at graduation, so the market cap drops while the price stays the same.`
-    : `The pool opens ${gap} ${lower ? "below" : "above"} the last curve price, and unsold tokens are ${gone}, which lowers the market cap.`;
+    ? `Unsold coins are ${gone} at graduation, so the market cap drops while the price stays the same.`
+    : `The pool opens ${gap} ${lower ? "below" : "above"} the last curve price, and unsold coins are ${gone}, which lowers the market cap.`;
   return { price, lower, supply: `${unsoldBps < 50 ? pct(unsoldBps) : share(unsoldBps)} ${gone}`, why };
 }

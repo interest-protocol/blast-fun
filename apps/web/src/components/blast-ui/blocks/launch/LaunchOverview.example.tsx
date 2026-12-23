@@ -11,9 +11,9 @@ function frame(children: ReactNode) {
   return <div className={kitSlots.card + " " + styles.frame}>{children}</div>;
 }
 
-// Defaults at $0.566 per SUI: a $1.3K opening market cap, about 14.7x that at graduation, and less in the pool once unsold tokens are burned.
-const burned = { price: "Same", supply: "21% burned", why: "Unsold tokens are burned at graduation, so the market cap drops while the price stays the same." };
-const lower = { price: "9% lower", lower: true, supply: "19% burned", why: "The pool opens 9% below the last curve price, and unsold tokens are burned, which lowers the market cap." };
+// Defaults at $0.566 per SUI: a $1.3K opening market cap, about 14.7x that at graduation, and less in the pool once unsold coins are burned.
+const burned = { price: "Same", supply: "21% burned", why: "Unsold coins are burned at graduation, so the market cap drops while the price stays the same." };
+const lower = { price: "9% lower", lower: true, supply: "19% burned", why: "The pool opens 9% below the last curve price, and unsold coins are burned, which lowers the market cap." };
 const sui = { opening: valuation(2_296, "SUI", "0.566"), graduation: valuation(33_740, "SUI", "0.566"), pool: valuation(26_540, "SUI", "0.566"), poolPrice: burned };
 const unpriced = { opening: valuation(2_296, "SUI"), graduation: valuation(33_740, "SUI"), pool: valuation(26_540, "SUI"), poolPrice: lower };
 const large = { opening: valuation(123_450, "USDC"), graduation: valuation(98_765_000, "USDC"), pool: valuation(77_650_000, "USDC"), poolPrice: burned };

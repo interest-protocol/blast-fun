@@ -58,7 +58,7 @@ function supplyGroup(draft: LaunchDraft, rules: LaunchRules): LaunchReviewGroup 
       { label: "Total supply", value: "1,000,000,000" },
       ...share("Curve", split.curve_bps), ...share("Pool", split.pool_bps), ...share("Blast", split.protocol_bps),
       ...share("Team wallets", split.allocated_bps), ...share("Locked forever", split.unallocated_bps),
-      { label: "Unsold tokens", value: `${pct(split.unsold_bps)} ${draft.burnable ? "burned" : "locked forever"}` },
+      { label: "Unsold coins", value: `${pct(split.unsold_bps)} ${draft.burnable ? "burned" : "locked forever"}` },
       { label: "Sell burn", value: draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off" },
       { label: "Decimals", value: draft.decimals },
     ],

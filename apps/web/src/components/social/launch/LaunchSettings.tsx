@@ -247,7 +247,7 @@ function Supply({ form }: Readonly<{ form: Form }>) {
     <div className={styles.group}>
       <h3>Token settings</h3>
       <div className={styles.fields}>
-        <CrField label="Unsold tokens" htmlFor={id + "-unsold"}>
+        <CrField label="Unsold coins" htmlFor={id + "-unsold"}>
           <SelectField id={id + "-unsold"} size="lg" value={draft.burnable ? "burn" : "lock"} onChange={event => edit({ burnable: event.currentTarget.value === "burn" })}>
             <option value="burn">Burn</option><option value="lock">Lock forever</option>
           </SelectField>
