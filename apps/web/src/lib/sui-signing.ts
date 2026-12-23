@@ -119,8 +119,8 @@ export function sponsoredWalletSigner(
   return {
     fee: "sponsored",
     address: wallet.address,
-    async signTransaction(bytes) {
-      const signed = await wallet.signTransaction(bytes);
+    async signTransaction(bytes, press) {
+      const signed = await wallet.signTransaction(bytes, press);
       if (signed.bytes !== toBase64(bytes)) throw new WalletChangedBytes();
       return signed.signature;
     },

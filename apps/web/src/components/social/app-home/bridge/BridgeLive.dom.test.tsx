@@ -11,6 +11,9 @@ import test, { type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { MAYAN_BRIDGE_NETWORKS } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
+import { bcs } from "@mysten/sui/bcs";
+import { toBase58 } from "@mysten/sui/utils";
+import { getWallets, ReadonlyWalletAccount } from "@mysten/wallet-standard";
 import { FetchRequest, toUtf8Bytes, toUtf8String } from "ethers";
 
 import type { PrivyRuntime, PrivySession, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
@@ -51,16 +54,16 @@ const quoted = (route = ETH_TO_SUI): Answer => ({ status: 200, body: { quotes: [
  * server: POST /quote answers with `quote`, GET /tokens with an empty list) and the explorer (global fetch: no rows by default).
  * Chain RPC reads through ethers are refused and recorded, so nothing reaches a real node.
  */
-async function mayan(t: TestContext, quote: () => Answer = quoted, explorer: (url: URL) => unknown = () => ({ data: [] })): Promise<Asked> {
+async function mayan(t: TestContext, quote: () => Answer | Promise<Answer> = quoted, explorer: (url: URL) => unknown = () => ({ data: [] })): Promise<Asked> {
   const asked: Asked = { quotes: [], paths: [], rpc: [] };
   const server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => { body += chunk; });
-    request.on("end", () => {
+    request.on("end", async () => {
       const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
       asked.paths.push(`${request.method} price${path}`);
       const answer: Answer = request.method === "POST" && path === "/quote"
-        ? (asked.quotes.push(JSON.parse(body) as Record<string, unknown>), quote())
+        ? (asked.quotes.push(JSON.parse(body) as Record<string, unknown>), await quote())
         : path === "/tokens" ? { status: 200, body: { base: [], ethereum: [] } } : { status: 404, body: {} };
       response.writeHead(answer.status, { "content-type": "application/json" });
       response.end(JSON.stringify(answer.body));
@@ -161,7 +164,7 @@ async function mount({ signedIn, evm = [], reverse = false }: Readonly<{ signedI
     type,
     text: () => container.textContent ?? "",
     primary: () => q<HTMLButtonElement>(".ws-go button"),
-    coin: (side: "From" | "Get") => q<HTMLButtonElement>(`button[aria-label^='${side} ']`),
+    coin: (side: "From" | "Send" | "Get") => q<HTMLButtonElement>(`button[aria-label^='${side} ']`),
     rows: (list: string) => [...container.querySelectorAll<HTMLButtonElement>(`ul[aria-label='${list}'] button`)],
     unmount: async () => {
       await act(async () => root.unmount());
@@ -449,6 +452,35 @@ test("inbound: an earlier send that is not settled is told before a short balanc
   assert.ok(panel.q(".ws-rows") === null, "no terms for a trade that cannot be made yet");
 });
 
+/** Neither coin opens its picker. */
+async function assertCoinsHeld(panel: Awaited<ReturnType<typeof mount>>, coins: readonly ("From" | "Send" | "Get")[]) {
+  for (const side of coins) {
+    assert.equal(panel.coin(side)?.getAttribute("aria-disabled"), "true", `${side} is held`);
+    await panel.click(panel.coin(side));
+    assert.ok(panel.q("#ws-br-amt"), "still the form");
+  }
+}
+
+test("inbound: the coins stay as pressed until the press is over", async (t) => {
+  let answer: () => Answer | Promise<Answer> = () => quoted(suiRoute(24));
+  await mayan(t, () => answer());
+  baseBalance(10n ** 18n);
+  const panel = await mount({ signedIn: true, evm: [evmWallet("MetaMask", SOURCE)] });
+  t.after(panel.unmount);
+  await payWithEth(panel);
+  await panel.type("ws-br-amt", "0.01");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()), "a ready button");
+  const late = Promise.withResolvers<Answer>();
+  answer = () => late.promise;
+  await panel.click(panel.primary());
+  await waitFor(() => isOff(panel.primary()), "the press preparing");
+  await assertCoinsHeld(panel, ["From", "Get"]);
+  late.resolve({ status: 500, body: {} });
+  await waitFor(() => panel.primary()?.textContent === "Try again", "the press is over");
+  await panel.click(panel.coin("Get"));
+  await waitFor(() => !panel.q("#ws-br-amt"), "the picker opens again");
+});
+
 async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOutQuote>[3], chain: Parameters<typeof mockBridgeOutQuote>[1] = "base") {
   const signatures: string[] = [];
   const asked = mockBridgeOutQuote(t, chain, undefined, options);
@@ -560,13 +592,20 @@ test("outbound: another app with the same address is never asked for a press tha
   assert.deepEqual(asked, ["Solflare"]);
 });
 
+/** The Blast wallet spends its coins somewhere else. */
+function leaveOneAtom(panel: Awaited<ReturnType<typeof mount>>) {
+  const balance = panel.client.getQueryCache().getAll().find(({ state }) => (state.data as { atoms?: unknown } | undefined)?.atoms !== undefined);
+  assert.ok(balance, "the balance on screen");
+  panel.client.setQueryData(balance.queryKey, { ...(balance.state.data as object), atoms: 1n });
+}
+
 /** `asked` runs on every network read, the last step before the wallet is asked to sign. */
-function askedWallet(signatures: string[], asked: () => void): ReturnType<typeof evmWallet> {
+function askedWallet(signatures: string[], asked: () => void | Promise<void>): ReturnType<typeof evmWallet> {
   const wallet = evmWallet("MetaMask", SOURCE, signatures);
   return { ...wallet, getEthereumProvider: async () => {
     const provider = await wallet.getEthereumProvider();
     return { request: async (args) => {
-      if (args.method === "eth_chainId") asked();
+      if (args.method === "eth_chainId") await asked();
       return provider.request(args);
     } };
   } };
@@ -589,12 +628,65 @@ test("outbound: a balance that falls right before the wallet is asked stops the 
   await act(async () => panel.store.publish(wallets(panel.connects, [askedWallet(signatures, () => asked())])));
   await panel.type("ws-br-amt", "0.5");
   await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
-  const balance = panel.client.getQueryCache().getAll().find(({ state }) => (state.data as { atoms?: unknown } | undefined)?.atoms !== undefined);
-  assert.ok(balance, "the balance on screen");
-  asked = () => { panel.client.setQueryData(balance.queryKey, { ...(balance.state.data as object), atoms: 1n }); };
+  asked = () => leaveOneAtom(panel);
   await panel.click(panel.primary());
   await waitFor(() => panel.primary()?.textContent === "Not enough SUI", "the reason");
   assert.deepEqual(signatures, []);
+});
+
+test("outbound: the coins stay as pressed until the press is over", async (t) => {
+  const { panel } = await outbound(t, {});
+  const late = Promise.withResolvers<void>();
+  let holding = false;
+  await act(async () => panel.store.publish(wallets(panel.connects, [askedWallet([], () => holding ? late.promise : undefined)])));
+  await panel.type("ws-br-amt", "0.5");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  holding = true;
+  await panel.click(panel.primary());
+  await waitFor(() => isOff(panel.primary()), "the press preparing");
+  await assertCoinsHeld(panel, ["Send", "Get"]);
+  late.reject(new Error("declined"));
+  await waitFor(() => panel.coin("Get")?.getAttribute("aria-disabled") !== "true", "the press is over");
+});
+
+/** A Sui wallet that holds `BLAST`. `connected` runs when it reconnects, the last step before it is asked to sign. */
+function suiWallet(t: TestContext, connected: () => void) {
+  const signed: string[] = [];
+  const account = new ReadonlyWalletAccount({ address: BLAST, publicKey: new Uint8Array(32), chains: ["sui:mainnet"], features: ["sui:signTransaction", "sui:signPersonalMessage"] });
+  t.after(getWallets().register({
+    version: "1.0.0", name: "Test Sui wallet", icon: "data:image/svg+xml;base64,PHN2Zy8+", chains: ["sui:mainnet"], accounts: [account],
+    features: {
+      "standard:connect": { version: "1.0.0", connect: async () => { connected(); return { accounts: [account] }; } },
+      "standard:events": { version: "1.0.0", on: () => () => undefined },
+      "sui:signPersonalMessage": { version: "1.1.0", signPersonalMessage: async () => { throw new Error("not used"); } },
+      "sui:signTransaction": { version: "2.0.0", signTransaction: async ({ account: { address } }: { account: { address: string } }) => { signed.push(address); throw new Error("declined"); } },
+    },
+  }));
+  return signed;
+}
+
+/** What our server sends back for Sui to sign: gas paid by someone else, valid for a while. */
+const sponsored = (): Response => Response.json({ status: "ready", sponsorship: {
+  reservation_id: "reservation", expires_at_ms: Date.now() + 60_000,
+  transaction_bytes: bcs.TransactionData.serialize({ V1: {
+    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: BLAST,
+    gasData: { payment: [], owner: `0x${"9".repeat(64)}`, price: "1000", budget: "1000" },
+    expiration: { ValidDuring: { minEpoch: "1", maxEpoch: "2", minTimestamp: null, maxTimestamp: null, chain: toBase58(new Uint8Array(32)), nonce: 1 } },
+  } }).toBase64(),
+} });
+
+test("outbound: a balance that falls while the Sui wallet reconnects stops the press before Sui is asked", async (t) => {
+  const { panel, signatures } = await outbound(t, { prepare: sponsored });
+  let connected = () => {};
+  const signed = suiWallet(t, () => connected());
+  await panel.type("ws-br-amt", "0.5");
+  await waitFor(() => panel.primary()?.textContent === "Bridge" && !isOff(panel.primary()) && panel.q(".ws-dt"), "a ready button");
+  connected = () => leaveOneAtom(panel);
+  await panel.click(panel.primary());
+  await waitFor(() => panel.primary()?.textContent === "Not enough SUI", "the reason");
+  assert.equal(signatures.length, 1, "the Base wallet had confirmed");
+  assert.deepEqual(signed, []);
+  assert.doesNotMatch(panel.text(), /cancelled|couldn’t/i, "nothing failed");
 });
 
 test("outbound: a press while the minimum falls asks the wallet for the minimum that was on screen", async (t) => {

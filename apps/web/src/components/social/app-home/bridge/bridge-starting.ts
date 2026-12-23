@@ -67,6 +67,7 @@ export function bridgeStartingView(state: BridgeStarting, retry: () => void = no
       action: startingButton(state, retry),
       locked: true,
       flipOff: true,
+      coinsLocked: true,
       details: null,
       detailsOpen: false,
       recent: [],

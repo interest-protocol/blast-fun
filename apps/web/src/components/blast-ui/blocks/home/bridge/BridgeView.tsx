@@ -130,6 +130,8 @@ export type BridgeFormStep = Readonly<{
     walletAddress?: string | null;
   }>;
   flip: Readonly<{ label: string; off: boolean }>;
+  /** No other coin or chain while a wallet is asked: it was asked for these. */
+  coinsLocked: boolean;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
   /** Nothing to show under the fields and nothing coming, so their reserved places are not held. */
@@ -359,7 +361,7 @@ function WalletsStep({ view, on }: Readonly<{ view: BridgeWalletsStep; on: Bridg
 }
 
 function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewActions }>) {
-  const { pay, get, flip, action, details, line } = view;
+  const { pay, get, flip, coinsLocked, action, details, line } = view;
   const [editing, setEditing] = useState(false);
   const compact = shortBridgeAmount(pay.amount);
   const display = editing || pay.invalid ? pay.amount : compact;
@@ -385,7 +387,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
             {pay.max ? <BoardAction surface="walletLink" onClick={on.onMax}>Max</BoardAction> : null}
           </span>
         )}
-        trailing={<CoinButton coin={pay.coin} label={pay.label} opens="pay" onClick={on.onPickPay} />}
+        trailing={<CoinButton coin={pay.coin} label={pay.label} off={coinsLocked} opens="pay" onClick={on.onPickPay} />}
         value={display}
       />
       <FlipButton label={flip.label} off={flip.off} onFlip={on.onFlip} />
@@ -396,7 +398,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         label="To"
         sub={<><span>{get.usd}</span><WalletLine address={get.walletAddress} text={get.wallet} /></>}
         top={<span className="num" />}
-        trailing={<CoinButton coin={get.coin} label={get.label} opens="get" onClick={on.onPickGet} />}
+        trailing={<CoinButton coin={get.coin} label={get.label} off={coinsLocked} opens="get" onClick={on.onPickGet} />}
         value={output}
         zero={get.zero}
       />
@@ -509,9 +511,9 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
   );
 }
 
-function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin; label: string; opens: "pay" | "get"; onClick: () => void }>) {
+function CoinButton({ coin, label, off, opens, onClick }: Readonly<{ coin: BridgeCoin; label: string; off: boolean; opens: "pay" | "get"; onClick: () => void }>) {
   return (
-    <KitButton aria-haspopup="dialog" aria-label={label} className={kitSlots.walletCoin} data-ws-opens={opens} onClick={onClick}>
+    <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className={kitSlots.walletCoin} data-ws-opens={opens} onClick={onClick}>
       <CoinMark coin={coin} size={28} />
       <span className="ws-tkn"><b>{coin.symbol}</b><span>{coin.chain}</span></span>
       <CoinCaretIcon />

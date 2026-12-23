@@ -4,6 +4,7 @@ import { MAYAN_BRIDGE_NETWORK_IDS, MAYAN_BRIDGE_NETWORKS } from "@blast/core/mod
 
 import { PublicError } from "#web/lib/errors.ts";
 
+import type { PressSignal } from "../sponsored-transaction.ts";
 import type { BridgeChain } from "./bridge-config.ts";
 import type { BridgeRequest } from "./bridge-guard.ts";
 import { CHAINS, transferState, type DestinationToken, type SourceToken, type TransferState } from "./bridge-model.ts";
@@ -67,8 +68,17 @@ export function abortableProvider(provider: Eip1193, signal: PressSignal): Eip11
   };
 }
 
-/** Whether a press may still open a wallet: an `AbortSignal`, or one that also asks the page. */
-export type PressSignal = Pick<AbortSignal, "aborted" | "throwIfAborted">;
+/** The signal of one press: `gone` is asked at every check, and `onEnded` hears when a check stops the press. */
+export function pressSignal(gone: () => boolean, onEnded: () => void = () => undefined): PressSignal {
+  return {
+    get aborted() { return gone(); },
+    throwIfAborted() {
+      if (!gone()) return;
+      onEnded();
+      throw new DOMException("The press ended before its wallet was asked", "AbortError");
+    },
+  };
+}
 
 /** Wrap only a provider request that can open a wallet prompt. */
 export type WalletStep = <Result>(work: () => Promise<Result>) => Promise<Result>;

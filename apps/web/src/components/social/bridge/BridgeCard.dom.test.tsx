@@ -420,6 +420,32 @@ test("a pending switch cannot block a replacement connector or open a signature"
   }
 });
 
+for (const side of ["From", "To"] as const) {
+  test(`the same wallet announced again during a ${side} switch keeps that switch`, async () => {
+    dom.window.localStorage.clear();
+    const answered = Promise.withResolvers<void>();
+    const source = networkWallet(MAYAN_BRIDGE_NETWORKS.optimism.chainId, { beforeSwitch: () => answered.promise });
+    const card = await mount(() => new Promise(() => undefined), true, true);
+    try {
+      await act(async () => card.store.publish(privyWallets([source.wallet], () => undefined)));
+      const flip = await waitFor(() => card.button("Switch to Sui to Base"), "direction switch");
+      if (side === "To") await act(async () => flip.click());
+      await selectChain(card, side, "Base", "Ethereum");
+      await waitFor(() => source.steps.length === 1 && card.primary()?.hasAttribute("aria-busy"), "the switch is pending");
+      await act(async () => card.store.publish(privyWallets([{ ...source.wallet }], () => undefined)));
+      assert.equal(card.primary()?.getAttribute("aria-busy"), "true", "the button still waits for the wallet");
+      await act(async () => answered.resolve());
+      await waitFor(() => card.primary()?.textContent === "Enter an amount", "the switch counts");
+      assert.deepEqual(source.steps, ["switch:1"], "the wallet was asked once");
+      assert.equal(source.subscriptions.size, 1);
+    } finally {
+      answered.resolve();
+      await card.unmount();
+      assert.equal(source.subscriptions.size, 0);
+    }
+  });
+}
+
 test("closing Bridge during the wallet network read prevents a delayed switch prompt", async () => {
   dom.window.localStorage.clear();
   const source = networkWallet(MAYAN_BRIDGE_NETWORKS.base.chainId);

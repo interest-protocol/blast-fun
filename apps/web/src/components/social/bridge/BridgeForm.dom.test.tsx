@@ -9,7 +9,8 @@ import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 import { installTestDom, pressDuring, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { CHAINS } from "./bridge-model.ts";
-import type { BridgeRow, BridgeSdk, EvmWallet, PressSignal, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
+import type { PressSignal } from "../sponsored-transaction.ts";
+import type { BridgeRow, BridgeSdk, EvmWallet, QuoteInput, SourceWallet } from "./bridge-sdk.ts";
 import type { BridgeWallets } from "./BridgeForm.tsx";
 import { recordingProvider } from "./evm-submission.ts";
 import { rememberSolanaSubmission, settleSolanaSubmission, withSolanaSubmissionLock } from "./solana-submission.ts";
@@ -78,6 +79,10 @@ function evm(address = SOURCE): EvmWallet {
   return { kind: "evm", address, chainId: 8453, switchChain: async () => undefined, provider: async () => ({ request: async () => null }) };
 }
 
+function solana(address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"): SourceWallet {
+  return { kind: "solana", address, signTransaction: async (bytes) => bytes };
+}
+
 const coded = (code: unknown) => Object.assign(new Error("refused"), { code });
 
 /** The card's wallets as `BridgeCard` hands them over: `wallet`, held by `app`, is the one that pays for its kind. */
@@ -106,11 +111,11 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
   const client = createTestQueryClient({ queries });
   // Arrival deduplication is shared across the status read and view for the app's cache lifetime.
   client.setQueryDefaults(["bridge", "arrival"], { gcTime: GC_MS });
-  const render = (next: SourceWallet | null, key = "first", sheetOpen = true, app = "Test wallet") => {
+  const render = (next: SourceWallet | null, key = "first", sheetOpen = true, app = "Test wallet", to = BLAST) => {
     const form = (
       <BridgeForm
         key={key}
-        blastAddress={signedIn ? BLAST : null}
+        blastAddress={signedIn ? to : null}
         now={clock}
         onArrived={() => { calls.arrived += 1; }}
         onSignIn={() => undefined}
@@ -153,6 +158,13 @@ async function mount(sdk: BridgeSdk, calls: Calls, wallet: SourceWallet | null =
       await act(async () => source.click());
       assert.equal(option("Coin to receive", "USDC").getAttribute("aria-checked"), "true", "USDC sends to USDC by default");
       if (receive === "SUI") await act(async () => option("Coin to receive", "SUI").click());
+    },
+    /** SOL to send, USDC to receive: the pair of the captured Solana quote. */
+    async pickSol() {
+      await act(async () => container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!.click());
+      const chain = await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((option) => option.textContent === "Solana"), "Solana in the source chain menu");
+      await act(async () => chain.click());
+      await act(async () => [...container.querySelectorAll<HTMLButtonElement>("[aria-label='Coin to receive'] button")].find((option) => option.textContent === "USDC")!.click());
     },
     async type(amount: string) {
       const input = container.querySelector<HTMLInputElement>("input")!;
@@ -1161,18 +1173,15 @@ test("a press while the minimum falls asks again at the new rate, and sends noth
 
 test("another app with the same address is never asked for a press that began on the first", async () => {
   const calls = newCalls();
-  const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
   let quoted: () => Promise<void> = async () => {};
   const sdk = fakeSdk(calls, [QUOTES.solToSuiUsdc]);
-  const held: SourceWallet = { kind: "solana", address, signTransaction: async (bytes) => bytes };
+  const held = solana();
   const form = await mount({ ...sdk, quote: async (input) => { await quoted(); return sdk.quote(input); } }, calls, held, {});
   const connect = (app: string) => form.rerender(held, "first", true, app);
   const ready = () => waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
   try {
     await connect("Phantom");
-    await act(async () => form.container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!.click());
-    await act(async () => (await waitFor(() => [...dom.document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((option) => option.textContent === "Solana"), "Solana")).click());
-    await act(async () => [...form.container.querySelectorAll<HTMLButtonElement>("[aria-label='Coin to receive'] button")].find((option) => option.textContent === "USDC")!.click());
+    await form.pickSol();
     await form.type("0.1");
     await ready();
     await pressDuring(form.button(), async () => { await connect("Solflare"); await ready(); });
@@ -1217,13 +1226,43 @@ test("a balance that falls while a press prepares opens no wallet, and the butto
   }
 });
 
-test("a balance that falls while the SDK builds the send opens no wallet, and nothing is said to have failed", async () => {
+for (const symbol of ["USDC", "SOL"] as const) {
+  test(`a ${symbol} balance that falls while the SDK builds the send opens no wallet, and nothing is said to have failed`, async () => {
+    const calls = newCalls();
+    const answers = [symbol === "SOL" ? QUOTES.solToSuiUsdc : QUOTE];
+    const { send } = fakeSdk(calls, answers);
+    let built = () => {};
+    const form = await mount(fakeSdk(calls, answers, {
+      send: async (quote, request, wallet, onSigned, signal) => {
+        built();
+        signal.throwIfAborted();
+        return send(quote, request, wallet, onSigned, signal, (work) => work());
+      },
+    }), calls, symbol === "SOL" ? solana() : evm());
+    try {
+      await (symbol === "SOL" ? form.pickSol() : form.pickUsdc());
+      await form.type(symbol === "SOL" ? "0.1" : "20");
+      await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+      const [balanceKey] = form.client.getQueriesData<bigint>({ queryKey: ["bridge", "balance"] }).find(([, atoms]) => atoms !== undefined)!;
+      built = () => { form.client.setQueryData(balanceKey, 1n); };
+      await form.press();
+      await waitFor(() => form.button().textContent === `Not enough ${symbol}`, "the reason");
+      assert.equal(calls.sends, 0);
+      assert.ok(form.container.querySelector("[role=alert]") === null, "no failure");
+      assert.doesNotMatch(form.text(), /Cancelled/);
+    } finally {
+      await form.unmount();
+    }
+  });
+}
+
+test("a press for one Blast wallet opens no wallet once the card shows another", async () => {
   const calls = newCalls();
   const { send } = fakeSdk(calls, [QUOTE]);
-  let built = () => {};
+  let built = async () => {};
   const form = await mount(fakeSdk(calls, [QUOTE], {
     send: async (quote, request, wallet, onSigned, signal) => {
-      built();
+      await built();
       signal.throwIfAborted();
       return send(quote, request, wallet, onSigned, signal, (work) => work());
     },
@@ -1232,17 +1271,43 @@ test("a balance that falls while the SDK builds the send opens no wallet, and no
     await form.pickUsdc();
     await form.type("20");
     await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
-    const [balanceKey] = form.client.getQueriesData<bigint>({ queryKey: ["bridge", "balance"] }).find(([, atoms]) => atoms !== undefined)!;
-    built = () => { form.client.setQueryData(balanceKey, 1n); };
+    built = () => form.rerender(evm(), "first", true, "Test wallet", `0x${"cd".repeat(32)}`);
     await form.press();
-    await waitFor(() => form.button().textContent === "Not enough USDC", "the reason");
     assert.equal(calls.sends, 0);
-    assert.ok(form.container.querySelector("[role=alert]") === null, "no failure");
-    assert.doesNotMatch(form.container.textContent ?? "", /Cancelled/);
   } finally {
     await form.unmount();
   }
 });
+
+for (const moment of ["the quote loads", "the SDK builds the approval"]) {
+  test(`an approval opens no wallet when another tab starts a send while ${moment}`, async () => {
+    const calls = newCalls();
+    let during: string | null = null;
+    // Another tab's write: this tab has had no event for it yet.
+    const at = (now: string) => { if (during === now) window.localStorage.setItem(EVM_RECORD, `base:${BEFORE_EXPIRY}`); };
+    const sdk = fakeSdk(calls, [QUOTE], {
+      allowanceEnough: async () => false,
+      approve: async (_quote, _request, _wallet, signal) => {
+        at("the SDK builds the approval");
+        signal.throwIfAborted();
+        calls.approves += 1;
+      },
+    });
+    const form = await mount({ ...sdk, quote: async (input) => { at("the quote loads"); return sdk.quote(input); } }, calls);
+    try {
+      await form.pickUsdc();
+      await form.type("20");
+      await waitFor(() => form.button().textContent === "Approve USDC" && !form.blocked(), "the approval step");
+      during = moment;
+      await form.press();
+      await waitFor(() => form.button().textContent === "I checked, start over", "the other tab's send");
+      assert.equal(calls.approves, 0);
+      assert.match(form.codes(), /bridge_send_unconfirmed/);
+    } finally {
+      await form.unmount();
+    }
+  });
+}
 
 test("the same wallet announced again while a press prepares still gets that press", async () => {
   const calls = newCalls();
@@ -1294,6 +1359,39 @@ test("a send held after a failure is told instead of that failure", async (t) =>
     await form.unmount();
   }
 });
+
+for (const kind of ["EVM", "Solana"] as const) {
+  test(`an ${kind} send another tab starts while a press fails is told instead of that failure`, async (t) => {
+    t.after(() => window.localStorage.clear());
+    const calls = newCalls();
+    const wallet = kind === "EVM" ? evm() : solana();
+    const sdk = fakeSdk(calls, [kind === "EVM" ? QUOTE : QUOTES.solToSuiUsdc]);
+    let fails = false;
+    const form = await mount({ ...sdk, quote: async (input) => {
+      const quote = await sdk.quote(input);
+      if (!fails) return quote;
+      if (kind === "EVM") {
+        window.localStorage.setItem(EVM_RECORD, `base:${Date.now()}`);
+        window.dispatchEvent(new window.StorageEvent("storage", { key: EVM_RECORD }));
+      } else {
+        rememberSolanaSubmission(wallet.address, "sol-other-tab", { slot: 200, blockhash: "blockhash", lastValidBlockHeight: 340 });
+      }
+      throw new Error("down");
+    } }, calls, wallet);
+    try {
+      await (kind === "EVM" ? form.pickUsdc() : form.pickSol());
+      await form.type(kind === "EVM" ? "20" : "0.1");
+      await waitFor(() => form.button().textContent === "Bridge" && !form.blocked(), "a ready button");
+      fails = true;
+      await form.press();
+      await waitFor(() => form.button().textContent === (kind === "EVM" ? "I checked, start over" : "Check Solana transfer"), "the other tab's send");
+      assert.doesNotMatch(form.text(), /bridge_quote_failed/);
+      assert.match(form.text(), kind === "EVM" ? /bridge_send_unconfirmed/ : /Last Solana send is pending/);
+    } finally {
+      await form.unmount();
+    }
+  });
+}
 
 test("the allowance is checked again on the fresh quote", async () => {
   const calls = newCalls();

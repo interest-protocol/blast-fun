@@ -284,6 +284,7 @@ function formView(s: BridgeDemo, f: DemoFacts, press: () => void): Omit<BridgeFo
     pay: payField(s, f, payC),
     get: getField(f, getC),
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
+    coinsLocked: busy,
     route,
     bare: !f.wallet && s.amount.trim() === "" && route === null && details === null && !quoting && lineText === "",
     quoting,

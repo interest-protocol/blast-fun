@@ -63,7 +63,7 @@ import { BridgeTransferProgress, type BridgeTransfer, type BridgeTransferTerms }
 import { BridgeFeeSheet } from "./BridgeFeeSheet.tsx";
 import { bridgeBalanceText, CHAINS, DESTINATIONS, parseBridgeAmount, sourceAddressKey } from "./bridge-model.ts";
 import { bridgeOutAbort, BridgeMinimumError, prepareBridgeOut, previewBridgeOut, recentBridgeOut, settleBridgeOut, sponsoredBridgeOutBytes } from "./bridge-out-client.ts";
-import { alignEvmChain, explorerLink, mergeRows, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
+import { alignEvmChain, explorerLink, mergeRows, pressSignal, type BridgeRow, type SourceWallet } from "./bridge-sdk.ts";
 import { useBridgeSubmissions, BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
 import { SourceWalletMenu } from "./SourceWalletMenu.tsx";
@@ -162,7 +162,8 @@ async function executeBridgeOut({ wallet, signer, current, signal, getAccessToke
   if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
   if (!transaction) throw new Error("Bridge signing data changed");
   onStep("Sign in Sui wallet");
-  const signed = await signExactly(signer, transaction.bytes, signal);
+  // A Sui wallet can take a while to load or reconnect, so the signer asks once more before it opens.
+  const signed = await signExactly(signer, transaction.bytes, pressSignal(() => !current()));
   if (!current()) return null;
   if (sponsorship.expires_at_ms <= Date.now()) return expiredQuote;
   if (signed.status !== "signed") return unsignedNotice(signed.reason);
