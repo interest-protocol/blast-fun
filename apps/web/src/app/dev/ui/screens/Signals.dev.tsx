@@ -46,6 +46,7 @@ const STATES = {
   nobody: { items: [] },
   late: { items: signalItems(BUSY), claims: CLAIMS, trades: true, you: "loading" },
   kept: { items: [...signalItems(BUSY), ...YOURS.slice(0, 1)], claims: CLAIMS, trades: true, you: "kept" },
+  partly: { items: [...signalItems(BUSY), ...YOURS], claims: CLAIMS, trades: true, you: "failed" },
   failed: { items: signalItems({ ...BUSY, payouts: [] }), claims: CLAIMS, trades: true, you: "failed" },
   "own-only": { items: YOURS, claims: CLAIMS.slice(0, 2) },
   person: { items: ALL, claims: CLAIMS, trades: true, person: "cussy" },

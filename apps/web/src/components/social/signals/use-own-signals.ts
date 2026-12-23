@@ -11,10 +11,13 @@ import { pastDcaOrders, pastLimitOrders } from "#web/components/launchpad/trade/
 import { assetQuery } from "#web/components/launchpad/trade/orders/order-asset.ts";
 import { lastTrade, orderList, orderOutcome, type Order } from "#web/components/launchpad/trade/orders/order-history.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { typeSymbol } from "../coins/coin-display.ts";
+import { walletIdentityScope } from "../queries.ts";
 import type { RewardPayoutView } from "../rewards/rewards-model.ts";
 import { useRewards } from "../rewards/use-rewards.ts";
+import { useSocialViewer } from "../SignInGate.tsx";
 import { amountText, type RateOf } from "./claims-to-do.ts";
 import type { SignalItem } from "./signals-model.ts";
 import { useRates } from "./use-claims-to-do.ts";
@@ -69,11 +72,10 @@ function useDoneOrders(address: string | null) {
   const dca = useQuery({ ...past, queryKey: ["order-history", address, "dca"], queryFn: () => pastDcaOrders(address!, AbortSignal.timeout(ANSWER_MS)) }, client);
   const limits = useQuery({ ...past, queryKey: ["order-history", address, "limit"], queryFn: () => pastLimitOrders(address!, AbortSignal.timeout(ANSWER_MS)) }, client);
   const done = orderList(dca.data ?? [], limits.data ?? [], false).filter(({ status }) => status === "Completed" || status === "Filled");
-  const failed = [dca, limits].filter(({ isError, data }) => isError && !data);
   return {
     orders: done.toSorted((a, b) => lastTrade(b).at - lastTrade(a).at).slice(0, ORDERS),
     pending: address !== null && (dca.isPending || limits.isPending),
-    failed: failed.length > 0, retry: () => failed.forEach(({ refetch }) => void refetch()),
+    failed: [dca, limits].some(({ isError, data }) => isError && !data),
   };
 }
 
@@ -92,15 +94,17 @@ function useLate(pending: boolean, address: string | null) {
 
 const known = (type: string): Unit | undefined => createQuoteOf(type) ?? coreCoin(type) ?? undefined;
 
-type OwnWallet = Readonly<{ wallet: string | null; walletPending: boolean; walletFailed: boolean; retryWallet: (() => void) | null }>;
-export const NO_WALLET: OwnWallet = { wallet: null, walletPending: false, walletFailed: false, retryWallet: null };
+type OwnWallet = Readonly<{ wallet: string | null; walletPending: boolean; walletFailed: boolean }>;
+export const NO_WALLET: OwnWallet = { wallet: null, walletPending: false, walletFailed: false };
 
 /** What happened to the reader's own money, beside what the notifications carry: holder rewards and finished orders. `failed` has the part that answered. */
-export function useOwnSignals({ wallet: address, walletPending, walletFailed, retryWallet }: OwnWallet) {
+export function useOwnSignals({ wallet: address, walletPending, walletFailed }: OwnWallet) {
+  const client = useAppQueryClient();
+  const viewer = useSocialViewer();
   const rewards = useRewards();
   const { orders, ...past } = useDoneOrders(address);
   const types = [...new Set(orders.flatMap(({ asset, quote }) => [asset, quote]))].filter(type => !known(type));
-  const assets = useQueries({ queries: types.map(assetQuery) }, useAppQueryClient());
+  const assets = useQueries({ queries: types.map(assetQuery) }, client);
   const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
   const payouts = rewards.view?.latest ?? [];
   const rateOf = useRates(payouts.map(({ quoteType }) => quoteType));
@@ -112,11 +116,12 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, re
     state,
     // Not in parts while they load: one would push the other away from where it stands.
     items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
+    /** Reads again what has no answer yet. A read that hangs is dropped: asking it once more would only wait for it. */
     retry: () => {
       again();
-      if (walletFailed) retryWallet?.();
-      if (rewards.status === "error") rewards.retry();
-      past.retry();
+      for (const queryKey of [queryKeys.me.walletIdentity(walletIdentityScope(viewer)), queryKeys.me.rewards.summary(viewer.callsign ?? ""), ["order-history", address]]) {
+        void client.resetQueries({ queryKey, predicate: ({ state: read }) => read.data === undefined });
+      }
     },
   };
 }

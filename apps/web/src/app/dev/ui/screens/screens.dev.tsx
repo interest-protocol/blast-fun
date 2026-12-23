@@ -112,6 +112,7 @@ export const screenExamples: readonly CatalogExample[] = [
     { id: "signals-nobody", title: "Signals, following nobody", frame: "both", height: 900, render: () => <SignalsDemo state="nobody" /> },
     { id: "signals-late", title: "Signals, your own money still loading", frame: "both", height: 1200, render: () => <SignalsDemo state="late" /> },
     { id: "signals-kept", title: "Signals, your own money came late", frame: "both", height: 1200, render: () => <SignalsDemo state="kept" /> },
+    { id: "signals-partly", title: "Signals, some of your own money did not load", frame: "both", height: 1200, render: () => <SignalsDemo state="partly" /> },
     { id: "signals-failed", title: "Signals, your own money did not load", frame: "both", height: 1200, render: () => <SignalsDemo state="failed" /> },
     { id: "signals-own-only", title: "Signals, only your own", frame: "both", height: 900, render: () => <SignalsDemo state="own-only" /> },
     { id: "signals-person", title: "Signals, one person picked", frame: "both", height: 900, render: () => <SignalsDemo state="person" /> },

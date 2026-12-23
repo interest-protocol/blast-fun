@@ -73,7 +73,9 @@ function useFilters(visit: string) {
     setLimit(STEP);
     setChoice(last => ({ ...last, ...next }));
   };
-  return { choice, choose, search, limit, grow: () => setLimit(limit + STEP) };
+  /** Under a search of the whole board a late row would push the one being pressed: it waits behind the button. */
+  const still = choice.kind !== "you" && search.field(true).value.trim() !== "";
+  return { choice, choose, search, still, limit, grow: () => setLimit(limit + STEP) };
 }
 
 /** What the reader picked of the signals the page opened with, and what of it came since. */
@@ -106,11 +108,11 @@ function filled(opened: Opened, wallet: string | null, own: Own): Opened | null 
   return you === opened.you && items.length === opened.items.length ? null : { ...opened, wallet, items: newestFirst(items), you };
 }
 
-/** The page as it opened, and `open` to open it on what is there now. Under a search nothing fills in: a row would push the one being pressed. */
-function useOpened(wallet: string | null, own: Own, searching: boolean) {
+/** The page as it opened, and `open` to open it on what is there now. While it stands `still` nothing fills in. */
+function useOpened(wallet: string | null, own: Own, still: boolean) {
   const [kept, setOpened] = useState<Opened | null>(null);
   const opened = openedFor(kept, wallet);
-  const next = opened && !searching ? filled(opened, wallet, own) : null;
+  const next = opened && !still ? filled(opened, wallet, own) : null;
   if (next) setOpened(next);
   const open = (page: Omit<Opened, "wallet" | "you">) => setOpened({ ...page, wallet, you: own.state === "ready" ? null : own.state });
   const first = opened ?? NOTHING;
@@ -298,7 +300,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   const { pages, own, claims, claimRows, live, sale, soldBy, crowd, held, settled } = useLiveSignals(account, now, hidden);
 
   const filters = useFilters(`signals:${account?.account_id ?? ""}`);
-  const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.search.searching);
+  const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.still);
   const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen } = picked(filters, first, live, pages.olderItems);
   useSeenPage(pages.fresh, whole && !unseen);
 
