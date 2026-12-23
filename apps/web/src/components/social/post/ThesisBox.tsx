@@ -2,10 +2,11 @@
 
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
-import { WHY_MAX_CODE_POINTS, validateWhy, whyLength, type WhyTextRefusal } from "@blast/core/modules/social/whys/validate.ts";
+import { WHY_MAX_CODE_POINTS, whyLength } from "@blast/core/modules/social/whys/validate.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { FieldGroup, TextArea } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { isComposing } from "#web/lib/ime-enter.ts";
+import { checkThesis } from "./thesis-check.ts";
 import { WHY_TEXT_MESSAGES } from "./why-client.ts";
 import styles from "./ThesisBox.module.css";
 
@@ -31,17 +32,6 @@ export function ThesisCard({ head, open = false, children }: Readonly<{
 export function ThesisCardTitle({ children }: Readonly<{ children: ReactNode }>) {
   return <b className={styles.title}>{children}</b>;
 }
-
-/** The words as they can be posted, or why they can't. Nothing typed yet is neither. */
-export function checkThesis(text: string): Readonly<{ text: string | null; problem: WhyTextRefusal | null }> {
-  if (text.trim() === "") return { text: null, problem: null };
-  const checked = validateWhy(text);
-  return checked.ok ? { text: checked.text, problem: null } : { text: null, problem: checked.code };
-}
-
-/** Why words can't be posted, on Post itself; short enough that Post never changes size. */
-const STOPPED: Readonly<Record<WhyTextRefusal, string>> = { why_has_link: "No links", why_too_long: "Too long", why_invalid: "One line", why_empty: "Post" };
-export const postLabel = (problem: WhyTextRefusal | null) => (problem ? STOPPED[problem] : "Post");
 
 /** From here on the count shows. */
 const COUNT_FROM = WHY_MAX_CODE_POINTS - 40;

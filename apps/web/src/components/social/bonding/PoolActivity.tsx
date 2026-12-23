@@ -15,6 +15,7 @@ import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/
 import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { PublicError } from "#web/lib/errors.ts";
+import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { CoinHoldersTape } from "./CoinHoldersTape.tsx";
@@ -22,7 +23,7 @@ import { useListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import type { ActivityTab, CoinTradingActivity } from "./CoinPageParts.tsx";
 import { CoinVesting } from "./PoolVestingPanel.tsx";
 import { ListedThesisPost } from "./ListedThesisPost.tsx";
-import { hasFailed, ListedTheses, ThesesUnavailable, useListedTheses, usePrivateReads, type OlderPlace } from "./ListedTheses.tsx";
+import { ListedTheses, ThesesUnavailable, useListedTheses, usePrivateReads, type OlderPlace } from "./ListedTheses.tsx";
 import { HOLDS_NOW, holderFigures, unserved, withPosted, withPrivate } from "./thesis-stamp.ts";
 import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import styles from "./ListedTheses.module.css";

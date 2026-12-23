@@ -21,7 +21,8 @@ import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPrimary, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 
-import { checkThesis, ThesisCard, ThesisCardTitle, ThesisField } from "../post/ThesisBox.tsx";
+import { checkThesis } from "../post/thesis-check.ts";
+import { ThesisCard, ThesisCardTitle, ThesisField } from "../post/ThesisBox.tsx";
 import { useSignInDraft } from "../sign-in-draft";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";

@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -13,7 +14,8 @@ import type { SocialWhyCreated } from "@blast/core/web/contracts/whys.ts";
 
 import { useSocialViewer } from "../SignInGate";
 import { whyPrompt } from "./post-model";
-import { checkThesis, postLabel, ThesisCard, ThesisCardTitle, ThesisField } from "./ThesisBox.tsx";
+import { checkThesis, postLabel } from "./thesis-check.ts";
+import { ThesisCard, ThesisCardTitle, ThesisField } from "./ThesisBox.tsx";
 import { addWhy, addWhyFailureMessage } from "./why-client";
 import styles from "./WhyComposer.module.css";
 
@@ -83,12 +85,11 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
   }
 
   return (
-    <form className={styles.box} aria-label="Post a thesis" data-pointer-reveal={open === "pointer" || undefined} data-why-box=""
-      onSubmit={(event) => { event.preventDefault(); void post(); }}>
+    <form className={styles.box} aria-label="Post a thesis" data-pointer-reveal={open === "pointer" || undefined} data-why-box="" {...mainActionForm}>
       <ThesisCard head={<><ThesisCardTitle>{whyPrompt(kind)}</ThesisCardTitle><IconButton size="xs" aria-label="Cancel" onClick={close}><CloseIcon /></IconButton></>}>
         <ThesisField text={text} onText={(next) => { setText(next); setRefusal(null); }} label={whyPrompt(kind)} placeholder="Add a note"
           disabled={posting} failure={refusal} fieldRef={field} onSubmit={() => void post()} onEscape={close}
-          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void post()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
   );

@@ -11,10 +11,12 @@ import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast
 import { PositionStamp, type StampLive } from "#web/components/blast-ui/blocks/coin/PositionStamp.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fetchThesisEligibility, postCoinThesis } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
-import { checkThesis, postLabel, ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
+import { checkThesis, postLabel } from "#web/components/social/post/thesis-check.ts";
+import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
 import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -128,11 +130,11 @@ function Composer({ coinType, position, symbol, text, onText, post, onPosted, on
   }
 
   return (
-    <form className={styles.box} aria-label="Post a thesis" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+    <form className={styles.box} aria-label="Post a thesis" {...mainActionForm}>
       <ThesisCard open head={<><Me /><div id={stamp}><MyStamp position={position} symbol={symbol} /></div></>}>
         <ThesisField text={text} onText={(next) => { onText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
           describedBy={stamp} disabled={write.isPending} failure={failure} onSubmit={() => void submit()}
-          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} status={write.isPending ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={write.isPending ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
   );

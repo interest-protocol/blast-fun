@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { skipToken, useInfiniteQuery, useQuery, type InfiniteData, type UseQueryResult } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { bxAgo } from "@blast/core/lib/format.ts";
 import type { CoinThesesPage, CoinThesis } from "@blast/core/web/contracts/coin-theses.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -14,6 +14,7 @@ import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { fetchCoinTheses } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { healsByItself, keptThroughOutage } from "#web/lib/query/client.ts";
+import { hasFailed, type FailingRead } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { thesisAuthor } from "./thesis-author.tsx";
@@ -179,13 +180,6 @@ function PostedAt({ thesis: { created_at_ms: at }, nowMs }: Readonly<{ thesis: C
 function Stamp({ thesis, symbol }: Readonly<{ thesis: CoinThesis; symbol: string }>) {
   const position = positionOf(thesis.stamp);
   return <PositionStamp figures={stampFigures(position)} live={stampLive(position, thesis.live)} facts={factsOf(position, symbol)} />;
-}
-
-type FailingRead = Pick<UseQueryResult, "data" | "isError" | "isFetching" | "isFetchedAfterMount"> & Readonly<{ refetch: () => unknown }>;
-
-/** Whether the read failed, the time a retry takes included: the button that asked keeps its place and its focus. */
-export function hasFailed({ data, isError, isFetchedAfterMount }: FailingRead): boolean {
-  return isError || (data === undefined && isFetchedAfterMount);
 }
 
 function RetryTheses({ read, size }: Readonly<{ read: FailingRead; size?: "sm" }>) {

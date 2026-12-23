@@ -14,7 +14,8 @@ import { LaunchesScreenExample } from "#web/components/blast-ui/blocks/home/phon
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LaunchPosts } from "#web/components/launchpad/theses/LaunchTheses.tsx";
-import { checkThesis, postLabel, ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
+import { checkThesis, postLabel } from "#web/components/social/post/thesis-check.ts";
+import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
 import { WhyComposer } from "#web/components/social/post/WhyComposer.tsx";
 import type { PublicPost } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import { MarketOverview } from "#web/components/social/bonding/CoinPageParts.tsx";
