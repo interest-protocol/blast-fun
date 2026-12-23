@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { appHomeColumns, linksOf, parseAppHomeRequest } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeColumns, curveTradesOf, linksOf, parseAppHomeRequest } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { livePoolKey, parseHomeCoinsWindow, tradedPoolKeys, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
@@ -113,6 +113,18 @@ test("a graduated coin whose cached curve row still reads live (cache skew) is i
   assert.equal(names(columns.graduated).includes("moved"), false);
   assert.deepEqual(names(columns.graduating), ["filling"]);
   assert.deepEqual(names(columns.new), ["fresh"]);
+});
+
+test("a filling curve's row counts its buys and sells, tiny ones too, and says nothing it cannot count", () => {
+  const side = (sale: string, kind: string, all_n: string | undefined) => ({ sale, kind, n: "0", all_n });
+  const kinds = ["trade_buy", "trade_sell"];
+  const sides = [side("a", "trade_buy", "20"), side("a", "trade_buy", "7"), side("a", "trade_sell", "9"), side("a", "burn", "4"), side("b", "trade_buy", "1")];
+  const read = (coin: Candidate, rows: unknown[] = sides, shown = kinds) => curveTradesOf(coin.facts, { sides: rows, kinds: shown } as never);
+  assert.deepEqual(read(curve("a", 7_000, 1)), { buys: 27, sells: 9 });
+  assert.equal(read(curve("quiet", 100, 1)), undefined, "no rows prove no zero");
+  assert.equal(read(traded("a", 1)), undefined, "a graduated coin's split is its DEX count's");
+  assert.equal(read(curve("a", 100, 1), [...sides, side("a", "trade_sell", undefined)]), undefined, "a row an older server cached");
+  assert.equal(read(curve("a", 100, 1), sides, ["trade_buy"]), undefined, "sells are hidden");
 });
 
 test("a row in the whole list that is not graduated leaves its filling curve in Graduating", () => {

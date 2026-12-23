@@ -22,6 +22,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import {
   assembleCoins,
   livePoolKey,
+  isFillingCurve,
   tradedPoolKeys,
   curveOf,
   isGraduated,
@@ -303,6 +304,23 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
   };
 }
 
+/**
+ * A filling curve's buys and sells in the window, tiny ones too, from the sides its base already read. Undefined for
+ * any other coin (`dex_swaps` has its split), with a trade kind hidden, on rows cached before `all_n`, and without a
+ * trade: the base picks its coins and their sides in two reads, so no rows is no proof of a quiet window.
+ */
+export function curveTradesOf(facts: Candidate["facts"], { sides, kinds }: Pick<HomeDiscoverBase, "sides" | "kinds">): AppHomeCoin["curve_trades"] {
+  if (!isFillingCurve(facts) || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) return undefined;
+  const id = facts.presale_id ?? facts.coin_type;
+  const counts = { trade_buy: 0, trade_sell: 0 };
+  for (const { sale, kind, all_n } of sides) {
+    if (sale !== id || (kind !== "trade_buy" && kind !== "trade_sell")) continue;
+    if (all_n === undefined) return undefined;
+    counts[kind] += Number(all_n);
+  }
+  return counts.trade_buy + counts.trade_sell > 0 ? { buys: counts.trade_buy, sells: counts.trade_sell } : undefined;
+}
+
 type LiveOptions = Pick<AppHomeOptions, "liveMetrics">;
 
 /** The app Home for one window from its three bases. */
@@ -384,11 +402,14 @@ async function assembleBoards(
   return boards.map(({ columns, lastTrades }) => {
     const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
       column, columns[column].flatMap((candidate) => {
-        const coin = assembled.get(sourceOf(column, candidate))?.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
+        const source = sourceOf(column, candidate);
+        const coin = assembled.get(source)?.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
         if (!coin) return [];
         const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
+        const curveTrades = curveTradesOf(candidate.facts, source);
         return [{ ...row,
           ...metrics?.(row),
+          ...(curveTrades && { curve_trades: curveTrades }),
           ...(column === "graduated" && lastTrades && { last_trade_ms: Math.max(lastTrades.get(coin.coin_type) ?? 0, row.last_trade_ms ?? 0) || null }),
           ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
           // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
