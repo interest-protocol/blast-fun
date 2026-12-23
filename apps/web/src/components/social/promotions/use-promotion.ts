@@ -164,7 +164,8 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
   const openSignIn = useOpenSignIn();
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
-  const { bridge, pay, recheck, step, failure } = usePayBoost({ coin, offer, sale, payment });
+  const { bridge, pay, recheck, step, failure, paying } = usePayBoost({ coin, offer, sale, payment });
+  const terms = step && paying ? paying : offer;
   const { open } = payment;
   const receipt = useReceipt(payment);
   const closed = step || open || receipt ? null : closedSale(sale);
@@ -172,10 +173,10 @@ export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Pur
     bridge,
     form: {
       coin,
-      price: promotionPrice(offer),
-      hours: offer.hours,
+      price: promotionPrice(terms),
+      hours: terms.hours,
       places: PROMOTION_PLACES,
-      until: endShown({ until: open ? open.until : sale.until, added: closed ? 0 : offer.hours, now: sale.now }),
+      until: endShown({ until: open ? open.until : sale.until, added: closed ? 0 : terms.hours, now: sale.now }),
       bought: receipt && promotionTime(receipt.until, sale.now),
       digest: receipt && receipt.digest,
       signedIn: account,
@@ -212,7 +213,8 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
   const queries = useAppQueryClient();
   const { bridge, payer } = useServerPayer();
   const holds = useBalanceCheck();
-  const [phase, setPhase] = useState<Readonly<{ step: string; failure: PurchaseFailure | null }>>({ step: "", failure: null });
+  // `paying`: what the payment under way was asked for. The form shows it until that ends, whatever the price is by then.
+  const [phase, setPhase] = useState<Readonly<{ step: string; failure: PurchaseFailure | null; paying?: PromotionOffer }>>({ step: "", failure: null });
   // The page now shows the payment, or the closed sale, that this refusal was about. Kept, it would come back stale later.
   if (phase.failure && !phase.step && (payment.open || (!sale.onSale && blockedBy(phase.failure) === "sale"))) setPhase({ step: "", failure: null });
 
@@ -220,7 +222,7 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
 
   async function pay() {
     if (phase.step) return;
-    const onStep = (step: string) => setPhase({ step, failure: null });
+    const onStep = (step: string) => setPhase({ step, failure: null, paying: offer });
     onStep("Preparing");
     let unpaid: string | undefined;
     if (payment.lost) {

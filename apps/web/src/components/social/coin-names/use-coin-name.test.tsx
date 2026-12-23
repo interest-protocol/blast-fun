@@ -175,6 +175,28 @@ test("a name form whose sale closed stays off until a read says otherwise", asyn
   await press("Pay 50 SUI");
 });
 
+test("the form keeps the price being paid until that payment ends, and only then shows a new one", async (t) => {
+  let now = offer;
+  const answer = Promise.withResolvers<Response>();
+  const { press, blocked, readAgain } = await nameForm(t, {
+    buy: () => answer.promise,
+    settle: () => Response.json({ ...order, state: "expired" }),
+    read: () => ({ sale: now, offer: null, name: null }),
+  });
+  const terms = () => document.querySelector("form p:not([role])")!.textContent;
+  await press("Pay 50 SUI");
+  now = { ...offer, price_mist: "60000000000" };
+  await readAgain(key);
+  await waitFor(() => document.body.textContent!.includes("60 SUI") || null, "the new price on the card");
+  assert.match(terms()!, /^50 SUI for one year/);
+  await act(() => answer.resolve(Response.json({ ...order, state: "held" })));
+  await blocked("Check payment");
+  assert.match(terms()!, /^50 SUI for one year/, "it may still be paid at this price");
+  await press("Check payment");
+  await blocked("Try again");
+  assert.match(terms()!, /^60 SUI for one year/);
+});
+
 const landed = Response.json.bind(null, { ...order, digest: "9".repeat(44), state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 1e9 });
 
 for (const [outcome, settle, button, says] of [

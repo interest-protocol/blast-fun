@@ -69,7 +69,7 @@ const wallet = `0x${"a".repeat(64)}`;
 const order = { promotion_id: id, coin_key: key, price_mist: offer.price_mist, price_version: "test", hours: 24, digest: null, pulled_reason: null };
 
 /** The signed-in card of a wallet whose payment went out from this device `minutes` ago. */
-async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response; suiAtoms?: () => string }>, cards = 1) {
+async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ read: PromotionRead; settle: () => Response | Promise<Response>; buy?: () => Response | Promise<Response>; suiAtoms?: () => string }>, cards = 1) {
   const calls: string[] = [];
   const toasts: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -95,7 +95,9 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
   await show("buyer");
   const form = () => document.querySelector('section[aria-label="Boost $X69"]');
   const button = (label: string) => waitFor(() => [...document.querySelectorAll("button")].find((item) => item.textContent === label && !item.disabled), label);
-  return { host, show, calls, toasts, form, button };
+  /** The page reads the coin's boost again, as it does by itself after a while. */
+  const readAgain = () => act(() => client.invalidateQueries());
+  return { host, show, calls, toasts, form, button, readAgain };
 }
 
 const digest = "9".repeat(44);
@@ -221,6 +223,24 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   await press("Not enough SUI");
   await button("Pay 25 SUI");
   assert.equal(calls.length, asked, "no order until Pay itself is pressed");
+});
+
+test("the form keeps the price being paid until that payment ends, and only then shows a new one", async (t) => {
+  const read = { ends_at_ms: null, offer };
+  const answer = Promise.withResolvers<Response>();
+  const { host, calls, form, button, readAgain } = await sentCard(t, 11, { read, settle: expired, buy: () => answer.promise });
+  const press = async (label: string) => { const found = await button(label); await act(() => found.click()); };
+  await press("Boost 25 SUI");
+  await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
+  await press("Pay 25 SUI");
+  await waitFor(() => calls.includes("buy") || null, "the order");
+  read.offer = { ...offer, price_mist: "30000000000" };
+  await readAgain();
+  await waitFor(() => host.textContent!.includes("30 SUI") || null, "the new price on the card");
+  assert.match(form()!.textContent!, /25 SUI for 24 hours/);
+  await act(() => answer.resolve(noAnswer()));
+  await button("Try again");
+  assert.match(form()!.textContent!, /30 SUI for 24 hours/);
 });
 
 test("the second tap of a double tap on a boost's check never pays", async (t) => {

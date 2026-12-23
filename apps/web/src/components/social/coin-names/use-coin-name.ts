@@ -52,8 +52,17 @@ function untilNextName(read: CoinNameRead | undefined): number | false {
 /** The full link a bought name copies. */
 export const coinNameUrl = (name: string) => `${SITE_ORIGIN}/coin/${name}`;
 
-/** `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render). */
-type Phase = Readonly<{ step: string; failure: CoinNameFailure | null; bought: Readonly<{ record: CoinNameRecord; until: string }> | null }>;
+/**
+ * `paying`: what the payment under way, or one without an answer, was asked for. The form shows it until that ends,
+ * whatever the price is by then.
+ * `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render).
+ */
+type Phase = Readonly<{
+  step: string;
+  failure: CoinNameFailure | null;
+  paying?: CoinNameSale;
+  bought: Readonly<{ record: CoinNameRecord; until: string }> | null;
+}>;
 const READY: Phase = { step: "", failure: null, bought: null };
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -124,6 +133,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   const toast = useToast();
   const { name, setName, phase, setPhase } = draft;
   const holds = useBalanceCheck();
+  const terms = phase.paying ?? offer;
   const issue = coinNameIssue(name, symbol);
   const availability = useAvailability(name, issue);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
@@ -131,7 +141,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   async function pay() {
     if (!signedIn) return openSignIn();
     if (phase.step) return;
-    const onStep = (step: string) => setPhase({ ...READY, step });
+    const onStep = (step: string) => setPhase({ ...READY, step, paying: offer });
     onStep("Preparing");
     const paying = await payer();
     if (!paying) {
@@ -174,7 +184,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
       queries.setQueryData<CoinNameRead>(["coin-name", coinKey], (shown) => shown && { ...shown, sale: null });
       return setPhase(READY);
     }
-    if ("error" in outcome) return setPhase({ ...READY, failure: outcome });
+    if ("error" in outcome) return setPhase({ ...READY, failure: outcome, paying: outcome.unanswered ? terms : undefined });
     const { bought } = outcome;
     setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
   }
@@ -200,7 +210,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   return {
     bridge,
     form: {
-      coin, name: shown, availability, price: promotionPrice(offer), days: offer.days, signedIn,
+      coin, name: shown, availability, price: promotionPrice(terms), days: terms.days, signedIn,
       onName: (next) => { setName(next); if (!phase.step && !isShort) setPhase(READY); },
       problem: issue && !record ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
       step: phase.step, error: failureText(phase.failure, closed),
