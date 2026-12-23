@@ -81,7 +81,8 @@ export function readableUsd(raw: string): string {
   const value = exactDecimal(raw);
   if (!value) return "—";
   if (value.n !== 0n && !atLeastPow10(value, -2)) return unitsAt(value, 2, "half-up") === 0n ? "<$0.01" : "$0.01";
-  return `$${atLeastPow10(value, 3) ? numShortExact(value) : wholeCents(readablePrice(raw))}`;
+  if (atLeastPow10(value, 3)) return `$${numShortExact(value)}`;
+  return `$${wholeCents(atLeastPow10(value, 0) ? groupedExact(value, 2) : readablePrice(raw))}`;
 }
 
 /**
