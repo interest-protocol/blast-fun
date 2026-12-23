@@ -1613,7 +1613,7 @@
 @media (max-width: 760px) {
   .positionSlot > .positionHold, .positionSlot > .ordersHold { margin-inline: var(--coin-chart-heading-inset, .5rem); }
   /* The phone column has no gap of its own: each card, and the place kept for it over a reload, brings the space below it. */
-  .positionSlot > *, .positionSlot .positionPlace { margin-block-end: .75rem; }
+  .positionSlot > *, .positionSlot .positionPlace { margin-block-end: 1rem; }
 }
 .page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
 .page[data-coin-page] .addresses .creator > a { flex: none; }
