@@ -288,7 +288,11 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   // Buys sit under their candle and sells over it, so each side lays out its own columns.
   const lay = (side: Person["side"], price: DrawnPrice) => placeColumns(
     columnsOf(anchored.filter((entry) => entry.person.side === side), bubblePitch(size)), size,
-    (column, least) => stackColumn(column, height, size, least, price, side),
+    (column, least) => {
+      const stack = stackColumn(column, height, size, least, price, side);
+      // A trade matters more than the floor pins' own row.
+      return stack.length || !price.floorPins?.length ? stack : stackColumn(column, height, size, least, { ...price, floorPins: [] }, side);
+    },
   );
   // A side without room crosses over, so the sells keep clear of the placed buys.
   const buys = lay("buy", drawn);
@@ -392,8 +396,7 @@ function signalSpace(pins: readonly Pin[], x: number, size: number, count: numbe
  * whole stack has no room over or under the price, more of it folds into the "+N" until
  * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
  */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, drawn: DrawnPrice, side: Person["side"]): Bubble[] {
-  const { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], halfBar = 0 } = drawn;
+function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
   const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
   const own = ranked.filter((entry) => entry.person.own).length;
   const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
@@ -433,8 +436,7 @@ function stackColumn(placed: readonly Placed[], height: number, size: number, le
   // A full-height candle can leave no margin. Keep the fallback clear of the signal.
   const start = space.firstFree(top, bottom, stack);
   // Sample the column again after zooming rather than create a hidden tap target.
-  // A trade matters more than the floor's own row, though.
-  if (start === null) return floorPins.length ? stackColumn(placed, height, size, least, { ...drawn, floorPins: [] }, side) : [];
+  if (start === null) return [];
   let at = (slot: number) => clamp(start + stack - slot * step, top, bottom);
   const fitsAbove = above - stack >= top, fitsBelow = below + stack <= bottom;
   // A buy sits under its candle and a sell over it; the other side only when the plot leaves no room.
