@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { MainAction, type MainActionProps } from "./MainAction.tsx";
 
-type Sent = readonly [type: "pointerdown" | "pointerup" | "pointercancel" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
+type Sent = readonly [type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "keydown" | "keyup" | "click", init?: PointerEventInit & KeyboardEventInit & { at?: number }];
 
 /** A click from a finger or mouse counts clicks in `detail`; one from a key or a screen reader has 0. */
 const down = (pointerId = 1, at = 0): Sent => ["pointerdown", { at, pointerId }];
@@ -15,6 +15,7 @@ const SPACE_DOWN: Sent = ["keydown", { key: " " }];
 const SPACE_UP: Sent[] = [["keyup", { key: " " }], ["click"]];
 
 async function mount(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -38,6 +39,8 @@ async function mount(t: TestContext) {
     draw: (props: Partial<MainActionProps>) => act(async () => root.render(<MainAction onPress={() => ran.push("trade")} verb="Buy PIP" {...props} />)),
     press: (at = 0) => send(down(1, at), ...up(1, at)),
     button: () => host.querySelector("button")!,
+    /** The events' own timers run. */
+    settle: (ms = 1) => act(async () => t.mock.timers.tick(ms)),
     said: () => host.querySelector('[role="status"]')!.textContent,
   };
 }
@@ -104,11 +107,13 @@ test("presses that overlap never trade when they began on a waiting button", asy
     "Space twice": [[SPACE_DOWN, ...SPACE_UP, SPACE_DOWN], SPACE_UP],
     "a lifted finger whose click comes late": [[down(2), up(2)[0]!], [up(2)[1]!]],
     "Space pressed before the button had the focus": [[], SPACE_UP],
+    "left button while the middle one is held": [[["pointermove"]], [["click", { detail: 1, pointerId: 1, buttons: 4 }]]],
   };
   for (const [name, [waiting, ready]] of Object.entries(overlaps)) {
     await view.draw({ waiting: true });
     await view.send(...waiting);
     await view.draw({});
+    await view.settle();
     await view.send(...ready);
     assert.deepEqual(view.ran, [], name);
     await view.press();
@@ -128,6 +133,7 @@ test("no ordinary press is lost", async (t) => {
   const view = await mount(t);
   const presses: Record<string, [before: Partial<MainActionProps>, begins: Sent[], ends: Sent[]]> = {
     "a screen reader's click after Enter on a waiting button": [{ waiting: true }, [["keydown", { key: "Enter" }], ["click"], ["keyup", { key: "Enter" }]], [["click"]]],
+    "a screen reader's click after Space on a waiting button": [{ waiting: true }, [SPACE_DOWN, ...SPACE_UP], [["click"]]],
     "a figure that moves under the finger": [{ verb: "Buy 47,604 PIP" }, [down()], up()],
     "a finger after one that scrolled away, in a browser whose click names no pointer": [{ waiting: true }, [down(2), ["pointercancel", { pointerId: 2 }]], [down(3), ...anonymous(up(3))]],
     "a second finger after one that never lifted on the button": [{ waiting: true }, [down(1)], [down(2), ...up(2)]],
@@ -137,10 +143,18 @@ test("no ordinary press is lost", async (t) => {
   for (const [name, [before, begins, ends]] of Object.entries(presses)) {
     await view.draw(before);
     await view.send(...begins);
+    await view.settle();
     await view.draw({ verb: before.verb ? "Buy 47,599.5 PIP" : "Buy PIP" });
     await view.send(...ends);
     assert.deepEqual(view.ran.splice(0), ["trade"], name);
   }
+  await view.draw({ waiting: true });
+  await view.press();
+  await view.draw({});
+  await view.send(down());
+  await view.settle(1_000);
+  await view.send(...up());
+  assert.deepEqual(view.ran, ["trade"], "a slow press right after one on the waiting button");
 });
 
 test("waiting keeps the verb; working and done say so; none of them trades", async (t) => {
