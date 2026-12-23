@@ -97,7 +97,7 @@ function LaunchRow({ row, wallet }: Readonly<{ row: DiscoveryRow; wallet: string
     coin={{ type: row.coinType, symbol: row.symbol ?? "No ticker", icon: row.iconUrl, name: row.name, verified: Boolean(row.verifiedTeam), key: row.launchId }}
     href={coinPagePath(row.coinType)}
     note={progress ?? <DateStamp at={row.createdAtMs} plain />}
-    sub={<>{row.name ?? "Unnamed coin"}{wallet ? <> · <span className="sr-only">wallet </span>{shortId(wallet)}</> : null}</>}
+    sub={<><span className={wallet ? styles.named : undefined}>{row.name ?? "Unnamed coin"}{wallet ? " · " : null}</span>{wallet ? <><span className="sr-only">wallet </span>{shortId(wallet)}</> : null}</>}
     value={LIFECYCLE_LABELS[row.lifecycle]}
   />;
 }

@@ -152,8 +152,8 @@ function LaunchFee({ row, hidden, claiming, wallet }: Readonly<{ row: WalletLaun
         <span>
           <b>{row.name ?? "Unnamed coin"}</b>
           <span className={own.sub}>
-            {LIFECYCLE_LABELS[row.lifecycle]}
-            {wallet ? <> · <span className="sr-only">wallet </span>{shortId(wallet)}</> : null}
+            <span className={wallet ? own.state : undefined}>{LIFECYCLE_LABELS[row.lifecycle]}{wallet ? " · " : null}</span>
+            {wallet ? <><span className="sr-only">wallet </span>{shortId(wallet)}</> : null}
           </span>
         </span>
       </Link>
