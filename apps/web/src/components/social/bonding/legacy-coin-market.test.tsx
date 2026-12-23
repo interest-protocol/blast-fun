@@ -920,6 +920,33 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.equal(retained.getAttribute("data-timing-as-of"), String(home.as_of.timestamp_ms));
 });
 
+test("a listed coin's desktop header names its volume and holders once, and no high from before we followed it", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  t.mock.method(globalThis, "fetch", async () => new Promise<Response>(() => {}));
+  const volume = { usd: "443.00", usd_complete: true };
+  for (const coin of [indexedPoolCoin(INDEXED_POOL_COINS.find((item) => item.symbol === "FAITH")!.coinType)!, BLAST_V1_COINS[2]!]) {
+    const client = createTestQueryClient();
+    client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
+      coins: [{ ...fixtureMarket(0), lifecycle: "migrated", presale_id: null, coin_type: coin.coinType, holders: 3263, fdv_usd: "260000.00",
+        recorded_high: { usd: "900000.00", at_ms: 1, all_stamped: true }, dex_volume: { ...volume, venues: { cetus: volume, bluefin: { usd: "0", usd_complete: true } } } }],
+      missing: [], clock_ms: Date.now(), window: "24h", as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} chart={<p>Chart</p>} trade={null} />)));
+    const labels = (where: string) => [...container.querySelectorAll(`${where} dt`)].map((cell) => cell.textContent);
+    const header = labels("[data-header-facts]");
+    assert.deepEqual(header.filter((label) => label !== "Liquidity"), ["24h volume", "Holders"]);
+    assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
+    assert.deepEqual(labels('[aria-label="Market overview"]').filter((label) => header.includes(label)), [], "the row under the chart does not repeat them");
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});
+
 test("coins with counted holders have a list and a map, and the others no Holders tab", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");

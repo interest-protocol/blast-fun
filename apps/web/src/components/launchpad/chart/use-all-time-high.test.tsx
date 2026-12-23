@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
+import { CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -40,9 +42,19 @@ test("the dollar high is the best day in dollars, which can differ from the best
 
 test("the first price is the chart's first open at that day's dollars, and a curve's is its launch price", () => {
   const days = [{ ...candle(1, "4", "2"), open: "3" }, candle(2, "9", "5")];
-  const first = (source: string) => lifetimeHigh({ pools: [pool(source, days)] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { timestampMs: DAY, price: "1" })?.firstUsd;
+  const first = (source: string) => lifetimeHigh({ pools: [pool(source, days)] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { opening: { timestampMs: DAY, price: "1" } })?.firstUsd;
   assert.equal(first("venue"), 3 * .002);
   assert.equal(first("curve"), 1 * .002);
+});
+
+test("a coin paired with a dollar coin has its dollars when its trades came without them", () => {
+  const paired = (quoteType: string, ...volumes: (string | null)[]) => lifetimeHigh({ pools: [pool("venue",
+    volumes.map((volume, day) => candle(day + 1, `${volumes.length - day}`, volume)))] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { quoteType });
+  for (const dollar of [CREATE_USDSUI_QUOTE_TYPE, USDC_COIN_TYPE]) {
+    assert.deepEqual(paired(dollar, null, null), { price: "2", usd: 2e-6, firstUsd: 2e-6 });
+    assert.equal(paired(dollar, null, "0.002")?.firstUsd, 4e-6, "a dollar price any trade did record leads");
+  }
+  assert.deepEqual(paired("0x2::sui::SUI", null, null), { price: "2", usd: null, firstUsd: null }, "another coin's dollars of the time are not known");
 });
 
 test("a new dollar high in the chart's candles stays after its candle leaves the range", async () => {
@@ -53,7 +65,7 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   const client = new QueryClient();
   function Chart({ drawn, stale }: Readonly<{ drawn: readonly DrawnSeries[]; stale?: number }>) {
     const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
-    useRaiseDollarHigh("0x1::a::A", drawn, stale ?? data?.usd ?? null);
+    useRaiseDollarHigh("0x1::a::A", drawn, null, stale ?? data?.usd ?? null);
     return null;
   }
   const root = createRoot(window.document.getElementById("root")!);
