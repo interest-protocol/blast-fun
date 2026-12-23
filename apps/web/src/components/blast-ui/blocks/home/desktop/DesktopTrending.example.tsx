@@ -20,7 +20,7 @@ const WORST_ROWS: readonly DesktopTrendingRow[] = [
     price: { text: "$123,456.79", say: "$123,456.79" },
     c1: { text: "+9.9M%", dir: "up", say: "+9.9M% in 1 hour" },
     c2: { text: "\u22129.9M%", dir: "down", say: "\u22129.9M% in 24 hours" },
-    chartSay: "+9.9M% over 24 hours", volume: "$9,999,999,999", liquidity: "$1,284,000,000", holders: "18,400,000",
+    chartSay: "Price over 24 hours", volume: "$9,999,999,999", liquidity: "$1,284,000,000", holders: "18,400,000",
     trades: { text: "1,284,000", buyPct: 100, say: "1,284,000 trades" }, quickBuy: QUICK_BUY_2_SUI,
   },
   {
@@ -34,14 +34,14 @@ const WORST_ROWS: readonly DesktopTrendingRow[] = [
     coin: { ...WORST_COINS[5]!, spark: [1, 9, 3, 7] }, rank: 4, blast: true, sub: "\u0642\u0645\u0631 \u00b7 6h",
     price: { text: "$0.0\u2085071", say: "$0.0000071" },
     c1: { text: "+2.0%", dir: "up", say: "+2.0% in 1 hour" }, c2: { text: "+6.3%", dir: "up", say: "+6.3% in 24 hours" },
-    chartSay: "+6.3% over 24 hours", volume: "$940", liquidity: "$2.1K", holders: "48", trades: { text: "19", buyPct: 53, say: "19 trades" },
+    chartSay: "Price over 24 hours", volume: "$940", liquidity: "$2.1K", holders: "48", trades: { text: "19", buyPct: 53, say: "19 trades" },
     quickBuy: QUICK_BUY_2_SUI,
   },
   {
     coin: { ...WORST_COINS[3]!, spark: [4, 4, 4, 4] }, rank: 5, blast: false, sub: "\ud83e\udd8a\ud83d\ude80",
     price: { text: "$0.0\u2085094", say: "$0.0000094" },
     c1: { text: "0.0%", dir: "flat", say: "No change in 1 hour" }, c2: null,
-    chartSay: "flat over 24 hours", volume: "$0", liquidity: null, holders: "1", trades: { text: "0", buyPct: 0, say: "No trades" },
+    chartSay: "Price over 24 hours", volume: "$0", liquidity: null, holders: "1", trades: { text: "0", buyPct: 0, say: "No trades" },
     quickBuy: null,
   },
 ];

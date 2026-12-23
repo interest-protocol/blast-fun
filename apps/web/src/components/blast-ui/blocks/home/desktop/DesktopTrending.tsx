@@ -334,8 +334,10 @@ function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; bo
       <span className={styles.inlineHolders}>
         {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} notable={coin.standout?.holders} />}
       </span>
-      {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
-      {LIST_STATS.some((key) => coin.stats?.[key]?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
+      {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted.
+          `data-side`: only Net or Dev is held, so the word leaves with their columns. */}
+      {LIST_STATS.some((key) => coin.stats?.[key]?.old)
+        ? <span aria-hidden="true" className={styles.old} data-side={!coin.stats?.top10?.old || undefined}>old</span> : null}
     </span>
   );
 }

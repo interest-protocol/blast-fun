@@ -77,7 +77,7 @@
 .champ {
   width: min(42%, 6rem);
   position: relative;
-  bottom: -1px;
+  bottom: -0.4375rem;
   z-index: 1;
 }
 .champ svg {
