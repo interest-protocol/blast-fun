@@ -32,11 +32,10 @@ import {
   lineSignature,
   presetField,
   solanaTransactionUrl,
-  type TransferState,
 } from "../../bridge/bridge-model.ts";
-import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "../../bridge/bridge-sdk.ts";
+import { explorerLink, onItsWay, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
-import { BridgeSubmissions, onItsWay, useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
+import { BridgeSubmissions, useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
 import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
@@ -74,11 +73,10 @@ type Screen =
   | Readonly<{ kind: "status"; hash: string }>;
 
 type Watched = Readonly<{
-  state: TransferState;
+  /** `reading` or `unread` while the history's "pending" is only a guess: Mayan's first answer is out, or never came. */
+  state: RowState;
   toAmount: string | null;
   seenOnSource: boolean;
-  /** Why `state` is only the history's guess: Mayan's first answer is out, or never came. */
-  unknown: "reading" | "unread" | null;
 }>;
 
 const FORM: Screen = { kind: "form" };
@@ -140,7 +138,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     (hash: string, next: Watched) =>
       setWatched((all) => {
         const before = all[hash];
-        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource && before.unknown === next.unknown) return all;
+        if (before && before.state === next.state && before.toAmount === next.toAmount && before.seenOnSource === next.seenOnSource) return all;
         return { ...all, [hash]: next };
       }),
     [],
@@ -169,7 +167,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
      */
     timeline: (current: HistoryRead, other: HistoryRead, sent: readonly BridgeRow[]) => {
       const now = Date.now();
-      const moving = (row: BridgeRow) => onItsWay(row, now) || (watched[row.hash]?.state === "pending" && !watched[row.hash]?.unknown);
+      const moving = (row: BridgeRow) => onItsWay(row, now) || watched[row.hash]?.state === "pending";
       const rows = bridgeTimeline(current.rows, other.rows, sent, (row) => row.hash === hash || moving(row));
       const settled = answered(current.read) && answered(other.read);
       return { rows, recent: settled ? rows : rows.filter(moving) };
@@ -202,12 +200,13 @@ function RowWatch({
   onArrived: OnArrived;
   onWatch: (hash: string, next: Watched) => void;
 }>) {
-  const { state, toAmount: reported, seenOnSource, unknown } = useBridgeRowStatus({
+  const { state: known, toAmount: reported, seenOnSource, unknown } = useBridgeRowStatus({
     row,
     sdk,
     onArrived,
     now: Date.now,
   });
+  const state = unknown ?? known;
   // The explorer can mark arrival before indexing the payout. Check once on an open receipt, never poll a completed transfer.
   const receipt = useQuery({
     queryKey: ["bridge", "receipt", row.hash],
@@ -223,9 +222,8 @@ function RowWatch({
       state,
       toAmount: toAmount ?? null,
       seenOnSource: seenOnSource === true,
-      unknown,
     });
-  }, [onWatch, row.hash, state, toAmount, seenOnSource, unknown]);
+  }, [onWatch, row.hash, state, toAmount, seenOnSource]);
   return null;
 }
 
@@ -242,12 +240,9 @@ function useNow(ticking: boolean): number {
 
 function rowState(row: BridgeRow, { watched: all, sentQuotes }: Panel): Readonly<{ state: RowState; got: string | null }> {
   const watched = all[row.hash];
-  if (row.state === "pending") {
-    const unknown = watched ? watched.unknown : "reading";
-    // This panel's own send is on its way while it is first read; any other row may have arrived days ago.
-    if (unknown === "unread" || (unknown && !sentQuotes.has(row.hash))) return { state: unknown, got: null };
-  }
-  const state = row.state === "pending" ? (watched?.state ?? "pending") : row.state;
+  const live = row.state === "pending" ? (watched?.state ?? "reading") : row.state;
+  // This panel's own send is on its way while it is first read; any other row may have arrived days ago.
+  const state = live === "reading" && sentQuotes.has(row.hash) ? "pending" : live;
   const confirmed = watched?.state === "done" ? watched.toAmount : null;
   const amount = row.state === "done" ? row.toAmount ?? confirmed : confirmed;
   return { state, got: amount ? displayAmount(amount, row.toSymbol) : null };

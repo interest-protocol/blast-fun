@@ -194,15 +194,19 @@ function bridging(input: StatusInputs): Readonly<{ left: number | null; progress
   return { left: Math.max(0, input.etaSeconds - elapsed), progress: Math.min(0.95, Math.max(0.06, elapsed / input.etaSeconds)) };
 }
 
-/** Show confirmed output only after settlement. Estimates belong to pending transfers. */
-export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announce"> {
-  const { from, to } = routeOf(input);
+function statusRoute(input: StatusInputs): Omit<BridgeStatusStep["route"], "got"> {
   const external = input.chain ? BRIDGE_LOGO[input.chain] : null;
-  const route = {
-    from, to, sent: input.sent, wallets: input.wallets,
+  return {
+    ...routeOf(input), sent: input.sent, wallets: input.wallets,
     fromLogo: input.outbound ? BRIDGE_LOGO.sui : external,
     toLogo: input.outbound ? external : BRIDGE_LOGO.sui,
   };
+}
+
+/** Show confirmed output only after settlement. Estimates belong to pending transfers. */
+export function statusStep(input: StatusInputs): Omit<BridgeStatusStep, "announce"> {
+  const route = statusRoute(input);
+  const { from, to } = route;
   const shared = { step: "status", title: RECENT_TEXT[input.state], href: input.href, button: "Bridge more" } as const;
   // The fee is known from the start, so it does not land with the arrival and move the button.
   const receipt = { fee: input.fee ?? "", took: "" };

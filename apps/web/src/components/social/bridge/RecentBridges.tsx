@@ -11,14 +11,13 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { CHAINS, displayAmount, type TransferState } from "./bridge-model.ts";
-import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
+import { explorerLink, refundPlace, STATUS_GIVE_UP_MS, type BridgeRow, type BridgeSdk, type TransferStatus } from "./bridge-sdk.ts";
 import styles from "./bridge.module.css";
 import { BridgeLogo } from "./BridgeLogo.tsx";
 import { BridgeTransferProgress, type BridgeTransfer } from "./BridgeTransferProgress.tsx";
 
 /** Mayan's docs: poll a pending swap every 2 seconds. */
 const STATUS_POLL_MS = 2_000;
-const STATUS_GIVE_UP_MS = 30 * 60_000;
 
 function useSubmissionRows() {
   return useState<readonly BridgeRow[]>([]);
@@ -36,11 +35,6 @@ export function useBridgeSubmissions() {
   const shared = useContext(Submissions);
   const standalone = useSubmissionRows();
   return shared ?? standalone;
-}
-
-/** Sent within the time its status is followed, and not known to have ended. */
-export function onItsWay(row: BridgeRow, now: number): boolean {
-  return row.state === "pending" && now - Date.parse(row.at) < STATUS_GIVE_UP_MS;
 }
 
 export type OnArrived = (row: BridgeRow, toAmount: string | null) => void;
