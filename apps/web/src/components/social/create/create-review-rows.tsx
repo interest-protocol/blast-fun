@@ -75,6 +75,8 @@ const openingLimits = (draft: CreateDraft): readonly FormFact[] => (draft.eligib
 /** The limits that still hold once the wallet cap lifts for anyone. On an open sale whoever could join before still can, at the least set for them. */
 function liftedLimits(draft: CreateDraft, least: string, most: string): readonly FormFact[] {
   return [
+    // The list sets no least of its own, and a listed wallet keeps its way in.
+    ...(draft.eligibility === "open" ? [] : [{ label: "Listed wallets’ least", value: "None" }]),
     { label: least, value: money(draft, draft.eligibility === "open" ? Math.min(draft.min_commitment, draft.lift_min) : draft.lift_min) },
     { label: most, value: wallets(draft.lift_max_wallets) },
   ];
@@ -171,7 +173,7 @@ function launchGroup({ draft, fees }: ReviewInput): Group {
       { label: "Pool fee", value: ppmPct(draft.pool_fee) },
       { label: "Can launch", value: draft.launch_when_filled ? "At the target" : "At the scheduled end" },
       { label: "Launch window", value: `${dayCount(draft.lp_days)} after close` },
-      { label: "After that", value: "Anyone can refund all" },
+      { label: "If not launched", value: "Anyone can refund all" },
       { label: "Pool tokens", value: fieldNumber(Number(terms.poolTokens.toPrecision(15)), draft.decimals) },
       { label: "Raise in pool", value: about(draft, terms.poolQuote) },
     ],

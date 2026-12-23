@@ -486,11 +486,17 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
 }
 
 /** "Anyone, 30,000 max", "Allowlist, 120 wallets": who can join, in a few words. */
+/** Limits that lift for anyone as the sale opens leave an allowlist nothing to keep out. */
+function opensToAnyone(draft: CreateDraft): boolean {
+  return liftsFromStart(draft) && draft.lift_access === "anyone";
+}
+
 function allowlistHelp(draft: CreateDraft): string {
-  return liftsFromStart(draft) && draft.lift_access === "anyone" ? "Limits lift with the sale, so anyone can join from the start." : "Only the wallets on your list, each with its own limit.";
+  return opensToAnyone(draft) ? "Limits lift with the sale, so anyone can join from the start." : "Only the wallets on your list, each with its own limit.";
 }
 
 function joinValue(draft: CreateDraft, listed: number | null): string {
+  if (opensToAnyone(draft) && draft.lift_max_wallets > 0) return `Anyone, ${draft.lift_max_wallets.toLocaleString("en-US")} max`;
   if (draft.eligibility !== "open") return listed === null ? "Allowlist, no list yet" : `Allowlist, ${listed.toLocaleString("en-US")} wallets`;
   return draft.max_wallets > 0 ? `Anyone, ${draft.max_wallets.toLocaleString("en-US")} max` : "Anyone";
 }

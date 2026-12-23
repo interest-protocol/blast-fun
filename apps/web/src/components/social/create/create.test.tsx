@@ -1030,7 +1030,9 @@ test("a one-day sale that lifts the cap in its last day never has one, and says 
   const start = { days: 1, lift: true, lift_hours: 24, launch_when_filled: false } as const;
   const rows = reviewed({ ...start, lift_access: "anyone", lift_min: 5, lift_max_wallets: 50_000, eligibility: "allowlist", lift_hard_cap: true });
   assert.deepEqual([rows["Who can join"], rows["Others’ least"], rows["Most per wallet"], rows["Most wallets"], rows["Stops"]], ["Anyone", "$5", "No cap", "50,000", "At the target"]);
+  assert.equal(rows["Listed wallets’ least"], "None");
   assert.equal(rows["Wallet cap ends"], undefined);
+  assert.match(words(view(ready({ draft: { ...filledSample(), ...start, lift_access: "anyone", lift_max_wallets: 50_000, eligibility: "allowlist" }, step: "raise" }))), /Who can join · Anyone, 50,000 max/);
   assert.deepEqual([reviewed({ ...start, lift_access: "eligible" })["Most per wallet"], reviewed({ ...start, lift_access: "eligible" })["Most wallets"]], ["No cap", filledSample().max_wallets.toLocaleString("en-US")]);
   assert.match(words(view(ready({ draft: { ...filledSample(), ...start }, step: "raise" }))), /Starts with the sale, so no wallet cap ever applies\./);
 });
