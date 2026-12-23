@@ -976,7 +976,8 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     await admin.query(`DROP VIEW chain_read_v1.dex_swap_volume;
     DROP TABLE blast_infra_fixture.dex_swap_volume;
     CREATE TABLE blast_infra_fixture.dex_swap_volume (
-      coin_type text NOT NULL, venue text NOT NULL, timestamp_ms bigint NOT NULL, checkpoint bigint NOT NULL, usd_value numeric
+      coin_type text NOT NULL, venue text NOT NULL, timestamp_ms bigint NOT NULL, checkpoint bigint NOT NULL, usd_value numeric,
+      tx_slot bigint NOT NULL DEFAULT 0, event_slot bigint NOT NULL DEFAULT 0
     );
     CREATE TABLE blast_infra_fixture.dex_swap_volume_coverage (checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
     CREATE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume;
@@ -1544,6 +1545,37 @@ test("Discover: one item per coin, counts by identity, directions kept apart, ho
     // No viewer field, no account id, no private identity.
     assert.doesNotMatch(JSON.stringify(page), /"(viewer|follows_you|following|relation|account_id)"/);
     assert.doesNotMatch(JSON.stringify(page), /00000000-0000-4000/);
+  }));
+
+test("coins a swap's route kept or sent on are no sale in a coin's counts and sums; what may be a sale stays", { skip }, () =>
+  withFixture(async ({ admin, discover, market, now }) => {
+    const figures = async () => {
+      const page = await ok<HomeCoinsPage>(await discover(), "home-coins-page");
+      const { events, buyers, sellers, bought, sold } = page.coins.find((coin) => coin.symbol === "ORBIT")!.activity;
+      const day = (await ok<HomeCoinMarket>(await market(`?coin=${encodeURIComponent(coinOf(P.orbit, "ORBIT"))}`), "home-coin-market")).windows["24h"];
+      return { events, buyers, sellers, bought: bought[0]!.atoms, sold: sold[0]!.atoms, priced: sold[0]!.usd_complete, day: [day.buys, day.sells, day.bought_usd, day.sold_usd] };
+    };
+    const at = now - 2 * MINUTE;
+    // A $4 swap of 80 coins, and the row its transaction left in the balances: a sell for the same $4 of USDC, without dollars.
+    const swap = (slot: number, left: number, side = buy) => {
+      const swapped = side(hex(`ee0${slot}`), ORBIT, 4, at, { checkpoint: 49_990, tx_slot: slot, event_slot: 4 });
+      return [swapped, { ...swapped, kind: "trade_sell", event_slot: 4_294_967_295, part: 1, venue: "other", usd_value: null, coin_amount: String(left * 1e9) }];
+    };
+    const poolSwap = (slot: number, event: number) =>
+      admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES (49990, $1, $2, $3, 'cetus', 'pool', $4, $5, 4000000, NULL)", [slot, event, at, coinOf(P.orbit, "ORBIT"), QUOTE]);
+    assert.deepEqual(await figures(), { events: 10, buyers: 5, sellers: 2, bought: "370000000", sold: "65000000", priced: true, day: [8, 2, "370.00", "65.00"] });
+
+    // Sent on whole, and a fee beside two more swaps. The pool swap is the first buy's own.
+    await seedChainRead(admin, { activity: [...swap(1, 80), ...swap(2, 0.24), { ...swap(2, 0)[1]!, kind: "trade_unresolved", part: 4_294_967_295, quote_amount: "0", coin_amount: null }] });
+    await poolSwap(1, 4);
+    assert.deepEqual(await figures(), { events: 12, buyers: 7, sellers: 2, bought: "378000000", sold: "65000000", priced: true, day: [10, 2, "378.00", "65.00"] });
+
+    // May be sales: beside a pool swap no row shows, beside two or more swaps, and a second sell with its own payment.
+    await seedChainRead(admin, { activity: [...swap(3, 80), ...swap(4, 80), { ...swap(4, 0)[1]!, kind: "trade_unresolved", part: 4_294_967_295, quote_amount: "0", coin_amount: null }, ...swap(5, 80, sell)] });
+    await poolSwap(3, 7);
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_settlements VALUES (49990, 5, 4294967295, 1, $1, 4000000, NULL)", [QUOTE]);
+    const kept = await figures();
+    assert.deepEqual([kept.events, kept.buyers, kept.sellers, kept.sold, kept.priced, kept.day.slice(0, 2)], [18, 9, 5, "81000000", false, [12, 6]]);
   }));
 
 test("An old client's traction flag is ignored: it gets the Relevant page", { skip }, () =>
@@ -4093,7 +4125,12 @@ test("Recorded high uses the exact coin's historical USD caps and discloses gaps
     assert.equal(await read("&recorded_high=1&presale=" + P.eman), undefined);
     await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 20000 WHERE coin_type = $1 AND kind = 'trade_buy'", [orbit]);
     await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = 17 WHERE coin_type = $1", [QUOTE]);
+    // A row a buy's balances left, without a price of its own, is no trade and no gap.
+    await admin.query(`INSERT INTO blast_infra_fixture.activity (checkpoint, tx_slot, event_slot, part, timestamp_ms, digest, kind, product, actor, tx_sender, coin_type, quote_type, quote_amount, coin_amount, venue)
+      SELECT checkpoint, tx_slot, 4294967295, 1, timestamp_ms, digest, 'trade_sell', product, actor, tx_sender, coin_type, quote_type, quote_amount, coin_amount, 'other'
+      FROM blast_infra_fixture.activity WHERE coin_type = $1 AND kind = 'trade_buy' ORDER BY timestamp_ms LIMIT 1`, [orbit]);
     assert.deepEqual(await read(), { ...high, all_stamped: true });
+    await admin.query("DELETE FROM blast_infra_fixture.activity WHERE event_slot = 4294967295");
     await admin.query("UPDATE blast_infra_fixture.activity SET market_cap_usd = 999999, checkpoint = checkpoint + 900000 WHERE coin_type = $1 AND kind = 'trade_sell'", [orbit]);
     assert.equal((await read())?.usd, "20000");
     // The full page is still a complete history. One extra row makes its high ambiguous.

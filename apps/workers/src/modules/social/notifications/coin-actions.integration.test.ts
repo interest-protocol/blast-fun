@@ -365,10 +365,12 @@ test("a dev's sale reaches everybody holding the coin once, but no dust holder, 
     const big = sell(1_001);
     const small = sell(1_002, { usd_value: "9.99", coin_amount: "99900000" });
     const other = sell(1_003, { coin_type: C2 });
-    const bought = buy(1_004, mira.wallet);
+    const bought = buy(1_070, mira.wallet);
     const stranger = buy(1_005, hex("ff"), { kind: "trade_sell" });
-    await seedChainRead(admin, { activity: [big, small, other, bought, stranger] });
-    await admin.query(cut(1_010));
+    // Over an hour after her sale Mira sent the coins of that buy on: the row it left repeats its payment, without dollars, and is no sale.
+    const sentOn = { ...bought, kind: "trade_sell", event_slot: 4_294_967_295, part: 1, venue: "other", usd_value: null };
+    await seedChainRead(admin, { activity: [big, small, other, bought, sentOn, stranger] });
+    await admin.query(cut(1_080));
     await drain(w);
 
     const keys = [

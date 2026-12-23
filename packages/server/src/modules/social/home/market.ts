@@ -22,6 +22,7 @@ import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSid
 import { HOME_MARKET_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds, type HomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { rollingPriceAtSql, tradeAnchorSql } from "@blast/server/modules/social/prices/price-at.ts";
 
 /**
@@ -137,7 +138,7 @@ export const MARKET_TRADES_SQL = `SELECT t.* FROM (
     SELECT a.actor, a.kind, a.quote_amount, a.usd_value, ${BAND_SQL} AS band, ${tinyTradeSql("a")} AS tiny
     FROM chain_read_v1.activity a
     WHERE a.coin_type = $1 AND a.timestamp_ms > $2::bigint - ${DAY_MS} AND a.timestamp_ms <= $2::bigint
-      AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint
+      AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint AND NOT ${UNSOLD_LEFTOVER}
   )
   SELECT 'trades' AS part, d.kind, d.band, count(*) FILTER (WHERE NOT d.tiny)::int AS n, coalesce(sum(d.quote_amount), 0)::text AS atoms,
     sum(d.usd_value)::text AS usd, count(*) FILTER (WHERE d.usd_value IS NULL AND NOT d.tiny)::int AS unpriced

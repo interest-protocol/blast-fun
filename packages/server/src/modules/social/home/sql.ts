@@ -7,6 +7,7 @@ import { identitySql, namedWalletsOfSql, namedWalletsSql } from "@blast/core/mod
 import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 import { HOME_DISCOVER_COIN_SOURCES, HOME_EXACT_COIN_SOURCES, HOME_FILLING_CURVE_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -18,7 +19,8 @@ import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core
  *    every scan (trades by the market pipeline's checkpoint, presale kinds by
  *    the presale pipeline's) and set the chain clock the windows end at.
  * 2. `win`: the window's activity rows, a range of blast-infra's
- *    `(timestamp_ms DESC)` index, kept to the kinds asked for.
+ *    `(timestamp_ms DESC)` index, kept to the kinds asked for, without what a
+ *    swap's route kept or sent on (`UNSOLD_LEFTOVER`): it is no trade.
  * 3. `rows`: those rows attributed to a sale (`sale`): a row with a
  *    `presale_id` by it, a trade without one by its coin, through the shown coin sources so a hidden sale’s rows never count
  *    (T-043). Discover also includes standalone vault coin identities.
@@ -302,6 +304,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
       AND a.kind = ANY(${kindList}::text[])
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN ${presaleCp}::bigint ELSE ${marketCp}::bigint END
       ${fewCoins}
+      AND NOT ${UNSOLD_LEFTOVER}
       ${tradeFloor}
       ${tinyFloor}
   ),

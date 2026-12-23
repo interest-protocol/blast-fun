@@ -14,6 +14,7 @@ import { settledAll } from "@blast/server/lib/settled-all.ts";
 import { curveOf } from "../home/coins.ts";
 import { LAUNCH_ROLES } from "../home/launch-roles.ts";
 import { COIN_ROW, CURVE_THROUGH, encodeNotificationCursor, LAUNCH_COIN, LISTED_ROWS, READ_THROUGH, readNotificationsById, STILL_NAMED, type NotificationCursor } from "./store.ts";
+import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
 
 /**
  * The Signals page's read (contract in `contracts/signals.ts`): an account's
@@ -104,8 +105,8 @@ const SHOWS = "v.side IS NULL OR v.usd IS NULL";
 const worth = (rows = "") =>
   `coalesce(bool_or(${SHOWS})${rows} OR coalesce(sum(v.usd)${rows}, 0) >= ${SIGNAL_MIN_USD}, false)`;
 
-/** Where the trade `t` stands on the chain, to order it by, and the same of a notification of one (`a:<activity ID>`). */
-const PLACE = "ARRAY[t.checkpoint, t.tx_slot, t.event_slot, t.part]::bigint[]";
+/** Where the trade `a` stands on the chain, to order it by, and the same of a notification of one (`a:<activity ID>`). */
+const PLACE = "ARRAY[a.checkpoint, a.tx_slot, a.event_slot, a.part]::bigint[]";
 const TOLD_PLACE = (row: string) => `string_to_array(substr(${row}.entry_id, 3), ':')::bigint[]`;
 
 const COINS = "($4::boolean OR n.launch_id IS NULL)";
@@ -154,16 +155,16 @@ const PAGE_SQL = `SELECT page.* FROM (WITH ${signalRows(`
     UNION ALL
     -- What the dev and the launcher sold after the first sale the account was told of, and it was not. A wallet has the
     -- name it had at the last sale told before.
-    SELECT f.signal, f.coin_key, 'sell', coalesce(w.person, t.actor), w.actor_account_id, CASE WHEN t.actor = l.dev THEN 'dev' ELSE 'launcher' END,
-      false, f.notification_id, t.timestamp_ms, ${tradeUsdSql("t")}, t.coin_amount
+    SELECT f.signal, f.coin_key, 'sell', coalesce(w.person, a.actor), w.actor_account_id, CASE WHEN a.actor = l.dev THEN 'dev' ELSE 'launcher' END,
+      false, f.notification_id, a.timestamp_ms, ${tradeUsdSql("a")}, a.coin_amount
     FROM runs f
     JOIN blast_coins l ON l.coin_key = f.coin_key
-    JOIN chain_read_v1.activity t ON t.actor IN (l.dev, l.launcher) AND t.coin_type = l.coin_type AND t.kind = 'trade_sell'
-      AND t.timestamp_ms >= f.from_ms AND (f.until_ms IS NULL OR t.timestamp_ms <= f.until_ms)
-      AND ${PLACE} > f.place AND (f.until_place IS NULL OR ${PLACE} < f.until_place) AND NOT ${tinyTradeSql("t")}
+    JOIN chain_read_v1.activity a ON a.actor IN (l.dev, l.launcher) AND a.coin_type = l.coin_type AND a.kind = 'trade_sell'
+      AND a.timestamp_ms >= f.from_ms AND (f.until_ms IS NULL OR a.timestamp_ms <= f.until_ms)
+      AND ${PLACE} > f.place AND (f.until_place IS NULL OR ${PLACE} < f.until_place) AND NOT ${tinyTradeSql("a")} AND NOT ${UNSOLD_LEFTOVER}
     LEFT JOIN LATERAL (SELECT o.person, o.actor_account_id FROM told o
-      WHERE o.signal = f.signal AND o.wallet = t.actor AND o.place < ${PLACE} ORDER BY o.place DESC LIMIT 1) w ON TRUE
-    WHERE NOT EXISTS (SELECT 1 FROM social_notifications n WHERE n.account_id = $1 AND n.source_key = 'follow:' || t.activity_id)
+      WHERE o.signal = f.signal AND o.wallet = a.actor AND o.place < ${PLACE} ORDER BY o.place DESC LIMIT 1) w ON TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM social_notifications n WHERE n.account_id = $1 AND n.source_key = 'follow:' || a.activity_id)
   ), signals AS (
     SELECT v.signal, v.coin_key, v.side, v.actor_account_id, grouping(v.person) = 1 AS whole,
       count(*)::int AS trades, CASE WHEN bool_and(v.usd IS NOT NULL) THEN sum(v.usd) END AS usd,

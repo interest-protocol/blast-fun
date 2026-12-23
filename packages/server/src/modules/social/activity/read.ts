@@ -19,6 +19,7 @@ import { shortAddress } from "@blast/server/modules/social/items/mapper.ts";
 import { SHOWN_PRESALES, SHOWN_ACTIVITY } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { UNSOLD_LEFTOVER } from "@blast/server/modules/social/portfolio/trade-evidence.ts";
 
 /**
  * Recent activity (contract in `contracts/activity.ts`): one keyset page of
@@ -75,7 +76,7 @@ FROM (
   SELECT a.activity_id, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.kind, a.timestamp_ms, a.actor, a.presale_id, a.coin_type,
     a.usd_value, a.quote_amount, a.coin_amount, a.quote_refund
   FROM ${SHOWN_ACTIVITY} a
-  WHERE a.timestamp_ms <= $1::bigint AND a.kind = ANY($2::text[]) AND NOT ${tinyTradeSql("a")}
+  WHERE a.timestamp_ms <= $1::bigint AND a.kind = ANY($2::text[]) AND NOT ${tinyTradeSql("a")} AND NOT ${UNSOLD_LEFTOVER}
     AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $3::bigint ELSE $4::bigint END${
       withCursor
         ? `

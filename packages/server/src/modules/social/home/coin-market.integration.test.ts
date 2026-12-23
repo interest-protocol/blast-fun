@@ -936,7 +936,9 @@ test("creator=1: a curve coin answers its dev's trades, the launcher's until the
     const launcher = hex("de02");
     const claimer = hex("de03");
     await launchCurve(admin, now, launcher, claimer);
-    await seedChainRead(admin, { activity: [onCurve(now - HOUR, "buy", launcher, 20, 57_000), onCurve(now - HOUR, "sell", launcher, 15, 57_001), onCurve(now - HOUR, "buy", claimer, 9, 57_002), onCurve(now - HOUR, "buy", W.anon, 30, 57_003)] });
+    // The launcher sent the coins of its buy on: the row its balances left is no sale of the dev's.
+    const sentOn = { ...onCurve(now - HOUR, "buy", launcher, 20, 57_000), kind: "trade_sell", event_slot: 4_294_967_295, part: 1, venue: "other", usd_value: null };
+    await seedChainRead(admin, { activity: [sentOn, onCurve(now - HOUR, "buy", launcher, 20, 57_000), onCurve(now - HOUR, "sell", launcher, 15, 57_001), onCurve(now - HOUR, "buy", claimer, 9, 57_002), onCurve(now - HOUR, "buy", W.anon, 30, 57_003)] });
     const span = `&from_ms=${now - DAY}&to_ms=${now}&creator=1`;
     const sides = async (coinType: string) => (await ok<HomeChartTradesPage>(await trades(`?coin=${encodeURIComponent(coinType)}${span}`), "home-chart-trades-page")).trades.map((row) => [row.side, row.usd]);
     const launched = [["sell", "15.00"], ["buy", "20.00"]];

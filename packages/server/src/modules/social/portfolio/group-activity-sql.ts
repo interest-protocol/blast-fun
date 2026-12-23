@@ -1,6 +1,6 @@
 import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { ROUTE_FEE, TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, UNSOLD_LEFTOVER, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 // Use the original sale or curve to decide visibility. A public swap venue
 // cannot make an excluded launch visible. Only a sale depends on presale progress.
@@ -68,7 +68,7 @@ FROM (WITH bounds AS MATERIALIZED (
     CASE WHEN b.checkpoint IS NOT NULL OR s.checkpoint IS NOT NULL THEN 'wallet' ELSE 'gross' END AS settlement,
     CASE
       WHEN a.kind <> 'movement' THEN CASE
-        WHEN NOT (${WALLET_ACTIVITY}) OR ${ROUTE_FEE} THEN 'skip'
+        WHEN NOT (${WALLET_ACTIVITY}) OR ${UNSOLD_LEFTOVER} THEN 'skip'
         WHEN coalesce(b.coin_amount,a.coin_amount,0)<=0 THEN 'unknown'
         ELSE a.kind END
       -- A fee buy may first be published as an ambiguous net receipt.

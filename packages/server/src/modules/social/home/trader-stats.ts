@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { addDecimal, shareBps } from "./aggregate.ts";
 import type { HomeBounds, SideRow } from "./sql.ts";
+import { UNSOLD_LEFTOVER } from "../portfolio/trade-evidence.ts";
 
 /**
  * A holder balance from `chain_read_v1.coin_balances`, where the view's own rows are not a position ($2: the addresses
@@ -75,6 +76,7 @@ const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
     r.dev IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
       WHERE a.actor = r.dev AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
+        AND NOT ${UNSOLD_LEFTOVER}
     ) AS dev_sold, launcher.figures AS launcher
   FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) c
   LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.coin_type
@@ -98,7 +100,7 @@ const holderHealthSql = (services: boolean) => `SELECT health.* FROM (
       'sold', coalesce(sum(a.coin_amount) FILTER (WHERE a.kind = 'trade_sell'), 0)::text) AS figures
     FROM chain_read_v1.activity a
     WHERE a.actor = r.launcher AND a.coin_type = c.coin_type
-      AND a.kind IN ('trade_buy', 'trade_sell') AND a.checkpoint <= $3::bigint
+      AND a.kind IN ('trade_buy', 'trade_sell') AND a.checkpoint <= $3::bigint AND NOT ${UNSOLD_LEFTOVER}
     HAVING r.launcher IS DISTINCT FROM r.dev
   ) launcher ON true
 ) AS health`;

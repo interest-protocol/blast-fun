@@ -261,12 +261,12 @@ test("a sale realizes its share of the basis, and a wallet with no Blast activit
 test("public fills show both directions for exactly one address, without a profile or known profit", { skip }, () =>
   withRoute(async (_, admin, trades) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES ($1,'USDC',6) ON CONFLICT (coin_type) DO UPDATE SET symbol='USDC',decimals=6", [PORTFOLIO_COIN_TYPES.usdc]);
-    // The 3 of 1,000 the buy's route kept, stored as a sale without dollars, are its fee and no fill.
+    // The 1,000 coins the buy's transaction sent on, stored as a sale without dollars, are no fill.
     await seedChainRead(admin, {
       activity: [{
         checkpoint: 80_002, tx_slot: 0, event_slot: 4_294_967_295, part: 0, timestamp_ms: NOW - 50_000, digest: "Wb2".padEnd(44, "1"),
         kind: "trade_sell", product: "market", actor: TRADER, tx_sender: TRADER, presale_id: FEED_STORY_PRESALES.migratedLongAgo,
-        coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "300000000", coin_amount: "3000000000", quote_refund: null,
+        coin_type: AGED_COIN, quote_type: PORTFOLIO_COIN_TYPES.usdc, quote_amount: "300000000", coin_amount: "1000000000000", quote_refund: null,
         usd_value: null, usd_price_as_of_ms: null, venue: "other", participants_after: null, total_commitments_after: null,
       }],
     });

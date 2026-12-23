@@ -6,6 +6,7 @@ import { shareBps } from "../../home/aggregate.ts";
 import { LAUNCH_ROLES } from "../../home/launch-roles.ts";
 import type { Signals } from "./card.ts";
 import type { ScannerMarket } from "./market.ts";
+import { UNSOLD_LEFTOVER } from "../../portfolio/trade-evidence.ts";
 
 // The Dev is the wallet that owns the fee cap now (launch_roles), as on Home
 // and the coin page: never the worker that published the coin.
@@ -44,11 +45,11 @@ SELECT quantum,dev,supply,
       AND kind='trade_buy' AND checkpoint <= $3::bigint
   ) END AS bought,
   CASE WHEN dev IS NOT NULL THEN EXISTS (
-    SELECT FROM chain_read_v1.activity WHERE actor=dev AND coin_type=$1
-      AND kind='trade_sell' AND checkpoint <= $3::bigint
+    SELECT FROM chain_read_v1.activity a WHERE a.actor=dev AND a.coin_type=$1
+      AND a.kind='trade_sell' AND a.checkpoint <= $3::bigint AND NOT ${UNSOLD_LEFTOVER}
   ) END AS sold,
-  EXISTS (SELECT FROM chain_read_v1.activity WHERE actor=former AND coin_type=$1
-      AND kind='trade_sell' AND checkpoint <= $3::bigint) AS "launcherSold",
+  EXISTS (SELECT FROM chain_read_v1.activity a WHERE a.actor=former AND a.coin_type=$1
+      AND a.kind='trade_sell' AND a.checkpoint <= $3::bigint AND NOT ${UNSOLD_LEFTOVER}) AS "launcherSold",
   EXISTS (SELECT FROM chain_read_v1.activity WHERE actor=dev AND coin_type=$1
       AND kind='trade_unresolved' AND checkpoint <= $3::bigint) AS unresolved,
   CASE WHEN dev IS NOT NULL THEN (

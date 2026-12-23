@@ -9,7 +9,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { decodeActivityCursor } from "../activity/read.ts";
 import { createReadCache, SHARED_READ_TTL_MS } from "../read-cache.ts";
 import type { SocialRouteKit } from "../route-kit/route.ts";
-import { ROUTE_FEE, TRADE_EVIDENCE_JOIN, TRADE_USD, WALLET_ACTIVITY } from "./trade-evidence.ts";
+import { TRADE_EVIDENCE_JOIN, TRADE_USD, UNSOLD_LEFTOVER, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 type Cut = { market: string; receipts: string };
 type Row = WalletTrades["trades"][number] & { cursor: string };
@@ -77,7 +77,7 @@ async function trades(db: ReadableDatabase, address: string, page: ReturnType<ty
       LIMIT 1
     ) c
     WHERE a.actor = $1 AND a.product = 'market' AND a.kind IN ('trade_buy','trade_sell')
-      AND a.checkpoint <= least($2::bigint, $3::bigint) AND ${WALLET_ACTIVITY} AND NOT ${ROUTE_FEE}
+      AND a.checkpoint <= least($2::bigint, $3::bigint) AND ${WALLET_ACTIVITY} AND NOT ${UNSOLD_LEFTOVER}
       ${before ? `AND a.timestamp_ms <= $5::bigint AND (a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part)
         < ($5::bigint, $6::bigint, $7::bigint, $8::bigint, $9::bigint)` : ""}
     ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC LIMIT $4
