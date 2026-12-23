@@ -44,11 +44,14 @@ const executed = (status = "success") => Response.json({ digest: "11111111111111
 const boosting = { address: buyer, coinKey, offer, shownEndMs: null, onStep: () => undefined };
 
 test("the order is kept before its payment goes out, and a payment that failed on Sui is no payment", async () => {
-  const kept: string[] = [];
+  const kept: unknown[] = [];
   const { asked, api } = server({ order: () => Response.json(boost), execute: refused, settle: refused });
-  const onSend = (sent: string) => { kept.push(sent); assert.deepEqual(asked, ["order"]); };
+  const onSend: Parameters<typeof buyPromotion>[0]["onSend"] = ({ promotion_id, price_mist, hours }) => {
+    kept.push([promotion_id, price_mist, hours]);
+    assert.deepEqual(asked, ["order"]);
+  };
   assert.deepEqual(await buyPromotion({ ...boosting, api, signer: signs, onSend }), { sent: id }, "a lost answer may still be a payment");
-  assert.deepEqual(kept, [id]);
+  assert.deepEqual(kept, [[id, offer.price_mist, offer.hours]]);
 
   const failing = server({ order: () => Response.json(boost), execute: () => executed("failure"), settle: refused });
   const outcome = await buyPromotion({ ...boosting, api: failing.api, signer: signs, onSend: () => undefined });

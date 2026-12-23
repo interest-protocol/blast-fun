@@ -16,7 +16,7 @@ import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 import { coinNameUntil, coinNameUrl, termText, useCoinNameDraft, useCoinNamePurchase, useCoinNameRead } from "../coin-names/use-coin-name.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { PROMOTION_PLACES, promotionPrice, promotionTime } from "./promotion-flow.ts";
-import { useBoostPayment, usePromotion, usePromotionPurchase } from "./use-promotion.ts";
+import { useBoostAttempt, useBoostPayment, usePromotion, usePromotionPurchase } from "./use-promotion.ts";
 
 /**
  * A coin whose page has a Promote card, at every stage: a raising presale, a
@@ -84,8 +84,8 @@ export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
  * The buying form keeps its offer and stays up while it is open, whatever the reads say next: a payment is never
  * closed under the buyer. `held` keeps a closed form within reach too.
  */
-function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceValue, form: (offer: Offer, close: () => void) => ReactNode, { onClose, held = false }: Readonly<{
-  onClose: () => void;
+function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceValue, form: (offer: Offer, close: () => void) => ReactNode, { onToggle, held = false }: Readonly<{
+  onToggle: (open: boolean) => void;
   held?: boolean;
 }>) {
   const [open, setOpen] = useState(false);
@@ -94,7 +94,7 @@ function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceV
   if (kept === null || (offer === null && !open && !held)) return null;
   const show = (next: boolean) => {
     setOpen(next);
-    if (!next) onClose();
+    onToggle(next);
   };
   return { price: price(kept), open, onOpenChange: show, children: open ? form(kept, () => show(false)) : null };
 }
@@ -104,9 +104,10 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   const { boost } = promotionKeys(coin);
   const reads = usePromotion(boost);
   const payment = useBoostPayment(boost);
+  const attempt = useBoostAttempt(payment, reads);
   const { pending, offer, until, now, onSale, opensAt } = reads;
-  const sale = useSale(onSale ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} onDone={close} />,
-    { onClose: () => { if (payment.paidUntil) payment.seen(); } });
+  const sale = useSale(onSale ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} attempt={attempt} onDone={close} />,
+    { onToggle: (opened) => { attempt.forget(); if (!opened && payment.paidUntil) payment.seen(); } });
   const formOpen = sale?.open === true;
   const { paidUntil } = payment;
   const confirmPaid = useEffectEvent((end: number) => {
@@ -136,7 +137,7 @@ function useNameStatus(coin: PromotedCoin): CoinNameStatus | "pending" | null {
   const { live, offer, pending } = useCoinNameRead(promotionKeys(coin).name);
   const draft = useCoinNameDraft(coin.symbol);
   const sale = useSale(offer, promotionPrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} draft={draft} />,
-    { onClose: draft.leave, held: draft.unseen });
+    { onToggle: (opened) => { if (!opened) draft.leave(); }, held: draft.unseen });
   if (pending) return "pending";
   if (!live && !sale) return null;
   return {

@@ -102,14 +102,14 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   shownEndMs: number | null;
   onStep: (step: string) => void;
   /** Runs right before the payment goes out, with its order. */
-  onSend: (id: string) => void;
+  onSend: (order: Pick<PromotionRecord, "promotion_id" | "price_mist" | "hours">) => void;
 }>): Promise<PromotionOutcome> {
   const order = await callSocialApi(api, PROMOTIONS_PATH, { method: "POST", body: { coin_key: coinKey, ends_at_ms: shownEndMs } }, buyResponse);
   if (order.status !== "ok") return purchaseFailure("Couldn’t start the payment.", order);
   const answer = order.body;
   // An earlier payment of this buyer's answers instead of a new charge.
   if (!("status" in answer)) {
-    onSend(answer.promotion_id);
+    onSend(answer);
     return { sent: answer.promotion_id };
   }
   if (answer.status === "refused") {
@@ -120,6 +120,6 @@ export async function buyPromotion({ api, address, signer, coinKey, offer, shown
   if (answer.price_mist !== offer.price_mist || answer.hours !== offer.hours) {
     return purchaseFailure("The price changed. Check it and press Pay again. Nothing was sent.", { code: "promotion_price_changed" }, "pay");
   }
-  const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep, onSend: () => onSend(answer.promotion_id) });
+  const unpaid = await payServerOrder({ api, address, signer, sponsorship: answer.sponsorship, onStep, onSend: () => onSend(answer) });
   return unpaid === null ? { sent: answer.promotion_id } : { error: unpaid, next: "retry" };
 }

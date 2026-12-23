@@ -141,11 +141,33 @@ function showEnd(queries: QueryClient, coinKey: string, endsAtMs: number | null)
   queries.setQueryData<PromotionRead>(publicKey(coinKey), (shown) => shown && { ...shown, ends_at_ms: Math.max(endsAtMs, shown.ends_at_ms ?? 0) });
 }
 
+/**
+ * One press of the form's button, until its answer.
+ * `paying`: only while a payment is under way, what it was asked for. The form shows it whatever the price is by then.
+ */
+type Attempt = Readonly<{ step: string; failure: PurchaseFailure | null; paying?: PromotionOffer }>;
+const IDLE: Attempt = { step: "", failure: null };
+
+/** The card keeps the attempt, not the form: closing the form while the wallet asks does not free Pay for a second payment, or change its price. */
+export function useBoostAttempt(payment: BoostPayment, sale: Purchase["sale"]) {
+  const [attempt, setAttempt] = useState(IDLE);
+  const { failure, paying } = attempt;
+  // The page now shows the payment, or the closed sale, that this refusal was about. Kept, it would come back stale later.
+  if (failure && (payment.open || (!sale.onSale && blockedBy(failure) === "sale"))) setAttempt(IDLE);
+  return {
+    ...attempt,
+    setAttempt,
+    /** The form opened or closed: only a payment under way is kept, not what became of an earlier one. */
+    forget: () => { if (!paying) setAttempt(IDLE); },
+  };
+}
+
 type Purchase = Readonly<{
   coin: ComponentProps<typeof BoostForm>["coin"];
   offer: PromotionOffer;
   sale: ReturnType<typeof usePromotion>;
   payment: BoostPayment;
+  attempt: ReturnType<typeof useBoostAttempt>;
   onDone: () => void;
 }>;
 
@@ -157,16 +179,17 @@ function useReceipt({ paidUntil, digest }: BoostPayment): Readonly<{ until: numb
 }
 
 /** The boost form's props through signing in, paying and the paid state. The money path is `buyPromotion`. */
-export function usePromotionPurchase({ coin, offer, sale, payment, onDone }: Purchase): Readonly<{
+export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDone }: Purchase): Readonly<{
   bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof BoostForm>;
 }> {
   const openSignIn = useOpenSignIn();
   const { signedIn, sessionPending } = useSocialViewer();
   const account = signedIn && !sessionPending;
-  const { bridge, pay, recheck, step, failure, paying } = usePayBoost({ coin, offer, sale, payment });
-  const terms = step && paying ? paying : offer;
+  const { bridge, pay, recheck } = usePayBoost({ coin, offer, sale, payment, attempt });
+  const { step, failure, paying } = attempt;
   const { open } = payment;
+  const terms = paying ?? open?.terms ?? sale.offer ?? offer;
   const receipt = useReceipt(payment);
   const closed = step || open || receipt ? null : closedSale(sale);
   return {
@@ -209,26 +232,23 @@ function payButton(closed: ReturnType<typeof closedSale>, { press, block }: Purc
 }
 
 /** One press of Pay: the order, the wallet, the payment. What became of it is `useBoostPayment`'s. */
-function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
+function usePayBoost({ coin, offer, sale, payment, attempt }: Omit<Purchase, "onDone">) {
   const queries = useAppQueryClient();
   const { bridge, payer } = useServerPayer();
   const holds = useBalanceCheck();
-  // `paying`: what the payment under way was asked for. The form shows it until that ends, whatever the price is by then.
-  const [phase, setPhase] = useState<Readonly<{ step: string; failure: PurchaseFailure | null; paying?: PromotionOffer }>>({ step: "", failure: null });
-  // The page now shows the payment, or the closed sale, that this refusal was about. Kept, it would come back stale later.
-  if (phase.failure && !phase.step && (payment.open || (!sale.onSale && blockedBy(phase.failure) === "sale"))) setPhase({ step: "", failure: null });
+  const { setAttempt } = attempt;
 
-  const fail = (message: string, code: string) => setPhase({ step: "", failure: purchaseFailure(message, { code }) });
+  const fail = (message: string, code: string) => setAttempt({ step: "", failure: purchaseFailure(message, { code }) });
 
   async function pay() {
-    if (phase.step) return;
-    const onStep = (step: string) => setPhase({ step, failure: null, paying: offer });
+    if (attempt.step) return;
+    const onStep = (step: string) => setAttempt({ step, failure: null, paying: offer });
     onStep("Preparing");
     let unpaid: string | undefined;
     if (payment.lost) {
       const last = await payment.check();
       if (!last) return fail("Couldn’t check your last payment.", "promotion_settle_unavailable");
-      if (last.state === "paid") return onStep("");
+      if (last.state === "paid") return setAttempt(IDLE);
       if (isWaiting(last)) unpaid = payment.lost.id;
     }
     const paying = await payer();
@@ -236,38 +256,40 @@ function usePayBoost({ coin, offer, sale, payment }: Omit<Purchase, "onDone">) {
     // Another tab paid, or saw this payment through, or the card did not know this wallet yet: show what is true now, sell nothing.
     if (readSentBoost(paying.address, coin.key)?.id !== unpaid) {
       void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
-      return onStep("");
+      return setAttempt(IDLE);
     }
     let sent = "";
     const outcome = await buyPromotion({
       ...paying, coinKey: coin.key, offer, shownEndMs: sale.until, onStep,
-      onSend: (id) => {
+      onSend: ({ promotion_id: id, price_mist, hours }) => {
         sent = id;
-        keepSentBoost(paying.address, coin.key, { id, until: sale.until, at: Date.now() });
+        keepSentBoost(paying.address, coin.key, { id, until: sale.until, terms: { price_mist, hours }, at: Date.now() });
       },
     });
     if (!("error" in outcome)) {
       void queries.invalidateQueries({ queryKey: queryKeys.me.promotion(outcome.sent) });
-      return onStep("");
+      return setAttempt(IDLE);
     }
     if (sent) dropSentBoost(paying.address, coin.key, sent);
     if (outcome.endsAtMs) showEnd(queries, coin.key, outcome.endsAtMs);
     else void queries.invalidateQueries({ queryKey: publicKey(coin.key) });
-    setPhase({ step: "", failure: outcome });
+    setAttempt({ step: "", failure: outcome });
   }
 
   /** A press while Pay is off: reads again what stood in the way, and pays nothing. */
   async function recheck() {
-    const { failure } = phase;
-    if (phase.step) return;
-    setPhase({ step: "Checking", failure });
+    const { step, failure } = attempt;
+    if (step) return;
+    const checking: Attempt = { step: "Checking", failure };
+    setAttempt(checking);
     const clear = blockedBy(failure) === "balance"
       ? await holds(SUI_COIN_TYPE, BigInt(offer.price_mist))
       : await readAgain(queries, publicKey(coin.key));
-    setPhase({ step: "", failure: clear ? null : failure });
+    // Closing the form forgot this check, and its answer with it.
+    setAttempt((now) => now === checking ? { step: "", failure: clear ? null : failure } : now);
   }
 
-  return { bridge, pay, recheck, ...phase };
+  return { bridge, pay, recheck };
 }
 
 /** What to say about a payment whose result is not known. */
