@@ -265,10 +265,12 @@ export type OrderField = "amount" | "coin" | "target" | "stop" | "expiry" | "cou
  * first to fix, saying what to do. `wrong`: what was entered cannot go through, against something
  * still missing. `fix`: an amount one press fills in when that alone solves it; `reason` names it.
  */
-export type OrderBlock = Readonly<{ reason: string; field: OrderField; wrong?: boolean; fix?: bigint }>;
+export type OrderBlock = Readonly<{ reason: string; field: OrderField; wrong?: boolean; short?: true; fix?: bigint }>;
 
 const missing = (field: OrderField, reason: string): OrderBlock => ({ reason, field });
 const wrong = (field: OrderField, reason: string): OrderBlock => ({ reason, field, wrong: true });
+/** The wallet holds too little of the coin that pays. */
+const lacking = (reason: string): OrderBlock => ({ ...wrong("amount", reason), short: true });
 
 /** Text that is no amount any transaction can carry, and what to do about it. Nothing yet, and "1." on the way to "1.5", are only missing. */
 export function typedAmountBlock(text: string, typed: ParsedAmount, decimals: number): OrderBlock | null {
@@ -333,7 +335,7 @@ function limitPlaces(market: OrderMarket, side: OrderSide, amount: bigint, funds
 /** The wallet cannot reach $5: for want of the coin, or because some of it stays for gas. */
 function shortOfMinimum(market: OrderMarket, side: OrderSide, funds: OrderFunds): OrderBlock {
   const gas = funds.balance !== null && limitPlaces(market, side, funds.balance, funds) ? " and gas" : "";
-  return wrong("amount", `Not enough ${funds.pay.symbol} for the $${LIMIT_MIN_USD} minimum${gas}`);
+  return lacking(`Not enough ${funds.pay.symbol} for the $${LIMIT_MIN_USD} minimum${gas}`);
 }
 
 /** Aftermath refuses a limit order under $5: the button offers that amount, or says the wallet is short of it. */
@@ -357,7 +359,7 @@ function minimumOffer(least: bigint, { pay, spendable }: OrderFunds, places: (am
 export function swapShortBlock(paid: bigint, funds: OrderFunds, places: (amount: bigint) => boolean): OrderBlock | null {
   const least = leastPay(paid, funds.pay.decimals, places);
   if (least === null) return null;
-  return minimumOffer(least, funds, places) ?? wrong("amount", `Not enough ${funds.pay.symbol} for the $${LIMIT_MIN_USD} minimum and gas`);
+  return minimumOffer(least, funds, places) ?? lacking(`Not enough ${funds.pay.symbol} for the $${LIMIT_MIN_USD} minimum and gas`);
 }
 
 /** An amount to the last digit: the button fills in what it says. */
@@ -367,10 +369,10 @@ const unpriced = ({ pay }: OrderFunds) => wrong("coin", `No price for ${pay.symb
 
 /** `without`: why what is left after gas cannot go either; then that is the reason, never a fix that leads to a second one. */
 function fundsBlock(market: OrderMarket, side: OrderSide, amount: bigint, { pay, balance, spendable, sui, keeper }: OrderFunds, without: (spendable: bigint) => OrderBlock | null): OrderBlock | null {
-  if (balance !== null && amount > balance) return wrong("amount", `Not enough ${pay.symbol}`);
+  if (balance !== null && amount > balance) return lacking(`Not enough ${pay.symbol}`);
   if (spendable !== null && amount > spendable) {
     // Only SUI keeps something back: the keeper's gas and the network fee.
-    if (spendable <= 0n) return wrong("amount", `Not enough ${pay.symbol} for gas`);
+    if (spendable <= 0n) return lacking(`Not enough ${pay.symbol} for gas`);
     const most = neatMost(spendable, (amount) => without(amount) === null);
     return without(most) ?? { reason: `Use ${exactAmount(most, pay)}, keep the rest for gas`, field: "amount", fix: most };
   }

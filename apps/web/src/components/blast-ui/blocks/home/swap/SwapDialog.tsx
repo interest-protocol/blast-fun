@@ -119,10 +119,10 @@ export type SwapDialogView = Readonly<{
   error: string | null;
   /** What came of a press that did not fail. */
   notice: string | null;
-  /** The main button (`MainAction`). `field` is where a press on a blocked one goes. */
+  /** The main button (`MainAction`). `field` is where a press on a blocked one goes; `short` marks the balance as well as the amount. */
   action: Readonly<{
     verb: string;
-    block?: Pick<ActionBlock, "reason" | "tone" | "fix"> & Readonly<{ field?: "pay" | "get" | "slippage" }>;
+    block?: Pick<ActionBlock, "reason" | "tone" | "fix"> & Readonly<{ field?: "pay" | "get" | "slippage"; short?: true }>;
     waiting?: boolean;
     working?: string;
     done?: string;
@@ -244,6 +244,7 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
     <AmountField
       id={payId}
       label={view.payLabel}
+      aria-invalid={action.block?.tone === "wrong" && action.block.field === "pay"}
       {...decimalFieldProps(on.onAmount, { locked: view.locked })}
       readOnly={view.locked}
       ref={payRef}
@@ -251,7 +252,7 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
         <Dollars usd={pay.usd} />
         <AmountPresets aria-label="Spend a share of your balance" disabled={view.locked} off={() => view.empty} onPick={on.onPreset} selected={view.picked} />
       </>}
-      top={<PayBalance pay={pay} />}
+      top={<PayBalance pay={pay} short={action.block?.short} />}
       trailing={(
         <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
       )}
@@ -524,12 +525,12 @@ function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) 
 }
 
 /** The pay balance: the amount, a skeleton while it is read, else nothing; the line keeps its height either way. */
-function PayBalance({ pay }: Readonly<{ pay: SwapDialogView["pay"] }>) {
+function PayBalance({ pay, short }: Readonly<{ pay: SwapDialogView["pay"]; short?: boolean }>) {
   if (pay.balance === null && !pay.balancePending) {
     return <span aria-hidden="true" className={clsx("bal", styles.hold)}><WalletIcon className={styles.wallet} /></span>;
   }
   return (
-    <span aria-busy={pay.balance === null || undefined} className="bal" title="Balance">
+    <span aria-busy={pay.balance === null || undefined} className={clsx("bal", short && styles.short)} title="Balance">
       <WalletIcon className={styles.wallet} />
       <span className="vh">Balance </span>
       {pay.balance ?? <SkeletonText>0.00</SkeletonText>}

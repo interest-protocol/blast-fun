@@ -229,7 +229,10 @@ type CheckWallet = (signer: LaunchpadSigner) => void;
 /** The wallet that signs, checked now and right before each signature: the reads and builds in between take seconds. */
 async function connectWallet(signers: SignerSource, checkWallet: CheckWallet): Promise<LaunchpadSigner> {
   // The wallet's own code loads at the first press.
-  const signer = signers.current() ?? await signers.connect(signers.kinds[0]!).catch(() => { throw new OrderSignError(NOT_READY); });
+  const kind = signers.kinds[0]!;
+  const signer = signers.current() ?? await signers.connect(kind).catch((error: unknown) => {
+    throw kind === "wallet" && isWalletRejection(error) ? new WalletDeclinedError() : new OrderSignError(NOT_READY);
+  });
   checkWallet(signer);
   // Only what the wallet itself answers is a no: a server or a node uses the same words for a failure.
   const ask = async <Signed,>(sign: () => Promise<Signed>): Promise<Signed> => {
@@ -313,9 +316,12 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
    */
   const fail = (message: string, { unsure = false, declined = false, short }: Readonly<{ unsure?: boolean; declined?: boolean; short?: SwapShort }> = {}) => {
     setPhase({ kind: "failed", message, short, declined });
-    const held = swapped !== null && !unsure ? `${compactFigure(String(swapped), market.quoteDecimals) ?? "0"}\u00a0${market.quoteSymbol}` : null;
-    if (held) toast("Second transaction failed: order not placed", { sub: `You now have ${held} in your wallet.`, tone: "error", href: currentTransactionUrl(swapDigest), link: "View swap" });
-    else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
+    const held = swapped !== null && !unsure ? `${balanceFigure(swapped, market.quoteDecimals)}\u00a0${market.quoteSymbol}` : null;
+    if (held) {
+      const kept = { sub: `You now have ${held} in your wallet.`, href: currentTransactionUrl(swapDigest), link: "View swap" };
+      if (declined) toast("Order not placed", { ...kept, tone: "neutral", life: Infinity });
+      else toast("Second transaction failed: order not placed", { ...kept, tone: "error" });
+    } else if (!placing.watched()) toast(message, { tone: declined ? "neutral" : "error" });
     if (swapped === null && !unsure) return;
     // The coin is spent, or may be: the next order starts from an empty amount, paid with what the wallet holds now.
     if (swapped !== null) onSwapped();
@@ -371,7 +377,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const short = mode === "limit" && error instanceof PaySwapShortError ? { payer: form.payer, places: (amount: bigint) => covers(error.leastFor(amount)) } : undefined;
     fail(orderFailure(error, swapped !== null), {
       unsure: error instanceof OrderUncertainError || error instanceof PaySwapUnsureError,
-      declined: error instanceof WalletDeclinedError && swapped === null,
+      declined: error instanceof WalletDeclinedError,
       short,
     });
   } finally {
@@ -430,9 +436,10 @@ export function useOrderTicket({ id, mode, side, market, placing, balances, payU
   const submit = useSubmitOrder({ phase, mode, side, market, form, pay, placing, setPhase, onSwapped: payChoice.reset, clearAmount: () => setTyped(""), showPressed });
   const action = useOrderAction(actionVerb(mode, side), form, pay, phase, workingText(phase, mode, pay.symbol, market.quoteSymbol), () => void submit());
   const signing = phase.kind === "signing";
+  const refused = action.block?.field === "amount" && action.block.wrong === true;
   return {
     id,
-    amount: <OrderAmount id={id} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
+    amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
       unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} purchase={false} inField {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
       usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
@@ -584,15 +591,18 @@ function actionBlock(form: OrderForm, pay: PayCoin, phase: Phase): OrderTicketAc
   return { ...block, fix: fix === undefined ? undefined : () => setAmount(atomsGrouped(fix, pay.decimals)) };
 }
 
-function OrderAmount({ id, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
-  id: string; label: string; form: OrderForm; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
+function OrderAmount({ id, invalid, short, label, form, decimals, symbol, unit, locked, usdEach }: Readonly<{
+  id: string;
+  /** The amount cannot go through; `short` when that is for want of balance. */
+  invalid: boolean; short: boolean;
+  label: string; form: OrderForm; decimals: number; symbol: string; unit: ReactNode; locked: boolean;
   /** Dollars per paid coin, for the dollar line; null leaves the line blank. */
   usdEach: number | null;
 }>) {
   const { amount, setAmount, funds: { balance, spendable } } = form;
   return <TradePanel kind="pay" label={label} labelFor={`${id}-order-amount`} value={amount}
-      balance={balance === null ? null : <TradeBalance figure={balanceFigure(balance, decimals)} unit={symbol} />}
-      amount={<TextField line id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
+      balance={balance === null ? null : <TradeBalance tone={short ? "down" : null} figure={balanceFigure(balance, decimals)} unit={symbol} />}
+      amount={<TextField line aria-invalid={invalid} id={`${id}-order-amount`} value={amount} placeholder="0" inputMode="decimal" autoComplete="off"
         disabled={locked} {...decimalFieldProps(setAmount)} />}
       coin={unit}
       usd={dollarLine(amount, usdEach)}
@@ -664,8 +674,9 @@ function dcaTicket(side: OrderSide, market: OrderMarket, state: DcaState, setSta
 /** `swapped`: the swap that pays for the order already landed, so something was sent. */
 function orderFailure(error: unknown, swapped: boolean): string {
   if (error instanceof OrderUncertainError || error instanceof OrderSignError || error instanceof PaySwapError) return error.message;
-  if (swapped) return "The swap went through, but the order was not placed.";
-  if (error instanceof WalletDeclinedError) return error.message;
+  const declined = error instanceof WalletDeclinedError;
+  if (swapped) return declined ? "The swap went through. You declined the order." : "The swap went through, but the order was not placed.";
+  if (declined) return error.message;
   return "The order could not be placed. Nothing was sent. Try again.";
 }
 

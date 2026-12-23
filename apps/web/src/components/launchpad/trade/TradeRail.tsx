@@ -378,7 +378,7 @@ function TradeAmountPresets<Input extends TradeInput>({ ready, amount, state, co
   }} />;
 }
 
-/** The pay side's balance: the ceiling, exact on tap, red when the amount cannot be paid; else why there is none. */
+/** The pay side's balance: the ceiling, exact on tap, red when it does not cover the amount; else why there is none. */
 function AmountHelp({ id, amount, asset }: Readonly<{
   id: string; amount: ReturnType<typeof amountView>; asset: Asset | null;
 }>) {
@@ -390,7 +390,7 @@ function AmountHelp({ id, amount, asset }: Readonly<{
   const ticker = amount.buying ? asset?.quote.symbol : asset?.symbol;
   const exact = [amount.balanceText, ticker].filter(Boolean).join(" ");
   const displayTicker = amount.buying && asset ? coinDisplay(asset.quote.coinType, asset.quote.symbol, asset.quote.symbol).symbol : ticker;
-  return <TradeBalance id={id} tone={amount.invalid ? "down" : null} unit={displayTicker}
+  return <TradeBalance id={id} tone={amount.over ? "down" : null} unit={displayTicker}
     figure={<CopyValue label="balance" value={exact}>{amount.balanceShort}</CopyValue>} />;
 }
 

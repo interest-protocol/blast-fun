@@ -18,7 +18,7 @@ import { normalizeTradeCoinQuery, type SocialTradeCoin, type SocialTradeQuote, t
 
 import { impactText, impactTone, unavailableText } from "../trades/trade-quote-view";
 import { typeSymbol } from "./coin-display.ts";
-import { amountWith, coinQuantity, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
+import { amountWith, compareHoldings, priceText, type CoinScreen, type WalletCoinView } from "./coin-model";
 
 /**
  * The coins sheet's universal swap (social feed R3-33; FEATURE-MAP-R3 §14.1):
@@ -265,7 +265,7 @@ function feePayer(walletFee: SwapWalletFee): string | null {
 function networkFee(quote: SocialTradeQuote | null, walletFee: SwapWalletFee): Readonly<{ network: string | null; networkShort?: true }> {
   const sui = (mist: string) => amountWith(suiText(mist), "SUI");
   const short = quote?.offer_refused === "insufficient_balance" && quote.balance_failure?.reason === "gas" ? quote.balance_failure : null;
-  if (short) return { network: `Needs ${sui(short.required_atoms)}, you have ${sui(short.available_atoms)}`, networkShort: true };
+  if (short) return { network: `Needs ${sui(short.required_atoms)}, you have ${amountWith(balanceFigure(BigInt(short.available_atoms), 9), "SUI")}`, networkShort: true };
   const fee = quote?.network_fee;
   if (fee?.payer === "wallet" && fee.estimate_mist != null) return { network: `≈ ${sui(fee.estimate_mist)}` };
   return { network: fee?.label ?? feePayer(walletFee) };
@@ -450,7 +450,7 @@ export function swapCta(input: Readonly<{
     busyLabel: progressVerb(title),
     insufficient: (gas) => gas
       ? { reason: "Not enough SUI for the network fee", tone: "wrong" }
-      : { reason: `Not enough ${inCoin.symbol}`, tone: "wrong", field: "pay" },
+      : { reason: `Not enough ${inCoin.symbol}`, tone: "wrong", field: "pay", short: true },
     unavailable: (reason) => reason === "no_pool"
       ? { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" }
       : { reason: unavailableText(reason), tone: "wrong" },
@@ -533,7 +533,7 @@ export function noMatchText(text: string): string {
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
 export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string | null; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : balanceFigure(coin.atoms, coin.decimals) };
   }
   return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? null : priceText(coin.price), amount: null };
 }

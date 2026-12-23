@@ -119,6 +119,7 @@
 /* The balance beside its label: the figure stays on one line, held to its ticker by a no-break space; a long ticker breaks inside itself (the shared `.ticker`), so it shows in full here. */
 .amtTop > span:last-child { min-width: 0; text-align: right; }
 .balFigure { white-space: nowrap; }
+.balShort.balShort { color: var(--down); }
 .amtRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
 .amtRow:has(> .cur, > .amtUnit) { flex-wrap: nowrap; }
 .amtRow .cur { font-size: 2.125rem; font-weight: 600; letter-spacing: -.045em; color: var(--ink); }

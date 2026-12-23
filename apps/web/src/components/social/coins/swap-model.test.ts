@@ -289,7 +289,7 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   // DS rule 18: an off button says why itself; `label` stays the verb.
   assert.deepEqual(cta({ atoms: null, snapshot: IDLE_TRADE_QUOTE }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Enter an amount", field: "pay" } });
   // AC-5: over the balance, and a pair with no route.
-  assert.deepEqual(cta({ atoms: 500_000_000_000n }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } });
+  assert.deepEqual(cta({ atoms: 500_000_000_000n }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay", short: true } });
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ unavailable_reason: "no_pool", amount_out: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "No market yet. Pick another coin", tone: "wrong", field: "get" } });
   assert.equal(cta({ snapshot: answered(quoteOf({ unavailable_reason: "not_tradable" })) }).block?.reason, "This coin isn’t trading yet");
   // A failed quote: the error line above says what failed, with its code.
@@ -305,7 +305,7 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   assert.equal(cta({ nowMs: NOW + 20_000 }).enabled, false, "expired at its expires_at_ms");
   assert.equal(cta({ snapshot: answered(quoteOf({ quote_id: null, expires_at_ms: null })) }).enabled, false, "shown but not offered");
   // The quote route's own refusals.
-  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } });
+  assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI", tone: "wrong", field: "pay", short: true } });
   // The line above keeps the exact figures of the fee.
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null, balance_failure: { reason: "gas", coin_type: SUI_COIN_TYPE, required_atoms: "2820419", available_atoms: "0" } })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI for the network fee", tone: "wrong" } });
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "blast_wallet_missing", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Your Blast wallet isn’t ready yet", tone: "wrong" } });
@@ -392,6 +392,7 @@ test("R3-33-AC-3: the picker — your coins by USD value, then the rest; name an
   assert.equal(fullName(SUI), "Sui");
   assert.equal(fullName(KSTL), "Kestrel");
   assert.deepEqual(pickerFigures(SUI, false), { value: "$1,410", amount: "412.38" });
+  assert.equal(pickerFigures({ ...SUI, atoms: 1_614_287_000_000n }, false).amount, "1,614.28", "a balance is never rounded up");
   assert.deepEqual(pickerFigures(SUI, true), { value: "••••", amount: "••••" });
   assert.equal(pickerFigures({ ...SUI, value: 0.4 }, false).value, "$0.40");
   assert.deepEqual(pickerFigures(HLCN, false), { value: "$0.0042", amount: null });
@@ -497,7 +498,7 @@ test("trade actions name the focused coin and omit the payment already shown in 
   assert.equal(cta({ ...at(buy, USDC, KSTL) }).label, "Swap");
   assert.equal(cta({ focus: "kstl" }).label, "Swap", "another pair: unchanged");
   assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: null, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, block: { reason: "Enter an amount", field: "pay" } });
-  assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: KSTL.atoms + 1n, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, block: { reason: "Not enough KSTL", tone: "wrong", field: "pay" } });
+  assert.deepEqual(cta({ ...at(sell, KSTL, USDC), atoms: KSTL.atoms + 1n, focus: "kstl" }), { label: "Sell KSTL", enabled: false, action: null, busy: false, block: { reason: "Not enough KSTL", tone: "wrong", field: "pay", short: true } });
   assert.equal(cta({ ...at(sell, KSTL, USDC), busy: true, focus: "kstl" }).label, "Selling");
   assert.equal(tradeLabel(sell, KSTL, USDC, "kstl"), "Sell 47,604\u00a0KSTL");
 });

@@ -34,6 +34,8 @@
 }
 
 /* Keeps the wallet icon's place while no balance is known, so the line does not move when one lands. */
+.short { color: var(--down); }
+
 .hold {
   visibility: hidden;
 }

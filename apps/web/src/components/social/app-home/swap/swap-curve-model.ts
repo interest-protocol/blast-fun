@@ -179,7 +179,7 @@ function curveBlock({ refusal, amountAtoms, balance, pair, curve, unpriced }: Cu
   // Signing in or another amount does not open a closed curve.
   if (curve.status === "ok" && !curve.live) return NOT_TRADING;
   if (refusal !== null) return amountBlock(refusal);
-  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay" };
+  if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay", short: true };
   return unpriced ? NO_PRICE : undefined;
 }
 

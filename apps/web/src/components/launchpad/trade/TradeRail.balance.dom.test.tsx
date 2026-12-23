@@ -175,12 +175,12 @@ test("a routed buy is measured against the coin being paid, not the curve quote"
 test("phone Sell keeps minimum and fee rows in place without inventing a quote", async () => {
   const empty = await field("sell", "", { phone: true });
   empty.cleanup();
-  assert.deepEqual(empty.tradeFacts, ["Minimum received—", "Curve fee—", "Network feePaid by Blast"]);
+  assert.deepEqual(empty.tradeFacts, ["You get at least—", "Curve fee—", "Network feePaid by Blast"]);
   assert.equal(empty.off, true);
 
   const priced = await field("sell", "1", { phone: true });
   priced.cleanup();
-  assert.deepEqual(priced.tradeFacts.slice(0, 2), ["Minimum received1", "Curve fee—"]);
+  assert.deepEqual(priced.tradeFacts.slice(0, 2), ["You get at least1", "Curve fee—"]);
   assert.equal(priced.off, false);
 });
 

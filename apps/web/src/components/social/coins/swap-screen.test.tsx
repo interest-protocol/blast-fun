@@ -233,6 +233,7 @@ test("a real trade blocks controls while pending and asks approval for an unspon
   await screen.type("500");
   assert.equal(screen.trade().textContent, "Not enough SUI", "the off button says why itself");
   assert.equal(screen.container.textContent!.split("Not enough SUI").length, 2, "and nothing repeats it");
+  assert.equal(screen.container.querySelector('input[id$="-amount"]')!.getAttribute("aria-invalid"), "true", "the amount is marked with it");
   await screen.type("100"); await screen.settle();
   await screen.press();
   assert.equal(screen.trade().getAttribute("aria-busy"), "true");

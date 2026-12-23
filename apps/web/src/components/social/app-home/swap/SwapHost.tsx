@@ -464,7 +464,7 @@ function payView(pair: SwapPair, controls: SwapControls, typed: string, hidden: 
   return {
     coin: swapCoinOf(pair.pay),
     amount: typed,
-    balance: payBalance(controls.inCoin, controls.inBalanceShown, hidden),
+    balance: payBalance(controls.shownCoin ?? controls.inCoin, controls.inBalanceShown, hidden),
     balancePending: controls.inBalancePending,
     usd: usdFigure(controls.panels.inUsd, amountTyped(typed)),
   };

@@ -127,7 +127,7 @@ test("ready: the get line, the rows and Buy", () => {
 
 test("off: no amount, not enough, no price, reading, closed curve", () => {
   assert.equal(actionView(pair, curveControls({ ...input, refusal: "empty", amountAtoms: null, estimate: null })).action.block?.reason, "Enter an amount");
-  assert.equal(actionView(pair, curveControls({ ...input, balance: 1n })).action.block?.reason, "Not enough SUI");
+  assert.deepEqual(actionView(pair, curveControls({ ...input, balance: 1n })).action.block, { reason: "Not enough SUI", tone: "wrong", field: "pay", short: true });
   assert.equal(actionView(pair, curveControls({ ...input, estimate: null, unpriced: true })).action.block?.reason, "Try another amount");
   const reading = curveControls({ ...input, curve: { status: "reading" }, estimate: null });
   assert.equal(reading.cta.enabled, false);

@@ -26,10 +26,12 @@
 .more { padding-block-start: var(--blast-space-2); }
 
 .facts { display: grid; gap: var(--blast-space-1); margin: 0; padding-inline: var(--amount-inset); font-size: .8125rem; line-height: 1.25rem; }
-/* The name gives way first: an amount with its coin is one piece and never leaves the form. */
-.facts > div { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+/* The name gives way first: an amount with its coin stays one piece, and breaks only where it would leave the form. */
+.facts > div { display: flex; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }
+.facts dt { flex: 1 1 0; min-inline-size: 5rem; color: var(--muted); overflow-wrap: anywhere; }
+.facts dd { min-inline-size: 0; max-inline-size: 60%; margin: 0; color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
+.facts dd:has(:global(.coin-amount)) { max-inline-size: none; }
+.facts dd :global(.coin-amount) { max-inline-size: 100%; white-space: normal; }
 .facts dd[data-tone="warn"] { color: var(--warn); }
 .facts dd[data-tone="down"] { color: var(--down); }
 .unknown { color: var(--muted); }

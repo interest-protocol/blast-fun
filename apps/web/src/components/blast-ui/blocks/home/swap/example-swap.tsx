@@ -159,7 +159,7 @@ export const SWAP_VIEWS = {
     ...BUY_VIEW,
     pay: { ...PAY, amount: "200", usd: "$640.00" },
     get: { ...BUY_VIEW.get, amount: "13,238,174", usd: "$638.08" },
-    action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } },
+    action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay", short: true } },
   },
   longQuote: {
     ...BUY_VIEW,

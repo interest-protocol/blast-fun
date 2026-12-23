@@ -69,7 +69,7 @@ export type OrderTicketAction = Readonly<{
   /** The step under way after a press: "Placing order…". */
   working: string | null;
   /** Why it cannot go, on the action itself. A press goes to its `field` (`${id}-order-${field}`), or runs `fix`, which `reason` then names. */
-  block: Readonly<{ reason: string; field: string; wrong?: boolean; fix?: () => void }> | null;
+  block: Readonly<{ reason: string; field: string; wrong?: boolean; short?: true; fix?: () => void }> | null;
   onPress: () => void;
 }>;
 
