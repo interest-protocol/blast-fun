@@ -22,7 +22,9 @@ const page = (signedIn: boolean, detail = KSTL) => {
   return html;
 };
 
-test("a traded presale's header matches a coin page: recent coins as tabs, a shortened address, the named dev last", () => {
+test("a traded presale's header matches a coin page: recent coins as tabs, a shortened address, the named dev last", (t) => {
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
   const doc = JSDOM.fragment(page(false));
   const header = doc.querySelector("[data-coin-chart-header]");
   assert.match(header?.textContent ?? "", /Coin 0x7a3f…::KSTLPromoteDev Luca Romano/);

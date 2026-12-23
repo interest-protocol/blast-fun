@@ -61,7 +61,7 @@ test("a solid card outranks the fade it is built on", () => {
 /** On 2026-12-23 the dev's name and picture landed after the page and pushed the Coin button up to 36px aside. */
 test("a dev's late profile has its room from the start, with and without its name in view", () => {
   const kept: string[] = [];
-  css.walkRules(/\.(lateProfile|pictureRoom::after)$/, (rule) => rule.walkDecls("inline-size", ({ prop, value }) => {
+  css.walkRules(/\.(lateProfile:last-child|pictureRoom:last-child::after)$/, (rule) => rule.walkDecls("inline-size", ({ prop, value }) => {
     kept.push(`${(rule.parent as postcss.AtRule).params} ${prop}: ${value}`);
   }));
   // An empty picture where only the label shows; the byline's widest where the name shows too.

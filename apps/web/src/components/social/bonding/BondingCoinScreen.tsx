@@ -1030,14 +1030,19 @@ function CatalogDev({ dev }: Readonly<{ dev: string | null }>) {
   return <span className={styles.creator}><CopyAddress inline fullValueTip value={dev} label="Dev" copyLabel="Copy dev wallet address" name={shortId(dev)} /></span>;
 }
 
+/** Here the dev has no late profile and Promote waits for its offer, so Promote goes last: nothing before it moves. */
 function PoolMetadata({ coinType, promote, dev, follow, createdAt, pending }: Readonly<{
   coinType: string; promote: ReactNode; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   return <>
-    <span className={styles.addresses}><CoinAddress coinType={coinType} />{promote}<CatalogDev dev={dev} /></span>
-    <span className={styles.headerExtra}>
-      {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
-      {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+    <span className={styles.addresses}>
+      <CoinAddress coinType={coinType} />
+      <CatalogDev dev={dev} />
+      <span className={styles.headerExtra}>
+        {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+        {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
+      </span>
+      {promote}
     </span>
     <CoinProjectLinks links={[]} follow={follow} />
   </>;

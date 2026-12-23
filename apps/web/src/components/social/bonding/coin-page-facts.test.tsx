@@ -124,7 +124,9 @@ test("price returns run from one hour to launch and keep zero distinct from miss
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
-test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", () => {
+test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", (t) => {
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
   const avatarUrl = "https://images.example/nova.png";
   const bylines = [...paint({}, "migrated", undefined, { callsign: "nova", avatarUrl }).querySelectorAll('[class*="creator"]')]
     .filter((one) => one.textContent?.startsWith("Dev"));

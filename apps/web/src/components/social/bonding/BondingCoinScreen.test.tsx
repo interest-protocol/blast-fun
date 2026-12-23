@@ -6,9 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 
 import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
-import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
+import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
+import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture as baseFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
@@ -195,16 +197,18 @@ test("Dev and Coin open tooltips on focus and copy the full wallet and coin type
   assert.equal(tag.getAttribute("aria-label"), "Copied");
 });
 
-test("the assigned X handle needs claimed creator rights and a fee withdrawal", () => {
+test("the assigned X handle needs claimed creator rights and a fee withdrawal", (t) => {
+  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
+  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
   const page = coinScreenFixture();
   assert.ok(page.coin.state === "available" && page.coin.data.creator);
   const coin = page.coin;
   const client = createTestQueryClient();
-  function header(source: "claim" | "address", claimed: bigint) {
+  function header(source: "claim" | "address", claimed: bigint, dev = coin.data.dev) {
     client.setQueryData([...queryKeys.public, "creator-fees", page.launchId, undefined, undefined], {
       creator: { meme: { accrued: 0n, outstanding: 0n, claimed: 0n }, quote: { accrued: claimed, outstanding: 0n, claimed } },
     });
-    const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, creatorSource: source } } };
+    const coinPage = { ...page, coin: { ...coin, data: { ...coin.data, dev, creatorSource: source } } };
     const screen = coinScreen(coinPage, false, true, undefined, false, true);
     return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, screen))).querySelector("[data-coin-actions]")!.textContent!;
   }
@@ -222,7 +226,23 @@ test("the assigned X handle needs claimed creator rights and a fee withdrawal", 
   assert.ok(page.curve.state === "available");
   client.setQueryData(["coin-launch-author", { address: event.actor, timestampMs: page.curve.data.launch.createdAtMs }], { callsign: "nova", avatarUrl: null });
   assert.match(header("claim", 1n), /PromoteDev @nova.*Fees @moon$/);
+  assert.match(header("claim", 1n, `0x${"ab".repeat(32)}`), /PromoteDev 0xabab.*Fees @moon$/, "fees that go to someone else follow a dev without a profile");
   client.clear();
+});
+
+test("on a first-launchpad coin Promote comes and goes at the end of the row, with its offer", () => {
+  const coin = BLAST_V1_COINS[0]!;
+  const row = (offer: PromotionRead["offer"] | undefined) => {
+    const client = createTestQueryClient();
+    if (offer !== undefined) client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    const addresses = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("[data-coin-chart-header] .addresses")!;
+    client.clear();
+    return Array.from(addresses.children, (item) => item.textContent === "Promote" ? "Promote" : item.className);
+  };
+  const before = row(undefined);
+  assert.deepEqual(before, ["coinAddress", "creator", "headerExtra"]);
+  assert.deepEqual(row(null), before);
+  assert.deepEqual(row({ price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null }), [...before, "Promote"]);
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {

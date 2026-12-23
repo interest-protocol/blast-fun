@@ -63,7 +63,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   mark?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
-  /** After the coin type: the byline's last item, so a late width change moves nothing after it. */
+  /** After the coin type and before the dev (`children`), whose picture arrives late and so goes last. */
   trailing?: ReactNode;
   compact?: boolean;
   metadataInChart?: boolean;
@@ -75,7 +75,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
         title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>
           {status ? <span className="status" data-tone={graduated ? "live" : "upcoming"}>{status}</span> : null}
-          {!metadataInChart && <>{children}<CoinTypeTag coinType={coin.coinType} />{trailing}</>}
+          {!metadataInChart && <><CoinTypeTag coinType={coin.coinType} />{trailing}{children}</>}
         </span>}
       />
       {actions ? <div className={styles.identityActions}>{actions}</div> : null}
