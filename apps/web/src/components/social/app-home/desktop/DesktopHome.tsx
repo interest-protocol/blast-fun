@@ -306,7 +306,7 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
     if (!walletReady && (action === "preset" || action === "pay")) return null;
     switch (action) {
       case "account": return openPanel("openAccountMenu", walletReady ? "Account" : "Home settings");
-      case "notifications": pushRoute(NOTIFICATIONS_PATH); return "Notifications";
+      case "notifications": pushRoute(NOTIFICATIONS_PATH); return "Signals";
       case "leaderboard": pushRoute(LEADERBOARD_PATH); return "Leaderboard";
       case "launch": pushRoute(LAUNCH_PATH); return "Launch";
       case "swap": onSwap(); return "Swap";

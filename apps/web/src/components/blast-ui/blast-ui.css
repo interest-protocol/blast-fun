@@ -39,7 +39,6 @@
   --card-ground: var(--card);
   --glass-ground: #ffffff;
   --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
-  --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
   --notification-dot: var(--pink-ink);
   /* A verified coin's check uses the deeper pink on light and the bright one on dark. */
   --coin-verified: var(--pink-ink);
@@ -136,7 +135,6 @@
     --card-ground: #0a0a0d;
     --glass-ground: #131318;
     --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
-    --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
     --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
@@ -176,7 +174,6 @@
   --card-ground: #0a0a0d;
   --glass-ground: #131318;
   --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
-  --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
   --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
@@ -779,7 +776,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --board-cyan-ink: var(--c-cyan-ink, #9be5f7);
   --board-knob: var(--c-knob, #f5f5f7);
   --board-progress-track: var(--c-track, #22222a);
-  --board-shadow-20: rgba(0, 0, 0, calc(0.2 * var(--c-sh, 1)));
   --board-shadow-30: rgba(0, 0, 0, calc(0.3 * var(--c-sh, 1)));
   --board-shadow-35: rgba(0, 0, 0, calc(0.35 * var(--c-sh, 1)));
   --board-shadow-45: rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1)));
@@ -892,7 +888,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --white-12: rgba(255,255,255, 0.12);
   --white-14: rgba(255,255,255, 0.14);
   --white-16: rgba(255,255,255, 0.16);
-  --white-18: rgba(255,255,255, 0.18);
   --white-34: rgba(255,255,255, 0.34);
   --white-8: rgba(255,255,255, 0.08);
 }

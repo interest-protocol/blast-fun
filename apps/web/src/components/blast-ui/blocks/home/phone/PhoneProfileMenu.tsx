@@ -122,7 +122,7 @@ function ProfileEntry({ identityId, onSignIn, portfolio, profileHref, viewer }: 
 
 function AccountLinks({ notificationsHref, unread, onQuickBuySettings }: Pick<PhoneProfileMenuProps, "notificationsHref" | "unread" | "onQuickBuySettings">) {
   return <>
-    {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Notifications" unread={unread} /> : null}
+    {notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Signals" unread={unread} /> : null}
     {onQuickBuySettings ? (
       <Menu.Item aria-haspopup="dialog" aria-label="Quick buy settings" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
         <MenuBolt />

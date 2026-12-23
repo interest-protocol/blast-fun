@@ -622,14 +622,14 @@ for (const frame of ["phone", "desktop"] as const) {
 test("phone: the bell shows the dot while notifications are unread", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   // The stub starts with three unread notifications.
-  const bell = home.page.getByRole("menuitem", { name: /^Notifications/ });
+  const bell = home.page.getByRole("menuitem", { name: /^Signals/ });
   await home.page.getByRole("button", { name: "Your profile, unread notifications" }).tap({ timeout: 30_000 });
-  await home.page.getByRole("menuitem", { name: "Notifications, unread" }).waitFor();
+  await home.page.getByRole("menuitem", { name: "Signals, unread" }).waitFor();
   await home.page.route("**/api/social/me/notifications/unread*", (route) =>
     route.fulfill({ json: { unread_count: 0, ...(route.request().url().includes("newest=1") && { newest_unread_id: null }) } }));
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await home.page.getByRole("button", { name: "Your profile", exact: true }).tap({ timeout: 30_000 });
-  await home.page.getByRole("menuitem", { name: "Notifications", exact: true }).waitFor();
+  await home.page.getByRole("menuitem", { name: "Signals", exact: true }).waitFor();
   assert.equal(await bell.getAttribute("href"), "/notifications");
 });
 
@@ -694,12 +694,12 @@ test("phone: the shared header keeps Sound and notifications in the profile menu
   const profile = page.locator("[data-shell-tabbar]").getByRole("button", { name: /^Your profile/ });
   await profile.waitFor();
   assert.equal(await header.getByRole("button", { name: /^Sound,/ }).count(), 0);
-  assert.equal(await header.getByLabel(/^Notifications/).count(), 0);
+  assert.equal(await header.getByLabel(/^Signals/).count(), 0);
   const target = await profile.boundingBox();
   assert.ok(target && target.width >= 44 && target.height >= 44);
   await profile.tap();
   assert.equal(await page.getByRole("menuitem", { name: "Leaderboard" }).getAttribute("href"), "/leaderboard");
-  await page.getByRole("menuitem", { name: /^Notifications/ }).waitFor();
+  await page.getByRole("menuitem", { name: /^Signals/ }).waitFor();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).waitFor();
   await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Sound", exact: true });

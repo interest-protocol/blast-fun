@@ -1,3 +1,5 @@
+import { SOCIAL_SIGNALS_ROUTE } from "@blast/core/modules/social/contracts/signals.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { serviceHealthRoute } from "../modules/service-health/route.ts";
 import { competitionRankRoute, competitionRoutes } from "../modules/social/competitions/runtime.ts";
 import { socialWorkspaceRoute } from "../modules/social/workspace/runtime.ts";
@@ -9,6 +11,7 @@ import { socialWatchlistRoutes } from "../modules/social/watchlist/runtime.ts";
 import { socialNotificationRoutes } from "../modules/social/notifications/runtime.ts";
 import { socialOnboardingRoutes } from "../modules/social/onboarding/runtime.ts";
 import { socialTelegramRoute } from "../modules/social/telegram/runtime.ts";
+import { sharedSocialRouteKit } from "../modules/social/route-kit/shared-runtime.ts";
 import { socialViewerStateRoute } from "../modules/social/viewer-state/runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
 
@@ -34,6 +37,11 @@ export const SOCIAL_HANDLERS = {
   "social.watchlist.put": (request, { client }) => socialWatchlistRoutes().item.PUT(request, client),
   "social.watchlist.delete": (request, { client }) => socialWatchlistRoutes().item.DELETE(request, client),
   "social.notifications.page": (request, { client }) => socialNotificationRoutes().page.GET(request, client),
+  // main's API answers it, and dev's site reads main's API. Merging main into dev replaces this line with the reader.
+  "social.signals.page": (request, { client }) => sharedSocialRouteKit().route(
+    { name: SOCIAL_SIGNALS_ROUTE, auth: "account", account: "required", bucket: "social_notification", cache: "private" },
+    async () => { throw new SocialRouteError("service_unavailable"); },
+  )(request, client),
   "social.notifications.unread": (request, { client }) => socialNotificationRoutes().unread.GET(request, client),
   "social.notifications.read": (request, { client }) => socialNotificationRoutes().markRead.POST(request, client),
   "social.notifications.read-all": (request, { client }) => socialNotificationRoutes().readAll.POST(request, client),

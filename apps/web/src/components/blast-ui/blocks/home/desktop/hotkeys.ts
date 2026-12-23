@@ -14,7 +14,7 @@ export type HomeAction = (typeof HOME_ACTIONS)[number];
 export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   search: "Search",
   leaderboard: "Leaderboard",
-  notifications: "Notifications",
+  notifications: "Signals",
   account: "Account menu",
   launch: "Launch",
   more: "More menu",

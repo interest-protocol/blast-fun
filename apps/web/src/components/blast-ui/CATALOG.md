@@ -174,6 +174,7 @@ The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as muc
 | `data-list-few` | Two rows keep the frame of five | both |
 | `data-list-missing` | Some rows could not load | both |
 | `data-list-pending` | Loading, in the final shape | both |
+| `data-list-days` | Rows under their day | both |
 | `data-list-empty` | Nothing yet, in the same frame | both |
 
 ### DateStamp
@@ -2943,7 +2944,7 @@ What a row of coins opens (a position, a trade): one figure first, how it went u
 | --- | --- | --- |
 | `creator-caps-ready` | Creator caps | both |
 | `creator-caps-setup` | Set up a wallet | both |
-| `creator-caps-alert` | Creator cap notification | both |
+| `creator-caps-alert` | Being claimed | both |
 
 ### HistoryRow
 
@@ -3267,14 +3268,6 @@ The vesting pages' badge: a schedule's state, or what happened to it, as one ico
 | Example | Title | Frame |
 | --- | --- | --- |
 | `vesting-schedule-field` | Release date | both |
-
-### UnlockLinks
-
-[blocks/vesting/UnlockLinks.tsx](blocks/vesting/UnlockLinks.tsx) · examples [blocks/vesting/UnlockLinks.example.tsx](blocks/vesting/UnlockLinks.example.tsx) · `/dev/ui#blocks/vesting/UnlockLinks`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `vesting-unlock-links` | Claim reminders | both |
 
 ### VestingCard
 
