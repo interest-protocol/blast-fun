@@ -352,9 +352,9 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
   return <>
     <span className={coinStyles.stage}>Graduated</span>
     <span className={coinStyles.addresses}>
-      <SaleCreator coinHeader creator={detail.creator} />
       <span className={coinStyles.coinAddress}><CoinTypeTag inline coinType={sale.sale_token} /></span>
       <CoinPromoteLink coin={promotedSale(sale)} />
+      <SaleCreator coinHeader creator={detail.creator} />
     </span>
     <CoinProjectLinks links={links} follow={<FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />}>
       {editable && <>

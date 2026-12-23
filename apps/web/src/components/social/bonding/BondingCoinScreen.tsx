@@ -245,7 +245,7 @@ function promotedLaunch({ page, view: { identity }, details }: LaunchHeaderProps
   return { key: coinType, symbol, coinType, iconUrl: iconUrl || details?.iconUrl || null, quoteType, quoteSymbol };
 }
 
-/** Last in the header's address row: a name that arrives late moves nothing. */
+/** Before the dev in the header's address row, whose name and picture arrive late and so go last. */
 function LaunchPromoteLink(props: LaunchHeaderProps) {
   const coin = promotedLaunch(props);
   return coin && <CoinPromoteLink coin={coin} />;
@@ -1008,12 +1008,12 @@ function CoinHeaderMetadata({ page, view, details, expected, share, sharePending
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <>{status !== "Bonding" && <span className={styles.stage}>{status}</span>}
     <span className={styles.addresses}>
-      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
       {view.identity.coinType && <CoinAddress coinType={view.identity.coinType} />}
       {paid && assigned && (separate || callsign) && <KitButtonLink href={`https://x.com/${encodeURIComponent(assigned)}`}
         aria-label={`X fee recipient at launch @${assigned}`} title="Fee recipient at launch" prefetch={false}
         rel="noopener noreferrer" size="xs" target="_blank" variant="text"><XLogo />Fees @{assigned}</KitButtonLink>}
       <LaunchPromoteLink page={page} view={view} details={details} />
+      <CreatorByline page={page} view={view} handle={paid && !separate ? assigned : undefined} />
     </span>
     <CoinProjectLinks links={details?.links ?? []} share={share} sharePending={sharePending} risk={risk}
       follow={view.identity.coinType && <FollowCoin coinType={view.identity.coinType} symbol={view.identity.symbol} quoteType={view.identity.quoteType} />} />
@@ -1034,7 +1034,7 @@ function PoolMetadata({ coinType, dev, follow, createdAt, pending }: Readonly<{
   coinType: string; dev: string | null; follow: ReactNode; createdAt: number | null | undefined; pending: boolean;
 }>) {
   return <>
-    <span className={styles.addresses}><CatalogDev dev={dev} /><CoinAddress coinType={coinType} /></span>
+    <span className={styles.addresses}><CoinAddress coinType={coinType} /><CatalogDev dev={dev} /></span>
     <span className={styles.headerExtra}>
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
       {pending && createdAt == null && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}

@@ -32,8 +32,8 @@ function CompactHeader({ coin }: Readonly<{ coin: HeaderCase }>) {
         metadata={<>
           {graduated && <span className={styles.stage}>Graduated</span>}
           <span className={styles.addresses}>
-            <span className={styles.creator}><CopyAddress inline value={DEV} label="Creator" copyLabel="Copy creator wallet address" name="@maralin" /></span>
             <span className={styles.coinAddress}><CopyAddress inline value={COIN} label="Coin" copyLabel="Copy full coin address" /></span>
+            <span className={styles.creator}><CopyAddress inline value={DEV} label="Creator" copyLabel="Copy creator wallet address" name="@maralin" /></span>
           </span>
           {graduated && <CoinProjectLinks links={["Website", "X", "Telegram"].map(label => ({ label, url: "https://example.com/" + label.toLowerCase() }))} />}
         </>}
