@@ -1490,6 +1490,32 @@ test("changes while a set is in flight go out as one set with the latest topics 
   assert.equal(s.sources.length, 1);
 });
 
+for (const early of [true, false]) test(`a hidden tab that kept a coin's sound gives no ranking to a screen that joins (ranked before: ${early})`, async () => {
+  const s = setup();
+  const ranks: number[] = [];
+  const ranked = () => s.hub.subscribe({
+    pools: [CURVE], coin: FLUFF, homeRank: true, expected: null,
+    listener: { state: () => {}, homeRank: ({ revision }) => ranks.push(revision) },
+  });
+  const rank = (revision: number) => s.source().emit("home_rank", {
+    kind: "home_trending_1h", revision, clock_ms: NOW, dex_clock_ms: null,
+    market_checkpoint: revision, presale_checkpoint: 1, total: 0, rows: [],
+  });
+  ranked();
+  s.hub.keepWhileHidden(FLUFF, () => {});
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_rank: true });
+  s.source().emit("set", { seq: s.source().sets().at(-1)!.seq, ok: true, held: { pools: [CURVE], price_coins: [], presale: null, home_rank: true } });
+  rank(10);
+  assert.deepEqual(ranks, [10]);
+  s.setVisible(false);
+  if (early) rank(11);
+  s.fire(HIDDEN_GRACE_MS);
+  if (!early) rank(11);
+  ranked();
+  await settle();
+  assert.deepEqual(ranks, [10]);
+});
+
 test("the first Home rank after coming online is quiet and the next revision is fresh", () => {
   const s = setup();
   const ranks: [number, boolean][] = [];

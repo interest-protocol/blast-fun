@@ -1106,7 +1106,7 @@ export class MarketStreamHub {
     const serves = connection && fitsExpected(request, connection.expected);
     // Between two sockets a new screen starts from the same prices as the others.
     if (serves) this.replayPrices(subscriber, connection);
-    if (serves && connection.source && this.active.has(subscriber) && this.connection === connection) this.replayLists(request, connection);
+    if (serves && connection.source && !this.narrowed && this.active.has(subscriber) && this.connection === connection) this.replayLists(request, connection);
     subscriber.pending = false;
   }
 
@@ -1538,7 +1538,7 @@ export class MarketStreamHub {
       this.publish();
     });
     source.addEventListener("home_rank", ({ data }) => {
-      if (!current() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
+      if (!reading() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const frame = homeRankSnapshotSchema.safeParse(readObject(data));
       if (!frame.success) return;
       const { kind, revision } = frame.data;
