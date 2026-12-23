@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useLayoutEffect } from "react";
 
 import { rememberListOrigin } from "#web/components/blast-ui/list-restoration.ts";
@@ -12,7 +13,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 export function useFirstCoinTap() {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const client = useAppQueryClient();
   useLayoutEffect(() => {
     // Unmount the independent preview after this commit, before the next paint.

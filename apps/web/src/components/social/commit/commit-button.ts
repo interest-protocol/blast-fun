@@ -6,7 +6,7 @@ import type { WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
 import type { PaymentStatus } from "./payment-status";
 
-export type CommitButton = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "asPressed" | "terms">;
+export type CommitButton = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "buys" | "asPressed" | "terms">;
 
 export type CommitButtonState = Readonly<{
   session: Readonly<{ signedIn: boolean; sessionPending?: boolean }>;
@@ -33,7 +33,7 @@ export type CommitButtonPaths = Readonly<Record<"signIn" | "commit" | "deposit" 
 export function commitButton(state: CommitButtonState, paths: CommitButtonPaths): CommitButton {
   const { session, working, refusal } = state;
   const member = session.signedIn && !session.sessionPending;
-  const base: CommitButton = { verb: member ? commitVerb(state) : "Sign in", onPress: member ? paths.commit : paths.signIn, working };
+  const base: CommitButton = { verb: member ? commitVerb(state) : "Sign in", onPress: member ? paths.commit : paths.signIn, buys: member, working };
   if (!state.active) return { ...base, waiting: true };
   if (session.sessionPending) return { ...base, waiting: "Restoring your session" };
   if (!session.signedIn) return base;

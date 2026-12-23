@@ -175,10 +175,10 @@ test("the button: select, enter, not enough, busy, done", () => {
   const buy = { pay: SUI_COIN, get: STONE };
   assert.deepEqual(actionView({ pay: SUI_COIN, get: null }, idle).action, { verb: "Swap", block: { reason: "Select a coin", field: "get" } });
   const ready = actionView(buy, idle);
-  assert.deepEqual(ready.action, { verb: "Buy STONE" });
+  assert.deepEqual(ready.action, { verb: "Buy STONE", buys: true });
   assert.equal(canPress(ready.action), true);
   const repriced = actionView(buy, { ...idle, review: { verb: "Price changed. Confirm buy", priceChanged: true } });
-  assert.deepEqual(repriced.action, { verb: "Price changed. Confirm buy" });
+  assert.deepEqual(repriced.action, { verb: "Price changed. Confirm buy", buys: true });
   assert.equal(canPress(repriced.action), true);
   const declined = actionView(buy, { ...idle, quoteError: "You didn’t confirm it.", cancelled: true });
   assert.deepEqual([declined.error, declined.notice], [null, "You didn’t confirm it."], "a no in the wallet is no error");

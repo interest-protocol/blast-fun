@@ -172,7 +172,7 @@ where it stands now.
   checks every Home V2 stylesheet, the generated kit included; the few derived
   values sit in `spacing-ledger.ts` with their reason.
 - **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
-  `--rd-xs`), 16 (`--rd-f`) for a sheet's top corners, and a pill or circle for
+  `--rd-xs`), 16 (`--rd-f`) for a phone sheet, and a pill or circle for
   round shapes. A corner inside a padded container is the container's corner
   minus the padding, so a 12px popover with a 4px inset holds 8px rows. The old
   `--r-*` roles remain only for pages outside Home V2. Round shapes are only for
@@ -187,7 +187,7 @@ where it stands now.
   | Labels, captions, dense rows | 12, 13 |
   | Body and controls | 14, 15, 16 |
   | Section and card titles | 17, 18, 20 |
-  | Figures and sheet titles | 22, 24, 28 |
+  | Figures | 22, 24, 28 |
   | Page titles, hero figures | 32, 36, 40, 48 |
 
   Weights are 400, 500, 550, 600, 650 and 700. Nothing a trader reads is under
@@ -279,9 +279,11 @@ Use [Home hierarchy](#home-hierarchy) for ordinary controls. Use the kit’s
 raised variant only where an action needs emphasis. Keep one selected thumb
 and distinct keyboard focus. Use shared radius tokens.
 
-Shared sheet headings use the body UI family at 22px/1.3 with 650 weight,
-24px content-group spacing, and the shared secondary close control. Brand
-display type remains for identity and prominent product figures. Use tonal
+Every dialog and sheet has the same head, in the body UI family. On a desktop the title
+is 21px at 600 (`k-title`) on the left and the close is on the right. On a phone the title
+is 17px and centred, with a round close on the left; a step that has Back puts Back
+there and the close on the right. Brand display type remains for identity and
+prominent product figures. Use tonal
 groups for quick-trade holdings and keep each holding’s amounts, PnL and actions
 adjacent. Align PnL labels, amounts and percentages in consistent columns with
 tabular numerals; use shared primary Buy and secondary Sell buttons. A field
@@ -310,9 +312,12 @@ row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays visible
 on whatever shows through. A sticky footer or fade inside glass paints
 `--glass-solid`, the opaque colour that matches the glass, never `--card` or `--bg`. A
 selected row inside glass takes an ink tint (`--track`). Faint text on glass
-reads `--glass-faint`. The legacy `Sheet` keeps
-an opaque card fill with the glass edge: its content and sticky action bars are
-drawn on the card, and the scrim behind it already blurs the page.
+reads `--glass-faint`. `Sheet` is the same
+glass over the same dimmed page. Inside it `--card` is the glass's own ground, so what
+sticks to an edge there covers the content without a seam. A sheet with a button bar on
+its bottom edge (`SheetCta`, `SheetDock`) is that solid ground all over, and the bar draws
+the sheet's edge on, so it reads as one surface. A sheet that holds its height puts its main
+button on the bottom edge, with the free room above it.
 
 ## Shell and pages
 

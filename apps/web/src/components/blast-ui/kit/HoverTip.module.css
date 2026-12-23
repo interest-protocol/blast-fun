@@ -76,7 +76,7 @@
   position: relative;
   z-index: 2;
   pointer-events: auto;
-  cursor: default;
+  cursor: var(--blast-cursor-arrow, default);
 }
 
 :global([data-blast-ui]) a.trigger {

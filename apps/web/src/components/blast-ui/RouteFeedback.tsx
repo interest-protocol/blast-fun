@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { idleCode } from "./idle-code.ts";
@@ -58,7 +59,7 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
   // A new viewer must not resubscribe every link on the board.
   const notify = useRef(onBegin);
   useLayoutEffect(() => { notify.current = onBegin; }, [onBegin]);
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const [pending, setPending] = useState<{ from: string; to: string; coin?: OpeningCoin; late?: true } | null>(null);
   const [opened, setOpened] = useState<{ to: string; coin?: OpeningCoin } | null>(null);
   const timer = useRef<number | undefined>(undefined);

@@ -75,9 +75,11 @@ function commitDialog(): string {
 
 test("OA-24: the commit sheet docks its one primary button to the bottom edge; the presale link stays in its scrollable body", () => {
   const html = commitDialog();
-  assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="sheet hasDock trade" open=""/);
+  assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="k-glass-thick sheet hasDock trade" open=""/);
   // The dock keeps the primary action and lock/refund terms visible together.
   const bodyEnd = html.indexOf('<div class="dock">');
+  // The coin's head stays while the rest scrolls, so nothing passes under the close button.
+  assert.ok(html.indexOf('class="mhead"') < html.indexOf('class="purchaseBody"'));
   assert.ok(html.indexOf('class="purchaseBody"') < html.indexOf('class="sheetLink"'));
   assert.ok(html.indexOf('class="sheetLink"') < bodyEnd);
   assert.match(html.slice(bodyEnd), /<p class="commitTerms">Locked until close\. Unallocated payment refunded; full refund if the target is missed\.<\/p>/);
@@ -96,17 +98,17 @@ test("a tiny target and the amount raised stay distinct on the sale sheet", () =
   assert.equal(document.querySelector(".raiseRow")?.textContent, "0.001 USDCof 0.004 USDC");
 });
 
-test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 12px fade, 24px under (16 + the safe area on phones)", () => {
+test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 12px fade, 24px under (16 on phones, where the sheet itself clears the home bar)", () => {
   const css = readFileSync(new URL("../../blast-ui/Sheet.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const phone = css.slice(css.indexOf("@media (max-width: 760px)"));
   assert.match(css, /\.sheet\.hasDock \{ padding-bottom: 0; \}/);
   assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 16px; \}/);
   assert.match(
     css,
-    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -12px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 12px var\(--sheet-px\) 24px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 12px\);\s*\}/,
+    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -12px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 12px calc\(var\(--sheet-px\) - 1px\) 24px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 12px\);\s*\}/,
   );
-  assert.match(phone, /\.dock \{ padding-bottom: calc\(16px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
-  assert.match(phone, /\.sheet\.hasDock > :last-child \{ margin-bottom: calc\(16px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
+  assert.match(phone, /\.scrim \{[^}]*max\(8px, env\(safe-area-inset-bottom, 0px\)\); \}/);
+  assert.match(phone, /\.cta, \.dock \{ padding-bottom: 16px; \}/);
 });
 
 test("OA-24: the sale sheet's bar wears funded and cancelled; open and trading keep the pink fill", () => {

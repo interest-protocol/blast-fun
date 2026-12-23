@@ -66,7 +66,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
   const tick = coin.tick ?? 0;
   // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
-    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey), signs: quickBuy.signs, busy }
     : undefined;
   return (
     <HoverTip say={coin.name} open={preview} onOpenChange={(open, { reason }) => {

@@ -23,8 +23,9 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   assert.match(signing, /data-wallet-pending="true"/);
   assert.match(signing, /aria-describedby="wallet-wait"/);
   assert.match(signing, /title="Loading your Blast wallet\. Quick buy 2 SUI of Cat"/);
+  assert.match(signing, /data-cursor="buy"/);
   const join = render(false);
-  assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
+  assert.doesNotMatch(join, /data-unavailable|aria-describedby|data-cursor/);
   assert.match(join, /title="Quick buy 2 SUI of Cat"/);
 });
 

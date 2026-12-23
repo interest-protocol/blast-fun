@@ -1,15 +1,22 @@
-/* Sheets (FEATURE-MAP §8, tokens.md §6 and §9): a dialog over a blurred scrim, a bottom sheet on phones. */
+/* Sheets: a dialog over a dimmed page, a floating bottom sheet on phones. The glass and the title are the kit's. */
 
 .scrim {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: var(--scrim);
-  -webkit-backdrop-filter: blur(0.5rem) saturate(25%);
-  backdrop-filter: blur(0.5rem) saturate(25%);
   display: grid;
   place-items: center;
   padding: 1rem;
+}
+/* The kit's dimming, beside the sheet, not around it: a blur or fade on the sheet's own parent would hide the page
+   from its glass. Base UI marks it `aria-hidden`, which the kit reads as closed, so it states that it shows. */
+[data-blast-ui] .scrim > .backdrop.backdrop {
+  z-index: auto;
+  opacity: 1;
+  visibility: visible;
+  -webkit-backdrop-filter: saturate(25%);
+  backdrop-filter: saturate(25%);
+  pointer-events: none;
 }
 /* OA-31: a closing sheet is no longer a layer, so presses reach the sheet under it (stacking is `sheet-layers.ts`'s). */
 .scrim[data-closing],
@@ -24,19 +31,9 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  /*
-   * The sheet's content is drawn on the card (tiles on --raised, sticky bars on --card), so the sheet
-   * keeps an opaque card fill and no blur of its own: the scrim behind it already blurs the page.
-   * It shares the glass surfaces' lit top edge and hairline.
-   */
-  --sheet-shadow: inset 0 1px 0 var(--sheet-lit), inset 0 0 0 1px var(--hair), var(--sh-pop);
-  --sheet-lit: rgba(255, 255, 255, .12);
-  background: var(--card);
-  color: inherit;
   border: 0;
   margin: 0;
-  border-radius: var(--rd-f);
-  box-shadow: var(--sheet-shadow);
+  border-radius: var(--rd-l);
   padding: 1.5rem var(--sheet-px);
   display: flex;
   flex-direction: column;
@@ -44,17 +41,27 @@
   position: relative;
 }
 .sheet::-webkit-scrollbar { display: none; }
-/* The dialog itself takes focus only when nothing inside it should: no ring. */
-[data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--sheet-shadow); }
 .sheet > * { flex-shrink: 0; }
 .sheet.hasCta { padding-bottom: 0; }
+
+/*
+ * A bar that sticks to the bottom edge is part of the sheet: the sheet takes the bar's solid ground, so both are one
+ * surface, and the bar draws the sheet's edge on, down the sides and round the corners it covers.
+ */
+[data-blast-ui] .sheet:is(.hasCta, .hasDock) { background-color: var(--card); }
+.cta, .dock {
+  border: solid var(--sheet-edge);
+  border-width: 0 1px 1px;
+  border-end-start-radius: var(--rd-l);
+  border-end-end-radius: var(--rd-l);
+}
 
 .cta {
   position: sticky;
   bottom: 0;
   z-index: 2;
   margin: -0.5rem calc(var(--sheet-px) * -1) 0;
-  padding: 1rem var(--sheet-px) 1.5rem;
+  padding: 1rem calc(var(--sheet-px) - 1px) 1.5rem;
   background: linear-gradient(to bottom, transparent, var(--card) 1rem);
   display: flex;
   flex-direction: column;
@@ -78,7 +85,7 @@
   display: flex;
   flex-direction: column;
   margin: -0.75rem calc(var(--sheet-px) * -1) 0;
-  padding: 0.75rem var(--sheet-px) 1.5rem;
+  padding: 0.75rem calc(var(--sheet-px) - 1px) 1.5rem;
   background: linear-gradient(to bottom, transparent, var(--card) 0.75rem);
 }
 
@@ -88,37 +95,30 @@
  * under it. The shadow is a background fixed to the sheet's edge; a
  * card-coloured cover at the end of the content scrolls over it, so it is gone
  * once the end is reached and never shows on a sheet that fits. A CTA or dock
- * already holds that edge. Glass has its own sheen, which would otherwise
- * be squeezed into the bottom strip by the shadow sizing.
+ * already holds that edge. Longhands only, and the glass's own sheen last, so
+ * its fill and sheen stay.
  */
-/* Longhands only: a browser without color-mix drops the cue and keeps the card colour. */
-.sheet:not(.hasCta, .hasDock, :global(.k-glass-thick)) {
+[data-blast-ui] .sheet:not(.hasCta, .hasDock) {
   background-image:
     linear-gradient(transparent, var(--card) 70%),
-    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent);
-  background-position: bottom;
-  background-size: 100% 2.5rem, 100% 1rem;
+    radial-gradient(farthest-side at 50% 100%, var(--ink-tint-24), transparent),
+    var(--layer-sheen, none);
+  background-position: bottom, bottom, top;
+  background-size: 100% 2.5rem, 100% 1rem, auto;
   background-repeat: no-repeat;
-  background-attachment: local, scroll;
+  background-attachment: local, scroll, scroll;
 }
 
+/* The kit dialog's corner: the mark sits on the content's edge, its press area past it. Above a head that spans the sheet. */
 [data-blast-ui] .sheet .close {
   position: absolute;
-  top: 1rem;
+  z-index: 1;
+  top: calc(1.5rem - 0.25rem);
   right: 1rem;
 }
 
-/* Sheet headings use the UI face; the brand display face stays with identity. */
-.title {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 1.375rem;
-  line-height: 1.75rem;
-  font-weight: 650;
-  letter-spacing: -.025em;
-  padding-right: 2.5rem;
-  text-wrap: balance;
-}
+/* Two classes, so the kit's `.k-title` never wins by loading later. */
+[data-blast-ui] .heading .title { padding-inline-end: 2.5rem; }
 
 /* The gate's `.sheet .lead { text-wrap: pretty }`: the lead fills its lines and only avoids a lone last word; the title balances. */
 .lead {
@@ -130,24 +130,25 @@
 }
 
 @media (max-width: 760px) {
-  .scrim { place-items: end center; padding: 0; }
+  .scrim { place-items: end center; padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom, 0px)); }
   .sheet {
     --sheet-px: 1rem;
     width: 100%;
-    border-radius: var(--rd-f) var(--rd-f) 0 0;
+    border-radius: var(--rd-f);
     max-height: calc(var(--sheet-viewport-height, 100dvh) * .92);
-    padding: 1.5rem var(--sheet-px) calc(1rem + env(safe-area-inset-bottom, 0px));
+    /* The pull bar and its room, then the head. */
+    --sheet-top: calc(1.5rem + 0.25rem);
+    padding: var(--sheet-top) var(--sheet-px) 1rem;
   }
   .sheet.hasCta { padding-bottom: 0; }
   /* OA-31 (the gate's version 5): the grabber, the sign a phone sheet can be pulled down (`sheet-gesture.ts`). */
   .sheet::before { content: ""; position: absolute; z-index: 3; top: 0.4375rem; left: 50%; width: 2.25rem; height: 0.3125rem; margin-left: -1.125rem; border-radius: 62.4375rem; background: color-mix(in srgb, var(--muted) 45%, transparent); pointer-events: none; }
   /* While it is held, nothing under the finger gets selected. */
   .sheet[data-dragging] { -webkit-user-select: none; user-select: none; }
-  .cta { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
-  .dock { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
-  .sheet.hasDock > :last-child { margin-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .cta, .dock { padding-bottom: 1rem; }
+  .cta, .dock { border-end-start-radius: var(--rd-f); border-end-end-radius: var(--rd-f); }
+  /* The kit sheet's head: the close on the left, the title centred on its line. */
+  [data-blast-ui] .sheet .close { top: var(--sheet-top); right: auto; left: var(--sheet-px); background: var(--c-fill); }
+  .heading { text-align: center; }
+  [data-blast-ui] .heading .title { display: grid; place-content: center; min-height: 2.25rem; padding-inline: 3rem; font-size: 1.0625rem; line-height: 1.5rem; }
 }
-
-/* Increase Contrast (OA-31): the sheet gets a defined edge. */
-@media (prefers-contrast: more) { .sheet { outline: 1px solid var(--ink); outline-offset: -1px; } }
-@media (prefers-reduced-transparency: reduce) { .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; } }

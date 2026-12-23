@@ -16,7 +16,7 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
@@ -24,8 +24,8 @@ import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts
 import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
-import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
-import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
@@ -226,18 +226,17 @@ function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Re
   </EmptyState>;
 }
 
-function SearchHeading({ home, id, close, title }: Readonly<{ title: string; home: boolean; id: string; close: () => void }>) {
-  if (!home) return <span hidden id={id}>{title}</span>;
+function SearchHeading({ id, close, title }: Readonly<{ title: string; id: string; close: () => void }>) {
   return <div className={styles.head}>
-    <h2 id={id}>{title}</h2>
     <SheetClose onClick={close} />
+    <SheetHeading id={id} title={title} />
   </div>;
 }
 
-function SearchClear({ home, empty, clear }: Readonly<{ home: boolean; empty: boolean; clear: () => void }>) {
-  // Home holds the clear's place while empty so nothing moves; where Paste shows, Paste holds it instead.
+function SearchClear({ empty, clear }: Readonly<{ empty: boolean; clear: () => void }>) {
+  // Clear holds its place while empty so nothing moves; where Paste shows, Paste holds it instead.
   const pasting = usePasteSupport();
-  if (empty && (!home || pasting)) return null;
+  if (empty && pasting) return null;
   return <IconButton aria-hidden={empty || undefined} aria-label="Clear search" className={styles.clear} disabled={empty} size="xs" title="Clear search"
     onClick={clear}><CloseIcon /></IconButton>;
 }
@@ -261,7 +260,6 @@ const RailSearch = lazy(() => import("../app-home/search/RailSearch.tsx"));
 
 export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   const [rail, setRail] = useState<{ opener: HTMLElement | null } | null>(null);
-  const home = isHomePath(usePathname());
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -462,7 +460,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   </Suspense>;
   return (
     <Sheet
-      className={clsx(styles.sheet, home && styles.home)}
+      className={styles.sheet}
       initialFocus={() => input.current}
       labelledBy={`${ids}-title`}
       onKeyDown={(event) => {
@@ -474,7 +472,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
       onRequestClose={close}
       open={open}
     >
-      <SearchHeading title={labels.title} close={close} home={home} id={`${ids}-title`} />
+      <SearchHeading title={labels.title} close={close} id={`${ids}-title`} />
       <FieldGroup className={styles.box}>
         <span aria-hidden="true" className={styles.icon}><SearchIcon /></span>
         <TextField
@@ -503,7 +501,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
           inputMode="search"
           value={raw}
         />
-        <SearchClear clear={() => fill("")} empty={!raw} home={home} />
+        <SearchClear clear={() => fill("")} empty={!raw} />
         <PasteChip target={input} value={raw} />
       </FieldGroup>
       <div className={clsx(styles.res, peopleOnly && styles.people)} ref={results}>

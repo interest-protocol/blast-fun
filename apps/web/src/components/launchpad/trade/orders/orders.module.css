@@ -76,7 +76,7 @@
 .graph svg { width: 100%; height: 100%; overflow: visible; cursor: crosshair; }
 .ticks { position: relative; min-width: 4.5rem; display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 10%; }
 .ticks, .axis { font-size: .75rem; }
-.graph .labels { width: 5rem; font-size: .75rem; cursor: default; }
+.graph .labels { width: 5rem; font-size: .75rem; cursor: var(--blast-cursor-arrow, default); }
 .labels tspan { font-size: .8125rem; font-weight: 600; }
 .selected b, .axis b { color: var(--ink); }
 /* The chosen trade is one filled row, its link included. */
