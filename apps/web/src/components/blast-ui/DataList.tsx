@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { ago } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
@@ -131,6 +131,35 @@ function PendingRows({ label, count }: Readonly<{ label: string; count: number }
   </SkeletonRegion>;
 }
 
+const rowsIn = (list: Element | null) => [...list?.querySelectorAll('[data-slot="data-row"]') ?? []];
+
+/**
+ * A press under the rows that brings more of them: the keyboard goes on at the first new row, since the button
+ * may leave with the last page. A reader who moved on keeps their place.
+ */
+function useNewRowsFocus(count: number) {
+  const pressed = useRef<Readonly<{ button: Element; list: Element; last: Element | undefined; count: number }> | null>(null);
+  useEffect(() => {
+    const from = pressed.current;
+    if (!from?.last || count <= from.count) return;
+    const { button, last, list } = from;
+    pressed.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      if (document.activeElement !== button && document.activeElement !== document.body) return;
+      const rows = rowsIn(list);
+      const target = rows.slice(rows.indexOf(last) + 1).map(row => row.querySelector<HTMLElement>("a, button")).find(Boolean);
+      target?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [count]);
+  return (event: MouseEvent<HTMLElement>) => {
+    const button = (event.target as Element).closest("button");
+    const list = event.currentTarget.parentElement;
+    if (!button || !list || document.activeElement !== button) return;
+    pressed.current = { button, list, last: rowsIn(list).at(-1), count };
+  };
+}
+
 /**
  * The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as much as we can").
  * Search, one switch, two column names, then rows of one height: a mark, a name over one line, a
@@ -140,6 +169,7 @@ function PendingRows({ label, count }: Readonly<{ label: string; count: number }
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false }: DataListProps<T>) {
+  const onEndPress = useNewRowsFocus(items.length);
   return <section aria-label={label} className={styles.list}>
     {search || filter ? <div className={styles.bar}>
       {search ? <Search {...search} /> : null}
@@ -150,7 +180,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
       {pending ? <PendingRows count={inset ? 1 : 5} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
-      {end ? <div className={styles.end}>{end}</div> : null}
+      {end ? <div className={styles.end} onClickCapture={onEndPress}>{end}</div> : null}
     </div>
   </section>;
 }

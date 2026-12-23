@@ -127,7 +127,7 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
   const stale = history.isError && !history.isFetchNextPageError && events.length > 0;
   let empty = <EmptyActivity title="No activity yet" />;
   if (searching && events.length) empty = <NoMatches what="transactions" onClear={clear} />;
-  else if (history.isError) empty = <ActivityError title="Transactions could not load" retry={history.data ? undefined : () => void history.refetch()}>
+  else if (history.isError) empty = <ActivityError title="Transactions could not load" retry={history.hasNextPage ? undefined : () => void history.refetch()}>
     <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} /></ActivityError>;
   return <DataList action columns={HISTORY_COLUMNS.transactions} empty={empty} items={shown} itemKey={event => event.id} label="Transactions" pending={pending}
     row={event => <HistoryRow event={event} icon={icons.get(event.coin_type)} nowMs={now ?? 0} />}

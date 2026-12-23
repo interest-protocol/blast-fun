@@ -202,13 +202,15 @@ function useForget(user: Owner, reread: () => Promise<unknown>) {
 /** Under the visits: a failed change, where they are kept, and the way to clear them. */
 function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; busy: boolean; failed: boolean; onClear: () => void }>) {
   const [confirm, setConfirm] = useState(false);
+  const error = failed ? <span role="alert">Couldn’t update history. Try again.</span> : null;
   if (confirm) return <>
+    {error}
     <span>Clear all coins and wallets? Likes and transactions stay.</span>
     <KitButton size="sm" disabled={busy} onClick={() => setConfirm(false)}>Cancel</KitButton>
     <KitButton size="sm" danger disabled={busy} onClick={onClear}>Clear all</KitButton>
   </>;
   return <>
-    {failed ? <span role="alert">Couldn’t update history. Try again.</span> : guest ? <span>Saved on this device</span> : null}
+    {error ?? (guest ? <span>Saved on this device</span> : null)}
     <KitButton size="sm" variant="text" onClick={() => setConfirm(true)}>Clear browsing history</KitButton>
   </>;
 }

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { referralReceiptsSchema, REFERRAL_RECEIPTS_PATH, type ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { INVITE_COLUMNS, INVITE_LABELS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { quantity } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
@@ -14,6 +14,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -34,19 +35,20 @@ function paidCoins({ month, payment }: ReferralReceipt) {
   }));
 }
 
-function PaymentRow({ paid }: Readonly<{ paid: ReturnType<typeof paidCoins>[number] }>) {
+function PaymentRow({ paid, hidden }: Readonly<{ paid: ReturnType<typeof paidCoins>[number]; hidden: boolean }>) {
   const { coin_type: type, symbol, when, month, digest } = paid;
   const url = useExplorerUrl("tx", digest);
   return <CoinRow
     action={url ? <TransactionLink href={url} label={`View the ${when} ${symbol} payment`} /> : null}
     coin={{ type, symbol }}
     sub={<time dateTime={month}>{when}</time>}
-    value={quantity(paid.amount_atoms, paid.decimals) ?? NO_VALUE}
+    value={hidden ? HIDDEN_AMOUNT : quantity(paid.amount_atoms, paid.decimals) ?? NO_VALUE}
   />;
 }
 
 /** What the invited traders' fees paid, a coin a month. */
 export function ReferralPayments({ callsign, getAccessToken }: Readonly<{ callsign: string; getAccessToken: () => Promise<string | null> }>) {
+  const { amountsHidden } = useShellPrefs();
   const { field, matches, clear } = useListSearch("profile:invites:payments", INVITE_LABELS.payments);
   const receipts = useQuery({
     queryKey: queryKeys.me.referralMonths(callsign),
@@ -71,7 +73,7 @@ export function ReferralPayments({ callsign, getAccessToken }: Readonly<{ callsi
     items={payments.filter(paid => matches(paid.symbol, paid.coin_type, paid.when))}
     label={INVITE_LABELS.payments}
     pending={receipts.isPending}
-    row={paid => <PaymentRow paid={paid} />}
+    row={paid => <PaymentRow hidden={amountsHidden} paid={paid} />}
     search={field(!receipts.isPending)}
   />;
 }

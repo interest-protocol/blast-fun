@@ -11,6 +11,7 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { InvitesPage } = await import("./InvitesPage");
 const { default: InvitesLoading } = await import("#web/app/(app)/(social)/invites/loading.tsx");
 
@@ -63,6 +64,8 @@ test("Invites shares the owner’s referral link and lists people and payments l
   });
   const client = createTestQueryClient();
   const container = document.createElement("div");
+  // Where the device's choices live, such as hidden amounts.
+  container.dataset.blastUi = "";
   document.body.append(container);
   const root = createRoot(container);
   const copied: string[] = [];
@@ -162,8 +165,10 @@ test("Invites shares the owner’s referral link and lists people and payments l
   await waitFor(() => [...list().querySelectorAll("button")].some(button => button.textContent === "Try again"), "more invites can be retried");
   assert.equal(rows().length, 1);
   failNextInvitePage = false;
+  [...list().querySelectorAll<HTMLElement>("button")].find(button => button.textContent === "Try again")!.focus();
   await press("Try again");
   await waitFor(() => list().querySelector('a[href="https://x.com/kyro"]'), "second invite page");
+  await waitFor(() => document.activeElement === list().querySelector('a[href="https://x.com/kyro"]'), "the keyboard goes on at the first new row");
   assert.equal(rows().length, 2, "a person on both pages is one row");
   assert.match(rows()[1].textContent!, /@kyroon X/);
   assert.equal(list().querySelector('a[href="https://x.com/kyro"]')?.getAttribute("aria-label"), "Open @kyro on X");
@@ -179,6 +184,9 @@ test("Invites shares the owner’s referral link and lists people and payments l
   assert.equal(rows()[0].querySelector("time")?.getAttribute("datetime"), "2026-11");
   assert.ok(rows()[0].querySelector('image[href="/blast-ui/coins/usdc.svg"]'));
   assert.ok(rows()[1].querySelector('img[src*="/logo/"]'));
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.deepEqual(rows().map(row => row.textContent), ["USDCNovember 2026••••", "DEEPNovember 2026••••", "SUIOctober 2026••••"]);
+  await act(async () => setShellPref("amountsHidden", false));
   const link = rows()[0].querySelector("a");
   assert.equal(link?.getAttribute("aria-label"), "View the November 2026 USDC payment");
   assert.equal(link?.getAttribute("href"), `https://suiscan.xyz/mainnet/tx/${digest}`);

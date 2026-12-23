@@ -24,6 +24,9 @@ function ReadError({ title, message, retry }: Readonly<{ title: string; message?
   return <ActivityError title={title} retry={retry}>{message ? <DiagnosticText message={message} /> : null}</ActivityError>;
 }
 
+/** What a search looks through on one presale. */
+const wordsOf = ({ symbol, name, presale_id }: ProfilePresale) => [symbol, name, presale_id];
+
 /** Whose backings show: the active wallet can claim, the others are to look at. */
 function useBackingWallet() {
   const { account } = useSocialAccount();
@@ -45,16 +48,19 @@ function useBackingWallet() {
 function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
   const { shown, claims, picker } = useBackingWallet();
   const wallet = shown === "active" ? claims.wallet ?? undefined : shown === "all" ? undefined : shown;
-  const me = useMePresales(!claims.walletPending, true, wallet);
+  // Without its wallet, "Active wallet" would read every linked one.
+  const lost = shown === "active" ? claims.retryWallet : null;
+  const me = useMePresales(!claims.walletPending && !lost, true, wallet);
   const { field, matches, searching, clear } = useListSearch("profile:presales:backed", "Backed presales");
   const hidden = useAmountsHidden();
-  const pending = claims.walletPending || me.status === "loading" || me.status === "none";
+  const pending = !lost && (claims.walletPending || me.status === "loading" || me.status === "none");
   const positions = me.status === "ready" ? me.value.positions : [];
   let empty = <EmptyActivity title="No backed presales yet" />;
-  if (me.status === "error") empty = <ReadError title="Backed presales could not load" message={me.message} retry={me.retry} />;
+  if (lost) empty = <ReadError title="Your wallet could not load" retry={lost} />;
+  else if (me.status === "error") empty = <ReadError title="Backed presales could not load" message={me.message} retry={me.retry} />;
   else if (searching && positions.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={field(!pending)}
-    items={positions.filter(({ presale }) => matches(presale.symbol, presale.name))} itemKey={({ presale }) => presale.presale_id}
+    items={positions.filter(({ presale }) => matches(...wordsOf(presale)))} itemKey={({ presale }) => presale.presale_id}
     row={position => <PositionRow claims={shown === "active" ? claims : undefined} hidden={hidden} nowMs={nowMs} position={position} />} />;
 }
 
@@ -71,7 +77,7 @@ function Created() {
   if (me.status === "error") empty = <ReadError title="Created presales could not load" message={me.message} retry={me.retry} />;
   else if (searching && created.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList columns={PRESALE_COLUMNS.created} empty={empty} label="Created presales" pending={pending} search={field(!pending)}
-    items={created.filter(presale => matches(presale.symbol, presale.name))} itemKey={presale => presale.presale_id}
+    items={created.filter(presale => matches(...wordsOf(presale)))} itemKey={presale => presale.presale_id}
     row={presale => <CreatedRow presale={presale} />} />;
 }
 
@@ -109,7 +115,7 @@ function Record({ callsign }: Readonly<{ callsign: string }>) {
   if (all.length) empty = <NoMatches what="presales" onClear={searching ? clear : undefined} />;
   else if (failed.length) empty = <ReadError title="Presale record could not load" message={failed.find(read => read.status === "error")?.message} retry={retry} />;
   return <DataList columns={PRESALE_COLUMNS.record} empty={empty} label="Presale record" pending={pending} search={field(!pending)}
-    items={all.filter(({ presale }) => matches(presale.symbol, presale.name))} itemKey={({ presale }) => presale.presale_id} row={entry => entry.row}
+    items={all.filter(({ presale }) => matches(...wordsOf(presale)))} itemKey={({ presale }) => presale.presale_id} row={entry => entry.row}
     end={failed.length > 0 && all.length > 0 ? <MissingRows retry={retry} /> : undefined} virtual={all.length > 60} />;
 }
 

@@ -115,8 +115,9 @@ function History({ wallet, hidden }: Readonly<{ wallet: string; hidden: boolean 
   const { field, matches, searching, clear } = useListSearch("vesting:history", VESTING_LABELS.history);
   const pending = history.isPending || now === null;
   let empty = <EmptyState role="status" title="No vesting history yet" />;
-  if (history.isError && !history.data) empty = <ActivityError title="Vesting history could not load" retry={() => void history.refetch()} />;
-  else if (searching && events.length) empty = <NoMatches what="events" onClear={clear} />;
+  if (searching && events.length) empty = <NoMatches what="events" onClear={clear} />;
+  // Also when an earlier read found none; a page that failed at the end has its own retry there.
+  else if (history.isError) empty = <ActivityError title="Vesting history could not load" retry={history.hasNextPage ? undefined : () => void history.refetch()} />;
   const stale = history.isError && !history.isFetchNextPageError && events.length > 0;
   return <DataList action columns={VESTING_COLUMNS.history} empty={empty} label={VESTING_LABELS.history} pending={pending} search={field(!pending)}
     items={events.filter(event => matches(historySymbol(event), event.coin_type))} itemKey={event => event.event_id}

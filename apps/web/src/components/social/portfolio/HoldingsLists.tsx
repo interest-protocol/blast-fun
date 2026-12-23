@@ -25,19 +25,19 @@ import { presaleCoin, STATUS_LABELS } from "#web/components/blast-ui/blocks/prof
 import { PRESALE_COLUMNS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
-import { DataList } from "#web/components/blast-ui/DataList.tsx";
+import { DataList, NoMatches } from "#web/components/blast-ui/DataList.tsx";
+import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { positionView, vestingView, type HoldingRight } from "../profile/profile-model";
 
-/** Claims in place where this page can (A-03, A-04); otherwise the presale's own page says why. */
-function PresaleClaim({ target, presaleId, claims, label, name }: Readonly<{ target: ClaimTarget; presaleId: string; claims: Claims; label: string; name: string }>) {
-  const said = target.kind === "claim_refund" ? `Claim ${name} refund` : `Claim ${name}`;
+/** Claims in place where this page can (A-03, A-04); otherwise the presale's own page says why. `said` names what is claimed. */
+function PresaleClaim({ target, presaleId, claims, label, said }: Readonly<{ target: ClaimTarget; presaleId: string; claims: Claims; label: string; said: string }>) {
   if (claims.available && claims.supports(target.kind)) return <ClaimButton ariaLabel={said} claims={claims} label={label} small target={target} />;
   return <KitButtonLink aria-label={said} href={presalePath(presaleId)} intent size="xs" variant="primary">{label}</KitButtonLink>;
 }
 
 /** What a vesting pays now, or where it stands. */
 function VestingRight({ right, presale, claims, label }: Readonly<{ right: HoldingRight; presale: ProfilePresale; claims: Claims; label?: string }>) {
-  if (right.kind === "claim") return <PresaleClaim claims={claims} label={label ?? right.label} name={presale.symbol} presaleId={presale.presale_id} target={right.target} />;
+  if (right.kind === "claim") return <PresaleClaim claims={claims} label={label ?? right.label} said={right.label} presaleId={presale.presale_id} target={right.target} />;
   return <span className={styles.posV}>
     <b>{right.top}</b>
     <span className={right.tone ? styles[right.tone] : undefined}>{right.bottom}{right.bottomAtMs === undefined ? null : <> <DateStamp at={right.bottomAtMs} label="cliff end time" /></>}</span>
@@ -82,13 +82,22 @@ const join = (...names: readonly (string | undefined)[]) => names.filter(Boolean
 export function PositionRow({ position, hidden, nowMs, claims = NO_CLAIMS }: Readonly<{ position: MePresalePosition; hidden: boolean; nowMs: number; claims?: Claims }>) {
   const { presale } = position;
   const { claim, note, sub, tone, value } = positionView(projectClaimPosition(position, claims), hidden, nowMs);
-  return <CoinRow {...presaleCoin(presale)} action={claim ? <PresaleClaim claims={claims} label="Claim" name={presale.symbol} presaleId={presale.presale_id} target={claim} /> : null}
+  const said = `Claim ${presale.symbol}` + (claim?.kind === "claim_refund" ? " refund" : "");
+  return <CoinRow {...presaleCoin(presale)} action={claim ? <PresaleClaim claims={claims} label="Claim" said={said} presaleId={presale.presale_id} target={claim} /> : null}
     note={note} noteTone={tone} sub={sub} tag={{ text: STATUS_LABELS[presale.status], tone: null }} value={value} />;
 }
 
+/** More presales than this get a search, and only the rows near the screen are drawn. */
+const MANY = 20;
+
 /** Presales whose coins or refund can be claimed now. */
 export function ReadyPositions({ positions, ...row }: Omit<Parameters<typeof PositionRow>[0], "position"> & Readonly<{ positions: readonly MePresalePosition[] }>) {
-  return <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={({ presale }) => presale.presale_id} items={positions} label="Presales to claim"
+  const { field, matches, searching, clear } = useListSearch("claims:presales", "Presales to claim");
+  const many = positions.length > MANY;
+  return <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={({ presale }) => presale.presale_id} label="Presales to claim"
+    items={positions.filter(({ presale }) => matches(presale.symbol, presale.name, presale.presale_id))}
+    empty={<NoMatches what="presales" onClear={clear} />}
+    search={many || searching ? field(true) : undefined} virtual={many}
     row={position => <PositionRow {...row} position={position} />} />;
 }
 

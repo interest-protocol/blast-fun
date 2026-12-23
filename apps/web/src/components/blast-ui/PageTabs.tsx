@@ -10,7 +10,7 @@ type PageTabsProps<T extends string> = Readonly<{
   tabs: readonly T[];
   names: Readonly<Record<T, string>>;
   tab: T;
-  /** Without it the tabs hold their place while the page loads. */
+  /** Without it the other tabs hold their place and say they cannot be opened yet. */
   onTab?: (tab: T) => void;
   /** Names the panels, so two sets of tabs on a page never share an id. */
   group: string;
@@ -21,7 +21,7 @@ type PageTabsProps<T extends string> = Readonly<{
 /** A page's sections: underlined tabs over one panel each. A short tab keeps the page tall enough to stay under the pointer. */
 export function PageTabs<T extends string>({ label, tabs, names, tab, onTab, group, children }: PageTabsProps<T>) {
   return <div className={styles.page}>
-    <UnderlineTabs className={styles.tabs} label={label} names={names} onTab={next => onTab?.(next)} panelGroup={group} tab={tab} tabs={tabs} />
+    <UnderlineTabs className={styles.tabs} label={label} names={names} locked={!onTab} onTab={next => onTab?.(next)} panelGroup={group} tab={tab} tabs={tabs} />
     {/* Each tab names a panel that exists; only the open one has content. */}
     {tabs.map(id => <section aria-labelledby={`${group}-${id}`} className={styles.panel} hidden={id !== tab} id={`${group}-${id}-panel`} key={id} role="tabpanel" tabIndex={0}>
       {id === tab ? children : null}

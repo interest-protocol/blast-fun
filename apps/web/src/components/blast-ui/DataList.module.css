@@ -70,11 +70,11 @@
 @container data-list (width < 22rem) {
   .wide { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-/* The smallest phones: a name and its figure stay whole. The row still opens the page or sheet that holds the action and the address. */
+/* The smallest phones keep every action; the address is on the page the row opens. */
 @container data-list (width < 20rem) {
   .row { --list-mark: 2rem; }
-  .list [data-action] :is(.row, .head) { padding-inline-end: .75rem; }
-  .action { display: none; }
+  .list [data-action] :is(.row, .head) { padding-inline-end: calc(var(--list-action) + .5rem); }
+  .action { inset-inline-end: .25rem; }
   [data-blast-ui] .row .copy { display: none; }
   /* A figure is never cut: a shortened amount reads as another amount. */
   .figure { max-inline-size: 60%; }

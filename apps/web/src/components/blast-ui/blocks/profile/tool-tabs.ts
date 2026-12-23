@@ -4,7 +4,7 @@ export type HistoryTab = (typeof HISTORY_TABS)[number];
 export const HISTORY_NAMES = { coins: "Coins", wallets: "Wallets", likes: "Likes", transactions: "Transactions" } as const;
 export const HISTORY_COLUMNS = {
   coins: ["Coin", "Market cap · Since visit"], wallets: ["Wallet or profile", "Visited"],
-  likes: ["Post", "Coin · Posted"], transactions: ["Coin", "Value · Amount"],
+  likes: ["Post", "Coin · Liked"], transactions: ["Coin", "Value · Amount"],
 } as const;
 
 export const PRESALE_TABS = ["backed", "created", "record", "saved"] as const;

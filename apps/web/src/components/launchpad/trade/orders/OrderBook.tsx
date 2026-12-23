@@ -138,14 +138,19 @@ function useOrderSheet(address: string, orders: readonly Order[]) {
   };
 }
 
+const unlisted = (orders: readonly Order[]) => Array.from(new Set(orders.flatMap(row => [row.asset, row.quote]))).filter(type => !known(type));
+
 /** Resolve unlisted tickers only for the current page. Further pages opt in to more metadata reads. */
 function useSearch(rows: readonly Order[], search: string, count: number) {
-  const unknown = Array.from(new Set(rows.slice(0, count).flatMap(row => [row.asset, row.quote]))).filter(type => !known(type));
+  const unknown = unlisted(rows.slice(0, count));
   const assets = useQueries({ queries: unknown.map(assetQuery) }, useAppQueryClient());
   const symbols = new Map(unknown.map((type, i) => [type, assets[i]?.data?.symbol]));
   const term = search.trim().toLowerCase();
-  return rows.filter(row => [row.asset, row.quote].some(type =>
+  const found = rows.filter(row => [row.asset, row.quote].some(type =>
     (symbols.get(type) ?? typeSymbol(type)).toLowerCase().includes(term)));
+  // An order further down whose ticker is still unread may match too.
+  const unread = term !== "" && unlisted(rows.slice(count)).some(type => !symbols.has(type));
+  return { found, more: found.length > count || unread };
 }
 
 /** Finished and cancelled orders, read once History is opened and again when an open order ends. */
@@ -216,21 +221,21 @@ function Orders({ address, coinType, page = false, start = null }: Scope & Reado
   const [{ view: chosen, query, shown }, set] = useState<ListState>({ view: start, query: "", shown: PAGE });
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
   useListContent(page ? "profile:orders" : null, { view: chosen, query, shown }, set, { restoreOnMount: true });
-  const found = useOrderView({ address, coinType }, chosen);
-  const { view, orders, pending, failed, retry } = found;
-  const rows = useSearch(orders, query, shown);
+  const read = useOrderView({ address, coinType }, chosen);
+  const { view, orders, pending, failed, retry } = read;
+  const { found, more } = useSearch(orders, query, shown);
   const now = useClock();
   const { open, sheet } = useOrderSheet(address, orders);
   const stale = failed && orders.length > 0;
   return <>
     <DataList action label="Orders" columns={view === "past" ? ORDER_COLUMNS.past : ORDER_COLUMNS.open} pending={pending}
-      empty={<NoOrders {...found} address={address} page={page} onClear={() => change({ query: "" })} />}
-      items={rows.slice(0, shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />}
-      search={coinType ? undefined : { placeholder: "Search orders", value: query, onChange: pending ? undefined : text => change({ query: text }) }}
+      empty={<NoOrders {...read} address={address} page={page} onClear={() => change({ query: "" })} />}
+      items={found.slice(0, shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} />}
+      search={coinType ? undefined : { placeholder: "Search orders", value: query, onChange: pending ? undefined : text => change({ query: text, shown }) }}
       filter={<ListSwitch aria-label="Orders shown" items={ORDER_VIEWS} value={view} onValueChange={next => change({ view: next })} />}
-      end={stale || rows.length > shown ? <>
+      end={stale || more ? <>
         {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
-        {rows.length > shown ? <KitButton size="sm" variant="line" onClick={() => change({ shown: shown + PAGE })}>Show more</KitButton> : null}
+        {more ? <KitButton size="sm" variant="line" onClick={() => change({ shown: shown + PAGE })}>Show more</KitButton> : null}
       </> : undefined} />
     {sheet}
   </>;

@@ -68,14 +68,21 @@ test("a menu page opens where it starts and Profile keeps its place; nothing scr
   const scrolls: unknown[] = [];
   const focusOptions: unknown[] = [];
   let intoView = 0;
-  // Where the page's content starts, from the top of the screen: past it, then still above it.
+  // Where the page starts, from the top of the screen: past it, then still above it. On a desktop that is the identity;
+  // on a phone it is not drawn with a menu page, so the page starts at that page's own links, over its content.
   let start = -300;
+  let phone = false;
+  const drawn = (node: HTMLElement) => !(phone && node.matches("section"));
+  const topOf = (node: HTMLElement) => {
+    if (node.matches("section")) return phone ? start - 500 : start;
+    return node.matches("nav") && phone ? start : start + 90;
+  };
   t.mock.method(window, "scrollTo", () => assert.fail("never the top of the page"));
   t.mock.method(window, "scrollBy", (options: unknown) => { scrolls.push(options); });
   const starts = (node: HTMLElement) => node.dataset.profileStart !== undefined;
   const { getClientRects, getBoundingClientRect } = window.HTMLElement.prototype;
-  t.mock.method(window.HTMLElement.prototype, "getClientRects", function (this: HTMLElement) { return starts(this) ? [{}] : getClientRects.call(this); });
-  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) { return starts(this) ? { top: start } : getBoundingClientRect.call(this); });
+  t.mock.method(window.HTMLElement.prototype, "getClientRects", function (this: HTMLElement) { return starts(this) ? drawn(this) ? [{}] : [] : getClientRects.call(this); });
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) { return starts(this) ? { top: topOf(this) } : getBoundingClientRect.call(this); });
   t.mock.method(window.HTMLElement.prototype, "scrollIntoView", () => { intoView += 1; });
   const focus = window.HTMLElement.prototype.focus;
   t.mock.method(window.HTMLElement.prototype, "focus", function (this: HTMLElement, options?: FocusOptions) { focusOptions.push(options); focus.call(this, options); });
@@ -89,9 +96,10 @@ test("a menu page opens where it starts and Profile keeps its place; nothing scr
     ));
     const cover = host.querySelector('[data-profile-board] > article > img');
     assert.ok(cover);
-    for (const [hash, at] of [["#history", -300], ["", -300], ["#settings", 120], ["#history", -40], ["", 0]] as const) {
+    for (const [hash, at, narrow] of [["#history", -300], ["", -300], ["#settings", 120], ["#history", -40, true], ["", 0]] as const) {
       scrolls.length = 0;
       start = at;
+      phone = narrow ?? false;
       await act(async () => { window.history.replaceState(null, "", "/@kai" + hash); window.dispatchEvent(new window.Event("hashchange")); });
       assert.equal(host.querySelector('[data-profile-board] > article > img'), cover, "the cover stays mounted across profile tools");
       // Up to where the page starts, never past it, and not at all for a reader who is above it. Back restores Profile natively.
@@ -99,6 +107,23 @@ test("a menu page opens where it starts and Profile keeps its place; nothing scr
       const title = hash === "#history" ? "History" : "Settings";
       if (hash) assert.ok([...host.querySelectorAll("h1, h2")].some((node) => node.textContent === title), `the ${title} title stands where it will be while the page loads`);
     }
+    // Back and Forward through real entries: Profile is left alone, and a menu page only ever moves up to its start.
+    const travel = (go: () => void) => act(async () => {
+      const moved = new Promise(resolve => window.addEventListener("hashchange", resolve, { once: true }));
+      go();
+      await moved;
+    });
+    start = -300;
+    await act(async () => host.querySelector<HTMLElement>("#profile-link-history")!.click());
+    assert.equal(window.location.hash, "#history");
+    scrolls.length = 0;
+    await travel(() => window.history.back());
+    assert.equal(window.location.hash, "");
+    assert.deepEqual(scrolls, [], "Back scrolls nothing itself: the browser puts the reader where they were");
+    start = 40;
+    await travel(() => window.history.forward());
+    assert.equal(window.location.hash, "#history");
+    assert.deepEqual(scrolls, [], "Forward to a page whose start is in view moves nothing");
     assert.equal(intoView, 0, "no page scrolls a title into view");
     assert.ok(focusOptions.every((options) => (options as FocusOptions | undefined)?.preventScroll === true), "focus never scrolls the page");
   } finally {
