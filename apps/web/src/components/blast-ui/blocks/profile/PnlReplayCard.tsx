@@ -107,18 +107,18 @@ function plot({ line, marks, kind, entry }: PnlReplay) {
   const box = marks.some(mark => mark.word) ? WORDED : PLOT;
   const x = (time: number) => box.left + (box.right - box.left) * (time - first) / span;
   const y = (value: number) => box.bottom - (box.bottom - box.top) * (high === low ? .5 : (value - low) / (high - low));
-  return { first, span, baseline, left: box.left, x, y, marks: placed.map(({ mark, value }) => ({ mark, value, x: x(mark.at), y: y(value) })) };
+  return { first, span, baseline, left: box.left, x, y, marks: placed.map(({ mark, value }) => ({ mark, x: x(mark.at), y: y(value) })) };
 }
 
-const wordOf = (mark: ReplayMark, value: number) => mark.word + " " + shortDollars(value);
+const wordOf = ({ word = "", value }: ReplayMark) => value === undefined ? word : word + " " + shortDollars(value);
 
 function Marks({ replay, at, x, y, marks }: Readonly<{ replay: PnlReplay; at: number } & Pick<ReturnType<typeof plot>, "x" | "y" | "marks">>) {
   const path = [...replay.line.map(p => [x(p.at), y(p.value)] as const), ...marks.map(m => [m.x, m.y] as const)].sort((a, b) => a[0] - b[0]);
   const worded = marks.filter(m => m.mark.word);
-  const labels = placeLabels(worded.map(m => ({ x: m.x, y: m.y, text: wordOf(m.mark, m.value) })), path, EDGE);
+  const labels = placeLabels(worded.map(m => ({ x: m.x, y: m.y, text: wordOf(m.mark) })), path, EDGE);
   const landed = marks.filter(m => m.mark.at <= at);
   const crowded = replay.kind !== "portfolio" && marks.length > ROOMY;
-  const said = new Set(landed.filter(m => m.mark.word).map(m => wordOf(m.mark, m.value)));
+  const said = new Set(landed.filter(m => m.mark.word).map(m => wordOf(m.mark)));
   // The marks with words go last, so a crowd of buys never covers them.
   const order = [...landed].sort((a, b) => Number(!!a.mark.word) - Number(!!b.mark.word));
   return <g>
@@ -246,7 +246,7 @@ function Figures({ replay, frame }: FrameProps) {
 export function PnlReplayArt({ replay, progress, fontData }: Readonly<{ replay: PnlReplay; progress: number; fontData?: readonly string[] }>) {
   const frame = replayFrame(replay, progress);
   const charted = replay.line.length > 1;
-  const words = charted && frame.x === 1 ? plot(replay).marks.filter(m => m.mark.word).map(m => ". " + wordOf(m.mark, m.value) + " market cap").join("") : "";
+  const words = charted && frame.x === 1 ? plot(replay).marks.filter(m => m.mark.word).map(m => ". " + wordOf(m.mark) + (m.mark.value === undefined ? "" : " market cap")).join("") : "";
   const label = replay.sale ? (frame.x === 1 ? replay.sale.description + words : replay.sale.identity + " $" + replay.coin?.symbol + " sale · Cost " + replay.facts[0]![1])
     : `@${replay.callsign} ${replay.coin ? "$" + replay.coin.symbol : "portfolio"} PnL ${frame.pnl}${frame.pct ? ", " + frame.pct : ""}${replay.note ? ". " + replay.note : ""}${words}`;
   return <svg xmlns="http://www.w3.org/2000/svg" className={styles.art} viewBox={`0 0 ${REPLAY_W} ${REPLAY_H}`} width={REPLAY_W} height={REPLAY_H}

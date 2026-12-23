@@ -9,10 +9,10 @@ const examples: KitExample[] = [
     render: () => <ExampleCard state="owner" />,
   },
   {
-    id: "leaderboard-card-one",
+    id: "leaderboard-card-sale",
     title: "One buy, sold in profit",
     frame: "both",
-    render: () => <ExampleCard state="one" />,
+    render: () => <ExampleCard state="win" />,
   },
   {
     id: "leaderboard-card-five",

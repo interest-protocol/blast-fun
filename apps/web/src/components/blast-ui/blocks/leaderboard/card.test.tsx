@@ -184,7 +184,7 @@ const shown = (art: string) => [...art.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].
 const marksOf = (art: string) => shown(art).filter((text) => /^(Bought|Presale|Sold) /.test(text));
 
 test("a sale's line runs from the first buy to the sale, with both named at the row's market caps", () => {
-  const { t, story } = saleExamples.one;
+  const { t, story } = saleExamples.win;
   const replay = saleReplay({ p: mira, t }, "@mira", story);
   const frame = frames(replay);
   assert.equal(replay.line[0]!.at, story.trades[0]!.atMs);
@@ -235,7 +235,7 @@ test("an earlier sale without a price sits on the line, with no figure made up f
 });
 
 test("without both the first buy and the sale the card keeps its two amounts and names no buy", () => {
-  const { t, story } = saleExamples.one;
+  const { t, story } = saleExamples.win;
   const [buy, sold] = story.trades;
   const broken: (SaleStory | null)[] = [
     null,
@@ -267,7 +267,7 @@ test("the rank appears with the sale result and disappears on rewind, with or wi
 });
 
 test("an opened card reads its sale once, and an API without the read leaves the two amounts", async (t) => {
-  const { t: fill, story } = saleExamples.one;
+  const { t: fill, story } = saleExamples.win;
   const { supply, ...answer } = story;
   const asked: string[] = [];
   let status = 200;

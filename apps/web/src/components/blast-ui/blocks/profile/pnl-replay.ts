@@ -11,9 +11,9 @@ export type ReplayMark = Readonly<{
   side: "buy" | "sell";
   icon?: string | null;
   symbol?: string;
-  /** The trade's own figure, where it is known better than the line. */
+  /** The market cap at the trade, when it is known. The mark sits on the line without it. */
   value?: number;
-  /** "Bought" or "Sold", said beside the mark with its figure. Only the first buy and the exit carry one. */
+  /** "Bought" or "Sold", said beside the mark with that figure. Only the first buy and the exit carry one. */
   word?: string;
 }>;
 export type PnlReplay = Readonly<{
@@ -124,17 +124,17 @@ export function lastingMarks(marks: readonly ReplayMark[], max = 24): ReplayMark
 
 /**
  * The words for one coin's trades: where the first buy was, unless older trades are missing, and the last sale. A trade
- * the coin had no price at keeps its mark, and says no figure.
+ * the coin had no price at says no figure.
  */
 export function tradeMarks(trades: readonly Pick<ReplayTrade, "at" | "side">[], caps: readonly Pick<ReplayPoint, "at" | "value">[], complete = true): ReplayMark[] {
   const known = new Map(caps.map(cap => [cap.at, cap.value]));
   const bought = complete ? trades.findIndex(trade => trade.side === "buy") : -1;
   const sold = trades.findLastIndex(trade => trade.side === "sell");
-  return lastingMarks(trades.map(({ at, side }, index) => {
-    const value = known.get(at);
-    if (value === undefined || (index !== bought && index !== sold)) return { at, side, value };
-    return { at, side, value, word: index === bought ? "Bought" : "Sold" };
-  }));
+  return lastingMarks(trades.map(({ at, side }, index) => ({
+    at, side, value: known.get(at),
+    ...(index === bought && { word: "Bought" }),
+    ...(index === sold && { word: "Sold" }),
+  })));
 }
 
 export type ReplayTrade = Readonly<{ at: number; side: "buy" | "sell"; usd: number }>;

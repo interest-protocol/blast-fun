@@ -46,7 +46,7 @@ function example(steps: readonly Step[], exit: Readonly<{ cap: number; part?: nu
 }
 
 export const saleExamples = {
-  one: example([{ at: 0, cap: 59_000, usd: 200 }], { cap: 128_000 }, 30, { position: "1:2:3:13" }),
+  win: example([{ at: 0, cap: 59_000, usd: 200 }], { cap: 128_000 }, 30, { position: "1:2:3:13" }),
   five: example([{ at: 0, cap: 21_000, usd: 120 }, { at: .12, cap: 34_000, usd: 80 }, { at: .3, cap: 26_500, usd: 150 },
     { at: .47, cap: 52_000, usd: 60 }, { at: .6, cap: 71_000, usd: 90 }], { cap: 214_000 }, 76, { position: "1:2:3:7", symbol: "ORBIT" }),
   loss: example([{ at: 0, cap: 88_000, usd: 240 }, { at: .4, cap: 51_000, usd: 100 }], { cap: 33_500 }, 9, { position: "1:2:3:8", symbol: "FLAME" }),

@@ -113,10 +113,11 @@ test("a position card names its first buy and last sale, and the average of seve
   assert.match(art, />Bought \$10K<.*>Sold \$40K</);
   assert.equal(art.match(/>Sold /g)!.length, 1);
   assert.match(art, />Avg entry \$12K</);
-  const held = read([...Array.from({ length: 60 }, (_, i) => trade(i === 31 ? NOW - DAY : NOW - 3 * DAY + i, i === 31 ? "sell" : "buy", 10))]);
+  const held = read([...Array.from({ length: 60 }, (_, i) => trade(NOW - 3 * DAY + i, i === 31 ? "sell" : "buy", 10))]);
   assert.deepEqual(held.marks.flatMap(mark => mark.word ?? []), ["Bought", "Sold"], "thinning a crowd of marks never drops the one sale");
   const early = read([trade(NOW - 3 * DAY - 1, "buy", 100), trade(NOW, "sell", 120)]);
-  assert.deepEqual(early.marks.map(mark => mark.word), [undefined, "Sold"], "a buy the coin had no price at says no figure");
+  assert.deepEqual(early.marks.map(mark => [mark.word, mark.value]), [["Bought", undefined], ["Sold", 40_000]]);
+  assert.match(renderToStaticMarkup(<PnlReplayArt replay={early} progress={1} />), />Bought<.*>Sold \$40K</, "a buy the coin had no price at says no figure");
   const many = Array.from({ length: 100 }, (_, i) => trade(i === 99 ? NOW : NOW - 2 * DAY + i, i % 2 ? "sell" : "buy", 10));
   assert.deepEqual(read(many).marks.flatMap(mark => mark.word ?? []), ["Sold"], "older trades are missing, so the first one shown is not the first buy");
 });

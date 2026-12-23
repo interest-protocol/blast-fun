@@ -2840,7 +2840,7 @@ What creating a coin or a presale costs, one line each, above its button.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-card-owner` | Share my trade | both |
-| `leaderboard-card-one` | One buy, sold in profit | both |
+| `leaderboard-card-sale` | One buy, sold in profit | both |
 | `leaderboard-card-five` | Five buys, with the average entry | both |
 | `leaderboard-card-loss` | Sold at a loss | both |
 | `leaderboard-card-part` | Second part of a position sold | both |
