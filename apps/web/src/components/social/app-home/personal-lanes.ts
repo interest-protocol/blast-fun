@@ -1,8 +1,9 @@
 import { appHomeFilterFacts, matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { APP_HOME_COLUMNS, compareBondingProgress, compareNewProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
-import { livePosition, statKey, type LiveStats } from "./app-home-live.ts";
+import { livePosition, statKey, type LiveStat, type LiveStats } from "./app-home-live.ts";
 import type { HomeLanes } from "./use-home-board.ts";
 
 type Placed = NonNullable<ReturnType<typeof livePosition>>;
@@ -31,24 +32,29 @@ export function coinsPastLanes(lanes: HomeLanes, own: readonly AppHomeCoin[], me
 }
 
 /**
- * The lanes with those coins after their own, each where its newest progress puts it and only if it passes that
- * lane's filter. A lane still loading stays so. `tradedWithin` says whether a coin's figures prove a trade that recent.
+ * The newest time this coin is known to have traded, or null. Its activity also holds claims and commits, so with one of
+ * those only the previewed traders' own times count. Volume over five minutes proves a trade no older than its start.
  */
-export function withCoinsPastLanes(lanes: HomeLanes, past: readonly AppHomeCoin[], { filters, stats, nowMs, tradedWithin }: Readonly<{
+export function lastTradeOf({ activity, volume_5m: recent }: AppHomeCoin, stat: LiveStat | undefined): number | null {
+  const onTape = activity.claimers + activity.backers === 0 ? [activity.latest_ms ?? 0]
+    : activity.preview.flatMap(({ buys, sells }) => [buys?.latest_ms ?? 0, sells?.latest_ms ?? 0]);
+  const inPool = recent && Number(recent.usd ?? 0) > 0 ? recent.as_of_ms - HOME_WINDOW_MS["5m"] : 0;
+  return Math.max(...onTape, inPool, stat?.tradedSinceMs ?? 0) || null;
+}
+
+/**
+ * The lanes with those coins after their own, each where its newest progress puts it and only if it passes that
+ * lane's filter. A lane still loading stays so.
+ */
+export function withCoinsPastLanes(lanes: HomeLanes, past: readonly AppHomeCoin[], { filters, stats, nowMs }: Readonly<{
   filters: AppHomeFilters;
   stats: LiveStats;
   nowMs: number;
-  tradedWithin: (coin: AppHomeCoin, seconds: number) => boolean;
 }>): HomeLanes {
   const placed = past.flatMap((row) => livePosition(row, stats.get(statKey(row.coin_type)), nowMs) ?? []);
   const join = (column: AppHomeColumn) => {
-    const filter = filters[column];
-    const rows = placed.filter((one) => {
-      if (one.column !== column) return false;
-      const facts = { ...appHomeFilterFacts(one.coin), progressBps: one.progressBps };
-      const seconds = filter?.trade_seconds;
-      return matchesAppHomeLaneFilter(filter, seconds !== undefined && tradedWithin(one.coin, seconds) ? { ...facts, lastTradeMs: nowMs } : facts, nowMs);
-    });
+    const rows = placed.filter(({ coin, column: own, progressBps }) => own === column && matchesAppHomeLaneFilter(filters[column],
+      { ...appHomeFilterFacts(coin), progressBps, lastTradeMs: lastTradeOf(coin, stats.get(statKey(coin.coin_type))) }, nowMs));
     return lanes[column] && rows.length > 0 ? [...lanes[column], ...rows.toSorted(ORDER[column]).map(({ coin }) => coin)] : lanes[column];
   };
   return { new: join("new"), graduating: join("graduating"), graduated: join("graduated") };

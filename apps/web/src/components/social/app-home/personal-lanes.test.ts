@@ -7,14 +7,14 @@ import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { presaleIdsOf } from "./app-home-following.ts";
 import { statKey, type LiveStat } from "./app-home-live.ts";
 import { launchMembers, launchReadIds } from "./LaunchFilters.tsx";
-import { coinsPastLanes, withCoinsPastLanes } from "./personal-lanes.ts";
+import { coinsPastLanes, lastTradeOf, withCoinsPastLanes } from "./personal-lanes.ts";
 
 const NOW = 1_800_000_000_000;
 const NO_LANES = { new: [], graduating: [], graduated: [] };
 const type = (n: number) => `0x${n}::coin::COIN`;
 const row = (coinType: string, over: Partial<AppHomeCoin>) => ({
   coin_type: coinType, launch_id: null, presale_id: null, curve: null, sale: null, lifecycle: "migrated", progress_bps: null, launched_ms: NOW - 60_000,
-  market_cap_usd: "900.00", volume_usd: "0.00", holders: 3, last_trade_ms: null, price_as_of_ms: NOW - 9_000, ...over,
+  market_cap_usd: "900.00", volume_usd: "0.00", holders: 3, last_trade_ms: null, price_as_of_ms: NOW - 9_000, activity: { latest_ms: null, claimers: 0, backers: 0, preview: [] }, ...over,
 }) as unknown as AppHomeCoin;
 const curve = (n: number, bps: number | null, over: Partial<AppHomeCoin> = {}) =>
   row(type(n), { launch_id: "0xa", curve: { lifecycle: "live" } as AppHomeCoin["curve"], progress_bps: bps, ...over });
@@ -23,7 +23,7 @@ const graduated = (n: number, volume: string) =>
 const names = (rows: readonly AppHomeCoin[] | null | undefined) => rows?.map((coin) => coin.coin_type);
 const lanesOf = (lanes: Parameters<typeof coinsPastLanes>[0], own: readonly AppHomeCoin[], over: Partial<Parameters<typeof withCoinsPastLanes>[2]> = {}) => {
   const past = coinsPastLanes(lanes, own, new Set(own.map((coin) => statKey(coin.coin_type))));
-  const joined = withCoinsPastLanes(lanes, past, { filters: {}, stats: new Map(), nowMs: NOW, tradedWithin: () => false, ...over });
+  const joined = withCoinsPastLanes(lanes, past, { filters: {}, stats: new Map(), nowMs: NOW, ...over });
   return [names(joined.new), names(joined.graduating), names(joined.graduated)];
 };
 
@@ -53,9 +53,19 @@ test("a joining coin stands where its streamed progress puts it, and passes that
   assert.deepEqual(lanesOf(NO_LANES, own, { stats, filters: { graduating: { progress_bps: 5_200 } } })[1], []);
 });
 
-test("Last trade counts a swap only the figures prove, inside the asked time", () => {
-  const over = { filters: { graduated: { trade_seconds: 300 } }, tradedWithin: (coin: AppHomeCoin, seconds: number) => coin.coin_type === type(6) && seconds === 300 };
-  assert.deepEqual(lanesOf(NO_LANES, [graduated(6, "1.00"), graduated(7, "2.00")], over)[2], [type(6)]);
+test("Last trade counts trades only, at their own time: a claim is none, and pool volume proves its window's start", () => {
+  const minute = 60_000;
+  const at = (n: number, over: object, activity: object = {}) =>
+    ({ ...graduated(n, "1.00"), activity: { latest_ms: null, claimers: 0, backers: 0, preview: [], ...activity }, ...over }) as unknown as AppHomeCoin;
+  const traded = at(1, {}, { latest_ms: NOW - 80_000 });
+  const claimed = at(2, {}, { latest_ms: NOW, claimers: 1, preview: [{ buys: { latest_ms: NOW - 50 * minute }, sells: null }] });
+  const swapped = at(3, { volume_5m: { usd: "0.50", as_of_ms: NOW - minute } });
+  const quiet = at(4, { volume_5m: { usd: "0.00", as_of_ms: NOW } });
+  const stat = { tradedSinceMs: NOW - 30_000 } as unknown as LiveStat;
+  assert.deepEqual([traded, claimed, swapped, quiet].map((coin) => lastTradeOf(coin, undefined)), [NOW - 80_000, NOW - 50 * minute, NOW - 6 * minute, null]);
+  assert.equal(lastTradeOf(quiet, stat), NOW - 30_000);
+  const within = (trade_seconds: number) => lanesOf(NO_LANES, [traded, claimed, swapped, quiet], { filters: { graduated: { trade_seconds } } })[2];
+  assert.deepEqual([within(60), within(300), within(3_600)], [[], [type(1)], [type(1), type(2), type(3)]]);
 });
 
 test("the coins to read are those every switch keeps, and none before each has settled", () => {

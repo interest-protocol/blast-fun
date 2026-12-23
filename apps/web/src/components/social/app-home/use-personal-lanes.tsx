@@ -4,10 +4,8 @@ import { useMemo, useState } from "react";
 
 import type { AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_TRENDING_WINDOWS, HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
 
 import { statKey } from "./app-home-live";
-import { windowHasTrades } from "./home-coin-view";
 import { HomeRetry } from "./HomeRetry";
 import type { LaunchSelection } from "./LaunchFilters";
 import { coinsPastLanes, withCoinsPastLanes } from "./personal-lanes";
@@ -57,8 +55,6 @@ export function usePersonalLanes(selection: LaunchSelection, filtered: Readonly<
   const live = useRowFigures(rows, { trending: true, window: APP_HOME_LAUNCHES_WINDOW, nowMs, tradeHistory });
   const added = useMemo(() => new Set(rows.map((row) => statKey(row.coin_type))), [rows]);
   const observe = useBothObservers(board.observe, live.observe);
-  const tradedWithin = (coin: AppHomeCoin, seconds: number) => HOME_TRENDING_WINDOWS.some((window) =>
-    HOME_WINDOW_MS[window] <= seconds * 1_000 && windowHasTrades(coin, live.figuresOf(coin, window), window, nowMs) === true);
 
   const personal: LaunchSelection = {
     ...selection, waiting: selection.waiting || loading,
@@ -67,7 +63,7 @@ export function usePersonalLanes(selection: LaunchSelection, filtered: Readonly<
   return {
     personal, observe,
     // Rows wait for the whole answer, so none moves under the pointer when the rest lands.
-    lanes: loading ? LOADING : withCoinsPastLanes(selection.filter(filtered.lanes), rows, { filters: filtered.filters, stats: live.stats, nowMs, tradedWithin }),
+    lanes: loading ? LOADING : withCoinsPastLanes(selection.filter(filtered.lanes), rows, { filters: filtered.filters, stats: live.stats, nowMs }),
     figuresOf: (coin: AppHomeCoin) => added.has(statKey(coin.coin_type)) ? live.figuresOf(coin) : board.figuresOf(coin),
     pops: rows.length > 0 ? new Map([...board.pops, ...live.pops]) : board.pops,
   };
