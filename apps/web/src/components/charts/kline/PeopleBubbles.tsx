@@ -28,11 +28,10 @@ import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
-import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
-import { useWithOwnTrades } from "./own-chart-trades.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -108,8 +107,8 @@ function useCreatorHistory(coin: string | null) {
 const NO_HIDDEN: readonly string[] = [];
 
 /**
- * The axis and the marker layer use the same set of eligible trades: each layer the viewer switched on (wallet
- * bubbles, dev trades, their own trades), cut to the size filter. `hidden` keys the trades the filter left off.
+ * The eligible trades: each layer the viewer switched on (wallet bubbles, dev trades, their own trades), cut to the
+ * size filter. `hidden` keys the trades the filter left off.
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const activity = useWalletTrades();
@@ -120,25 +119,23 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const showOwn = useContext(ShowOwnTrades);
   const min = useContext(MinTrade).value;
   const history = useCreatorHistory(showDev ? launch : null);
-  const account = useContext(SocialAccountContext)?.account ?? null;
-  const walletKey = account?.wallets.map((wallet) => wallet.address.toLowerCase()).join(",") ?? "";
-  const own = useMemo(() => new Set(walletKey ? walletKey.split(",") : []), [walletKey]);
-  const callsign = account?.callsign;
+  const { wallets: own, profile } = useOwnTrader();
+  const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
   const any = enabled || mine || (showDev && !!launch);
   const tape = useMemo(() => any && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
-  const recent = useWithOwnTrades(tape, coinTrades, mine);
+  const recent = useWithOwnTrades(coinTrades ?? tape, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
   const sized = useMemo(() => {
     if (!any) return null;
-    const merged = coinTrades ?? includeCreatorTrades(recent, history?.trades, deployer, kept);
+    const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
     const layers = merged.filter(trade => {
-      if (trade.address !== null && own.has(trade.address.toLowerCase())) return showOwn;
+      if (isOwnTrade(trade, own, callsign)) return showOwn;
       return trade.labels.includes("deployer") ? showDev : enabled;
     });
-    return filterPersonTrades(layers, min, own);
-  }, [any, enabled, showDev, showOwn, coinTrades, recent, deployer, history, kept, min, own]);
+    return filterPersonTrades(layers, min, own, callsign);
+  }, [any, enabled, showDev, showOwn, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval) : NO_PEOPLE, [sized, bars, own, callsign, interval]);
   return { people, signals, hidden: sized?.hidden ?? NO_HIDDEN, hasMarkers: people.length > 0 || signals.length > 0 };
@@ -159,10 +156,8 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
 }>) {
-  const account = useContext(SocialAccountContext)?.account ?? null;
   const seen = useSeenTraderProfiles(!allVenues);
-  const callsign = account?.callsign, avatarUrl = account?.avatar_url;
-  const ownProfile = useMemo(() => callsign === undefined ? null : { callsign, avatarUrl: avatarUrl ?? null }, [callsign, avatarUrl]);
+  const { profile: ownProfile } = useOwnTrader();
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
   const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, interval, signalStore);
