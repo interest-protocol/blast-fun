@@ -127,8 +127,9 @@ export function createSearchClient(
   /** The Coins group for `term` ("" lists the first coins); a throw on any failure. */
   async function readCoins(term: string, signal?: AbortSignal): Promise<readonly SocialTradeCoin[]> {
     const page = await readCoinPage(term, signal);
-    // A complete coin type is an exact lookup and stays unfiltered, as in the pickers.
-    return (isValidStructTag(term) ? page : await withoutTestTradeCoins(page, saleCoins)).coins;
+    // The coin a complete type names stays unfiltered, as in the pickers. A type that names none answers the coins it starts.
+    const named = page.coins.some((coin) => coin.coin_type === term);
+    return (named ? page : await withoutTestTradeCoins(page, saleCoins)).coins;
   }
 
   async function readCoinPage(term: string, signal?: AbortSignal) {
@@ -187,8 +188,12 @@ export function exactCoinSearchTerm(raw: string): string | null {
   return coinType.length <= SOCIAL_TRADE_COINS_MAX_QUERY ? coinType : trimmed;
 }
 
+/** The coins read's term. An address runs past the search route's 64 characters, and with a letter missing it is no complete type. */
 function coinTerm(raw: string): string | null {
-  return exactCoinSearchTerm(raw) ?? normalizeSearchQuery(raw);
+  const term = exactCoinSearchTerm(raw) ?? normalizeSearchQuery(raw);
+  if (term !== null) return term;
+  const address = normalizeTradeCoinQuery(raw);
+  return address.startsWith("0x") && address.length <= SOCIAL_TRADE_COINS_MAX_QUERY ? address : null;
 }
 
 const coinsKey = (term: string) => [...queryKeys.search(term), "coins"] as const;

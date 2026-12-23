@@ -99,7 +99,20 @@ test("a whole coin type finds that coin alone, in its own letter case", () => {
   const longer = coin("COINZ", "Coinz", { address: `${type}Z`, verified: true });
   const asked = coin("COIN", "Coin", { address: type });
   assert.deepEqual(coinMatches([longer, asked], [], type).map((row) => "home" in row && row.home.symbol), ["COIN"]);
-  assert.deepEqual(coinMatches([longer], [], type), []);
+});
+
+test("an address with letters missing at the end still finds the coin", () => {
+  const cetus = CORE_COINS.find((listed) => listed.symbol === "CETUS")!;
+  const onHome = coin("CETUS", "Cetus Token", { address: cetus.coinType });
+  const symbols = (typed: string, home: HomeCoinView[]) => {
+    const asked = coinSearchQuery(typed);
+    return coinMatches(home, listedCoins(asked, [], 20), asked).map((row) => ("home" in row ? row.home : row.found).symbol);
+  };
+  for (const typed of [cetus.coinType, cetus.coinType.slice(0, -1), cetus.coinType.slice(0, -5), cetus.coinType.slice(0, 66), cetus.coinType.slice(0, 30), "0x6864a6f"]) {
+    assert.deepEqual(symbols(typed, [onHome, SNOW]), ["CETUS"], typed);
+    assert.deepEqual(symbols(typed, [SNOW]), ["CETUS"], `${typed}, not on Home`);
+  }
+  assert.deepEqual(symbols(cetus.coinType.replace("864a", "864b"), [onHome, SNOW]), [], "a wrong letter names no coin");
 });
 
 test("a checked team's mark comes from Home or the search service, never from a saved pick", () => {
