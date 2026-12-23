@@ -30,6 +30,8 @@
 /* ---------- head: back, title, lead ---------- */
 .head { display: flex; align-items: flex-start; gap: 0.375rem; padding-right: 2.75rem; }
 .headText { min-width: 0; }
+/* A long ticker breaks inside itself: it never runs under the controls beside it (rule 25). */
+.headText h2 { overflow-wrap: anywhere; }
 .lead { margin: 0.375rem 0 0; color: var(--muted); font-size: 0.9375rem; text-wrap: pretty; }
 [data-blast-ui] .back { margin: -1px 0 0 -0.625rem; }
 @media (max-width: 760px) {
@@ -38,6 +40,13 @@
   [data-blast-ui] .sheet .head h2 { display: grid; place-content: center; min-height: 2.25rem; font-size: 1.0625rem; line-height: 1.5rem; }
   [data-blast-ui] .sheet .head .back { position: absolute; top: 0; left: 0; margin: 0; }
   [data-blast-ui] .sheet:has(.back) > button[aria-label="Close"] { right: var(--sheet-px); left: auto; }
+  /* A coin opened directly has no Back: its mark starts beside the close button. */
+  .sheet .coinTop > :first-child:not(.back) { margin-inline-start: 2.75rem; }
+  /* Firefox before 121 cannot move Close, so Back stands beside it. */
+  @supports not selector(:has(a)) {
+    .sheet .head { padding-inline: 5rem 0; }
+    [data-blast-ui] .sheet .head .back { left: 2.5rem; }
+  }
 }
 
 /* ---------- pick a coin ---------- */
@@ -313,8 +322,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 /* The header: the title and the shared close on one 36px line, 16px over the first box. */
 .swapDialog.screen { gap: 1rem; }
 .swapDialog .head { align-items: center; }
-/* A long ticker in the title breaks inside itself instead of pushing the close off the sheet (rule 25). */
-.swapDialog .head > h2 { min-width: 0; overflow-wrap: anywhere; }
 [data-blast-ui] .swapDialog .amtRow input, .swapDialog .amtVal { letter-spacing: -.02em; line-height: 2.625rem; min-height: 2.625rem; }
 .swapDialog .status { max-width: 18.125rem; align-self: center; font-size: 0.8125rem; line-height: 1.5; }
 .swapDialog .tpBody { gap: 1rem; }
