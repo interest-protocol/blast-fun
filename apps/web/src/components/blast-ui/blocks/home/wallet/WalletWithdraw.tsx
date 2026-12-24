@@ -18,6 +18,7 @@ import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import dock from "../../../kit/window-dock.module.css";
 import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
@@ -266,7 +267,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <div className={styles.send} data-ws-dock="">
+      <div className={clsx(dock.dock, styles.send)} data-ws-dock="">
         <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={LINE_ID}>
           {view.line.text}
           {/* A phone's field cuts an address and a name hides it, so the whole one is read here, beside the button. */}
