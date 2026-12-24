@@ -1064,7 +1064,7 @@ Text tabs with a sliding underline, keyboard navigation and optional unread dots
 | Example | Title | Frame |
 | --- | --- | --- |
 | `underline-tabs-home` | Home lists with unread posts | both |
-| `underline-tabs-hints` | Names a newcomer may not know | both |
+| `underline-tabs-hints` | Order types while the wallet signs one | both |
 | `underline-links` | Places with a count each | both |
 | `underline-links-loading` | Counts still loading | both |
 
