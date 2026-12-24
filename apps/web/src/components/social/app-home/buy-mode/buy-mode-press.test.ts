@@ -43,7 +43,7 @@ function home({ rested = SETTLE_MS, mac = false, ...change }: Partial<{ covered:
   };
 
   const sent: string[] = [];
-  const state = { busy: 0, taken: false, focused: true, left: 0, amount: 2, covered: 4, terms: "0xme,SUI", buyBlocked: undefined as string | undefined, ...change };
+  const state = { busy: 0, taken: false, focused: true, left: 0, amount: 2, covered: 4, terms: "0xme", setting: "SUI", buyBlocked: undefined as string | undefined, held: true as boolean | null, aim: null as boolean | null, ...change };
   const news: { now: BuyModeNews } = { now: null };
   const faces = new Map<Element, BuyModeFaceHandle>();
   const page = document.createElement("main");
@@ -58,7 +58,7 @@ function home({ rested = SETTLE_MS, mac = false, ...change }: Partial<{ covered:
     page.append(element);
     const shown: BuyModeView[] = [];
     const coin: () => BuyModeCoin = () => ({
-      key: name.key, coinType: name.key, symbol: name.key, href: `/coin/${first}`, wallet: "0xme", terms: state.terms,
+      key: name.key, coinType: name.key, symbol: name.key, held: state.held, href: `/coin/${first}`, wallet: "0xme", terms: state.terms, setting: state.setting,
       buy: { steps: [1, 2, 3, 4].map((by) => `Buy ${state.amount * by} SUI`), covered: state.covered, blocked: state.buyBlocked, send: (step) => sent.push(`${name.key} buy ${state.amount * (step + 1)}`) },
       sell: { steps: ["Sell 25%", "Sell 50%", "Sell 75%", "Sell 100%"], into: "SUI", covered: 4, blocked: state.sellBlocked, send: (step) => sent.push(`${name.key} sell ${25 * (step + 1)}%`) },
     });
@@ -84,7 +84,7 @@ function home({ rested = SETTLE_MS, mac = false, ...change }: Partial<{ covered:
   const press = new BuyModePress({
     scope, events: window as unknown as Window, clicks: document, faces, mac,
     taken: () => state.taken, focused: () => state.focused, now: () => now,
-    tell: (say) => { news.now = say; }, leave: () => { state.left += 1; },
+    tell: (say) => { news.now = say; }, aim: (held) => { state.aim = held; }, leave: () => { state.left += 1; },
   });
   const down = (at: Element, button: Fields, more: Fields = {}) => {
     fire(at, "pointerdown", { ...button, ...more });
@@ -220,7 +220,8 @@ const CALLED_OFF: Readonly<Record<string, readonly [(page: Page) => void, string
   "the coin leaving the list": [({ faces, cat }) => faces.delete(cat.element), NOTHING_SENT],
   "another coin in its place": [({ cat }) => { cat.name.key = "frog"; }, CHANGED],
   "a new preset": [({ state }) => { state.amount = 50; }, CHANGED],
-  "another wallet, pay coin or payout": [({ state }) => { state.terms = "0xother,USDC"; }, CHANGED],
+  "another wallet": [({ state }) => { state.terms = "0xother"; }, CHANGED],
+  "another pay coin or payout": [({ state }) => { state.setting = "USDC"; }, CHANGED],
   "a trade already on its way": [({ state }) => { state.buyBlocked = "Trade on its way"; }, "Trade on its way"],
   "a balance that shrank": [({ state }) => { state.covered = 0; }, NOT_ENOUGH],
 };
@@ -267,7 +268,7 @@ test("a release that never comes sends nothing, and leaves nothing running", () 
 test("a hold ends by itself, with words, when its coin leaves the list or what it stands on changes", () => {
   for (const [change, held] of [
     [({ state }: Page) => { state.buyBlocked = "Can’t trade this coin here"; }, 0],
-    [({ state }: Page) => { state.terms = "0xother,SUI"; }, FEEL_HOLD_ARM_MS + READ_MS],
+    [({ state }: Page) => { state.terms = "0xother"; }, FEEL_HOLD_ARM_MS + READ_MS],
   ] as const) {
     const page = home();
     page.down(page.cat.element, LEFT);
@@ -296,10 +297,10 @@ test("one move that touches the first pixel past the coin is a slide off it", ()
   assert.deepEqual(sent, []);
 });
 
-test("a click the page hears late is judged by when it was made: a coin just moved, another amount, a page just scrolled", () => {
+test("a click the page hears late is judged by when it was made: a coin just moved, another wallet, a page just scrolled", () => {
   const changes: Readonly<Record<string, (page: Page) => void>> = {
     "a coin that took another's place": ({ dog }) => { dog.box.top = 72; },
-    "a new preset": ({ state }) => { Object.assign(state, { amount: 50, terms: "0xme,50,SUI" }); },
+    "another wallet": ({ state }) => { state.terms = "0xother"; },
     "a scroll": ({ fire, page }) => fire(page, "scroll"),
   };
   for (const [name, change] of Object.entries(changes)) {
@@ -312,6 +313,17 @@ test("a click the page hears late is judged by when it was made: a coin just mov
     assert.deepEqual(page.sent, [], name);
     assert.equal(page.dog.says(), CLICK_AGAIN, name);
   }
+});
+
+test("an amount or a pay coin the trader just set counts at once: one click buys it", () => {
+  const { cat, click, sent, state, wait } = home();
+  Object.assign(state, { amount: 5, setting: "5,SUI" });
+  click(cat.element, LEFT);
+  wait(SENT_MS + GONE_MS);
+  Object.assign(state, { amount: 9, setting: "9,USDC" });
+  wait(1);
+  click(cat.element, LEFT);
+  assert.deepEqual(sent, ["cat buy 5", "cat buy 9"]);
 });
 
 test("a click made on the words does not trade when the page hears it after they are gone", () => {
@@ -560,6 +572,25 @@ test("the bar says the trade being held and every refusal, and an older note tha
   assert.equal(cat.says(), null);
   assert.equal(news.now?.symbol, "dog");
   assert.deepEqual(news.now?.view, dog.view());
+});
+
+test("the bar knows whether the wallet holds the coin under the mouse, and hears it when that changes", () => {
+  const { cat, page, press, fire, state, wait } = home();
+  fire(cat.part("[data-copy]"), "pointerover");
+  assert.equal(state.aim, true, "its own controls are the coin too");
+  state.held = false;
+  wait(300);
+  assert.equal(state.aim, false, "under a still mouse");
+  state.held = null;
+  wait(300);
+  assert.equal(state.aim, null);
+  state.held = false;
+  fire(cat.element, "pointerover");
+  fire(page, "pointerover");
+  assert.equal(state.aim, null, "off the coins");
+  fire(cat.element, "pointerover");
+  press.dispose();
+  assert.equal(state.aim, null);
 });
 
 test("Esc drops a held trade first and leaves only on the next press; an open menu keeps its Esc", () => {

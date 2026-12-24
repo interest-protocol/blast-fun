@@ -44,16 +44,16 @@ test("the wallet decides how far a buy climbs, and a short one never turns to an
   assert.equal(coin({ balances: { sui: "600000000", usdc: "9000000" } }).buy.covered, 2);
   assert.equal(coin({ balances: null }).buy.blocked, "Reading your balance");
   assert.equal(coin({ balances: { sui: "1", usdc: "9000000" } }).buy.blocked, "Not enough SUI");
-  assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Set a Buy preset first");
+  assert.equal(coin({ quick: { ...QUICK, amount: "" } }).buy.blocked, "Type an amount first");
 });
 
 test("a press holds only for the wallet, the coins and the slippage it was made with", () => {
-  const { terms } = coin();
-  assert.equal(coin({ tap: () => {} }).terms, terms);
+  const goesBy = (over?: Partial<Input>) => { const { terms, setting } = coin(over); return `${terms} ${setting}`; };
+  assert.equal(goesBy({ tap: () => {} }), goesBy());
   for (const over of [
-    { wallet: "0xother" }, { quick: { ...QUICK, pay: "usdc" } }, { quick: { ...QUICK, slippageBps: 500 } },
+    { wallet: "0xother" }, { quick: { ...QUICK, amount: "9" } }, { quick: { ...QUICK, pay: "usdc" } }, { quick: { ...QUICK, slippageBps: 500 } },
     { sell: { ...HELD, out: "USDC" } }, { sell: { ...HELD, slippagePct: 5 } },
-  ] satisfies readonly Partial<Input>[]) assert.notEqual(coin(over).terms, terms, JSON.stringify(over));
+  ] satisfies readonly Partial<Input>[]) assert.notEqual(goesBy(over), goesBy(), JSON.stringify(over));
   assert.equal(coin().sell.into, "SUI");
 });
 
@@ -70,6 +70,17 @@ test("a coin with a trade on its way, one not held and one that cannot trade her
   assert.equal(shown.buy.blocked, shown.sell.blocked);
   assert.ok(shown.buy.blocked);
   assert.equal(shown.coinType, coin().coinType, "it still shows a trade that is on its way");
+});
+
+test("a coin counts as not held only once a finished read of the wallet says so", () => {
+  const held = (sell: Input["sell"]) => coin({ sell }).held;
+  assert.equal(held({ ...HELD, known: true }), true);
+  assert.equal(held({ held: false, known: true, onSell: () => {} }), false);
+  // The wallet is still being read, or the read failed.
+  assert.equal(held({ held: false, onSell: () => {} }), null);
+  assert.equal(held({ held: false, known: false, onSell: () => {} }), null);
+  assert.equal(held(undefined), null);
+  assert.equal(coin({ sell: { held: false, known: true, onSell: () => {} } }).buy.blocked, undefined, "a gray coin can be bought");
 });
 
 test("a presale joins through its own sheet, with nothing to climb or sell", () => {

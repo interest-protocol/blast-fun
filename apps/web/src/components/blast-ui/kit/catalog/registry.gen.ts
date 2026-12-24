@@ -167,6 +167,7 @@ import blocksHomeBoardBoardSquare from "#web/components/blast-ui/blocks/home/boa
 import blocksHomeBoardBoardSquares from "#web/components/blast-ui/blocks/home/board/BoardSquares.example.tsx";
 import blocksHomeBoardBoardView from "#web/components/blast-ui/blocks/home/board/BoardView.example.tsx";
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
+import blocksHomeDesktopBlastModeBar from "#web/components/blast-ui/blocks/home/desktop/BlastModeBar.example.tsx";
 import blocksHomeDesktopBuyMode from "#web/components/blast-ui/blocks/home/desktop/BuyMode.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
@@ -424,6 +425,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeBoardBoardSquares, { component: "BoardSquares", path: "src/components/blast-ui/blocks/home/board/BoardSquares.tsx", layer: 3 }),
   ...withSource(blocksHomeBoardBoardView, { component: "BoardView", path: "src/components/blast-ui/blocks/home/board/BoardView.tsx", layer: 3 }),
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopBlastModeBar, { component: "BlastModeBar", path: "src/components/blast-ui/blocks/home/desktop/BlastModeBar.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopBuyMode, { component: "BuyMode", path: "src/components/blast-ui/blocks/home/desktop/BuyMode.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),

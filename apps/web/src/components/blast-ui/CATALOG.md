@@ -2189,6 +2189,19 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 | `bridge-phone-moving` | Phone wallet, Bridge: on the way | phone |
 | `bridge-phone-done` | Phone wallet, Bridge: arrived | phone |
 
+### BlastModeBar
+
+[blocks/home/desktop/BlastModeBar.tsx](blocks/home/desktop/BlastModeBar.tsx) · examples [blocks/home/desktop/BlastModeBar.example.tsx](blocks/home/desktop/BlastModeBar.example.tsx) · `/dev/ui#blocks/home/desktop/BlastModeBar`
+
+Stands in the dock's place while Blast mode is on: what each mouse button does, the amount and the coin it pays with, the trades on their way, and Exit.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `blast-mode-bar` | Blast mode's bar | desktop |
+| `blast-mode-bar-buy` | Blast mode's bar, a buy held to its second step | desktop |
+| `blast-mode-bar-sell` | Blast mode's bar, a sale held to its third step | desktop |
+| `blast-mode-bar-none` | Blast mode's bar over a coin you do not hold, with large balances | desktop |
+
 ### BuyMode
 
 [blocks/home/desktop/BuyMode.tsx](blocks/home/desktop/BuyMode.tsx) · examples [blocks/home/desktop/BuyMode.example.tsx](blocks/home/desktop/BuyMode.example.tsx) · `/dev/ui#blocks/home/desktop/BuyMode`
@@ -2199,6 +2212,7 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 | `buy-mode-cards` | Blast mode on cards | desktop |
 | `buy-mode-table` | Blast mode on the Trending table | desktop |
 | `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
+| `buy-mode-parts` | Blast mode, a trade on a coin's picture and under its name | desktop |
 
 ### DesktopCoinCard
 

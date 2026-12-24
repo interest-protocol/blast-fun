@@ -31,7 +31,8 @@ import { leadFigure, quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, typ
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
-import { BuyModeFace } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
@@ -83,7 +84,7 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
-        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
+        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
         {!buyMode && <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />}
         <BuyModeFace coin={buyMode} />
       </div>
@@ -142,7 +143,7 @@ function RowLinks({ coin }: Readonly<{ coin: DesktopCoin }>) {
  * ("Blast Cat / BCAT") and pushed Graduated rows to three lines (Jose, 2026-12-08); the link's
  * label and the coin page still say it. Graduated keeps its day chart and leaves out the age.
  */
-function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
+function CoinRow({ holderId, pop, buyMode, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ holderId?: string; pop?: TradePop | null; buyMode?: BuyModeCoin; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   const paid = usePaidCoin(coin.key);
   const progress = progressLead(lane === "graduating" || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
@@ -150,19 +151,21 @@ function CoinRow({ holderId, pop, coin, before, tick, arrived, lane, firstBuy }:
     <div className={clsx("k-row lr2", styles.row, arrived)} data-first-buy={firstBuy ? true : undefined}>
       <TradeFlash pop={pop} />
       <PreviewLink coin={coin} lane={lane} pop={pop} holderId={holderId} />
-      <span className={styles.tile} data-coin-tile="">
+      <span className={clsx(styles.tile, buyModeSlots.picture)} data-coin-tile="">
         <TileRing form="desktop" progress={graduated ? null : coin.progress} progressWord={coin.presale && "Raised"} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified || coin.verifiedCommunity ? <span className={styles.verified} data-coin-check=""><VerifiedMark community={coin.verifiedCommunity} href={coin.href} size="s" tip /></span> : null}
         {paid && <PaidMark coin={coin.name} className={styles.paid} />}
+        <BuyModePicture coin={buyMode} />
       </span>
-      <span className={clsx("k-row-main", styles.main)}>
+      <span className={clsx("k-row-main", styles.main, buyModeSlots.lines)}>
         <span className={clsx("lr2-l1", styles.line)}>
-          <b className={styles.ticker} data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /></b>
+          <b className={clsx(styles.ticker, buyModeSlots.name)} data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /></b>
           {coin.hot ? <HotTag form="desktop" href={coin.href} tip /> : null}
           <RowLinks coin={coin} />
         </span>
         <CoinMeta board lead={coin.presale ? <PresaleLead>{progress}</PresaleLead> : progress}
           pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (lane === "new" ? coin.age : null)} holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
+        <BuyModeWords coin={buyMode} />
       </span>
       {!coin.presale && <RowSignals coin={coin} />}
       <RowFigures before={before} coin={coin} pop={pop} tick={tick} />

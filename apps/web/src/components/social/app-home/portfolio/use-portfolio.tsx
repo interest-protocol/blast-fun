@@ -243,7 +243,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
-    const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%` });
+    const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%`, into: sellOut, iconUrl: coin.icon_url });
     const stop = (why: string) => {
       clearBusy(scopedKey);
       show("failed", why);
@@ -312,6 +312,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const quickSell: Portfolio["quickSell"] = source => typeof source === "string"
     ? sellControl(source) : sellControl(source.coin_type, source);
 
+  /** The wallet was read to the end: only then is a coin that is not in it one the trader does not hold. */
+  const walletKnown = owner !== null && confirmed !== null;
   const sellControl = (coinType: string, source?: AppHomeCoin): ReturnType<Portfolio["quickSell"]> => {
     const coin = held(coinType) ?? listed(coinType);
     const key = owner && coin ? saleKey(owner, coin.coin_type) : null;
@@ -329,6 +331,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       // A sale waiting on settlement keeps its Sell: a second press rechecks it and frees the reservation.
       held: available || pending,
+      known: walletKnown,
       pending,
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,

@@ -27,6 +27,7 @@ import { trendingShape, type TrendingWait } from "#web/components/blast-ui/block
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 
 import type { BuyModeCoin } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { BuyModeFace } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
@@ -76,6 +77,8 @@ export type DesktopListContext = Readonly<{
   quickSell: (row: AppHomeCoin) => QuickSellControl;
   /** The wallet that trades while Buy mode is on; null while it is off. */
   buyMode: string | null;
+  /** The bar's amount is being typed and is no amount yet: Buy mode buys nothing, never the amount before it. */
+  blank?: boolean;
 }>;
 
 type CoinContext = DesktopListContext & Readonly<{
@@ -102,7 +105,7 @@ function coinNode(row: AppHomeCoin, view: DesktopView, context: CoinContext): Re
   return <DesktopBuyCoin key={homeCoinKey(row)} {...context} row={row} view={view} />;
 }
 
-function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: CoinContext & Readonly<{ row: AppHomeCoin; view: DesktopView }>): ReactNode {
+function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, blank, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: CoinContext & Readonly<{ row: AppHomeCoin; view: DesktopView }>): ReactNode {
   const { busy } = useCoinBuy(home.quickBuys, homeCoinKey(row));
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
@@ -114,7 +117,7 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
     // A held place is inert but keeps its look, as on the phone.
     quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
-    buyMode: buyModeOf({ home, nowMs, trading, balances, buyMode }, { inactive, key: coin.key, coinType: coin.address, symbol: coin.symbol, href: coin.href, row, buying: busy, sell, tap: (picked) => tap(picked, coin, false) }),
+    buyMode: buyModeOf({ home, nowMs, trading, balances, buyMode, blank }, { inactive, key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, sell, tap: (picked) => tap(picked, coin, false) }),
   };
   return view === "grid"
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
@@ -123,16 +126,17 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
       holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} live={figures} />} />;
 }
 
-type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "coinType" | "symbol" | "href" | "row" | "buying" | "sell" | "tap"> & Readonly<{ inactive?: boolean }>;
+type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "coinType" | "symbol" | "logo" | "href" | "row" | "buying" | "sell" | "tap"> & Readonly<{ inactive?: boolean }>;
 
 /** What a press on this coin does while Buy mode is on. A held place whose coin left keeps its face, which trades nothing. */
-function buyModeOf({ buyMode, home, nowMs, trading, balances }: Pick<DesktopListContext, "buyMode" | "home" | "nowMs" | "trading" | "balances">, { inactive, row, ...coin }: BuyModeRow): BuyModeCoin | undefined {
-  return buyMode !== null ? buyModeCoin({ ...coin, row: inactive ? null : row, wallet: buyMode, quick: home.quick, nowMs, trading, balances }) : undefined;
+function buyModeOf({ buyMode, blank, home, nowMs, trading, balances }: Pick<DesktopListContext, "buyMode" | "blank" | "home" | "nowMs" | "trading" | "balances">, { inactive, row, ...coin }: BuyModeRow): BuyModeCoin | undefined {
+  const quick = blank ? { ...home.quick, amount: "" } : home.quick;
+  return buyMode !== null ? buyModeCoin({ ...coin, row: inactive ? null : row, wallet: buyMode, quick, nowMs, trading, balances }) : undefined;
 }
 
 /** A coin the list can show but not trade: in Buy mode it says so instead of opening. */
-function shownOnly(context: DesktopListContext, { key, address, symbol, href }: DesktopCoin): BuyModeCoin | undefined {
-  return buyModeOf(context, { key, coinType: address, symbol, href, row: null, buying: false, sell: undefined, tap: () => {} });
+function shownOnly(context: DesktopListContext, { key, address, symbol, logo, href }: DesktopCoin): BuyModeCoin | undefined {
+  return buyModeOf(context, { key, coinType: address, symbol, logo, href, row: null, buying: false, sell: undefined, tap: () => {} });
 }
 
 /** One coin's Buy mode, for a card with no buy button of its own: the Top 10. */
@@ -140,7 +144,7 @@ export function CoinTrade({ ctx, row, inactive }: Readonly<{ ctx: DesktopListCon
   const coin = { key: homeCoinKey(row), symbol: row.symbol, href: homeCoinHref(row) ?? coinPagePath(row.coin_type) };
   const { busy } = useCoinBuy(ctx.home.quickBuys, coin.key);
   const sells = sellable(rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances));
-  return <BuyModeFace coin={buyModeOf(ctx, { ...coin, coinType: row.coin_type, inactive, row, buying: busy, sell: sells ? ctx.quickSell(row) : undefined, tap: (picked) => ctx.tap(picked, coin, false) })} />;
+  return <BuyModeFace coin={buyModeOf(ctx, { ...coin, coinType: row.coin_type, logo: coinBrand(row.coin_type)?.src ?? row.icon_url, inactive, row, buying: busy, sell: sells ? ctx.quickSell(row) : undefined, tap: (picked) => ctx.tap(picked, coin, false) })} />;
 }
 
 type Board = ReturnType<typeof useHomeBoard>;
@@ -558,7 +562,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
         quickBuy: buy?.pill ?? null, busy, pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
       }),
       quickSell,
-      buyMode: buyModeOf(ctx, { key: coin.key, coinType: coin.address, symbol: coin.symbol, href: coin.href, row, buying: busy, sell: quickSell, tap: (picked) => ctx.tap(picked, coin, false) }),
+      buyMode: buyModeOf(ctx, { key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, sell: quickSell, tap: (picked) => ctx.tap(picked, coin, false) }),
     };
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);

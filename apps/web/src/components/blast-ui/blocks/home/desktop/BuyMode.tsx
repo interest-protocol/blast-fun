@@ -1,15 +1,15 @@
 "use client";
 
-import { use, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useStore, type StoreApi } from "zustand";
+import clsx from "clsx";
+import { use, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-import { newestTradeOf, ownTradeOf, ownTrades } from "#web/components/blast-feel/trade-show.ts";
+import { ownTradeOf, ownTrades, useJustTraded, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
-import { useIsMac } from "../../../platform.ts";
+import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { Tile } from "../../../kit/Tile.tsx";
 import { usePaidCoin } from "../PaidMark.tsx";
-import { BUY_MODE_COIN, ownTradeView, pressedCoin, type BuyModeCoin, type BuyModeNews, type BuyModeView } from "./buy-mode.ts";
+import { BUY_MODE_COIN, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
 
@@ -34,16 +34,29 @@ function standsAt(root: Element): Readonly<{ left: number; top: number }> {
   return { left, top };
 }
 
+type Look = Readonly<{ is: "hold" | "wait" | "done" | "note" | "failed"; side?: "buy" | "sell"; step?: number; covers?: NonNullable<BuyModeView> }>;
+
+/** The press comes first, then the trade. Only what must be read covers the coin: a trade on its way leaves the figures in sight. */
+function lookOf(says: BuyModeView, trade: OwnTrade | undefined): Look | null {
+  if (says) return "note" in says ? { is: "note", covers: says } : { is: "hold", side: says.side, step: says.step, covers: says };
+  if (!trade) return null;
+  const { side, end } = trade;
+  if (end && end !== "confirmed") return { is: "failed", side, covers: ownTradeView(trade) };
+  return { is: end ? "done" : "wait", side };
+}
+
 function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyModeRegister }>) {
   const element = useRef<HTMLSpanElement>(null);
-  const latest = useRef(coin);
   const [says, setSays] = useState<BuyModeView>(null);
-  const trade = useStore(ownTrades, (trades) => ownTradeOf(trades, coin.wallet, coin.coinType));
-  // A slow trade gives the coin its face back, and keeps only the light.
-  const view = says ?? (trade && !trade.late ? ownTradeView(trade) : null);
+  const trade = useOwnTrade(coin.wallet, coin.coinType);
+  // The wallet as it was read does not know a trade of a moment ago.
+  const traded = useJustTraded(coin.wallet, coin.coinType);
+  const held = coin.held === null ? null : traded ?? coin.held;
+  const latest = useRef(coin);
+  const look = lookOf(says, trade);
   useLayoutEffect(() => {
-    latest.current = coin;
-  }, [coin]);
+    latest.current = { ...coin, held };
+  }, [coin, held]);
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
     if (!root) return;
@@ -51,13 +64,20 @@ function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyMod
     const remove = register(root, { coin: now, box: () => standsAt(root), show: setSays });
     return () => {
       remove();
-      root.removeAttribute(BUY_MODE_COIN);
+      for (const name of [BUY_MODE_COIN, "data-held", "data-own-trade"]) root.removeAttribute(name);
     };
   }, [register]);
-  const buys = !coin.buy.blocked;
-  useLayoutEffect(() => element.current?.parentElement?.setAttribute(BUY_MODE_COIN, buys ? "buys" : ""), [buys]);
-  // What a trade or a note covers cannot be pressed, with the keyboard either.
-  const covered = view !== null;
+  const marks = { [BUY_MODE_COIN]: coin.buy.blocked ? "" : "buys", "data-held": held === false ? "no" : null, "data-own-trade": trade && tradeIs(trade) };
+  // The coin around it is not this component's to draw, and its picture and name follow these.
+  useLayoutEffect(() => {
+    const root = element.current?.parentElement;
+    for (const [name, value] of Object.entries(marks)) {
+      if (value == null) root?.removeAttribute(name);
+      else root?.setAttribute(name, value);
+    }
+  });
+  // What the words cover cannot be pressed, with the keyboard either.
+  const covered = look?.covers !== undefined;
   useLayoutEffect(() => {
     if (!covered) return;
     const under = [...element.current?.parentElement?.children ?? []].filter((node) => node !== element.current && !node.hasAttribute("inert"));
@@ -66,81 +86,83 @@ function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyMod
       for (const node of under) node.removeAttribute("inert");
     };
   }, [covered]);
-  return <span aria-hidden="true" className={styles.face} data-buy-mode-face="" ref={element}>
-    <FaceText symbol={coin.symbol} view={view} />
-    {trade && !trade.end && <span className={styles.light} data-side={trade.side}><i /><i /></span>}
+  return <span aria-hidden="true" className={styles.face} data-buy-mode-face="" data-is={look?.is} data-side={look?.side} data-step={look?.step} ref={element}>
+    <i className={styles.halo} />
+    <i className={styles.cover} />
+    <i className={styles.fill} />
+    <i className={styles.beam} />
+    <i className={styles.ring} />
+    {look?.covers && <Say coin={coin} held={held} view={look.covers} />}
   </span>;
 }
 
-/** Whatever covers the coin names it. */
-function FaceText({ symbol, view }: Readonly<{ symbol: string; view: BuyModeView }>) {
+/** Which way a hold takes the colour of the picture: a coin nobody holds yet gets it, a coin being sold loses it. */
+function grayOf(view: NonNullable<BuyModeView>, held: boolean | null): "leaves" | "comes" | undefined {
+  if ("note" in view) return undefined;
+  if (view.side === "sell") return "comes";
+  return held === false ? "leaves" : undefined;
+}
+
+/** Whatever covers the coin shows its picture, so it is clear which coin it is about. */
+function Say({ coin, held, view }: Readonly<{ coin: BuyModeCoin; held: boolean | null; view: NonNullable<BuyModeView> }>) {
   const hydrated = useHydrated();
-  if (!view) return null;
-  if ("note" in view) return <span className={styles.shown} data-is={view.failed && "failed"}>
-    <span className={styles.note}>{view.note}</span>
-    <span className={styles.steps}><b>{symbol}</b></span>
-  </span>;
-  return <span className={styles.shown} data-is={view.is} data-side={view.side}>
-    <span className={styles.amount} style={hydrated ? { "--letters": view.text.length } as CSSProperties : undefined}>{view.text}</span>
-    <span className={styles.steps}>
-      <b>{coinLine(symbol, view.into)}</b>
-      {view.steps > 1 && Array.from({ length: view.steps }, (_, at) => <i data-on={at <= view.step || undefined} key={at} />)}
-    </span>
-  </span>;
+  const picture = <span className={styles.big} data-gray={grayOf(view, held)}><Tile className={styles.tile} decorative face src={coin.logo} symbol={coin.symbol} toneKey={coin.key} /></span>;
+  if ("note" in view) return <span className={styles.say}>{picture}<span className={styles.note}>{view.note}</span></span>;
+  // The mark of the pay coin takes the room of two letters.
+  return <span className={styles.say} style={hydrated ? { "--letters": view.text.length } as CSSProperties : undefined}>{picture}<Words view={view} /></span>;
 }
 
-function coinLine(symbol: string, into?: string): string {
-  return into ? `${symbol} for ${into}` : symbol;
-}
-
-/** What a coin says, in one line: "Sell 50% · CAT for SUI". */
-function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
-  if (!("note" in view)) return `${view.text} · ${coinLine(symbol, view.into)}`;
-  return view.note.endsWith(symbol) ? view.note : `${view.note} · ${symbol}`;
-}
-
-type BuyModeBarProps = Readonly<{
-  on: boolean;
-  news: StoreApi<BuyModeNews>;
-  /** The wallet whose trades the bar repeats, "" while it is not known. */
-  wallet: string;
-  amount: string;
-  coin: string;
-  onExit: () => void;
-}>;
-
-/** Says the mode is on and how to leave it: a pink frame around the window and a bar above the dock, which also repeats the trade being held or on its way. */
-export function BuyModeBar({ on, news, wallet, amount, coin, onExit }: BuyModeBarProps) {
-  const mac = useIsMac();
-  // On the page itself, for the toasts: Firefox 111 to 120 has no `:has()`.
-  useLayoutEffect(() => {
-    document.documentElement.toggleAttribute("data-buy-mode", on);
-    return () => document.documentElement.removeAttribute("data-buy-mode");
-  }, [on]);
-  if (!on) return null;
+function Words({ view }: Readonly<{ view: Exclude<BuyModeView, null | { note: string }> }>) {
+  const { verb, pay, figure } = tradeWords(view);
   return <>
-    <div aria-hidden="true" className={styles.frame} />
-    <div className={styles.place}>
-      <div aria-label="Blast mode" className={styles.bar} role="group">
-        <strong className={styles.name}><BoltIcon />Blast mode</strong>
-        <BarText news={news} wallet={wallet}>
-          <span><b>Click</b> buys {amount ? `${amount} ${coin}` : "your preset"}</span>
-          <span>{mac ? <><b>Two fingers</b> or <b>Control + click</b></> : <b>Right click</b>} sells 25%</span>
-          <span className={styles.more}><b>Hold</b> for more</span>
-        </BarText>
-        <KitButton aria-keyshortcuts="Escape" hotkey="Esc" onClick={onExit} size="sm" variant="primary">Exit</KitButton>
-      </div>
-    </div>
+    <b>{verb}</b>
+    {pay && <PayLogo coin={pay} />}
+    {figure && <b>{figure}</b>}
   </>;
 }
 
-/** The hints keep their room while the news stands over them, so Exit never moves. */
-function BarText({ news, wallet, children }: Readonly<{ news: StoreApi<BuyModeNews>; wallet: string; children: ReactNode }>) {
-  const pressed = useStore(news);
-  const trade = useStore(ownTrades, (trades) => newestTradeOf(trades, wallet));
-  const now = pressed ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
-  return <span className={styles.says}>
-    <span className={styles.hints} data-covered={now ? "" : undefined}>{children}</span>
-    <span className={styles.news} role="status">{now && newsLine(now)}</span>
+/** The pay coin's own mark on a small dark disc, which keeps it clear on every colour. */
+export function PayLogo({ coin, className }: Readonly<{ coin: PayCoin; className?: string }>) {
+  // eslint-disable-next-line @next/next/no-img-element -- a local static icon at a fixed size
+  return <span className={clsx(styles.logo, className)}><img alt="" height={16} src={PAY_COIN_ICON[coin]} width={16} /></span>;
+}
+
+/** The light that runs round a coin's picture while its trade is on its way, in the `--tone` around it. */
+export function TradeSpin() {
+  return <i className={styles.spin} />;
+}
+
+/** A trade on its way, or just done, as the parts of a coin show it; null when they show nothing. */
+function tradeIs({ end }: OwnTrade): "wait" | "done" | null {
+  if (!end) return "wait";
+  return end === "confirmed" ? "done" : null;
+}
+
+type TradeOf = Readonly<{ coin: Pick<BuyModeCoin, "wallet" | "coinType"> | undefined }>;
+
+function useShownTrade(coin: TradeOf["coin"]) {
+  const trade = useOwnTrade(coin?.wallet ?? "", coin?.coinType ?? "");
+  const is = trade && tradeIs(trade);
+  return coin && trade && is ? { trade, is } : null;
+}
+
+/** On the coin's picture (`buyModeSlots.picture`): a light runs round it for as long as its trade is on its way; then a bought coin jumps, and a sold one gets the coin it was paid in. */
+export function BuyModePicture({ coin }: TradeOf) {
+  const shown = useShownTrade(coin);
+  if (!shown) return null;
+  const { trade: { id, side, into }, is } = shown;
+  return <span aria-hidden="true" className={styles.over} data-is={is} data-side={side} key={`${id},${is}`}>
+    {is === "wait" && <TradeSpin />}
+    {is === "done" && <i className={styles.wave} />}
+    {is === "done" && side === "buy" && <span className={styles.bolts}>{Array.from({ length: 6 }, (_, at) => <BoltIcon key={at} />)}</span>}
+    {is === "done" && side === "sell" && (into === "SUI" || into === "USDC") && <PayLogo className={styles.paid} coin={into} />}
   </span>;
+}
+
+/** The last thing in the coin's lines (`buyModeSlots.lines`): "Buying 2 SUI" in the place of everything under its name. */
+export function BuyModeWords({ coin }: TradeOf) {
+  const shown = useShownTrade(coin);
+  const view = shown && ownTradeView(shown.trade);
+  if (!view || "note" in view) return null;
+  return <span aria-hidden="true" className={styles.words} data-is={shown.is} data-side={view.side}><Words view={view} /></span>;
 }

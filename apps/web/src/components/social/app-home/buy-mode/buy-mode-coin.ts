@@ -24,7 +24,7 @@ function times(amount: string, by: string): string {
 function whyNoBuy({ amount, coin, enough }: RowBuy["pill"], busy: boolean, read: boolean): string | undefined {
   if (busy) return ON_ITS_WAY;
   if (!read) return "Reading your balance";
-  if (!amount) return "Set a Buy preset first";
+  if (!amount) return "Type an amount first";
   // The ⚡ may pay a short buy from another coin. Here the coin says "Buy 2 SUI", so a wallet known to be short is told.
   return enough ? undefined : `Not enough ${coin}`;
 }
@@ -40,10 +40,11 @@ function whyNoSell(symbol: string, sell: QuickSellControl | undefined, busy: boo
  * One coin's two buttons in Buy mode, on the paths its own ⚡ and Sell use (`tap`, `sell.onSell`). `row` is null
  * for a coin the list can only show: it trades nothing and says so, rather than opening under a click meant to buy.
  */
-export function buyModeCoin({ key, coinType, symbol, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
+export function buyModeCoin({ key, coinType, symbol, logo, href, wallet, row, quick, nowMs, trading, balances, buying, sell, tap }: Readonly<{
   key: string;
   coinType: string;
   symbol: string;
+  logo?: string | null;
   href: string;
   /** The wallet that signs, "" while it is not known. */
   wallet: string;
@@ -58,7 +59,9 @@ export function buyModeCoin({ key, coinType, symbol, href, wallet, row, quick, n
 }>): BuyModeCoin {
   const buyOf = (by: string) => row && rowBuy(row, by === "1" ? quick : { ...quick, amount: times(quick.amount, by) }, nowMs, trading, balances);
   const first = buyOf("1");
-  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, href, wallet, terms: [wallet, quick.pay, quick.amount, quick.slippageBps, sell?.out, sell?.slippagePct].join() };
+  // A coin is not held only once a finished read says so: `held` is also false while the wallet is still being read.
+  const held = sell?.known ? Boolean(sell.held) : null;
+  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), setting: [quick.amount, quick.pay, sell?.out].join() };
   if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
   if (!wallet) return { ...coin, buy: nothing(GETTING_READY), sell: nothing(GETTING_READY) };
   const busy = buying || Boolean(sell?.busy);

@@ -4,6 +4,7 @@
  */
 
 import { forgetTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import type { PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
 /** What one mouse button does on a coin. */
@@ -24,12 +25,17 @@ export type BuyModeCoin = Readonly<{
   /** The coin's type, which the trader's own trades go by, "" for a coin the list can only show. */
   coinType: string;
   symbol: string;
+  logo?: string | null;
+  /** The wallet holds some. Null while nobody read the wallet to the end: such a coin is never gray. */
+  held: boolean | null;
   /** The coin's page: a link there is the coin itself, not a control of its own. */
   href: string;
   /** The wallet that trades, "" while it is not known. */
   wallet: string;
-  /** Everything else a trade stands on (wallet, coin to pay with, slippage). A press trades only while it stays the same. */
+  /** What else a trade stands on (wallet, slippage). A press trades only while this and `setting` stay the same, and not right after this changed. */
   terms: string;
+  /** The amount and the pay coin. The trader sets them in the bar on the way to a coin, so the next click counts at once. */
+  setting: string;
   buy: BuyModeSide;
   sell: BuyModeSide;
   /** Takes away why the last trade failed. While there is one, a press does only that: it was made on the words. */
@@ -45,12 +51,33 @@ export type BuyModeView =
 const UNDERWAY = { buy: "Buying", sell: "Selling" } as const;
 const DONE = { buy: "Bought", sell: "Sold" } as const;
 
-/** The trader's own trade, from the press to its answer: "Buying 2 SUI", then "Bought 2 SUI" or why nobody saw it done. */
-export function ownTradeView({ side, amount, end, why = "" }: OwnTrade): NonNullable<BuyModeView> {
+/** The trader's own trade, from the press to its answer: "Buying 2 SUI", "Still buying 2 SUI", then "Bought 2 SUI" or why nobody saw it done. */
+export function ownTradeView({ side, amount, into, end, late, why = "" }: OwnTrade): NonNullable<BuyModeView> {
   // Nobody saw it done: it failed, or nobody could say.
   if (end && end !== "confirmed") return { note: splitDiagnostic(why).text, failed: true };
-  const [words, is] = end ? [DONE, "done" as const] : [UNDERWAY, "underway" as const];
-  return { side, text: `${words[side]} ${amount}`, step: 0, steps: 1, is };
+  const shown = { side, into, step: 0, steps: 1 };
+  if (end) return { ...shown, text: `${DONE[side]} ${amount}`, is: "done" };
+  const verb = late ? `Still ${UNDERWAY[side].toLowerCase()}` : UNDERWAY[side];
+  return { ...shown, text: `${verb} ${amount}`, is: "underway" };
+}
+
+const PAID = /^(.+) (\S+) (SUI|USDC)$/;
+
+/** A trade's words as they are drawn: the pay coin's own mark stands in the place of its name. */
+export function tradeWords({ text, into, is }: Exclude<BuyModeView, null | { note: string }>): Readonly<{ verb: string; pay?: PayCoin; figure?: string }> {
+  const [, verb, figure, pay] = PAID.exec(text) ?? [];
+  if (verb) return { verb, figure, pay: pay as PayCoin };
+  return is === "done" && into ? { verb: `${text} for`, pay: into as PayCoin } : { verb: text };
+}
+
+function coinLine(symbol: string, into?: string): string {
+  return into ? `${symbol} for ${into}` : symbol;
+}
+
+/** What a coin says, in one line: "Sell 50% · CAT for SUI". */
+export function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
+  if (!("note" in view)) return `${view.text} · ${coinLine(symbol, view.into)}`;
+  return view.note.endsWith(symbol) ? view.note : `${view.note} · ${symbol}`;
 }
 
 /**
@@ -73,7 +100,7 @@ export type BuyModeFaceHandle = Readonly<{
   show: (view: BuyModeView) => void;
 }>;
 
-/** The coin being pressed and what it shows, for the bar that says it aloud. */
+/** The coin being pressed and what it shows, for the bar that follows it. */
 export type BuyModeNews = Readonly<{ symbol: string; view: NonNullable<BuyModeView> }> | null;
 
 /** Marks a whole coin that takes presses. */

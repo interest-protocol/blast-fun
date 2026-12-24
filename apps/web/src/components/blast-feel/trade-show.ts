@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 /**
@@ -19,17 +20,20 @@ export type ShownTrade = Readonly<{
   wallet: string;
   /** How much, in the button's own words: "2 SUI", "25%". */
   amount: string;
+  /** What a sale pays out in: "SUI". */
+  into?: string;
+  iconUrl?: string | null;
 }>;
 
-/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to give the coin its face back. */
+/** One trade as it stands. `end` is null while it is on its way; `late` once that takes long enough to say so. */
 export type OwnTrade = ShownTrade & Readonly<{ id: number; end: TradeEnd | null; why?: string; late: boolean }>;
 
-/** A trade slower than this leaves only its light on the coin. */
-export const LATE_MS = 8_000;
+/** A trade slower than this says "Still buying". */
+export const LATE_MS = 5_000;
 /** Still open after this, nobody is waiting for the answer any more: the toast has it. */
 export const LONGEST_MS = 90_000;
 /** How long "Bought 2 SUI" stays on the coin. */
-export const DONE_MS = 1_600;
+export const DONE_MS = 2_600;
 /** How long a reason does: there is more to read. */
 export const REASON_MS = 5_000;
 
@@ -44,9 +48,35 @@ export function ownTradeOf(trades: Trades, wallet: string, coin: string): OwnTra
   return trades.get(keyOf(wallet, coin));
 }
 
-/** The wallet's newest trade still shown. */
-export function newestTradeOf(trades: Trades, wallet: string): OwnTrade | undefined {
-  return [...trades.values()].findLast((trade) => trade.wallet === wallet);
+/** The trade a coin shows now. */
+export function useOwnTrade(wallet: string, coin: string): OwnTrade | undefined {
+  return useStore(ownTrades, (trades) => ownTradeOf(trades, wallet, coin));
+}
+
+/** Every trade of the wallet still shown, the newest last. */
+export function useOwnTrades(wallet: string): readonly OwnTrade[] {
+  const trades = useStore(ownTrades, (all) => all);
+  return [...trades.values()].filter((trade) => trade.wallet === wallet);
+}
+
+/** The wallet has been read again by then. */
+export const READ_AGAIN_MS = 60_000;
+
+/** What a trade just did to a coin: bought is held, sold to the last one is not. The wallet as it was read may not know yet. */
+const justTraded = createStore<ReadonlyMap<string, Readonly<{ id: number; held: boolean }>>>()(() => new Map());
+
+/** Whether the wallet holds the coin by its last confirmed trade, null when no trade of the last moments says so. */
+export function useJustTraded(wallet: string, coin: string): boolean | null {
+  return useStore(justTraded, (coins) => coins.get(keyOf(wallet, coin))?.held ?? null);
+}
+
+function rememberTraded({ side, amount }: ShownTrade, key: string, id: number): void {
+  if (side === "sell" && amount !== "100%") return;
+  justTraded.setState(new Map(justTraded.getState()).set(key, { id, held: side === "buy" }), true);
+  setTimeout(() => {
+    const coins = new Map(justTraded.getState());
+    if (coins.get(key)?.id === id && coins.delete(key)) justTraded.setState(coins, true);
+  }, READ_AGAIN_MS);
 }
 
 /** Takes a trade off its coin, unless a newer one stands there. */
@@ -81,8 +111,10 @@ export function showTrade(shown: ShownTrade): TradeShow {
     if (over) return;
     over = true;
     for (const timer of timers) clearTimeout(timer);
-    if (how === "confirmed") change({ end: how, late: false });
-    else change(why ? { end: how, why, late: false } : null);
+    if (how === "confirmed") {
+      rememberTraded(shown, key, id);
+      change({ end: how, late: false });
+    } else change(why ? { end: how, why, late: false } : null);
     setTimeout(() => change(null), how === "confirmed" ? DONE_MS : REASON_MS);
   };
   const timers = [setTimeout(() => change({ late: true }), LATE_MS), setTimeout(() => end("unknown"), LONGEST_MS)];
