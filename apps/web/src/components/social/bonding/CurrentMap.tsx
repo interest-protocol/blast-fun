@@ -14,19 +14,36 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 
-/** Mounted only on the visible map after both history reads return not found. */
-export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; units: LinkedUnits }>) {
-  const read = useQuery({
+function useMapHolders(coinType: string, enabled: boolean) {
+  return useQuery({
+    enabled,
     queryKey: [...queryKeys.home.all, "map-balances", coinType, HOME_HOLDERS_MAX],
     queryFn: async ({ signal }) => {
       const page = await fetchCoinHolders(coinType, signal, { limit: HOME_HOLDERS_MAX });
       if (page.coin_type !== coinType) throw new Error("Holders unavailable");
       return page;
     },
+    // A reopened map asks again: the count can have ended meanwhile.
+    staleTime: 0,
     gcTime: 0,
     retry: false,
-    refetchInterval: query => pollInterval(60_000, query),
+    refetchInterval: query => enabled ? pollInterval(60_000, query) : false,
   }, useAppQueryClient());
+}
+
+/**
+ * Whether a listed coin's first holder count still runs, or its holders are being read for the first time.
+ * For a map whose links read brought none: until the count is in, that is the reason, not a failure.
+ */
+export function useCountingHolders(coinType: string, enabled: boolean): boolean {
+  const asks = enabled && countsHolders(coinType);
+  const read = useMapHolders(coinType, asks);
+  return asks && (read.data ? !read.data.holders.length : read.isFetching && !read.isFetched);
+}
+
+/** Mounted on the visible map while the coin's holders are counted, or after both history reads return not found. */
+export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; units: LinkedUnits }>) {
+  const read = useMapHolders(coinType, true);
   if (read.isError) return <EmptyState role="alert" title="Holders couldn’t load"
     action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
   if (!read.data) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
