@@ -135,7 +135,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const note = page.getByText("The 500 SUI minimum", { exact: true });
     await page.getByText("The Pyth SUI price", { exact: true }).waitFor();
     await choosePair(page, "LEAF");
-    // Sized from the live price, so each pair opens at $1,300 of market cap.
+    // Sized from the live price, so each pair opens at the same $1,300 of FDV.
     await page.getByText("The live LEAF price", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "6040");
     await choosePair(page, "OLDIE");

@@ -12,7 +12,7 @@
 .summary > div {
   display: grid;
   min-width: 0;
-  /* Keep the two FDVs level with the first amount when a second currency wraps. */
+  /* Keep the other two amounts level with the first when a second currency wraps. */
   grid-row: span 2;
   grid-template-rows: subgrid;
   overflow-wrap: anywhere;
@@ -34,10 +34,6 @@
 .path { display: grid; grid-template-columns: minmax(0, 1fr); padding-block-end: 1rem; }
 .summary[data-path] { padding-block-end: .5rem; }
 .summary[data-path] dd { font-size: 1.5rem; line-height: 2rem; font-weight: 650; }
-.move [data-lower] { color: var(--warn); }
-button.move { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
-button.move::after { content: ""; position: absolute; inset: -.75rem -.5rem; }
-button.move:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 /* A coin amount says its coin: smaller than the figure, and on its line where there is room. */
 .coin { color: var(--muted); font-size: .8125rem; font-weight: 500; letter-spacing: normal; }
 .summary dd > span[title] {

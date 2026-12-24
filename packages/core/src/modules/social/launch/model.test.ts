@@ -11,7 +11,6 @@ import {
   blankLaunchDraft,
   launchMaxAmount,
   LAUNCH_CURVE_SHAPE,
-  LAUNCH_DEFAULT_START_MARKET_CAP_USD,
   launchDefaultAmounts,
   launchFigures,
   launchArguments,
@@ -80,10 +79,10 @@ test("the default split is the largest curve share whose pool opens at the curve
   const curve = Math.round(available / (1 + ratio));
   const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
   assert.deepEqual([blank.curve_bps, blank.pool_bps], [curve, available - curve]);
-  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve, $1.3K to about $19K");
+  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs 14.7 times on the curve, about $1K to $15K of market cap");
 });
 
-test("each raise coin opens at $1,300 of market cap at its live price, never past four places", () => {
+test("each raise coin opens near $1,020 of market cap at its live price and graduates at $15K, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, listedType("vaultBTC")],
@@ -104,8 +103,9 @@ test("each raise coin opens at $1,300 of market cap at its live price, never pas
     const { curve, dex } = valuations(draft, rules);
     assert.ok(Math.abs(dex - curve) / curve < 0.001, `${quote}: pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
     const figures = launchFigures(draft, rules)!;
-    assert.ok(Math.abs(figures.opening * usd / LAUNCH_DEFAULT_START_MARKET_CAP_USD - 1) < 0.01, `${quote}: opens at $${figures.opening * usd}`);
-    assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
+    for (const [cap, want] of [[figures.opening, 1_022], [figures.terminal, 15_020], [figures.pool, 15_020]] as const) {
+      assert.ok(Math.abs(cap * usd / want - 1) < 0.01, `${quote}: $${cap * usd}, not about $${want}`);
+    }
   }
   assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
 });
@@ -177,11 +177,13 @@ test("legacy stored drafts preserve their old pool allocation while incoming dra
   assert.throws(() => parseStoredLaunchDraft({ ...legacy, extra: true }, RULES), LaunchDraftShapeError);
 });
 
-test("unsold coins leave the pool market cap the same way, burned or locked", () => {
+test("a market cap leaves out the coins the curve can never sell from the first trade on, burned or locked", () => {
+  // Half the coins are on the curve and half of those never leave it: three quarters of the FDV, at every step.
   const draft = finished({ curve_bps: 5_000, pool_bps: 2_000, virtual_quote: 1_000, graduation_target: 1_000 });
-  const [burned, locked] = [true, false].map((burnable) => launchFigures({ ...draft, burnable }, RULES)!);
-  assert.equal(burned!.pool, locked!.pool);
-  assert.ok(locked!.pool < locked!.poolAtCurveSupply, "neither counts the tokens nobody can sell");
+  for (const burnable of [true, false]) {
+    const { opening, terminal, pool } = launchFigures({ ...draft, burnable }, RULES)!;
+    assert.deepEqual([opening, terminal, pool], [1_500, 6_000, 3_693.75]);
+  }
 });
 
 test("the pool's market cap is what two real graduations opened at", () => {

@@ -1,7 +1,8 @@
 import { exactAtoms, exactDecimal, exactText, multiplyExact, numShortExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
-import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import type { CoinPage, CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
+import { launchMarketCaps } from "@blast/core/modules/social/launch/model.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { coinIdentity, pageLifecycle, sectionData } from "#web/components/launchpad/coin/coin-view.ts";
 import { launchLink } from "#web/lib/coin-link.ts";
@@ -18,9 +19,8 @@ export type CoinShareInput = Readonly<{
   quoteDecimals: number | null;
   lifecycle: string | null | undefined;
   progress: number | null;
-  /** Valuations at the first trade and when the curve fills, in quote atoms (the SDK's launch economics). */
-  opening: bigint | null;
-  terminal: bigint | null;
+  /** The curve it launched on, for the market caps at its first trade and as its curve fills; null without one. */
+  curve: CurveRead | null;
   economics: MarketEconomics | null | undefined;
   /** The latest price the page shows, in quote atoms per token atom; null when it shows none. */
   price: string | null | undefined;
@@ -56,24 +56,25 @@ function stage(lifecycle: string | null | undefined, curve: boolean): CoinShareM
 
 /** The card's facts from the page's own reads: no request of its own. */
 export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
-  const { page, coinType, quoteSymbol, quoteDecimals, economics } = input;
+  const { page, coinType, curve, quoteSymbol, quoteDecimals, economics } = input;
   if (!coinType || !page.confirmed) return null;
   const rate = exactDecimal(input.rate) ?? null;
+  const caps = curve?.economics ? launchMarketCaps(curve.economics, Number(curve.launch.economics.inputs.memeDecimals)) : null;
   // The coins in circulation, as the page headline counts them.
   const now = fdvInQuote(input.price ?? null, economics?.supply, economics?.inputs.quoteDecimals);
-  const atoms = (value: bigint | null) => value === null || quoteDecimals === null ? null : exactAtoms(value, quoteDecimals);
+  const atoms = (value: bigint | undefined) => value === undefined || quoteDecimals === null ? null : exactAtoms(value, quoteDecimals);
   return {
     coinType,
     iconUrl: input.iconUrl,
     symbol: input.symbol,
     name: input.name,
     quote: quoteSymbol && quoteSymbol !== "SUI" ? quoteSymbol : null,
-    stage: stage(input.lifecycle, input.opening !== null || input.terminal !== null),
+    stage: stage(input.lifecycle, caps !== null),
     cap: capText(now, rate, quoteSymbol),
     capPending: input.capPending,
     ownTrade: input.ownTrade,
-    start: capText(atoms(input.opening), rate, quoteSymbol),
-    end: capText(atoms(input.terminal), rate, quoteSymbol),
+    start: capText(atoms(caps?.opening), rate, quoteSymbol),
+    end: capText(atoms(caps?.terminal), rate, quoteSymbol),
     progress: input.progress,
     sellBurnBps: curveSellBurnBps(page, input.lifecycle),
     note: shortNote(input.description),
@@ -99,7 +100,6 @@ export function coinShareFromPage(
   return coinShareModel({
     page, coinType: identity.coinType, ...coin, quoteSymbol: identity.quoteSymbol, quoteDecimals, lifecycle,
     progress: curve?.progressBps == null ? null : Math.min(100, Math.max(0, Number(curve.progressBps) / 100)),
-    opening: curve?.economics?.openingValuation ?? null, terminal: curve?.economics?.curveTerminalValuation ?? null,
-    economics, price: economics?.price, rate, description: null, boughtName: null,
+    curve, economics, price: economics?.price, rate, description: null, boughtName: null,
   });
 }
