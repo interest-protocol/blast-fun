@@ -1154,7 +1154,7 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 | Example | Title | Frame |
 | --- | --- | --- |
 | `airdrop-wallet-rows-empty` | One empty row to paste into | both |
-| `airdrop-wallet-rows-same` | Same amount: a repeat and a row to fix | both |
+| `airdrop-wallet-rows-same` | Same amount: a repeat, a system address and a row to fix | both |
 | `airdrop-wallet-rows-amounts` | Amount per wallet: a long symbol and a missing amount | both |
 | `airdrop-wallet-rows-undo` | A removed wallet with Undo | both |
 | `airdrop-wallet-rows-largest` | Amount per wallet, 12 rows: search and Largest first | both |
