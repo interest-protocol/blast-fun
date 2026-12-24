@@ -19,6 +19,7 @@ import {
   accountSale,
   accountSample,
   board,
+  longResults,
   miraResults,
   sale,
 } from "./example-board.ts";
@@ -465,6 +466,38 @@ test("an opened account shows what its figure is made of: wins, losses and what 
   await click(host.querySelector('[aria-label="Trades for Mira"]')!);
   await waitFor(() => watched.length === 2, "the closed account's prices are let go");
   assert.deepEqual(watched[1], []);
+});
+
+test("an open trader shows five coins, and the rest on a press", async (t) => {
+  let total = 12;
+  const host = await mount(
+    t,
+    async () => ({ ...board, clock_ms: board.clock_ms + skew }),
+    async () => ({ ...longResults, wins: { ...longResults.wins, total } }),
+  );
+  const history = await openTrades(host, "Mira", "mira");
+  assert.deepEqual(rows(history), ["$WIN120 sold", "$WIN110 sold", "$WIN100 sold", "$WIN90 sold", "$WIN80 sold"]);
+  await click(buttonNamed(history, "Show all 12")!);
+  assert.equal(rows(history).length, 12);
+  assert.doesNotMatch(history.textContent!, /\d more/);
+  await click(buttonNamed(history, "Show less")!);
+  assert.equal(rows(history).length, 5);
+
+  // The server sends the biggest coins of a very long list, and the line says how many are left out.
+  total = 60;
+  await refreshNow();
+  await click(await waitFor(() => buttonNamed(history, "Show top 12"), "the longer list"));
+  assert.match(history.textContent!, /\+48 more/);
+});
+
+test("a trader without a picture gets the first letter of the name shown", async (t) => {
+  const host = await mount(t, async () => page([
+    account(1, "zed", "9.00", { name: "Nova Tiger" }),
+    account(2, "quill", "8.00"),
+  ]));
+  const letter = (key: string) => host.querySelector('[data-stat="c:' + key + '"] [class*="walletFace"]')!.textContent;
+  await waitFor(() => host.querySelector('[data-stat="c:zed"]'), "board");
+  assert.deepEqual([letter("zed"), letter("quill")], ["N", "q"]);
 });
 
 test("a coin's line opens its own sales and leaves the other lines as they are", async (t) => {

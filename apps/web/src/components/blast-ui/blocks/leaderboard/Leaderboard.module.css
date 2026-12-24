@@ -798,24 +798,17 @@
   border-radius: var(--rd-m);
 }
 
+/* The page scrolls, never the list. */
 .results {
   --t-sale-height: 5rem;
-  --count: 1;
-  height: calc(var(--t-sale-height) * var(--count) - 0.75rem);
-  overflow: auto;
-  /* Wheel and trackpad gestures continue into the page at either edge. */
-  overscroll-behavior-y: auto;
-  scrollbar-width: thin;
-  padding-inline: 0.5rem;
-  margin-inline: -0.5rem;
+  --foot: -0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: calc(var(--t-sale-height) * var(--count) + var(--foot));
 }
-.results[data-rows="2"] {
-  --count: 2;
-}
-/* A coin's sales open under its line: the list grows with them, up to most of the screen. */
-.results:has(.sales) {
-  height: auto;
-  max-height: max(calc(var(--t-sale-height) * var(--count)), 75dvh);
+/* The room of "Show all" under the longest list. */
+.results[data-long] {
+  --foot: 2.25rem;
 }
 .sales {
   margin-inline: -0.5rem;
@@ -956,7 +949,6 @@
   border-radius: var(--rd-m);
 }
 .none {
-  height: 100%;
   display: grid;
   place-items: center;
 }
@@ -978,7 +970,8 @@
   }
   .results {
     --t-sale-height: 14.5rem;
-    height: calc(var(--t-sale-height) * var(--count) - 1.75rem);
+    /* Three lines fill a phone. */
+    min-height: calc(var(--t-sale-height) * min(var(--count), 3) - 1.75rem);
   }
   .trade:first-child {
     min-height: calc(var(--t-sale-height) - 1rem);

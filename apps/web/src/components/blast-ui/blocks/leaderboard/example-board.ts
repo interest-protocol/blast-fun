@@ -168,6 +168,20 @@ export const miraResults: HomeTraderResults = {
   ),
 };
 
+/** A trader with more wins than an open row shows at first. */
+export const longResults: HomeTraderResults = {
+  ...miraResults,
+  pnl_usd: "781.00",
+  wins: list(
+    "780.00",
+    ...Array.from({ length: 12 }, (_, i) => 120 - i * 10).map((won) =>
+      soldCoin("WIN" + won, 1, won + ".00", { cost_usd: "50.00", sold_usd: 50 + won + ".00", sales: 1 }),
+    ),
+  ),
+  losses: list("0.00"),
+  holding: list("1.00", heldCoin("PIP", 1, "1.00", { cost_usd: "4.00", value_usd: "5.00" })),
+};
+
 export const clockMs = 1797242400000;
 const holding = (
   symbol: string,

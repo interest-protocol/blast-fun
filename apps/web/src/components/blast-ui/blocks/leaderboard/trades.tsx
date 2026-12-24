@@ -7,6 +7,7 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type Ref,
 } from "react";
@@ -58,6 +59,8 @@ const TITLE: Record<List, string> = { wins: "Top wins", losses: "Largest losses"
 const NONE: Record<List, string> = { wins: "No wins", losses: "No losses", holding: "No coins held" };
 const SOLD_COLUMNS = ["Coin", "Sold on", "Avg. entry MC", "Exit MC", "Realized PnL"];
 const HELD_COLUMNS = ["Coin", "Held since", "Avg. entry MC", "MC now", "Unrealized PnL"];
+/** Lines before "Show all": an open trader must not push the next ones far away. */
+const SHOWN = 5;
 const ESTIMATED = "Estimated market cap using current circulating supply";
 
 const plural = (n: number, one: string, many: string) =>
@@ -88,7 +91,7 @@ function Trader({ p, wins, losses }: { p: AccountPlayer; wins: number; losses: n
     <div className={styles.trader}>
       <div className={styles.owner}>
         {p.rank > 0 && <b className={styles.numRank}>#{p.rank}</b>}
-        <Face callsign={callsign} avatarUrl={p.avatarUrl} />
+        <Face name={p.name} callsign={callsign} avatarUrl={p.avatarUrl} />
         <div className={styles.ownerName}>
           <a
             href={"/@" + encodeURIComponent(callsign)}
@@ -397,8 +400,11 @@ function TradeColumns({ labels, pending = false }: { labels: readonly string[]; 
   );
 }
 
-/** Before the first read we know the trader, but not how many sales exist. */
-export function HistorySkeleton() {
+/** The room for a list, so what stands under it stays where it is. */
+const roomFor = (rows: number) => ({ "--count": Math.min(SHOWN, Math.max(1, rows)) }) as CSSProperties;
+
+/** Before the first read we know how many coins the trader holds, but not how many were sold. */
+export function HistorySkeleton({ held = 1 }: { held?: number }) {
   return (
     <div className={styles.detail}>
       <div className={styles.trader} aria-hidden="true">
@@ -413,8 +419,8 @@ export function HistorySkeleton() {
         <SkeletonBox className={styles.tabsGhost} />
       </div>
       <TradeColumns labels={SOLD_COLUMNS} pending />
-      <div className={styles.results}>
-        <Placeholders count={1} />
+      <div className={styles.results} style={roomFor(held)}>
+        <Placeholders count={Math.min(3, Math.max(1, held))} />
       </div>
     </div>
   );
@@ -532,6 +538,25 @@ function SoldRow({ p, coin }: { p: AccountPlayer; coin: TraderSoldCoin }) {
   );
 }
 
+/** A list's lines, the first five until "Show all". The server sends the biggest 50 coins of a longer list. */
+function Lines({ lines, total }: { lines: readonly ReactNode[]; total: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? lines : lines.slice(0, SHOWN);
+  const rest = total - lines.length;
+  const showAll = (rest > 0 ? "Show top " : "Show all ") + lines.length;
+  return (
+    <div>
+      {shown}
+      {rest > 0 && shown.length === lines.length && <p className={styles.endNote}>+{rest} more</p>}
+      {lines.length > SHOWN && (
+        <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show less" : showAll}
+        </KitButton>
+      )}
+    </div>
+  );
+}
+
 /** What the figure is the sum of: the coins sold at a gain, those sold at a loss, and those still held. */
 export function History({
   p,
@@ -546,10 +571,9 @@ export function History({
   const [list, choose] = useState<List>(
     () => LISTS.find((name) => results[name].total > 0) ?? "holding",
   );
-  const box = useRef<HTMLDivElement>(null);
-  const { total, coins } = results[list];
+  const { total } = results[list];
   // Every list keeps the height of the longest one, so a tab moves nothing.
-  const rows = Math.min(2, Math.max(1, ...LISTS.map((name) => results[name].total)));
+  const longest = Math.max(...LISTS.map((name) => results[name].total));
   const lines =
     list === "holding"
       ? results.holding.coins.map((coin) => <HeldRow key={coin.coin_type} coin={coin} pending={pending} />)
@@ -576,21 +600,13 @@ export function History({
             ),
           }))}
           value={list}
-          onValueChange={(next) => {
-            choose(next);
-            box.current?.scrollTo({ top: 0 });
-          }}
+          onValueChange={choose}
         />
       </div>
       <TradeColumns labels={list === "holding" ? HELD_COLUMNS : SOLD_COLUMNS} />
-      <div className={styles.results} ref={box} data-rows={rows}>
+      <div className={styles.results} style={roomFor(longest)} data-long={longest > SHOWN || undefined}>
         {total > 0 ? (
-          <div key={list}>
-            {lines}
-            {total > coins.length && (
-              <p className={styles.endNote}>+{total - coins.length} more</p>
-            )}
-          </div>
+          <Lines key={list} lines={lines} total={total} />
         ) : (
           <div className={styles.none}>
             <EmptyState compact title={NONE[list]} />

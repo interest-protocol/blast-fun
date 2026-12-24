@@ -15,5 +15,11 @@ const examples: KitExample[] = [
     frame: "both",
     render: () => <ExampleHistory state="account" />,
   },
+  {
+    id: "leaderboard-trades-long",
+    title: "More wins than an open row shows at first",
+    frame: "both",
+    render: () => <ExampleHistory state="long" />,
+  },
 ];
 export default examples;

@@ -246,6 +246,7 @@ function Podium({
                   </span>
                   <div className={styles.podiumName}>
                     <Face
+                      name={account.name}
                       callsign={account.callsign}
                       avatarUrl={account.avatarUrl}
                     />
@@ -357,7 +358,7 @@ function AccountDetail({
   }, [held, watch]);
 
   let body: ReactNode;
-  if (player && !read) body = <HistorySkeleton />;
+  if (player && !read) body = <HistorySkeleton held={t.holdings_total} />;
   else if (player && read?.results === undefined) body = <CantLoad again={again} />;
   else if (player && now) body = <History key={player.callsign} p={player} results={now} pending={pending} />;
   else {
@@ -390,7 +391,7 @@ function Row({
         <RankText rank={t.rank} tie={tie} />
       </b>
       <div className={styles.identity}>
-        <Face callsign={account.callsign} avatarUrl={account.avatarUrl} />
+        <Face name={account.name} callsign={account.callsign} avatarUrl={account.avatarUrl} />
         <div>
           <b title={account.name}>{account.name}</b>
           {account.handle && (
