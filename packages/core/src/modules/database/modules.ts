@@ -370,6 +370,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.coins",
   "chain_read_v1.launch_roles",
   "chain_read_v1.coin_metadata",
+  // The coins Blast lists (`social/coins/coin-catalog.ts`).
+  "chain_read_v1.listed_coins",
   "chain_read_v1.presale_coin_supply",
   "chain_read_v1.coin_unavailable",
   "chain_read_v1.pools",

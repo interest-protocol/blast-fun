@@ -10,6 +10,7 @@ import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
 import { readDailyAnalytics } from "@blast/server/modules/partner-api/v1/daily-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
+import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import { SOCIAL_HOME_HANDLERS } from "@blast/server/private/social-home.ts";
 import * as Effect from "effect/Effect";
@@ -107,6 +108,10 @@ export function startBackend() {
       yield* Effect.acquireRelease(
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
+      );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => startApiListedCoins({ redis, namespace: config.namespace })),
+        (coins) => Effect.sync(() => coins.stop()),
       );
       yield* startHomeRankPublisher(
         redis,
