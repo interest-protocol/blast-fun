@@ -153,6 +153,7 @@ test("an unknown total names its reason: the price, or what left the cost or the
     ["a sale of coins with a gap", [opening, row("trade_sell", "100", "150")], "0", ["opening"]],
     ["coins with a gap that left and came back", [opening, sent, returned], "100", ["opening"]],
     ["an opening commitment", [row("pnl_opening_commitment", "0", null), claim], "100", ["claim"]],
+    ["a claim without dollars, still partly locked", [row("presale_claim", "300", null, { vested: true }), returned], "100", ["claim"]],
     ["an opening commitment never claimed", [row("pnl_opening_commitment", "0", null), row("trade_buy", "100", null, { actor: "wallet-b" })], "100", ["trade"]],
     ["a balance change without an order", [bought, row("pnl_unordered_balance", "100", null)], "100", ["movement"]],
     ["coins back after such a change", [bought, row("pnl_unordered_balance", "0", null), returned], "100", ["movement"]],
