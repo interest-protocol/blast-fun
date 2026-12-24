@@ -1,6 +1,6 @@
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
-import { CORE_COINS, PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PORTFOLIO_COINS_PAGE_SIZE, PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoinPage } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
@@ -58,7 +58,7 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
       'value_usd_exact',trim_scale(value_usd_exact)::text
     ) || CASE WHEN verified_team THEN '{"verified_team":true}'::jsonb ELSE '{}'::jsonb END || CASE WHEN post_quantum IS NOT NULL THEN jsonb_build_object('post_quantum', post_quantum) ELSE '{}'::jsonb END
     ORDER BY value_usd DESC NULLS LAST,preferred_order ASC NULLS LAST,is_core DESC,coin_type ASC) FROM linked),'[]'::jsonb) AS coins FROM bounds) AS coin_page`,
-  [[...addresses], page, search, nowMs, PORTFOLIO_COIN_TYPES.sui, PORTFOLIO_COIN_TYPES.usdc, hideSmall, CORE_COINS.map(coin => coin.coinType), Object.fromEntries(CORE_COINS.map(coin => [coin.coinType, { symbol: coin.symbol, name: coin.name }])), PREFERRED_COINS.map(coin => coin.coinType), Object.fromEntries(PREFERRED_COINS.map(coin => [coin.coinType, coin]))]);
+  [[...addresses], page, search, nowMs, PORTFOLIO_COIN_TYPES.sui, PORTFOLIO_COIN_TYPES.usdc, hideSmall, listedCoins().map(coin => coin.coinType), Object.fromEntries(listedCoins().map(coin => [coin.coinType, { symbol: coin.symbol, name: coin.name }])), preferredCoins().map(coin => coin.coinType), Object.fromEntries(preferredCoins().map(coin => [coin.coinType, coin]))]);
   const row = rows[0];
   if (!row) throw new TypeError("The coin page query always returns its count.");
   return { ...row, page_size: PORTFOLIO_COINS_PAGE_SIZE };

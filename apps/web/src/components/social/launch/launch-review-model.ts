@@ -6,10 +6,13 @@ import { isCreatorRecipientIssue, type LaunchState } from "./launch-store";
 /** What to name in "Fix … to launch": places a creator can see on the one page. */
 const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "graduation", split: "the supply", pool: "the pool", fees: "the fees", details: "the links", buy: "the first buy" };
 
+/** The coin's own words, each named by its field: "Fix the name to launch". */
+const FIX_WORDS: Readonly<Record<string, string>> = { name: "the name", symbol: "the ticker", description: "the description", tagline: "the tagline" };
+
 function fixPlace(issue: LaunchIssue): string {
   if (isCreatorRecipientIssue(issue)) return "the fee recipient";
   if (issue.path.startsWith("recipients.")) return "the team wallets";
-  return issue.path === "description" ? "the description" : FIX_PLACE[issue.section];
+  return FIX_WORDS[issue.path] ?? FIX_PLACE[issue.section];
 }
 
 /** The supply adds up to more than 100% and nothing else is wrong. */

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { COIN_SWAP_TAPE_LIMIT, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";

@@ -869,7 +869,7 @@ test("the portfolio sheet and the swap's curve figures never stand a dash in for
     coin_type: "0x1::stone::STONE", symbol: "STONE", name: "Stone", icon_url: null, decimals: null, balance: "1",
     value_usd: null, value_usd_exact: null, basis_usd: null, basis_complete: true, basis_unavailable_reason: null, pnl_usd: null, pnl_multiple: null,
   } as unknown as Parameters<typeof portfolioCoinOf>[0];
-  const rows = [portfolioCoinOf(holding, false), cashCoinOf("SUI", { units: 1, usd: null }, false), cashCoinOf("USDC", { units: 1, usd: null }, false)];
+  const rows = [portfolioCoinOf(holding, false), cashCoinOf("sui", { units: 1, usd: null }, false), cashCoinOf("usdc", { units: 1, usd: null }, false)];
   const drawn = JSON.stringify(rows);
   assert.equal(drawn.includes("\u2014"), false, `a dash in the portfolio: ${drawn}`);
   for (const row of rows) {

@@ -35,6 +35,7 @@ import type { SocialHappeningResponse } from "@blast/core/modules/social/contrac
 import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/presales.ts";
 import { FEATURED_PRESALES_AS_OF_HEADER, PRESALE_BACKER_SAMPLE_COMMITS, PRESALE_COMMIT_FIELDS_HEADER, PRESALE_LIST_SORTS } from "@blast/core/modules/social/contracts/presales.ts";
 import { readBackerSamples } from "@blast/server/modules/social/presales/backer-sample.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 
 /**
  * UI-09/10: the presale list, sale and viewer routes over the design's sample
@@ -680,12 +681,12 @@ test("R3-40-AC-1/3: a SUI-quoted sale reads in its own coin's atoms and decimals
     assert.equal(after.quote_price, null);
   }));
 
-test("a USDsui presale reads at one dollar per USDsui without an indexed price", { skip }, () =>
+test("a presale in a listed dollar coin reads at one dollar a coin without an indexed price", { skip }, () =>
   withFixture(async ({ admin, story, list, presale, viewer }) => {
     const presaleId = story.presaleIds.MRDN;
     await admin.query(
-      "UPDATE blast_infra_fixture.presales SET quote_type = $2, quote_symbol = 'USDsui' WHERE presale_id = $1",
-      [presaleId, "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI"],
+      "UPDATE blast_infra_fixture.presales SET quote_type = $2, quote_symbol = 'BUCK' WHERE presale_id = $1",
+      [presaleId, listedType("BUCK")],
     );
     const page = await ok<SocialPresaleListPage>(await list("?status=live"), "presale-list-page", SOCIAL_PUBLIC_CACHE_CONTROL);
     assert.equal(page.presales.find((row) => row.presale_id === presaleId)?.raised_usd, "184221.00");

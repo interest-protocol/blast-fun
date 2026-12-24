@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { vestingPath, type PublicVesting, type VestingHistoryEvent } from "@blast/core/modules/vesting/model.ts";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { HIDDEN_AMOUNT, NO_VALUE, shortAddress } from "@blast/core/web/format.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { VestingFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";

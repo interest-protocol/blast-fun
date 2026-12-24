@@ -1,8 +1,8 @@
-import { CORE_COINS, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { socialWalletSchema, type SocialWallet, type SocialWalletCoin } from "@blast/core/modules/social/contracts/coins.ts";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, listedCoins, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { walletCoinList, walletListParams } from "@blast/server/modules/social/coins/coin-list.ts";
 
@@ -45,20 +45,20 @@ test("wallet parameters reject malformed limits, oversized search and invalid bo
 
 
 test("all canonical holdings stay visible below one coin and continue across bounded pages", () => {
-  const core = CORE_COINS.map((coin, index) => ({ ...coins[0]!, coin_type: coin.coinType, name: coin.symbol === "vSUI" ? "Volo Staked Sui" : coin.symbol, symbol: coin.symbol === "vSUI" ? "CERT" : coin.symbol, atoms: "1", decimals: 9, value_usd: `${index}.00` }));
-  const other = { ...coins[1]!, value_usd: "1000000.00" };
-  const fake = { ...other, symbol: "USDC", atoms: "1" };
+  // BELL's name on chain is another one: the listed ticker still finds it.
+  const core = listedCoins().map((coin, index) => ({ ...coins[0]!, coin_type: coin.coinType, name: coin.symbol, symbol: coin.symbol === "BELL" ? "RING" : coin.symbol, atoms: "1", decimals: 9, value_usd: `${index}.00` }));
+  const others = coins.slice(1, 9).map((coin) => ({ ...coin, value_usd: "1000000.00" }));
+  const fake = { ...others[0]!, symbol: "USDC", atoms: "1" };
   const zero = { ...core[0]!, atoms: "0" };
-  const listing = { ...wallet, coins: [...core.slice(1), zero, other, fake] };
+  const listing = { ...wallet, coins: [...core.slice(1), zero, ...others, fake] };
   const first = walletCoinList(listing, params("&hide_small=true"));
-  const later = Array.from({ length: Math.ceil((CORE_COINS.length + 1) / 20) - 1 }, (_, index) => walletCoinList(listing, { ...params("&hide_small=true"), page: index + 2 }).coins!);
+  const second = walletCoinList(listing, { ...params("&hide_small=true"), page: 2 });
   assert.equal(first.coins?.length, 20);
-  assert.equal(first.listing?.total, CORE_COINS.length + 1);
-  assert.equal(first.coins?.[0]?.coin_type, other.coin_type);
-  assert.ok(first.coins?.slice(1).every(coin => coreCoin(coin.coin_type)));
-  assert.ok(later.flat().every(coin => coreCoin(coin.coin_type)));
-  assert.equal(new Set([...first.coins!, ...later.flat()].map(coin => coin.coin_type)).size, CORE_COINS.length + 1);
-  assert.equal(walletCoinList({ ...wallet, coins: core }, params("&hide_small=true&q=vsui")).coins?.[0]?.coin_type, CORE_COINS.find(coin => coin.symbol === "vSUI")?.coinType);
+  assert.equal(first.listing?.total, core.length + others.length);
+  assert.ok(first.coins?.slice(0, others.length).every(coin => !coreCoin(coin.coin_type)));
+  assert.ok([...first.coins!.slice(others.length), ...second.coins!].every(coin => coreCoin(coin.coin_type)));
+  assert.equal(new Set([...first.coins!, ...second.coins!].map(coin => coin.coin_type)).size, core.length + others.length);
+  assert.equal(walletCoinList({ ...wallet, coins: core }, params("&hide_small=true&q=bell")).coins?.[0]?.coin_type, listedType("BELL"));
   assert.equal(coreCoin("0x2::sui::SUI")?.symbol, "SUI");
   assert.equal(coreCoin("0x2::sui::sui"), undefined);
   assert.equal(coreCoin(fake.coin_type), undefined);
@@ -66,23 +66,23 @@ test("all canonical holdings stay visible below one coin and continue across bou
 
 
 test("preferred coins follow USD ordering in every wallet mode", () => {
-  const preferred = ["SUI", "USDC", "USDsui"].map((symbol, index) => ({
-    ...coins[0]!, coin_type: CORE_COINS.find(coin => coin.symbol === symbol)!.coinType,
+  const preferred = ["SUI", "USDC", "BUCK"].map((symbol, index) => ({
+    ...coins[0]!, coin_type: listedType(symbol),
     symbol, value_usd: index === 0 ? null : `${index}.00`,
   }));
-  const richCore = { ...coins[0]!, coin_type: CORE_COINS.find(coin => coin.symbol === "WAL")!.coinType, symbol: "WAL", value_usd: "999999.00" };
+  const richCore = { ...coins[0]!, coin_type: listedType("BROOK"), symbol: "BROOK", value_usd: "999999.00" };
   const mixed = { ...wallet, coins: [...coins, richCore, ...preferred.toReversed()] };
   for (const mode of ["all", "deposit", "withdraw"]) {
     const page = walletCoinList(mixed, params(`&mode=${mode}`));
-    assert.deepEqual(page.coins?.slice(0, 4).map(coin => coin.symbol), ["WAL", "C99", "C98", "C97"]);
-    assert.deepEqual(page.listing?.extra_coins.map(coin => coin.symbol).sort(), ["SUI", "USDC", "USDsui"].sort());
+    assert.deepEqual(page.coins?.slice(0, 4).map(coin => coin.symbol), ["BROOK", "C99", "C98", "C97"]);
+    assert.deepEqual(page.listing?.extra_coins.map(coin => coin.symbol).sort(), ["SUI", "USDC", "BUCK"].sort());
   }
-  assert.deepEqual(walletCoinList(mixed, params("&q=usd")).coins?.map(coin => coin.symbol), ["USDsui", "USDC"]);
+  assert.deepEqual(walletCoinList(mixed, params("&q=u")).coins?.map(coin => coin.symbol), ["BUCK", "USDC", "SUI"]);
 });
 
 
 test("USD sorting keeps exact cents, stable ties and unpriced core coins last", () => {
-  const core = { ...coins[0]!, coin_type: CORE_COINS[0]!.coinType, value_usd: null };
+  const core = { ...coins[0]!, coin_type: listedType("SUI"), value_usd: null };
   const lower = { ...coins[1]!, value_usd: "9007199254740992.00" };
   const higher = { ...coins[2]!, value_usd: "9007199254740992.01" };
   const tied = { ...coins[3]!, value_usd: higher.value_usd };
@@ -94,7 +94,7 @@ test("USD sorting keeps exact cents, stable ties and unpriced core coins last", 
 });
 
 test("equal USD values use preferred and core identity before coin type", () => {
-  const identities = ["SUI", "USDC", "USDsui", "WAL"].map(symbol => ({ ...coins[0]!, coin_type: CORE_COINS.find(coin => coin.symbol === symbol)!.coinType }));
+  const identities = ["SUI", "USDC", "BUCK", "BROOK"].map(symbol => ({ ...coins[0]!, coin_type: listedType(symbol) }));
   for (const value_usd of ["10.00", "0.00", null]) {
     const expected = [...identities, coins[0]!, coins[1]!].map(coin => ({ ...coin, value_usd }));
     assert.deepEqual(walletCoinList({ ...wallet, coins: expected.toReversed() }, params()).coins, expected);
@@ -102,7 +102,7 @@ test("equal USD values use preferred and core identity before coin type", () => 
 });
 
 test("the preferred coins, the open coin and five favourites all fit the wallet answer", () => {
-  const preferred = PREFERRED_COINS.map((coin): SocialWalletCoin => ({ ...coins[0]!, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name }));
+  const preferred = preferredCoins().map((coin): SocialWalletCoin => ({ ...coins[0]!, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name }));
   const keys = JSON.stringify(coins.slice(1, 6).map((coin) => coin.coin_type));
   const list = walletCoinList({ ...wallet, coins: [...preferred, ...coins.slice(1)] }, params(`&key=${encodeURIComponent(coins[6]!.coin_type)}&keys=${encodeURIComponent(keys)}`));
   assert.equal(list.listing?.extra_coins.length, 9);

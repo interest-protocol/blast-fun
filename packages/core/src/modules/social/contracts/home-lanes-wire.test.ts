@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CREATE_QUOTES, PRESALE_QUOTES, createDraftSchema } from "./create.ts";
+import { listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+import { createQuoteOf } from "./create.ts";
 import {
-  homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
+  homeLaneCoinSchema, homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLanesOf, homeLanesSnapshotSchema, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes-wire.ts";
 import type { AppHome, AppHomeCoin } from "./app-home.ts";
@@ -141,17 +142,18 @@ test("a snapshot must keep its part count, and a delta waits while one is pendin
   assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
 });
 
-test("catalog quotes keep full tags for older Home tabs and stay outside the legacy presale list", () => {
-  for (const quote of CREATE_QUOTES.slice(7)) {
-    const row = homeLaneLaunchOf({
-      launchId: `0x${hex(1)}`, coinType: coin(1).coin, quoteType: quote.quote_type, lifecycle: "live",
-      name: "Coin", symbol: "COIN", iconUrl: null, createdAtMs: 1, graduatedAtMs: null,
-      quoteRemaining: null, quoteDecimals: quote.decimals, progressBps: 0, partner: null,
-    }, 0, 1);
-    assert.deepEqual(row?.q, { t: quote.quote_type, s: quote.symbol, d: quote.decimals });
-    assert.equal(PRESALE_QUOTES.some((legacy) => legacy.quote_type === quote.quote_type), false);
-    assert.equal(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, true);
-  }
+test("a lane names the original pay coins by their raise number, never by their place, and a later one in full", () => {
+  const quoteIn = (symbol: string) => homeLaneLaunchOf({
+    launchId: `0x${hex(1)}`, coinType: coin(1).coin, quoteType: listedType(symbol), lifecycle: "live",
+    name: "Coin", symbol: "COIN", iconUrl: null, createdAtMs: 1, graduatedAtMs: null,
+    quoteRemaining: null, quoteDecimals: createQuoteOf(listedType(symbol))!.decimals, progressBps: 0, partner: null,
+  }, 0, 1)?.q;
+  // The list has no coin with number 3, so a place and a number differ from there on.
+  assert.deepEqual(["SUI", "USDC", "BUCK", "BROOK", "vaultBTC"].map(quoteIn), [0, 1, 2, 4, 5]);
+  assert.deepEqual(quoteIn("LEAF"), { t: listedType("LEAF"), s: "LEAF", d: 9 });
+  assert.deepEqual(quoteIn("CENT"), { t: listedType("CENT"), s: "CENT", d: 2 });
+  assert.equal(quoteIn("TEST_SUI"), undefined, "play money has no row");
+  assert.equal(homeLaneCoinSchema.safeParse({ ...coin(1), q: 7 }).success, false, "an open tab knows seven numbers");
 });
 
 test("one window's read fills its own order, carries a raising presale's sale, and one figure past the limit is blank", () => {
@@ -173,4 +175,31 @@ test("one window's read fills its own order, carries a raising presale's sale, a
   assert.deepEqual([raising?.born, raising?.s.p, raising?.sale], [opened, 7_310, presale.presale_id]);
   const [done] = lanes.graduated.coins;
   assert.deepEqual([done?.r, done?.born, done?.s.m, done?.s.c, done?.s.w["24h"]], [undefined, opened + 90_000_000, null, null, [null, null]]);
+});
+
+test("a paid coin its column leaves out joins that lane's coins and none of its orders, within the lane's 80 coins", () => {
+  const row = (n: number, over: Partial<AppHomeCoin> = {}) => ({
+    presale_id: null, coin_type: `0x${hex(n)}::coin::COIN`, symbol: `C${n}`, name: `Coin ${n}`, icon_url: null, decimals: 9, lifecycle: "migrated", venue: "blast_curve",
+    tradable: true, launched_ms: n, launch_id: null, graduated_ms: null, curve: { lifecycle: "live", progress_bps: 1_000, quote_remaining: null }, pool_key: null,
+    quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 }, sale: null, price_as_of_ms: null, market_cap_usd: null, change_24h_bps: null, holders: null, volume_usd: null,
+    last_trade_ms: null, progress_bps: 1_000, ...over,
+  }) as unknown as AppHomeCoin;
+  const read = (fresh: readonly AppHomeCoin[], promoted: readonly AppHomeCoin[]) =>
+    ({ clock_ms: 5, columns: { new: fresh, graduating: [], graduated: [] }, promoted }) as unknown as AppHome;
+  const listed = row(1);
+  const ready = row(3, { curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: null }, progress_bps: null });
+  const gone = row(4, { curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: null }, progress_bps: null });
+  const lanes = homeLanesOf({ "24h": read([listed], [row(2), listed, ready, gone]) }, 5);
+  assert.deepEqual(lanes.new.coins.map(({ i, sym }) => [i, sym]), [[0, "C1"], [1, "C2"]]);
+  assert.deepEqual(lanes.new.order["24h"], [0]);
+  assert.deepEqual([lanes.graduating.coins.map(({ sym }) => sym), lanes.graduating.order["24h"]], [["C3"], []]);
+  assert.deepEqual([lanes.graduated.coins.map(({ sym }) => sym), lanes.graduated.order["24h"]], [["C4"], []]);
+  const twenty = (from: number) => Array.from({ length: 20 }, (_, i) => row(from + i));
+  const full = homeLanesOf({ "5m": read(twenty(100), []), "1h": read(twenty(200), []), "6h": read(twenty(300), []), "24h": read(twenty(400), [row(2)]) }, 5);
+  assert.equal(full.new.coins.length, 80);
+  homeLanesSnapshotSchema.parse({ kind: "home_lanes", revision: 1, clock_ms: 5, lanes: full });
+  // Sui allows names of 128 characters, so a type can be longer than the 320 the stream takes.
+  const long = row(5, { coin_type: `0x${hex(5)}::${"m".repeat(126)}::${"C".repeat(126)}` });
+  const kept = homeLanesOf({ "24h": read([long, listed], [long, row(2)]) }, 5);
+  assert.deepEqual([kept.new.coins.map(({ sym }) => sym), kept.new.order["24h"]], [["C1", "C2"], [0]], "one long type never stops the lanes");
 });

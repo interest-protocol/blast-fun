@@ -15,7 +15,7 @@ import type { WalletLaunchReward } from "#web/modules/launchpad-contract/browser
 import { usePresaleClaims } from "../claim/ClaimButton.tsx";
 import { projectClaimPosition } from "../claim/claim-projection.ts";
 import { claimCanRetry } from "../claim/claims.ts";
-import { PAY_COIN_TYPES } from "../creator-earnings/earning-claims.ts";
+import { quoteTypeOf } from "../creator-earnings/earning-claims.ts";
 import { useCreatorEarnings } from "../creator-earnings/use-creator-earnings.ts";
 import { useShellClaimPath } from "../feed-ui/shell-bridge.tsx";
 import { readLaunchFeesPage } from "../launch-rewards/launch-rewards-client.ts";
@@ -49,7 +49,7 @@ function usePricedClaims(earnings: readonly CreatorEarning[], fees: readonly Wal
   const earned = earnings.filter(row => earningToDo(row, noRate).length);
   const owed = fees.filter(row => feeToDo(row, noRate).length);
   const { rateOf, pending } = useRates([
-    ...earned.map(row => PAY_COIN_TYPES[row.quote_symbol]), ...owed.map(({ quote }) => quote), ...unlocks.map(row => row.coin_type),
+    ...earned.map(row => quoteTypeOf(row.quote_symbol)), ...owed.map(({ quote }) => quote), ...unlocks.map(row => row.coin_type),
   ]);
   // Two claims of a kind stand in the order of their dollars, and a row never moves once it is shown. One launch can have two.
   const claims = [...owed.flatMap(row => feeToDo(row, noRate)), ...earned.flatMap(row => earningToDo(row, noRate))];

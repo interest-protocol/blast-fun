@@ -1,12 +1,13 @@
 import { cache } from "react";
 import { parseCoinPageKey, type CoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import {
   readCoinObjectPageFromBackend,
   readCoinTypePageFromBackend,
   readSharedCoinObjectPage,
   readSharedCoinTypePage,
 } from "#web/lib/backend-api/coin-page.ts";
+import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
 import { withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.ts";
 
 // Metadata and the page share one backend read for the request.
@@ -47,6 +48,8 @@ async function routeRead(
   type: typeof readCoinTypePageFromBackend,
 ) {
   if (key.kind === "launch-id") return object(key.launchId);
+  // The page's title is read beside the root layout, not after it: on a server without a list it may be the first to ask.
+  await keepListedCoins();
   const poolCoin = indexedPoolCoin(key.coinType);
   if (poolCoin) {
     const { coinType, name, symbol, logoUrl } = poolCoin;

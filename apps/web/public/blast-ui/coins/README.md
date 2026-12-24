@@ -30,5 +30,5 @@ covers a drawing, never the trademark it depicts.
 - `v1-*.jpg` — the four Blast V1 coins' own artwork, as uploaded by their creators.
 
 Prefer current, usable issuer images so rebrands can propagate automatically. For a hosted mark,
-record the source above and set the coin’s `logoUrl` in `core-coins.ts`. The app and
+record the source above and set the coin’s icon in blast-infra’s list (`deploy/coins.mainnet.toml`). The app and
 `coinShareLogo` both use that path.

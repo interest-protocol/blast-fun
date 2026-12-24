@@ -1,5 +1,5 @@
 "use client";
-import { coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";

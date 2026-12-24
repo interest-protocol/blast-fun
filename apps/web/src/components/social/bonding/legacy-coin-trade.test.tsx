@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { SOCIAL_TRADE_QUOTE_PATH, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
@@ -22,7 +23,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
   const { GraduatedCoinTrade } = await import("#web/components/launchpad/trade/CoinTrade.tsx");
   const { SocialViewerProvider } = await import("../SignInGate.tsx");
   const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
-  const coin = BLAST_V1_COINS[0];
+  const coin = indexedPoolCoin(listedType("OLDIE"))!;
   const out = { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, usd_price: "0.01", icon_url: null, presale_id: null };
   const usdc = FIXTURE_COINS[0]!;
   const wallet = { address: FIXTURE_WALLET_ADDRESS, signer: "wallet", fee: "sponsored", as_of_ms: Date.now(), coins: null };

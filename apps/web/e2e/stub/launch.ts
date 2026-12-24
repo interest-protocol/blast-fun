@@ -1,4 +1,4 @@
-import { CREATE_QUOTES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes } from "@blast/core/modules/social/contracts/create.ts";
 import { launchDraftResponseSchema, launchRulesSchema, type LaunchDraftResponse } from "@blast/core/modules/social/contracts/launch.ts";
 import { json, type Route } from "./route.ts";
 
@@ -6,7 +6,7 @@ export const launchRules = launchRulesSchema.parse({
   meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250,
   protocol_quote_bps: 150, creation_fee: "0", protocol_fee_share_bps: 6500,
   pool_fee_meme_bps: 5000, pool_fee_quote_bps: 1500,
-  quotes: CREATE_QUOTES.map(q => q.quote_type), cetus_tiers: {},
+  quotes: createQuotes().map(q => q.quote_type), cetus_tiers: {},
   bluefin_options: { status: "ready", min_tick: -443636, max_tick: 443636 },
 });
 // Blast's own launch price, as the server adds it to the contract's creation fee.

@@ -54,7 +54,7 @@ assertChainReadThroughViews(PRICE_OPENS_SQL);
 
 /** The coin's opening prices, null for a period it had no price before. */
 export async function readPriceOpens(db: ReadableDatabase, coin: string, clockMs: number, checkpoint: number): Promise<SocialPriceOpens> {
-  const listed = poolDetails.find((entry) => entry.coinType === coin);
+  const listed = poolDetails().find((entry) => entry.coinType === coin);
   const { rows } = await db.read<SocialPriceOpens>(PRICE_OPENS_SQL, [
     coin, clockMs, checkpoint, listed?.poolKey ?? null, listed?.quote.coinType ?? null, listed ? listed.decimals - listed.quote.decimals : null,
   ]);

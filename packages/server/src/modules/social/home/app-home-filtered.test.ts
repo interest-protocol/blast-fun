@@ -3,8 +3,8 @@ import test from "node:test";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { appHomeColumns } from "@blast/server/modules/social/home/app-home-filtered.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { appHomeColumns, paidLaneCoins } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
 const CLOCK = 100_000_000_000;
@@ -24,7 +24,7 @@ const sale = (id: string, percent: number, over: Record<string, unknown> = {}, v
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds: { clockMs: CLOCK } as never });
 
 /** One coin that sits on a bound, one just short of it and one with the fact unknown, for every kind of coin a lane shows. */
-const listed = CORE_COINS.find((coin) => coin.category === "Legacy")!.coinType;
+const listed = listedType("OLDIE");
 const bases = {
   curves: base([
     curve("on", 4_400, { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),
@@ -135,4 +135,37 @@ test("a catalog pool or an open sale of the same coin leaves its filling curve i
   ]);
   const columns = appHomeColumns({ curves: base([curve("pool", 5_000), curve("sold", 6_000)]), all }, "24h");
   assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["sold", "pool"]);
+});
+
+const paidUntil = (coinKey: string, endsAtMs = CLOCK + MINUTE) => ({ coinKey, startedAtMs: 0, endsAtMs });
+
+test("each paid coin is in its own column, earliest payer first, a quiet curve and a raising sale included", () => {
+  const quiet = curve("quiet", 6_000, { cap: 5_000 });
+  const paid = paidLaneCoins({
+    curves: base([curve("busy", 4_000, { cap: 5_000 })]),
+    all: base([graduate("grad", { cap: 5_000 })]),
+    sales: { ...base([quiet, sale("a1", 44)]), promotions: [paidUntil("quiet", 7), paidUntil("grad"), paidUntil("busy"), paidUntil("0xa1")] },
+  });
+  assert.deepEqual(paid.map(({ column, candidate, endsAtMs }) => [column, candidate.coinType, endsAtMs]), [
+    ["graduating", "quiet", 7], ["graduated", "grad", CLOCK + MINUTE], ["new", "busy", CLOCK + MINUTE], ["new", A1, CLOCK + MINUTE],
+  ]);
+});
+
+test("a paid coin moves to Graduated with the first list that knows it graduated", () => {
+  const migrated = graduate(A1, { cap: 5_000, facts: { presale_id: "0xa1" } });
+  const paid = paidLaneCoins({
+    curves: base([curve("busy", 9_000, { cap: 5_000 })]), all: base([]),
+    sales: { ...base([migrated, graduate("busy", { cap: 5_000 })]), promotions: [paidUntil("0xa1"), paidUntil("busy")] },
+  });
+  assert.deepEqual(paid.map(({ column, candidate }) => [column, candidate.coinType]), [["graduated", A1], ["graduated", "busy"]]);
+});
+
+test("a paid coin under the dust line, one of no column and a fifth one take no place", () => {
+  const coins = ["one", "two", "three", "four", "five"];
+  const paid = paidLaneCoins({
+    curves: base([curve("dust", 100, { cap: 10 }), ...coins.map((name) => curve(name, 100, { cap: 5_000 }))]),
+    all: base([row("listed", { cap: 5_000, facts: { tracked_pool_only: true, lifecycle: "migrated", curve_lifecycle: null } })]),
+    sales: { ...base([]), promotions: ["dust", "listed", "gone", ...coins].map((key) => paidUntil(key)) },
+  });
+  assert.deepEqual(paid.map(({ candidate }) => candidate.coinType), ["one", "two", "three", "four"]);
 });

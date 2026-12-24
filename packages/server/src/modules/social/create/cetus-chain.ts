@@ -6,7 +6,7 @@ import { normalizeStructTag, normalizeSuiObjectId, parseStructTag } from "@myste
 
 import { cetusGlobalConfigBcs } from "@blast/core/lib/launchpad/cetus-global-config.ts";
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
-import { PRESALE_QUOTES, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
+import { presaleQuotes, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 
 const PERMISSION_MANAGER_TYPE = "0x157468379cfe5616c063ae39a889dd184ad48350d3e08f8d9b4ade22b8e3fb61::factory::PermissionPairManager";
@@ -49,7 +49,7 @@ function adapterIsTooOld(linkage: PackageLinkage, configType: string, requiredVe
  * (`config::checked_package_version`, as from v16 on 2026-12-11). An adapter
  * upgrade the deployment names brings the tiers back by itself.
  */
-export function readCreateCetusTiers(client: ClientWithCoreApi, identity: PresaleRuntimeIdentity, quotes: readonly CreateQuote[] = PRESALE_QUOTES): Promise<CreateCetusTiers | null> {
+export function readCreateCetusTiers(client: ClientWithCoreApi, identity: PresaleRuntimeIdentity, quotes: readonly CreateQuote[] = presaleQuotes()): Promise<CreateCetusTiers | null> {
   return optionalSource("cetus_tiers", () => readCetusTiers(client, identity, quotes), null);
 }
 

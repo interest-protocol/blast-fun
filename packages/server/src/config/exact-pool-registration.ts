@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COIN_TYPE, SUI_OBJECT_ID_SOURCE } from "@blast/core/lib/sui/ids.ts";
-import { coreCoin, indexedPoolCoin, isStandalonePool, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin, isStandalonePool, suiPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 const cetus = z.string().regex(new RegExp("^cetus:" + SUI_OBJECT_ID_SOURCE + "$"));
 const registration = z.strictObject({
@@ -23,7 +23,7 @@ export function exactPoolRegistration(raw: string | undefined) {
     if (coreCoin(coin.coinType)) return undefined;
     if (coin.poolKey !== coin.additionalTapePool && !isStandalonePool(coin.poolKey)
       && (!coin.additionalTapePool || !isStandalonePool(coin.additionalTapePool))) {
-      return { ...coin, quote: SUI_POOL_QUOTE };
+      return { ...coin, quote: suiPoolQuote() };
     }
   } catch {
     // Don't include raw configuration in startup errors.
@@ -53,7 +53,7 @@ export function previewMarkets(raw: string | undefined, exact?: ReturnType<typeo
     if (unique && pending.length <= MAX_PENDING_MARKETS && pending.every(pair => !isStandalonePool(pair.poolKey) &&
       (coreCoin(pair.coinType)?.decimals ?? pair.decimals) === pair.decimals &&
       (!("additionalTapePool" in pair) || !pair.additionalTapePool || !isStandalonePool(pair.additionalTapePool)))) {
-      return pending.map((pair) => ({ ...pair, quote: SUI_POOL_QUOTE, preview: true as const }));
+      return pending.map((pair) => ({ ...pair, quote: suiPoolQuote(), preview: true as const }));
     }
   } catch {
     // Do not echo server configuration.

@@ -1,3 +1,4 @@
+import "../../../register-listed-coins.mjs";
 import { ButtonBase } from "../../../../src/components/blast-ui/ButtonBase.tsx";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

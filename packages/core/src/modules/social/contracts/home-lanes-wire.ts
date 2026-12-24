@@ -4,9 +4,10 @@ import { z } from "zod";
 import { SUI_OBJECT_ID_PATTERN } from "../../../lib/sui/ids.ts";
 import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } from "../../launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeColumnOf, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
-import { CREATE_QUOTES, PRESALE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { coinCatalog } from "../coins/coin-catalog.ts";
+import { createQuotes, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, ORIGINAL_QUOTES } from "./create.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -85,13 +86,13 @@ export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
-  z.number().int().min(0).max(CREATE_QUOTES.length - 1),
-  z.strictObject({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
+  z.number().int().min(0).max(ORIGINAL_QUOTES - 1),
+  z.strictObject({ t: z.string().max(326).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
- * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
+ * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is the raise number of an original quote, or the quote itself for any other.
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
  * `r` is a raising presale's sale: [raised, target, backers, start, end] (`born` is then its opening).
  */
@@ -170,10 +171,10 @@ function truncate(text: string, max: number): string {
   }
   return out;
 }
-// Open tabs only understand the original seven indexes. New quotes travel in full.
+// Open tabs only understand the original seven numbers. A later quote travels in full.
 const quoteOf = (type: string, symbol: string, decimals: number): HomeLaneCoin["q"] => {
-  const index = PRESALE_QUOTES.findIndex((each) => each.quote_type === type);
-  return index >= 0 ? index : { t: type, s: truncate(symbol, 32), d: decimals };
+  const number = coinCatalog().raise.find((coin) => coin.coinType === type)?.raiseOrder;
+  return number !== undefined && number < ORIGINAL_QUOTES ? number : { t: type, s: truncate(symbol, 32), d: decimals };
 };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
@@ -203,7 +204,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
-  const q = CREATE_QUOTES.find((each) => each.quote_type === row.quoteType);
+  const q = createQuotes().find((each) => each.quote_type === row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || !q || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
   if (row.progressBps === null || row.progressBps >= APP_HOME_BONDING_MIN_BPS) return null;
   const parsed = homeLaneCoinSchema.safeParse({
@@ -217,18 +218,23 @@ export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): Ho
   return parsed.success ? parsed.data : null;
 }
 
+/** The rows a lane can carry. A coin type may be longer than the stream takes, and one such row would refuse all three lanes. */
+const streamable = (rows: readonly AppHomeCoin[] = []) => rows.filter(({ coin_type }) => displayPriceCoinSchema.safeParse(coin_type).success);
+
 /**
  * The lanes from app Home reads: each coin once per lane (first seen wins its identity; each window adds
- * its volume), each window's order as ids. A window without a read has an empty order.
+ * its volume), each window's order as ids. A window without a read has an empty order. A coin with a paid
+ * place that its column's rows leave out joins the coins and no order: its numbers stream, and the tab seats it.
  */
 export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>>, clockMs: number): HomeLanesSnapshot["lanes"] {
+  const promoted = HOME_WINDOWS.flatMap((window) => streamable(reads[window]?.promoted).map((row) => ({ row, window })));
   const lane = (column: AppHomeColumn): HomeLaneMembership => {
     const coins: HomeLaneCoin[] = [];
     const ids = new Map<string, number>();
     const order = {} as Record<HomeWindow, number[]>;
     for (const window of HOME_WINDOWS) {
       order[window] = [];
-      for (const row of reads[window]?.columns[column] ?? []) {
+      for (const row of streamable(reads[window]?.columns[column])) {
         let i = ids.get(row.coin_type);
         if (i === undefined) {
           i = coins.length;
@@ -240,6 +246,11 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
         }
         if (!order[window].includes(i)) order[window].push(i);
       }
+    }
+    for (const { row, window } of promoted) {
+      if (appHomeColumnOf(row) !== column || ids.has(row.coin_type) || coins.length === HOME_LANE_MAX_COINS) continue;
+      ids.set(row.coin_type, coins.length);
+      coins.push(homeLaneCoinOf(row, coins.length, window, clockMs));
     }
     return { coins, order };
   };

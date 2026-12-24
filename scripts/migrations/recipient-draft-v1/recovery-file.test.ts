@@ -14,6 +14,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { blankDraft } from "@blast/core/modules/social/create/model.ts";
+import "../../register-listed-coins.mjs";
+import { LISTED_COIN_ROWS } from "../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { recipientRecoveryFile } from "./recovery-file.ts";
 
 test("offline recovery emits a canonical envelope bound to all original UTF-8 source bytes", () => {
@@ -90,6 +92,7 @@ test("offline CLI preserves its source, writes a private canonical file and neve
   const directory = mkdtempSync(join(tmpdir(), "blast-recipient-cli-"));
   const source = join(directory, "synthetic-source.json");
   const output = join(directory, "synthetic-recovered.json");
+  const coins = join(directory, "coins.json");
   const input = ` ${JSON.stringify(blankDraft())}\n`;
   const loader = fileURLToPath(
     new URL("../../test-tsx-hooks.mjs", import.meta.url),
@@ -106,6 +109,7 @@ test("offline CLI preserves its source, writes a private canonical file and neve
         entry,
         source,
         output,
+        coins,
       ],
       {
         cwd: directory,
@@ -117,6 +121,7 @@ test("offline CLI preserves its source, writes a private canonical file and neve
     );
   try {
     writeFileSync(source, input, { mode: 0o600 });
+    writeFileSync(coins, JSON.stringify({ coins: LISTED_COIN_ROWS }));
     const report = JSON.parse(run());
     assert.equal(report.status, "prepared");
     assert.equal(

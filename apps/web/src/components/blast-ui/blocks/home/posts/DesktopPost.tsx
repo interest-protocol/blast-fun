@@ -5,10 +5,9 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { ThesisPost } from "../../coin/ThesisPost.tsx";
 import { CheckIcon, ReplyIcon, RocketIcon, ShareIcon } from "../../../Icons.tsx";
-import { rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
+import { isCoinCard, rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
 import { postLead } from "./post-lead.tsx";
-import { postMeta } from "./post-parts.ts";
 import { PostBuy } from "./PostBuy.tsx";
 import { CoinWell } from "./PostParts.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
@@ -20,15 +19,15 @@ import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
  */
 export function DesktopPost({ post, handlers, onTrades }: Readonly<{ post: PostView; handlers: PostHandlers; onTrades: (id: string) => void }>) {
   const { author } = post;
-  const { action, press } = postLead(post, handlers, onTrades, "desktop");
+  const { time, action, press } = postLead(post, handlers, onTrades, "desktop");
   return (
     <ThesisPost
       rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
       avatar={author.kind === "team" ? <PostArt logo={author.logo} symbol={author.symbol} />
         : <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />}
-      author={author.name} verified={author.verified} time={postMeta(post)}
+      author={author.name} verified={author.verified} time={time}
       action={action} body={post.text} press={press}
-      well={post.coin ? <CoinWell coin={post.coin} frame="desktop" /> : null}
+      well={post.coin ? <CoinWell coin={post.coin} frame="desktop" named={isCoinCard(post)} /> : null}
       actions={<PostActions handlers={handlers} post={post} />}
       buy={<PostBuy frame="desktop" handlers={handlers} post={post} />}
       after={post.open && post.replies ? <PostRepliesRegion form="desktop" handlers={handlers} id={post.id} replies={post.replies} /> : null}
@@ -36,7 +35,7 @@ export function DesktopPost({ post, handlers, onTrades }: Readonly<{ post: PostV
   );
 }
 
-/** Reply, rocket and share; a count shows only once there is one. */
+/** Reply, rocket and share; a count shows only once there is one. Nobody wrote a run of trades, so it has no rocket. */
 function PostActions({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
   return (
     <>
@@ -46,10 +45,12 @@ function PostActions({ post, handlers }: Readonly<{ post: PostView; handlers: Po
           {post.replies.count ? <span className="num">{post.replies.count}</span> : null}
         </BoardAction>
       ) : null}
-      <BoardAction surface="postReply" aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} onClick={() => handlers.onRocket(post.id)}>
-        <RocketIcon className="i" />
-        {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
-      </BoardAction>
+      {post.run ? null : (
+        <BoardAction surface="postReply" aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} onClick={() => handlers.onRocket(post.id)}>
+          <RocketIcon className="i" />
+          {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
+        </BoardAction>
+      )}
       <BoardAction surface="postShare" aria-label={post.shared ? "Link copied" : "Share"} data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
         {post.shared ? <CheckIcon className="i ok-in" /> : <ShareIcon className="i" />}
       </BoardAction>

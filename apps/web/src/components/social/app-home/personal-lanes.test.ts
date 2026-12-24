@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { presaleIdsOf } from "./app-home-following.ts";
 import { statKey, type LiveStat } from "./app-home-live.ts";
@@ -35,9 +35,13 @@ test("a held coin past a lane's first twenty joins its lane, below them and full
 });
 
 test("only coins that launched here join: a listed token and a curve with no known target stay out", () => {
-  const legacy = CORE_COINS.find((coin) => coin.category === "Legacy")!.coinType;
+  const legacy = listedCoins().find((coin) => coin.category === "Legacy")!.coinType;
   assert.deepEqual(lanesOf(NO_LANES, [row("0x2::sui::SUI", {}), row(legacy, { volume_usd: "5.00" }), graduated(6, "9.00"), curve(8, null)]),
     [[], [], [type(6), legacy]]);
+});
+
+test("Positions still shows a coin the public lanes leave out for its name", () => {
+  assert.deepEqual(lanesOf(NO_LANES, [{ ...graduated(6, "9.00"), name: "Mysten Fags", symbol: "FAGS" }]), [[], [], [type(6)]]);
 });
 
 test("a kept row whose coin the wallet has sold is gone at once", () => {

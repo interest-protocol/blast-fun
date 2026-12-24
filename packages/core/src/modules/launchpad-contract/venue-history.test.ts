@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { ContractViolation } from "@blast/core/modules/launchpad-contract/decimal.ts";
@@ -14,6 +15,7 @@ import {
   readPoolCandles,
   readPoolTrades,
 } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { LISTED_COIN_ROWS } from "../../../test/fixtures/modules/social/listed-coins.ts";
 
 const ORIGIN = "https://api.blast.test";
 const captured = (name: string) =>
@@ -86,6 +88,12 @@ test("each venue's captured chart parses as its own source, bounded by its migra
   assert.equal(parsed.open, first.open);
 });
 
+test("the buyback worker, which has no coin list, reads a launch's chart", (t) => {
+  clearCoinCatalog();
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  assert.equal(parsePoolCandlePage(CETUS_KEY, "1m", CETUS).migration?.venuePoolKey, CETUS_KEY);
+});
+
 test("a chart that conceals the migration, mixes sources or fills a gap is refused", () => {
   const refuses = (key: string, body: unknown, field: RegExp) =>
     assert.throws(
@@ -135,6 +143,12 @@ test("the pool reader accepts legacy candles and empty legacy pages without a mi
   assert.equal(empty.data.kind, "answer");
   assert.deepEqual(empty.data.value.candles, []);
   assert.throws(() => parsePoolCandlePage(poolKey, "1m", CETUS), ContractViolation);
+});
+
+test("a listed coin's own pool refuses a chart that names a migration", () => {
+  const listed = LISTED_COIN_ROWS.flatMap((row) => row.pools)[0]!.key;
+  const migrated = { ...CETUS, migration: { ...marker(CETUS), venue_pool_key: listed } };
+  assert.throws(() => parsePoolCandlePage(listed, "1m", migrated), /standalone pool has no V2 migration/);
 });
 
 test("a pool no curve fed, such as a graduated presale's, reads its swaps without a migration", () => {

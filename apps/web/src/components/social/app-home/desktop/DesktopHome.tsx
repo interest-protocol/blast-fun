@@ -21,6 +21,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
@@ -61,8 +62,6 @@ import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, nextLaneChoice, s
 import { tabOrderControls, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
-
-const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 
 /** The tabs with a list that grows: Launches, and Trending (with a tabs-row Filters). */
 type ListTab = "launches" | FilterTab;
@@ -224,7 +223,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
       <HomeDock guest={guest} suiPrice={portfolio.suiPrice} balances={balances} ready={walletReady} loading={!walletReady || portfolio.balancesLoading}
         onPortfolio={onPortfolio} presetTrigger={presetTrigger}
         launchKey={keys.actions.launch} portfolioKey={keys.actions.portfolio} presetKey={keys.actions.preset} />
-      <BuyModeBar on={buyMode.on} news={buyMode.news} wallet={address ?? ""} amount={home.quick.amount} coin={PAY_COIN[home.quick.pay]} onExit={buyMode.leave} />
+      <BuyModeBar on={buyMode.on} news={buyMode.news} wallet={address ?? ""} amount={home.quick.amount} coin={quickPayCoin(home.quick.pay).symbol} onExit={buyMode.leave} />
     </div>
     <div className={styles.column} data-home-lists="">
       <div className={clsx("gut", styles.gut)}>
@@ -309,7 +308,7 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
   const togglePay = () => {
     const next = home.quick.pay === "sui" ? "usdc" : "sui";
     home.setPay(next);
-    return `Pay with ${PAY_COIN[next]}`;
+    return `Pay with ${quickPayCoin(next).symbol}`;
   };
   const openPanel = (panel: "openAccountMenu" | "openSound" | "openMore" | "openServiceStatus", label: string) => run(panel) ? label : null;
   const act = (action: HomeAction): string | null => {

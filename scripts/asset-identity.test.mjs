@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CREATE_QUOTES } from '../packages/core/src/modules/social/contracts/create.ts';
-import draft from '../packages/core/src/modules/social/contracts/schemas/create-draft.schema.json' with { type: 'json' };
-import response from '../packages/core/src/modules/social/contracts/schemas/create-draft-response.schema.json' with { type: 'json' };
 import ledger from './eslint/asset-identity-legacy.json' with { type: 'json' };
 import { decodeEscapes, declaredIdentities, exportedIdentities, identityConstants, identityDeclarations, identityLiterals, identityHit, sourceFiles, testOnlyImports, violations } from './eslint/asset-identity.mjs';
 
@@ -102,31 +99,21 @@ test('every file that writes a coin type as a literal is accounted for', () => {
   // The unit here is the LITERAL. An id cannot be hard-coded without being written, and no
   // wrapper, return or property can write one without this seeing it.
   const counts = identityLiterals();
-  // These generated enums must mirror the registry exactly. Count all literals
-  // in each file as well, so no other field can add an asset-specific rule.
-  const quotes = CREATE_QUOTES.map((quote) => quote.quote_type);
-  assert.deepEqual(draft.properties.quote_type.enum, quotes);
-  assert.deepEqual(response.properties.quotes.items.enum, quotes);
-  const pinned = {
-    ...ledger.identityLiterals,
-    'packages/core/src/modules/social/contracts/schemas/create-draft.schema.json': quotes.length,
-    'packages/core/src/modules/social/contracts/schemas/create-draft-response.schema.json': quotes.length,
-  };
   const grew = Object.entries(counts)
-    .filter(([file, found]) => found > (pinned[file] ?? 0))
-    .map(([file, found]) => `${file}: ${found} coin-type literals, ${pinned[file] ?? 0} allowed`);
+    .filter(([file, found]) => found > (ledger.identityLiterals[file] ?? 0))
+    .map(([file, found]) => `${file}: ${found} coin-type literals, ${ledger.identityLiterals[file] ?? 0} allowed`);
   assert.deepEqual(grew, [],
     'a file writes more coin-type literals than it is allowed. Read the identity from the\n'
     + 'asset\u2019s own data instead of writing it down; never hard-code one to special-case a\n'
     + `coin:\n  ${grew.join('\n  ')}`);
 
-  const fixed = Object.entries(pinned)
+  const fixed = Object.entries(ledger.identityLiterals)
     .filter(([file, allowed]) => (counts[file] ?? 0) < allowed)
     .map(([file, allowed]) => `${file}: ${allowed} allowed, ${counts[file] ?? 0} left`);
   assert.deepEqual(fixed, [],
     `lower these in asset-identity-legacy.json; the ledger only shrinks:\n  ${fixed.join('\n  ')}`);
 
-  const total = Object.values(pinned).reduce((sum, count) => sum + count, 0);
+  const total = Object.values(ledger.identityLiterals).reduce((sum, count) => sum + count, 0);
   assert.ok(total <= CEILING.identityLiterals,
     `${total} literals ledgered, over the ceiling of ${CEILING.identityLiterals}`);
   // It cannot pass by scanning nothing.
@@ -223,7 +210,7 @@ test('the census seeds each file with the names that file can see', () => {
   assert.deepEqual(census.get('copy'), ['pinned.ts'],
     'a file can alias an identity it bound itself, which only the second pass resolves');
   // The probe must not become what every other caller sees.
-  assert.ok(identityDeclarations().size > 40, 'the real census is still the memoised one');
+  assert.ok(identityDeclarations().size > 30, 'the real census is still the memoised one');
 });
 
 test('nothing that ships imports a test-only module', () => {
@@ -421,9 +408,9 @@ test('an exemption covers only the declarations it was granted for', () => {
 // a uniqueness refinement, and the coin types beside it are never compared at all. The
 // line is 900 characters long, which is the only reason the two met.
 const CEILING = {
-  identityLiterals: 113,
-  identityDeclarations: 55,
-  quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 1,
+  identityLiterals: 81,
+  identityDeclarations: 46,
+  quoteAndProtocol: 23, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 1,
 };
 
 test('every ledger entry still applies, and the lists only shrink', () => {

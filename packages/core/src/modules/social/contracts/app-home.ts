@@ -119,6 +119,13 @@ export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) 
   return ranked.filter((row) => shown.has(row));
 }
 
+/** The column a row belongs to, by its own read. */
+export function appHomeColumnOf({ curve, lifecycle, progress_bps }: Pick<AppHomeCoin, "curve" | "lifecycle" | "progress_bps">): AppHomeColumn {
+  const stage = curve?.lifecycle ?? lifecycle;
+  if (stage === "migrated") return "graduated";
+  return stage === "migration_ready" || (progress_bps ?? 0) >= APP_HOME_BONDING_MIN_BPS ? "graduating" : "new";
+}
+
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
 export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW, { dexSwaps = true, dexSides = false, liveMetrics = false } = {}): string {
   const params = new URLSearchParams();

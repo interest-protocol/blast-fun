@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { HOME_WINDOW_MS } from "@blast/core/modules/social/contracts/home.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { pollInterval, spreadMs } from "#web/lib/query/polling.ts";
 import type { AppHome } from "@blast/core/web/contracts/app-home.ts";

@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 import { MIGRATOR_VENUES, type MigratorVenue as CreateVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
-import { SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SALE_TAGLINE_MAX, socialSaleCoverSourceSchema, type SocialSaleCover } from "@blast/core/modules/social/contracts/sales.ts";
 import { socialUuidSchema } from "./primitives.ts";
-import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 /**
  * Create (social-feed UI-20, the live canonical UI's "Create a presale"): a
@@ -125,78 +125,55 @@ export const CREATE_QUOTE_TYPE = USDC_COIN_TYPE;
 export const CREATE_SUI_QUOTE_TYPE = SUI_COIN_TYPE;
 
 /**
- * R3-42: a quote coin a creator can pick (the gate's `QUOTE_COINS`, in its
- * order): its type, symbol, decimals, name and the picker's subtitle (R3-86,
- * the gate's `QUOTE_SUB`: what the target and prices read in). These are
- * the coins the product holds balances in and formats (R3-40). Which of them
- * a draft may pick **now** is the server's answer (`CreateDraftResponse.quotes`),
- * not this list: the deployed `CreationPolicy` must admit it, SUI needs an
- * indexed conversion price, and TEST_SUI needs the development opt-in.
+ * The play-money coins on mainnet, hidden from every list, price and feed. They are written here and not read from the
+ * coin list, because hiding them must never depend on a list that was read: the filter stands in the text of about a
+ * hundred statements (`read-model/test-markets.ts`).
  */
 export const CREATE_TEST_SUI_QUOTE_TYPE = "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI";
-
-/** Mainnet test coins hidden from discovery, including the separately launched TSUI. */
 export const TEST_SUI_COIN_TYPES: readonly string[] = [
   CREATE_TEST_SUI_QUOTE_TYPE,
   "0xbb95f095a7601a3500ee0a6983459a21ed1c91253ea2a2599eeb1e1ead76ef83::tsui::TSUI",
 ];
 
-/** Canonical mainnet USDsui, with six decimal places. */
-export const CREATE_USDSUI_QUOTE_TYPE = "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI";
-
 /** Quote coins valued at one USD per whole coin for presales. */
-export const PRESALE_PAR_QUOTE_TYPES: readonly string[] = Object.freeze([
-  USDC_COIN_TYPE,
-  CREATE_USDSUI_QUOTE_TYPE,
-  SUI_USDT_COIN_TYPE,
-]);
-
-/** Canonical mainnet WAL, with nine decimal places. */
-export const CREATE_WAL_QUOTE_TYPE = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
-
-/** Canonical mainnet DEEP (DeepBook), with six decimal places. */
-export const CREATE_DEEP_QUOTE_TYPE = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP";
-
-/** Canonical mainnet hashiBTC, with eight decimal places. */
-export const CREATE_HASHI_BTC_QUOTE_TYPE = "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC";
+export const parQuoteTypes = fromCatalog(({ coins }): readonly string[] => coins.filter((coin) => coin.usdStable).map((coin) => coin.coinType));
 
 /**
- * A quote coin's row. `symbol` is plain text, not a union: a new coin is one
- * row here and one row in `CORE_COINS`, and nothing switches on the ticker.
+ * R3-42: a coin a creator can raise in: its type, symbol, decimals, name and the picker's subtitle (R3-86, the gate's
+ * `QUOTE_SUB`: what the target and prices read in). `symbol` is plain text, not a union: nothing switches on the ticker.
  */
 export type CreateQuote = Readonly<{ quote_type: string; symbol: string; decimals: number; name: string; note: string }>;
 
-export const PRESALE_QUOTES: readonly CreateQuote[] = Object.freeze([
-  { quote_type: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9, name: "Sui", note: "Target and prices in SUI" },
-  { quote_type: CREATE_QUOTE_TYPE, symbol: "USDC", decimals: 6, name: "USD Coin", note: "Target and prices in dollars" },
-  { quote_type: CREATE_USDSUI_QUOTE_TYPE, symbol: "USDsui", decimals: 6, name: "USDsui", note: "Target and prices in USDsui" },
-  { quote_type: CREATE_WAL_QUOTE_TYPE, symbol: "WAL", decimals: 9, name: "Walrus", note: "Target and prices in WAL" },
-  { quote_type: CREATE_DEEP_QUOTE_TYPE, symbol: "DEEP", decimals: 6, name: "DeepBook", note: "Target and prices in DEEP" },
-  { quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, symbol: "hashiBTC", decimals: 8, name: "Hashi BTC", note: "Target and prices in hashiBTC" },
-  { quote_type: CREATE_TEST_SUI_QUOTE_TYPE, symbol: "TEST_SUI", decimals: 9, name: "Test Sui", note: "Fake coins for testing" },
-]);
+/** How many raise coins every client knows by number and by name. A later one needs `CREATE_CATALOG_QUOTES_CAPABILITY`. */
+export const ORIGINAL_QUOTES = 7;
 
-/** Pool-priced coins follow the original quotes. Older clients receive only PRESALE_QUOTES. */
-export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
-  ...PRESALE_QUOTES,
-  ...CATALOG_QUOTE_COINS.map((coin) => ({
-    quote_type: coin.coinType,
-    symbol: coin.symbol,
-    decimals: coin.decimals,
-    name: coin.name,
-    note: `Target and prices in ${coin.symbol}`,
-  })),
-]);
-
+/**
+ * Every coin with a raise number, in that order. Which of them a draft may pick **now** is the server's answer
+ * (`CreateDraftResponse.quotes`), not this list: the deployed `CreationPolicy` must admit it, SUI needs an indexed
+ * conversion price, and TEST_SUI needs the development opt-in.
+ */
+export const createQuotes = fromCatalog(({ raise }): readonly CreateQuote[] => raise.map(quoteOf));
+/** What an older client receives: only the original coins. */
+export const presaleQuotes = fromCatalog(({ raise }): readonly CreateQuote[] => raise.filter((coin) => coin.raiseOrder < ORIGINAL_QUOTES).map(quoteOf));
+/** The raise coins an older client cannot read. */
+export const catalogQuoteTypes = fromCatalog(({ raise }): readonly string[] => raise.filter((coin) => coin.raiseOrder >= ORIGINAL_QUOTES).map((coin) => coin.coinType));
 /** Create's quote coin types, normalized: the few coins every coin page prices its dollar rate from. */
-export const CREATE_QUOTE_TYPE_LIST = CREATE_QUOTES.map((quote) => quote.quote_type) as [string, ...string[]];
-export const CREATE_QUOTE_TYPES: ReadonlySet<string> = new Set(CREATE_QUOTE_TYPE_LIST);
+export const createQuoteTypes = fromCatalog((): ReadonlySet<string> => new Set(createQuotes().map((quote) => quote.quote_type)));
+
+function quoteOf(coin: ListedCoin): CreateQuote {
+  return { quote_type: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, name: coin.name, note: quoteNote(coin) };
+}
+
+function quoteNote(coin: ListedCoin): string {
+  if (coin.kind === "test") return "Fake coins for testing";
+  return `Target and prices in ${coin.coinType === CREATE_QUOTE_TYPE ? "dollars" : coin.symbol}`;
+}
 
 /** The quote of a coin type, or null for one Create does not raise. */
 export function createQuoteOf(quoteType: string): CreateQuote | null {
   // RPC type tags may omit leading zeros in the package address.
   const canonical = quoteType.replace(/^0x([a-fA-F0-9]{1,64})(?=::)/, (_, address: string) => `0x${address.toLowerCase().padStart(64, "0")}`);
-  return CREATE_QUOTES.find((quote) => quote.quote_type === canonical) ?? null;
+  return createQuotes().find((quote) => quote.quote_type === canonical) ?? null;
 }
 
 /** The canonical asset supplying the display rate for this quote. */
@@ -207,7 +184,7 @@ export function quotePriceType(quoteType: string): string {
 
 /** Whether one whole coin of this quote is shown as one dollar: every stable a coin can trade in, not only USDC. */
 export function isParQuote(quoteType: string | null | undefined): boolean {
-  return !!quoteType && PRESALE_PAR_QUOTE_TYPES.includes(quotePriceType(quoteType));
+  return !!quoteType && parQuoteTypes().includes(quotePriceType(quoteType));
 }
 
 /** R3-42: the SUI row of `chain_read_v1.prices` the picker converts at (USD a whole SUI, and when it was taken). */
@@ -466,7 +443,7 @@ export const createDraftSchema = z.strictObject({
     address: z.string().refine((value) => [...value].length <= 66).meta({"maxLength": 66}),
     bps: z.number().min(0).max(1000000).refine(Number.isInteger).meta({"type": "integer"}),
   })).min(1).max(16).readonly(),
-  quote_type: z.enum(CREATE_QUOTE_TYPE_LIST).meta({ description: "The coin the sale raises. Amounts are in this coin. Defaults to USDC." }).optional(),
+  quote_type: z.string().max(512).regex(COIN_TYPE).meta({ description: "The coin the sale raises, one with a raise number in the coin list. Amounts are in this coin. Defaults to USDC." }).optional(),
   site: z.string().refine((value) => [...value].length <= 512).meta({"description": "R3-25: the links as typed (each optional, blank when unset); a wrong one is an issue in the links section. Optional on a save; always in an answer.", "maxLength": 512}).optional(),
   x_handle: z.string().refine((value) => [...value].length <= 512).meta({"description": "A pasted profile link or an @ is accepted and kept as the bare handle (at most 64 characters).", "maxLength": 512}).optional(),
   telegram: z.string().refine((value) => [...value].length <= 512).meta({"maxLength": 512}).optional(),

@@ -16,7 +16,7 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { readSummaries, summaryOf } from "../presales/summary.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { presaleExists } from "@blast/server/modules/social/read-model/presale-lookup.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isPriceOnlyCoin, priceOnlySql } from "@blast/server/modules/social/home/sources.ts";
 type Social = ModuleTransaction<"social">;
 /**
@@ -248,7 +248,7 @@ const STANDALONE_COIN_EXISTS_SQL = `
 
 /** A curated coin with a tracked pool of its own. */
 function isTrackedPoolCoin(key: string): boolean {
-  return key === exactPool?.coinType || INDEXED_POOL_COINS.some((coin) => coin.coinType === key);
+  return key === exactPool()?.coinType || trackedPoolCoins().some((coin) => coin.coinType === key);
 }
 
 async function savedCoinExists(social: Social, key: string): Promise<boolean> {

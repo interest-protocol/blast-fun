@@ -1,4 +1,4 @@
-import { CREATE_WAL_QUOTE_TYPE, TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
@@ -49,6 +49,7 @@ import { balanceKey, offlineTradeChain, replayRouter, TEST_BLAST_FEE } from "../
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 /**
  * The server-built commit over the real route: `POST /api/social/me/commits`
@@ -609,10 +610,10 @@ test("commit refuses test quotes even if the chain accepts them", { skip }, asyn
   });
 });
 
-test("QUOTE pays a WAL presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
+test("QUOTE pays a LEAF presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
   await withFixture(async ({ build, story, core, swapQuote, fetch, executed, admin }) => {
     const id = story.presaleIds.MRDN!;
-    const quote = CREATE_WAL_QUOTE_TYPE;
+    const quote = listedType("LEAF");
     core.presales.set(id, { ...core.presales.get(id)!, quote });
     holdCoins(core, KAI_WALLET, quote, [stubCoin(11, 50_000_000_001n)]);
     const body = { presale_id: id, pay_with: "QUOTE", amount: "25000000001" };
@@ -634,8 +635,8 @@ test("QUOTE pays a WAL presale using the chain's type and exact atoms, direct an
       const sent = await runCommitFor({
         api: { getAccessToken: async () => KAI_TOKEN, fetch },
         signer: sponsoredSigner(KAI_WALLET, { signed }), blockers: [],
-        sale: { ...MERIDIAN_SALE(id), quoteCoin: "WAL", quoteType: quote, quoteDecimals: 9 },
-        input: { payWith: "WAL", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
+        sale: { ...MERIDIAN_SALE(id), quoteCoin: "LEAF", quoteType: quote, quoteDecimals: 9 },
+        input: { payWith: "LEAF", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
           ...(swap ? { swapQuoteId: routed.id, paymentSymbol: "SUI" } : {}), why: "" },
         sourceEntryId: null, allowlist: null,
       });

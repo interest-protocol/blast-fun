@@ -46,7 +46,7 @@ import {
   type HomeTrendingWindow,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome, type AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
@@ -255,7 +255,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   };
   /**
    * The app Home (`contracts/app-home.ts`): three bases of the window (the
-   * fullest filling curves, the whole list, and that list with its presales), cached like Discover's, and one
+   * fullest filling curves, the whole list, and that list with its presales and paid coins), cached like Discover's, and one
    * answer per window, visibility and normalized options for the fleet. Every filtered board shares one base of
    * all filling curves in place of the first, so a new filter costs its own rows only, read two
    * at a time (`FILTERED_READS`), and filters pressed together share one build (`createFilterBatches`). One build carries
@@ -285,9 +285,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const [curves, all, sales] = await Promise.all([
         filters ? discoverBase(limitedReads(db, filteredCurvesSlots, OWN_READ_WAIT_MS), window, FILLING_CURVES_BASE, ctxRead, readAt) : discoverBase(db, window, LANE_CURVES_BASE, ctxRead, readAt),
         discoverBase(db, window, "all", ctxRead, readAt),
-        // Trending's own base with its presales (`presales=1`, shared with it): the lanes take the sales raising now (`raisingSales`).
-        // Optional: a failed read leaves the curves' lanes as they were.
-        optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true }, readAt), undefined),
+        // Trending's own base with its presales and paid coins (`presales=1&promoted=1`, shared with it): the lanes take the sales
+        // raising now (`raisingSales`) and the coins with a paid place (`paidLaneCoins`). Optional: a failed read leaves the curves' lanes as they were.
+        optionalSource("app_home_sales", () => discoverBase(db, window, "all", { ...ctxRead, includePresales: true, includePromoted: promotedSpotsRead() }, readAt), undefined),
       ]);
       return assemble({ replica: db, primary: ledgerDatabase() }, ctxRead, { curves, all, ...(sales && { sales }) });
     };
@@ -550,16 +550,15 @@ export async function cachedResponse<T>(
 /** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and the splits only with `dex_sides=1` too. */
 function appHomeView(value: AppHome, { dexSwaps, dexSides }: Readonly<{ dexSwaps: boolean; dexSides: boolean }>): AppHome {
   if (dexSwaps && dexSides) return value;
+  const view = (row: AppHomeCoin): AppHomeCoin => {
+    const coin = { ...row, curve_trades: undefined };
+    if (coin.dex_swaps === undefined) return coin;
+    const { dex_swaps, ...rest } = coin;
+    if (!dexSwaps) return rest;
+    const { scope, count, market_checkpoint, to_ms } = dex_swaps;
+    return { ...rest, dex_swaps: { scope, count, market_checkpoint, to_ms } };
+  };
   const columns = { ...value.columns };
-  for (const column of APP_HOME_COLUMNS) {
-    columns[column] = columns[column].map((row) => {
-      const coin = { ...row, curve_trades: undefined };
-      if (coin.dex_swaps === undefined) return coin;
-      const { dex_swaps, ...rest } = coin;
-      if (!dexSwaps) return rest;
-      const { scope, count, market_checkpoint, to_ms } = dex_swaps;
-      return { ...rest, dex_swaps: { scope, count, market_checkpoint, to_ms } };
-    });
-  }
-  return { ...value, columns };
+  for (const column of APP_HOME_COLUMNS) columns[column] = columns[column].map(view);
+  return { ...value, columns, ...(value.promoted && { promoted: value.promoted.map(view) }) };
 }

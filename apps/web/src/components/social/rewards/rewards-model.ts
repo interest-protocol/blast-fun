@@ -1,5 +1,5 @@
 import { addExact, exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { ago, atomsGrouped, atomsValue, HIDDEN_AMOUNT, qty, usd } from "@blast/core/web/format.ts";
+import { agoText, atomsGrouped, atomsValue, HIDDEN_AMOUNT, qty, usd } from "@blast/core/web/format.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import type {
   RewardAmounts,
@@ -299,12 +299,6 @@ export function grandText(coins: readonly RewardCoinView[]): string {
 export const anyUsd = (coins: readonly RewardCoinView[]) =>
   coins.some((coin) => coin.usd !== null);
 
-/** How long ago, as every list says it: `now`, `6m ago`, `18h ago`, `2d ago`. */
-export function whenText(atMs: number, nowMs: number): string {
-  const age = ago(atMs, nowMs);
-  return age === "now" ? age : age + " ago";
-}
-
 /** Whether a share waits that the relay sends with the next payout (the gate's `why: 'next'`). */
 export const relayOwed = (coins: readonly RewardCoinView[]) =>
   coins.some((coin) => coin.waiting.next !== null);
@@ -330,7 +324,7 @@ export function rewardsTabSum(
 
 /** A payout row's line (OA-46): the time, and who delivered it only when the wallet claimed it itself. */
 export function payoutSub(payout: RewardPayoutView, nowMs: number): string {
-  return `${whenText(payout.atMs, nowMs)}${payout.selfClaimed ? " · Claimed by your wallet" : ""}`;
+  return `${agoText(payout.atMs, nowMs)}${payout.selfClaimed ? " · Claimed by your wallet" : ""}`;
 }
 
 /** A payout's accessible name (the gate's `rwAria`). */
@@ -340,7 +334,7 @@ export function payoutLabel(
   hidden: boolean,
   explorer: string,
 ): string {
-  return `${payout.name}, round ${payout.round}: ${masked(exactAmountsText(payout.amounts, payout.symbol, payout.quoteSymbol), hidden)}, ${whenText(payout.atMs, nowMs)}. ${payout.selfClaimed ? "Claimed by your wallet" : "Sent by Blast"}. Opens the transaction on ${explorer}`;
+  return `${payout.name}, round ${payout.round}: ${masked(exactAmountsText(payout.amounts, payout.symbol, payout.quoteSymbol), hidden)}, ${agoText(payout.atMs, nowMs)}. ${payout.selfClaimed ? "Claimed by your wallet" : "Sent by Blast"}. Opens the transaction on ${explorer}`;
 }
 
 /** A collapsed coin's line: `6h ago · 12 payouts`. Rounds show when the coin opens. */
@@ -348,7 +342,7 @@ export function coinSub(coin: RewardCoinView, nowMs: number): string {
   if (coin.payouts === 0) return "Awaiting first payout";
   const payouts = `${coin.payouts} ${coin.payouts === 1 ? "payout" : "payouts"}`;
   // One short line: when, then how many. Rounds show when the coin opens.
-  return `${whenText(coin.lastMs, nowMs)} · ${payouts}`;
+  return `${agoText(coin.lastMs, nowMs)} · ${payouts}`;
 }
 
 /** A collapsed coin's value: dollars when known, else its coin amount; and the coin amount under it. */
