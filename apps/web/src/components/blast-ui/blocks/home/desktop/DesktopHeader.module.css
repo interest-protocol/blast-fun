@@ -54,6 +54,8 @@
 [data-blast-ui] .money [data-header-wallet] { justify-content: center; }
 [data-blast-ui] .actions .money [data-header-wallet] { inline-size: var(--header-address-inline); }
 .ticker { position: relative; }
+/* Blast mode kept on, on a page without its coins. */
+[data-blast-ui] .actions .kept { color: var(--pink-text); }
 
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
 

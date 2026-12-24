@@ -31,7 +31,7 @@ export const steps = [
   },
   {
     title: "Boosted coins",
-    text: "A gold megaphone on a coin’s picture means someone paid for its place. First place is always earned.",
+    text: "A gold megaphone on a coin’s picture means someone paid for its place on Trending, Top 10 or Launches. First place is always earned.",
     targets: ['button[aria-label^="Boosted"]'],
   },
 ];

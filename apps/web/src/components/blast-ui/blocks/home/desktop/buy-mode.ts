@@ -3,6 +3,9 @@
  * left button buys and the right one sells, on the whole coin. `BuyMode.tsx` draws it; `social/app-home/buy-mode` listens and sends.
  */
 
+import { forgetTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { splitDiagnostic } from "#web/lib/errors.ts";
+
 /** What one mouse button does on a coin. */
 export type BuyModeSide = Readonly<{
   /** What each step of the hold sends, smallest first, in the words the coin shows: "Buy 2 SUI". */
@@ -18,20 +21,49 @@ export type BuyModeSide = Readonly<{
 
 export type BuyModeCoin = Readonly<{
   key: string;
+  /** The coin's type, which the trader's own trades go by, "" for a coin the list can only show. */
+  coinType: string;
   symbol: string;
   /** The coin's page: a link there is the coin itself, not a control of its own. */
   href: string;
+  /** The wallet that trades, "" while it is not known. */
+  wallet: string;
   /** Everything else a trade stands on (wallet, coin to pay with, slippage). A press trades only while it stays the same. */
   terms: string;
   buy: BuyModeSide;
   sell: BuyModeSide;
+  /** Takes away why the last trade failed. While there is one, a press does only that: it was made on the words. */
+  clear?: () => void;
 }>;
 
-/** What the coin shows over itself: the trade under the finger, a short note, or nothing. */
+/** What the coin shows over itself: the trade under the finger, on its way or done, a short note, or nothing. */
 export type BuyModeView =
-  | Readonly<{ side: "buy" | "sell"; text: string; into?: string; step: number; steps: number; sent?: boolean }>
-  | Readonly<{ note: string }>
+  | Readonly<{ side: "buy" | "sell"; text: string; into?: string; step: number; steps: number; is?: "underway" | "done" }>
+  | Readonly<{ note: string; failed?: true }>
   | null;
+
+const UNDERWAY = { buy: "Buying", sell: "Selling" } as const;
+const DONE = { buy: "Bought", sell: "Sold" } as const;
+
+/** The trader's own trade, from the press to its answer: "Buying 2 SUI", then "Bought 2 SUI" or why nobody saw it done. */
+export function ownTradeView({ side, amount, end, why = "" }: OwnTrade): NonNullable<BuyModeView> {
+  // Nobody saw it done: it failed, or nobody could say.
+  if (end && end !== "confirmed") return { note: splitDiagnostic(why).text, failed: true };
+  const [words, is] = end ? [DONE, "done" as const] : [UNDERWAY, "underway" as const];
+  return { side, text: `${words[side]} ${amount}`, step: 0, steps: 1, is };
+}
+
+/**
+ * The coin as it takes a press now. While its trade is on its way another press only says so. Until its trade is done
+ * the coin has other `terms`, so a press meant for words that just went away buys nothing.
+ */
+export function pressedCoin(coin: BuyModeCoin, trade: OwnTrade | undefined): BuyModeCoin {
+  if (!trade || trade.end === "confirmed") return coin;
+  const terms = `${coin.terms},${trade.id}`;
+  if (trade.end) return { ...coin, terms, clear: () => forgetTrade(trade) };
+  const blocked = `Already ${UNDERWAY[trade.side].toLowerCase()}, one click is enough`;
+  return { ...coin, terms, buy: { ...coin.buy, blocked }, sell: { ...coin.sell, blocked } };
+}
 
 /** One coin on screen: its trades as they are now, where it stands, and what it shows. */
 export type BuyModeFaceHandle = Readonly<{

@@ -150,7 +150,7 @@ test("in Blast mode a press meant for a Boosted mark that just went trades nothi
 test("in Blast mode what a Top 10 card says about a trade never lands on the next coin in its place", async (t) => {
   const { card, draw, faces, names, read } = await strip(t, [coin("BLUB"), coin("HIPPO")]);
   await draw(trades().ctx);
-  await act(async () => faces.get(card(1))!.show({ side: "buy", text: "Buy 2 SUI", step: 0, steps: 3, sent: true }));
+  await act(async () => faces.get(card(1))!.show({ side: "buy", text: "Buy 2 SUI", step: 0, steps: 3 }));
   assert.match(card(1).textContent ?? "", /Buy 2 SUI/);
   read([coin("HIPPO"), coin("BLUB")]);
   await waitFor(() => names()[0] === "HIPPO", "the new order");

@@ -74,19 +74,14 @@ test("without a paid spot the page is exactly what it was", () => {
     "a coin this list does not hold changes nothing");
 });
 
-test("a promoted coin that earned a place inside the spots is never pushed out of it", () => {
-  // coin-03 ranks third on its own and also paid. Another payer takes the free
-  // spot 2, and coin-03 stays at 3 — the place it earned and paid for. The
-  // coin it keeps ahead of, coin-02, moves down instead: an unpaid row always
-  // gives way before a paid one does.
+test("a promoted coin that earned a place inside the spots moves up to a better one, and never down", () => {
+  // coin-03 ranks third on its own and paid first, so it takes the best free
+  // spot, 2, and the second payer sits right under it.
   const { page } = pageOf(coins, "relevant", null, 10, 1, lift("coin-03", "coin-12"));
-  assert.deepEqual(keys(page).slice(0, 5), ["coin-01", "coin-12", "coin-03", "coin-02", "coin-04"]);
+  assert.deepEqual(keys(page).slice(0, 5), ["coin-01", "coin-03", "coin-12", "coin-02", "coin-04"]);
 
-  // coin-05 holds the last paid spot on its own, so it stays at 5 while a
-  // second payer takes 2. Pinning it is the point: letting the rows below it
-  // shift up would push a coin that paid out of the paid five.
   const held = pageOf(coins, "relevant", null, 10, 1, lift("coin-05", "coin-15")).page;
-  assert.deepEqual(keys(held).slice(0, 6), ["coin-01", "coin-15", "coin-02", "coin-03", "coin-05", "coin-04"]);
+  assert.deepEqual(keys(held).slice(0, 6), ["coin-01", "coin-05", "coin-15", "coin-02", "coin-03", "coin-04"]);
 
   // Three payers, one of them already at two: nobody who paid leaves the five.
   const three = pageOf(coins, "relevant", null, 10, 1, lift("coin-02", "coin-17", "coin-18")).page;
@@ -132,21 +127,20 @@ test("the paid spots apply to the lists Home actually opens on, and to nothing e
   assert.equal(promotedLift(HOME_DEFAULT_QUERY as HomeQuery, undefined), undefined);
 });
 
-test("a keeper pinned at the last paid spot costs no row on the pages after it", () => {
-  // `coin-05` paid and already sits inside the spots, so it keeps the place it
-  // earned; `coin-15` paid from further down and is lifted to a free one. Both
-  // sit on the first page, and `coin-04` is pushed off the end of it. The page
-  // after owes `coin-04` its place: counting only the lifted coin would start
-  // one row too late and lose it.
+test("a promoted coin that already stood inside the spots costs no row on the pages after it", () => {
+  // `coin-05` paid and earned the last spot; `coin-15` paid from further down.
+  // Both sit on the first page, and `coin-04` is pushed off the end of it. The
+  // page after owes `coin-04` its place: counting only the coin from below
+  // would start one row too late and lose it.
   const promoted = lift("coin-05", "coin-15");
   const first = pageOf(coins, "relevant", null, 5, 1, promoted);
-  assert.deepEqual(keys(first.page), ["coin-01", "coin-15", "coin-02", "coin-03", "coin-05"]);
+  assert.deepEqual(keys(first.page), ["coin-01", "coin-05", "coin-15", "coin-02", "coin-03"]);
 
   assert.ok(first.nextCursor, "a page with more behind it carries a cursor");
   const cursor = decodeHomeCursor(first.nextCursor, "relevant");
   const next = pageOf(coins, "relevant", cursor, 5, 1, promoted);
   assert.deepEqual(keys(next.page), ["coin-04", "coin-06", "coin-07", "coin-08", "coin-09"],
-    "the row the keeper displaced is the first one on the next page, not a gap");
+    "the row the paid coins displaced is the first one on the next page, not a gap");
 
   // A numbered page two shows the same rows as following the cursor, and no
   // coin twice: whichever way a trader pages, the list is the same list.

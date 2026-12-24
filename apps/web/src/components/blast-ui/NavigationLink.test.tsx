@@ -12,6 +12,8 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { PrimaryLink, RouteLink } = await import("./NavigationLink");
+const { rememberListOrigin } = await import("./list-restoration.ts");
+const { ABANDONED_NAVIGATION_MS } = await import("./nav.ts");
 const { RouteFeedback, useIdlePreparation, useOpeningCoin, useRoutePush } = await import("./RouteFeedback.tsx");
 
 // Node resolves Link's Pages entry; the navigation handler is shared.
@@ -239,6 +241,63 @@ test("only an accepted pointer navigation releases the focused Home coin row", a
   } finally {
     await act(async () => root.unmount());
     dom.window.history.replaceState(null, "", original);
+    host.remove();
+  }
+});
+
+test("a coin's press keeps the page behind it one step back until the coin's page answers", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const { history, location } = dom.window;
+  const steps: string[] = [];
+  const router = { ...linkRouter, push: async () => !!steps.push("push"), replace: async () => !!steps.push("replace") };
+  const moon = { symbol: "MOON", name: "Moon", logo: null };
+  const host = dom.document.createElement("div");
+  dom.document.body.appendChild(host);
+  const root = createRoot(host);
+  const original = location.href;
+  try {
+    history.replaceState({ __NA: true, blastLists: "home" }, "", "/");
+    await act(async () => root.render(
+      <RouterContext value={router}>
+        <RouteLink href="/coin/moon" destinationCoin={moon} onNavigate={(event) => event.preventDefault()} prefetch={false}>Cancel</RouteLink>
+        <RouteLink href="/presale/moon" destinationCoin={moon} prefetch={false}>Raise</RouteLink>
+        <RouteLink href="/coin/moon" destinationCoin={moon} prefetch={false}>Coin</RouteLink>
+        <RouteFeedback>{null}</RouteFeedback>
+      </RouterContext>,
+    ));
+    const [cancel, raise, coin] = host.querySelectorAll("a");
+    const press = async () => {
+      rememberListOrigin("/coin/moon");
+      await act(async () => coin!.click());
+    };
+    const back = () => history.length - JSON.parse(dom.window.sessionStorage.getItem("blast:list-origin")!).fromLength;
+    const home = history.length;
+    await act(async () => cancel!.click());
+    await act(async () => raise!.click());
+    assert.equal(history.length, home, "only a page shown before it answers needs the step");
+    await press();
+    assert.equal(back(), 1, "the coin's own Back finds the page one step back");
+    await press();
+    assert.equal(history.length, home + 1, "a second press adds no second step");
+    assert.equal(back(), 1, "nor does it hide the page from the coin's own Back");
+    assert.equal(location.pathname, "/", "the address changes with the page");
+    assert.deepEqual(history.state, { __NA: true, blastLists: "home", blastOpening: { over: location.href, at: 0 } });
+    assert.deepEqual(steps, ["push", "replace", "replace"]);
+    t.mock.timers.tick(ABANDONED_NAVIGATION_MS - 1);
+    await press();
+    t.mock.timers.tick(ABANDONED_NAVIGATION_MS - 1);
+    await press();
+    assert.equal(history.length, home + 1, "each press starts the wait again");
+    t.mock.timers.tick(ABANDONED_NAVIGATION_MS);
+    await press();
+    assert.equal(history.length, home + 2, "a page given up leaves the entry to the trader");
+    await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
+    await press();
+    assert.equal(history.length, home + 3, "so does Back or Forward");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.sessionStorage.removeItem("blast:list-origin");
+    history.replaceState(null, "", original);
     host.remove();
   }
 });

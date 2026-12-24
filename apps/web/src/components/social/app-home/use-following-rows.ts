@@ -179,10 +179,10 @@ function savedMarkets(reads: readonly SavedRead[]) {
   };
 }
 
-/** These coins' market rows, read by id in batches. The same rows and refresh cadence as the watchlist, never another query's placeholder. */
-export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+/** These coins as the market reads them, by id in batches: one batch that fails leaves the others. Never another query's placeholder. */
+export function useCoinReads(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
   const batches = useMemo(() => active ? savedCoinBatches(ids) : [], [active, ids]);
-  const market = useQueries({
+  return useQueries({
     combine: savedMarkets,
     queries: batches.map(batch => ({
       ...followedFiguresQuery(batch, window),
@@ -190,6 +190,11 @@ export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, acti
       refetchInterval: marketPoll,
     })),
   }, useAppQueryClient());
+}
+
+/** These coins' market rows, at the watchlist's refresh cadence. */
+export function useCoinRows(ids: ReadonlySet<string>, window: HomeV1Window, active: boolean) {
+  const market = useCoinReads(ids, window, active);
   const all = useMemo(() => savedCoinRows(ids, market.coins), [ids, market.coins]);
   return {
     all, missing: market.missing, loading: market.loading, failed: market.retries.length > 0, fetching: market.fetching,

@@ -3,12 +3,13 @@
 import { use, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useStore, type StoreApi } from "zustand";
 
+import { newestTradeOf, ownTradeOf, ownTrades } from "#web/components/blast-feel/trade-show.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { useIsMac } from "../../../platform.ts";
 import { usePaidCoin } from "../PaidMark.tsx";
-import { BUY_MODE_COIN, type BuyModeCoin, type BuyModeNews, type BuyModeView } from "./buy-mode.ts";
+import { BUY_MODE_COIN, ownTradeView, pressedCoin, type BuyModeCoin, type BuyModeNews, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
 
@@ -36,14 +37,18 @@ function standsAt(root: Element): Readonly<{ left: number; top: number }> {
 function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyModeRegister }>) {
   const element = useRef<HTMLSpanElement>(null);
   const latest = useRef(coin);
-  const [view, setView] = useState<BuyModeView>(null);
+  const [says, setSays] = useState<BuyModeView>(null);
+  const trade = useStore(ownTrades, (trades) => ownTradeOf(trades, coin.wallet, coin.coinType));
+  // A slow trade gives the coin its face back, and keeps only the light.
+  const view = says ?? (trade && !trade.late ? ownTradeView(trade) : null);
   useLayoutEffect(() => {
     latest.current = coin;
   }, [coin]);
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
     if (!root) return;
-    const remove = register(root, { coin: () => latest.current, box: () => standsAt(root), show: setView });
+    const now = () => pressedCoin(latest.current, ownTradeOf(ownTrades.getState(), latest.current.wallet, latest.current.coinType));
+    const remove = register(root, { coin: now, box: () => standsAt(root), show: setSays });
     return () => {
       remove();
       root.removeAttribute(BUY_MODE_COIN);
@@ -63,6 +68,7 @@ function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyMod
   }, [covered]);
   return <span aria-hidden="true" className={styles.face} data-buy-mode-face="" ref={element}>
     <FaceText symbol={coin.symbol} view={view} />
+    {trade && !trade.end && <span className={styles.light} data-side={trade.side}><i /><i /></span>}
   </span>;
 }
 
@@ -70,11 +76,11 @@ function Face({ coin, register }: Readonly<{ coin: BuyModeCoin; register: BuyMod
 function FaceText({ symbol, view }: Readonly<{ symbol: string; view: BuyModeView }>) {
   const hydrated = useHydrated();
   if (!view) return null;
-  if ("note" in view) return <span className={styles.shown}>
+  if ("note" in view) return <span className={styles.shown} data-is={view.failed && "failed"}>
     <span className={styles.note}>{view.note}</span>
     <span className={styles.steps}><b>{symbol}</b></span>
   </span>;
-  return <span className={styles.shown} data-sent={view.sent || undefined} data-side={view.side}>
+  return <span className={styles.shown} data-is={view.is} data-side={view.side}>
     <span className={styles.amount} style={hydrated ? { "--letters": view.text.length } as CSSProperties : undefined}>{view.text}</span>
     <span className={styles.steps}>
       <b>{coinLine(symbol, view.into)}</b>
@@ -93,8 +99,18 @@ function newsLine({ symbol, view }: NonNullable<BuyModeNews>): string {
   return view.note.endsWith(symbol) ? view.note : `${view.note} · ${symbol}`;
 }
 
-/** Says the mode is on and how to leave it: a pink frame around the window and a bar above the dock, which also repeats the trade being held. */
-export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: boolean; news: StoreApi<BuyModeNews>; amount: string; coin: string; onExit: () => void }>) {
+type BuyModeBarProps = Readonly<{
+  on: boolean;
+  news: StoreApi<BuyModeNews>;
+  /** The wallet whose trades the bar repeats, "" while it is not known. */
+  wallet: string;
+  amount: string;
+  coin: string;
+  onExit: () => void;
+}>;
+
+/** Says the mode is on and how to leave it: a pink frame around the window and a bar above the dock, which also repeats the trade being held or on its way. */
+export function BuyModeBar({ on, news, wallet, amount, coin, onExit }: BuyModeBarProps) {
   const mac = useIsMac();
   // On the page itself, for the toasts: Firefox 111 to 120 has no `:has()`.
   useLayoutEffect(() => {
@@ -103,12 +119,11 @@ export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: bo
   }, [on]);
   if (!on) return null;
   return <>
-    <div aria-hidden="true" className={styles.glow} />
     <div aria-hidden="true" className={styles.frame} />
     <div className={styles.place}>
       <div aria-label="Blast mode" className={styles.bar} role="group">
         <strong className={styles.name}><BoltIcon />Blast mode</strong>
-        <BarText news={news}>
+        <BarText news={news} wallet={wallet}>
           <span><b>Click</b> buys {amount ? `${amount} ${coin}` : "your preset"}</span>
           <span>{mac ? <><b>Two fingers</b> or <b>Control + click</b></> : <b>Right click</b>} sells 25%</span>
           <span className={styles.more}><b>Hold</b> for more</span>
@@ -120,8 +135,10 @@ export function BuyModeBar({ on, news, amount, coin, onExit }: Readonly<{ on: bo
 }
 
 /** The hints keep their room while the news stands over them, so Exit never moves. */
-function BarText({ news, children }: Readonly<{ news: StoreApi<BuyModeNews>; children: ReactNode }>) {
-  const now = useStore(news);
+function BarText({ news, wallet, children }: Readonly<{ news: StoreApi<BuyModeNews>; wallet: string; children: ReactNode }>) {
+  const pressed = useStore(news);
+  const trade = useStore(ownTrades, (trades) => newestTradeOf(trades, wallet));
+  const now = pressed ?? (trade && { symbol: trade.symbol, view: ownTradeView(trade) });
   return <span className={styles.says}>
     <span className={styles.hints} data-covered={now ? "" : undefined}>{children}</span>
     <span className={styles.news} role="status">{now && newsLine(now)}</span>

@@ -1,7 +1,6 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
@@ -77,17 +76,3 @@ export function Curve({ percent }: Readonly<{ percent: number }>) {
     </span>
   );
 }
-
-/** Buys against sells (or buyers against sellers), then the tap that shows more. */
-export function Evidence({ up, down, children }: Readonly<{ up: ReactNode; down: ReactNode; children?: ReactNode }>) {
-  return (
-    <div className={styles.evidence}>
-      <span className={styles.split}>
-        <span data-tone="up">{up}</span>
-        <span data-tone="down">{down}</span>
-      </span>
-      {children}
-    </div>
-  );
-}
-
