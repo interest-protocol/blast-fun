@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { beforeEach, mock, test } from "node:test";
+import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { clearCoinCatalog, coreCoin, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { createListedCoins, LISTED_COINS_REFRESH_MS, listedCoinsCopyKey, startListedCoins } from "./listed-coins.ts";
+
+const KEY = listedCoinsCopyKey("blast");
+const LEAF = listedType("LEAF");
+const renamed = (name: string) => LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, name } : row));
+
+/** A database that gives `answer`, or fails while it is null. */
+function setup(answer: readonly unknown[] | null, stored?: string) {
+  const state = { answer, store: new Map(stored === undefined ? [] : [[KEY, stored]]), redisUp: true };
+  const database = () => ({
+    read: async () => {
+      if (!state.answer) throw new Error("connection refused");
+      return { rows: state.answer.map((coin) => ({ coin })) };
+    },
+  }) as unknown as ReadableDatabase;
+  const redis = {
+    execute: async ([command, key, ...rest]: string[]) => {
+      if (!state.redisUp) throw new Error("redis is down");
+      if (command === "SET") return state.store.set(key!, rest[0]!), "OK";
+      return state.store.get(key!) ?? "";
+    },
+  };
+  return { state, database, copy: { redis, namespace: "blast" } };
+}
+
+beforeEach(() => {
+  clearCoinCatalog();
+  mock.method(console, "log", () => {});
+});
+
+test("the list comes from the database and a copy is kept for the next start", async () => {
+  const { state, ...deps } = setup(LISTED_COIN_ROWS);
+  await createListedCoins(deps).refresh();
+  assert.equal(coreCoin(LEAF)?.decimals, 9);
+  assert.deepEqual(JSON.parse(state.store.get(KEY)!), LISTED_COIN_ROWS);
+});
+
+test("the copy keeps a field this build does not know", async () => {
+  const { state, ...deps } = setup(LISTED_COIN_ROWS.map((row) => ({ ...row, mood: "calm" })));
+  await createListedCoins(deps).refresh();
+  assert.equal(JSON.parse(state.store.get(KEY)!)[0].mood, "calm");
+});
+
+for (const [what, answer] of [["no answer", null], ["an empty answer", []], ["a broken row", [{ symbol: "LEAF" }]]] as const) {
+  test(`${what} keeps the last good list, in the process and in the copy`, async () => {
+    const { state, ...deps } = setup(LISTED_COIN_ROWS);
+    const coins = createListedCoins(deps);
+    await coins.refresh();
+    const good = installedCoinCatalog();
+    const copy = state.store.get(KEY);
+    state.answer = answer;
+    await coins.refresh();
+    assert.equal(installedCoinCatalog(), good);
+    assert.equal(state.store.get(KEY), copy);
+  });
+}
+
+test("a process that starts while the database is down takes the copy, then the database again", async () => {
+  const { state, ...deps } = setup(null, JSON.stringify(renamed("Leaf copy")));
+  const coins = createListedCoins(deps);
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf copy");
+  state.answer = renamed("Leaf now");
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf now");
+});
+
+test("a running process never goes back to an older copy", async () => {
+  const { state, ...deps } = setup(LISTED_COIN_ROWS);
+  const coins = createListedCoins(deps);
+  await coins.refresh();
+  state.answer = null;
+  state.store.set(KEY, JSON.stringify(renamed("Leaf old")));
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF)?.name, LISTED_COIN_ROWS.find((row) => row.symbol === "LEAF")!.name);
+});
+
+test("with no database answer and no copy there is no list", async () => {
+  const { copy, database } = setup(null);
+  await createListedCoins({ database, copy }).refresh();
+  assert.equal(installedCoinCatalog(), null);
+});
+
+test("a copy that cannot be written does not lose the list", async () => {
+  const { state, ...deps } = setup(LISTED_COIN_ROWS);
+  state.redisUp = false;
+  await createListedCoins(deps).refresh();
+  assert.equal(coreCoin(LEAF)?.symbol, "LEAF");
+});
+
+test("a process without a database follows the copy", async () => {
+  const { state, copy } = setup(null, JSON.stringify(LISTED_COIN_ROWS));
+  const coins = createListedCoins({ database: null, copy });
+  await coins.refresh();
+  state.store.set(KEY, JSON.stringify(renamed("Leaf 2")));
+  await coins.refresh();
+  assert.equal(coreCoin(LEAF)?.name, "Leaf 2");
+});
+
+test("a process is ready with its first good list, asks again soon until then, once a minute after, and stops when told", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { state, database } = setup(null);
+  let passes = 0;
+  const coins = createListedCoins({ database });
+  const running = startListedCoins({ refresh: () => { passes += 1; return coins.refresh(); } });
+  let ready = false;
+  void running.ready.then(() => { ready = true; });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  await settle();
+  assert.deepEqual([passes, ready], [1, false]);
+  t.mock.timers.tick(2_000);
+  await settle();
+  assert.deepEqual([passes, ready], [2, false]);
+  state.answer = LISTED_COIN_ROWS;
+  t.mock.timers.tick(3_999);
+  await settle();
+  assert.equal(passes, 2);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual([passes, ready], [3, true]);
+  t.mock.timers.tick(LISTED_COINS_REFRESH_MS - 1);
+  await settle();
+  assert.equal(passes, 3);
+  t.mock.timers.tick(1);
+  running.stop();
+  await settle();
+  t.mock.timers.tick(LISTED_COINS_REFRESH_MS);
+  await settle();
+  assert.equal(passes, 4);
+});

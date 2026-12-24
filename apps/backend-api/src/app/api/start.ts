@@ -20,6 +20,7 @@ import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/das
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
+import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
@@ -99,6 +100,10 @@ export function startBackend() {
       yield* Effect.acquireRelease(
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
+      );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => startApiListedCoins({ redis, namespace: config.namespace })),
+        (coins) => Effect.sync(() => coins.stop()),
       );
       yield* startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled);
       yield* startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled);
