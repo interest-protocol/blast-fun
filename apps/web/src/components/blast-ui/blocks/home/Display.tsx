@@ -8,6 +8,7 @@ import { HomeDisplay, type DisplaySettings } from "../../controls.ts";
 import { use, type ReactNode } from "react";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
+import { useBackToProfileMenu } from "../../shell-actions.tsx";
 import styles from "./Display.module.css";
 
 function RankingIcon() {
@@ -30,10 +31,11 @@ export function TopCoins({ children }: Readonly<{ children: ReactNode }>) {
 
 export function DisplayMenu({ children, settings }: Readonly<{ children?: ReactNode; settings?: DisplaySettings }>) {
   const display = settings ?? use(HomeDisplay);
+  const back = useBackToProfileMenu(() => display?.setOpen(false));
   if (!display) return children;
   return (
     <KitWindow open={display.open} onOpenChange={display.setOpen}>
-      <KitWindowPopup title="Display">
+      <KitWindowPopup onBack={back} title="Display">
         <div className={styles.panel}>
           <Seg aria-label="Row density" value={display.focus ? "focus" : "standard"} onValueChange={(value) => display.setFocus(value === "focus")}
             items={[{ value: "focus", label: "Focus" }, { value: "standard", label: "Standard" }]} />

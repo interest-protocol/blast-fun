@@ -118,7 +118,7 @@ function Effects() {
 export function AudioMenu({ className, profile }: Readonly<{
   className?: string;
   /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */
-  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }>;
+  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; onBack: () => void; trigger: RefObject<HTMLButtonElement | null> }>;
 }>) {
   const sound = useSoundState();
   const phone = usePhoneLayout();
@@ -143,7 +143,7 @@ export function AudioMenu({ className, profile }: Readonly<{
     }
   }}>
     {profile ? null : <KitWindowTrigger ref={speaker} render={trigger} />}
-    <KitWindowPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker} title="Sound">
+    <KitWindowPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker} onBack={profile?.onBack} title="Sound">
       <div className={styles.body}>
         <Music control={control} />
         <Effects />

@@ -990,7 +990,7 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   assert.equal(await home.page.locator("header [data-header-wallet]:visible").count(), 0);
   await home.page.locator("button[data-header-profile]:enabled").click();
   const picker = home.page.getByRole("menu", { name: "Profile menu", exact: true });
-  await picker.getByRole("menuitem", { name: /Wallets/ }).click();
+  await picker.getByRole("menuitem", { name: /^(Your|Switch) wallet/ }).click();
   const bounds = await picker.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
   // Each wallet row has its own copy item, named for the wallet; the active wallet's row comes first.

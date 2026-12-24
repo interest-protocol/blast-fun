@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { ShellActionName } from "./nav.ts";
+import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 export type { ShellActionName } from "./nav.ts";
 
@@ -65,6 +66,16 @@ export function ShellActionsProvider({ children }: Readonly<{ children: ReactNod
 /** Runs shell actions by name (the rail, top bar and shortcuts use it). */
 export function useShellActions(): Registry["run"] {
   return useContext(ShellActionsContext).run;
+}
+
+/** Back in a sheet that only the phone's Profile menu opens: closes it and opens the menu again. */
+export function useBackToProfileMenu(close: () => void): (() => void) | undefined {
+  const run = useShellActions();
+  const phone = usePhoneLayout();
+  return phone ? () => {
+    close();
+    run("openProfileMenu");
+  } : undefined;
 }
 
 /** Registers `handler` as the shell's `name` action while the caller is mounted. */

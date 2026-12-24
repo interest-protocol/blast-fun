@@ -475,7 +475,7 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   await wallet.press("Enter");
   const menu = page.getByRole("menu", { name: "Account", exact: true });
   await menu.getByRole("menuitemradio", { checked: true }).and(page.locator(":focus")).waitFor();
-  assert.equal(await menu.getByRole("menuitem", { name: /^Wallets/ }).count(), 0);
+  assert.equal(await menu.getByRole("menuitem", { name: /^Switch wallet/ }).count(), 0);
   await page.keyboard.press("ArrowDown");
   await menu.getByRole("menuitem", { name: /^Copy .* address/ }).and(page.locator(":focus")).waitFor();
   await escapeTo(page, wallet);
@@ -806,12 +806,12 @@ for (const count of [2, 4]) {
       assert.ok(await popup?.evaluate(el => el.isConnected), "the original popup stays mounted");
       assert.equal(await active.count(), 1);
       if (count === 2) assertBox(await link.boundingBox(), position, "Link a Sui wallet");
-      else await menu.getByRole("menuitem", { name: /^Wallets/, expanded: true }).waitFor();
+      else await menu.getByRole("menuitem", { name: /^Switch wallet/, expanded: true }).waitFor();
       await escapeTo(page, trigger);
       if (count === 4) {
         await menu.waitFor({ state: "hidden" });
         await trigger.press("Enter");
-        await menu.getByRole("menuitem", { name: /^Wallets/, expanded: false }).waitFor();
+        await menu.getByRole("menuitem", { name: /^Switch wallet/, expanded: false }).waitFor();
       }
     } finally {
       complete.resolve();
@@ -1169,7 +1169,7 @@ for (const count of [3, 4]) {
     const button = page.locator("button[data-header-wallet]:visible");
     await button.press("Enter", { timeout: 30_000 });
     const menu = page.getByRole("menu", { name: "Account" });
-    const disclosure = menu.getByRole("menuitem", { name: /^Wallets/ });
+    const disclosure = menu.getByRole("menuitem", { name: /^Switch wallet/ });
     const rows = menu.getByRole("menuitemradio");
     if (count === 4) {
       await disclosure.and(page.locator(":focus")).waitFor();

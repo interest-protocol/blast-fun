@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { HelmetMark } from "./Icons.tsx";
 import { CheckIcon } from "./kit/icons.tsx";
@@ -86,7 +86,9 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
   const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
   const [override, setPalette] = useState<string | null>(null);
   const palette = override ?? saved;
-  const [panel, setPanel] = useState<Panel | null>(null);
+  // `back` outlives the panel, so a leaving window keeps its header.
+  const [{ panel, back }, setPanel] = useState<Readonly<{ panel: Panel | null; back?: () => void }>>({ panel: null });
+  const close = () => setPanel(now => ({ ...now, panel: null }));
   const current = palette === null ? "boot" : homePalette(palette, dark);
   useLayoutEffect(() => {
     if (current === "boot") return;
@@ -98,11 +100,12 @@ export function HomeAppearance({ children }: { children: ReactNode }) {
     try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
     applyTheme(HOME_PALETTES.light.includes(id) ? "light" : "dark");
   };
-  return <HomeAppearanceMenu value={setPanel}>
+  const show = useCallback((next: Panel, from?: () => void) => setPanel({ panel: next, back: from }), []);
+  return <HomeAppearanceMenu value={show}>
     <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
-    {panel === "guide" && <HomeGuide close={() => setPanel(null)} />}
-    <KitWindow open={panel === "theme"} onOpenChange={open => { if (!open) setPanel(null); }}>
-      <KitWindowPopup className={styles.picker} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
+    {panel === "guide" && <HomeGuide close={close} />}
+    <KitWindow open={panel === "theme"} onOpenChange={open => { if (!open) close(); }}>
+      <KitWindowPopup className={styles.picker} onBack={back && (() => { close(); back(); })} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
     </KitWindow>
   </HomeAppearanceMenu>;
 }
