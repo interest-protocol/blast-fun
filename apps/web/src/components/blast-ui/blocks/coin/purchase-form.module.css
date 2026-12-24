@@ -1,0 +1,38 @@
+/*
+ * Buying something for a coin (`CoinNameForm`, `BoostForm`). What is bought is the hero: a
+ * small line above it and the value in the display face beside the coin's logo, inside one
+ * field. Every slot under it
+ * keeps its height through typing, checking, paying, failing and the bought state, so
+ * nothing moves under the buyer's finger.
+ */
+.form { display: grid; justify-items: start; gap: 1rem; min-width: 0; inline-size: 100%; max-inline-size: 29.5rem; }
+.form > * { min-width: 0; max-inline-size: 100%; }
+/* The phone's sheet is wider than the cap on a narrow window: fill it, so both margins match. */
+@media (max-width: 760px) { .form { max-inline-size: none; } }
+
+.name { inline-size: 100%; gap: 0.25rem; }
+.prefix { font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+.line { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.line > input { flex: 1 1 auto; min-width: 0; }
+.value { min-width: 0; font: 650 1.5rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }
+
+/* Two lines: a sentence and, for a failure, its code line (1.25rem, then .err-code's 0.125rem gap and 1.25rem: 42px, held at 44). */
+.status {
+  display: flex; align-items: flex-start; gap: 0.5rem;
+  min-block-size: 2.75rem; margin: -0.5rem 0 0;
+  font-size: 0.875rem; line-height: 1.25rem; color: var(--ink-2);
+}
+.status > svg { flex: none; inline-size: 1rem; block-size: 1rem; margin-block-start: 0.125rem; }
+.status[data-tone="warn"] { color: var(--warn); cursor: pointer; }
+.status[data-tone="down"] { color: var(--down); }
+.status[data-tone="up"] { font-weight: 600; color: var(--up); }
+
+/* The row's words start on the form's left edge; its hover surface overhangs by its own padding. */
+.rules { inline-size: calc(100% + 1rem); max-inline-size: none; margin: -0.5rem -0.5rem 0; }
+.rules p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--ink-2); }
+
+.money { margin: 0; min-block-size: 1.25rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
+
+/* The one action; once paid, View transaction joins it and the main action takes what is left, or its own row on a 320px phone. */
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; inline-size: 100%; }
+.actions.actions > button { flex: 1 1 0; min-inline-size: 6.5rem; }

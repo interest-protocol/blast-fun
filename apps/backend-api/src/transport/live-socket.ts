@@ -76,10 +76,12 @@ export const LIVE_SOCKET = Object.freeze({
      * can cost an upstream snapshot. Nobody pays for a pool another of the address's streaming sockets
      * holds now. Only an open also gets a let-go window: it does not pay for a pool a socket that paid
      * for it (as a row or a cue pool) let go of within the last minute, so reconnects inside that minute are free and the next
-     * one pays. A `set` pays for every other added pool, re-adds included. The address's whole pool
-     * share, so two Home tabs on different windows still open at once.
+     * one pays. A `set` pays for every other added pool, re-adds included. A normal first minute
+     * (measured on dev.blast.fun, 2026-12-24): Home takes 31 (16 rows, 15 for trade cues), Trending 16,
+     * back to Launches up to 26, a coin page 3. Three times the address's pool share, so a trader who
+     * opens coin after coin still gets live prices.
      */
-    addedPoolsPerMinute: 48,
+    addedPoolsPerMinute: 144,
   }),
   /**
    * One resume per subscribed pool, so a tab that reconnects with a cursor on every pool it held is

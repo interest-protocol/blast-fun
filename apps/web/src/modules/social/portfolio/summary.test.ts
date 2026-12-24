@@ -8,9 +8,9 @@ import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summa
 import { valueCommitments, type ValuedPosition } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
-import { portfolioCoverage, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
+import { pricedFigures, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "#web/components/social/use-shell-portfolio.ts";
-import { raiseType } from "../../../../test/raise-type.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 const portfolio: SocialPortfolio = {
   balances: { sui: { atoms: "1000000000", usd: "4.00" }, usdc: { atoms: "10000000", usd: "10.00" } },
@@ -154,13 +154,13 @@ test("a commitment in a quote we cannot price does not take its neighbours out o
     commitments: { committed_usd: "410.00", claimable_usd: "0.00" },
     coins: [],
   };
-  const other = row({ commitment: "5000000000", quote_symbol: "WAL", quote_type: raiseType("WAL"), quote_price: { usd_price: "2", as_of_ms: 1000 } });
-  // The one the title is about: a WAL commitment with no price anywhere --- not on the row, and not
+  const other = row({ commitment: "5000000000", quote_symbol: "LEAF", quote_type: listedType("LEAF"), quote_price: { usd_price: "2", as_of_ms: 1000 } });
+  // The one the title is about: a LEAF commitment with no price anywhere --- not on the row, and not
   // in this read. The row above carries its own price, so it is valued and compared like any other;
   // only this one reaches the path where a position cannot be valued at all. Without it the test
   // named for an unpriceable quote had none in it.
-  const unpriceable = row({ commitment: "7000000000", quote_symbol: "WAL", quote_type: raiseType("WAL"), quote_price: null });
-  // 420 against 220: the SUI commitment 400 against 200, the WAL commitment held at its own $10 on
+  const unpriceable = row({ commitment: "7000000000", quote_symbol: "LEAF", quote_type: listedType("LEAF"), quote_price: null });
+  // 420 against 220: the SUI commitment 400 against 200, the LEAF commitment held at its own $10 on
   // both sides, $10 of USDC, and the unpriceable commitment in neither total.
   const result = await summarizePortfolio(db, mixed, 1000, true, [row(), other, unpriceable]);
   assert.equal(result.coin_summary?.move_24h?.usd, 200, "the SUI commitment still moves");
@@ -172,7 +172,7 @@ test("a commitment in a quote we cannot price does not take its neighbours out o
 
 test("a commitment in a quote with no history is held at its real worth, not at zero", async () => {
   const db = { read: async () => ({ rows: [{ ord: 1, price_usd: "4", at_24h: "0 2" }] }) } as unknown as ReadableDatabase;
-  // hashiBTC is a quote a creator can pick, and its only price here is the row's own. The comparison
+  // vaultBTC is a quote a creator can pick, and its only price here is the row's own. The comparison
   // drops that price on purpose, so holding the stripped row's worth sat this $50,000 commitment at
   // zero: the wallet reported +$0.02 and +100%, which is the move of the four cents of SUI beside it.
   const big = {
@@ -182,8 +182,8 @@ test("a commitment in a quote with no history is held at its real worth, not at 
     coins: [],
   };
   const btc = row({
-    commitment: "100000000", quote_symbol: "hashiBTC", quote_decimals: 8,
-    quote_type: raiseType("hashiBTC"), quote_price: { usd_price: "50000", as_of_ms: 1000 },
+    commitment: "100000000", quote_symbol: "vaultBTC", quote_decimals: 8,
+    quote_type: listedType("vaultBTC"), quote_price: { usd_price: "50000", as_of_ms: 1000 },
   });
   const move = (await summarizePortfolio(db, big, 1000, true, [btc])).coin_summary?.move_24h;
   // The two cents the SUI gained, over a wallet of $50,000.04 rather than of four cents.
@@ -337,7 +337,7 @@ test("mixed position subtotals survive full and summary validation and reach sha
     assert.deepEqual(createSocialValidator().validate("portfolio-response", body).errors, []);
     assert.equal(isSocialPortfolio(body), true);
     assert.equal(portfolioFigures(body).total, null);
-    assert.deepEqual(portfolioCoverage(body), { knownUsd: 105 });
+    assert.deepEqual(pricedFigures(body)?.total, 105);
     const header = shellPortfolioSummary(body, new Map());
     assert.equal(header.total_usd, null);
     assert.equal(header.known_value_usd, 105);

@@ -760,6 +760,34 @@ test("a raw hint listener gets every new hint with its amount, before the coales
   assert.equal(raw.length, 3, "an unsubscribed listener hears nothing");
 });
 
+// Fails if a provisional trade makes a surface read before its row exists, or hides the committed hint that follows.
+test("a provisional trade reaches raw listeners only, once, and its committed hint still looks", () => {
+  const w = world();
+  const home = surface(w, "home");
+  const raw: FreshnessHint[] = [];
+  w.hints.subscribeHints((hint) => raw.push(hint));
+  w.live();
+  w.advance(HINT_GAP_MS);
+  const looks = home.looks.length;
+  const provisional = {
+    type: "activity_provisional", activity_id: BUY.activity_id, kind: "trade_buy", coin_type: BUY.coin_type,
+    quote_atoms: BUY.quote_atoms, quote_type: BUY.quote_type, usd: "7.2", venue: "blast_curve",
+    digest: "7YqNWfXr1Wo6EVDiD8UjZJcpfQ3yQhFd7uqSL1mWgUz1", event_index: 0, checkpoint: 326274020, timestamp_ms: 1_795_976_843_167,
+  };
+  w.socket().receive(provisional);
+  w.socket().receive(provisional);
+  assert.equal(raw.length, 1, "a repeated provisional frame is dropped");
+  assert.equal(raw[0].trade?.provisional, true);
+  assert.equal(raw[0].trade?.cursor, BUY.activity_id, "the committed trade's id");
+  assert.equal(home.looks.length, looks, "no surface reads for a row not yet committed");
+  w.socket().receive(BUY);
+  assert.equal(raw.length, 2, "the committed hint is not a repeat of the provisional one");
+  assert.equal(raw[1].trade?.provisional, undefined);
+  assert.equal(home.looks.length, looks + 1, "the committed hint looks");
+  w.socket().receive({ ...provisional, activity_id: "326274020:9:0:0", coin_type: "not a coin" });
+  assert.equal(raw.length, 2, "a malformed provisional frame is no cue");
+});
+
 // Fails if a bad amount ends a client or reaches the cue, instead of being dropped field by field.
 test("a bad or oversized amount drops only that field; the hint still selects its trade and the socket stays", () => {
   const w = world();

@@ -792,7 +792,7 @@ export function createVenueFixtureChain(overrides: Partial<VenueFixtureState> = 
     },
     async getObjects({ objectIds }: Readonly<{ objectIds: readonly string[] }>) {
       requireReads();
-      return { objects: objectIds.map((id) => lookupObject(id) ?? new Error(`Object ${id} does not exist.`)) };
+      return { objects: objectIds.map((id) => lookupObject(id) ?? new ObjectError("notFound", `Object ${id} does not exist.`, { reason: "notFound", objectId: id })) };
     },
     async getObject({ objectId }: Readonly<{ objectId: string }>) {
       requireReads();

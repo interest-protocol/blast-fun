@@ -72,6 +72,25 @@ test(
       );
       assert.equal(domainMutations, 0);
 
+      // Windows are fixed and start on multiples of their length (the nested-window refund relies on
+      // it). So a subject that spends its whole allowance just before a boundary gets a full one again
+      // just after: up to twice the limit within moments. That burst is accepted, not an oversight;
+      // moving to sliding windows would change every abuse control and is a decision of its own.
+      const burstSubject = { accountId: "did:privy:window-boundary-fixture" };
+      const boundary = baseTime.getTime() + 600_000;
+      now = new Date(boundary - 1);
+      for (let request = 0; request < 30; request += 1) {
+        assert.equal((await limiter.consume("social_account_update", burstSubject)).allowed, true);
+      }
+      const lastMoment = await limiter.consume("social_account_update", burstSubject);
+      assert.equal(lastMoment.allowed, false);
+      assert.equal(lastMoment.retryAfterSeconds, 1);
+      now = new Date(boundary);
+      for (let request = 0; request < 30; request += 1) {
+        assert.equal((await limiter.consume("social_account_update", burstSubject)).allowed, true);
+      }
+      assert.equal((await limiter.consume("social_account_update", burstSubject)).allowed, false);
+
       const persistedSubjects = await pool.query(
         `SELECT subject_hash
          FROM mission_control_rate_limit_windows

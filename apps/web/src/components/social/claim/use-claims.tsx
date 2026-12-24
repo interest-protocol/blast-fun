@@ -38,12 +38,13 @@ export function ClaimRunnerProvider({ path, children }: Readonly<{ path: ClaimPa
 
 function useRunnerLifetime(runner: ClaimRunner | null) {
   const queries = useAppQueryClient();
+  const { getAccessToken } = useSocialViewer();
   useEffect(() => {
     if (runner === null) return undefined;
     runner.resume();
-    const stop = watchClaimReads(runner, queries);
-    return () => { stop(); runner.dispose(); };
-  }, [queries, runner]);
+    return () => runner.dispose();
+  }, [runner]);
+  useEffect(() => runner ? watchClaimReads(runner, queries, getAccessToken) : undefined, [queries, runner, getAccessToken]);
 }
 
 const NO_VIEWS: ReadonlyMap<string, ClaimView> = new Map();

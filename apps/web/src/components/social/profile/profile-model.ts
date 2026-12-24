@@ -1,12 +1,12 @@
-import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, px, personName, qm, qty, quoteOf, readsInCoin, servedUsd, timeLeft } from "@blast/core/web/format.ts";
-import { exactAtoms, exactDecimal, groupedExact, subtractExact } from "@blast/core/web/exact-amount.ts";
+import { rowMoney } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
+export { rowMoney, STATUS_LABELS, callFigures } from "#web/components/blast-ui/blocks/profile/presale-row-model.ts";
+import { PAY_COIN_ICON } from "#web/components/blast-ui/coin-brand.ts";
+import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, personName, qm, qty, quoteOf, servedUsd, timeLeft } from "@blast/core/web/format.ts";
+import { atLeastPow10, exactDecimal, groupedExact, shortFloorExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
   MePresalePosition,
   MeVesting,
-  ProfileCall,
   ProfilePresale,
-  ProfilePresaleStatus,
-  ProfileTrackRecord,
   SocialProfileMutuals,
 } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -20,43 +20,7 @@ import { saleClaimTarget, type ClaimTarget } from "../claim/claims";
  * every format is tested once. Copy is the prototype's unless noted (OA-13).
  */
 
-/** The design's status chip labels (`LIFE`) and classes (`.status.<class>`). */
-export const STATUS_LABELS: Readonly<Record<ProfilePresaleStatus, string>> = {
-  pending: "Upcoming",
-  open: "Open",
-  closed: "Closed",
-  funded: "Funded",
-  trading: "Trading",
-  cancelled: "Cancelled",
-};
-
 const num = (value: string | null): number | null => (value === null ? null : Number(value));
-
-/**
- * A sale amount on a profile row: whole dollars for every sale (cents under a
- * dollar), as the gate's calls, positions and "in right now" rows draw them
- * (a SUI sale's dollars from the read). R3-40: a SUI amount with no dollar
- * figure (no SUI price) reads in SUI from its atoms, never a guess.
- */
-export function rowMoney(presale: ProfilePresale, usdValue: string | null, atoms: string | null): string {
-  if (usdValue !== null) return dollarsText(servedUsd(usdValue, atoms));
-  if (!readsInCoin(quoteOf(presale))) return "—";
-  const amount = exactAtoms(atoms, presale.quote_decimals);
-  return amount === null ? "—" : `${groupedExact(amount, presale.quote_decimals)} ${presale.quote_symbol}`;
-}
-
-export type TrackTile = Readonly<{ label: string; value: string; tone: "up" | "down" | null }>;
-
-/**
- * Presale participation counts; the separate PnL tile uses account trading
- * history rather than the calls' hypothetical performance.
- */
-export function trackTiles(record: ProfileTrackRecord | null): readonly TrackTile[] {
-  return [
-    { label: "Presales backed", value: record ? String(record.presales_backed) : NO_VALUE, tone: null },
-    { label: "Backed, now trading", value: record ? String(record.launched) : NO_VALUE, tone: null },
-  ];
-}
 
 /** The mutuals line: "Followed by Luca, Mira, Ana and others you follow" (the last part only when there are more). */
 export function mutualsLine(mutuals: SocialProfileMutuals): string | null {
@@ -65,98 +29,6 @@ export function mutualsLine(mutuals: SocialProfileMutuals): string | null {
   if (mutuals.total > names.length) return `Followed by ${names.join(", ")} and others you follow`;
   if (names.length === 1) return `Followed by ${names[0]}`;
   return `Followed by ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-export type CallRow = Readonly<{
-  presale: ProfilePresale;
-  sub: string;
-  /** A trading call's multiple, or null (the row then shows its status chip). */
-  result: Readonly<{ text: string; tone: "up" | "down" }> | null;
-  status: Readonly<{ label: string; tone: ProfilePresaleStatus }>;
-  hasSeries: boolean;
-  /** The account's thesis on the call (its latest active why), one line under the row; null without one. */
-  why: string | null;
-}>;
-
-/**
- * A call row: "$25,000 at $0.0005 · now $0.0021" (the design's), or "$2,000
- * committed" while the presale price is not known yet (OA-13: it comes from
- * claims, after launch).
- */
-export function callRow(call: ProfileCall): CallRow {
-  const committed = rowMoney(call.presale, call.committed_usd, call.committed_atoms);
-  // The gate's call row: `usd(x.amt) at px(price) · now px(now)`, dollars for every sale.
-  const entry = num(call.entry_price_usd);
-  const now = num(call.price_usd);
-  const m = num(call.multiple);
-  const sub = entry === null ? `${committed} committed` : `${committed} at ${px(entry)}${m !== null && now !== null ? ` · now ${px(now)}` : ""}`;
-  return {
-    presale: call.presale,
-    sub,
-    result: m === null ? null : { text: multiple(m), tone: m >= 1 ? "up" : "down" },
-    status: { label: STATUS_LABELS[call.presale.status], tone: call.presale.status },
-    hasSeries: call.series !== null,
-    why: call.why?.trim() || null,
-  };
-}
-
-export type SideRow = Readonly<{
-  presale: ProfilePresale;
-  sub: string;
-  /** The right column; `inner` draws the top figure in the row's small type, as the design's fill figure renders. */
-  right: Readonly<{ top: string; bottom?: string; tone: "up" | "down" | null; inner?: boolean }> | null;
-  status: ProfilePresaleStatus | null;
-}>;
-
-/** An open sale's line on an "In right now" row (the boards): "62% filled · 2d left". */
-function openLine(presale: ProfilePresale, nowMs: number): string {
-  return `${presale.fill_pct}% filled · ${timeLeft(presale.end_ms - nowMs)} left`;
-}
-
-/** "In right now" for someone else, from their open calls: "73% filled · 6h 12m left" and what they put in, "$15,000". */
-export function inRightNowOf(calls: readonly ProfileCall[], nowMs: number): SideRow[] {
-  return calls
-    .filter((call) => call.presale.status === "open")
-    .map((call) => ({
-      presale: call.presale,
-      sub: openLine(call.presale, nowMs),
-      right: { top: rowMoney(call.presale, call.committed_usd, call.committed_atoms), tone: null },
-      status: null,
-    }));
-}
-
-/** "In right now" on one's own profile and Portfolio, from one's open positions: "62% filled · 2d left" and "500 SUI" in. */
-export function ownInRightNow(positions: readonly MePresalePosition[], nowMs: number, hidden: boolean): SideRow[] {
-  return positions
-    .filter((position) => position.status === "open")
-    .map((position) => ({
-      presale: position.presale,
-      sub: openLine(position.presale, nowMs),
-      right: { top: hidden ? HIDDEN_AMOUNT : rowMoney(position.presale, position.committed_usd, position.committed_atoms), tone: null },
-      status: null,
-    }));
-}
-
-/** "Backed together": the viewer's positions in presales the other account called. */
-export function backedTogether(
-  firstName: string,
-  positions: readonly MePresalePosition[],
-  calls: readonly ProfileCall[],
-  hidden: boolean,
-): SideRow[] {
-  const theirs = new Map(calls.map((call) => [call.presale.presale_id, call]));
-  return positions.flatMap((position) => {
-    const call = theirs.get(position.presale.presale_id);
-    if (!call) return [];
-    const m = num(call.multiple);
-    const mine = hidden ? HIDDEN_AMOUNT : rowMoney(position.presale, position.committed_usd, position.committed_atoms);
-    return [{
-      presale: call.presale,
-      sub: `You ${mine} · ${firstName} ${rowMoney(call.presale, call.committed_usd, call.committed_atoms)}`,
-      right: m === null ? null : { top: multiple(m), bottom: "since presale", tone: m >= 1 ? "up" as const : "down" as const },
-      status: m === null ? call.presale.status : null,
-    }];
-  });
 }
 
 /** The gold card's figures (USD numbers; null when unknown). */
@@ -234,8 +106,8 @@ export type HoldingCoin = Readonly<{
 /** USDC and SUI from the portfolio's balances. */
 export function balanceCoins(figures: GoldFigures): HoldingCoin[] {
   return [
-    { key: "sui", name: "SUI", symbol: "SUI", presaleId: null, icon: "/blast-ui/coins/sui.svg", round: true, usd: figures.sui, quantity: figures.suiQty },
-    { key: "usdc", name: "USDC", symbol: "USDC", presaleId: null, icon: "/blast-ui/coins/usdc.svg", round: true, usd: figures.usdc, quantity: figures.usdcQty ?? figures.usdc },
+    { key: "sui", name: "SUI", symbol: "SUI", presaleId: null, icon: PAY_COIN_ICON.SUI, round: true, usd: figures.sui, quantity: figures.suiQty },
+    { key: "usdc", name: "USDC", symbol: "USDC", presaleId: null, icon: PAY_COIN_ICON.USDC, round: true, usd: figures.usdc, quantity: figures.usdcQty ?? figures.usdc },
   ];
 }
 
@@ -250,48 +122,54 @@ export type HoldingRight =
   /** Claimed in place, from the row (A-03, A-04): what the button runs. */
   | Readonly<{ kind: "claim"; label: string; target: ClaimTarget }>;
 
-export type PositionView = Readonly<{ presale: ProfilePresale; sub: string; right: HoldingRight }>;
+/** A backed presale as a list row: the money, then where it stands. Its status is the row's tag. */
+export type PositionView = Readonly<{
+  /** After the status: how full the sale is, or what was claimed. */
+  sub: string | null;
+  value: string;
+  note: string | null;
+  tone: "up" | "down" | "claim" | null;
+  /** Claimed in place, from the row (A-03, A-04). */
+  claim: ClaimTarget | null;
+}>;
 
-/** A position of the holdings card (§6.4, the live design's Presales tab). */
+/** What the account put into a presale, or what that is now, for Backed and for what is ready to claim. */
 export function positionView(position: MePresalePosition, hidden: boolean, nowMs: number): PositionView {
   const hide = (text: string) => (hidden ? HIDDEN_AMOUNT : text);
-  const { presale } = position;
-  const committed = hide(rowMoney(presale, position.committed_usd, position.committed_atoms));
+  const { presale, status } = position;
   const cancelled = presale.status === "cancelled";
-  if (position.status === "delivered" && cancelled) {
-    // The gate's "$N refunded to USDC", in dollars; R3-40: the refund comes back in the sale's own coin, and names it.
-    const refunded = rowMoney(presale, position.refunded_usd ?? position.committed_usd, position.refunded_atoms ?? position.committed_atoms);
-    const coin = presale.quote_symbol;
-    return { presale, sub: `${hide(refunded)} refunded to ${coin}`, right: { kind: "figures", top: "Refunded", bottom: `to ${coin}`, tone: null } };
-  }
-  if (position.status === "delivered") {
-    return deliveredPosition(position, committed, hide);
-  }
-  if (position.status === "claimable") {
+  if (status === "delivered") return cancelled ? refundedPosition(position, hide) : deliveredPosition(position, hide);
+  const committed = hide(rowMoney(presale, position.committed_usd, position.committed_atoms));
+  if (status === "claimable") {
     // The toast's refund in two places (the gate's `usd(amt, 2)`), never hidden: it is the claim's own answer.
     const refund = qm(quoteOf(presale), { usd: position.committed_usd, atoms: position.committed_atoms }, 2) ?? rowMoney(presale, position.committed_usd, position.committed_atoms);
-    return cancelled
-      ? { presale, sub: `${committed} refund ready`, right: { kind: "claim", label: "Claim refund", target: saleClaimTarget("claim_refund", presale, refund) } }
-      : { presale, sub: `${committed} committed`, right: { kind: "claim", label: "Claim", target: saleClaimTarget("claim_tokens", presale, refund) } };
+    return {
+      sub: null, value: committed, note: cancelled ? "Refund ready" : "Ready to claim", tone: "claim",
+      claim: saleClaimTarget(cancelled ? "claim_refund" : "claim_tokens", presale, refund),
+    };
   }
-  if (position.status === "open") return { presale, sub: `${committed} committed`, right: { kind: "figures", top: "Open", bottom: `${timeLeft(presale.end_ms - nowMs)} left`, tone: null } };
-  return { presale, sub: `${committed} committed`, right: { kind: "figures", top: presale.status === "funded" ? "Funded" : "Closed", bottom: "claims at launch", tone: null } };
+  if (status === "open") return { sub: `${presale.fill_pct}% filled`, value: committed, note: `${timeLeft(presale.end_ms - nowMs)} left`, tone: null, claim: null };
+  return { sub: null, value: committed, note: "Claim at launch", tone: null, claim: null };
 }
 
-function deliveredPosition(position: MePresalePosition, committed: string, hide: (text: string) => string): PositionView {
+/** R3-40: the refund comes back in the sale's own coin, and names it. */
+function refundedPosition(position: MePresalePosition, hide: (text: string) => string): PositionView {
   const { presale } = position;
-    const m = num(position.multiple);
-    const tokens = position.claimed_tokens === null ? null : Number(position.claimed_tokens);
-    return {
-      presale,
-      sub: tokens === null ? `${committed} committed` : `${hide(qty(tokens))} ${presale.symbol} claimed`,
-      right: {
-        kind: "figures",
-        top: position.value_usd === null ? "Claimed" : hide(dollarsText(servedUsd(position.value_usd, position.claimed_tokens))),
-        bottom: m === null ? STATUS_LABELS[presale.status] : multiple(m),
-        tone: m === null ? null : m >= 1 ? "up" : "down",
-      },
-    };
+  const refunded = rowMoney(presale, position.refunded_usd ?? position.committed_usd, position.refunded_atoms ?? position.committed_atoms);
+  return { sub: null, value: hide(refunded), note: `Refunded in ${presale.quote_symbol}`, tone: null, claim: null };
+}
+
+function deliveredPosition(position: MePresalePosition, hide: (text: string) => string): PositionView {
+  const { presale } = position;
+  const m = num(position.multiple);
+  const tokens = position.claimed_tokens === null ? null : Number(position.claimed_tokens);
+  return {
+    sub: tokens === null ? `${hide(rowMoney(presale, position.committed_usd, position.committed_atoms))} paid` : `${hide(qty(tokens))} claimed`,
+    value: position.value_usd === null ? "Claimed" : hide(dollarsText(servedUsd(position.value_usd, position.claimed_tokens))),
+    note: m === null ? null : multiple(m),
+    tone: m === null ? null : m >= 1 ? "up" : "down",
+    claim: null,
+  };
 }
 
 export type VestingView = Readonly<{
@@ -302,7 +180,8 @@ export type VestingView = Readonly<{
   sub: string;
   bar: number;
   progress: string;
-  fullyVestAtMs?: number;
+  /** How long until it is fully vested, or that it is. */
+  remaining?: string;
   balances: Readonly<{ claimed: string; remaining: string; available: string }>;
   right: HoldingRight;
 }>;
@@ -315,8 +194,30 @@ export type VestingView = Readonly<{
 export function vestingView(vesting: MeVesting, hidden: boolean, nowMs: number, claims?: Claims): VestingView {
   const view = indexedVestingView(vesting, hidden, nowMs);
   return claims?.view(`vesting:${vesting.schedule_id}`, vesting.claimed).state === "done"
-    ? { ...view, progress: "Updating claimed balance", fullyVestAtMs: undefined, right: { kind: "figures", top: "Claimed", bottom: "Updating", tone: null } }
+    ? { ...view, progress: "Updating claimed balance", remaining: undefined, right: { kind: "figures", top: "Claimed", bottom: "Updating", tone: null } }
     : view;
+}
+
+/**
+ * A vesting amount as a trader reads it: two decimals at most, floored so it never shows more
+ * than there is, short above a thousand ("1.11K", "240M"), and never a positive amount as zero.
+ * The claim itself still moves every atom; only the words are short (Jose, 2026-12-17).
+ */
+export function shortVestingAmount(amount: ReturnType<typeof exactDecimal>): string {
+  if (amount === null) return NO_VALUE;
+  if (atLeastPow10(amount, 6)) return shortFloorExact(amount);
+  const shown = groupedExact(amount, atLeastPow10(amount, 3) ? 0 : 2, "floor");
+  return amount.n > 0n && shown === "0" ? "<0.01" : shown;
+}
+
+const DAY_MS = 86_400_000;
+
+/** How long until a date, in the unit a trader thinks in: "5 mo", "12 days", "6 hours", "under an hour". */
+export function roughTimeLeft(ms: number): string {
+  if (ms >= 60 * DAY_MS) return `${Math.round(ms / (30 * DAY_MS))} mo`;
+  if (ms >= 2 * DAY_MS) return `${Math.round(ms / DAY_MS)} days`;
+  if (ms >= 2 * 3_600_000) return `${Math.round(ms / 3_600_000)} hours`;
+  return "under an hour";
 }
 
 function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number): VestingView {
@@ -326,13 +227,13 @@ function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number):
   const duration = vestingDurationText(vesting.end_ms - vesting.start_ms);
   const cliffMs = Math.max(0, vesting.cliff_end_ms - vesting.start_ms);
   const claimable = exactDecimal(vesting.claimable);
-  const available = claimable ? groupedExact(claimable, claimable.scale) : "—";
-  const exactClaimed = exactDecimal(vesting.claimed);
-  const claimedText = exactClaimed ? groupedExact(exactClaimed, exactClaimed.scale) : "—";
+  const available = shortVestingAmount(claimable);
+  const claimedText = shortVestingAmount(exactDecimal(vesting.claimed));
   const remainingText = remainingVestingText(vesting.total, vesting.claimed);
   const right: HoldingRight =
     nowMs < vesting.cliff_end_ms
-      ? { kind: "figures", top: "Cliff", bottom: "ends", bottomAtMs: vesting.cliff_end_ms, tone: null }
+      // Time left reads faster than a date (Jose, 2026-12-17): "Cliff / ends in 2 mo".
+      ? { kind: "figures", top: "Cliff", bottom: `ends in ${roughTimeLeft(vesting.cliff_end_ms - nowMs)}`, tone: null }
       : claimable !== null && claimable.n > 0n
         ? {
           kind: "claim",
@@ -356,8 +257,8 @@ function indexedVestingView(vesting: MeVesting, hidden: boolean, nowMs: number):
     title: `${presale.name} · Vesting`,
     sub: `${hide(qty(Number(vesting.total)))} ${symbol} · linear over ${duration}${cliffMs ? `, ${vestingDurationText(cliffMs).replace(" ", "-")} cliff` : ""}`,
     bar: vesting.vested_pct,
-    progress: `${vesting.vested_pct}% unlocked${nowMs < vesting.end_ms ? " · fully vested" : " · fully unlocked"}`,
-    fullyVestAtMs: nowMs < vesting.end_ms ? vesting.end_ms : undefined,
+    progress: `${vesting.vested_pct}% unlocked`,
+    remaining: nowMs < vesting.end_ms ? `fully vested in ${roughTimeLeft(vesting.end_ms - nowMs)}` : "fully unlocked",
     balances: { claimed: hide(claimedText), remaining: hide(remainingText), available: hide(available) },
     right,
   };
@@ -368,5 +269,5 @@ function remainingVestingText(total: string, claimed: string): string {
   const principal = exactDecimal(total);
   const released = exactDecimal(claimed);
   const remaining = principal && released ? subtractExact(principal, released) : null;
-  return remaining === null ? "—" : groupedExact(remaining, remaining.scale);
+  return shortVestingAmount(remaining);
 }

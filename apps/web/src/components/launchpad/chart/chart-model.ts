@@ -37,6 +37,17 @@ export function rangeInterval(range: ChartRange): ChartInterval {
  * `MIN_RANGE_BUCKETS` and at most one page of candles (1H/1d would be one bar);
  * all history takes any history interval.
  */
+/**
+ * Why a range cannot show an interval, in a few words for its greyed choice ("needs a longer range"): too few of its
+ * candles fit the range, or too many. Null when the range shows it, and for Live's own one-second candles.
+ */
+export function intervalOffReason(range: ChartRange, interval: ChartInterval): string | null {
+  if (range === "live" || interval === "1s" || rangeIntervals(range).includes(interval)) return null;
+  const span = RANGE_MS[range];
+  if (span === null) return null;
+  return span / candleIntervalMs(interval) < MIN_RANGE_BUCKETS ? "needs a longer range" : "needs a shorter range";
+}
+
 export function rangeIntervals(range: ChartRange): readonly ChartInterval[] {
   if (range === "live") return ["1s"];
   const span = RANGE_MS[range];
@@ -52,11 +63,17 @@ export function fitControls(controls: ChartControls): ChartControls {
   return rangeIntervals(controls.range).includes(controls.interval) ? controls : { ...controls, interval: rangeInterval(controls.range) };
 }
 
-/** Start with recent price structure; inactive time never forces coarser candles. */
-export function allChartInterval(launchAt: number | undefined, now: number): ChartInterval {
+// ~4 source bars per desktop candle. Leave two slots for partial boundary buckets
+// and keep a dense first response well below the API's 2,000-candle ceiling.
+const OVERVIEW_BUCKETS = Math.min(800, CANDLE_PAGE.max) - 2;
+
+export function allChartInterval(launchAt: number | undefined, now: number, curveTrades?: number): ChartInterval {
   if (launchAt === undefined) return RANGE_INTERVALS.all;
   const age = Math.max(0, now - launchAt);
-  return age < HOUR ? "1m" : age < 6 * HOUR ? "5m" : "15m";
+  // Candles only exist for occupied minutes. Even if every trade falls in its own
+  // minute, 60 bars fit a phone. Keep older launches on the wider history check.
+  if (curveTrades !== undefined && curveTrades > 0 && curveTrades <= 60 && age <= OVERVIEW_BUCKETS * candleIntervalMs("15m")) return "1m";
+  return CHART_INTERVALS.find(interval => age <= OVERVIEW_BUCKETS * candleIntervalMs(interval)) ?? "1w";
 }
 
 /** The bucket starts of candles that traded. */
@@ -79,6 +96,17 @@ export function quietRange(controls: ChartControls, reads: readonly Section<Pick
   if (from === undefined || controls.range === "live" || reads.length === 0) return false;
   if (!reads.every((read) => read.state === "available" || read.state === "empty")) return false;
   const candles = reads.flatMap((read) => read.state === "available" ? read.data.candles : []);
+  return needsEarlierCandles(candles, from);
+}
+
+/** A graduated venue can have fewer candles in total than make a useful window. */
+export function sparseVenue(section: SourceState | null) {
+  return section?.state === "empty" || ((section?.state === "available" || section?.state === "stale") &&
+    new Set(tradedBuckets(section.data.candles)).size < QUIET_RANGE_CANDLES);
+}
+
+/** The range stays selected. Older activity gives an otherwise empty or isolated candle context. */
+export function needsEarlierCandles(candles: ChartCandlePage["candles"], from: number): boolean {
   const times = tradedBuckets(candles);
   const traded = new Set(times.filter(at => at >= from));
   const older = times.some(at => at < from);
@@ -141,7 +169,11 @@ export function preferredChartControls(saved: string, search: string, initial: C
   const url = fields(search);
   const stored = fields(saved);
   const parse = live ? parseLiveChartControls : parseChartControls;
-  if (!live) return parse({ interval: url("interval"), range: url("range") }, parse({ interval: stored("interval"), range: stored("range") }, initial));
+  if (!live) {
+    // A pool that opens on its full history should not inherit another coin's time window.
+    const fallback = initial.range === "all" ? initial : parse({ interval: stored("interval"), range: stored("range") }, initial);
+    return parse({ interval: url("interval"), range: url("range") }, fallback);
+  }
   if (!livePreset && url("range") === "live") return initial;
   const savedRange = parse({ range: stored("range") }, initial).range;
   const range = parse({ range: url("range") }, { ...initial, range: savedRange }).range;
@@ -213,7 +245,7 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
 
 /** The chart can render venue candles whose read only supplies total trade counts. */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells">>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd">>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */

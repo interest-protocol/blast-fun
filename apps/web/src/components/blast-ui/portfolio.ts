@@ -1,3 +1,5 @@
+export type HomeWallet = Readonly<{ address: string; label: string }>;
+
 /** Owner-only portfolio figures shared by the persistent account bar and trading UI. */
 export type TodayMove = Readonly<{ usd: number; pct: number }>;
 
@@ -14,7 +16,21 @@ export type PortfolioSummary = Readonly<{
   breakdown?: Readonly<{ coins: number | null; committed: number | null; claimable: number | null }>;
   /** With `unpriced_assets`: each category's priced part, which add up to `known_value_usd`. */
   known_breakdown?: Readonly<{ coins: number; committed: number; claimable: number }>;
+  /** The wallet's SUI and USDC, from the same read; absent until its balances arrive. */
+  wallet?: Readonly<{ sui: WalletCoin; usdc: WalletCoin }>;
 }>;
+
+/** One pay coin in the wallet: its amount in whole coins and its dollar value (null without a price). */
+export type WalletCoin = Readonly<{ units: number; usd: number | null }>;
+
+/** Display only. Keep missing valuations null in all calculations and spoken amounts. */
+export const UNAVAILABLE_USD = "$0.00";
+export const UNAVAILABLE_NOTE = "Portfolio value unavailable.";
+export const UNPRICED_NOTE = "Some assets are unpriced.";
+
+export function portfolioValue(summary: PortfolioSummary): number | null {
+  return summary.total_usd ?? summary.known_value_usd ?? null;
+}
 
 export type PortfolioSummaryState =
   /** Reading: the header shows a loading label. */

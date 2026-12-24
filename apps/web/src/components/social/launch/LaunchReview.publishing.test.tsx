@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
-import { ReviewStep } from "./LaunchReview";
+import { LaunchFixture } from "#web/app/dev/ui/screens/launch-form.dev.tsx";
 import { initialLaunchState, launchFieldsLocked, type LaunchState } from "./launch-store";
 
 const RULES: LaunchRules = {
@@ -15,7 +15,7 @@ const RULES: LaunchRules = {
   bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
 };
 
-/** Review, as the page holds it for a draft whose coin is already published. */
+/** The page's state for a draft whose coin is already published. */
 function publishing(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
   return {
@@ -27,34 +27,31 @@ function publishing(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 /**
- * The page wraps every step's body in one fieldset, and a nested enabled
- * fieldset cannot reopen a field inside a disabled one. So the first buy is
- * only reachable if that outer fieldset is open on Review, which is what a
- * stranded creator needs to lower an amount they cannot fund.
+ * A nested enabled fieldset cannot reopen a field inside a disabled one, so
+ * what a publishing draft keeps editable has to sit outside the lock, never
+ * inside it.
  */
-const page = (state: LaunchState) =>
-  renderToStaticMarkup(<fieldset disabled={launchFieldsLocked(state)}><ReviewStep state={state} /></fieldset>);
+const page = (state: LaunchState) => renderToStaticMarkup(<LaunchFixture state={state} />);
 
 /** The fieldset the first-buy input sits in, as the page renders it. */
 function buyFieldset(html: string): string {
   const input = html.indexOf('data-f="first_buy"');
-  assert.ok(input > 0, "the review renders the first-buy field");
+  assert.ok(input > 0, "the form renders the first-buy field");
   const opens = html.slice(0, input).lastIndexOf("<fieldset");
   return html.slice(opens, input);
 }
 
-test("a publishing draft's first buy is reachable on Review, and nothing else is open", () => {
-  // Reachable while launching: this is what a creator short of the amount they
-  // picked lowers, and an outer disabled fieldset would close it for good.
-  const open = page(publishing());
-  assert.equal(launchFieldsLocked(publishing()), false);
-  assert.doesNotMatch(open, /<fieldset disabled/);
-  assert.doesNotMatch(buyFieldset(open), /disabled/);
-
-  // Every other step stays frozen while launching.
-  for (const step of ["coin", "details", "curve"] as const) {
+test("a publishing draft's settings are locked wherever the creator is, and the first buy is not", () => {
+  // The settings are fixed as soon as launching starts: the coin may already be
+  // on chain. The step the creator happens to be on cannot change that, which
+  // is what left a half-finished launch with its Launch button disabled.
+  for (const step of ["coin", "details", "curve", "review"] as const) {
     assert.equal(launchFieldsLocked(publishing({ step })), true, step);
   }
+
+  // The first buy stays reachable: this is what a creator short of the amount
+  // they picked lowers, and an outer disabled fieldset would close it for good.
+  assert.doesNotMatch(buyFieldset(page(publishing())), /disabled/);
 
   // Once the launch exists there is nothing left to change.
   assert.match(buyFieldset(page(publishing({ publishedLaunchId: "0x1" }))), /disabled/);
@@ -63,12 +60,16 @@ test("a publishing draft's first buy is reachable on Review, and nothing else is
   assert.equal(launchFieldsLocked(publishing({ publishing: false, step: "coin" })), false);
 });
 
-test("a launch publishing on a paused Cetus shows no Pool warning on Review: there is nothing to fix", () => {
-  const base = publishing();
-  const html = page({ ...base, draft: { ...base.draft, venue: "cetus" } });
-  const poolNote = (markup: string) => markup.match(/id="lc-rv-pool-title">Pool<\/span> <span class="([^"]*)">([^<]*)</)?.slice(1) ?? [];
-  const settled = poolNote(page(base));
-  assert.equal(settled.length, 2, "Review renders the Pool row");
-  assert.deepEqual(poolNote(html), [settled[0], settled[1]!.replace("Bluefin", "Cetus")], "the Pool row reads like any settled pool: no attention, nothing to fix");
-  assert.doesNotMatch(html, /Cetus is taking a break/, "the page note says it once; the Pool row asks for nothing");
+test("a publishing draft's note names the one thing that can still change", async () => {
+  const { publishingNote } = await import("./launch-review-model");
+  const note = publishingNote(publishing({ draft: { ...publishing().draft, venue: "cetus" } })) ?? "";
+
+  // Measured on dev: with the old line on screen, the first-buy field sat
+  // outside every locked fieldset and took the caret. That field is open on
+  // purpose — the store refuses every edit on a publishing draft except
+  // `first_buy` — so the line was the thing that was wrong, not the lock.
+  assert.doesNotMatch(note, /These settings are fixed/, "not a claim the screen does not keep");
+  assert.match(note, /Only your first buy can still change/);
+  // And still no invitation to resume a launch this venue will refuse.
+  assert.doesNotMatch(note, /and resume/);
 });

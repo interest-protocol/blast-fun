@@ -1,0 +1,10 @@
+.art { width: 100%; max-width: 32rem; height: auto; display: block; margin: .75rem auto; border-radius: var(--rd-f); }
+.note { display: grid; gap: .5rem; margin-block: .25rem 1rem; }
+.noteHead { display: flex; justify-content: space-between; font-size: .8125rem; color: var(--muted); }
+.noteHead > :last-child { font-variant-numeric: tabular-nums; }
+.hint { font-size: .75rem; color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.actions > * { flex: 1; }
+.actions svg { width: 1.125rem; height: 1.125rem; }
+.feedback { min-height: 1.25rem; margin-top: .5rem; font-size: .8125rem; text-align: center; }
+.kind { margin-block-start: .75rem; }

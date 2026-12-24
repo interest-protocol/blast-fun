@@ -1,7 +1,7 @@
 "use client";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
@@ -13,7 +13,7 @@ import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, FoldList, ReviewFold, SignaturesFold } from "./fields";
 
 function RecipientAddress({ address }: Readonly<{ address: string }>) {
-  return <InspectValue label="recipient address" value={address}>{address.slice(0, 8)}…{address.slice(-6)}</InspectValue>;
+  return <CopyValue label="recipient address" value={address}>{address.slice(0, 8)}…{address.slice(-6)}</CopyValue>;
 }
 
 /** The coin over its cover (3:1), or on its own when no cover is added. */
@@ -39,12 +39,10 @@ function Hero({ state }: Readonly<{ state: CreateState }>) {
 }
 
 /**
- * Review (the CreateReview board's left column): the coin over its cover,
- * then every term the presale locks in six groups and the wallet's three
- * signatures, each folded into one row with its short value; a group with a
- * missing or wrong value names it in its row. The stepper is the one way
- * back to edit. Publishing is in the right column, its money sentence never
- * folded.
+ * Review: the coin over its cover, then every term the presale locks in six
+ * groups and the wallet's three signatures, each folded into one row with its
+ * short value; a group with a missing or wrong value names it in its row. The
+ * step bar is the one way back to edit. `CreatePublish` follows it.
  */
 export function CreateSummary({ state, issues = issuesOf(state) }: Readonly<{ state: CreateState; issues?: readonly CreateIssue[] }>) {
   const groups = reviewGroups({ ...state, allowlistWallets: allowlistForChecks(state)?.leaf_count ?? null });

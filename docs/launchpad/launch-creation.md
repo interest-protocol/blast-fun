@@ -1,7 +1,7 @@
 # Bonding-curve launch creation
 
 `/launch` is the Blast UI flow: Coin → Curve → Cover & details → Review.
-`/bonding` lists launches by stage; `/coin/{launchId}` keeps each coin's chart,
+Home lists launches by stage; `/coin/{launchId}` keeps each coin's chart,
 trade, migration, holders and activity slots inside the Blast shell.
 
 ## Draft and publication

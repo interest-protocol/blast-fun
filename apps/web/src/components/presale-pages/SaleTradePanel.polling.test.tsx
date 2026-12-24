@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { installTestDom, setInputValue, testEvent } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, testEvent } from "../../../test/fixtures/social/test-dom.ts";
 import { fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { FIXTURE_COINS, FIXTURE_WALLET_ADDRESS, DEFAULT_SWAP_MODE } from "../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../test/fixtures/social/coins/swap-fixture.ts";
@@ -19,22 +19,14 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { useTradeQuoteQuery } = await import("../social/trade/trade-quote-query.ts");
 const { tradeQuoteReader } = await import("../social/trades/trades-client.ts");
 const { requestTradeQuote } = await import("../social/trades/trades-client.ts");
+const { CoinTradeVisibility } = await import("#web/components/social/coins/coin-trade-visibility.ts");
 const { SaleTradePanel } = await import("./SaleTradePanel.tsx");
 const getAccessToken = async () => null;
 
 async function mount(t: TestContext, withOverlayQuotes = false) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_791_000_000_000 });
   const originalFetch = globalThis.fetch;
-  const originalMedia = window.matchMedia;
-  const railQuery = "(min-width: 1220px)";
-  const railEvents = new window.EventTarget();
-  const railMedia = {
-    ...originalMedia(railQuery),
-    matches: true,
-    addEventListener: railEvents.addEventListener.bind(railEvents),
-    removeEventListener: railEvents.removeEventListener.bind(railEvents),
-  };
-  window.matchMedia = (query) => query === railQuery ? railMedia : originalMedia(query);
+  let railVisible = true;
   const original = fixtureDetail("kstl");
   const detail = { ...original, presale: { ...original.presale, sale_token: FIXTURE_COINS[2]!.coinType } };
   const wallet = { address: FIXTURE_WALLET_ADDRESS, signer: "wallet", fee: "wallet", coins: null };
@@ -97,7 +89,6 @@ async function mount(t: TestContext, withOverlayQuotes = false) {
   t.after(async () => {
     await close();
     globalThis.fetch = originalFetch;
-    window.matchMedia = originalMedia;
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   });
   function OverlayQuote() {
@@ -109,7 +100,7 @@ async function mount(t: TestContext, withOverlayQuotes = false) {
     return <output aria-label="Visible market quote">{snapshot.quote?.out_coin ?? "pending"}</output>;
   }
   const render = async () => {
-    await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn callsign="pilot" getAccessToken={getAccessToken}><SaleTradePanel sale={detail.presale} />{withOverlayQuotes && !railMedia.matches ? <OverlayQuote /> : null}</SocialViewerProvider></ShellActionsProvider>)));
+    await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn callsign="pilot" getAccessToken={getAccessToken}><CoinTradeVisibility value={railVisible}><SaleTradePanel sale={detail.presale} /></CoinTradeVisibility>{withOverlayQuotes && !railVisible ? <OverlayQuote /> : null}</SocialViewerProvider></ShellActionsProvider>)));
     await flush();
   };
   await render();
@@ -136,15 +127,11 @@ async function mount(t: TestContext, withOverlayQuotes = false) {
       await act(async () => { setInputValue(input(), "100"); input().dispatchEvent(testEvent("input")); });
       await advance(300);
       assert.equal(quotes, 1);
-      assert.equal(this.submit().disabled, false, this.submit().textContent ?? "submit is eligible");
+      assert.equal(isOff(this.submit()), false, this.submit().textContent ?? "submit is eligible");
     },
     async desktop(desktop: boolean) {
-      await act(async () => {
-        railMedia.matches = desktop;
-        railEvents.dispatchEvent(new window.Event("change"));
-      });
-      if (withOverlayQuotes) await render();
-      else await flush();
+      railVisible = desktop;
+      await render();
     },
     async visible(visible: boolean) {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: visible ? "visible" : "hidden" });
@@ -173,13 +160,13 @@ test("a quick return keeps the input but waits for current wallet facts and a ne
   h.holdWallet();
   await h.desktop(true);
   assert.equal(h.input().value, "100");
-  assert.equal(h.submit().disabled, true, "a cached executable quote and wallet cannot authorize return");
+  assert.equal(isOff(h.submit()), true, "a cached executable quote and wallet cannot authorize return");
   assert.equal(h.wallets(), 2, "return refreshes wallet facts even inside their cache freshness");
   await h.advance(300);
-  assert.equal(h.submit().disabled, true, "a fresh quote alone cannot authorize stale wallet facts");
+  assert.equal(isOff(h.submit()), true, "a fresh quote alone cannot authorize stale wallet facts");
   assert.equal(h.quotes(), 2, "the same input gets a fresh quote even before its old quote expires");
   await h.answerWallet();
-  assert.equal(h.submit().disabled, false);
+  assert.equal(isOff(h.submit()), false);
 });
 
 test("tab suspension cancels a pending base quote and unmount removes its subscriptions", async (t) => {
@@ -190,7 +177,7 @@ test("tab suspension cancels a pending base quote and unmount removes its subscr
   await h.advance(60_000);
   assert.equal(h.quotes(), 1, "a debounce waiting when the tab hides cannot send a hidden request");
   await h.visible(true);
-  assert.equal(h.submit().disabled, true);
+  assert.equal(isOff(h.submit()), true);
   await h.advance(300);
   assert.equal(h.quotes(), 2);
   const listeners = document.listeners.count();
@@ -215,9 +202,9 @@ test("wallet facts from an earlier visible session cannot authorize a later retu
   assert.equal(h.balanceSignals.length, 3, "the return asks for its own exact balance");
   assert.equal(h.balanceSignals[1]?.aborted, true, "hiding cancels the earlier balance read");
   await h.answerBalance();
-  assert.equal(h.submit().disabled, true, "the earlier session's response cannot enable the returned form");
+  assert.equal(isOff(h.submit()), true, "the earlier session's response cannot enable the returned form");
   await h.answerBalance();
-  assert.equal(h.submit().disabled, false);
+  assert.equal(isOff(h.submit()), false);
 });
 
 test("visible market quotes continue polling and switching assets while the base form is dormant", async (t) => {
@@ -248,9 +235,9 @@ test("a late quote for an old base amount cannot enable the current amount", asy
   }
   await h.answerQuote();
   assert.equal(h.input().value, "300");
-  assert.equal(h.submit().disabled, true, "the late answer for 200 is ignored");
+  assert.equal(isOff(h.submit()), true, "the late answer for 200 is ignored");
   await h.answerQuote();
-  assert.equal(h.submit().disabled, false);
+  assert.equal(isOff(h.submit()), false);
 });
 
 test("a late visible-market response for an old asset cannot replace the selected asset", async (t) => {

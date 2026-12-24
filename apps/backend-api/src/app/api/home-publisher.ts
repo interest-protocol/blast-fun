@@ -5,7 +5,7 @@ import {
   createHomeRankPublisher,
   HOME_RANK_POLL_MS,
 } from "@blast/server/modules/social/home/rank-publisher.ts";
-import { HOME_LANES_PUBLISH_MS } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_LANES_PUBLISH_MS } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import { createHomeLanesPublisher } from "@blast/server/modules/social/home/lanes-publisher.ts";
 import {
   readPublicAppHome,

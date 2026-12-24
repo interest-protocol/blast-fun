@@ -1,7 +1,9 @@
 "use client";
 
+import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
+import { FollowIcon, FollowingIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useState } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -19,7 +21,7 @@ import styles from "./PostFollow.module.css";
  * through the follow routes; the label changes once the route accepts; a
  * toast explains a failed action.
  */
-export function PostFollow({ callsign }: Readonly<{ callsign: string }>) {
+export function PostFollow({ callsign, iconOnly = false, persistent = false }: Readonly<{ callsign: string; iconOnly?: boolean; persistent?: boolean }>) {
   const viewer = useSocialViewer();
   const store = useViewerStateStore();
   const following = useViewerFollow({ kind: "account", callsign });
@@ -27,7 +29,7 @@ export function PostFollow({ callsign }: Readonly<{ callsign: string }>) {
   const [shown, setShown] = useState(false);
   // Derived while rendering: the button appears the first time the viewer is known not to follow.
   if (!shown && following === false) setShown(true);
-  if (!viewer.signedIn || !store || !shown || viewer.callsign === callsign) return null;
+  if (!viewer.signedIn || !store || (persistent ? following === undefined : !shown) || viewer.callsign === callsign) return null;
 
   const on = following === true;
   async function toggle() {
@@ -38,17 +40,21 @@ export function PostFollow({ callsign }: Readonly<{ callsign: string }>) {
     if (result.status !== "ok") toast(followErrorMessage(result, next));
   }
 
+  const label = on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;
+  if (persistent && !iconOnly) return <CoinFollow following={on} callsign={callsign} onToggle={toggle} />;
   return (
     <ButtonBase
-      aria-label={on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`}
+      aria-label={label}
       aria-pressed={on}
       className={clsx(styles.follow, on && styles.on)}
-      data-feel-follow=""
+      data-follow-button=""
       onClick={toggle}
     >
+      {iconOnly ? (on ? <FollowingIcon /> : <FollowIcon />) : <>
       <span aria-hidden="true" className={styles.lOff}>Follow</span>
       <span aria-hidden="true" className={styles.lOn}>Following</span>
       <span aria-hidden="true" className={styles.lHover}>Unfollow</span>
+      </>}
     </ButtonBase>
   );
 }

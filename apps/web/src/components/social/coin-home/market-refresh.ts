@@ -1,5 +1,5 @@
 import { PublicError } from "#web/lib/errors.ts";
-import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
+import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { homeCoinKey } from "./home-model";
 
@@ -12,6 +12,43 @@ export function marketRetryDelay(attempt: number, error: Error): number {
   return Math.max(retryDelay(attempt), error instanceof PublicError ? (error.retryAfterSeconds ?? 0) * 1_000 : 0);
 }
 
+type MarketQuery = Parameters<typeof recheckFailed>[0];
+const retryAfterByQuery = new WeakMap<MarketQuery, number>();
+
+/** Keep the server's deadline even if unmount aborts a pending retry and TanStack reverts its state. */
+export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, read: () => Promise<T>): Promise<T> {
+  try {
+    const data = await read();
+    if (query) retryAfterByQuery.delete(query);
+    return data;
+  } catch (error) {
+    if (query && error instanceof PublicError && error.retryAfterSeconds) {
+      retryAfterByQuery.set(query, Date.now() + error.retryAfterSeconds * 1_000);
+    }
+    throw error;
+  }
+}
+
+/** The explicit Retry-After deadline for this cached read. */
+export function marketRetryAfterAt(query: MarketQuery | undefined): number {
+  return query ? retryAfterByQuery.get(query) ?? 0 : 0;
+}
+
+/** An automatic read waits for the server's deadline and the existing failed-read backoff. */
+export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: number): boolean {
+  if (!query) return false;
+  const delay = recheckFailed(query);
+  if (delay !== false && nowMs < query.state.errorUpdatedAt + delay) return true;
+  return nowMs < marketRetryAfterAt(query);
+}
+
+type SourceTime = { as_of?: { timestamp_ms?: number }; clock_ms?: number };
+
+function sourceTime(page: unknown, coin: HomeCoin): SourceTime | undefined {
+  const snapshot = page as (SourceTime & { row_clocks?: Record<string, SourceTime> }) | undefined;
+  return snapshot?.row_clocks?.[homeCoinKey(coin)] ?? snapshot;
+}
+
 /** Keep the last observed market value, with its original timestamp, through partial failures. */
 export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
   const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as HomeCoin[] : [];
@@ -21,14 +58,14 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     if (coin.lifecycle !== "migrated" || coin.price_usd !== null || !before || before.coin_type !== coin.coin_type || before.price_as_of_ms === null) return coin;
     const retainedUntil = before.live_inputs?.open_24h_until_ms;
     const retainedCheckpoint = before.live_inputs?.price_checkpoint;
-    const priorPage = old as { as_of?: { timestamp_ms?: number } };
-    const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : priorPage.as_of?.timestamp_ms;
+    const retainedAsOf = "retainedMarketAsOf" in before ? before.retainedMarketAsOf : sourceTime(old, coin)?.as_of?.timestamp_ms;
     const retained = { ...coin, retainedMarketAsOf: typeof retainedAsOf === "number" ? retainedAsOf : null, price_usd: before.price_usd, price_as_of_ms: before.price_as_of_ms, fdv_usd: before.fdv_usd, change_24h_bps: before.change_24h_bps,
       ...(coin.live_inputs && {
         live_inputs: {
           total_supply: coin.live_inputs.total_supply,
           circulating_supply: coin.live_inputs.circulating_supply,
           open_1h_usd: coin.live_inputs.open_1h_usd,
+          ...(coin.live_inputs.open_window_usd !== undefined && { open_window_usd: coin.live_inputs.open_window_usd }),
           ...(retainedCheckpoint !== undefined && { price_checkpoint: retainedCheckpoint }),
           open_24h_usd: before.live_inputs?.open_24h_usd ?? null,
           ...(retainedUntil !== undefined && { open_24h_until_ms: retainedUntil }),
@@ -42,6 +79,44 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
     if (before.change_24h_from_ms === undefined) delete retained.change_24h_from_ms;
     else retained.change_24h_from_ms = before.change_24h_from_ms;
     return retained;
+  }) };
+}
+
+/**
+ * How old a coin's last-known `trader_stats` may get while they stand in for refreshes that lack them. Ours, not
+ * measured: it covers the edge serving a page that missed the holder-health budget (`s-maxage` up to 10 s plus
+ * `stale-while-revalidate` 20 s, so about 30 s) with room for one more refresh. Past it the figures may be wrong
+ * (a 5m net beside no trades), or the server stopped sending them on purpose (trades hidden), so the row shows none.
+ */
+export const TRADER_STATS_HOLD_MS = 60_000;
+
+/** The server clock of the page a held row's `trader_stats` came from (`keepTraderStats`); absent on a row that carries its own. */
+export type HeldTraderStats = Readonly<{ traderStatsAsOfMs?: number }>;
+
+/**
+ * Keep each coin's last-known `trader_stats` through a refresh that lacks them, while they are at most
+ * `TRADER_STATS_HOLD_MS` older than the new page: their age is the server clock (`clock_ms`) of the page they came
+ * from, stamped on the row as `traderStatsAsOfMs`, so a cached page reopened later gets no extra time. The server
+ * drops the field from a whole page when its holder-health read misses its budget, and the edge can serve that page
+ * for a few seconds; only a row that carries the field replaces it. Same key means same window; a row of another
+ * window, or a coin that was not on the last page, is never kept. The display applies the same bound as time passes
+ * (`traderHealthOf`), for when no refresh lands. A net from a server older than `net_as_of_ms` keeps its own read's
+ * time, so a newer live frame still wins.
+ */
+export function keepTraderStats<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
+  const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as (HomeCoin & HeldTraderStats)[] : [];
+  const byId = new Map(previous.flatMap((coin) => coin.trader_stats ? [[homeCoinKey(coin), coin] as const] : []));
+  if (byId.size === 0) return next;
+  return { ...next, coins: next.coins.map((coin) => {
+    const before = coin.trader_stats ? undefined : byId.get(homeCoinKey(coin));
+    if (!before?.trader_stats || before.coin_type !== coin.coin_type || before.activity.window !== coin.activity.window) return coin;
+    const oldClock = sourceTime(old, coin)?.clock_ms;
+    const nextClock = sourceTime(next, coin)?.clock_ms;
+    if (typeof oldClock !== "number" || typeof nextClock !== "number") return coin;
+    const asOfMs = before.traderStatsAsOfMs ?? oldClock;
+    if (nextClock - asOfMs > TRADER_STATS_HOLD_MS) return coin;
+    const stats = before.trader_stats;
+    return { ...coin, traderStatsAsOfMs: asOfMs, trader_stats: stats.net_as_of_ms === undefined ? { ...stats, net_as_of_ms: before.activity.to_ms } : stats };
   }) };
 }
 

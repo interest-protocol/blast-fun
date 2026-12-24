@@ -1,18 +1,17 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { useCallback, useEffect, useState } from "react";
 
-import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { CheckIcon } from "./create-icons";
-import type { CreateState } from "./create-store";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
+import { shownPresaleFee, type CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
 import { cx, createSlots } from "./cx";
-import { PRESALE_SIGN_STEPS, presaleSignLabel, publishOffLine } from "./create-review-model";
+import { PRESALE_SIGN_STEPS, presaleFeeText, presaleSignLabel, publishOffLine, publishOffReason } from "./create-review-model";
 import { SignLabelText } from "./fields";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
@@ -48,7 +47,8 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
         <h2 className={cx("cr-launch-title")} id="cr-review-title" ref={title} tabIndex={-1}>{heading}</h2>
         {detail ? <p>{detail}</p> : null}
       </div>
-      {paused ? <p className={cx("cr-launch-error")} role="alert"><DiagnosticText message={state.publishError!} /></p> : null}
+      {paused && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError!} /></p>
+        : paused ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError!} /></p> : null}
       <div className={cx("cr-launch-list")}>
         <h3 id="cr-publish-steps">Publishing steps</h3>
         <ol aria-labelledby="cr-publish-steps" className={cx("cr-launch-steps")}>
@@ -56,7 +56,7 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
             const complete = published || stage > index;
             const active = !published && stage === index;
             return <li aria-current={active ? "step" : undefined} data-complete={complete} data-active={active} key={step}>
-              <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon /> : index + 1}</span>
+              <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon strokeWidth={2.6} /> : index + 1}</span>
               <span><SignLabelText label={presaleSignLabel(step, state.draft.symbol)} /></span>
               <small>{complete ? (index === 3 ? "Saved" : "Confirmed") : active ? (paused ? "Paused" : "In progress") : "Up next"}</small>
             </li>;
@@ -77,19 +77,37 @@ function launchCopy(state: CreateState, stage: number, published: boolean, pause
   return { heading: resuming ? "Pick up where you left off." : TITLES[stage] ?? "Ready for liftoff.", detail };
 }
 
+/** The line under the steps: what to do now, or what a resumed publish still costs. */
+function publishNote(waiting: boolean, stage: number, failed: boolean, fee: bigint | null): string {
+  const signing = stage < 3;
+  if (waiting) return signing ? "Follow your wallet’s prompts. Each step waits for confirmation." : "No wallet approval needed. Saving your presale’s images and links.";
+  const lines: string[] = [];
+  if (failed) lines.push("Your progress is saved.");
+  if (signing && fee !== null) lines.push(`The ${presaleFeeText(fee)} presale fee is paid once, when the presale is created.`);
+  return lines.join(" ");
+}
+
+const publishStep = (stage: number) => stage >= 3 ? "Finalizing coin…" : "Publishing on Sui…";
+
 function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState; stage: number; onRetry?: () => void }>) {
   if (state.publishedPresaleId) return <SheetCta className={cx(createSlots.launchAction)}>
-    <IntentLink className={actionClasses.widePrimary} href={`/presale/${state.publishedPresaleId}`}>View presale <span aria-hidden="true">↗</span></IntentLink>
+    <KitButtonLink block href={`/presale/${state.publishedPresaleId}`} intent size="xl" variant="primary">View presale</KitButtonLink>
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
-  const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
+  const reasons = state.publish.available ? null : state.publish.reasons;
+  // Paused, the error above already says it in full.
+  const off = reasons && state.publishError === null ? publishOffLine(reasons) : null;
+  const note = publishNote(waiting, stage, state.publishError !== null, shownPresaleFee(state));
   return <SheetCta className={cx(createSlots.launchAction)}>
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
-    {waiting ? <p className={cx("snote")}>{stage >= 3 ? "No wallet approval needed. Saving your presale’s images and links." : "Follow your wallet’s prompts. Each step waits for confirmation."}</p>
-      : state.publishError !== null ? <p className={cx("snote")}>Your progress is saved.</p> : null}
-    {off ? <p className={cx("cr-soon")}>{off}</p> : null}
-    <ButtonBase look="widePrimary" disabled={waiting || !onRetry || off !== null} onClick={onRetry}>
-      {waiting ? <><span aria-hidden="true" className={cx("cr-launch-spinner")} />{stage >= 3 ? "Finalizing coin" : "Publishing on Sui"}</> : stage === 3 ? "Retry finalization" : "Resume publishing"}
-    </ButtonBase>
+    {note ? <p className={cx("snote")}>{note}</p> : null}
+    {off ? <p className={cx("snote")}>{off}</p> : null}
+    <MainAction
+      block={reasons && { reason: publishOffReason(reasons) }}
+      onPress={() => onRetry?.()}
+      verb={stage === 3 ? "Retry finalization" : "Resume publishing"}
+      waiting={!onRetry}
+      working={waiting ? publishStep(stage) : null}
+    />
   </SheetCta>;
 }

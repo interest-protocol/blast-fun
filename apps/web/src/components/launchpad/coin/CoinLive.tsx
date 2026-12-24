@@ -1,12 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { useSoftRefresh } from "#web/components/shared-copy/SharedCopy.tsx";
 import { tabActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { reportCoinView } from "#web/modules/launchpad-telemetry/client.ts";
+import { networkAnswers } from "#web/lib/network-answers.ts";
 
+import { coinKey, tabMarketStream } from "../market-stream-hub.ts";
 import { useLiveListening } from "./LiveScreen.tsx";
 
 /**
@@ -18,9 +20,9 @@ import { useLiveListening } from "./LiveScreen.tsx";
  * A change of the coin's own identity (its name, symbol, description or icon)
  * re-reads the page at once: the tab's hint stream names the coin, and the
  * page's server read takes the new identity from blast-infra uncached.
- * On a shared copy it never re-reads the page (`useSoftRefresh`): live reads carry the numbers.
  * With `restWhileListening` (the live screen on a healthy read), a tick is skipped while the
  * screen's stream is live and carrying the coin's stats; once it drops, the timer reads again.
+ * With no network the page stays as it is, and the first tick that finds one reads it once.
  */
 export function CoinLive({
   launchId,
@@ -29,9 +31,10 @@ export function CoinLive({
   refreshMs,
   restWhileListening = false,
 }: Readonly<{ launchId: string; coinType: string | null; tradable: boolean; refreshMs: number; restWhileListening?: boolean }>) {
-  const refresh = useSoftRefresh();
+  const router = useRouter();
   const listening = useLiveListening();
   const resting = useRef(false);
+  const missed = useRef(false);
   useEffect(() => {
     resting.current = restWhileListening && listening;
   }, [restWhileListening, listening]);
@@ -41,19 +44,33 @@ export function CoinLive({
   }, [launchId, tradable]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && !resting.current) refresh();
+    let asking = false;
+    let stopped = false;
+    const timer = window.setInterval(async () => {
+      if (asking || document.visibilityState !== "visible" || (resting.current && !missed.current)) return;
+      asking = true;
+      missed.current = !await networkAnswers();
+      asking = false;
+      if (!stopped && !missed.current) router.refresh();
     }, spreadMs(refreshMs, Date.now()));
-    return () => window.clearInterval(timer);
-  }, [refresh, refreshMs]);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [router, refreshMs]);
 
   useEffect(() => {
     const hints = coinType === null ? null : tabActivityHints();
     if (hints === null) return undefined;
-    return hints.subscribe("coin", (hint) => {
-      if (hint?.cause === "hint" && hint.coinType === coinType) refresh();
+    const coin = coinKey(coinType);
+    const stopTrades = hints.subscribeHints(({ trade }) => {
+      // A provisional trade is not on the market stream yet: its committed hint is checked instead.
+      if (coin && trade && !trade.provisional && coinKey(trade.coinType) === coin) {
+        tabMarketStream()?.checkTradeHint(coin, trade.venue, trade.cursor);
+      }
     });
-  }, [refresh, coinType]);
+    const stopIdentity = hints.subscribe("coin", (hint) => {
+      if (hint?.cause === "hint" && hint.coinType === coinType) router.refresh();
+    });
+    return () => { stopTrades(); stopIdentity(); };
+  }, [router, coinType]);
 
   return null;
 }

@@ -45,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
           # A merge group can include several PRs between its head and base.
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
+          fetch-depth: ${{ (github.event_name == 'merge_group' || github.event.pull_request.number == 1606) && '0' || '2' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.18.0"
@@ -86,6 +86,7 @@ jobs:
         working-directory: apps/web
         env:
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          V2_RELEASE: ${{ github.event.pull_request.number == 1606 || contains(github.event.merge_group.head_ref, '/pr-1606-') }}
         run: |
           base="$MERGE_GROUP_BASE_SHA"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -93,6 +94,12 @@ jobs:
             base="$(git rev-parse HEAD^1)"
           fi
           git merge-base --is-ancestor "$base" HEAD
+          # The V2 release alone (#1606; Jose, 2026-12-24) is compared with the `dev` it was made from, which passed this check.
+          # Its files are put on that commit, because the queue squashes. Remove with the first change after `dev` restarts from `main`.
+          if [[ "$V2_RELEASE" == true ]]; then
+            base=7434d15d1cd786b3c182ebfd0fa3b01409d980bc
+            git checkout --quiet --detach "$(git -c user.name=ci -c user.email=ci@example.invalid commit-tree 'HEAD^{tree}' -p "$base" -m "V2 release on dev")"
+          fi
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$base" \
             --no-parallel --blocking warning --no-supply-chain --no-telemetry
       - name: Build web and verify production boundaries

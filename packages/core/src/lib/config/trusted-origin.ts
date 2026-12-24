@@ -72,3 +72,15 @@ function expectation(rules: TrustedUrlRules): string {
     ? "a bare HTTPS origin (HTTP only on loopback)"
     : "a bare HTTPS origin";
 }
+
+/**
+ * A backend origin from `environment[name]`: a bare HTTPS origin, or HTTP on loopback. Unset is
+ * null unless `required`; a set value that does not parse throws.
+ */
+export function backendOrigin(environment: Readonly<Record<string, string | undefined>>, name: string, required: boolean): string | null {
+  const raw = environment[name];
+  if (!raw && !required) {
+    return null;
+  }
+  return trustedUrl(name, raw, { shape: "origin", http: "loopback" }).origin;
+}

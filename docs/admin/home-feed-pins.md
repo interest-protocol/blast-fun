@@ -23,13 +23,6 @@ button only keeps that carousel visible while scrolling on the current device;
 it never selects or removes a presale. The carousel polls while visible, so
 changes may take about 30 seconds plus replica lag to reach an open page.
 
-The Presales **Featured** carousel resolves the same pins through the ordinary
-public presale summaries, newest pin first. Live and Upcoming show up to five
-eligible pins for the selected tab; expired or ended sales are omitted. Calendar,
-Ended, Watchlist and following views hide it. With no eligible pins it disappears
-without an automatic replacement. While the carousel is enabled, it refreshes
-every 30 seconds, plus public-cache and replica lag.
-
 Each pinned sale contributes its latest public feed post. Pins appear first,
 newest pin first; ordinary posts keep recency plus the configured active-why and
 big-commit/trade boosts (each 30 minutes by default). A pinned post carries

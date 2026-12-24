@@ -6,7 +6,7 @@ import { installTestDom, setInputValue } from "../../../test/fixtures/social/tes
 const { document, window } = installTestDom();
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "./use-vesting-wallet") return {
+    if (specifier === "#web/components/vesting/use-vesting-wallet.tsx") return {
       url: 'data:text/javascript,export function useVestingWallet(){return {wallet:null,viewer:{signedIn:false},node:null,busy:false,phase:"idle"}}', shortCircuit: true,
     };
     if (specifier === "next/navigation") return {
@@ -15,7 +15,7 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { CreateVesting } = await import("./CreateVesting");
+const { CreateVesting } = await import("#web/app/(app)/vesting/new/CreateVesting.tsx");
 hooks.deregister();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -43,7 +43,7 @@ test("schedule mode, cancellation, and checkpoint removal preserve the live draf
   await fill("vesting-cliff", "7");
   await click("Release dates");
   await fill("vesting-amount-first", "42");
-  await click("＋ Add release");
+  await click("Add release");
   const rows = () => Array.from(container.querySelectorAll<HTMLElement>('[data-release-row]:not([inert])'));
   assert.equal(rows().length, 2);
   const first = document.getElementById("vesting-amount-first")!;

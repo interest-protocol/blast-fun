@@ -1,0 +1,13 @@
+.form, .form fieldset, .form label { display: grid; min-width: 0; gap: 1rem; }
+.form { flex: none; }
+.form fieldset { margin: 0; padding: 0; border: 0; }
+.form label { gap: .5rem; color: var(--ink-2); font-size: .875rem; font-weight: 600; }
+.field { display: grid; gap: .5rem; min-width: 0; }
+.field > .note { color: var(--down); }
+.field > .note:empty { display: none; }
+.form input, .form textarea { width: 100%; font-size: 1rem; font-weight: 400; color: var(--ink); }
+.form textarea { line-height: 1.5rem; }
+.identity { display: flex; align-items: center; gap: .75rem; overflow-wrap: anywhere; }
+.identity strong { font-size: 1.0625rem; font-weight: 600; }
+.identity p, .note { margin: 0; font-size: .875rem; color: var(--muted); line-height: 1.25rem; }
+.form button[type="submit"] { width: 100%; min-height: 2.75rem; }

@@ -8,19 +8,42 @@ import type { SocialExplorer } from "@blast/core/modules/social/contracts/settin
  * so a caller never links to a malformed path.
  */
 const ADDRESS = /^0x[0-9a-fA-F]{1,64}$/;
+/** A coin type, `<address>::<module>::<Name>`, as the explorers spell it in their own links. */
+const COIN = /^0x[0-9a-fA-F]{1,64}::[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/;
 
-export const EXPLORER_NAMES: Readonly<Record<SocialExplorer, string>> = { suiscan: "Suiscan", suivision: "SuiVision" };
+export const EXPLORER_NAMES: Readonly<Record<SocialExplorer, string>> = {
+  suiscan: "Suiscan",
+  suivision: "SuiVision",
+};
+
+export type ExplorerPage = "tx" | "account" | "object" | "coin";
+
+const PATHS: Readonly<Record<SocialExplorer, Readonly<Record<ExplorerPage, string>>>> = {
+  suiscan: { tx: "https://suiscan.xyz/mainnet/tx/", account: "https://suiscan.xyz/mainnet/account/", object: "https://suiscan.xyz/mainnet/object/", coin: "https://suiscan.xyz/mainnet/coin/" },
+  suivision: { tx: "https://suivision.xyz/txblock/", account: "https://suivision.xyz/account/", object: "https://suivision.xyz/object/", coin: "https://suivision.xyz/coin/" },
+};
+
+const VALID: Readonly<Record<ExplorerPage, RegExp>> = {
+  tx: SUI_TRANSACTION_DIGEST_PATTERN,
+  account: ADDRESS,
+  object: ADDRESS,
+  coin: COIN,
+};
+
+/** The page for `value` (a digest, an address, an object id or a coin type) on the chosen explorer. */
+export function explorerUrl(explorer: SocialExplorer, page: ExplorerPage, value: string): string | null {
+  if (!VALID[page].test(value)) return null;
+  return PATHS[explorer][page] + value;
+}
 
 export function explorerTransactionUrl(explorer: SocialExplorer, digest: string): string | null {
-  if (!SUI_TRANSACTION_DIGEST_PATTERN.test(digest)) return null;
-  return explorer === "suivision"
-    ? `https://suivision.xyz/txblock/${digest}`
-    : `https://suiscan.xyz/mainnet/tx/${digest}`;
+  return explorerUrl(explorer, "tx", digest);
 }
 
 export function explorerAccountUrl(explorer: SocialExplorer, address: string): string | null {
-  if (!ADDRESS.test(address)) return null;
-  return explorer === "suivision"
-    ? `https://suivision.xyz/account/${address}`
-    : `https://suiscan.xyz/mainnet/account/${address}`;
+  return explorerUrl(explorer, "account", address);
+}
+
+export function explorerObjectUrl(explorer: SocialExplorer, id: string): string | null {
+  return explorerUrl(explorer, "object", id);
 }

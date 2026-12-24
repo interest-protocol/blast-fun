@@ -1,0 +1,15 @@
+.inline > select[data-ui-input][data-ui-size] {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  --control-height: 2.75rem;
+  cursor: pointer;
+}
+.inline option { background: var(--card); color: var(--ink); }
+.inline > select:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
+
+/* TextField `display`: a hero value typed in place (a coin name being bought). The second selector
+   outranks the coarse-pointer 16px floor in Controls.module.css, which only exists to stop iOS zooming. */
+.display, :global([data-ui-field]) .display[data-ui-input][data-ui-size] { font: 650 1.5rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }

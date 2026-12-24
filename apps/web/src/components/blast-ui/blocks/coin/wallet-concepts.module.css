@@ -1,0 +1,64 @@
+/* One hue per concept, wherever it is drawn (wallet-concepts.tsx). Buy and sell never change it. */
+.icon[data-wallet-label="deployer"] { color: var(--ink); }
+.icon[data-wallet-label="whale"] { color: var(--series-1); }
+.icon[data-wallet-label="sniper"] { color: var(--warn); }
+.icon[data-wallet-label="smart-money"] { color: var(--series-3); }
+.icon[data-wallet-label="vested"] { color: var(--ink-2); }
+
+.icon { display: inline-flex; flex: none; align-items: center; gap: .25rem; vertical-align: middle; }
+.icon svg { display: block; inline-size: 1.25em; block-size: 1.25em; }
+/* Where a layout has room for the word (`--concept-name: inline-flex`), the name beside the icon on a raised chip. */
+.name {
+  display: var(--concept-name, none);
+  padding: .25rem .5rem;
+  border-radius: var(--rd-s);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+/* The wide Holders grid's setting (bonding-coin.module.css), for the catalog. */
+.showNames { --concept-name: inline-flex; }
+
+/*
+ * A trader's tag (TraderTag): the chart's people bubble at its size, a 20px face ringed in the side's hue, and the
+ * concept tags in the top right corner, which is where every avatar wears its badge.
+ */
+.tag {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 .125rem var(--card);
+  outline: .125rem solid var(--coin-chart-up);
+}
+.tag[data-trade-side="sell"] { outline-color: var(--coin-chart-down); }
+/* Bought and sold on the same candle: the buy ring inside, the sell ring around it. */
+.tag[data-trade-side="both"] { box-shadow: 0 0 0 .25rem var(--coin-chart-down); }
+.face { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: 50%; background: var(--raised); color: var(--muted); }
+.face svg { inline-size: 62%; block-size: 62%; }
+/* The corner tag: on the card's colour, so it reads over any face; more groups line up leftwards from the corner. */
+.corner {
+  position: absolute;
+  inset-block-start: -.25rem;
+  inset-inline-end: -.25rem;
+  display: flex;
+  flex-direction: row-reverse;
+}
+.corner > .icon {
+  inline-size: .8125rem;
+  block-size: .8125rem;
+  border-radius: 50%;
+  background: var(--card);
+  justify-content: center;
+}
+.corner > .icon + .icon { margin-inline-end: -.25rem; }
+/* Strong enough to beat a host row's own `svg` size (the Trades list sizes every icon in its identity cell). */
+.corner > .icon > svg { inline-size: .6875rem; block-size: .6875rem; }

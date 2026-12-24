@@ -8,7 +8,7 @@ import type { HomeActivityStreamPage, HomeCoin, HomeEvent, HomeParticipant, Home
 import type { SocialPresaleDetail, SocialPresalePerson, SocialPresaleViewerEntry } from "@blast/core/modules/social/contracts/presales.ts";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 import type { HomeCoinMarket, HomeMarketWindow } from "@blast/core/modules/social/contracts/coin-market.ts";
-import type { CoinRecord } from "../../../src/components/social/blast-mode/workspace/panels/coin-reads.ts";
+import type { CoinRecord } from "../../../src/components/social/blast-mode/workspace/panels/coin-summary.ts";
 import { homeCoinRows } from "./coin-fixtures";
 import { presaleDetail } from "./presale-fixtures";
 

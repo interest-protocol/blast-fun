@@ -1,11 +1,18 @@
 import { z } from "zod";
-
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { poolLiquiditySchema, homeActivitySchema, homeCoinSchema, homeDexSidesSchema, homeIntegerSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
-import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import {
+  poolLiquiditySchema,
+  homeActivitySchema,
+  homeCoinSchema,
+  homeDexSidesSchema,
+  homeIntegerSchema,
+  homeRecentVolumeSchema,
+  homePastLineSchema,
+  type HomeWire,
+} from "./home-schemas.ts";
 import { PROMOTION_SPOTS } from "./promotions.ts";
+import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS } from "./home.ts";
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
@@ -77,6 +84,7 @@ import { PROMOTION_SPOTS } from "./promotions.ts";
  */
 export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";
+export const DEV_HOME_BOARD_MAX_BYTES = 524_288;
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
 /** The window the Launches board is read for, and the one its live lanes follow (`home-lanes.ts`). */
 export const APP_HOME_LAUNCHES_WINDOW = "24h" satisfies HomeWindow;
@@ -119,8 +127,35 @@ export function appHomeColumnOf({ curve, lifecycle, progress_bps }: Pick<AppHome
 }
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
-export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW): string {
-  return window === APP_HOME_DEFAULT_WINDOW ? APP_HOME_PATH : `${APP_HOME_PATH}?window=${window}`;
+export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW, { dexSwaps = true, dexSides = false, liveMetrics = false } = {}): string {
+  const params = new URLSearchParams();
+  if (window !== APP_HOME_DEFAULT_WINDOW) params.set("window", window);
+  if (dexSwaps) params.set(HOME_DEX_SWAPS_PARAM, "1");
+  if (dexSwaps && dexSides) params.set(HOME_DEX_SIDES_PARAM, "1");
+  if (liveMetrics) params.set(HOME_LIVE_METRICS_PARAM, "1");
+  return params.size === 0 ? APP_HOME_PATH : `${APP_HOME_PATH}?${params}`;
+}
+
+/** Newest shape first, with older API request shapes for a rolling deploy. */
+export function appHomeReadPaths(window: HomeWindow) {
+  return {
+    preferred: appHomePath(window, { dexSides: true, liveMetrics: true }),
+    fallbacks: [
+      appHomePath(window, { liveMetrics: true }),
+      appHomePath(window),
+    ],
+    legacy: appHomePath(window, { dexSwaps: false }),
+  };
+}
+
+/** Only this public, unfiltered board is produced by the live lane publisher. */
+export function isLiveLaunchesBoard(url: URL): boolean {
+  const params = url.searchParams;
+  return url.pathname === APP_HOME_PATH && params.size === 4 &&
+    params.get("window") === APP_HOME_LAUNCHES_WINDOW &&
+    params.get(HOME_DEX_SWAPS_PARAM) === "1" &&
+    params.get(HOME_DEX_SIDES_PARAM) === "1" &&
+    params.get(HOME_LIVE_METRICS_PARAM) === "1";
 }
 
 const usdSchema = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);
@@ -213,4 +248,22 @@ export const appHomeSchema = z.strictObject({
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
 export type AppHomePastLine = HomeWire<z.infer<typeof homePastLineSchema>>;
 export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
+
+/**
+ * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so it is shown but
+ * ranks nothing. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
+ * when a 24h read of its trades counted none, or when the minute of its last trade (`past_line`) is over a day old
+ * and the read counted no swap in another pool, which tells it in any window. Unknown is never quiet.
+ */
+export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "past_line">, clockMs: number): boolean {
+  const dayAgo = clockMs - HOME_WINDOW_MS["24h"];
+  if (coin.last_trade_ms !== null && coin.last_trade_ms > dayAgo) return false;
+  const lastMinuteMs = coin.dex_swaps?.count ? undefined : coin.past_line?.to_ms;
+  if (lastMinuteMs !== undefined && lastMinuteMs + 60_000 <= dayAgo) return true;
+  // A curve's trade time is its newest non-tiny trade; with none, only a 24h read without a trader proves the day was quiet.
+  if (coin.venue === "blast_curve") {
+    return coin.last_trade_ms !== null || (coin.activity.window === "24h" && coin.activity.buyers + coin.activity.sellers === 0);
+  }
+  return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
+}
 export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;

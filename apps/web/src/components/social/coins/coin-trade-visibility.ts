@@ -1,6 +1,3 @@
 "use client";
 
-import { createContext } from "react";
-
-/** A retained coin-page trade panel may be mounted while its mobile sheet is closed. */
-export const CoinTradeVisibility = createContext(true);
+export { CoinTradeRequest, CoinTradeResume, CoinTradeVisibility, useTradeSideRequest, type TradeSideRequest } from "#web/components/blast-ui/blocks/coin/coin-trade-visibility.ts";

@@ -6,7 +6,7 @@ import {
   discoveryOrigin,
   discoveryId,
 } from "../../../../../test/fixtures/workspace/presales-discovery-fixture.ts";
-import { presaleIdsOf } from "../../coin-home/presale-ids.ts";
+import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import {
   HOME_COINS_MAX_IDS,
   socialHomeCoinsPath,
@@ -40,7 +40,8 @@ test(
       assert.equal(response.status, 200);
       assert.match(response.headers.get("cache-control")!, /^public,/);
       const happening = (await response.json()) as SocialHappeningResponse;
-      const { ids } = presaleIdsOf(happening, Date.now());
+      const listed = [...happening.today, ...happening.fastest, ...happening.opening_soon];
+      const ids = [...new Set(listed.filter((row) => isPinnablePresale(row.presale, Date.now())).map((row) => row.presale.presale_id))];
       assert.equal(ids.length, 6);
       assert.ok(ids.length <= HOME_COINS_MAX_IDS);
       assert.ok(!ids.includes(discoveryId(16)));

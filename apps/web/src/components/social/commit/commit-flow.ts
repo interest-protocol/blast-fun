@@ -1,3 +1,4 @@
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -10,7 +11,7 @@ import {
 } from "@blast/core/web/contracts/commit.ts";
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
-import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
+import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import {
   requestSponsorship,
   sendSponsored,
@@ -102,7 +103,8 @@ export type CommitResult =
   | Readonly<{ status: "sent"; digest: string; amount: string; why: SocialIntentWhyResult | null; registered: boolean }>
   | Readonly<{ status: "pending"; digest: string; message: string }>
   | Readonly<{ status: "blocked"; reasons: readonly CommitBlocker[] }>
-  | Readonly<{ status: "refused"; message: string }>
+  /** `cancelled`: the trader said no in the wallet; nothing was sent, and it is no failure. */
+  | Readonly<{ status: "refused"; message: string; cancelled?: true }>
   | Readonly<{ status: "failed"; message: string; digest: string | null; code?: "insufficient_balance" }>;
 
 /** The Blast wallet the commit would come from is not the one signing (or not there yet). */
@@ -191,6 +193,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   // being readable, and a sale can close, while the dialog is open.
   if (blockers.length > 0) return { status: "blocked", reasons: blockers };
 
+  if (!await beforeTransaction("Commit", deps.api.signal)) return notSigned({ status: "unsigned", reason: "rejected" });
   const { signer } = deps;
   deps.onPhase?.("preparing");
   // The server builds the commit for the account's Blast wallet: it holds the
@@ -252,7 +255,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   const recorded = await register(digest, bytes);
 
   deps.onPhase?.("signing");
-  const signed = await signExactly(signer, bytes);
+  const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") return notSigned(signed);
 
   deps.onPhase?.("executing");
@@ -279,6 +282,6 @@ function notSigned(unsigned: Unsigned): CommitResult {
   }
 
   return unsigned.reason === "rejected"
-    ? { status: "refused", message: diagnosticMessage(COMMIT_SIGNATURE_REFUSED, { code: "wallet_rejected" }) }
+    ? { status: "refused", message: COMMIT_SIGNATURE_REFUSED, cancelled: true }
     : { status: "refused", message: diagnosticMessage("Your wallet could not sign it. Nothing was sent.", { code: "sign_failed" }) };
 }

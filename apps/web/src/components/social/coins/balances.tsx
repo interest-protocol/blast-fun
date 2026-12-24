@@ -38,7 +38,11 @@ export function useBalances(refreshPortfolio: () => void): Balances {
   const changed = useCallback((change: BalanceChange = { kind: "balances" }) => {
     void invalidateAfter(client, change).catch(() => {});
     setVersion((value) => value + 1);
-    latest.current();
+    try {
+      latest.current();
+    } catch {
+      // A failed refresh must not make the caller's confirmed send look unknown.
+    }
   }, [client]);
   return useMemo(() => ({ version, changed }), [version, changed]);
 }

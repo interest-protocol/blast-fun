@@ -47,7 +47,7 @@ test("findEmbeddedSuiWallet only selects Privy's embedded Sui wallet", () => {
         walletClientType: "privy",
       },
     ],
-  });
+  }, keypair.toSuiAddress());
 
   assert.deepEqual(wallet, {
     address: keypair.toSuiAddress(),
@@ -71,6 +71,9 @@ test("Privy raw Ed25519 signing produces a valid Sui transaction signature", asy
     signRawHash,
   );
   const signed = await signer.signTransaction(transactionBytes);
+  const measurements = performance.getEntriesByName("blast.privy.signRawHash", "measure");
+  assert.equal(measurements.length, 1);
+  assert.equal((measurements[0] as PerformanceMeasure).detail, null);
   const expected = await keypair.signTransaction(transactionBytes);
   const signingInput = signingInputs[0];
 
@@ -138,7 +141,7 @@ async function signWithPublicKey(publicKey: string) {
 }
 
 test("Privy's flag-prefixed 66-character hex key signs for its own address", async () => {
-  const wallet = findEmbeddedSuiWallet({ linkedAccounts: [PRIVY_SUI_ACCOUNT] });
+  const wallet = findEmbeddedSuiWallet({ linkedAccounts: [PRIVY_SUI_ACCOUNT] }, PRIVY_SUI_ACCOUNT.address);
   assert.deepEqual(wallet, {
     address: PRIVY_SUI_ACCOUNT.address,
     publicKey: PRIVY_SUI_ACCOUNT.publicKey,
@@ -195,4 +198,25 @@ test("unsupported public key encodings fail before Privy is asked to sign", () =
     );
     assert.equal(signingCalls, 0, publicKey);
   }
+});
+
+test("linked account order never selects the secondary Sui wallet as main", () => {
+  const main = PRIVY_SUI_ACCOUNT;
+  const ai = { ...main, address: "0x" + "e".repeat(64), id: "ai-wallet" };
+  for (const linkedAccounts of [[main, ai], [ai, main]]) {
+    assert.equal(findEmbeddedSuiWallet({ linkedAccounts }, ""), null);
+    assert.equal(findEmbeddedSuiWallet({ linkedAccounts }, main.address)?.address, main.address);
+    assert.equal(findEmbeddedSuiWallet({ linkedAccounts }, "0x" + "b".repeat(64)), null);
+  }
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [ai] }, main.address), null);
+});
+
+test("an AI label, duplicate ID or missing verification cannot select a trading wallet", () => {
+  const main = PRIVY_SUI_ACCOUNT;
+  const ai = { ...main, id: "agent", address: "0x" + "e".repeat(64), externalId: "blast_ai_owner" };
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [ai] }, ai.address), null);
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [main] }, ""), null);
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [{ ...main, userCanSign: false }] }, main.address), null);
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [main, { ...ai, id: main.id }] }, main.address), null);
+  assert.equal(findEmbeddedSuiWallet({ linkedAccounts: [ai, main] }, main.address)?.address, main.address);
 });

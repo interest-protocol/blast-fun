@@ -28,8 +28,6 @@
 .iconOnly { width: 2.5rem; padding: 0; justify-content: center; gap: 0; }
 .iconOnly .roll { display: none; }
 
-.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
 @media (pointer: coarse) { .rocket { height: 44px; } .iconOnly { width: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   .launch svg, .outUp, .outDown, .inUp, .inDown { animation: none; }

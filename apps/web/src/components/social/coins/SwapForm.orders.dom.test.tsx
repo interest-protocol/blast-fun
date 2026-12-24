@@ -1,0 +1,900 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { GrpcCoreClient } from "@mysten/sui/grpc";
+import { Transaction } from "@mysten/sui/transactions";
+import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
+
+import type { ReactNode } from "react";
+
+import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
+import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
+import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
+import type { SignerSource } from "#web/components/launchpad/transaction/controller.ts";
+import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
+
+installTestDom();
+const { act, useState } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { LaunchpadSignerProvider, LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
+const { forgetCredential, ORDER_CALLS, saveCredential } = await import("#web/components/launchpad/trade/orders/aftermath-orders.ts");
+const { publishMarket } = await import("#web/components/launchpad/trade/orders/order-store.ts");
+const { BALANCE_FAILED, typedAmount } = await import("#web/components/social/trade/trade-ticket.ts");
+const { SocialViewerProvider } = await import("../SignInGate");
+const { CoinTradeSignerProvider } = await import("#web/components/launchpad/trade/CoinTradeSignerProvider.tsx");
+const { WalletSessionProvider } = await import("#web/components/social/WalletSession.tsx");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
+const { TradeRail } = await import("#web/components/launchpad/trade/TradeRail.tsx");
+const { SwapForm } = await import("./SwapForm");
+
+const usd = FIXTURE_COINS[0]!;
+const sui = FIXTURE_COINS[1]!;
+const coin = FIXTURE_COINS[2]!;
+
+/** The coin at `cap`: 800M coins, so its price moves with it. */
+const marketAt = (cap: number, quote = usd) => publishMarket(coin.coinType, { observed: 1, cap, quotePerToken: cap / 800_000_000, quoteUsd: quote.price, quote });
+
+const ME = `0x${"7".repeat(64)}`;
+const OTHER = `0x${"8".repeat(64)}`;
+
+/** Answers which wallet the account uses; `null` when it cannot be read. */
+function accountWallet(t: test.TestContext, read: () => string | null) {
+  const answer = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (!String(url).includes("identity=1")) return answer(url, init);
+    const address = read();
+    return address ? Response.json({ address, signer: "wallet", fee: "wallet", coins: null, as_of_ms: 1 }) : new Response("{}", { status: 500 });
+  });
+}
+
+type Ticket = Readonly<{ tab: "Limit" | "DCA"; side: "buy" | "sell"; phone?: boolean; signers?: SignerSource; toasts?: string[]; tones?: (string | undefined)[]; host?: "swap" | "rail"; quote?: bigint; coinPage?: boolean;
+  /** What the page's coin list says the wallet holds of the traded coin. */
+  listed?: bigint;
+  /** A coin from outside Blast: no sale behind it. */
+  outside?: boolean;
+  /** Its pool trades against SUI, which the page's list names with no balance: it asked for the wallet, not for its coins. */
+  suiPool?: boolean;
+  /** The wallet the account menu answers with. */
+  account?: () => string | null }>;
+
+/** A Market side that stands still: these tests are about the tickets beside it. */
+function stillController(direction: "buy" | "sell") {
+  const state = { phase: "editing" as const, input: { launchId: "0x1", direction, amount: "", slippageBps: 100n }, attempt: 0, notice: null };
+  return { getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit: () => assert.fail("an order must never trade at market"), chooseSigner() {}, cancel() {}, approve: () => assert.fail("an order must never approve a trade at market"), recheck() {}, acknowledge() {} };
+}
+const railControllers = { buy: stillController("buy"), sell: stillController("sell") };
+const railAsset = { coinType: coin.coinType, symbol: coin.symbol, decimals: coin.decimals, quote: { coinType: usd.coinType, symbol: usd.symbol, decimals: usd.decimals, iconUrl: null } };
+const PLENTY = 10n ** 18n;
+
+/** The coin page's own rail, the ticket's other host. */
+function Rail({ first, quote }: Readonly<{ first: "buy" | "sell"; quote: bigint }>) {
+  const [direction, setDirection] = useState(first);
+  return <AppRouterContext value={{} as never}><TradeRail session={{ controllers: railControllers, direction, setDirection, balances: { quote, meme: PLENTY }, refresh() {}, rereadBalances() {} }} asset={railAsset}
+    ready reading={false} problem={null} payment={NO_PAYMENT} estimate={() => null} /></AppRouterContext>;
+}
+
+/** The pooled coin's page, whose Buy and Sell turn. */
+function Swap({ first, listed, outside, quote }: Readonly<{ first: "buy" | "sell"; listed: bigint; outside: boolean; quote: typeof usd }>) {
+  const [side, setSide] = useState(first);
+  const traded = { ...coin, atoms: listed, ...(outside ? { key: coin.coinType, presale: null } : {}) };
+  const [inCoin, outCoin] = side === "buy" ? [quote, traded] : [traded, quote];
+  return <SwapForm active persistent focus={traded.key} inCoin={inCoin} outCoin={outCoin} field={typedAmount("", inCoin.decimals)} onField={() => undefined}
+    detail={false} onDetail={() => undefined} onFlip={() => setSide((now) => now === "buy" ? "sell" : "buy")} onPick={() => undefined} hidden={false} walletFee="sponsored"
+    trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [],
+      requestQuote: async (body) => ({ status: "ok", body: fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()), httpStatus: 200 }),
+      trade: async () => assert.fail("an order must never trade at market") }} />;
+}
+
+/** What signs around `form`: `signers`, the coin page's own wallet, or none that a test needs. */
+function signedBy(form: ReactNode, signers: SignerSource | undefined, coinPage: boolean) {
+  if (signers) return <LaunchpadSignerSourceProvider source={signers}>{form}</LaunchpadSignerSourceProvider>;
+  if (coinPage) return <WalletSessionProvider><CoinTradeSignerProvider privyAppId={null} network="mainnet" nonce="">{form}</CoinTradeSignerProvider></WalletSessionProvider>;
+  return <LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>{form}</LaunchpadSignerProvider>;
+}
+
+/** The real ticket on a coin worth $1.6M, open on `tab`, with what a person can do to it. */
+async function openTicket(t: test.TestContext, { tab, side, phone = false, signers, toasts = [], tones = [], host = "swap", quote = PLENTY, coinPage = false, listed = coin.atoms, outside = false, suiPool = false, account = () => ME }: Ticket) {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: phone && query.includes("760px") }));
+  marketAt(1_600_000, suiPool ? sui : usd);
+  if (!signers && !coinPage) accountWallet(t, account);
+  const container = document.createElement("div");
+  // Sheets open inside the site's own root.
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const client = createTestQueryClient();
+  let open = true;
+  const close = async () => {
+    if (!open) return;
+    open = false;
+    await act(async () => root.unmount());
+    publishMarket(coin.coinType, null);
+    client.clear();
+    container.remove();
+  };
+  t.after(close);
+  const form = host === "rail" ? <Rail first={side} quote={quote} /> : <Swap first={side} listed={listed} outside={outside} quote={suiPool ? { ...sui, atoms: 0n } : usd} />;
+  await act(async () => root.render(withQueryClient(client, <ToastRoute show={(title, options) => { toasts.push(title); tones.push(options?.tone); }}><SocialViewerProvider signedIn getAccessToken={async () => null}>{signedBy(form, signers, coinPage)}</SocialViewerProvider></ToastRoute>)));
+  const tabOf = (name: string) => container.querySelector<HTMLElement>(`[role="tab"]:is([aria-label^="${name}"], [id$="-tab-${name}"])`)!;
+  const choose = (name: string) => act(async () => tabOf(name).click());
+  await choose(tab);
+  // The ticket reads the header's wallet when it opens, and what belongs to a wallet (a recipient) starts over with it.
+  await act(async () => settleQueries(client));
+  const ticket = container.querySelector<HTMLElement>("[data-order-mode]")!;
+  const field = (name: string) => ticket.querySelector<HTMLInputElement>(name.startsWith("[") ? name : `[id$="-order-${name}"]`)!;
+  return {
+    ticket,
+    field,
+    close,
+    choose,
+    tabOf,
+    shown: () => container.querySelector("[data-order-mode]"),
+    /** What a mouse or a key sends the button. */
+    send: (...events: Event[]) => act(async () => { for (const event of events) ticket.querySelector("[data-trade]")!.dispatchEvent(event); }),
+    /** Until every read has its answer, failed ones included. */
+    settle: () => act(async () => settleQueries(client)),
+    /** The account menu's wallet, read again. */
+    rereadAccount: () => act(async () => { await client.invalidateQueries(); await settleQueries(client); }),
+    /** What the row called `label` says; null without one. */
+    row: (label: string) => [...ticket.querySelectorAll("dt")].find((name) => name.textContent === label)?.nextElementSibling?.textContent ?? null,
+    text: (selector: string) => ticket.querySelector(selector)?.textContent ?? null,
+    type: (name: string, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
+      field(name).dispatchEvent(new window.Event("input", { bubbles: true }));
+    }),
+    press: (selector: string) => act(async () => ticket.querySelector<HTMLElement>(selector)!.click()),
+  };
+}
+
+const mouse = (type: string, detail = 0) => new window.PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, detail });
+const key = (type: string, name: string) => new window.KeyboardEvent(type, { bubbles: true, cancelable: true, key: name });
+const DOWN = () => mouse("pointerdown");
+const UP = () => [mouse("pointerup"), mouse("click", 1)];
+const SPACE_UP = () => [key("keyup", " "), mouse("click")];
+
+const PERCENT = '[aria-label^="Percent"]';
+const PAY_COIN = '[aria-label^="Pay with"]';
+
+test("a limit's market cap and percent write each other, and a percent follows the live cap", async (t) => {
+  const { field, type, row } = await openTicket(t, { tab: "Limit", side: "buy" });
+  assert.deepEqual([field("target").value, field(PERCENT).value], ["1,200,000", "25"]);
+  await type("target", "800000");
+  assert.equal(field(PERCENT).value, "50");
+  assert.equal(row("Buy at $800K"), coin.symbol);
+  await type(PERCENT, "12.5");
+  assert.equal(field("target").value, "1,400,000");
+  await type("target", "1599900");
+  assert.equal(row("Buy at $1,599,900"), coin.symbol, "never the $1.6M it is at now");
+  await type("target", "1599999.9999");
+  assert.deepEqual([row("Buy at"), row("Buy brings")], ["$1,599,999.9999", coin.symbol], "a cap too long to share a row has its own");
+  await type(PERCENT, "10");
+  assert.equal(field("target").value, "1,440,000");
+  await act(async () => marketAt(2_000_000));
+  assert.deepEqual([field("target").value, field(PERCENT).value], ["1,800,000", "10"]);
+});
+
+test("a short balance marks the amount and the balance, any other refusal the amount alone", async (t) => {
+  const { field, type, text } = await openTicket(t, { tab: "Limit", side: "sell" });
+  const marked = () => [text("[data-trade]"), field("amount").getAttribute("aria-invalid"), text('[data-tone="down"]')?.startsWith("Balance") ?? false];
+  await type("amount", "999999999");
+  assert.deepEqual(marked(), [`Not enough ${coin.symbol}`, "true", true]);
+  await type("amount", "-1");
+  assert.deepEqual(marked().slice(1), ["true", false]);
+  await type("amount", "");
+  assert.deepEqual(marked(), ["Enter an amount", "false", false]);
+});
+
+test("a quick pick is marked only when the target is exactly there, on that side of now", async (t) => {
+  const { type, press, row, ticket } = await openTicket(t, { tab: "Limit", side: "sell" });
+  const marked = (label: string) => [...ticket.querySelectorAll(`[aria-label="${label}"] [aria-pressed="true"], [aria-label="${label}"] [aria-checked="true"]`)].map((node) => node.textContent);
+  const STOP = "Sell when market cap falls to";
+  assert.deepEqual(marked("Target market cap"), ["+100%"]);
+  await press('[role="switch"][id$="-order-stop-on"]');
+  assert.deepEqual(marked(STOP), ["−30%"]);
+  assert.deepEqual([row("Sell at $3.2M"), row("Stop at $1.12M")], [usd.symbol, usd.symbol], "two ways out of one sale");
+  await type("stop", "2080000");
+  assert.deepEqual(marked(STOP), [], "30% above now is not −30%");
+  await type("stop", "1120001");
+  assert.deepEqual(marked(STOP), [], "nearly there is a target of the trader's own");
+  await type("stop", "1120000");
+  assert.deepEqual(marked(STOP), ["−30%"]);
+});
+
+test("a DCA says what it will do in its own figures", async (t) => {
+  const { type, press, row } = await openTicket(t, { tab: "DCA", side: "buy" });
+  const each = () => row("Each buy spends")?.replace("\u00a0", " ");
+  assert.deepEqual([each(), row("How often"), row("First buy"), row("Last buy")], [usd.symbol, "Every hour", "Now", "In 4 hours"]);
+  await type("amount", "10");
+  await type("count", "3");
+  assert.equal(each(), `≈ 3.33 ${usd.symbol}`, "a rounded figure says so");
+  await type("count", "5");
+  await type("every", "2");
+  assert.deepEqual([each(), row("How often"), row("Last buy")], [`2 ${usd.symbol}`, "Every 2 hours", "In 8 hours"]);
+  await press('[role="switch"][id$="-order-limit-on"]');
+  assert.deepEqual([row("Number of buys"), row("Only below"), row("Last buy")], ["Up to 5", "$3.2M market cap", null], "a limit makes the buys a most and names no last one");
+  assert.deepEqual([row("Starts"), row("First buy")], ["Now", null], "the limit may skip the first one too");
+  // Astra, 2026-12-23: $1,950,001 read as "only below $2M".
+  await type("limit", "1950001");
+  assert.equal(row("Only below"), "≈ $1.95M market cap", "a rounded figure says so, in dollars too");
+});
+
+test("a length of time is never read as another one", async (t) => {
+  const { type, text, field } = await openTicket(t, { tab: "Limit", side: "sell" });
+  await type("amount", "5000");
+  await type("expiry", "1.5");
+  assert.equal(field("expiry").value, "1.5");
+  assert.equal(text("[data-trade]"), "Expiry needs a whole number");
+  await type("expiry", "1440");
+  assert.equal(field("expiry").value, "1440");
+  assert.equal(text("[data-trade]"), "Set a year or less", "1,440 days, not 144");
+  await type("expiry", "1 5");
+  assert.deepEqual([field("expiry").value, text("[data-trade]")], ["1 5", "Expiry needs a whole number"], "never 15");
+  await type("expiry", "0000001440");
+  assert.equal(field("expiry").value, "0000001440", "a pasted figure keeps its last digit");
+});
+
+test("a DCA to another wallet names it in full, and that it cannot be reversed", async (t) => {
+  const { type, press, row, text } = await openTicket(t, { tab: "DCA", side: "buy" });
+  const address = `0x${"ab".repeat(32)}`;
+  await press('[role="switch"][id$="-order-recipient-on"]');
+  await type("amount", "100");
+  await type("recipient", "0xabc");
+  assert.equal(text("[data-trade]"), "Enter a full Sui wallet address");
+  assert.equal(row("All proceeds go to"), null, "half an address is nowhere to send money");
+  await type("recipient", address);
+  assert.deepEqual([row("All proceeds go to"), row("Once sent")], [address, "Cannot be reversed"]);
+});
+
+test("another wallet for a DCA stays when the trader's own is read late, and goes when that one changes", async (t) => {
+  let account: string | null = null;
+  const { ticket, type, press, row, rereadAccount } = await openTicket(t, { tab: "DCA", side: "buy", account: () => account });
+  const address = `0x${"ab".repeat(32)}`;
+  const on = () => ticket.querySelector('[role="switch"][id$="-order-recipient-on"]')!.getAttribute("aria-checked");
+  await press('[role="switch"][id$="-order-recipient-on"]');
+  await type("recipient", address);
+  account = ME;
+  await rereadAccount();
+  assert.deepEqual([on(), row("All proceeds go to")], ["true", address]);
+  account = `0x${"cd".repeat(32)}`;
+  await rereadAccount();
+  assert.deepEqual([on(), row("All proceeds go to")], ["false", null], "a recipient is chosen for one wallet");
+});
+
+/** A wallet that has signed Aftermath's terms, and what Aftermath is asked to create; `answer` is its reply. */
+function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Response>) {
+  const address = ME;
+  saveCredential(address, { bytes: "terms", signature: "signed" });
+  t.after(() => forgetCredential(address));
+  const signed: Uint8Array[] = [];
+  let declining = false;
+  const signerOf = (owner: string): LaunchpadSigner => ({ kind: "wallet", label: "Test", address: owner, chain: "sui:mainnet", signTransaction: async (bytes) => {
+    if (declining) throw new Error("User rejected the request");
+    signed.push(bytes);
+    return { bytes: toBase64(bytes), signature: "signature" };
+  } });
+  let signer: LaunchpadSigner | null = signerOf(address);
+  let account: string | null = address;
+  const asked: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    if (!path.includes("/transactions/create-order")) return new Response("{}", { status: 500 });
+    asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return answer(path);
+  });
+  accountWallet(t, () => account);
+  return {
+    asked, signed, address,
+    /** The wallet that signs; null when it is gone. */
+    connect: (owner: string | null) => { signer = owner === null ? null : signerOf(owner); },
+    /** The trader says no to every signature from now on. */
+    decline: () => { declining = true; },
+    /** The one the account menu names; null when it cannot be read. */
+    choose: (owner: string | null) => { account = owner; },
+    signers: { kinds: ["wallet"], current: () => signer, connect: async () => signer ?? Promise.reject(new Error("no wallet")) } satisfies SignerSource,
+  };
+}
+
+const refused = async () => new Response("{}", { status: 500 });
+
+test("a limit sell asks Aftermath for exactly what the ticket shows, and a refusal leaves it as it was", async (t) => {
+  const { asked, signed, signers } = orderDesk(t, refused);
+  const { type, press, text, field } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await type("amount", "5000");
+  await type("expiry", "2");
+  assert.equal(text("[data-trade]"), "Place limit sell");
+  await press("[data-trade]");
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0]!.allocateCoinType, coin.coinType);
+  assert.equal(asked[0]!.allocateCoinAmount, `${5_000n * 10n ** BigInt(coin.decimals)}n`);
+  assert.equal(asked[0]!.outputToInputExchangeRate, 0.004, "twice the cap is twice the price");
+  assert.equal(asked[0]!.expiryDurationMs, 2 * 86_400_000);
+  assert.match(text('[role="alert"]') ?? "", /Nothing was sent/);
+  assert.equal(field("amount").value, "5000", "a refusal keeps what was typed");
+  assert.equal(signed.length, 0);
+});
+
+// Astra, 2026-12-23: pressed at a $3.2M target, the cap moved before the release, and a $4M target was sent.
+for (const [how, begin, end] of [
+  ["the mouse", DOWN, UP],
+  ["the mouse, Shift tapped meanwhile", DOWN, () => [key("keydown", "Shift"), key("keyup", "Shift"), ...UP()]],
+  ["Space", () => key("keydown", " "), SPACE_UP],
+] as const) test(`the order placed with ${how} is the one on screen when the press began`, async (t) => {
+  const { asked, signers } = orderDesk(t, refused);
+  const { type, send } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await type("amount", "5000");
+  await send(begin());
+  await act(async () => marketAt(2_000_000));
+  await send(...end());
+  assert.equal(asked[0]?.outputToInputExchangeRate, 0.004);
+  // The next press is a new one, at the cap the ticket shows now.
+  await send(DOWN(), ...UP());
+  assert.equal(asked.length, 2);
+  assert.equal(asked[1]!.outputToInputExchangeRate, 0.005);
+});
+
+for (const [how, begin, end] of [["the mouse", DOWN, UP], ["Space", () => key("keydown", " "), SPACE_UP]] as const) {
+  test(`a wallet switched while ${how} is down never signs the other wallet's order`, async (t) => {
+    const { asked, signed, signers, connect, address } = orderDesk(t, refused);
+    const { type, send, text } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+    await type("amount", "5000");
+    await send(begin());
+    connect(OTHER);
+    await send(...end());
+    assert.deepEqual([asked.length, signed.length], [0, 0]);
+    assert.match(text('[role="alert"]') ?? "", /Your wallet changed/);
+    connect(address);
+    await send(DOWN(), ...UP());
+    assert.equal(asked[0]?.walletAddress, address);
+  });
+}
+
+// Astra, 2026-12-23: the account menu had moved on, and the order went out for the wallet before it.
+test("a wallet switched in the account menu never signs, though the old one still could", async (t) => {
+  const { asked, signed, signers, choose } = orderDesk(t, refused);
+  const { type, send, text, rereadAccount } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await type("amount", "5000");
+  await send(DOWN());
+  choose(OTHER);
+  await rereadAccount();
+  await send(...UP());
+  assert.deepEqual([asked.length, signed.length], [0, 0]);
+  assert.match(text('[role="alert"]') ?? "", /Your wallet changed/);
+});
+
+// Astra, 2026-12-23: the wallet that connected was never compared, and the order went out in its name.
+test("a wallet that connects as another one than the account's never signs", async (t) => {
+  const { asked, signed, signers, connect, address } = orderDesk(t, refused);
+  connect(OTHER);
+  const other = signers.current()!;
+  connect(null);
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: { ...signers, connect: async () => { connect(address); return other; } } });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.deepEqual([asked.length, signed.length], [0, 0]);
+  assert.match(text('[role="alert"]') ?? "", /Your wallet changed/);
+});
+
+test("a DCA with a limit typed as a percent holds each trade to exactly that percent", async (t) => {
+  const { asked, signers } = orderDesk(t, refused);
+  const { type, press } = await openTicket(t, { tab: "DCA", side: "buy", signers, host: "rail" });
+  // To a float, 10% above $1.37M is 1507000.0000000002, and a large trade would lose atoms to it.
+  await act(async () => marketAt(1_370_000));
+  await type("amount", "10000000");
+  await press('[role="switch"][id$="-order-limit-on"]');
+  await type('[aria-label^="Percent"]', "10");
+  await press("[data-trade]");
+  assert.deepEqual(asked.map((order) => order.strategy), [{ minPrice: "1061712010617120107n", maxPrice: `${2n ** 64n - 1n}n` }]);
+});
+
+test("a wallet switched while Aftermath builds the order is not asked to sign it", async (t) => {
+  const kind = await dcaKind(ME);
+  const { asked, signed, signers, connect } = orderDesk(t, async () => {
+    connect(OTHER);
+    return Response.json({ txKind: kind });
+  });
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  const { type, press, text } = await openTicket(t, { tab: "DCA", side: "sell", signers });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.deepEqual([asked.length, signed.length], [1, 0]);
+  assert.match(text('[role="alert"]') ?? "", /Your wallet changed/);
+});
+
+test("a wallet that could not be read is asked for again from the button, then the order can go", async (t) => {
+  const { asked, signers, choose } = orderDesk(t, refused);
+  choose(null);
+  const { type, press, text, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await settle();
+  await type("amount", "5000");
+  assert.equal(text("[data-trade]"), "Wallet didn’t load. Try again");
+  choose(ME);
+  await press("[data-trade]");
+  await settle();
+  assert.deepEqual([text("[data-trade]"), asked.length], ["Place limit sell", 0]);
+  await press("[data-trade]");
+  assert.equal(asked.length, 1);
+});
+
+for (const watched of [true, false]) test(`a no in the wallet is a cancel, not a failure, ${watched ? "on the ticket" : "in a toast once the ticket is gone"}`, async (t) => {
+  const { signers, address } = orderDesk(t, refused);
+  // The first order also asks for Aftermath's terms, so this no comes from the wallet itself.
+  forgetCredential(address);
+  let decline: () => void = () => {};
+  const asking: SignerSource = { ...signers, current: () => ({ ...signers.current()!, signPersonalMessage: () => new Promise((_, reject) => { decline = () => reject(new Error("User rejected the request")); }) }) };
+  const toasts: string[] = [];
+  const tones: (string | undefined)[] = [];
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: asking, toasts, tones });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  if (!watched) await act(async () => publishMarket(coin.coinType, null));
+  await act(async () => decline());
+  const said = "You declined in your wallet. Nothing was sent.";
+  if (!watched) return assert.deepEqual([toasts, tones], [[said], ["neutral"]]);
+  assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]'), toasts], [null, said, []]);
+  assert.equal(text("[data-trade]"), "Place limit sell", "and it can be pressed again");
+});
+
+test("a no to connecting the wallet is a cancel too", async (t) => {
+  const { signers, connect } = orderDesk(t, refused);
+  connect(null);
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: { ...signers, connect: async () => { throw Object.assign(new Error("Rejected"), { code: 4001 }); } } });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.deepEqual([text('[role="alert"]'), text('div > [role="status"]')], [null, "You declined in your wallet. Nothing was sent."]);
+});
+
+test("a server that answers in a wallet's words is a failure, not a cancel", async (t) => {
+  const { signers } = orderDesk(t, () => Promise.reject(new Error("Request cancelled")));
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.equal(text('[role="alert"]'), "The order could not be placed. Nothing was sent. Try again.");
+});
+
+for (const watched of [true, false]) test(`a wallet that never connects is told ${watched ? "on the ticket" : "in a toast once the ticket is gone"}`, async (t) => {
+  const { signers } = orderDesk(t, refused);
+  let cancel: () => void = () => {};
+  const toasts: string[] = [];
+  const waiting: SignerSource = { ...signers, current: () => null, connect: () => new Promise((_, reject) => { cancel = () => reject(new Error("closed")); }) };
+  const { type, press, text } = await openTicket(t, { tab: "Limit", side: "sell", signers: waiting, toasts });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  if (!watched) await act(async () => publishMarket(coin.coinType, null));
+  await act(async () => cancel());
+  const said = "Your wallet is not ready. Try again.";
+  assert.deepEqual([text('[role="alert"]'), toasts], watched ? [said, []] : [null, [said]]);
+});
+
+for (const host of ["swap", "rail"] as const) test(`an order being placed keeps its tab and side, and its failure is told there: ${host}`, async (t) => {
+  let answer: (reply: Response) => void = () => {};
+  const toasts: string[] = [];
+  const { asked, signers } = orderDesk(t, () => new Promise((resolve) => { answer = resolve; }));
+  const { type, press, text, choose, tabOf, shown, field, ticket } = await openTicket(t, { tab: "Limit", side: "sell", signers, toasts, host });
+  const off = () => ["buy", "sell", "Market", "Limit", "DCA"].filter((tab) => tabOf(tab).getAttribute("aria-disabled") === "true");
+  await type("amount", "5000");
+  await press("[data-trade]");
+  assert.equal(text("[data-trade]"), "Placing order…");
+  assert.deepEqual(off(), ["buy", "Market", "DCA"], "what cannot be pressed says so");
+  for (const tab of ["DCA", "buy", "Market"]) await choose(tab);
+  // The live price drops out and comes back: the same ticket, still placing.
+  await act(async () => publishMarket(coin.coinType, null));
+  assert.equal(shown(), ticket);
+  await act(async () => marketAt(1_700_000));
+  assert.ok(ticket.isConnected, "the ticket was never replaced");
+  await press("[data-trade]");
+  assert.equal(asked.length, 1, "one press, one order");
+  await act(async () => answer(await refused()));
+  assert.match(text('[role="alert"]') ?? "", /Nothing was sent/);
+  assert.equal(field("amount").value, "5000");
+  assert.deepEqual(toasts, [], "told once, on the ticket");
+  assert.deepEqual(off(), []);
+  await choose("buy");
+  assert.match(shown()!.textContent!, /Buy when market cap falls to/, "the tabs are free again");
+  await choose("DCA");
+  assert.equal(shown()!.getAttribute("data-order-mode"), "dca");
+});
+
+for (const host of ["swap", "rail"] as const) test(`a failure whose ticket went with the live price is told in a toast: ${host}`, async (t) => {
+  let answer: (reply: Response) => void = () => {};
+  const toasts: string[] = [];
+  const { signers } = orderDesk(t, () => new Promise((resolve) => { answer = resolve; }));
+  const { type, press, shown } = await openTicket(t, { tab: "Limit", side: "sell", signers, toasts, host });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  await act(async () => publishMarket(coin.coinType, null));
+  await act(async () => answer(await refused()));
+  assert.equal(shown(), null);
+  assert.deepEqual(toasts, ["The order could not be placed. Nothing was sent. Try again."]);
+});
+
+test("an order whose failure nobody is there to read is told in a toast", async (t) => {
+  let answer: (reply: Response) => void = () => {};
+  const toasts: string[] = [];
+  const { signers } = orderDesk(t, () => new Promise((resolve) => { answer = resolve; }));
+  const { type, press, close } = await openTicket(t, { tab: "Limit", side: "sell", signers, toasts });
+  await type("amount", "5000");
+  await press("[data-trade]");
+  await close();
+  await act(async () => answer(await refused()));
+  assert.deepEqual(toasts, ["The order could not be placed. Nothing was sent. Try again."]);
+});
+
+/** One price asked, for 10 SUI. */
+const TEN_SUI = [["10000000000n", normalizeStructTag(sui.coinType)]];
+
+/** What a wallet holds, in atoms: of the coin a buy is priced in, of SUI, and of the traded coin (none unless a test says). */
+type Funds = Readonly<{ address: string; usd: string; sui: string; traded?: string }>;
+/** None of the coin the order is in, so a buy starts on SUI and swaps it first. */
+const inSui = (address: string): Funds => ({ address, usd: "0", sui: "400000000000" });
+
+/** The wallet in use, as `wallet` says it is at each read. `down`: its balance cannot be read. */
+function suiWallet(t: test.TestContext, wallet: () => Funds, balance: Readonly<{ down: boolean; reads?: number }>) {
+  const answer = globalThis.fetch;
+  const held = (coin: typeof usd, atoms: string) => ({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, atoms, usd_price: String(coin.price), value_usd: null, icon_url: null, presale: null });
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    const { address, ...atoms } = wallet();
+    const asked = new URL(path, "https://blast.test").searchParams.get("balance_coin");
+    if (asked !== null && balance.down) return new Response("{}", { status: 500 });
+    if (asked !== null) {
+      const type = normalizeStructTag(asked);
+      const known = new Map([[usd.coinType, atoms.usd], [sui.coinType, atoms.sui], [coin.coinType, atoms.traded]].map(([each, amount]) => [normalizeStructTag(each!), amount]));
+      return Response.json({ address, coin_type: type, atoms: known.get(type) ?? "0", as_of_ms: Date.now() });
+    }
+    if (!path.includes("/me/wallet") || path.includes("identity=1")) return answer(url, init);
+    const coins = [held(usd, atoms.usd), held(sui, atoms.sui)];
+    return Response.json({ address, signer: "wallet", fee: "wallet", coins, as_of_ms: 1, listing: { page: 1, total: 2, page_size: 20, value_usd: null, extra_coins: coins } });
+  });
+}
+
+// Astra, 2026-12-23: the address stayed on screen but nothing signed for it, so each press only said "not ready".
+test("a wallet whose later read failed is asked for again from the button", async (t) => {
+  let account: string | null = ME;
+  accountWallet(t, () => account);
+  const { type, press, text, settle, rereadAccount } = await openTicket(t, { tab: "Limit", side: "sell", coinPage: true });
+  await settle();
+  await type("amount", "5000");
+  account = null;
+  await rereadAccount();
+  assert.equal(text("[data-trade]"), "Wallet didn’t load. Try again");
+  account = ME;
+  await press("[data-trade]");
+  await settle();
+  assert.equal(text("[data-trade]"), "Place limit sell");
+});
+
+test("a balance that could not be read is read again from the button, then the order can go", async (t) => {
+  const { asked, address, signers } = orderDesk(t, refused);
+  const balance = { down: true };
+  suiWallet(t, () => inSui(address), balance);
+  const { type, press, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, host: "rail", quote: 0n });
+  await settle();
+  for (const amount of ["0.1", "10"]) {
+    await type("amount", amount);
+    assert.equal(text("[data-trade]"), BALANCE_FAILED, `${amount}: nothing about the amount is sure without it`);
+  }
+  balance.down = false;
+  await press("[data-trade]");
+  await settle();
+  assert.equal(text("[data-trade]"), "Place limit buy");
+  assert.equal(asked.length, 0, "reading again never places the order");
+});
+
+// Seen on dev.blast.fun, 2026-12-23: Market sold from 24,894 NOGAS while Limit and DCA said "Balance 0". A coin that trades in a pool
+// (graduated, or from outside) opens on a list that has read no balance, so it named the coin with none; a coin on its curve reads its own.
+const KINDS = [["graduated coin", { host: "swap", listed: 0n }], ["coin from outside", { host: "swap", listed: 0n, outside: true }], ["coin on its curve", { host: "rail" }]] as const;
+for (const tab of ["Limit", "DCA"] as const) for (const side of ["sell", "buy"] as const) for (const [kind, page] of KINDS) {
+  test(`${tab} ${side} of a ${kind} spends from the wallet's own balance`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    const [spent, holds] = side === "sell" ? [coin, "24,894"] : [usd, "310"];
+    suiWallet(t, () => ({ address, usd: String(310n * 10n ** BigInt(usd.decimals)), traded: String(24_894n * 10n ** BigInt(coin.decimals)), sui: "0" }), { down: false });
+    const { ticket, press, field, settle } = await openTicket(t, { tab, side, signers, ...page });
+    await settle();
+    assert.match(ticket.textContent!, new RegExp(`Balance\\s*${holds}\\s*${spent.symbol}`));
+    const max = [...ticket.querySelectorAll("button")].find((button) => button.textContent === "Max")!;
+    max.id = "max";
+    await press("#max");
+    assert.equal(field("amount").value, holds);
+  });
+}
+
+for (const [kind, page] of KINDS) {
+  test(`with no ${kind} to sell every share is off, on every tab, and the percents can still be set`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: "0", traded: "0", sui: "0" }), { down: false });
+    const { choose, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers, ...page });
+    // On a curve, Market reads its own session: `TradeRail.test.tsx`.
+    for (const tab of page.host === "rail" ? ["Limit", "DCA"] : ["Limit", "DCA", "Market"]) {
+      await choose(tab);
+      await settle();
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")];
+      const enabled = (words: string) => buttons.filter((button) => button.textContent === words).map((button) => !button.disabled);
+      assert.deepEqual([enabled("25%"), enabled("Max"), enabled("Edit")], [[false], [false], [true]], tab);
+    }
+  });
+}
+
+test("a list that names the coin with nothing is never shown as an empty balance", async (t) => {
+  const { address, signers } = orderDesk(t, refused);
+  const balance = { down: true };
+  suiWallet(t, () => ({ address, usd: "0", traded: "1", sui: "0" }), balance);
+  const { ticket, settle } = await openTicket(t, { tab: "Limit", side: "sell", signers, listed: 0n });
+  await settle();
+  assert.doesNotMatch(ticket.textContent!, /Balance/, "nothing is known, so nothing is said");
+});
+
+// Seen by the release's test on 24 Dec 2026: "You need 0.08 SUI for gas" with 140 SUI in the wallet, so nobody could place a sell on a graduated coin.
+const SELLS = [
+  ["a limit", { tab: "Limit" }, "Place limit sell", "You need 0.08\u00a0SUI for gas"],
+  ["a limit with a stop loss", { tab: "Limit", stop: true }, "Place limit sell", "You need 0.08\u00a0SUI for gas"],
+  ["a DCA", { tab: "DCA" }, "Start DCA sell", "You need 0.28\u00a0SUI for gas"],
+] as const;
+for (const [kind, { tab, ...order }, places, lacks] of SELLS) for (const [what, atoms, says] of [["enough", "140000000000", places], ["too little", "10000000", lacks], ["an unread amount of", null, places]] as const) {
+  test(`${kind} to sell on a pool in SUI goes by what the wallet holds: ${what} SUI`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: "0", traded: "5000000000000", sui: atoms ?? "0" }), { down: atoms === null });
+    const { type, press, text, settle } = await openTicket(t, { tab, side: "sell", signers, listed: 0n, suiPool: true });
+    await settle();
+    if ("stop" in order) await press('[role="switch"]');
+    await type("amount", "5000");
+    assert.equal(text("[data-trade]"), says);
+  });
+}
+
+for (const [holds, atoms, pays, says] of [["SUI", "140000000000", "SUI", "Place limit buy"], ["no SUI", "0", "USDC", "Place limit buy"]] as const) {
+  test(`a buy on a pool in SUI by a wallet with USDC and ${holds} opens on ${pays}`, async (t) => {
+    const { address, signers } = orderDesk(t, refused);
+    suiWallet(t, () => ({ address, usd: "310000000", sui: atoms }), { down: false });
+    const { ticket, type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+    await settle();
+    assert.match(ticket.querySelector(PAY_COIN)?.getAttribute("aria-label") ?? "", new RegExp(`^Pay with ${pays}\\b`));
+    await type("amount", "10");
+    assert.equal(text("[data-trade]"), says);
+  });
+}
+
+test("a buy is never refused for a SUI balance nobody could read", async (t) => {
+  const { address, signers } = orderDesk(t, refused);
+  suiWallet(t, () => ({ address, usd: "0", sui: "0" }), { down: true });
+  const { type, text, settle } = await openTicket(t, { tab: "Limit", side: "buy", signers, listed: 0n, suiPool: true });
+  await settle();
+  await type("amount", "10");
+  assert.equal(text("[data-trade]"), "Place limit buy");
+});
+
+test("a press on the $5 minimum fills it in and sends nothing; the next one places exactly that", async (t) => {
+  const { asked, signers } = orderDesk(t, refused);
+  const { type, send, text, field } = await openTicket(t, { tab: "Limit", side: "buy", signers, host: "rail" });
+  await type("amount", "1");
+  assert.equal(text("[data-trade]"), `Use 5.05\u00a0${usd.symbol} ($5 minimum)`);
+  await send(DOWN(), ...UP());
+  assert.deepEqual([asked.length, field("amount").value, text("[data-trade]")], [0, "5.05", "Place limit buy"]);
+  // A second later: the second tap of a double tap is not a new decision.
+  const later = [DOWN(), ...UP()];
+  for (const event of later) Object.defineProperty(event, "timeStamp", { value: event.timeStamp + 1_000 });
+  await send(...later);
+  assert.deepEqual(asked.map((order) => order.allocateCoinAmount), ["5050000n"]);
+});
+
+/** A coin in the open picker's list. */
+const option = (symbol: string) => waitFor(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.querySelector("b")?.textContent === symbol), `the picker lists ${symbol}`);
+
+type Connect = ReturnType<typeof orderDesk>["connect"];
+type OnSwapped = (connect: Connect, decline: () => void) => void;
+
+/** An order paid with 10 SUI in a coin priced in dollars: the swap is quoted to bring `brings` and lands, then `orderSent` is asked for the order. */
+async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string | Promise<string>, onSwapped: OnSwapped, orderSent: () => unknown, press = (ticket: Awaited<ReturnType<typeof openTicket>>) => ticket.press("[data-trade]")) {
+  const toasts: string[] = [];
+  const tones: (string | undefined)[] = [];
+  const quoted: [atoms: string, coinType: string][] = [];
+  const orderKind = await dcaKind(ME);
+  const { asked, signed, address, connect, decline, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
+  const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
+  let wallet = inSui(address);
+  suiWallet(t, () => wallet, { down: false });
+  const answer = globalThis.fetch;
+  let listReads = 0;
+  let readsWhenSent = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    if (path.includes("router/trade-route")) {
+      const { coinInAmount, coinInType } = JSON.parse(String(init!.body));
+      quoted.push([coinInAmount, coinInType]);
+      return Response.json({ coinOut: { amount: await brings } });
+    }
+    if (path.includes("router/v1/transactions/trade")) return Response.json({ txKind: swapKind });
+    // The list of balances, which only a change of balances reads again; one coin's own is also read as the ticket turns to it.
+    if (path.includes("/me/wallet") && !path.includes("identity=1") && !path.includes("balance_coin=")) listReads += 1;
+    return answer(url, init);
+  });
+  t.mock.method(Transaction.prototype, "build", async function (this: Transaction) {
+    this.setGasBudget(5_000_000);
+    return new Uint8Array([signed.length + 1]);
+  });
+  const balanceChanges = [{ coinType: sui.coinType, address, amount: "-10005000000" }, { coinType: usd.coinType, address, amount: "39000000" }];
+  t.mock.method(GrpcCoreClient.prototype, "simulateTransaction", async () => ({ $kind: "Transaction", Transaction: { balanceChanges } }));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => {
+    readsWhenSent = listReads;
+    if (signed.length > 1) return orderSent();
+    onSwapped(connect, decline);
+    return { $kind: "Transaction", Transaction: { digest: "swap", balanceChanges } };
+  });
+  const view = await openTicket(t, { tab, side: "buy", signers, toasts, tones, host: "rail", quote: 0n });
+  await view.settle();
+  await view.type("amount", "10");
+  assert.match(view.ticket.textContent!, new RegExp(`Swap first.*SUI.*${usd.symbol}`), "the swap is named before the press");
+  await press(view);
+  await view.settle();
+  const switchTo = async (next: Funds) => {
+    wallet = next;
+    choose(next.address);
+    connect(next.address);
+    await view.rereadAccount();
+  };
+  return { asked, signed, quoted, toasts, tones, switchTo, view, notice: view.text('div > [role="status"]') ?? "", alert: view.text('[role="alert"]') ?? "", rereadSince: () => listReads > readsWhenSent };
+}
+
+/** The swap lands: what is left of the ticket whatever came of the DCA after it. */
+async function routedDca(t: test.TestContext, onSwapped: OnSwapped, orderSent: () => unknown) {
+  const { view, rereadSince, ...found } = await routed(t, "DCA", "39000000n", onSwapped, orderSent);
+  assert.equal(view.field("amount").value, "", "the SUI is spent, so nothing asks to spend it again");
+  assert.ok(rereadSince(), "the balances moved, so they are read again");
+  return found;
+}
+
+test("a swap that would bring under $5 is not signed, and the button offers the amount its own price asks for", async (t) => {
+  const { signed, alert, view } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
+  assert.equal(signed.length, 0);
+  assert.match(alert, /too little for this order. Nothing was sent/);
+  // 10 SUI brings at least 4.851, so $5 takes 10.31, and half a percent more for the next quote.
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
+  await view.press("[data-trade]");
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10.4", "Place limit buy"]);
+});
+
+// Astra, 2026-12-23: once refused, 10 SUI could never be asked for again, though the route had improved since.
+test("a refused swap is held against that amount only until the trader changes it", async (t) => {
+  const { view } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
+  await view.press("[data-trade]");
+  assert.equal(view.text('[role="alert"]'), null, "its failure is not about the new amount");
+  await view.type("amount", "10");
+  assert.equal(view.text("[data-trade]"), "Place limit buy", "a new press asks for a new price");
+});
+
+// Astra, 2026-12-23: 25% was picked while the button was held, so 10 SUI was asked for with 99.98 SUI on the ticket.
+test("the ticket goes back to the amount its press ordered, whatever was picked while the button was down", async (t) => {
+  const { quoted, signed, view, alert } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+    await ticket.send(DOWN());
+    await act(async () => [...ticket.ticket.querySelectorAll("button")].find((button) => button.textContent === "25%")!.click());
+    assert.equal(ticket.field("amount").value, "99.98");
+    await ticket.send(...UP());
+  });
+  assert.deepEqual([quoted, signed.length], [TEN_SUI, 0]);
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
+  assert.match(alert, /too little for this order. Nothing was sent/);
+});
+
+// Astra, 2026-12-23: the next wallet had the order's own coin, and was held to the last one's swap.
+test("a refused swap is never held against another wallet", async (t) => {
+  const { view, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
+  await switchTo({ address: OTHER, usd: "100000000", sui: "0" });
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null], `it pays 10 ${usd.symbol} of its own`);
+  await switchTo(inSui(ME));
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", `Not enough ${usd.symbol}`, null], `nor against the same wallet once the 10 are ${usd.symbol}`);
+});
+
+// Astra, 2026-12-23: opened while the button was held, it still changed the coin while the wallet was asked for SUI.
+test("a coin picker left open closes as the wallet is asked, and picks nothing on its way", async (t) => {
+  // The picker's closing motion runs until something ends it.
+  recordAnimations();
+  const pressClosing = () => act(async () => [...document.querySelectorAll<HTMLElement>('[aria-label="Quick choices"] button')].find((button) => button.textContent === usd.symbol)!.click());
+  const { promise: brings, resolve: answer } = Promise.withResolvers<string>();
+  const { quoted, signed, view } = await routed(t, "Limit", brings, () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+    await ticket.send(DOWN());
+    await ticket.press(PAY_COIN);
+    await option(usd.symbol);
+    await ticket.send(...UP());
+    assert.equal(ticket.field(PAY_COIN).getAttribute("aria-expanded"), "false");
+    await pressClosing();
+    answer("4900000n");
+  });
+  await pressClosing();
+  assert.deepEqual([quoted, signed.length], [TEN_SUI, 0]);
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]")], ["10", "Use 10.4\u00a0SUI ($5 minimum)"]);
+});
+
+test("a refused swap is never held against another wallet that pays the same amount of the same coin", async (t) => {
+  const { view, alert, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+    // A coin that was picked is kept from one wallet to the next.
+    await ticket.press(PAY_COIN);
+    const picked = await option(sui.symbol);
+    await act(async () => picked.click());
+    await ticket.type("amount", "10");
+    await ticket.press("[data-trade]");
+  });
+  assert.match(alert, /too little for this order/);
+  await switchTo(inSui(OTHER));
+  assert.match(view.ticket.textContent!, /Swap first/, "it still pays in SUI");
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null]);
+});
+
+test("a swap that landed before its order's answer was lost claims nothing is left over", async (t) => {
+  const { asked, signed, toasts, alert } = await routedDca(t, () => {}, () => { throw new Error("network"); });
+  assert.deepEqual([asked[0]?.allocateCoinAmount, signed.length], ["39000000n", 2], "what the swap brought went into the order");
+  assert.match(alert, /may have been placed. Check Your orders/);
+  assert.deepEqual(toasts, [], "the coin may be in the order, so nothing says it is in the wallet");
+});
+
+for (const [what, now, says] of [["switched", OTHER, /Your wallet changed/], ["gone", null, /Your wallet is not ready/]] as const) test(`a wallet ${what} between the swap and its order is never asked to place it`, async (t) => {
+  const { asked, signed, toasts, alert } = await routedDca(t, (connect) => connect(now), () => assert.fail("no order"));
+  assert.deepEqual([asked.length, signed.length], [0, 1]);
+  assert.match(alert, says);
+  assert.deepEqual(toasts, ["Second transaction failed: order not placed"]);
+});
+
+test("a no to the order after its swap landed is a cancel, and says what the swap left in the wallet", async (t) => {
+  const { signed, toasts, tones, alert, notice } = await routedDca(t, (_connect, decline) => decline(), () => assert.fail("no order"));
+  assert.deepEqual([signed.length, alert, notice], [1, "", "The swap went through. You declined the order."]);
+  assert.deepEqual([toasts, tones], [["Order not placed"], ["neutral"]]);
+});
+
+/** The transaction Aftermath sends for a DCA: the one call Blast allows, paying `recipient`. */
+async function dcaKind(recipient: string) {
+  const transaction = new Transaction();
+  transaction.moveCall({ ...ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => transaction.pure.u64(1)), transaction.pure.address(recipient)] });
+  return toBase64(await transaction.build({ onlyTransactionKind: true }));
+}
+
+test("another wallet is chosen for one DCA, and never carried into the next", async (t) => {
+  const friend = `0x${"ab".repeat(32)}`;
+  const toasts: string[] = [];
+  const replies = [await dcaKind(friend), await dcaKind(`0x${"7".repeat(64)}`)];
+  const { asked, signed, signers, address } = orderDesk(t, async () => Response.json({ txKind: replies.shift() }));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  let sent = 0;
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => {
+    sent += 1;
+    // The second one's answer is lost on the way.
+    if (sent === 2) throw new Error("network");
+    return { $kind: "Transaction", Transaction: { digest: "digest" } };
+  });
+  const { type, press, text, field, ticket } = await openTicket(t, { tab: "DCA", side: "sell", signers, toasts });
+  await type("amount", "5000");
+  await press('[role="switch"][id$="-order-recipient-on"]');
+  await type("recipient", friend);
+  await press("[data-trade]");
+  assert.deepEqual([asked[0]!.customRecipient, asked[0]!.delayTimeMs, signed.length], [friend, 0, 1]);
+  assert.deepEqual(toasts, ["DCA sell started"]);
+  assert.equal(field("recipient"), null, "the other wallet is gone from the form");
+  assert.doesNotMatch(ticket.textContent!, new RegExp(friend));
+  await type("amount", "4000");
+  await press("[data-trade]");
+  assert.equal(asked[1]!.customRecipient, undefined, `the next one pays ${address}`);
+  assert.match(text('[role="alert"]') ?? "", /may have been placed. Check Your orders/);
+  assert.equal(field("amount").value, "", "an order that may be on chain is never one press from a second");
+  assert.deepEqual(toasts, ["DCA sell started"], "nothing claims it failed");
+});
+
+/** The signed-in order action's text inside the sheet's dock, and anywhere on the ticket. */
+async function orderAction(t: test.TestContext, phone: boolean, tab: "Limit" | "DCA", side: "buy" | "sell") {
+  const { text, close } = await openTicket(t, { tab, side, phone });
+  const found = { docked: text(".dock > * [data-trade]"), shown: text("[data-trade]") };
+  await close();
+  return found;
+}
+
+// On a pooled coin the order button scrolled away while Market's stayed on the sheet's edge.
+for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] as const) {
+  test(`${tab} ${side} docks its action on a phone, as Market does; desktop never docks`, async (t) => {
+    const phone = await orderAction(t, true, tab, side);
+    assert.equal(phone.shown, "Enter an amount", "the docked action says what is missing");
+    assert.equal(phone.docked, phone.shown);
+    const desktop = await orderAction(t, false, tab, side);
+    assert.equal(desktop.shown, phone.shown);
+    assert.equal(desktop.docked, null);
+  });
+}

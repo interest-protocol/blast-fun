@@ -1,0 +1,96 @@
+.body, .detail {
+  min-width: 0;
+  color: var(--ink);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+/* The body scrolls, so it reaches into the window's padding: a row's fill needs that room beside its content. */
+.body { overflow-y: auto; overscroll-behavior: contain; margin-inline: -.75rem; padding-inline: .75rem; }
+.note, .axis, .headline, .totals, .selected, .extra > div:not(.execution), .identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.axis, .detail small, .extra, .note, .ticks, .selected {
+  font-size: .8125rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.axis { --address-inset: .25rem; }
+.note { flex-wrap: wrap; min-height: 2rem; }
+.execution button {
+  display: grid;
+  align-items: center;
+  text-align: start;
+  gap: .625rem;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--rd-s);
+  color: inherit;
+  font: inherit;
+  padding: .75rem .5rem;
+}
+.totals > :last-child, .execution button > :last-child { text-align: end; }
+.identity strong {
+  display: block;
+  line-height: 1.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status { display: inline-block; vertical-align: middle; font-size: .75rem; font-weight: 600; line-height: 1.2rem; padding-inline: .375rem; background: var(--raised); color: var(--ink-2); border-radius: var(--rd-xs); }
+.status { justify-self: end; white-space: nowrap; }
+.status:is([data-status="Completed"],[data-status="Filled"],[data-status="Active"]) { color: var(--up); background: var(--up-soft); }
+.status[data-status="Waiting"] { color: var(--warn); background: var(--warn-soft); }
+.detail b { font-weight: 550; }
+.detail [data-side="buy"] { color: var(--up); }
+.status[data-status="Failed"], .detail [data-side="sell"] { color: var(--down); }
+.execution button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+@media (hover: hover) {
+  .execution:hover { background: var(--row-hover); }
+}
+.detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; padding-bottom: .5rem; }
+.identity > div { min-width: 0; flex: 1; }
+.identity strong { font-size: 1.0625rem; }
+.progress {
+  display: block; width: 100%; flex: 1; min-width: 0; height: .3125rem; border: 0; border-radius: var(--rd-s);
+  background: var(--raised); overflow: hidden; appearance: none;
+}
+.progress::-webkit-progress-bar { background: var(--raised); }
+.progress::-webkit-progress-value { background: var(--pink-accent); }
+.progress::-moz-progress-bar { background: var(--pink-accent); }
+.headline, .totals { align-items: baseline; overflow-wrap: anywhere; }
+.totals strong { display: block; white-space: nowrap; font-size: clamp(.9375rem,4.6vw,1.25rem); letter-spacing: -.025em; }
+.totals > span { color: var(--pink-text); }
+.headline { padding-top: .5rem; align-items: center; }
+.headline strong { display: block; font-size: clamp(1.25rem, 5vw, 1.5rem); letter-spacing: -.035em; }
+.headline b { font-size: .8125rem; }
+.graph .scrub { position: absolute; pointer-events: none; opacity: 0; width: 100%; }
+.scrub + svg { touch-action: pan-y pinch-zoom; }
+.scrub:focus-visible + svg { outline: 2px solid var(--info); outline-offset: .25rem; }
+.graph { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; height: clamp(10rem, 26dvh, 15rem); }
+.graph svg { width: 100%; height: 100%; overflow: visible; cursor: crosshair; }
+.ticks { position: relative; min-width: 4.5rem; display: flex; flex-direction: column; justify-content: space-between; text-align: end; padding-block: 10%; }
+.ticks, .axis { font-size: .75rem; }
+.graph .labels { width: 5rem; font-size: .75rem; cursor: var(--blast-cursor-arrow, default); }
+.labels tspan { font-size: .8125rem; font-weight: 600; }
+.selected b, .axis b { color: var(--ink); }
+/* The chosen trade is one filled row, its link included. */
+.execution { display: grid; grid-template-columns: minmax(0, 1fr) 2.75rem; align-items: center; border-radius: var(--rd-s); }
+[data-blast-ui] .execution.execution button { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); justify-content: stretch; width: 100%; height: auto; padding: .375rem .25rem; font-size: .8125rem; font-weight: 500; text-align: start; }
+[data-blast-ui] .execution.execution button::before { content: none; }
+.execution button span { overflow-wrap: anywhere; }
+.execution small { display: block; }
+.execution button > :first-child { color: var(--muted); text-align: center; }
+.execution[data-selected="true"] { background: var(--ink-tint-10); }
+.extra > div { min-height: 2rem; overflow-wrap: anywhere; }
+.extra b { color: var(--ink); text-align: end; }
+/* The swap before an order: each coin keeps its mark beside its name, and a narrow card breaks between the two. */
+/* Both coins always show: two long names share the line, each cut at its own end. */
+.swapPair { display: flex; justify-content: flex-end; gap: .25rem; }
+.swapPair > span { display: flex; align-items: center; gap: .25rem; min-inline-size: 3rem; }
+.swapPair > span > :last-child { overflow: hidden; text-overflow: ellipsis; }

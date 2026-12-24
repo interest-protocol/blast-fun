@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { registerHooks } from "node:module";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { installTestDom, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { createTransactionProvider } from "../../../../test/fixtures/workspace/transactions/provider.ts";
 
 const dom = installTestDom();
@@ -85,9 +85,9 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
     setInputValue(input, value);
     input.dispatchEvent(testEvent("input"));
   });
-  const submit = () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]')!;
+  const submit = () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]')!;
   await typeAmount("12.345678");
-  await waitFor(() => submit() && !submit().disabled, "dialog ready");
+  await waitFor(() => submit() && !isOff(submit()), "dialog ready");
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 1, "one execution");
   assert.deepEqual(builds, [{
@@ -108,7 +108,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   assert.equal(container.querySelector('[data-kind="commit"] [role="alert"]'), null);
   assert.equal(container.querySelector("[data-contribution-receipt]"), null);
   assert.equal(provider.counts.executes, 1, "time and rerender never submit");
-  assert.equal(submit().disabled, false, "pending information does not permanently lock explicit actions");
+  assert.equal(isOff(submit()), false, "pending information does not permanently lock explicit actions");
 
   provider.setMode("confirmed");
   await typeAmount("50");
@@ -155,14 +155,14 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   </AppRouterContext>));
   t.after(async () => { provider.finish(); await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(render);
-  const submit = () => container.querySelector<HTMLButtonElement>('[data-inline-commit] [data-ui-variant="primary"]')!;
+  const submit = () => container.querySelector<HTMLButtonElement>('[data-inline-commit] [id^="go-"]')!;
   await waitFor(() => container.querySelector('input[inputmode="decimal"]'), "inline loaded");
   await act(async () => {
     const input = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
     setInputValue(input, "12.345678901");
     input.dispatchEvent(testEvent("input"));
   });
-  await waitFor(() => submit() && !submit().disabled, "inline ready");
+  await waitFor(() => submit() && !isOff(submit()), "inline ready");
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 1, "one execution");
@@ -186,13 +186,14 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   assert.equal(provider.counts.executes, 1);
   assert.equal(committed, 0);
   assert.equal(confirmed, 0);
-  assert.equal(submit().disabled, false);
+  assert.equal(isOff(submit()), false);
 
   provider.setMode("cancelled");
   await act(async () => submit().click());
-  await waitFor(() => container.querySelector('[data-inline-commit] [role="alert"]'), "explicit later cancellation is a refusal");
+  // A no in the wallet is a calm status, never an alert.
+  await waitFor(() => [...container.querySelectorAll('[data-inline-commit] [role="status"]')].some((node) => /didn’t confirm|cancel|reject/i.test(node.textContent ?? "")), "explicit later cancellation is a calm refusal");
   assert.equal(container.querySelector('[data-inline-commit] [data-commit-pending]'), null);
-  assert.match(container.querySelector('[data-inline-commit] [role="alert"]')!.textContent!, /cancel|confirm|reject/i);
+  assert.equal(container.querySelector('[data-inline-commit] [role="alert"]'), null, "a cancel is not an error");
   assert.equal(provider.counts.signs, 2);
   assert.deepEqual(builds[1], {
     presale_id: provider.detail.presale.presale_id,

@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 
 import { webConfig } from "#web/lib/server-config.ts";
 
-import { CoinMigration } from "./CoinMigration";
+import { CoinMigration } from "./CoinMigrationEntry";
 
 /**
  * The coin page's `migration` action slot, rendered only for a MigrationReady

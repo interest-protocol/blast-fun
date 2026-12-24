@@ -19,20 +19,22 @@ installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
-const { QueryObserver } = await import("@tanstack/react-query");
+const { QueryObserver, useQuery } = await import("@tanstack/react-query");
 const { shouldRetry } = await import("#web/lib/query/client.ts");
 const { clearViewerQueries, invalidateAfter, HINTED_KEYS } = await import("#web/lib/query/invalidate.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("./SignInGate");
 const { useWalletCoins } = await import("./coins/use-wallet");
-const { useShellPortfolio } = await import("./use-shell-portfolio");
-const { useSocialAccountRead } = await import("./use-social-account");
+const { useWarmProfile } = await import("./use-warm-profile");
+const { SocialAccountContext, useSocialAccountRead } = await import("./use-social-account");
+const { ShellPortfolioProvider } = await import("./shell-portfolio-context");
+const { useHomeTradingPortfolio } = await import("./app-home/use-trading-portfolio");
 const { WalletSessionProvider } = await import("./WalletSession");
 const { SOCIAL_WALLET_HINT_COOKIE } = await import("@blast/core/modules/social/contracts/wallet-sign-in.ts");
 const { useBalances } = await import("./coins/balances");
 const { useProfileCalls } = await import("./profile/use-profile-data");
-const { featuredPresalesQuery, presaleDetailQuery, presaleListQuery, walletQuery } = await import("./queries");
+const { presaleDetailQuery, presaleListQuery, walletQuery, portfolioQuery } = await import("./queries");
 const { hintInvalidation: invalidateWithJitter } = await import("./live-queries");
 const hintInvalidation = (...args: Parameters<typeof invalidateWithJitter>) => invalidateWithJitter(args[0], args[1], args[2], () => 0);
 const { ViewerStateStore } = await import("./viewer-state-store");
@@ -96,6 +98,66 @@ async function mount(client: QueryClient, node: React.ReactNode) {
 
 const token = async () => "token";
 
+test("navigating elsewhere does not warm the owner's private profile data", async () => {
+  const client = createTestQueryClient();
+  const api = routes(() => new Response(null, { status: 403 }));
+  function OtherRoutes() {
+    const warm = useWarmProfile();
+    useEffect(() => {
+      warm("/@another");
+      warm("/crew/another");
+      warm("/launch");
+    }, [warm]);
+    return null;
+  }
+  await withFetch(api.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn callsign="pilot" getAccessToken={token}><OtherRoutes /></SocialViewerProvider>);
+    try {
+      assert.equal(api.count("/api/social/me/pnl"), 0);
+      assert.equal(api.count("/api/social/me/presales"), 0);
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
+});
+
+test("opening a linked account warms one portfolio PnL read without guessing the signer", async () => {
+  // A prefetch has no observer. Keep the result until the destination reads it.
+  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+  const linked = `0x${"b".repeat(64)}`;
+  const portfolio = {
+    card: "portfolio", scope: "indexed_sale_coins", period: "since_launch",
+    totals: { realized_usd: "12.00", unrealized_usd: "-2.00", total_usd: "10.00" },
+    assets: [], history_complete: true, wallet_sync: { status: "ready", checkpoint: "123", as_of_ms: 1 },
+  };
+  const api = routes(path => path.endsWith("/api/social/me/pnl?markets=live&card=portfolio")
+    ? Response.json(portfolio)
+    : new Response(null, { status: 403 }));
+  const account = {
+    ...ME_ACCOUNT, kind: "new" as const, privacy: "public" as const,
+    wallets: [{ address: linked, kind: "slush" as const, linked_at_ms: 0 }, { address: ADDRESS, kind: "embedded" as const, linked_at_ms: 0 }],
+  };
+  function Navigate() {
+    const warm = useWarmProfile();
+    useEffect(() => { warm("/@kai"); }, [warm]);
+    return null;
+  }
+  await withFetch(api.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={token}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}><Navigate /></SocialAccountContext>
+    </SocialViewerProvider>);
+    try {
+      assert.equal(api.count("/api/social/me/pnl"), 1);
+      assert.equal(api.count("/api/social/me/pnl?markets=live&card=portfolio"), 1);
+      assert.deepEqual(client.getQueryData(queryKeys.me.portfolioPnl(`${ADDRESS},${linked}`)), portfolio);
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
+});
+
 function Coins({ seen }: Readonly<{ seen: string[] }>) {
   const read = useWalletCoins();
   useEffect(() => void seen.push(`${read.status}:${read.coins.length}`));
@@ -103,9 +165,10 @@ function Coins({ seen }: Readonly<{ seen: string[] }>) {
 }
 
 function Portfolio({ seen }: Readonly<{ seen: string[] }>) {
-  const read = useShellPortfolio({ enabled: true, accountId: "fixture", getAccessToken: token });
-  useEffect(() => void seen.push(read.state.status));
-  return <i>{read.state.status}</i>;
+  const { data } = useQuery(portfolioQuery(token));
+  const shown = data ? "ready" : "none";
+  useEffect(() => void seen.push(shown));
+  return <i>{shown}</i>;
 }
 
 test("wallet and portfolio keep their cached answers while refreshing and after a failed refresh", async () => {
@@ -128,6 +191,60 @@ test("wallet and portfolio keep their cached answers while refreshing and after 
     await page.unmount();
   });
   client.clear();
+});
+
+test("Home uses the active trading wallet's ready indexed balance, never the linked-wallet total", async () => {
+  const client = createTestQueryClient();
+  const linked = `0x${"b".repeat(64)}`;
+  const checkpoint = { checkpoint: "10", as_of_ms: 100 };
+  const full = {
+    balances: { sui: { atoms: "4263884140", usd: null }, usdc: { atoms: "0", usd: "0.00" } },
+    positions: [], commitments: null, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null,
+    unavailable: [], wallet_sync: { ...checkpoint, status: "ready" as const },
+  };
+  const scoped = { ...full, balances: { ...full.balances, sui: { atoms: "391029822", usd: null } } };
+  const syncing = { ...scoped, balances: null, wallet_sync: { checkpoint: null, as_of_ms: null, status: "syncing" } };
+  const account = {
+    ...ME_ACCOUNT, kind: "new" as const, privacy: "public" as const,
+    wallets: [{ address: ADDRESS, kind: "embedded" as const, linked_at_ms: 0 }, { address: linked, kind: "slush" as const, linked_at_ms: 0 }],
+  };
+  let walletRead = Response.json(syncing);
+  const net = routes((path) => {
+    const url = new URL(path, "https://blast.test");
+    if (url.pathname === "/api/social/me/wallet" && url.searchParams.has("identity")) return Response.json(WALLET);
+    if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("wallet") === ADDRESS) {
+      assert.equal(url.searchParams.get("basis_reason"), "1");
+      return walletRead;
+    }
+    return new Response("{}", { status: 404 });
+  });
+  function TradeBalance() {
+    return <i>{useHomeTradingPortfolio()?.balances?.sui.atoms ?? "unread"}</i>;
+  }
+  await withFetch(net.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn getAccessToken={token}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
+        <ShellPortfolioProvider value={{ refresh() {} }}>
+          <TradeBalance />
+        </ShellPortfolioProvider>
+      </SocialAccountContext>
+    </SocialViewerProvider>);
+    try {
+      assert.equal(page.container.textContent, "unread");
+      assert.equal(net.count("/me/wallet?identity"), 1);
+      assert.equal(net.count(`wallet=${ADDRESS}`), 1);
+      assert.equal(client.getQueryState(portfolioQuery(token, undefined, true, ADDRESS).queryKey)?.status, "success");
+      walletRead = Response.json(scoped);
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: portfolioQuery(token, undefined, true, ADDRESS).queryKey });
+        await settleQueries(client);
+      });
+      assert.equal(page.container.textContent, "391029822");
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
 });
 
 function AccountRead({ seen }: Readonly<{ seen: string[] }>) {
@@ -362,6 +479,22 @@ test("balances moving reads the wallet once, however many surfaces show it", asy
   stop();
 });
 
+test("a portfolio refresh that throws never reaches the send that moved the balances", async () => {
+  const client = createTestQueryClient();
+  let changed: () => void = () => undefined;
+  function Shell() {
+    const balances = useBalances(() => { throw new Error("refresh failed"); });
+    useEffect(() => {
+      changed = balances.changed;
+    });
+    return null;
+  }
+  const page = await mount(client, <Shell />);
+  await act(async () => assert.doesNotThrow(() => changed()));
+  await page.unmount();
+  client.clear();
+});
+
 test("a follow written through the viewer-state store makes the watchlist and the sale's viewer read stale", async () => {
   const client = createTestQueryClient();
   const { reads, stop } = observe(client, { stars: queryKeys.me.watchlist.keys(), viewer: queryKeys.me.presaleViewer([OPEN]), wallet: queryKeys.me.wallet() });
@@ -507,26 +640,20 @@ test("prices: the cards of one page share one request, and a card mounted again 
 });
 
 
-test("malformed successful presale and featured lists preserve diagnostic references", async () => {
+test("a malformed successful presale list preserves its diagnostic reference", async () => {
   const { PublicError } = await import("#web/lib/errors.ts");
-  const reads = [
-    (client: QueryClient) => client.fetchQuery({ ...presaleListQuery({ status: "live" }), retry: false }),
-    (client: QueryClient) => client.fetchQuery({ ...featuredPresalesQuery(), retry: false }),
-  ];
-  for (const read of reads) {
-    const client = createTestQueryClient({ queries: { retry: false } });
-    await withFetch(async () => Response.json({ presales: "private provider payload" }, { headers: { "X-Request-ID": "malformed-list-reference" } }), async () => {
-      await assert.rejects(read(client), (error: unknown) => {
-        assert.ok(error instanceof PublicError);
-        assert.equal(error.code, "invalid_response");
-        assert.equal(error.requestId, "malformed-list-reference");
-        assert.equal(error.httpStatus, 200);
-        assert.doesNotMatch(error.message, /private provider payload/);
-        return true;
-      });
+  const client = createTestQueryClient({ queries: { retry: false } });
+  await withFetch(async () => Response.json({ presales: "private provider payload" }, { headers: { "X-Request-ID": "malformed-list-reference" } }), async () => {
+    await assert.rejects(client.fetchQuery({ ...presaleListQuery({ status: "live" }), retry: false }), (error: unknown) => {
+      assert.ok(error instanceof PublicError);
+      assert.equal(error.code, "invalid_response");
+      assert.equal(error.requestId, "malformed-list-reference");
+      assert.equal(error.httpStatus, 200);
+      assert.doesNotMatch(error.message, /private provider payload/);
+      return true;
     });
-    client.clear();
-  }
+  });
+  client.clear();
 });
 
 test("a plain hint re-reads only sales still taking commits; an ended sale reads on its own lifecycle hint or a catch-up", async () => {

@@ -1,0 +1,10 @@
+<svg width="48" height="48" viewBox="3.76 5.3 37.4 37.4" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Solana</title>
+  <defs>
+    <linearGradient id="sol" x1="9" y1="38" x2="39" y2="10" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9945FF"/>
+      <stop offset="1" stop-color="#14F195"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sol)" d="M13.39 29.53a.88.88 0 0 1 .62-.26h21.55a.44.44 0 0 1 .31.75l-4.26 4.22a.88.88 0 0 1-.62.26H9.44a.44.44 0 0 1-.31-.75l4.26-4.22Zm0-15.78a.88.88 0 0 1 .62-.25h21.55c.39 0 .59.47.31.75l-4.26 4.22a.88.88 0 0 1-.62.26H9.44a.44.44 0 0 1-.31-.75l4.26-4.23Zm18.22 7.84a.88.88 0 0 0-.62-.26H9.44a.44.44 0 0 0-.31.75l4.26 4.22c.17.17.39.26.62.26h21.55a.44.44 0 0 0 .31-.75l-4.26-4.22Z"/>
+</svg>

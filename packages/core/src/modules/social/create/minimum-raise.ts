@@ -1,7 +1,7 @@
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { fieldNumber } from "@blast/core/lib/format.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { CREATE_QUOTE_TYPE, createQuoteOf, type CreateDraft, type CreateIssue } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_QUOTE_TYPE, createQuoteOf, presaleMaxTarget, type CreateDraft, type CreateIssue } from "@blast/core/modules/social/contracts/create.ts";
 
 /** One bitcoin is worth so much that a target in cents of it would be too coarse. No target is finer than the coin's atoms. */
 export function presaleTargetDecimals(quoteType: string): number {
@@ -25,6 +25,8 @@ export function minimumRaiseIssue(draft: Pick<CreateDraft, "target" | "quote_typ
   if (minimum === null) {
     return { section: "raise", path: "target", message: "Wait for a price or choose another raise coin." };
   }
+  // So cheap a coin that no allowed target is worth the minimum.
+  if (minimum > presaleMaxTarget(draft.quote_type)) return { section: "raise", path: "target", message: "Use another raise coin." };
   if (draft.target >= minimum) return null;
 
   const symbol = createQuoteOf(draft.quote_type)?.symbol;

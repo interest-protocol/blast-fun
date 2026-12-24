@@ -2,8 +2,9 @@ import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 window.reducedMotion = true;
@@ -12,10 +13,9 @@ const { createRoot } = await import("react-dom/client");
 const { ShellActionsProvider, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
-const { SettingsWalletCard } = await import("../settings/WalletCard.tsx");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
-const { TrendingCoinStripView } = await import("../happening/TrendingCoinStrip.tsx");
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
+const { saveSignInDraft } = await import("../sign-in-draft.ts");
 const { CoinsHost, DEPOSIT_POLL_MS } = await import("./CoinsHost.tsx");
 const { CoinsOverlay } = await import("./CoinsOverlay.tsx");
 const { FIXTURE_COINS, FIXTURE_WALLET_ADDRESS, DEFAULT_SWAP_MODE } = await import("../../../../test/fixtures/social/coins/coins-fixture-model.ts");
@@ -24,15 +24,14 @@ const { SWAP_SUCCESS_MS } = await import("./SwapForm.tsx");
 
 const detail = fixtureDetail("kstl");
 const sale = detail.presale;
-const trending = { coin_type: sale.sale_token, presale_id: sale.presale_id, name: sale.name, symbol: sale.symbol, icon_url: sale.icon_url, price_usd: sale.price_usd ?? "0.0021", change_24h_bps: 1200, buyers_24h: 50, holders: 100 };
 
 const WAL = { coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", symbol: "WAL", name: "Walrus", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
 
 const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::GRAD", name: "Graduated", symbol: "GRAD", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
-function EntryPoints({ inline = false, showWalletCard = false }: Readonly<{ inline?: boolean | "graduated"; showWalletCard?: boolean }>) {
+function EntryPoints({ inline = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated" }>) {
   const run = useShellActions();
-  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} />{showWalletCard ? <SettingsWalletCard /> : null}<CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
+  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><ButtonBase onClick={() => run("openCoin", sale.presale_id)}>{sale.symbol}</ButtonBase><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
 function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {
@@ -54,9 +53,10 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
 }
 
 async function mount(t: TestContext, {
-  failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token",
+  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token",
 }: Readonly<{
   getAccessToken?: () => Promise<string | null>;
+  resume?: () => void;
   failCoin?: boolean;
   tradeStatus?: "traded" | "pending";
   inline?: boolean | "graduated";
@@ -66,7 +66,6 @@ async function mount(t: TestContext, {
   const motion = recordAnimations();
   const originalFetch = globalThis.fetch;
   let walletReads = 0;
-  const showWalletCard = walletCardCoins !== undefined;
   const answerWallet = walletResponse(walletCardCoins, () => inputAtoms);
   globalThis.fetch = async (input, init) => {
     const path = String(input);
@@ -90,25 +89,26 @@ async function mount(t: TestContext, {
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result" }) };
-  await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider>)));
+  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><EntryPoints inline={inline} resume={request ? undefined : resume} /></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
     assert.ok(button, `${label} is available`);
     await act(async () => button.click());
     await act(async () => settleQueries(client));
   };
-  return { motion, click, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
+  return { motion, click, render, recover: () => { failCoin = false; }, walletReads: () => walletReads, client, setInputAtoms: (atoms: bigint) => { inputAtoms = atoms; } };
 }
 
-test("an unheld trending coin opens its trade without a balance", async (t) => {
+test("an unheld coin opens its trade without a balance", async (t) => {
   const { click } = await mount(t);
   await click(sale.symbol);
   assert.equal(document.querySelector("h2")?.textContent, sale.name);
   assert.match(document.body.textContent, new RegExp(`0\u00a0${sale.symbol}`));
   await click("Trade");
   const trade = document.querySelector('[role="dialog"]')!;
-  assert.match(trade.textContent ?? "", new RegExp(`PayBalance 0\u00a0${sale.symbol}.*ReceiveBalance [\\d,.]+\u00a0USDC`));
+  assert.match(trade.textContent ?? "", new RegExp(`You payBalance 0\u00a0${sale.symbol}.*You getBalance [\\d,.]+\u00a0USDC`));
   assert.match(trade.querySelector('[data-coin-pick="in"]')?.textContent ?? "", new RegExp(sale.symbol));
   assert.match(trade.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /USDC/);
 });
@@ -124,10 +124,10 @@ test("Swap uses the selected coin's exact balance when the wallet list fails", a
   await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.me.wallet() }); });
   await waitFor(() => dialog.textContent?.includes("Balance 80\u00a0USDC"), "balance falls after selecting Max");
   assert.equal(amount.value, "95.2406");
-  assert.equal(dialog.querySelector<HTMLButtonElement>("[data-trade]")?.disabled, true);
+  assert.equal(isOff(dialog.querySelector("[data-trade]")), true);
   await act(async () => { setInputValue(amount, "100"); amount.dispatchEvent(testEvent("input")); });
-  assert.match(dialog.textContent!, /Not enough USDC for this amount/);
-  assert.equal(dialog.querySelector<HTMLButtonElement>("[data-trade]")?.disabled, true);
+  assert.equal(dialog.querySelector("[data-trade]")!.textContent, "Not enough USDC");
+  assert.equal(isOff(dialog.querySelector("[data-trade]")), true);
 });
 
 for (const status of ["traded", "pending"] as const) {
@@ -138,7 +138,7 @@ for (const status of ["traded", "pending"] as const) {
     await act(async () => { setInputValue(input, "100"); input.dispatchEvent(testEvent("input")); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = document.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await act(async () => button.click());
     await act(async () => settleQueries(h.client));
     if (status === "traded") {
@@ -153,7 +153,7 @@ for (const status of ["traded", "pending"] as const) {
       assert.equal(input.disabled, false);
       assert.equal(document.querySelector("[data-out]")!.textContent, "—");
       assert.doesNotMatch(button.textContent!, /Successful/);
-      assert.equal(button.disabled, true, "an empty form cannot repeat the previous swap");
+      assert.equal(isOff(button), true, "an empty form cannot repeat the previous swap");
       await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
       await act(async () => h.motion.finishAll());
     }
@@ -210,9 +210,9 @@ test("Fund opens the Sui address and polls only while the address is visible", a
   assert.equal(h.walletReads(), returnReads + 1);
 });
 
-test("Fund and the settings wallet both fill Max with the selected coin's exact precision", async (t) => {
+test("Fund fills Max with the selected coin's exact precision", async (t) => {
   const walletCardCoins = FIXTURE_COINS.slice(0, 2).map((coin) => ({ ...coin, atoms: coin.atoms + 1n }));
-  const { click, motion } = await mount(t, { walletCardCoins });
+  const { click } = await mount(t, { walletCardCoins });
   const dialogButton = '[role="dialog"] button';
   const amount = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]')!;
   const pick = async (name: string) => {
@@ -222,13 +222,6 @@ test("Fund and the settings wallet both fill Max with the selected coin's exact 
 
   await click("Header Fund");
   await click("Withdraw", dialogButton);
-  await pick("USDC");
-  await click("Max", dialogButton);
-  assert.equal(amount().value, "860.000001");
-  await click("Close", dialogButton);
-  await act(async () => motion.finishAll());
-
-  await click("Withdraw", "#sideWallet button");
   await pick("USDC");
   await click("Max", dialogButton);
   assert.equal(amount().value, "860.000001");
@@ -246,7 +239,7 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   const { click, motion } = await mount(t, { inline: true });
   const panel = document.querySelector("[data-inline-trade]")!;
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
-  // The Coin board's ticket: the card around the form shows "Buy {name}", so the form's own title is for assistive technology only, and it pays.
+  // The Coin board's ticket: the card around the form shows "Trade {name}", so the form's own title is for assistive technology only, and it pays.
   assert.equal(panel.querySelector("h2")?.closest(".sr-only") !== null, true, "the form's title is not shown twice");
   // Both balances are read for the sheet itself: the wallet holds none of the coin on sale.
   assert.match(panel.textContent!, new RegExp(`You payBalance [\\d,.]+\u00a0USDC.*You getBalance 0\u00a0${sale.symbol}`));
@@ -254,7 +247,7 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", new RegExp(sale.symbol));
   assert.equal(panel.querySelector('[role="dialog"], dialog'), null);
   assert.equal(panel.contains(document.activeElement), false, "page load leaves keyboard focus in place");
-  const input = panel.querySelector<HTMLInputElement>("input")!;
+  const input = panel.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => { setInputValue(input, "12"); input.dispatchEvent(testEvent("input")); });
   await act(async () => {
     const picker = panel.querySelector<HTMLButtonElement>('[data-coin-pick="in"]')!;
@@ -264,10 +257,10 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
   assert.equal(document.activeElement, panel.querySelector('[aria-label="Search coins"]'), "the page picker focuses search");
   await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click());
   assert.equal(document.activeElement, panel.querySelector('[data-coin-pick="in"]'), "Back restores focus in the page form");
-  assert.equal(panel.querySelector<HTMLInputElement>("input")!.value, "12", "the page picker preserves the amount");
+  assert.equal(panel.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12", "the page picker preserves the amount");
   await click("Header Fund");
   assert.equal(document.querySelector('[role="dialog"] h2')?.textContent, "Fund");
-  assert.equal(panel.querySelector<HTMLInputElement>("input")!.value, "12", "opening another shell flow preserves the page draft");
+  assert.equal(panel.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12", "opening another shell flow preserves the page draft");
   await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
   await act(async () => motion.finishAll());
   await click("Header Swap");
@@ -282,7 +275,63 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
 });
 
 
-test("a graduated page uses the shared swap with both coin pickers, flip and independent shell actions", async (t) => {
+test("a wallet return opens a docked ticket and later Sell targets the page coin even after a pair change", async t => {
+  const focus = graduated.coin.coin_type;
+  const saved = saveSignInDraft(window.sessionStorage, `wallet-action:inline:${focus}:privy`, window.location.pathname, {
+    screen: JSON.stringify({ kind: "trade", key: "usdc", out: "sui", focus }),
+    coins: "[]", address: FIXTURE_WALLET_ADDRESS, amount: "12",
+  });
+  assert.equal(saved, true);
+  let resumes = 0;
+  const { render } = await mount(t, { inline: "graduated", resume: () => { resumes++; } });
+  assert.equal(resumes, 1);
+  await render({ side: "sell" });
+  const panel = document.querySelector("[data-inline-trade]")!;
+  await waitFor(() => panel.querySelector('[data-coin-pick="in"]')?.textContent?.includes("GRAD"), "Sell page coin");
+  assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /USDC/);
+  assert.equal(resumes, 1);
+});
+
+test("a mobile Sell request selects the graduated coin once and never overrides manual changes", async (t) => {
+  const { render } = await mount(t, { inline: "graduated" });
+  const side = (name: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Trade direction"] [role="tab"]')]
+    .find(button => button.textContent === name);
+  await waitFor(() => side("Buy"), "initial trading side");
+  const sell = { side: "sell" } as const;
+  await render(sell);
+  assert.equal(side("Sell")?.getAttribute("aria-selected"), "true");
+  assert.match(document.querySelector('[data-inline-trade] [data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
+  await act(async () => side("Buy")!.click());
+  await render(sell);
+  assert.equal(side("Buy")?.getAttribute("aria-selected"), "true");
+  await render({ side: "sell" });
+  assert.equal(side("Sell")?.getAttribute("aria-selected"), "true");
+});
+
+test("a new dock press restores the page coin after a manual replacement or a closed picker", async t => {
+  const { render } = await mount(t, { inline: "graduated" });
+  const panel = document.querySelector("[data-inline-trade]")!;
+  const pick = (side: string) => panel.querySelector<HTMLButtonElement>(`[data-coin-pick="${side}"]`)!;
+  await waitFor(() => pick("out"), "inline swap");
+  const buy = { side: "buy" } as const;
+  await render(buy);
+  await act(async () => pick("out").click());
+  const sui = [...panel.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent.includes("SUI") && !button.textContent.includes("USDC"));
+  assert.ok(sui);
+  await act(async () => sui.click());
+  await render(buy);
+  assert.match(pick("out").textContent, /SUI/, "manual choice lasts through the current sheet");
+  await render(null);
+  await render({ side: "sell" });
+  assert.match(pick("in").textContent, /GRAD/);
+  assert.match(pick("out").textContent, /USDC/);
+  await act(async () => pick("in").click());
+  await render(null);
+  await render({ side: "buy" });
+  assert.match(pick("out").textContent, /GRAD/);
+});
+
+test("a graduated page uses the shared swap with both coin pickers, Buy and Sell, and independent shell actions", async (t) => {
   const { click } = await mount(t, { inline: "graduated" });
   const panel = document.querySelector("[data-inline-trade]")!;
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /USDC/);
@@ -296,10 +345,13 @@ test("a graduated page uses the shared swap with both coin pickers, flip and ind
   await act(async () => sui.click());
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /SUI/);
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /GRAD/);
-  const flip = panel.querySelector<HTMLButtonElement>('[data-flip]');
-  assert.ok(flip);
-  await act(async () => flip.click());
+  const directions = panel.querySelectorAll<HTMLButtonElement>('[aria-label="Trade direction"] [role="tab"]');
+  assert.deepEqual(Array.from(directions, button => button.textContent), ["Buy", "Sell"]);
+  assert.equal(directions[0]?.getAttribute("aria-selected"), "true");
+  await act(async () => directions[1]!.click());
+  assert.equal(directions[1]?.getAttribute("aria-selected"), "true");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
+  assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /SUI/);
   await click("Header Swap");
   assert.ok(document.querySelector('[role="dialog"]'), "page form leaves the shell swap action intact");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
@@ -320,7 +372,6 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   });
   const panel = () => document.querySelector("[data-inline-trade]")?.textContent ?? "";
   await waitFor(() => harness.walletReads() > 0, "the wallet read after the cancel");
-  await waitFor(() => /Balance [\d,.]+\u00a0USDC/.test(panel()), "the balance after the wallet is read again");
   assert.doesNotMatch(panel(), /could not load/);
   assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
 });

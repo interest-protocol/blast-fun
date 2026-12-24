@@ -71,7 +71,7 @@ test('it resolves constants, which is how this codebase writes an identity branc
   }
   // A lower-case local bound to a coin type is an identity too. Requiring ALL_CAPS here
   // is exactly what once hid a keeper path keyed on `kares.object.objectId`.
-  assert.ok(constants.has('builtInLogos'), 'a lower-case local bound to a coin type was missed');
+  assert.ok(constants.has('symbols'), 'a lower-case local bound to a coin type was missed');
   // An identity copied to a second name is the same identity. `CREATE_QUOTE_TYPE` is
   // written `= USDC_COIN_TYPE`, and before this the branches on it reported nothing.
   assert.ok(constants.has('CREATE_QUOTE_TYPE'), 'an identity copied to a second name was missed');
@@ -85,7 +85,7 @@ test('it resolves constants, which is how this codebase writes an identity branc
   // same name got an identity into scope under that name.
   const importable = exportedIdentities();
   assert.ok(importable.has('SUI_COIN_TYPE'), 'an exported identity must stay importable');
-  assert.ok(!importable.has('builtInLogos'), 'an unexported local must not be importable');
+  assert.ok(!importable.has('symbols'), 'an unexported local must not be importable');
 });
 
 test('every file that writes a coin type as a literal is accounted for', () => {

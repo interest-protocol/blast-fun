@@ -1,39 +1,24 @@
 /**
- * Shared page copies. Some public pages can be answered from one stored copy
- * (Vercel ISR) that many visitors get, instead of one render per visit.
- *
- * - The proxy decides, before Vercel's cache. A page request is anonymous only
- *   when everything that could make its answer personal is absent; only then
- *   is it rewritten to the family's twin under `/shared-page`. The rule is an
- *   allowlist: an unknown cookie may be personal, so it means the strict page.
- *   The stored answer has no `Vary: Cookie`, so a CDN placed in front of
- *   Vercel would break this.
- * - A browser that has signed in carries `blast_member` (off the allowlist),
- *   so it keeps getting strict pages even when its session sends no cookie.
- * - Twin addresses answer 404 to anyone the proxy would not send there, so it
- *   does not matter whether a rewrite re-enters the proxy.
- * - A twin is `force-static`: it renders with no headers, cookies or query,
- *   and its backend reads sign `SHARED_RENDER_ADDRESS`. It throws on a failed
- *   read, so a rebuild keeps the last good copy instead of storing "missing".
- * - A stored page cannot carry a per-visit nonce, so it gets the prerendered
- *   pages' policy with `'unsafe-inline'` (SRI cannot hash Next's inline flight
- *   scripts). React's escaping is the first defence: raw-html-sinks.test.ts.
- * - A copy can be a revalidate window old. Numbers on the live socket or a
- *   poll update after load; a read with neither (the Home traders board)
- *   refetches only once its query goes stale, on focus or remount
- *   (`components/shared-copy/shared-copy.ts`).
- *
- * Operator steps (switch, checks, rollback): docs/security/page-cache.md.
+ * Shared page copies (docs/security/page-cache.md). A page request is
+ * anonymous only when everything that could make its answer personal is
+ * absent; it may then be sent to a stored copy of its family's page. The rule
+ * is an allowlist: an unknown cookie or header means the strict page.
  * No Node or Next API here, so tests and scripts can import it.
  */
 import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 import { REFERRAL_COOKIE } from "@blast/core/modules/social/referrals/contracts.ts";
 
-export const PAGE_CACHE_FAMILIES = ["home", "bonding", "coin", "presale", "competitions", "profile", "post"] as const;
+export const PAGE_CACHE_FAMILIES = ["home", "coin", "presale", "competitions", "profile", "post"] as const;
 export type PageCacheFamily = (typeof PAGE_CACHE_FAMILIES)[number];
 
-/** Internal prefix of the stored twins. Only the proxy's own rewrite serves one. */
-export const SHARED_PAGE_PREFIX = "/shared-page";
+/**
+ * Families that existed and are gone. A switch value still naming one is
+ * ignored instead of throwing, so a deploy made before the variable is
+ * cleaned up builds and serves as if the name were absent. `bonding` went
+ * with the V1 catalog page (2026-12-10). Drop a name from here once no
+ * environment lists it; the page-cache doc says which still do.
+ */
+const RETIRED_FAMILIES: readonly string[] = ["bonding"];
 
 /**
  * `BLAST_PAGE_CACHE`: a comma-separated list of families whose anonymous
@@ -41,7 +26,8 @@ export const SHARED_PAGE_PREFIX = "/shared-page";
  * unknown name fails, so a typo cannot silently leave a family off or on.
  */
 export function parsePageCacheFamilies(raw: string | undefined): ReadonlySet<PageCacheFamily> {
-  const names = (raw ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+  const names = (raw ?? "").split(",").map((name) => name.trim())
+    .filter((name) => name !== "" && !RETIRED_FAMILIES.includes(name));
   for (const name of names) {
     if (!(PAGE_CACHE_FAMILIES as readonly string[]).includes(name)) {
       throw new Error(`BLAST_PAGE_CACHE must list only: ${PAGE_CACHE_FAMILIES.join(", ")}.`);
@@ -52,7 +38,6 @@ export function parsePageCacheFamilies(raw: string | undefined): ReadonlySet<Pag
 
 const FAMILY_PATHS: readonly (readonly [PageCacheFamily, RegExp])[] = [
   ["home", /^\/(?:feed)?$/],
-  ["bonding", /^\/bonding$/],
   ["coin", /^\/coin\/[^/]+$/],
   ["presale", /^\/presale(?:\/[^/]+)?$/],
   ["competitions", /^\/competitions(?:\/[^/]+)?$/],
@@ -65,28 +50,12 @@ export function pageCacheFamily(pathname: string): PageCacheFamily | null {
   return FAMILY_PATHS.find(([, pattern]) => pattern.test(pathname))?.[0] ?? null;
 }
 
-/** The stored twin of a public address, or null while the family has none. `/` and `/feed` are one Home. */
-const TWINS: Readonly<Record<string, string>> = {
-  "/": `${SHARED_PAGE_PREFIX}/feed`,
-  "/feed": `${SHARED_PAGE_PREFIX}/feed`,
-  "/bonding": `${SHARED_PAGE_PREFIX}/bonding`,
-};
-
-export function sharedPageTwin(pathname: string): string | null {
-  return TWINS[pathname] ?? null;
-}
-
-/** A public address of a twin path (the first, for Home's two), or null when the path is no twin. */
-export function sharedPagePublicPath(pathname: string): string | null {
-  return Object.entries(TWINS).find(([, twin]) => twin === pathname)?.[0] ?? null;
-}
-
 /**
  * The first-party visitor id (`VISITOR_COOKIE_NAME` in the server's launchpad
  * telemetry). Every visitor gets it on the first page; only the telemetry and
  * presale-outcome API routes read it, never a page render (U13, 1 Dec 2026).
  */
-export const VISITOR_COOKIE = "__Host-blast_vid";
+const VISITOR_COOKIE = "__Host-blast_vid";
 
 /** Cookies a first-time visitor carries that no server render reads (3.1). */
 const ANONYMOUS_COOKIES = new Set([GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE, REFERRAL_COOKIE, VISITOR_COOKIE]);

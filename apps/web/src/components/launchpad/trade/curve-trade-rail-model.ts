@@ -1,5 +1,5 @@
 
-import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
+import { launchProgressBps, previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
 
 import { parseTradeAmount } from "./amount";
 
@@ -10,7 +10,9 @@ import type { Curve } from "./curve-read";
 import { curveFeeValue, quoteAmount } from "./quote-asset";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
-export type IndicativeEstimate = Readonly<{ receive: string; minimum: string; detail?: string; refund?: string; burn?: string; minimumAtomic?: bigint }>;
+export type BondProjection = Readonly<{ reserve: bigint; target: bigint; afterBps: bigint }>;
+
+export type IndicativeEstimate = Readonly<{ bond?: BondProjection; receive: string; minimum: string; detail?: string; refund?: string; burn?: string; burnRate?: string; minimumAtomic?: bigint }>;
 
 /** The estimate from the last curve read, with every curve fee the trade pays; null when there is none to show. */
 export function indicativeEstimate(curve: Curve, input: CurveTradeInput, direction: TradeDirection): IndicativeEstimate | null {
@@ -22,6 +24,11 @@ export function indicativeEstimate(curve: Curve, input: CurveTradeInput, directi
     if (direction === "buy") {
       const preview = previewBuy(curve.launch, amount.atomic);
       return {
+        bond: {
+          reserve: curve.launch.realQuoteReserve,
+          target: curve.launch.graduationTarget,
+          afterBps: launchProgressBps({ ...curve.launch, realQuoteReserve: preview.realQuoteReserveAfter }),
+        },
         receive: coin(preview.memeOutNet),
         minimum: coin(minimumOut(preview.memeOutNet, input.slippageBps)),
         minimumAtomic: minimumOut(preview.memeOutNet, input.slippageBps),

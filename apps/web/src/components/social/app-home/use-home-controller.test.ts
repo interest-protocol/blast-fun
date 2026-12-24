@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import test from "node:test";
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "./app-home-model.ts";
+import { createQuickBuys, NO_QUICK_BUYS, quickBuyPress, quickBuyReducer, useHomeController } from "./use-home-controller.ts";
+
+test("quick buy: signed out signs in; one buy per coin in flight; success counts once, failure frees it", () => {
+  const press = (over: Partial<Parameters<typeof quickBuyPress>[0]> = {}) =>
+    quickBuyPress({ signedIn: true, busy: false, enough: true, join: false, walletPending: false, wallet: true, reconnected: false, ...over });
+  assert.equal(press({ signedIn: false, wallet: false }), "signIn");
+  assert.equal(press({ busy: true }), "wait");
+  assert.equal(press(), "buy");
+  assert.equal(press({ enough: false }), "short");
+
+  // A restoring session may be a guest: a join opens its sheet, never a wallet wait or sign-in.
+  assert.equal(press({ signedIn: false, wallet: false, walletPending: true, join: true }), "join");
+  assert.equal(press({ signedIn: false, wallet: false, walletPending: true }), "walletPending", "a buy that signs waits for the session");
+  assert.equal(press({ wallet: false, walletPending: true, join: true }), "join", "a join never waits for the signing wallet");
+  assert.equal(press({ wallet: false, walletPending: true }), "walletPending");
+  // A signer the account does not list: reconnect first, then sign in again once that did not help.
+  assert.equal(press({ wallet: false }), "reconnect");
+  assert.equal(press({ wallet: false, reconnected: true }), "signInAgain");
+
+  const busy = quickBuyReducer(NO_QUICK_BUYS, { type: "start", key: "a" });
+  assert.equal(quickBuyReducer(busy, { type: "start", key: "a" }), busy, "a second tap while busy changes nothing");
+  const submitted = quickBuyReducer(busy, { type: "submitted", key: "a" });
+  assert.equal(submitted.bought.has("a"), false, "submission is not a confirmed buy");
+  const both = quickBuyReducer(busy, { type: "start", key: "b" });
+  const landed = quickBuyReducer(both, { type: "success", key: "a" });
+  assert.deepEqual([...landed.busy], ["b"]);
+  assert.equal(landed.bought.get("a"), 1);
+  assert.equal(quickBuyReducer(landed, { type: "success", key: "a" }), landed, "an answer for a coin not in flight is ignored");
+  const failed = quickBuyReducer(landed, { type: "failure", key: "b" });
+  assert.deepEqual([...failed.busy], []);
+  assert.equal(failed.bought.has("b"), false);
+});
+
+test("quick buys publish a synchronous lock once per tap and stay local to the mounted board", () => {
+  const board = createQuickBuys();
+  const other = createQuickBuys();
+  const changes: string[][] = [];
+  const stop = board.subscribe(() => changes.push([...board.read().busy]));
+  board.buy({ type: "start", key: "a" });
+  assert.equal(board.read().busy.has("a"), true);
+  board.buy({ type: "start", key: "a" });
+  board.buy({ type: "start", key: "b" });
+  board.buy({ type: "success", key: "a" });
+  stop();
+  board.buy({ type: "failure", key: "b" });
+  assert.deepEqual(changes, [["a"], ["a", "b"], ["b"]]);
+  assert.equal(board.read().bought.get("a"), 1);
+  assert.equal(board.read().busy.size, 0);
+  assert.equal(other.read(), NO_QUICK_BUYS);
+});
+
+test("choices: each applies to the latest prefs, so two in one press both hold", () => {
+  let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, sort: "gainers", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "5K" } } } } };
+  const update = (change: (now: AppHomePrefs) => AppHomePrefs) => { saved = change(saved); };
+  function Probe() {
+    const home = useHomeController(saved, update);
+    // Trending's Reset clears its Filters and its sort in one press.
+    home.setTabFilter("trending", NO_TAB_FILTER);
+    home.setSort("trending");
+    home.pickLane("graduated");
+    home.openTab("posts");
+    return null;
+  }
+  renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
+  assert.equal(saved.tabFilters.trending, NO_TAB_FILTER);
+  assert.equal(saved.sort, "trending");
+  assert.equal(saved.lane, "graduated");
+  assert.equal(saved.tab, "posts");
+});

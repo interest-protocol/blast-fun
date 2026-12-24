@@ -44,8 +44,7 @@
   gap: 8px;
 }
 
-.order,
-.note {
+.order {
   margin: 0;
   color: var(--lp-muted);
   font-size: 12px;
@@ -96,20 +95,26 @@
     "fact fact fact";
   grid-template-columns: 32px minmax(0, 1fr) auto;
   column-gap: 10px;
-  padding: 8px 8px 8px 10px;
-  border-left: 2px solid transparent;
+  padding: 8px 8px 8px 12px;
   border-radius: 8px;
   color: var(--lp-ink);
   text-decoration: none;
 }
 
-@media (hover:hover) and (pointer:fine) { .row:hover {
-  background: var(--lp-raised);
+@media (hover:hover) and (pointer:fine) { .row:not([aria-current="page"], :has(> a[aria-current="page"])):hover {
+  background: var(--lp-hover-wash);
 } }
 
-.row[aria-current="page"] {
-  border-left-color: var(--lp-accent);
-  background: var(--lp-selected);
+.row[aria-current="page"], .row:has(> a[aria-current="page"]) {
+  background: var(--lp-current);
+}
+
+/* More contrast firms the wash with a hairline; forced colours drop it, so outline the row. */
+@media (prefers-contrast: more) {
+  .row[aria-current="page"], .row:has(> a[aria-current="page"]) { box-shadow: inset 0 0 0 1px var(--lp-line); }
+}
+@media (forced-colors: active) {
+  .row[aria-current="page"], .row:has(> a[aria-current="page"]) { outline: .125rem solid Highlight; outline-offset: -.125rem; }
 }
 
 .icon {
@@ -152,7 +157,7 @@
   padding: 0 6px;
   border-radius: 6px;
   background: var(--lp-badge);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
