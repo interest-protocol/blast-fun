@@ -94,10 +94,12 @@
 /* A met condition reads in the neutral ink family, never green. */
 :global([data-blast-ui]) .cr-ok { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-ok svg { width: 0.75rem; height: 0.75rem; }
-/* Both timing descriptions size the same cell at the current width and text size. */
-:global([data-blast-ui]) .cr-timing-help { display: grid; grid-template-columns: minmax(0, 1fr); }
-:global([data-blast-ui]) .cr-timing-help > span { grid-area: 1 / 1; }
-:global([data-blast-ui]) .cr-timing-help > [aria-hidden="true"] { visibility: hidden; }
+/* Both texts size the same cell at the current width and text size. */
+:global([data-blast-ui]) .cr-either { display: grid; grid-template-columns: minmax(0, 1fr); }
+:global([data-blast-ui]) .cr-either > span { grid-area: 1 / 1; }
+:global([data-blast-ui]) .cr-either > [aria-hidden="true"] { visibility: hidden; }
+/* Alone beside a switch, the shorter text stands level with it. */
+:global([data-blast-ui]) .cr-toggle-text > .cr-either:only-child { align-items: center; }
 :global([data-blast-ui]) .cr-in { min-width: 0; }
 :global([data-blast-ui]) .cr-in.money input, :global([data-blast-ui]) .cr-in.int input, :global([data-blast-ui]) .cr-in.pct input { font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-in.pct input { text-align: right; }
@@ -110,7 +112,6 @@
 @media (prefers-contrast: more) { :global([data-blast-ui]) .cr-disclosure { --control-edge: var(--muted); } }
 :global([data-blast-ui]) .cr-disclosure-note { font-weight: 500; color: var(--muted); }
 /* A folded Review row names what is missing in the attention ink (the checklist's to-do colour). */
-:global([data-blast-ui]) .cr-fold-attn { color: var(--warn); }
 :global([data-blast-ui]) .cr-collapse-body { padding-top: 0.875rem; }
 /* A step's secondary parts folded into rows in one card: each row names the part and shows its value, and opens in place. */
 /* Folded rows are plain rows in the card (no box in a box): 44px tall, split by one hairline; a value too long for the line moves under the label whole. */
@@ -220,7 +221,8 @@
 :global([data-blast-ui]) .cr-toggle-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 :global([data-blast-ui]) .cr-toggle-text b { font-size: 0.875rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-toggle-text span { font-size: 0.75rem; color: var(--muted); text-wrap: pretty; }
-:global([data-blast-ui]) .cr-sub { display: flex; flex-direction: column; gap: 1rem; padding-top: 1rem; }
+:global([data-blast-ui]) :is(.cr-sub, .cr-parts) { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+:global([data-blast-ui]) .cr-sub { padding-top: 1rem; }
 /* New optional fields fade in only after a pointer action; keyboard changes stay immediate. */
 :global([data-blast-ui]) .cr[data-pointer-reveal] :is(.cr-sub, .cr-vest) { transition: opacity var(--t2) var(--ease); }
 @starting-style {
@@ -268,7 +270,8 @@
 :global([data-blast-ui]) .cr-columns { font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .cr-columns > span:first-child { grid-column: 1; }
 :global([data-blast-ui]) .cr-rec { min-height: 2.5rem; }
-:global([data-blast-ui]) .cr-rec-group { display: flex; flex-direction: column; gap: 0.5rem; }
+:global([data-blast-ui]) .cr-rec-group { display: flex; flex-direction: column; }
+:global([data-blast-ui]) .cr-rec-group .cr-vest { margin-top: 0.5rem; }
 :global([data-blast-ui]) .cr-me { min-width: 0; font-size: 0.875rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-wallet { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-fee-total { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -309,35 +312,8 @@
 :global([data-blast-ui]) .cr-cover-busy { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); color: var(--on-pink); }
 :global([data-blast-ui]) .cr-desc-foot { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* ---------- Review ---------- */
-/* The hero (12px inside) sits 24px over the folds: 2x its inner gap (MA-2). */
-:global([data-blast-ui]) .cr-review { display: flex; flex-direction: column; gap: var(--blast-space-6); min-width: 0; }
-:global([data-blast-ui]) .cr-review:focus { outline: none; }
-/* The coin over its cover: bottom-left, white on the photo. */
-:global([data-blast-ui]) .cr-hero { position: relative; min-width: 0; }
-:global([data-blast-ui]) .cr-hero.has-cover { overflow: hidden; border-radius: var(--r-md); }
-:global([data-blast-ui]) .cr-hero > img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover; }
-:global([data-blast-ui]) .cr-hero-id { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-:global([data-blast-ui]) .cr-hero.has-cover .cr-hero-id { position: absolute; left: 1.125rem; right: 1.125rem; bottom: 1rem; color: var(--on-pink); text-shadow: 0 1px 0.375rem var(--scrim); }
-:global([data-blast-ui]) .cr-hero.has-cover .mk { box-shadow: 0 0 0 0.25rem var(--scrim); }
-:global([data-blast-ui]) .cr-hero-id .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
-:global([data-blast-ui]) .cr-hero-id .t b { font-family: var(--display); font-size: 1.5rem; font-weight: 650; letter-spacing: -.03em; overflow-wrap: break-word; }
-:global([data-blast-ui]) .cr-hero-id .t span { font-size: 0.8125rem; }
-/* A missing value is the muted dash, never a placeholder that reads as data. */
-:global([data-blast-ui]) .cr-none { color: var(--muted); font-weight: 400; }
 /* A quieter line under a value: the rest of a split, after the share that matters. */
 :global([data-blast-ui]) .cr-detail { margin: 0; font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
-:global([data-blast-ui]) .cr-group dd > .cr-detail { flex-basis: 100%; }
-/* A value's text may shrink below its longest word (a flex item's min-width is auto), so a long run wraps inside the
-   card instead of pushing past its left edge; an icon keeps its size. */
-:global([data-blast-ui]) .cr-group dd > span:not(:has(img)) { min-width: 0; }
-:global([data-blast-ui]) .cr-group { padding: 1rem 1.25rem 0.5rem; min-width: 0; }
-/* Review's groups are folded rows; the open group's rows sit in the row's own padding. */
-:global([data-blast-ui]) .cr-fold-body > .cr-group { padding: 0; }
-:global([data-blast-ui]) .cr-group dl { margin: 0; font-size: 0.9375rem; }
-:global([data-blast-ui]) .cr-group dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.625rem 0; }
-:global([data-blast-ui]) .cr-group dt { flex: none; max-width: 45%; color: var(--muted); }
-:global([data-blast-ui]) .cr-group dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem 0.5rem; font-weight: 600; text-align: right; overflow-wrap: break-word; }
 
 /* ---------- readiness and signing ---------- */
 /* What is left before publishing: open sections first, each fix a link to its field; ready ones checked. */
@@ -353,13 +329,6 @@
 @media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .cr-checks .t button:hover { text-decoration: underline; text-underline-offset: 0.1875rem; } }
 :global([data-blast-ui]) .cr-checks .t button:focus-visible { border-radius: 0.25rem; outline: 0.125rem solid var(--focus-color, var(--ink)); }
 @media (pointer: coarse) { :global([data-blast-ui]) .cr-checks .t button { min-height: 44px; } }
-:global([data-blast-ui]) .cr-signs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.875rem; }
-:global([data-blast-ui]) .cr-signs li { display: flex; align-items: flex-start; gap: 0.75rem; }
-:global([data-blast-ui]) .cr-signs .n { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
-:global([data-blast-ui]) .cr-signs .n.next { background: var(--ink); color: var(--card); }
-:global([data-blast-ui]) .cr-signs .t { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
-:global([data-blast-ui]) .cr-signs .t b { font-weight: 600; overflow-wrap: break-word; }
-:global([data-blast-ui]) .cr-signs .t span { font-size: 0.8125rem; color: var(--muted); }
 /* ---------- switches (the System board's 46 × 28; on is ink) ---------- */
 :global([data-blast-ui]) .switch { position: relative; flex: none; width: 2.875rem; height: 1.75rem; padding: 0; border-radius: 62.4375rem; background: var(--hair-2); box-shadow: inset 0 0 0 0.0625rem var(--muted); transition: background var(--t3) var(--ease-std), box-shadow var(--t3) var(--ease-std); }
 :global([data-blast-ui]) .switch::after { content: ""; position: absolute; top: 0.1875rem; left: 0.1875rem; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--on-pink); box-shadow: 0 1px 0.125rem var(--scrim); transform-origin: left; transition: transform var(--t3) var(--ease), background var(--t3) var(--ease-std); }
@@ -404,12 +373,6 @@
   :global([data-blast-ui]) .cr-logo-title { align-self: end; }
   :global([data-blast-ui]) .cr-logo-note { max-width: none; align-self: start; text-align: start; text-wrap: pretty; }
   :global([data-blast-ui]) .cr-actions > * { flex: 1 1 auto; }
-  :global([data-blast-ui]) .cr-group { padding-inline: 1rem; }
-  :global([data-blast-ui]) .cr-group dl > div { flex-wrap: wrap; gap: 0.125rem 1rem; }
-  :global([data-blast-ui]) .cr-group dt { max-width: none; }
-  :global([data-blast-ui]) .cr-group dd { margin-left: auto; }
-  :global([data-blast-ui]) .cr-hero.has-cover > img { aspect-ratio: 2 / 1; }
-  :global([data-blast-ui]) .cr-hero-id .t b { font-size: 1.375rem; }
 }
 
 /* ---------- sheets ---------- */

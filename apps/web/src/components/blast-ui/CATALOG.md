@@ -480,6 +480,7 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | --- | --- | --- |
 | `toast-transaction` | Transaction toast | both |
 | `toast-transaction-after-buy` | Transaction toast of a buy, with a second link | both |
+| `toast-transaction-name` | Transaction toast of a coin's name | both |
 | `toast-transaction-pending` | Transaction toast, sent and not confirmed yet | both |
 | `toast-transaction-failed` | Transaction toast, failed on Sui | both |
 | `toast-transaction-long` | Transaction toast, long coin name | both |
@@ -544,7 +545,6 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | `board-wallet-details` | Wallet details | both |
 | `board-wallet-recent` | Wallet recent | both |
 | `board-swap-pick` | Swap pick | both |
-| `board-swap-row` | Swap row | both |
 | `board-search-shortcut` | Search shortcut | both |
 | `board-navigation` | Navigation | both |
 | `board-tab` | Tab | both |
@@ -1052,6 +1052,8 @@ The one layout of every form that builds a transaction.
 | `form-boost` | Boost | both |
 | `form-launch` | Launch payment | both |
 | `form-rows` | The rows alone, in a receipt | both |
+| `payment-lines` | What a launch costs | both |
+| `payment-lines-presale` | What a presale costs, balance not read yet | both |
 | `form-setting` | One setting | both |
 | `form-section` | Groups of settings: one opens at a time, and a closed one says what is wrong in it | both |
 
@@ -1221,7 +1223,6 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
 | `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
-| `boost-form-paid` | Paid | both |
 
 ### ChartIndicatorsMenu
 
@@ -1377,7 +1378,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
-| `coin-name-bought` | Bought | both |
 
 ### CoinPosition
 
@@ -1834,7 +1834,6 @@ The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then
 | `purchase-action-block` | Pay is off, and why | both |
 | `purchase-action-retry` | It failed | both |
 | `purchase-action-check` | Paid, and the answer is not in yet | both |
-| `purchase-action-after` | Paid | both |
 
 ### PurchaseStatus
 
@@ -2093,6 +2092,7 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | --- | --- | --- |
 | `presale-tag` | Presale tag beside the ticker | both |
 | `presale-lead` | Presale pill leading the fill on the meta line | both |
+| `presale-allowlist` | A presale with an allowlist | both |
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
 
@@ -2217,7 +2217,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
 | `desktop-coin-row-risk-checking` | Holder snapshot while the risk is read: a skeleton at a level's size | desktop |
-| `desktop-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | desktop |
+| `desktop-coin-row-presale` | Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
@@ -2411,7 +2411,7 @@ A phone Home row.
 | `phone-coin-row-copy` | Separate copy, publication and trade actions | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
-| `phone-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | phone |
+| `phone-coin-row-presale` | Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only) | phone |
 | `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
 
@@ -2901,17 +2901,6 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `launch-unit-usdc` | Quote icon | both |
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
-
-### PaymentLines
-
-[blocks/launch/PaymentLines.tsx](blocks/launch/PaymentLines.tsx) · examples [blocks/launch/PaymentLines.example.tsx](blocks/launch/PaymentLines.example.tsx) · `/dev/ui#blocks/launch/PaymentLines`
-
-What creating a coin or a presale costs, one line each, above its button.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `payment-lines` | Coin launch | both |
-| `payment-lines-presale` | Presale, balance not read yet | both |
 
 ### Face
 

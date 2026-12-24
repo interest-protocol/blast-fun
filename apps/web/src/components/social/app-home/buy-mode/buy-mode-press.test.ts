@@ -252,7 +252,9 @@ test("while a trade of the coin is on its way no press on it is told to click ag
     page.state.terms = "0xme,trade";
     between(page);
     page.up(page.faces.has(page.cat.element) ? page.cat.element : page.page, LEFT);
-    if (page.state.buyBlocked === already) assert.equal(page.cat.says(), already, name);
+    // The coin that took the place can have a trade on its way of its own: that is not what was pressed.
+    const words = name === "another coin in its place" ? CHANGED : already;
+    if (page.state.buyBlocked === already) assert.equal(page.cat.says(), words, name);
     assert.deepEqual(page.sent, [], name);
   }
   for (const before of [

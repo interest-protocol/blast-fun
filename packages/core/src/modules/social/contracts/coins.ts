@@ -76,6 +76,13 @@ export const socialWalletCoinSchema = z.strictObject({
   value_usd: financialUsdSchema.nullable(),
   icon_url: financialIconUrlSchema.nullable(),
   presale: z.xor([z.null(), socialWalletCoinPresaleSchema]),
+  verified_team: z
+    .boolean()
+    .meta({
+      description:
+        "Blast verified this exact coin: our coin list says so, or the admin website for a coin launched on Blast. Sent only when true, and only to a request with `marks=1`: a page from before this field refuses the whole wallet over it.",
+    })
+    .optional(),
 });
 
 export type SocialWalletCoin = FinancialReadonly<

@@ -5,7 +5,7 @@ import { holderAddress } from "./holder-address.ts";
 import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
-import { compactBalance, holderShare } from "./holders-tape.ts";
+import { compactBalance, COUNTING_HOLDERS, holderShare } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
@@ -75,9 +75,13 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
   return spans ? <p className={styles.tapeEmpty}>Balances may have changed while you scrolled.</p> : null;
 }
 
-function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed }: HolderResultsProps) {
+function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed, counting }: HolderResultsProps) {
   const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
   if (isPending) return <HoldersSkeleton />;
+  const ending = (isError || changed) && <div className={styles.historyEnd}>
+    {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}
+  </div>;
+  if (counting) return <><HoldersSkeleton /><p className={styles.tapeEmpty}>{COUNTING_HOLDERS}.</p>{ending}</>;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <p role="status">Holders could not load. {recovery}</p>;
   return <>
@@ -86,9 +90,7 @@ function Ranking({ symbol, tags, smartRule, theses, spans, changed, data, supply
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
     {!isError && !changed &&
       <HistoryMore load={more} disabled={refreshing} loading={loadingMore} label="Loading more holders" />}
-    {(isError || changed) && <div className={styles.historyEnd}>
-      {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}
-    </div>}
+    {ending}
   </>;
 }
 
@@ -103,6 +105,8 @@ type HolderResultsProps = Readonly<{
   data: (Pick<HomeHoldersPage, "holders" | "as_of"> & { decimals?: number }) | undefined;
   suiNames?: ReadonlyMap<string, string>;
   isPending: boolean;
+  /** The coin has holders, and their first count is still running. */
+  counting?: boolean;
   isError: boolean;
   observe?: (node: HTMLElement | null) => void;
   refreshing?: boolean;

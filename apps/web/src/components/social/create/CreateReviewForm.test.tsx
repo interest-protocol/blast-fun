@@ -12,7 +12,7 @@ const { ShellActionsProvider, useShellAction } = await import("../../blast-ui/sh
 const { setShellPref } = await import("../../blast-ui/use-shell-prefs");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { createStore, useCreateState } = await import("./create-store");
-const { CreatePublish } = await import("./CreatePublish");
+const { CreateReviewForm } = await import("./CreateReviewForm.tsx");
 
 const WALLET = `0x${"e1".padStart(64, "0")}`;
 
@@ -44,9 +44,9 @@ test("Publish says itself what it waits for: the balance, missing funds without 
   createStore.reset({ phase: "ready", publish: { available: true }, presaleFeeMist: 10_000_000_000n, step: "review", selfAddress: WALLET });
   function Page() {
     useShellAction("openDeposit", () => { deposits.push("open"); });
-    return <CreatePublish issues={[]} onPublish={() => published.push("go")} state={useCreateState()} />;
+    return <CreateReviewForm issues={[]} onPublish={() => published.push("go")} state={useCreateState()} />;
   }
-  const button = () => container.querySelector("button")!;
+  const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
   const settle = () => act(async () => { await settleQueries(client); });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn getAccessToken={async () => "token"}><ShellActionsProvider><Page /></ShellActionsProvider></SocialViewerProvider>)));
   assert.equal(button().getAttribute("aria-disabled"), "true", "the button is not offered before the balance is known");

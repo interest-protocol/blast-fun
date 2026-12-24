@@ -3,8 +3,7 @@ import type { KitExample } from "../../kit/catalog/example.ts";
 import { kitSlots } from "../../kit/board-slots.ts";
 import { FactRows } from "../../kit/TransactionForm.tsx";
 import { requiredBalance, valuation } from "./launch-values.tsx";
-import { LaunchUnit } from "./LaunchUnit.tsx";
-import { LaunchOverview, OverviewFigures } from "./LaunchOverview.tsx";
+import { LaunchOverview, MarketCapPath } from "./LaunchOverview.tsx";
 import styles from "./LaunchOverview.example.module.css";
 
 function frame(children: ReactNode) {
@@ -76,7 +75,7 @@ const examples: KitExample[] = [
   },
   {
     id: "launch-overview-presale", title: "Presale terms", frame: "both",
-    render: () => frame(<OverviewFigures figures={[["Entry MCap", "$500K"], ["Launch MCap", "$650K"], ["Presale fee", <>10 <LaunchUnit symbol="SUI" /></>]]} label="Presale overview" />),
+    render: () => frame(<MarketCapPath figures={[["Entry MCap", valuation(500_000, "USDC", "1")], ["Pool opens at", valuation(650_000, "USDC", "1")]]} poolPrice={{ price: "30% above entry" }} />),
   },
 ];
 

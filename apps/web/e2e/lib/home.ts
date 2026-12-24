@@ -431,6 +431,10 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     buyButton: (symbol) => buyButtonOf(page, symbol),
     async quickBuy(symbol) {
       const pill = buyButtonOf(page, symbol);
+      // The server paints a ready pill, so it can look ready before the page knows the session. Home drops the other
+      // layout in the same commit that puts the wait on the pill: from there its state is true.
+      await page.locator(frame === "desktop" ? "[data-phone-home]" : "[data-desktop-home]").waitFor({ state: "detached" });
+      if (frame === "desktop") await waitForDesktopToolbar(page);
       // A ready desktop pill still describes its Shift-click shortcut. Only the wallet wait blocks this press.
       await pill.and(page.locator(':not([aria-disabled="true"]):not([data-wallet-pending])')).waitFor();
       if (frame === "desktop") await rowOf(page, symbol).hover();

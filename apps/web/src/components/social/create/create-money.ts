@@ -23,9 +23,12 @@ export function quoteAffix(draft: Quoted): Readonly<{ pre: string } | { suf: str
 /** A draft amount in full, as the presale takes it: `$400,000`, `$10.50`, `117,000 SUI`, `0.9259 hBTC`. */
 export function draftMoney(draft: Quoted, amount: number): string {
   const quote = draftQuote(draft);
-  // Whole dollars read without cents; an amount that has cents always shows them.
-  if (quote.symbol === "USDC") return usd(amount, Math.round(amount * 100) % 100 === 0 ? 0 : 2);
+  const dollars = quote.symbol === "USDC";
   const digits = presaleTargetDecimals(draft.quote_type);
+  const smallest = 10 ** -digits;
+  if (amount > 0 && amount < smallest / 2) return `<${dollars ? "$" : ""}${smallest}${dollars ? "" : ` ${quoteDisplaySymbol(quote.symbol)}`}`;
+  // Whole dollars read without cents; an amount that has cents always shows them.
+  if (dollars) return usd(amount, Math.round(amount * 100) % 100 === 0 ? 0 : 2);
   const value = exactDecimal(Math.max(0, amount).toFixed(digits));
   return `${value === null ? "0" : groupedExact(value, digits)} ${quoteDisplaySymbol(quote.symbol)}`;
 }
@@ -48,10 +51,4 @@ export function draftPrice(draft: Quoted, price: number): string {
   if (quote.symbol === "USDC") return px(price);
   const value = exactDecimal(Number.isFinite(price) && price > 0 ? price.toFixed(18) : "0");
   return `${value === null ? "0" : pxNumExact(value)} ${quoteDisplaySymbol(quote.symbol)}`;
-}
-
-/** The launch market cap's premium over backers' entry market cap (the same as the prices'), in whole percent: `+10%`, `−3%`, `+0%`. */
-export function premiumText(premium: number): string {
-  const whole = Math.round(premium);
-  return `${whole >= 0 ? "+" : "−"}${Math.abs(whole)}%`;
 }

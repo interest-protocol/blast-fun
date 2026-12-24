@@ -23,11 +23,15 @@ import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/compo
  * (`sponsored-transaction.ts`).
  */
 
-/** `fresh` skips the server's few-second balance cache: the read follows the owner's own trade or a wallet hint. */
+/**
+ * `fresh` skips the server's few-second balance cache: the read follows the owner's own trade or a wallet hint.
+ * `marks` asks which coins wear a check: pages from before the answer carried it refuse one they did not ask for.
+ * Only this list read takes it; beside `identity` or `balance_coin` the route answers 400.
+ */
 export function fetchWallet(options: SocialApiOptions, listing?: Readonly<{ page: number; q?: string; hide_small?: boolean; hide_test_markets?: boolean; mode?: string; key?: string; keys?: string }>, fresh = false): Promise<ApiResult<SocialWallet>> {
-  const params = new URLSearchParams(listing ? Object.entries(listing).map(([key, value]) => [key, String(value)]) : []);
+  const params = new URLSearchParams([["marks", "1"], ...Object.entries(listing ?? {}).map(([key, value]) => [key, String(value)])]);
   if (fresh) params.set("fresh", "1");
-  return callSocialApi(options, params.size ? `${SOCIAL_WALLET_PATH}?${params}` : SOCIAL_WALLET_PATH, { method: "GET" }, socialWalletSchema);
+  return callSocialApi(options, `${SOCIAL_WALLET_PATH}?${params}`, { method: "GET" }, socialWalletSchema);
 }
 
 export function fetchWalletIdentity(options: SocialApiOptions): Promise<ApiResult<SocialWallet>> {

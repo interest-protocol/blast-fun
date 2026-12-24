@@ -10,7 +10,8 @@ import type { QuickBuyTap } from "./use-quick-buy";
 
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
@@ -122,4 +123,35 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   answer(new Error("offline"));
   await waitFor(() => [...tradeRounds.getState().values()].every(({ out, next }) => out === null && next === null), "the end of that buy");
   assert.doesNotMatch(words(), /NOVA/, "and neither does its end");
+});
+
+test("a press on the page's first render waits for the session, and never asks a trader to sign in", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
+  const quickBuys = createQuickBuys();
+  let firstTap: QuickBuyTap | undefined;
+  function Board() {
+    const { tap } = useQuickBuy(quickBuys);
+    useLayoutEffect(() => { firstTap ??= tap; });
+    return null;
+  }
+  const opened: string[] = [];
+  const client = createTestQueryClient();
+  const loading = { status: "loading", account: null, refresh: () => {} } as unknown as UseSocialAccount;
+  const page = <AppRouterContext value={{ push: (href: string) => opened.push(href), replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
+    {withQueryClient(client, <SocialViewerProvider sessionPending signedIn={false}>
+      <SocialAccountContext value={loading}><ToastProvider><Board /></ToastProvider></SocialAccountContext>
+    </SocialViewerProvider>)}
+  </AppRouterContext>;
+  const host = document.body.appendChild(document.createElement("div"));
+  host.innerHTML = renderToString(page);
+  const root = await act(async () => hydrateRoot(host, page));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    host.remove();
+  });
+  firstTap!(buy, { key: "nova", href: "/coin/nova", symbol: "NOVA" });
+  await waitFor(() => words().includes("Loading your account. Try again in a moment."), "the wait message");
+  assert.deepEqual(opened, [], "sign-in stays closed");
+  assert.equal(quickBuys.read().busy.size, 0, "and nothing buys");
 });
