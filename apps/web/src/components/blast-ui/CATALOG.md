@@ -367,8 +367,6 @@ Unknown list cardinality: reserve the empty/error panel, then grow for real rows
 
 [ProgressBar.tsx](ProgressBar.tsx) · examples [ProgressBar.example.tsx](ProgressBar.example.tsx) · `/dev/ui#ProgressBar`
 
-The optional sale key gives the Blast Feel animation its landing target.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `progress-0` | 0 percent | both |

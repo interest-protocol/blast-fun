@@ -332,9 +332,8 @@ function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["pres
 
 function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["presale"]; funding: ReturnType<typeof fundingState> }>) {
   return <div className={cx("sale-raise-progress")}>
-    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
-      {/* `data-bar`: the gate's own attribute; a held blast's ball lands here (R3-13). */}
-      <i data-bar={sale.presale_id} {...dyn({ width: `${funding.progress}%` })} />
+    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-trade-coin={sale.presale_id} data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
+      <i {...dyn({ width: `${funding.progress}%` })} />
     </div>
     {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage} funded</span>}
   </div>;

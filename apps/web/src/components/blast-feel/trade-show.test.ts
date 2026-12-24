@@ -26,11 +26,14 @@ test("a trade is on its coin from the press, lets the coin be read when it is sl
   assert.equal(now(), undefined);
 });
 
-test("only the newest trade of a coin speaks, and only its first end counts", (t) => {
+test("only the newest trade of a coin speaks, and only its first end counts", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const first = showTrade(CAT);
+  const { ended } = now()!;
   const second = showTrade({ ...CAT, side: "sell", amount: "25%" });
   first("failed", "Too late");
+  first("confirmed");
+  assert.equal(await ended, "failed", "who waits for it still hears it, also when the coin shows another");
   assert.deepEqual([now()?.side, now()?.end], ["sell", null]);
   const dog = showTrade({ ...CAT, coin: "dog", symbol: "DOG" });
   assert.equal(newest(), "DOG");

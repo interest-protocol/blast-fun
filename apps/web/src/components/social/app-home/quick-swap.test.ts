@@ -74,6 +74,14 @@ test("a valid but mismatched quote and a switched wallet are stopped before send
 });
 
 
+test("a sale the router finds no pool for says so, and nothing is sent", async () => {
+  const kit = kitWith(async (request) => ({
+    status: "ok",
+    quote: { ...fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() }), quote_id: null, unavailable_reason: "no_pool" },
+  }), async () => assert.fail("nothing is sent"));
+  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "failed", message: "No market for this trade yet. Nothing was sent." });
+});
+
 test("a cross-currency quick buy preserves the amount and one end-to-end slippage floor", async () => {
   const nowMs = Date.now();
   const holding = {

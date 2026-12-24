@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { use, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-import { ownTradeOf, ownTrades, useBoughtAt, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { ownTradeOf, ownTrades, TRADE_COIN, useBoughtAt, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { BoltIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
@@ -74,10 +74,10 @@ function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: 
     const remove = register(root, { coin: now, box: () => standsAt(root), setAt: () => setAt.current, show: setSays });
     return () => {
       remove();
-      for (const name of [BUY_MODE_COIN, "data-held", "data-own-trade"]) root.removeAttribute(name);
+      for (const name of [BUY_MODE_COIN, TRADE_COIN, "data-held", "data-own-trade"]) root.removeAttribute(name);
     };
   }, [register]);
-  const marks = { [BUY_MODE_COIN]: coin.buy.blocked ? "" : "buys", "data-held": held === false ? "no" : null, "data-own-trade": trade && tradeIs(trade) };
+  const marks = { [BUY_MODE_COIN]: coin.buy.blocked ? "" : "buys", [TRADE_COIN]: coinType, "data-held": held === false ? "no" : null, "data-own-trade": trade && tradeIs(trade) };
   // The coin around it is not this component's to draw, and its picture and name follow these.
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
