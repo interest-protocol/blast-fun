@@ -21,7 +21,7 @@ import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { customPresetAmount } from "../quick-preset.ts";
 import { stepAmount } from "./blast-mode-amount.ts";
 import styles from "./BlastModeBar.module.css";
-import { PayLogo, TradeSpin } from "./BuyMode.tsx";
+import { PayLogo, TradeLight } from "./BuyMode.tsx";
 import { newsLine, ownTradeView, tradeWords, type BuyModeNews } from "./buy-mode.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -172,7 +172,7 @@ function Trades({ trades }: Readonly<{ trades: readonly OwnTrade[] }>) {
     {trades.length > shown.length && <b>+{trades.length - shown.length}</b>}
     {shown.map(({ id, side, end, coin, symbol, iconUrl }) => <span className={styles.trade} data-end={end ?? "wait"} data-side={side} key={id}>
       <Tile className={styles.picture} decorative face src={iconUrl} symbol={symbol} toneKey={coin} />
-      {end ? <i className={styles.closed} /> : <TradeSpin />}
+      {end ? <i className={styles.closed} /> : <TradeLight />}
       {end && <span className={styles.mark}>{end === "confirmed" ? <CheckIcon /> : <CloseIcon />}</span>}
     </span>)}
   </span>;
