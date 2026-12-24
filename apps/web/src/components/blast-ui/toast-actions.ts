@@ -1,4 +1,4 @@
-import { isValidElement } from "react";
+import { cloneElement, isValidElement } from "react";
 import { toast } from "sonner";
 
 /** Closes a previous result before its replacement is shown. */
@@ -10,7 +10,8 @@ export function dismissToast(id: string): void {
 export function keepToast(id: string, life: number): void {
   const shown = toast.getToasts().find((entry) => entry.id === id);
   if (!shown || !("jsx" in shown) || !isValidElement(shown.jsx)) return;
-  const { jsx } = shown;
+  // A new element of the same message: sonner then measures it again, so the messages over it make room for what it opened.
+  const jsx = cloneElement(shown.jsx);
   toast.custom(() => jsx, { id, dismissible: false, duration: life });
 }
 

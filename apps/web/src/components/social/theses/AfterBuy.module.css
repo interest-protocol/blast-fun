@@ -1,4 +1,4 @@
-/* The question in a buy's message. Posted, it keeps the field's height, so the messages over it stay put. */
+/* The line a buy's message opens. Posted, it keeps the field's height, so the messages over it stay put. */
 .ask { display: flex; gap: 0.5rem; font-weight: 400; }
 .ask > :first-child { flex: 1; min-width: 0; }
 .ask > button { flex: none; }

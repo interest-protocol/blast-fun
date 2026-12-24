@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -62,8 +62,8 @@ export function ToastRoute({ show, children }: Readonly<{ show: ShowToast; child
   return <ToastContext value={show}>{children}</ToastContext>;
 }
 
-/** What the message of the viewer's own buy asks them: `confirmed` once Sui shows the trade. */
-export type AfterBuyProps = Readonly<{ toastId: string; confirmed: boolean }>;
+/** What the message of the viewer's own buy offers them beside its own `link`: `confirmed` once Sui shows the trade. */
+export type AfterBuyProps = Readonly<{ toastId: string; confirmed: boolean; link: ReactNode }>;
 type RenderAfterBuy = (props: AfterBuyProps) => ReactNode;
 const AfterBuyContext = createContext<RenderAfterBuy | null>(null);
 
@@ -72,7 +72,7 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-/** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` stands under the words of the viewer's own buys. */
+/** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` draws what is under the words of the viewer's own buys. */
 export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
   if (outer !== noop) return children;
@@ -112,6 +112,16 @@ function ToastLink({ href, label = "View transaction" }: Readonly<{ href: string
   );
 }
 
+/** The links of one message, side by side. */
+export function ToastLinks({ children }: Readonly<{ children: ReactNode }>) {
+  return <div className={styles.links}>{children}</div>;
+}
+
+/** An action that reads as one of the message's links. */
+export function ToastLinkButton(props: Omit<ComponentPropsWithRef<"button">, "className" | "onBlur" | "onFocus" | "style">) {
+  return <BoardAction {...props} className={styles.link} onBlur={stopToasterFocusTracking} onFocus={stopToasterFocusTracking} surface="plain" />;
+}
+
 function ToastGlyph({ tone, transaction }: ToastOptions) {
   if (tone === "error") return <span className={clsx(styles.tick, styles.errorIcon)}><AlertCircleIcon /></span>;
   if (tone === "neutral") return <span className={clsx(styles.tick, styles.neutralIcon)}><InfoIcon /></span>;
@@ -119,11 +129,12 @@ function ToastGlyph({ tone, transaction }: ToastOptions) {
   return <span className={styles.tick}><CheckIcon /></span>;
 }
 
-/** The question a buy's own message asks. */
-function BuyQuestion({ id, options: { transaction, tone } }: Readonly<{ id: number | string; options: ToastOptions }>) {
+/** What is under a message's words: its link, and in a buy's own message what comes after a buy. */
+function ToastFoot({ id, options: { href, link, transaction, tone } }: Readonly<{ id: number | string; options: ToastOptions }>) {
   const renderAfterBuy = useContext(AfterBuyContext);
-  if (transaction?.side !== "buy" || tone === "error") return null;
-  return renderAfterBuy?.({ toastId: String(id), confirmed: transaction.status === "confirmed" });
+  const own = href ? <ToastLink href={href} label={link} /> : null;
+  if (!renderAfterBuy || transaction?.side !== "buy" || tone === "error") return own;
+  return renderAfterBuy({ toastId: String(id), confirmed: transaction.status === "confirmed", link: own });
 }
 
 /** Reports that the toast is on the page; one that takes the place of another has its own `onShown`, so it reports too. */
@@ -158,8 +169,7 @@ export function ToastBody({
       <span className={styles.text}>
         <b>{toastCopy(options.titleContent ?? title)}</b>
         {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
-        <BuyQuestion id={id} options={options} />
-        {options.href ? <ToastLink href={options.href} label={options.link} /> : null}
+        <ToastFoot id={id} options={options} />
       </span>
       {options.action ? (
         <BoardAction className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} surface="plain">

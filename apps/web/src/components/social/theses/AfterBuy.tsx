@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type FocusEvent } from "react";
+import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { useStore } from "zustand";
 
 import type { ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
 import { blastModeSwitch } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
@@ -8,8 +10,9 @@ import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx"
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { pressEnterOnce } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
-import { hasActiveToast, keepToast } from "#web/components/blast-ui/toast-actions.ts";
-import type { AfterBuyProps } from "#web/components/blast-ui/Toasts.tsx";
+import { keepToast } from "#web/components/blast-ui/toast-actions.ts";
+import { ToastLinkButton, ToastLinks, type AfterBuyProps } from "#web/components/blast-ui/Toasts.tsx";
+import { isComposing } from "#web/lib/ime-enter.ts";
 
 import { ownTradeCoin } from "../app-home/own-trades.ts";
 import { checkThesis, postLabel } from "../post/thesis-check.ts";
@@ -19,41 +22,6 @@ import { postThesis } from "./thesis-client.ts";
 import { VIEWER_LEFT, useThesisPost, useThesisTurn, useViewerScope } from "./use-theses.ts";
 import styles from "./AfterBuy.module.css";
 
-/** One message asks at a time, so the messages of quick buys stay small and out of the way. */
-let asking: string | null = null;
-
-/** Takes the one place to ask, unless a message still on the page has it. */
-function mayAsk(toastId: string): boolean {
-  if (asking !== null && asking !== toastId && hasActiveToast(asking)) return false;
-  asking = toastId;
-  return true;
-}
-
-/**
- * "Why did you buy?" inside the message that confirms a buy, while the viewer may post a thesis. It never takes the
- * focus and closes with the message; the turn is read while the buy is on its way, so the message has its size at once.
- * It asks only the viewer who bought. In Blast mode buys follow each other at every click, so nothing is asked there.
- */
-export function AfterBuy({ toastId, confirmed }: AfterBuyProps) {
-  const turn = useThesisTurn();
-  const viewer = useViewerScope();
-  const [buyer] = useState(viewer);
-  return confirmed && viewer === buyer ? <WhyBuy key={toastId} mayPost={turn?.open === true} toastId={toastId} /> : null;
-}
-
-function WhyBuy({ toastId, mayPost }: Readonly<{ toastId: string; mayPost: boolean }>) {
-  const [coinType] = useState(() => {
-    const coin = mayPost && !blastModeSwitch.getState().on ? ownTradeCoin(toastId) : null;
-    return coin !== null && mayAsk(toastId) ? coin : null;
-  });
-  useEffect(() => {
-    if (coinType === null) return;
-    asking = toastId;
-    return () => { if (asking === toastId) asking = null; };
-  }, [coinType, toastId]);
-  return coinType === null ? null : <Question coinType={coinType} mayPost={mayPost} toastId={toastId} />;
-}
-
 /** What the message has left once nobody is at the field: as long as any trade's, and longer with words still to send. */
 const EMPTY_MS = 10_000;
 const DRAFT_MS = 60_000;
@@ -61,9 +29,52 @@ const DRAFT_MS = 60_000;
 /** Sonner would give the focus back to a field that is gone. */
 const keepFocusHere = (event: FocusEvent) => event.stopPropagation();
 
-function Question({ coinType, toastId, mayPost }: Readonly<{ coinType: string; toastId: string; mayPost: boolean }>) {
-  const form = useRef<HTMLFormElement>(null);
+/**
+ * "Add thesis" beside the link of the message that confirms a buy, while the viewer who bought may post one. Nobody has
+ * to write: only a press on it opens the line, and a message left alone keeps its size and its time. In Blast mode buys
+ * follow each other at every click, so nothing is offered there, also not on those messages once the mode is off.
+ */
+export function AfterBuy({ toastId, confirmed, link }: AfterBuyProps) {
+  const mayPost = useThesisTurn()?.open === true;
+  const viewer = useViewerScope();
+  const [buyer] = useState(viewer);
+  const blasting = useStore(blastModeSwitch, (mode) => mode.on);
+  const [blasted] = useState(blasting);
   const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const add = useRef<HTMLButtonElement>(null);
+  // The tab forgets a trade's coin after a minute, and a thesis can take longer to write.
+  const [coinType, setCoinType] = useState<string | null>(null);
+  const known = coinType ?? (confirmed ? ownTradeCoin(toastId) : null);
+  if (known !== coinType) setCoinType(known);
+  const theirs = coinType !== null && viewer === buyer && !blasted;
+  const offered = theirs && mayPost && !blasting && !open;
+
+  function close() {
+    flushSync(() => setOpen(false));
+    add.current?.focus();
+    keepToast(toastId, text ? DRAFT_MS : EMPTY_MS);
+  }
+
+  return <>
+    {theirs && open ? <ThesisLine coinType={coinType} mayPost={mayPost} onClose={close} onText={setText} text={text} toastId={toastId} /> : null}
+    {link || offered ? <ToastLinks>
+      {link}
+      {offered ? <ToastLinkButton onClick={() => setOpen(true)} ref={add}>Add thesis</ToastLinkButton> : null}
+    </ToastLinks> : null}
+  </>;
+}
+
+/** One line and Post, over the message's links. It takes the focus: the viewer asked for it. */
+function ThesisLine({ coinType, toastId, mayPost, text, onText, onClose }: Readonly<{
+  coinType: string;
+  toastId: string;
+  mayPost: boolean;
+  text: string;
+  onText: (text: string) => void;
+  onClose: () => void;
+}>) {
+  const form = useRef<HTMLFormElement>(null);
   const write = useThesisPost(coinType, postOnceSeen);
   const { text: words, problem } = checkThesis(text);
   const posted = write.data?.status === "ok";
@@ -77,16 +88,24 @@ function Question({ coinType, toastId, mayPost }: Readonly<{ coinType: string; t
     if (!form.current?.contains(document.activeElement)) keepToast(toastId, DRAFT_MS);
   }
 
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    pressEnterOnce(event);
+    if (event.key !== "Escape" || isComposing(event)) return;
+    // The line closes, and the sheet or window under the message stays.
+    event.preventDefault();
+    if (!write.isPending) onClose();
+  }
+
   if (posted) return <p className={styles.posted} role="status">Your thesis is posted</p>;
   // They posted somewhere else since: nothing more can be sent from here.
   if (!mayPost && !write.isPending) return null;
   return (
-    <form className={styles.ask} onKeyDown={pressEnterOnce} onSubmit={(event) => { event.preventDefault(); void submit(); }} ref={form}
+    <form className={styles.ask} onKeyDown={onKeyDown} onSubmit={(event) => { event.preventDefault(); void submit(); }} ref={form}
       onFocus={(event) => { keepFocusHere(event); keepToast(toastId, Infinity); }}
       onBlur={(event) => { keepFocusHere(event); if (!write.isPending) keepToast(toastId, text ? DRAFT_MS : EMPTY_MS); }}>
       <FieldBox element="div" size="md">
-        <FieldBoxInput aria-invalid={problem ? true : undefined} aria-label="Why did you buy?" autoComplete="off" enterKeyHint="send" placeholder="Why did you buy?"
-          readOnly={write.isPending} onChange={(event) => setText(event.target.value)} type="text" value={text} />
+        <FieldBoxInput aria-invalid={problem ? true : undefined} aria-label="Your thesis" autoComplete="off" autoFocus enterKeyHint="send" placeholder="Your thesis"
+          readOnly={write.isPending} onChange={(event) => onText(event.target.value)} type="text" value={text} />
       </FieldBox>
       <KitButton aria-disabled={!words || undefined} size="md" status={write.isPending ? "busy" : "idle"} type="submit">{postLabel(problem)}</KitButton>
     </form>
