@@ -4,6 +4,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
+import { headerToken } from "#web/components/blast-ui/header-figures.ts";
 import { warmTrade } from "../trade/load-trade";
 import type { TradeKit, TradeSendInput, TradeSettlement } from "../trade/trade-kit";
 import { isOffered } from "../trades/trade-quote-view";
@@ -17,7 +18,8 @@ import { homeSlippage, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-
 export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 
 export type QuickSwapOutcome =
-  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
+  /** `received`: what a sale brought in, "1.2 USDC". */
+  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; received?: string; recheck?: () => Promise<TradeSettlement> }>
   | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -109,10 +111,19 @@ async function quickSwap(
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     return result.status === "pending"
       ? { kind: "ok", sent: true, digest: result.digest, recheck: result.recheck }
-      : { kind: "ok", sent: false, digest: result.digest };
+      : { kind: "ok", sent: false, digest: result.digest, ...(selling && soldFor(result.filled, input.coins.out)) };
   } catch {
     return { kind: "failed", message: `Couldn’t check the ${selling ? "sale" : "buy"}. See your activity before trying again.`, unsure: true };
   }
+}
+
+function soldFor(filled: string | null | undefined, out: Parameters<typeof receivedText>[1]): Readonly<{ received?: string }> {
+  return filled ? { received: receivedText(filled, out) } : {};
+}
+
+/** What a sale brought in, as short as a balance: "1.2 USDC". */
+export function receivedText(atoms: string, { symbol, decimals }: Readonly<{ symbol: string; decimals: number }>): string {
+  return `${headerToken(atoms, decimals)} ${symbol}`;
 }
 
 function usableOffer(quote: SocialTradeQuote, request: SocialTradeQuoteRequest): boolean {

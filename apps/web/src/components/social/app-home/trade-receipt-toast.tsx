@@ -1,21 +1,21 @@
 "use client";
 
+import { TRADE_VERBS } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
+import type { RowBuy } from "./phone-home-model";
 
 type Side = "buy" | "sell";
 type Status = "confirmed" | "pending";
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
-const VERBS = { buy: { pending: "Buying", confirmed: "Bought" }, sell: { pending: "Selling", confirmed: "Sold" } } as const;
-
 /** What a trade's toast says before its fill is known: `Buying MOON`, `Bought MOON for 10 SUI`, `Selling 25% of MOON`, `Sold 1,200 MOON`. */
 export function tradeWords(side: Side, status: Status, coin: ReceiptCoin, { paid, amount, share }: Readonly<{ paid?: string; amount?: string; share?: string }> = {}) {
-  const verb = VERBS[side][status];
+  const verb = TRADE_VERBS[side][status];
   const what = amount
     ? <CoinAmount amount={amount} symbol={coin.symbol} coinType={coin.coinType} iconUrl={coin.iconUrl} named />
     : <span className="coin-amount"><CoinMark coin={{ ...coin, key: coin.coinType, iconUrl: coin.iconUrl ?? null }} size={16} /> {coin.symbol}</span>;
@@ -69,6 +69,25 @@ export function dismissLeftTrades(): void {
   }
 }
 
+/** What a tap's toast says is bought, and for how much. */
+export function buyReceipt({ action: { coin }, amount, pill }: RowBuy) {
+  return {
+    coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
+    side: "buy",
+    paid: `${amount} ${pill.coin}`,
+  } as const;
+}
+
+/** What a buy really paid, by its transaction, where that was not what the tap asked for. */
+const paidInstead = new Map<string, string>();
+
+/** The curve took less than the tap asked for, and gave the rest back: its receipt says so from now on. */
+export function correctPaid(buy: RowBuy, digest: string, paid: string): void {
+  const id = tradeToastId(digest);
+  paidInstead.set(digest, paid);
+  if (hasActiveToast(id)) showTradeReceipt({ ...buyReceipt(buy), id, digest, status: "confirmed" });
+}
+
 /** The toast of a one-tap trade that reached Sui: what was traded, and its transaction. */
 export function showTradeReceipt({ id, coin, side, status, digest, paid, amount, onShown }: Receipt) {
   // This receipt is the trader's own proof of the trade, so the live tape leaves it to the receipt even
@@ -76,7 +95,7 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   const receiptId = digest ? tradeToastId(digest) : id;
   claimOwnTrade(receiptId, coin.coinType, side);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
-  const { title, titleContent } = tradeWords(side, status, coin, { paid, amount });
+  const { title, titleContent } = tradeWords(side, status, coin, { paid: paidInstead.get(digest ?? "") ?? paid, amount });
   showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown });
 }
 

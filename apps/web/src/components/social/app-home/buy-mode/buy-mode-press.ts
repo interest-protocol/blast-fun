@@ -33,7 +33,7 @@ export const LEAVE_FIRST = "Press Esc to open coins";
 type Side = "buy" | "sell";
 
 type Press = Readonly<{
-  face: BuyModeFaceHandle; root: Element; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string;
+  face: BuyModeFaceHandle; root: Element; key: string; side: Side; pointerId: number; at: number; steps: readonly string[]; terms: string; setting: string;
   /** `MouseEvent.buttons` at the press: any other value later is a release or a second button. */
   held: number;
   /** Made with Control, the Mac's right click: that key is part of the press. */
@@ -41,7 +41,7 @@ type Press = Readonly<{
 }>;
 /** `trades` is the coin and what a trade there stands on. */
 type Place = Readonly<{ trades: string; left: number; top: number; since: number }>;
-/** News on a coin. `goneAt` is when the screen no longer showed it, `trades` what a trade there stood on then. */
+/** News on a coin. `goneAt` is when the screen no longer showed it, `trades` what they were said about. */
 type Shown = { timer: number | undefined; dismiss: boolean; goneAt: number; trades: string };
 
 export type BuyModePressHost = Readonly<{
@@ -60,6 +60,8 @@ export type BuyModePressHost = Readonly<{
   now: () => number;
   /** What the pressed coin shows, for the bar. */
   tell: (news: BuyModeNews) => void;
+  /** The coin under the mouse, for the bar: whether the wallet holds it. Null off the coins. */
+  aim: (held: boolean | null) => void;
   leave: () => void;
 }>;
 
@@ -102,6 +104,12 @@ function tradesOf(face: BuyModeFaceHandle): string {
   return `${key},${terms}`;
 }
 
+/** What the words on a coin were said about. */
+function wordsOf(face: BuyModeFaceHandle): string {
+  const { buy, sell } = face.coin().setting;
+  return `${tradesOf(face)},${buy},${sell}`;
+}
+
 /** Nothing but the pressed button is down. A Mac browser may call Control and a click either button. */
 function alone({ button, buttons, ctrlKey }: PointerEvent): boolean {
   if (ctrlKey) return buttons === 1 || buttons === 2;
@@ -129,11 +137,16 @@ export class BuyModePress {
   readonly #shown = new WeakMap<BuyModeFaceHandle, Shown>();
   /** The coin the bar speaks for. */
   #told: BuyModeFaceHandle | null = null;
+  /** The coin under the mouse, its Copy and links included. */
+  #under: BuyModeFaceHandle | null = null;
 
   constructor(host: BuyModePressHost) {
     this.#host = host;
     const { scope, events } = host;
-    scope.on<PointerEvent>(events, "pointerover", (event) => this.#follow(event));
+    scope.on<PointerEvent>(events, "pointerover", (event) => {
+      this.#aim(event.target);
+      this.#follow(event);
+    });
     scope.on<PointerEvent>(events, "pointermove", (event) => this.#follow(event));
     scope.on<PointerEvent>(events, "pointerdown", (event) => this.#down(event));
     scope.on<PointerEvent>(events, "pointerup", (event) => this.#up(event));
@@ -159,6 +172,13 @@ export class BuyModePress {
   dispose(): void {
     this.#callOff(NOTHING_SENT);
     this.#host.tell(null);
+    this.#host.aim(null);
+  }
+
+  #aim(target: EventTarget | null): void {
+    const root = target instanceof Element ? target.closest(`[${BUY_MODE_COIN}]`) : null;
+    this.#under = root ? this.#host.faces.get(root) ?? null : null;
+    this.#host.aim(this.#under?.coin().held ?? null);
   }
 
   #faceOf(node: EventTarget | null): BuyModeFaceHandle | null {
@@ -187,9 +207,12 @@ export class BuyModePress {
       places.set(face, this.#place(face));
       // Words about how things stood before.
       const shown = this.#shown.get(face);
-      if (shown && shown.goneAt === Number.POSITIVE_INFINITY && shown.trades !== tradesOf(face)) this.#show(face, null);
+      if (shown && shown.goneAt === Number.POSITIVE_INFINITY && shown.trades !== wordsOf(face)) this.#show(face, null);
     }
     this.#places = places;
+    // What the wallet holds can change under a still mouse.
+    if (this.#under && !places.has(this.#under)) this.#under = null;
+    this.#host.aim(this.#under?.coin().held ?? null);
     const press = this.#press;
     if (press && (!places.has(press.face) || now() - press.at >= LONGEST_HOLD_MS)) this.#callOff(NOTHING_SENT);
     else if (press && (press.face.coin()[press.side].blocked || this.#changed(press))) this.#callOff(CHANGED);
@@ -258,7 +281,7 @@ export class BuyModePress {
     const coin = face.coin();
     const root = (event.target as Element).closest(`[${BUY_MODE_COIN}]`)!;
     const press: Press = {
-      face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms,
+      face, root, key: coin.key, side, pointerId: event.pointerId, at: this.#host.now(), steps: coin[side].steps, terms: coin.terms, setting: coin.setting[side],
       held: event.buttons, control: event.ctrlKey,
     };
     const gesture = new FeelHoldGesture({
@@ -295,7 +318,8 @@ export class BuyModePress {
       this.#note(face, blocked);
       return true;
     }
-    if (!away && this.#madeAt(event) >= readyAt) return false;
+    // A click made before the amount in the bar was there was meant for the one before it.
+    if (!away && this.#madeAt(event) >= Math.max(readyAt, face.setAt())) return false;
     // Gone as soon as the next press counts.
     this.#show(face, { note: CLICK_AGAIN }, { ms: Math.max(readyAt - now(), SCROLL_MS), dismiss: false });
     return true;
@@ -371,9 +395,9 @@ export class BuyModePress {
   }
 
   /** The place holds another coin now, or what a trade there stands on is no longer the same. */
-  #changed({ face, key, terms }: Press): boolean {
+  #changed({ face, side, key, terms, setting }: Press): boolean {
     const coin = face.coin();
-    return coin.key !== key || coin.terms !== terms;
+    return coin.key !== key || coin.terms !== terms || coin.setting[side] !== setting;
   }
 
   #view({ face, side, steps }: Press, step: number): Extract<BuyModeView, { side: Side }> {
@@ -404,7 +428,7 @@ export class BuyModePress {
     scope.clear(before?.timer);
     face.show(view);
     this.#tell(face, view);
-    if (news) this.#shown.set(face, { dismiss: news.dismiss, trades: tradesOf(face), goneAt: Number.POSITIVE_INFINITY, timer: scope.after(() => this.#show(face, null), news.ms) });
+    if (news) this.#shown.set(face, { dismiss: news.dismiss, trades: wordsOf(face), goneAt: Number.POSITIVE_INFINITY, timer: scope.after(() => this.#show(face, null), news.ms) });
     else if (view) this.#shown.delete(face);
     else if (before) this.#seen(() => { before.goneAt = Math.min(before.goneAt, now()); });
   }

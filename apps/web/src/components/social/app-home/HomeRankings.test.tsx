@@ -13,6 +13,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
+const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
+const { buyModeSlots } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { faceIn } = await import("./buy-mode/buy-mode-press.ts");
 const { createQuickBuys } = await import("./use-home-controller.ts");
@@ -112,6 +114,23 @@ test("in Blast mode a Top 10 card buys and sells like a coin in a list, and a bu
   assert.deepEqual([trade(1).buy.blocked, trade(2).buy.blocked], [undefined, "Trade on its way"], "a press on the same coin in a list below");
 });
 
+test("while the bar holds no amount a card buys nothing, and a card shows a trade of its coin on its picture and under its name", async (t) => {
+  t.after(() => act(async () => ownTrades.setState(new Map(), true)));
+  const { card, draw, trade } = await strip(t, [coin("BLUB")]);
+  const { ctx, sent } = trades();
+  await draw({ ...ctx, blank: true });
+  assert.equal(trade(1).buy.blocked, "Type an amount first");
+  assert.equal(trade(1).sell.blocked, undefined, "a sale does not need one");
+  await draw(ctx);
+  assert.equal(trade(1).buy.blocked, undefined);
+  await act(async () => { showTrade({ side: "buy", coin: trade(1).coinType, symbol: "BLUB", wallet: "0xme", amount: "2 SUI" }); });
+  assert.equal(card(1).getAttribute("data-own-trade"), "wait");
+  assert.equal(card(1).querySelector(`.${buyModeSlots.lines}`)?.lastElementChild?.textContent, "Buying2");
+  assert.equal(card(1).querySelectorAll(`.${buyModeSlots.picture} [data-is="wait"]`).length, 1);
+  assert.equal(card(1).querySelectorAll(`.${buyModeSlots.name}`).length, 1);
+  assert.deepEqual(sent, []);
+});
+
 test("in Blast mode the Top 10 keeps its order under the mouse, and each card trades its coin as it is now", async (t) => {
   const { draw, mouse, names, read, trade } = await strip(t, [coin("BLUB"), coin("HIPPO"), coin("CAT")]);
   const { ctx } = trades();
@@ -151,8 +170,9 @@ test("in Blast mode what a Top 10 card says about a trade never lands on the nex
   const { card, draw, faces, names, read } = await strip(t, [coin("BLUB"), coin("HIPPO")]);
   await draw(trades().ctx);
   await act(async () => faces.get(card(1))!.show({ side: "buy", text: "Buy 2 SUI", step: 0, steps: 3 }));
-  assert.match(card(1).textContent ?? "", /Buy 2 SUI/);
+  const says = () => card(1).querySelector("[data-buy-mode-face]")?.textContent;
+  assert.equal(says(), "BBuy2");
   read([coin("HIPPO"), coin("BLUB")]);
   await waitFor(() => names()[0] === "HIPPO", "the new order");
-  assert.doesNotMatch(card(1).textContent ?? "", /Buy 2 SUI/);
+  assert.equal(says(), "");
 });

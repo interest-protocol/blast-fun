@@ -42,7 +42,7 @@ const CONTROL = 'a, button, summary, label, select, [role="button"], [role="tab"
 /** Held down with another key, these do nothing by themselves. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
 /** In Blast mode a press on a coin trades it, and only the trade may sound. */
-const TRADES = "html[data-buy-mode] [data-buy-mode-coin]";
+const TRADES = "[data-buy-mode-coin]";
 
 const WATCHED: MutationObserverInit = {
   subtree: true, childList: true, attributes: true, attributeOldValue: true,

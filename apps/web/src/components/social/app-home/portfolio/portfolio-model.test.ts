@@ -18,6 +18,7 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
+  walletReadAt,
   portfolioPriceCoins,
   presaleFundsNote,
   sellAtoms,
@@ -329,6 +330,14 @@ test("portfolio and coin gains use the same basis on a snapshot and a live mark"
   assert.deepEqual(coinGain(liveCoin(small, 0.016)), { amount: "$0.00", dir: "flat", pct: "0.0%" });
   assert.deepEqual(coinGain(liveCoin(small, 0.015)), { amount: "<$0.01", dir: "down", pct: "−6.2%" });
   assert.equal(coinGain({ ...small, basis_complete: false }), null);
+});
+
+test("only a finished read says what the wallet does not hold, and a failed one takes that back", () => {
+  const read = { ...PORTFOLIO, coins: [] };
+  assert.equal(walletReadAt(null, undefined, false), undefined);
+  assert.equal(walletReadAt(read, read, false), read.wallet_sync?.as_of_ms ?? 0, "read to the end, and empty");
+  assert.equal(walletReadAt(read, read, true), undefined);
+  assert.equal(walletReadAt(read, { ...read, coins: null }, false), undefined, "an answer whose coins could not be read");
 });
 
 test("a migrated presale holding can use its matching Trending or Theses row outside Launches", () => {

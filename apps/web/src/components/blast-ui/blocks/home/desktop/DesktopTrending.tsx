@@ -27,7 +27,8 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { BuyModeFace } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModePicture, BuyModeWords } from "./BuyMode.tsx";
+import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin } from "./buy-mode.ts";
 import { missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
@@ -304,16 +305,17 @@ function LiquidityCell({ row, notable, pending }: Readonly<{ row: DesktopTrendin
 }
 
 function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; boosted: boolean; onQuickBuy: QuickBuyPress }>) {
-  const { coin, pop } = row;
+  const { buyMode, coin, pop } = row;
   return (
     <span className="tr-c1" role="cell">
-      <span className={styles.picture}>
+      <span className={clsx(styles.picture, buyModeSlots.picture)}>
         <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {boosted && <PaidMark coin={coin.name} className={styles.paid} />}
+        <BuyModePicture coin={buyMode} />
       </span>
-      <span className="k-row-main">
+      <span className={clsx("k-row-main", buyModeSlots.lines)}>
         <span className={clsx("k-row-title k-name", styles.coinTitle)}>
-          <Link destinationCoin={coin} aria-description={tradeDescription(pop)} className={kitSlots.trendingLink} href={coin.href}>{coin.name}</Link>
+          <Link destinationCoin={coin} aria-description={tradeDescription(pop)} className={clsx(kitSlots.trendingLink, buyModeSlots.name)} href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag href={coin.href} tip /> : null}
           {coin.verified || coin.verifiedCommunity ? <VerifiedMark community={coin.verifiedCommunity} href={coin.href} tip /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
@@ -322,6 +324,7 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopT
         <TrendingByline row={row} />
         {/* `RecentVolume` draws nothing for a complete zero, so skip the wrapper too: an empty flex item still takes the row's gap. */}
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
+        <BuyModeWords coin={buyMode} />
       </span>
       <TradeBubble pop={pop} className={styles.pop} />
     </span>
