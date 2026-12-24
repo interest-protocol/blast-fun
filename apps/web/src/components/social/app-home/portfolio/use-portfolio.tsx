@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
@@ -323,6 +323,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const sellSlippagePct = homeSlippage(quick.slippageBps) / 100;
   const payoutType = coinKey(SOCIAL_TRADE_BASE_COINS[quick.pay]);
 
+  // A row that says the same keeps its Sell from an earlier update (`sameCoin`), so a press looks up the sale as it is now.
+  const newestSell = useRef(onSell);
+  useLayoutEffect(() => { newestSell.current = onSell; });
+
   const quickSell: Portfolio["quickSell"] = source => typeof source === "string"
     ? sellControl(source) : sellControl(source.coin_type, source);
 
@@ -351,7 +355,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       left,
       out: sellOut,
       slippagePct: sellSlippagePct,
-      onSell: (pct) => { if (!disabledReason && coin) void onSell(coin.coin_type, pct, source); },
+      onSell: (pct) => { if (!disabledReason && coin) void newestSell.current(coin.coin_type, pct, source); },
     };
   };
 

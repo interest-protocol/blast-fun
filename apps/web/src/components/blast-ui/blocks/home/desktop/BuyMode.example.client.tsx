@@ -8,7 +8,7 @@ import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { BlastModeBarExample } from "./BlastModeBar.example.client.tsx";
-import { BuyModeFace, BuyModePicture, BuyModeWords, PayLogo, TradeLight } from "./BuyMode.tsx";
+import { BuyModeFace, BuyModeWords, PayLogo, TradeLight } from "./BuyMode.tsx";
 import { buyModeSlots } from "./buy-mode-slots.ts";
 import type { BuyModeCoin, BuyModeSide, BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
@@ -48,7 +48,7 @@ export function BuyModeNotes() {
   </BuyModeFaces>;
 }
 
-/** A coin's picture and words from the click to the answer, played again with each press. */
+/** A coin's words from the click to the answer, played again with each press. */
 export function BuyModeParts() {
   const coin = { wallet: WALLET, coinType: "parts" };
   const is = useOwnTrade(coin.wallet, coin.coinType)?.end;
@@ -58,7 +58,7 @@ export function BuyModeParts() {
   };
   return <div className={styles.stack}>
     <div data-own-trade={is === "confirmed" ? "done" : "wait"}>
-      <span className={buyModeSlots.picture}><Tile decorative face src={null} symbol="CAT" toneKey="CAT" /><BuyModePicture coin={coin} /></span>
+      <span className={buyModeSlots.picture}><Tile decorative face src={null} symbol="CAT" toneKey="CAT" /></span>
       <span className={buyModeSlots.lines}><b className={buyModeSlots.name}>CAT</b><BuyModeWords coin={coin} /></span>
     </div>
     <div><KitButton onClick={() => play("buy")} size="sm">Buy</KitButton> <KitButton onClick={() => play("sell")} size="sm">Sell</KitButton></div>

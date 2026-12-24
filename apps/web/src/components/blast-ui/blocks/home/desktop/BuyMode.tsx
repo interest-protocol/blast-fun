@@ -5,7 +5,6 @@ import { use, useLayoutEffect, useRef, useState, type CSSProperties } from "reac
 
 import { ownTradeOf, ownTrades, TRADE_COIN, useBoughtAt, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { BoltIcon } from "../../../Icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { useShellPrefs } from "../../../use-shell-prefs.ts";
@@ -103,21 +102,14 @@ function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: 
     <i className={styles.fill} />
     <i className={styles.ring} />
     {look?.is === "wait" && <TradeLight />}
-    {look?.covers && <Say coin={coin} held={held} view={look.covers} />}
+    {look?.covers && <Say coin={coin} view={look.covers} />}
   </span>;
 }
 
-/** Which way a hold takes the colour of the picture: a coin nobody holds yet gets it, a coin being sold loses it. */
-function grayOf(view: NonNullable<BuyModeView>, held: boolean | null): "leaves" | "comes" | undefined {
-  if ("note" in view) return undefined;
-  if (view.side === "sell") return "comes";
-  return held === false ? "leaves" : undefined;
-}
-
 /** Whatever covers the coin shows its picture, so it is clear which coin it is about. */
-function Say({ coin, held, view }: Readonly<{ coin: BuyModeCoin; held: boolean | null; view: NonNullable<BuyModeView> }>) {
+function Say({ coin, view }: Readonly<{ coin: BuyModeCoin; view: NonNullable<BuyModeView> }>) {
   const hydrated = useHydrated();
-  const picture = <span className={styles.big} data-gray={grayOf(view, held)}><Tile className={styles.tile} decorative face src={coin.logo} symbol={coin.symbol} toneKey={coin.key} /></span>;
+  const picture = <span className={styles.big}><Tile className={styles.tile} decorative face src={coin.logo} symbol={coin.symbol} toneKey={coin.key} /></span>;
   if ("note" in view) return <span className={styles.say}>{picture}<span className={styles.note}>{view.note}</span></span>;
   // The mark of the pay coin takes the room of two letters.
   return <span className={styles.say} style={hydrated ? { "--letters": view.text.length } as CSSProperties : undefined}>{picture}<Words view={view} /></span>;
@@ -149,31 +141,11 @@ function tradeIs({ end }: OwnTrade): "wait" | "done" | null {
   return end === "confirmed" ? "done" : null;
 }
 
-type TradeOf = Readonly<{ coin: Pick<BuyModeCoin, "wallet" | "coinType"> | undefined }>;
-
-function useShownTrade(coin: TradeOf["coin"]) {
-  const trade = useOwnTrade(coin?.wallet ?? "", coin?.coinType ?? "");
-  const is = trade && tradeIs(trade);
-  return coin && trade && is ? { trade, is } : null;
-}
-
-/** On the coin's picture (`buyModeSlots.picture`) once its trade is done: a bought coin jumps, and a sold one gets the coin it was paid in. */
-export function BuyModePicture({ coin }: TradeOf) {
-  const shown = useShownTrade(coin);
-  if (shown?.is !== "done") return null;
-  const { id, side, into } = shown.trade;
-  return <span aria-hidden="true" className={styles.over} data-side={side} key={id}>
-    <i className={styles.wave} />
-    {side === "buy" && <span className={styles.bolts}>{Array.from({ length: 6 }, (_, at) => <BoltIcon key={at} />)}</span>}
-    {side === "sell" && (into === "SUI" || into === "USDC") && <PayLogo className={styles.paid} coin={into} />}
-  </span>;
-}
-
 /** The last thing in the coin's lines (`buyModeSlots.lines`): "Buying 2 SUI" in the place of everything under its name. */
-export function BuyModeWords({ coin }: TradeOf) {
-  const shown = useShownTrade(coin);
+export function BuyModeWords({ coin }: Readonly<{ coin: Pick<BuyModeCoin, "wallet" | "coinType"> | undefined }>) {
+  const trade = useOwnTrade(coin?.wallet ?? "", coin?.coinType ?? "");
   const { amountsHidden } = useShellPrefs();
-  const view = shown && ownTradeView(shown.trade, amountsHidden);
+  const view = coin && trade && ownTradeView(trade, amountsHidden);
   if (!view || "note" in view) return null;
-  return <span aria-hidden="true" className={styles.words} data-is={shown.is} data-side={view.side}><Words view={view} /></span>;
+  return <span aria-hidden="true" className={styles.words} data-is={view.is} data-side={view.side}><Words view={view} /></span>;
 }

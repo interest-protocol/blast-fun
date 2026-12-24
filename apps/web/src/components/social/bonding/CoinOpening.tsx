@@ -47,7 +47,9 @@ function holdPage(column: HTMLElement | null | undefined) {
   const covered = [page, shell?.querySelector<HTMLElement>(":scope > aside"), ...strips].filter((part) => part != null);
   const focused = document.activeElement;
   for (const part of covered) part.inert = true;
+  column?.setAttribute("data-covered", "");
   return () => {
+    column?.removeAttribute("data-covered");
     for (const part of covered) part.inert = false;
     if (focused instanceof HTMLElement && covered.some((part) => part.contains(focused)) && document.activeElement === document.body) focused.focus({ preventScroll: true });
   };
