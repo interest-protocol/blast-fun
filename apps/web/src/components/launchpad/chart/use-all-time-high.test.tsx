@@ -9,7 +9,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartSnapshot } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
-import { atFirstTrade, lifetimeHigh, peakUsd, useRaiseAllTimeHigh, useRaiseDollarHigh, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
+import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
+import { atFirstTrade, lifetimeHigh, peakUsd, useRaiseAllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedAllTimeHigh("0x1::a::A");
@@ -99,6 +100,28 @@ test("the dollar high comes from the hours of the best days, not from a day's av
   assert.deepEqual(asked, [], "a dollar coin's days already say it");
 });
 
+test("the hours are read down to the first day that cannot beat them, at most eight days", async () => {
+  const asked: number[] = [];
+  const peak = async (count: number, share: number) => {
+    asked.length = 0;
+    // Each day a little under the one before by its average, and each really traded at `share` of it.
+    const highs = Array.from({ length: count }, (_, index) => 10 - index * .1);
+    const pools = [pool("venue", highs.map((price, index) => candle(index + 1, String(price), "2")))] as unknown as ChartSnapshot["pools"];
+    const usd = await peakUsd(lifetimeHigh({ pools }, (count + 1) * DAY), pools, async (_, { interval, from }) => {
+      const day = from! / DAY;
+      asked.push(day);
+      return { source: "venue", interval, candles: [candle(day, String(highs[day - 1]), String(2 * share))] } as never;
+    });
+    return usd?.toFixed(5);
+  };
+  assert.equal(await peak(6, .975), "0.01950");
+  assert.deepEqual(asked, [1, 2, 3], "9.7 at its average is under the 9.75 the first day proved");
+  assert.equal(await peak(6, .965), "0.01930");
+  assert.deepEqual(asked, [1, 2, 3, 4], "the fourth day could have beaten 9.65");
+  await peak(12, .5);
+  assert.deepEqual(asked, [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
 test("a coin paired with a dollar coin has its dollars when its trades came without them", () => {
   const paired = (quoteType: string, ...volumes: (string | null)[]) => lifetimeHigh({ pools: [pool("venue",
     volumes.map((volume, day) => candle(day + 1, `${volumes.length - day}`, volume)))] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { quoteType });
@@ -138,6 +161,31 @@ test("a trade above the high counts at the quote coin's price now, and the price
   assert.deepEqual(await at("12", .003), { price: "12", usd: .01 }, "a tick of the quote coin is no trade");
   assert.deepEqual(await at("11", .003), { price: "12", usd: 11 * .003 });
   assert.deepEqual(await at("13", null), { price: "13", usd: 11 * .003 }, "no rate");
+  await unmount();
+});
+
+test("each live trade raises the high at the quote coin's price of its arrival, and the fall after it does not lower it", async () => {
+  const client = new QueryClient();
+  const { act, render, unmount } = await mount(client);
+  function Chart({ trade, quoteUsd }: Readonly<{ trade: CandleTrade | null; quoteUsd: string | null }>) {
+    const { data } = useQuery<LifetimeHigh>({ queryKey: key, queryFn: skipToken });
+    useRaiseHighByTrade("0x1::a::A", trade, quoteUsd, 3, data !== undefined);
+    return null;
+  }
+  const trade = (cursor: string, price: string | null) => ({ poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor, price } }) as unknown as CandleTrade;
+  const at = async (sent: CandleTrade | null, quoteUsd: string | null) => {
+    await render(<Chart trade={sent} quoteUsd={quoteUsd} />);
+    return client.getQueryData(key);
+  };
+  assert.equal(await at(trade("1", "11"), "1"), undefined, "a trade before the lifetime read answers");
+  await act(async () => { client.setQueryData(key, { price: "10", usd: .01 }); });
+  await waitFor(() => client.getQueryData<LifetimeHigh>(key)?.usd === 11 * .001, "it is held against the high that arrived after it");
+  assert.deepEqual(await at(trade("2", "20"), "2"), { price: "20", usd: 20 * .002 }, "the spike");
+  assert.deepEqual(await at(trade("3", "9"), "2"), { price: "20", usd: 20 * .002 }, "the fall");
+  assert.deepEqual(await at(trade("3", "9"), "5"), { price: "20", usd: 20 * .002 }, "a tick of the quote coin is no trade");
+  assert.deepEqual(await at(trade("4", "19"), "3"), { price: "20", usd: 19 * .003 }, "a dollar high under the high in the quote coin");
+  assert.deepEqual(await at(trade("5", "30"), null), { price: "30", usd: 19 * .003 }, "no rate");
+  assert.deepEqual(await at(trade("6", null), "9"), { price: "30", usd: 19 * .003 }, "no price");
   await unmount();
 });
 

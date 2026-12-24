@@ -205,8 +205,43 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   await show(true);
   await show(false);
   assert.equal(gap(), 0, "restoring the same chart preserves its manual range");
+  // The library writes its high and low marks through this format: "6,343,495" stood beside an axis that says 6.4M.
+  const written = (text: string) => verify().getDecimalFold().format(text);
+  assert.equal(written("0.000006343"), "0.0₅6343");
   await show(false, true);
   assert.ok((gap() ?? 0) > 0, "switching to market cap reserves space for volume again");
+  assert.deepEqual(["6,343,495", "186,714", "-12,345", "$6.3435M", "54.21", "0.00"].map(written), ["$6.3435M", "$186.71K", "−$12.345K", "$6.3435M", "54.21", "0"]);
+  await show(false);
+  assert.equal(written("6,343,495"), "6,343,495", "a price keeps all its digits");
+});
+
+test("on a dollar chart of days, a trade or a tick of the quote coin draws no line again; a new high does", async t => {
+  const { KeyLevels } = await import("./key-levels.ts");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const DAY = 86_400_000;
+  const show = async (close: string, quoteUsd: string, usd: number) => {
+    const candles = [NOW - NOW % DAY - DAY, NOW - NOW % DAY].map((bucketStart, index) => ({
+      bucketStart, open: "2", high: "3", low: "1", close: index ? close : "2", volumeQuote: 1_000_000_000n, volumeUsd: "2", trades: 1,
+    }));
+    await act(async () => root.render(<KeyLevels value={[{ id: "ath", price: "3", usd }]}>
+      <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles } }] as DrawnSeries[]}
+        interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </KeyLevels>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    const lines = chart.getOverlays({ groupId: "key-levels" });
+    assert.equal(lines.length, 1);
+    return { id: lines[0]!.id, value: lines[0]!.points[0]!.value, last: chart.getDataList().at(-1)?.close };
+  };
+  const first = await show("2", "2", 8e-9);
+  assert.equal(first.value, 8);
+  const traded = await show("2.5", "2", 8e-9);
+  assert.notEqual(traded.last, first.last, "the trade moved the last candle");
+  assert.deepEqual([traded.id, traded.value], [first.id, 8]);
+  assert.deepEqual((await show("2.5", "2.2", 8e-9)).id, first.id, "a tick of the quote coin");
+  const higher = await show("2.5", "2.2", 9e-9);
+  assert.ok(higher.id !== first.id && higher.value! > 8.9, "a new high moves it");
 });
 
 test("a shared candle only shows arrows for the group on the pin", async t => {

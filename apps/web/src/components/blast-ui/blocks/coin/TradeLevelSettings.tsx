@@ -223,11 +223,11 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     if (open) setInfo(false);
   }
   const hidden = visibility?.on === false;
-  const name = allVenues ? "Overlays, all venues" : "Overlays";
-  const label = hidden ? `${name}, hidden` : name;
+  const word = hidden ? "Overlays off" : "Overlays";
+  const label = allVenues ? `${word}, all venues` : word;
   // The word names the menu wherever it fits (down to a 360 px phone): a lone people icon reads as a profile or follow
   // button. The chart's phone row falls back to the icon alone only when nothing else fits beside it.
-  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={hidden ? <EyeOffIcon /> : <PeopleIcon />} aria-label={label} title={label}>Overlays</DisclosureButton>;
+  const trigger = <DisclosureButton variant="ghost" size="md" className={className} leadingIcon={hidden ? <EyeOffIcon /> : <PeopleIcon />} aria-label={label} title={label} data-overlays-off={hidden || undefined}>{word}</DisclosureButton>;
   const controls = <TraderChoices key={title} info={info} phone={phone} allVenues={allVenues} {...overlays} levels={linkedDisplays(levels)} />;
   const footer = info ? null : <OverlayFooter visibility={visibility} reset={reset} />;
   if (phone) return <KitSheet onOpenChange={onOpenChange}>

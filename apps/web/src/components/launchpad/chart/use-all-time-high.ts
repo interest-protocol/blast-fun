@@ -5,6 +5,7 @@ import type { MarketDataDependencies } from "@blast/core/modules/read-routing/ma
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { barReader, dollarHigh, dollarHighs, dollarOpen, firstRate, opensAtTrade, preciseDollars, type Bar } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
+import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
@@ -13,8 +14,9 @@ import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
 const DAY_MS = 86_400_000;
 const QUARTER_HOURS_PER_DAY = 96;
 const HOURS_PER_DAY = 24;
-/** The days read again by the hour for the dollar high: the best few, each near enough to the best to beat it. */
+/** The days read again by the hour for the dollar high: first the best few, each near enough to the best to beat it, then any the answer does not beat, up to `PEAK_READS` days. */
 const PEAK_DAYS = 3;
+const PEAK_READS = 8;
 const PEAK_SHARE = .9;
 /** Daily candles cover a coin's whole life in one page (a page holds years of days). */
 const LIFETIME: ChartControls = { range: "all", interval: "1d" };
@@ -108,19 +110,22 @@ async function dayHigh(day: number, pools: ChartSnapshot["pools"], opened: boole
 
 /**
  * The dollar high from the hours of the best days. A daily candle prices its high at the day's average rate, so when the
- * quote coin fell or rose that day it names a price nobody paid. A day that does not answer keeps its average. Null
- * where the days already say it: no dollars, or a quote that is itself a dollar.
+ * quote coin fell or rose that day it names a price nobody paid. When the best days fall short of what the next ones say,
+ * those are read too. A day that does not answer keeps its average. Null where the days already say it: no dollars, or a
+ * quote that is itself a dollar.
  */
 export async function peakUsd(lifetime: Lifetime | null, pools: ChartSnapshot["pools"], read: ReadCandles, quoteType?: string | null): Promise<number | null> {
   if (!lifetime?.usd || dollarCoinPar(quoteType)) return null;
   const least = lifetime.usd * PEAK_SHARE;
   const days = poolBars(pools);
   const highs = dollarHighs(days, true);
-  const peaks = days.map(({ timestamp }, index) => ({ timestamp, high: highs[index]!, opened: index === 0 }))
-    .filter(({ high }) => high >= least)
-    .sort((a, b) => b.high - a.high)
-    .slice(0, PEAK_DAYS);
-  return Math.max(...await Promise.all(peaks.map(async ({ timestamp, high, opened }) => await dayHigh(timestamp, pools, opened, read) ?? high)));
+  const ranked = days.map(({ timestamp }, index) => ({ timestamp, high: highs[index]!, opened: index === 0 })).sort((a, b) => b.high - a.high);
+  const byTheHour = (some: typeof ranked) =>
+    Promise.all(some.map(async ({ timestamp, high, opened }) => await dayHigh(timestamp, pools, opened, read) ?? high));
+  const best = ranked.slice(0, PEAK_DAYS).filter(({ high }) => high >= least);
+  const highest = Math.max(...await byTheHour(best));
+  const above = ranked.slice(best.length, PEAK_READS).filter(({ high }) => high > highest);
+  return Math.max(highest, ...await byTheHour(above));
 }
 
 /** The lifetime from its days, with its two dollar figures read nearer: both reads go out at once. */
@@ -199,6 +204,13 @@ export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "f
   return isError ? null : known;
 }
 
+/** The high after a trade at `price`, with the quote atom worth `rate` dollars then. Undefined, which saves nothing, where the trade is no higher. */
+function raisedBy(known: LifetimeHigh, price: string, rate: number | null): LifetimeHigh | undefined {
+  const highest = highestPrice([known.price, price]) ?? known.price;
+  const usd = known.usd && rate ? Math.max(known.usd, Number(price) * rate) : known.usd;
+  return highest === known.price && usd === known.usd ? undefined : { ...known, price: highest, usd };
+}
+
 /**
  * Raises the shared high when the live price passes it, so the header and the chart's ATH line read one value: a
  * spike after the daily read answered shows in both, and stays after the price falls back.
@@ -211,13 +223,8 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
   const last = useRef({ coinType, price });
   const raise = useEffectEvent((traded: string, moved: boolean) => {
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
-    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (known) => {
-      if (!known) return undefined;
-      const highest = highestPrice([known.price, traded]) ?? known.price;
-      const rate = known.par ?? quoteUsd;
-      const usd = known.usd && rate && moved ? Math.max(known.usd, Number(traded) * rate) : known.usd;
-      return highest === known.price && usd === known.usd ? undefined : { ...known, price: highest, usd };
-    });
+    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (known) =>
+      known ? raisedBy(known, traded, moved ? known.par ?? quoteUsd : null) : undefined);
   });
   useEffect(() => {
     const before = last.current;
@@ -227,10 +234,29 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
 }
 
 /**
+ * The same for each trade that arrives while the chart is open, at the quote coin's price as it arrives. A candle longer
+ * than an hour cannot say it, and the header can show two trades at once and miss the higher one. `known`: whether the
+ * high is read; a trade that came first is held against it when it lands.
+ */
+export function useRaiseHighByTrade(coinType: string | null, trade: CandleTrade | null, quoteUsd: string | null | undefined, quoteDecimals: number | null, known: boolean) {
+  const client = useAppQueryClient();
+  const raise = useEffectEvent(() => {
+    const price = trade?.trade.price;
+    if (!price) return;
+    const rate = quoteUsd && quoteDecimals !== null ? Number(quoteUsd) / 10 ** quoteDecimals : null;
+    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high ? raisedBy(high, price, high.par ?? rate) : undefined);
+  });
+  const cursor = trade?.trade.cursor;
+  useEffect(() => {
+    if (coinType && cursor && known) raise();
+  }, [coinType, cursor, known]);
+}
+
+/**
  * The same for the high in dollars, from the candles on the chart, each at its own time's quote rate: a new high stays
  * after its candle leaves the range, and a tick of the quote coin raises nothing. A candle that opened above all its
  * trades hides which of them was highest, so its close stands in and the line can read low, never too high. For the same
- * reason candles longer than an hour raise nothing (`preciseDollars`): there the live price does, in `useRaiseAllTimeHigh`.
+ * reason candles longer than an hour raise nothing (`preciseDollars`): there each live trade does, in `useRaiseHighByTrade`.
  *
  * `known` is the high now. It can arrive after the candles, so they are held against it whenever either changes.
  */

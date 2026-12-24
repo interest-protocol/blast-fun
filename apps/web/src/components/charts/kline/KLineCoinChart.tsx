@@ -22,11 +22,12 @@ import {
   type Bar,
 } from "./kline-model.ts";
 import { barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh } from "./candle-bars.ts";
-import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
+import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
+import { chipPlace, chipRows } from "./last-trade-chip.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, drawnNameBoxes, namesFrom, type KeyName } from "./level-study.ts";
@@ -34,7 +35,7 @@ import { levelHoverReach, nearestLevel } from "./hovered-level.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
-import { KEY_LEVEL_LABELS, KeyLevels } from "./key-levels.ts";
+import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
 import { signalHitSize } from "./trader-marks.ts";
 import { bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
@@ -56,8 +57,6 @@ const PERIODS: Readonly<Record<CandleInterval, Period>> = {
 };
 
 const GRADUATION_GROUP = "graduation";
-/** The last trade's chip over the plot (`.print`): its rows, how far its right end passes its candle, its least width, and its gap to a name. */
-const PRINT = { top: 24, bottom: 52, past: 10, width: 208, gap: 6 } as const;
 const KEY_LEVEL_GROUP = "key-levels";
 /** Trades the history has not caught up with yet; older ones are dropped. */
 const MAX_PENDING_TRADES = 500;
@@ -159,10 +158,13 @@ function lastPrint(chart: Chart, visible: readonly Readonly<{ timestamp: number;
 }
 
 /** Where the line names in the chip's rows start; null when there are none. */
-function printLimit(chart: Chart, names: readonly KeyName[], y: (value: number) => number | null): number | null {
+function printLimit(chart: Chart, names: readonly KeyName[], y: (value: number) => number | null, rem: number): number | null {
   const pane = chart.getSize("candle_pane", "main");
-  return pane && namesFrom(drawnNameBoxes(chart, names, value => y(value) ?? 0, pane), PRINT.top, PRINT.bottom);
+  const { top, bottom } = chipRows(rem);
+  return pane && namesFrom(drawnNameBoxes(chart, names, value => y(value) ?? 0, pane), top, bottom);
 }
+
+const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 /** The coin page's chart (KLineCharts): candles, volume and trader bubbles, live to the last trade. */
 export default function KLineCoinChart({ sources, interval, memeDecimals, quoteDecimals, quoteUsd, tradeUsd = quoteUsd, marketCap = false, quoteSymbol, latestAvailable, label, traders, trade, migrationAt }: KLineCoinChartProps) {
@@ -180,6 +182,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     print: signal<PrintAnchor | null>(null),
     /** Where the line names in the chip's rows start; null when there are none. */
     printEnd: signal<number | null>(null),
+    /** Px in a rem, which the chip's CSS is written in. */
+    rem: signal(16),
     away: signal<number | null>(null),
     priceRange: signal<ManualPriceAxis | null>(null),
   }));
@@ -245,7 +249,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const { height, width: axisWidth } = current.getSize("candle_pane", "yAxis") ?? {};
     if (showPrint) {
       view.print.set(lastPrint(current, visible));
-      view.printEnd.set(printLimit(current, keyNamesRef.current, y));
+      const rem = rootFontSize();
+      view.rem.set(rem);
+      view.printEnd.set(printLimit(current, keyNamesRef.current, y, rem));
     }
     if (height && height !== pricePane) setPricePane(height);
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
@@ -424,6 +430,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // Auto width measures the raw number, not the formatted tag. Reserve space for "$888.88".
     chart.current?.setStyles({ yAxis: { size: marketCap ? 64 : "auto" }, candle: { priceMark: { last: { show: latestAvailable }, high: { show: marks.high }, low: { show: marks.low } } } });
   }, [latestAvailable, marks.high, marks.low, theme, marketCap]);
+  useLayoutEffect(() => {
+    // The library has no setting for the words of its high and low marks, only this one format for every figure it writes.
+    chart.current?.setDecimalFold({ format: marketCap ? capFigure : foldZeros });
+  }, [marketCap]);
 
   useChartVolume(chart, host, layout, theme);
   // Arrow keys step the readout without moving the library's crosshair, so the pane legends read the stepped bar from here.
@@ -504,8 +514,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     return () => { current.removeIndicator({ id: BLAST_CONTINUITY }); };
   }, [interval, migrationAt]);
 
-  // The highest trade on screen, as one number, so a live trade that leaves it unchanged redraws no level.
-  // In the quote coin every bar's high is its trade's own.
+  // The highest trade on screen. In the quote coin every bar's high is its trade's own.
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval)), [bars, sources, dollar, interval]);
   const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
@@ -584,7 +593,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
       <BubbleStage>
         <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         {!phone && <Floats hovered={view.hovered} />}
-        {showPrint && <CandlePrint interval={interval} anchor={view.print} end={view.printEnd} hovered={view.hovered} away={view.away} />}
+        {showPrint && <CandlePrint interval={interval} anchor={view.print} end={view.printEnd} rem={view.rem} hovered={view.hovered} away={view.away} />}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />
@@ -621,22 +630,29 @@ function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits, hiddenPeople
 type PlotUnits = Readonly<{ memeDecimals: number | null; quoteDecimals: number | null; quoteUsd: string | null; coins: number | null }>;
 type LevelScale = PlotUnits & Readonly<{ marketCap: boolean; dollar: boolean; precision: number }>;
 
+type LevelLine = Readonly<{ value: number; text: Readonly<{ label: string; value: string }> }>;
+
+/** The key levels on the plot's scale, each with its name and its value in words. */
+function linesOf(levels: readonly KeyLevel[], barsHigh: number, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale): LevelLine[] {
+  if (memeDecimals === null) return [];
+  const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
+  const format = (value: number) => marketCap ? marketCapLabel(value) : foldZeros(`${dollar ? "$" : ""}${value.toFixed(precision)}`);
+  return levels.flatMap(({ id, price, usd, note }) => {
+    let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
+    // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
+    if (id === "ath") value = Math.max(value, barsHigh);
+    const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
+    return Number.isFinite(value) && value > 0 ? [{ value, text: { label, value: format(value) } }] : [];
+  });
+}
+
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }: LevelScale, theme: number) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: number) {
   const keyLevels = useContext(KeyLevels);
   const anchor = bars[0]?.timestamp;
-  const levelLines = useMemo(() => {
-    if (memeDecimals === null || anchor === undefined) return [];
-    const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
-    const format = (value: number) => marketCap ? marketCapLabel(value) : foldZeros(`${dollar ? "$" : ""}${value.toFixed(precision)}`);
-    return keyLevels.flatMap(({ id, price, usd, note }) => {
-      let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
-      // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
-      if (id === "ath") value = Math.max(value, barsHigh);
-      const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
-      return Number.isFinite(value) && value > 0 ? [{ id, value, text: { label, value: format(value) } }] : [];
-    });
-  }, [keyLevels, barsHigh, anchor, memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision]);
+  // As text: a trade or a tick of the quote coin that moves no line leaves it the same, so nothing is drawn again.
+  const said = JSON.stringify(anchor === undefined ? [] : linesOf(keyLevels, barsHigh, scale));
+  const levelLines = useMemo(() => JSON.parse(said) as readonly LevelLine[], [said]);
   useLayoutEffect(() => {
     const current = chart.current;
     if (!current) return;
@@ -771,25 +787,22 @@ const useSignal = <T,>(value: Signal<T>) => useSyncExternalStore(value.subscribe
 
 type PrintAnchor = Readonly<{ timestamp: number; x: number; y: number }>;
 
-/** Keep the live announcement mounted while the crosshair or an older window owns the plot. A line's name is never under it: it stands beside. */
-function CandlePrint({ interval, anchor, end, hovered, away }: Readonly<{
-  interval: CandleInterval; anchor: Signal<PrintAnchor | null>; end: Signal<number | null>; hovered: Signal<number | null>; away: Signal<number | null>;
+/** Keep the live announcement mounted while the crosshair, an older window or a line's name owns the plot. */
+function CandlePrint({ interval, anchor, end, rem, hovered, away }: Readonly<{
+  interval: CandleInterval; anchor: Signal<PrintAnchor | null>; end: Signal<number | null>; rem: Signal<number>; hovered: Signal<number | null>; away: Signal<number | null>;
 }>) {
   const hydrated = useHydrated();
   const point = useSignal(anchor);
   const names = useSignal(end);
+  const unit = useSignal(rem);
   const reading = useSignal(hovered);
   const offset = useSignal(away);
   return <ChartLastTrade placement="candle" showAge renderMarker={(at, content) => {
     const onBar = point && at != null && candleBucketStart(interval, at) === point.timestamp ? point : null;
-    const beside = names !== null && (!onBar || Math.max(onBar.x + PRINT.past, PRINT.width) > names - PRINT.gap);
-    const attached = beside ? null : onBar;
-    let x = attached ? `${attached.x}px` : "calc(100% - 5rem)";
-    if (beside) x = `${names - PRINT.gap - PRINT.past}px`;
-    const hidden = reading !== null || offset !== null || at == null;
-    return <div className={styles.print} hidden={hidden} data-attached={attached ? "" : undefined}
-      style={hydrated ? { "--print-x": x,
-        "--print-line": (attached ? Math.max(0, Math.min(42, attached.y - 62)) : 0) + "px" } as CSSProperties : undefined}>
+    const place = chipPlace(onBar, names, unit);
+    const hidden = reading !== null || offset !== null || at == null || !place;
+    return <div className={styles.print} hidden={hidden} data-attached={place?.attached ? "" : undefined}
+      style={hydrated ? { "--print-x": place?.x, "--print-line": place && `${place.line}px` } as CSSProperties : undefined}>
       {content}
     </div>;
   }} />;
@@ -905,6 +918,10 @@ function foldZeros(value: string | number) {
   const amount = text.slice(prefix.length);
   if (Number(amount) === 0) return prefix.includes("$") ? "$0" : "0";
   return prefix + subscriptZeros(amount);
+}
+
+function capFigure(value: string | number) {
+  return longCapText(String(value)) ?? foldZeros(value);
 }
 
 /** A price with its leading zeros counted in a subscript: 0.0₄812 reads as 0.0000812. */

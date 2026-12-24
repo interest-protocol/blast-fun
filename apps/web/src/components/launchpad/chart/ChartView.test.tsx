@@ -200,6 +200,10 @@ test("the note on where the chart starts shows only when the page was capped at 
   const full = Array.from({ length: 2000 }, (_, minute) => candle(minute - 1990, "0.0025", "0.0025"));
   assert.match(view(all, full), /Chart starts [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
   assert.doesNotMatch(view(all, full.slice(1)), /Chart starts/);
+  // On a graduated coin the curve still starts the chart, so the note names whose prices start late.
+  const graduated = text(render({ ...MIGRATED, venue: ready(page(VENUE_KEY, full)) }));
+  assert.match(graduated, /Pool prices start [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.doesNotMatch(graduated, /Chart starts/);
   // A 30-day range holds more 1m buckets than a page: capped as well.
   assert.match(view({ interval: "1m", range: "30d" }, full), /Chart starts/);
 });
