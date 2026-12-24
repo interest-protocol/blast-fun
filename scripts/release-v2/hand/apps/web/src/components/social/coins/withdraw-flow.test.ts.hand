@@ -199,8 +199,16 @@ test("switching during a gasless withdrawal preserves its digest so the original
   let storageReady = false;
   let reloads = 0;
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const cookies = new Map([["blast_active_account", "privy"]]);
   const browser = {
-    document: { cookie: "blast_active_account=privy" },
+    document: {
+      get cookie() { return [...cookies].map(([name, value]) => `${name}=${value}`).join("; "); },
+      set cookie(written: string) {
+        const [name, value] = written.split(";", 1)[0]!.split("=");
+        if (written.includes("Max-Age=0")) cookies.delete(name!);
+        else cookies.set(name!, value!);
+      },
+    },
     location: { protocol: "https:", reload: () => { reloads += 1; } },
     sessionStorage: {
       getItem: (name: string) => stored.get(name) ?? null,

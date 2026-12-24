@@ -18,6 +18,7 @@ export function reloadAfterWithdrawal(reload: () => void): void {
 function flushPendingReload(): void {
   if (!pendingReload || broadcasts) return;
   if (unsaved.size && !persistReceipts()) return;
+  unsaved.clear();
   const reload = pendingReload;
   pendingReload = null;
   reload();
@@ -44,7 +45,6 @@ function persistReceipts(): boolean {
       document.cookie = `${recoveryName(key)}=${value}; Path=/; Secure; SameSite=Strict`;
       if (recoveryValue(key) !== value) return false;
     }
-    unsaved.clear();
     return true;
   } catch {
     return false;

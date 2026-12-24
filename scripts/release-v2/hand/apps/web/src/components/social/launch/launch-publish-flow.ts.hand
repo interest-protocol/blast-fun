@@ -94,8 +94,8 @@ function supersede(checkpoint: Checkpoint, saved: Saved | undefined, replacement
  * second later (a submitted transaction can take a moment to reach another node). A read that
  * fails is thrown, never taken as "did not land".
  */
-async function landedSuperseded(client: ClientWithCoreApi, checkpoint: Pick<Checkpoint, "superseded"> | undefined, signal?: AbortSignal, others: readonly Pick<Saved, "digest" | "package">[] = []): Promise<string | null> {
-  const list = [...checkpoint?.superseded ?? [], ...others];
+async function landedSuperseded(client: ClientWithCoreApi, checkpoint: Pick<Checkpoint, "superseded"> | undefined, signal?: AbortSignal): Promise<string | null> {
+  const list = checkpoint?.superseded ?? [];
   if (list.length === 0) return null;
   const read = async () => {
     const found = await Promise.all(list.map((entry) => findTransaction(client, entry.digest)));
@@ -282,6 +282,13 @@ export async function registeredOrSigned(
 
 type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded">;
 
+/** Every launch this browser remembers besides `current`. The one it signed counts too: another device may have replaced it. */
+function replacedHere(checkpoint: Pick<Checkpoint, "superseded" | "transactions"> | null | undefined, current?: string): NonNullable<Checkpoint["superseded"]> {
+  const signed = checkpoint?.transactions.create_launch;
+  const others = signed && signed.digest !== current ? [{ digest: signed.digest, package: signed.package }] : [];
+  return [...checkpoint?.superseded ?? [], ...others];
+}
+
 /** A saved plan alone cannot prove the wallet paid for a step. */
 export async function launchReceipt(
   input: Pick<LaunchPublishInput, "client" | "creator" | "draftId" | "storage" | "version">,
@@ -313,9 +320,7 @@ export async function launchReceipt(
     return { launchId: readLaunchCreation(creation, creationStep.package).launch.objectId };
   }
   // A replaced `create_launch` that landed after all is the launch: it is recorded, never refused.
-  // Another device may have replaced the one this browser signed: only this browser still knows that one.
-  const signedHere = localCheckpoint?.transactions.create_launch;
-  const replaced = await landedSuperseded(input.client, localCheckpoint, undefined, signedHere && signedHere.digest !== creationStep?.digest ? [signedHere] : []);
+  const replaced = await landedSuperseded(input.client, { superseded: replacedHere(localCheckpoint, creationStep?.digest) });
   if (replaced) return { launchId: replaced };
   const publication = progress?.publish_coin ?? local?.publish_coin;
   if (publication?.corePackage) {
