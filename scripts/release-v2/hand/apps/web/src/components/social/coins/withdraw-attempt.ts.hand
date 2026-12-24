@@ -2,8 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-/** `sponsoredAtMs`: when Blast's gas began this send, by this browser's clock. */
-type Receipt = Readonly<{ requestId: string; digest: string; sponsoredAtMs?: number }>;
+type Receipt = Readonly<{ requestId: string; digest: string }>;
 const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
 const unsaved = new Set<string>();
@@ -38,14 +37,11 @@ function recoveryValue(key: string): string | undefined {
   return document.cookie.split("; ").find((cookie) => cookie.startsWith(name))?.slice(name.length);
 }
 
-function receiptText({ requestId, digest, sponsoredAtMs }: Receipt): string {
-  return [requestId, digest, ...(sponsoredAtMs === undefined ? [] : [sponsoredAtMs])].join(":");
-}
-
 function persistReceipts(): boolean {
   try {
     for (const key of unsaved) {
-      const value = receiptText(receipts.get(key)!);
+      const receipt = receipts.get(key)!;
+      const value = `${receipt.requestId}:${receipt.digest}`;
       document.cookie = `${recoveryName(key)}=${value}; Path=/; Secure; SameSite=Strict`;
       if (recoveryValue(key) !== value) return false;
     }
@@ -77,7 +73,7 @@ export function withdrawalSwitchBlock(): WithdrawalSwitchBlock | null {
 export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   receipts.set(key, receipt);
   try {
-    window.sessionStorage.setItem(prefix + key, receiptText(receipt));
+    window.sessionStorage.setItem(prefix + key, `${receipt.requestId}:${receipt.digest}`);
     unsaved.delete(key);
   } catch {
     unsaved.add(key);
@@ -101,13 +97,12 @@ export function readWithdrawReceipt(key: string): Receipt | null {
   } catch {
     // The usual session-storage path still works when cookies cannot be read.
   }
-  const [requestId, digest, sponsoredAt] = saved?.split(":") ?? [];
-  if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
-  const sponsoredAtMs = Number(sponsoredAt);
-  return sponsoredAtMs > 0 ? { requestId, digest, sponsoredAtMs } : { requestId, digest };
+  const [requestId, digest] = saved?.split(":") ?? [];
+  if (requestId && digest && isValidTransactionDigest(digest)) return { requestId, digest };
+  return null;
 }
 
-export type WithdrawAttempt = { key: string; requestId: string; digest: string | null; sponsoredAtMs?: number };
+export type WithdrawAttempt = { key: string; requestId: string; digest: string | null };
 
 /**
  * The attempt this press continues. Until it has a digest, the saved receipt is read again:
@@ -119,14 +114,6 @@ export function withdrawAttempt(key: string, last: WithdrawAttempt | null): With
   const receipt = readWithdrawReceipt(key);
   if (receipt) return { key, ...receipt };
   return current ?? { key, requestId: crypto.randomUUID(), digest: null };
-}
-
-/** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent. */
-export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, sponsoredAtMs = attempt.sponsoredAtMs): void {
-  attempt.digest = digest;
-  attempt.sponsoredAtMs = sponsoredAtMs;
-  if (digest === null) clearWithdrawReceipt(attempt.key);
-  else saveWithdrawReceipt(attempt.key, { requestId: attempt.requestId, digest, sponsoredAtMs });
 }
 
 export function clearWithdrawReceipt(key: string): void {

@@ -165,10 +165,11 @@ back; the Bridge's new price without a quote (the Bridge is off).
 ## Settled with the third review
 
 - `withdraw-flow.ts`, `OpenWallet.tsx`, `CoinsHost.tsx`: a sponsored withdrawal's digest is saved before the send, so a page
-  reloaded before the answer settles it and never sends it twice. A refusal takes it away again. A send that never left the
-  browser is said "not sent" after five minutes, when Sui does not know its digest: Blast's gas can no longer send it.
+  reloaded before the answer settles it and never sends it twice. A refusal takes it away again.
 
 Left for after the release: a launch opened on a second device within 20 seconds can cost about 6% more than reviewed, not
 3%; a sign-in closed while its last request is on its way still signs in (so on `main` today); a receipt kept only in the
 cookie does not stop an account switch after a reload; a hidden balance can show an own trade before the wallets load.
+A withdrawal whose send never left the browser stays "Still confirming" for that coin, amount and address in that tab. The
+way out must use the node's own time and the reservation's expiry, as `social/promotions/chain-payment.ts` does.
 If the API goes back, the website goes back with it.
