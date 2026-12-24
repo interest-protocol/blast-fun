@@ -243,6 +243,32 @@ test("anything that comes between the press and the release sends nothing, and t
   }
 });
 
+test("while a trade of the coin is on its way no press on it is told to click again, whatever ends or refuses it", () => {
+  const already = "Already buying, one click is enough";
+  for (const [name, [between]] of Object.entries(CALLED_OFF)) {
+    const page = home();
+    page.down(page.cat.element, LEFT);
+    page.state.buyBlocked = already;
+    page.state.terms = "0xme,trade";
+    between(page);
+    page.up(page.faces.has(page.cat.element) ? page.cat.element : page.page, LEFT);
+    if (page.state.buyBlocked === already) assert.equal(page.cat.says(), already, name);
+    assert.deepEqual(page.sent, [], name);
+  }
+  for (const before of [
+    ({ state }: Page) => { state.focused = false; },
+    ({ state }: Page) => { state.taken = true; },
+    ({ fire }: Page) => fire(window as unknown as EventTarget, "resize"),
+  ]) {
+    const page = home();
+    page.state.buyBlocked = already;
+    before(page);
+    page.click(page.cat.element, LEFT);
+    assert.equal(page.cat.says(), already);
+    assert.deepEqual(page.sent, []);
+  }
+});
+
 test("a release off the coin or with a key down trades nothing, even when no move was heard first", () => {
   for (const release of [
     ({ up, dog }: Page) => up(dog.element, LEFT),
@@ -267,16 +293,16 @@ test("a release that never comes sends nothing, and leaves nothing running", () 
 });
 
 test("a hold ends by itself, with words, when its coin leaves the list or what it stands on changes", () => {
-  for (const [change, held] of [
-    [({ state }: Page) => { state.buyBlocked = "Can’t trade this coin here"; }, 0],
-    [({ state }: Page) => { state.terms = "0xother"; }, FEEL_HOLD_ARM_MS + READ_MS],
+  for (const [change, held, words] of [
+    [({ state }: Page) => { state.buyBlocked = "Can’t trade this coin here"; }, 0, "Can’t trade this coin here"],
+    [({ state }: Page) => { state.terms = "0xother"; }, FEEL_HOLD_ARM_MS + READ_MS, CHANGED],
   ] as const) {
     const page = home();
     page.down(page.cat.element, LEFT);
     page.wait(held);
     change(page);
     page.wait(250);
-    assert.equal(page.cat.says(), CHANGED);
+    assert.equal(page.cat.says(), words);
     page.up(page.cat.element, LEFT);
     assert.deepEqual(page.sent, []);
   }

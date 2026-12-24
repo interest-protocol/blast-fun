@@ -321,12 +321,12 @@ export class BuyModePress {
     if (!alone(event)) return true;
     const readyAt = this.#readyAt(face);
     const { blocked } = face.coin()[side];
-    const away = taken(null) || !focused();
-    // Said first: "Click again" while a buy is on its way would ask for a second one.
-    if (blocked && !away) {
+    // Said first, whatever else stands in the way: "Click again" while a buy is on its way would ask for a second one.
+    if (blocked) {
       this.#note(face, blocked);
       return true;
     }
+    const away = taken(null) || !focused();
     // A click made before the amount in the bar was there was meant for the one before it.
     if (!away && this.#madeAt(event) >= Math.max(readyAt, face.setAt())) return false;
     // Gone as soon as the next press counts.
@@ -378,8 +378,15 @@ export class BuyModePress {
     this.#press = null;
     this.#gesture = null;
     if (outcome === "tap") this.#commit(press, 0);
-    else if (outcome === "unaffordable") this.#note(press.face, notEnough(press.steps));
-    else if (outcome !== "released") this.#note(press.face, this.#why ?? CANCELED[press.side]);
+    else if (outcome !== "released") this.#note(press.face, this.#whyNot(press, outcome));
+  }
+
+  /** Why a press that was called off traded nothing. A trade of this coin that is on its way meanwhile comes first, as in `#refused`. */
+  #whyNot({ face, side, steps }: Press, outcome: HoldOutcome): string {
+    const { blocked } = face.coin()[side];
+    if (blocked) return blocked;
+    if (outcome === "unaffordable") return notEnough(steps);
+    return this.#why ?? CANCELED[side];
   }
 
   #commit(press: Press, step: number): void {
@@ -397,11 +404,12 @@ export class BuyModePress {
   #problem(press: Press, step: number): string | undefined {
     const { faces, focused, taken } = this.#host;
     const { face, side, steps } = press;
-    if (taken(null) || !focused() || ![...faces.values()].includes(face)) return CANCELED[side];
     const { steps: latest, blocked, covered } = face.coin()[side];
+    if (blocked) return blocked;
+    if (taken(null) || !focused() || ![...faces.values()].includes(face)) return CANCELED[side];
     const unread = this.#climb !== null && this.#releasedAt - this.#climb.seenAt < UNREAD_STEP_MS;
     if (unread || this.#changed(press) || latest[step] !== steps[step]) return CHANGED;
-    return blocked ?? (step >= covered ? notEnough(steps) : undefined);
+    return step >= covered ? notEnough(steps) : undefined;
   }
 
   /** The place holds another coin now, or what a trade there stands on is no longer the same. */

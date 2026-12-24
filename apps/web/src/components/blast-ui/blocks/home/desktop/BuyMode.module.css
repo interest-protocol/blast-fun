@@ -75,6 +75,8 @@
   width: calc(100% - .125rem);
   height: calc(100% - .125rem);
   rx: calc(var(--rd-edge) - .0625rem);
+  /* Safari before 17.4 takes a missing one for square corners. */
+  ry: calc(var(--rd-edge) - .0625rem);
   stroke-dasharray: var(--long) calc(100px - var(--long));
   stroke-opacity: .35;
   animation: round 1.5s linear infinite;
