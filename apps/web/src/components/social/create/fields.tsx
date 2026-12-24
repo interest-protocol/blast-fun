@@ -185,15 +185,13 @@ export function CrMessage({ help, helpId, children }: Readonly<{ help?: ReactNod
   );
 }
 
-/** Two texts that take turns in one place, which stays as tall as the longer one. */
-export function EitherText({ on, yes, no }: Readonly<{ on: boolean; yes: ReactNode; no: ReactNode }>) {
-  return (
-    <span className={cx("cr-either")}>
-      <span aria-hidden={!on}>{yes}</span>
-      <span aria-hidden={on}>{no}</span>
-    </span>
-  );
+/** Texts that take turns in one place, which stays as tall as the longest. */
+export function OneOf({ shown, texts }: Readonly<{ shown: string; texts: readonly string[] }>) {
+  return <span className={cx("cr-either")}>{[...new Set([...texts, shown])].map((text) => <span aria-hidden={text !== shown} key={text}>{text}</span>)}</span>;
 }
+
+/** The two texts of a choice: only one shows, and choosing moves nothing. */
+export const EitherText = ({ on, yes, no }: Readonly<{ on: boolean; yes: string; no: string }>) => <OneOf shown={on ? yes : no} texts={[yes, no]} />;
 
 /**
  * A labelled field, as every board draws one: the 13px label (and a quiet `aside` at its end) over the

@@ -36,6 +36,23 @@ test("while it is typed the ring never runs past its circle, and a colour never 
   assert.deepEqual(middle(draw(portions(0, 0))), ["0%"]);
 });
 
+test("a tiny share shows wherever it stands: no arc is painted over by the next", () => {
+  for (const parts of [portions(6000, 10, 3990), portions(10, 9980, 10), portions(4990, 5000, 1, 9), portions(9000, 6000, 1, 2999)]) {
+    const drawn = arcs(draw(parts));
+    assert.equal(drawn.length, parts.filter(({ bps }) => bps > 0).length);
+    drawn.forEach(({ start, length }, index) => {
+      const next = drawn[index + 1]?.start ?? WHOLE + 0.001;
+      assert.ok(length >= 40 && start + length <= next, JSON.stringify(drawn));
+    });
+  }
+});
+
+test("a review has no line for a part at zero, and its colours are the form's", () => {
+  const dom = JSDOM.fragment(renderToStaticMarkup(<AllocationDonut label="Token split" portions={portions(4500, 3000, 0, 2500)} settled />));
+  assert.deepEqual([...dom.querySelectorAll("dl > div")].map((row) => [row.textContent, row.querySelector("[data-shade]")!.getAttribute("data-shade")]),
+    [["Presale buyers45%", "public"], ["Pool30%", "pool"], ["Treasury25%", "orange"]]);
+});
+
 test("in a form the shares' own fields stand for the legend, each with its colour", () => {
   const dom = JSDOM.fragment(renderToStaticMarkup(
     <AllocationDonut label="Token split" note="90% of 100%" portions={portions(6000, 3000)}><AllocationDot other={1} tone="other" /><input aria-label="Presale buyers share" /></AllocationDonut>,

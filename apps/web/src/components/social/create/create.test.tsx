@@ -216,6 +216,16 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.match(raise, /<b class="[^"]*cr-me[^"]*">Holders<\/b><span class="[^"]*cr-wallet[^"]*">Daily rewards to eligible holders<\/span>/);
 });
 
+test("a raise split that leaves the pool nothing says so at once, with no check mark", () => {
+  const split = (bps: number) => section(view(ready({ draft: { ...filledSample(), raise_recipients: [{ ...filledSample().raise_recipients[0]!, bps }] }, step: "raise" })), "rsplit");
+  assert.match(split(9_799), /cr-total ok/);
+  assert.doesNotMatch(split(9_799), /No share left/);
+  for (const [bps, pill] of [[9_800, "Pool 0%"], [9_900, "101% of 100%"]] as const) {
+    assert.match(split(bps), /No share left for the pool/);
+    assert.match(split(bps), new RegExp(`cr-total bad[^>]*>${pill}<`));
+  }
+});
+
 test("steps map to the checked sections, and hashes (old section links included) open their step", () => {
   assert.equal(stepOf("token"), "token");
   assert.equal(stepOf("token", "tagline"), "details");
@@ -253,7 +263,8 @@ test("Launch exposes both timings without lifting limits and review shows the se
     assert.deepEqual([raise["Closes"], raise["Latest close"]], launch_when_filled ? ["At the target", "3 days after it opens"] : ["3 days after it opens", undefined]);
   }
   const lifted = view(ready({ draft: { ...filledSample(), launch_when_filled: true, lift: true }, step: "raise" }));
-  assert.doesNotMatch(lifted, /aria-label="Stop at the target"/);
+  const [stops = ""] = lifted.match(/<button[^>]*aria-label="Stop at the target"[^>]*>/) ?? [];
+  assert.ok(/ disabled/.test(stops) && stops.includes('aria-checked="true"'), `it stops there by itself, and its row keeps its place: ${stops}`);
   assert.match(lifted, /Stops at the target; the pool can launch once it fills\./);
 });
 

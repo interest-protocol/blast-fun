@@ -11,7 +11,7 @@ export function usePublishConfirmationToast() {
   const captureViewer = useCaptureViewerScope();
   const toast = useToast();
   const seen = useRef(new Set<string>());
-  // Kept over a paused publish: the message at its end names every swap it made.
+  // Kept over a paused publish: the message at its end names every swap it made, and none of a draft left behind.
   const swaps = useRef<string[]>([]);
 
   return useCallback(() => {
@@ -20,6 +20,7 @@ export function usePublishConfirmationToast() {
     return (step: "publish_coin" | "register_currency" | keyof typeof titles, digest: string, detail?: string) => {
       if (!sameViewer() || seen.current.has(digest)) return;
       seen.current.add(digest);
+      if (step === "publish_coin") swaps.current = [];
       if (detail) swaps.current.push(detail);
       if (step === "publish_coin" || step === "register_currency") return;
       const sub = swaps.current.splice(0).join(" · ");

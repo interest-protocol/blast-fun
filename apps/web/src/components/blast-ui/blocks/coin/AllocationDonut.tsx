@@ -30,20 +30,35 @@ const WHOLE = 10_000;
 /** The space between two arcs, and the least of an arc that still shows. */
 const GAP = 80;
 const LEAST_ARC = 40;
+const LEAST_PLACE = LEAST_ARC + GAP;
 
 /** A share's colour. `other` is the recipient's place among the recipients, so its colour stays as shares change. */
 const shadeOf = (tone: AllocationTone, other: number): string => (tone === "other" ? OTHER_SHADES[other % OTHER_SHADES.length]! : tone);
 
-/** Every share with its colour and its arc. Shares over 100% together shrink to fit; under 100% the rest stays empty. */
+const sum = (sizes: readonly number[]) => sizes.reduce((total, size) => total + size, 0);
+
+/**
+ * The room each share takes on the ring: its own size, or for a tiny one the least that shows, which the
+ * large ones give up. Over 100% together they shrink to fit; under 100% the rest stays empty.
+ */
+function places(shares: readonly number[]): readonly number[] {
+  const scale = WHOLE / Math.max(WHOLE, sum(shares));
+  const sizes = shares.map((share) => (share > 0 ? Math.max(share * scale, LEAST_PLACE) : 0));
+  const large = sum(sizes.filter((size) => size > LEAST_PLACE));
+  const kept = 1 - Math.max(0, sum(sizes) - WHOLE) / Math.max(large, 1);
+  return sizes.map((size) => (size > LEAST_PLACE ? size * kept : size));
+}
+
+/** Every share with its colour and its arc. */
 function drawn(portions: readonly AllocationPortion[]) {
   const shares = portions.map(({ bps }) => (Number.isFinite(bps) ? Math.max(bps, 0) : 0));
-  const scale = WHOLE / Math.max(WHOLE, shares.reduce((sum, share) => sum + share, 0));
+  const sizes = places(shares);
   let start = 0;
   let others = 0;
   return portions.map((portion, index) => {
-    const share = shares[index]! * scale;
-    const arc = { ...portion, share, start, shade: shadeOf(portion.tone, others), length: share === WHOLE ? WHOLE : Math.max(share - GAP, LEAST_ARC) };
-    start += share;
+    const size = sizes[index]!;
+    const arc = { ...portion, share: shares[index]!, start, shade: shadeOf(portion.tone, others), length: size === WHOLE ? WHOLE : Math.max(size - GAP, LEAST_ARC) };
+    start += size;
     if (portion.tone === "other") others += 1;
     return arc;
   });
@@ -58,14 +73,16 @@ export function AllocationDot({ tone, other = 0 }: Readonly<{ tone: AllocationTo
  * How something is split, as a ring with its largest share in the middle: a coin's supply, a raise or
  * its fees, on a coin's page, in a form as it is typed and on its review. Beside it stands what each
  * colour is, a part at zero too, so no line comes or goes while a creator types; or the shares' own
- * fields, each with its `AllocationDot`.
+ * fields, each with its `AllocationDot`. `settled`: nothing is typed any more, so a part at zero has no
+ * line, and the others keep the colour they had in the form.
  */
-export function AllocationDonut({ portions, label, note, children }: Readonly<{
+export function AllocationDonut({ portions, label, note, settled = false, children }: Readonly<{
   portions: readonly AllocationPortion[];
   /** Names the legend for assistive technology. */
   label: string;
   /** One line under the ring. */
   note?: ReactNode;
+  settled?: boolean;
   children?: ReactNode;
 }>) {
   const parts = drawn(portions);
@@ -85,7 +102,7 @@ export function AllocationDonut({ portions, label, note, children }: Readonly<{
         {note}
       </div>
       {children ? <div className={styles.fields}>{children}</div> : <dl aria-label={label} className={styles.legend}>
-        {parts.map(({ bps, key, label: words, name, shade, value }) => <div key={key}>
+        {(settled ? arcs : parts).map(({ bps, key, label: words, name, shade, value }) => <div key={key}>
           <dt><span aria-hidden="true" className={clsx(styles.dot, styles.share)} data-shade={shade} />{words ?? name}</dt>
           <dd>{value ?? pctText(bps)}</dd>
         </div>)}

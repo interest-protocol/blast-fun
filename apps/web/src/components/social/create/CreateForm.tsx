@@ -39,7 +39,7 @@ import { CheckIcon, CloseIcon, LockIcon, UploadIcon } from "#web/components/blas
 import { cx, createSlots } from "./cx";
 import { CoinAmount, CoinUnit, RaiseAmount, RaiseUnit } from "./amounts.tsx";
 import { feePortions, raisePortions, tokenPortions } from "./create-splits.ts";
-import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrMessage, CrSeg, CrSwitch, CrTotal, EitherText, FoldList, FoldSection, useFold, type Fold } from "./fields";
+import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrMessage, CrSeg, CrSwitch, CrTotal, EitherText, FoldList, FoldSection, OneOf, useFold, type Fold } from "./fields";
 import { liftsFromStart, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
 import { QuoteMark } from "./QuoteMark";
 import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvailable } from "./quote-coins";
@@ -322,6 +322,17 @@ function targetInDollars(state: CreateState): string {
   return `≈ ${usd(target * price, 0)} today`;
 }
 
+const TARGET_HELP = {
+  closes: "The sale closes when it reaches this.",
+  most: "It takes no more than this.",
+  over: "It can go over: everyone gets the same share, the rest back.",
+} as const;
+
+function targetHelp(draft: CreateDraft): string {
+  if (draft.launch_when_filled) return TARGET_HELP.closes;
+  return liftsFromStart(draft) && draft.lift_hard_cap ? TARGET_HELP.most : TARGET_HELP.over;
+}
+
 /** What is raised, from when and for how long. The contract fixes the window from the start: a scheduled one, else the publish. */
 function RaiseCard({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
@@ -335,7 +346,7 @@ function RaiseCard({ form }: Readonly<{ form: Form }>) {
         <CrField
           aside={targetInDollars(form.state)}
           error={<CrErr message={form.shown("target")} path="target" />}
-          help={<EitherText on={draft.launch_when_filled} yes="The sale closes when it reaches this." no={liftsFromStart(draft) && draft.lift_hard_cap ? "It takes no more than this." : "It can go over: everyone gets the same share, the rest back."} />}
+          help={<OneOf shown={targetHelp(draft)} texts={Object.values(TARGET_HELP)} />}
           htmlFor={`${ids}-target`}
           label="Target"
         >
@@ -437,6 +448,17 @@ function ReachLine({ draft, minimum, walletCount, noun }: Readonly<{ draft: Crea
   );
 }
 
+const STOPS_HELP = {
+  on: "Takes only what is left of the target; launches at the scheduled end.",
+  off: "It can go over the target; everyone gets the same share.",
+  always: "Always on for a sale that launches at the target.",
+} as const;
+
+function stopsHelp(draft: CreateDraft): string {
+  if (draft.launch_when_filled) return STOPS_HELP.always;
+  return draft.lift_hard_cap ? STOPS_HELP.on : STOPS_HELP.off;
+}
+
 function LiftLimits({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
   const { draft } = form.state;
@@ -466,15 +488,14 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
           <ReachLine draft={draft} minimum={draft.lift_min} noun="open slots" walletCount={Math.max(0, slots)} />
         </>
       ) : null}
-      {draft.launch_when_filled ? null : (
-        <div className={cx("cr-toggle-row plain")}>
-          <span className={cx("cr-toggle-text")}>
-            <b>Stop at the target</b>
-            <EitherText on={draft.lift_hard_cap} yes="Takes only what is left of the target; launches at the scheduled end." no="It can go over the target; everyone gets the same share." />
-          </span>
-          <CrSwitch checked={draft.lift_hard_cap} label="Stop at the target" onChange={(lift_hard_cap) => edit({ lift_hard_cap })} />
-        </div>
-      )}
+      {/* A sale that launches at the target stops there by itself: the row stays, so choosing it moves nothing. */}
+      <div className={cx("cr-toggle-row plain")}>
+        <span className={cx("cr-toggle-text")}>
+          <b>Stop at the target</b>
+          <OneOf shown={stopsHelp(draft)} texts={Object.values(STOPS_HELP)} />
+        </span>
+        <CrSwitch checked={draft.launch_when_filled || draft.lift_hard_cap} disabled={draft.launch_when_filled} label="Stop at the target" onChange={(lift_hard_cap) => edit({ lift_hard_cap })} />
+      </div>
     </div>
   );
 }
@@ -759,9 +780,9 @@ function RaiseSplitCard({ form }: Readonly<{ form: Form }>) {
   const fold = useCardFold(form, (section) => section === "rsplit");
   return (
     <FoldCard about={<>Who gets the <RaiseAmount amount={draft.target} draft={draft} /> target. Anything above it goes back to buyers.</>} fold={fold} id="rsplit" title="Raise split" value={`Pool ${pctText(Math.max(0, terms.lpBps))}, Blast ${pctText(fees.raise_bps)}${recipientsNote(draft.raise_recipients.length)}`}>
-      <AllocationDonut label="Raise split" note={<CrTotal bps={10_000 + Math.max(0, -terms.lpBps)} />} portions={raisePortions(form.state)}>
+      <AllocationDonut label="Raise split" note={terms.lpBps === 0 ? <span className={cx("cr-total bad")}>Pool 0%</span> : <CrTotal bps={10_000 + Math.max(0, -terms.lpBps)} />} portions={raisePortions(form.state)}>
         <div className={cx("cr-tiles")}>
-          <Tile amount={<RaiseAmount amount={terms.poolQuote} draft={draft} />} error={<CrErr message={form.shown("rsplit_total")} path="rsplit_total" />} label="Liquidity pool" locked note="Locked forever" tone="pool" value={<span className={cx("cr-tile-value")}>{pctText(Math.max(0, terms.lpBps))}</span>} />
+          <Tile amount={<RaiseAmount amount={terms.poolQuote} draft={draft} />} error={<CrErr message={terms.lpBps > 0 ? "" : "No share left for the pool"} path="rsplit_total" />} label="Liquidity pool" locked note="Locked forever" tone="pool" value={<span className={cx("cr-tile-value")}>{pctText(Math.max(0, terms.lpBps))}</span>} />
           <Tile amount={<RaiseAmount amount={(draft.target * fees.raise_bps) / 10_000} draft={draft} />} label="Blast" locked note="Only if the sale succeeds" tone="blast" value={<Locked text={pctText(fees.raise_bps)} />} />
         </div>
       </AllocationDonut>
@@ -907,7 +928,7 @@ function RaiseCoinField({ form }: Readonly<{ form: Form }>) {
   return (
     <CrField
       error={<CrErr message={form.shown("quote_type")} path="quote_type" />}
-      help={quotes.length === 0 ? `${quoteProblem} Reload to try again. Your draft is kept.` : quoteProblem ? "Choose an available raise coin. Amounts stay unchanged until you choose." : quoteRowHelp(quoteSymbol(draft))}
+      help={quotes.length === 0 ? `${quoteProblem} Reload to try again. Your draft is kept.` : <OneOf shown={quoteProblem ? "Choose another coin. Amounts stay as they are." : quoteRowHelp(quoteSymbol(draft))} texts={quotes.map(({ symbol }) => quoteRowHelp(quoteDisplaySymbol(symbol)))} />}
       label="Raised in"
     >
       {quotes.length === 1 && !quoteProblem ? (

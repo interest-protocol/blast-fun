@@ -485,7 +485,7 @@ test("an allowlist that cannot reach the target is stopped before the first sign
   const draft = { ...filled(), target: 50_000, eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };
   const reach = (target: number, over: Partial<CreateDraft> = {}, capped: CreateAllowlistSummary | null = list) => allowlistReachIssue({ ...draft, target, ...over }, capped)?.message;
   assert.equal(reach(50_000), undefined);
-  assert.equal(reach(50_001), "These wallets can only raise $50K");
+  assert.equal(reach(50_001), "The list only raises $50K");
   assert.equal(reach(50_001, { lift: true }), undefined, "anyone can join near the end");
   assert.equal(reach(50_001, { eligibility: "open" }), undefined);
   assert.equal(reach(50_001, {}, null), undefined);

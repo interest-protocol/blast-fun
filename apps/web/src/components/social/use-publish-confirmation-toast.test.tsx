@@ -30,4 +30,11 @@ test("a publish ends in one message, with every swap it made, however often it w
   resumed("create_presale", "presale");
   resumed("create_presale", "presale");
   assert.deepEqual(shown, [{ title: "Presale created", transaction: { digest: "presale", status: "confirmed" }, id: "publish:presale", sub: "Fee: 4.10 USDC → 2 SUI" }]);
+
+  // A draft left after its first step, then another one from the start.
+  capture()("publish_coin", "left", "Fee: 9 USDC → 4 SUI");
+  const next = capture();
+  next("publish_coin", "next");
+  next("create_presale", "sale");
+  assert.deepEqual(shown[1], { title: "Presale created", transaction: { digest: "sale", status: "confirmed" }, id: "publish:sale" });
 });

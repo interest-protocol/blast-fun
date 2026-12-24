@@ -22,10 +22,10 @@ export async function still(page: Page): Promise<void> {
   });
 }
 
-/** Remembers where everything in `root` stands, then names what no longer stands there. The text of a message itself is free to change. */
-async function places(root: Locator, compare: boolean): Promise<string[]> {
+/** Remembers where everything in `root` stands, then names what no longer stands there, down to `until`. The text of a message itself is free to change. */
+async function places(root: Locator, compare: boolean, until = Infinity): Promise<string[]> {
   await still(root.page());
-  return root.evaluate((form, compare) => {
+  return root.evaluate((form, { compare, until }) => {
     window.scrollTo(0, 0);
     const store = window as unknown as { __places?: readonly Place[] };
     const boxOf = (node: Element) => {
@@ -40,9 +40,10 @@ async function places(root: Locator, compare: boolean): Promise<string[]> {
       return [];
     }
     return store.__places!
-      .filter(({ node, box }) => node.isConnected && boxOf(node).some((value, index) => Math.abs(value - box[index]!) > 0.5))
+      .filter(({ node, box }) => node.isConnected && box[0]! + box[1]! <= (until ?? Infinity) && boxOf(node).some((value, index) => Math.abs(value - box[index]!) > 0.5))
       .map(({ node, box }) => `${node.tagName.toLowerCase()}.${node.className} [${node.getAttribute("data-f") ?? node.textContent?.slice(0, 40)}] ${box.map(Math.round)} is now ${boxOf(node).map(Math.round)}`);
-  }, compare);
+    // Infinity does not cross into the page.
+  }, { compare, until: Number.isFinite(until) ? until : null });
 }
 
 export const field = (root: Locator, path: string) => root.locator(`input[data-f="${path}"], textarea[data-f="${path}"]`);
@@ -56,8 +57,18 @@ async function type(root: Locator, path: string, value: string): Promise<void> {
 /** Presses what `press` names and expects the rest of `root` to stay where it is. */
 export async function pressStays(root: Locator, name: string, press: Locator): Promise<void> {
   await places(root, false);
+  assert.equal(await press.getAttribute("aria-checked"), "false", `${name} is not chosen yet, or pressing it proves nothing`);
   await press.click();
   assert.deepEqual((await places(root, true)).slice(0, 5), [], `${name} moves the page`);
+}
+
+/** Presses a choice that swaps the fields under it: it and everything above it stay where they are. */
+export async function pressHolds(root: Locator, name: string, press: Locator): Promise<void> {
+  await places(root, false);
+  const until = await press.evaluate((node) => node.getBoundingClientRect().bottom + scrollY);
+  await press.click();
+  assert.equal(await press.getAttribute("aria-checked"), "true", `${name} is chosen`);
+  assert.deepEqual((await places(root, true, until + 1)).slice(0, 5), [], `${name} moves what is above it`);
 }
 
 /**
