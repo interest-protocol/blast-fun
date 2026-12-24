@@ -7,6 +7,9 @@ The [private Telegram pilot](agents/telegram/README.md) covers pairing, paper tr
 [signed market events](agents/telegram/FEED.md) and [Aftermath route coverage](agents/telegram/AFTERMATH.md).
 The pilot is disabled by default.
 
+To list a coin, add one entry to `deploy/coins.mainnet.toml` in blast-infra. No coin is written in this repository:
+every server and page reads that list ([coin-catalog.ts](packages/core/src/modules/social/coins/coin-catalog.ts)).
+
 ## Start locally
 
 Use Node 24.18 or newer within Node 24 and npm 12.0.2 or newer within npm 12.

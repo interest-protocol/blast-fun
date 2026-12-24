@@ -65,8 +65,7 @@ export async function changeSigner(status: LinkStatus, signal: AbortSignal, sdk:
   const offer = autoOffer(status);
   const userId = sdk.user()?.id;
   if (!offer || !userId) throw Error("Session unavailable");
-  const key = await loadPrivyKey();
-  const user = await sdk.refreshUser();
+  const [key, user] = await Promise.all([loadPrivyKey(), sdk.refreshUser()]);
   const primaryId = verifyWallets(key, user, userId, status.address, offer);
   const api = telegramClient(sdk.getAccessToken, signal);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -36,6 +36,11 @@ export type ToastOptions = Readonly<{
   action?: Readonly<{ label: string; onClick: () => void }>;
   /** Milliseconds before it closes on its own, for an offer that must expire (an Undo); otherwise the tone decides. */
   life?: number;
+  /**
+   * Called once when this toast is on the page, and within a second when it never gets there (replaced, closed,
+   * no region). A control that is busy until its result shows lets go here.
+   */
+  onShown?: () => void;
 }>;
 
 export type ShowToast = (title: string, options?: ToastOptions) => void;
@@ -106,6 +111,12 @@ function ToastGlyph({ tone, transaction }: ToastOptions) {
   return <span className={styles.tick}><CheckIcon /></span>;
 }
 
+/** Reports that the toast is on the page; one that takes the place of another has its own `onShown`, so it reports too. */
+function ReportShown({ onShown }: Readonly<{ onShown: () => void }>) {
+  useEffect(onShown, [onShown]);
+  return null;
+}
+
 /** Shared feedback with an error icon and recovery action when requested. */
 export function ToastBody({
   id,
@@ -117,14 +128,17 @@ export function ToastBody({
     sonner.dismiss(id);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   };
+  const report = options.onShown ? <ReportShown onShown={options.onShown} /> : null;
   if (options.tone === "pending") {
     return <>
+      {report}
       <LoadingIndicator label={title} />
       <span aria-hidden="true" className={styles.text}><b>{title}</b></span>
     </>;
   }
   return (
     <>
+      {report}
       <ToastGlyph {...options} />
       <span className={styles.text}>
         <b>{toastCopy(options.titleContent ?? title)}</b>
