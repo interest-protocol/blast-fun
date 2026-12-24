@@ -645,7 +645,7 @@ for (const side of ["buy", "sell"] as const) {
       }
       const request = await wallet.next(15_000);
       await wallet.approve();
-      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought AUG/ : /Sold .*AUG/, request);
+      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought\s+AUG/ : /Sold .*AUG/, request);
       assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
       await assertEventually(() => waiting, "the balance is on its way");
       assert.equal(await sell.isEnabled(), true, "Sell stays through the refresh");
@@ -979,7 +979,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   const request = await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   await home.wallet.approve();
-  const receipt = await expectTradeReceipt(home.page, /Bought AUG/, request);
+  const receipt = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
   assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
 });
 

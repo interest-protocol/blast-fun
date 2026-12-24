@@ -446,7 +446,7 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   await dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  await expectTradeReceipt(page, /Buying MOON/, request);
+  await expectTradeReceipt(page, /Buying\s+MOON/, request);
   await dialog.getByRole("button", { name: "Status unknown", exact: true }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });
