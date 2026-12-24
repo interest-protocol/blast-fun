@@ -13,7 +13,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 
 import { homeCoinKey } from "../coin-home/home-model.ts";
-import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
+import { newerHomePrice, streamsPrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
 import { rowPool, statKey } from "./app-home-live";
@@ -39,7 +39,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
     ? rows.filter((row) => settled.has(statKey(row.coin_type))) : rows, [follow, rows, settled]);
   const all = useMemo(() => new Set(active.map((row) => statKey(row.coin_type))), [active]);
   const pools = useMemo(() => followingPools(active, all), [active, all]);
-  const { stats, poolStates } = usePoolStats(pools);
+  const { stats, poolStates, priced } = usePoolStats(pools);
   const trades = useHomeTrades(rows, rows.length > 0, tradeHistory);
   const prices = useHomePrices(active as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade, MARKET_STREAM_BUDGET.maxSetPriceCoins);
   /** A row's live figures over the list's window, or over `over` (Trending's second change column). */
@@ -50,6 +50,8 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
     window: over,
     // Each row by its own pool: a recovering pool's retained figures read "old" while the rest stay live.
     feedLive: poolLive(poolStates, rowPool(coin)),
+    // A graduated coin's price can come from the price stream alone.
+    priceLive: streamsPrice(prices, coin) || priced.has(rowPool(coin) ?? ""),
     nowMs,
   });
   // Whether these rows' pools are all delivering right now, which is the only state a figure may

@@ -1,6 +1,7 @@
 import { keepLists } from "#web/components/blast-ui/list-restoration.ts";
 
-const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
+/** Whether Back leaves the board and nothing else. */
+export const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
 
 /**
  * The board lies on top of Home in the browser's history, so the phone's Back leaves only the board (`left`). Home never

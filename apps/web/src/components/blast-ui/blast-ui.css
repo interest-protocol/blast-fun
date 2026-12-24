@@ -1678,8 +1678,9 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 [data-blast-ui][data-applied-palette] header a[aria-label="Blast home"] svg path {
   fill: var(--pink);
 }
-/* Where it opens the Snowflake board (`BoardDoor`), a held helmet is no link to preview, drag or select. */
-html[data-opens-board] [data-board-door] { -webkit-touch-callout: none; -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
+/* Where it opens the Snowflake board (`BoardDoor`), a held helmet is no link to preview, drag or select, and a finger
+   that slips while the board loads does not scroll the page instead. */
+html[data-opens-board] [data-board-door] { touch-action: none; -webkit-touch-callout: none; -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
 [data-blast-ui][data-applied-palette] .k-vb {
   background-color: var(--picker-accent);
 }

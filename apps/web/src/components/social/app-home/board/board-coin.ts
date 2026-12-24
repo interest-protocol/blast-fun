@@ -32,7 +32,9 @@ type CurveLook = Readonly<{ shown: number | null; money: number | null; bps: num
  * still in the curve a price too, so a coin with $82 in it can show a cap of $4.3M. Those do not count here.
  *
  * Nobody says how much virtual money a curve has, but a default one's is known, and the shown cap tells whether this is
- * one: shown × share = (virtual + money)² / virtual. Null for a curve somebody set up their own way.
+ * one: shown × share = (virtual + money)² / virtual. Null for a curve somebody set up their own way. Such a curve can
+ * pass for a default one while it fills past the one point where both show the same cap. Nothing a coin sends tells
+ * them apart there, and this is then less than 3 times the real cap.
  */
 export function realCapUsd({ shown, money, bps }: CurveLook, { virtual, share }: CurveShape): number | null {
   if (money === 0) return 0;
@@ -80,6 +82,11 @@ export function soldOut({ balance }: Pick<PortfolioCoin, "balance">, { held, rea
 export const waits = (blocked: string): BuyModeSide => ({ steps: [], covered: 0, blocked, send: () => undefined });
 /** No trade goes at a price that stands still. */
 export const PRICES_STOPPED = waits("Prices are not live");
+
+/** Whether nobody says what the coin costs now: its own feed stopped, or a graduated coin's price was taken back. A curve always has a price. */
+export function priceStopped(row: AppHomeCoin, { stopped, priceUsd, marketCapUsd }: LiveFigures): boolean {
+  return stopped === true || (isDexMarket(row) && priceUsd === null && marketCapUsd === null);
+}
 
 const DAY_HOURS = 24;
 

@@ -327,7 +327,7 @@ export type LiveFigures = Readonly<{
   asOfMs: number | null;
   /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
   health?: TraderHealth;
-  /** The coin's live feed is not running: these can be old. */
+  /** The coin's live feed is not running, or has no price for it: these can be old. Only the board asks. */
   stopped?: true;
 }>;
 
@@ -344,6 +344,8 @@ export type LiveInputs = Readonly<{
   window?: HomeTrendingWindow;
   /** False while the live feed is stale or down: held holder shares then say they are old. */
   feedLive?: boolean;
+  /** False while nothing live says what the coin costs: its feed has not reported yet, or its newest trade has no price. */
+  priceLive?: boolean;
   nowMs?: number;
   rank?: Readonly<{ window: TrendingWindow; clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
 }>;
@@ -568,7 +570,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   return {
     ...figures, ...(quiet && { quiet }), ...holderFigures(row, live),
     ...volume, ...(untraded && { volume: volumeFigure("24h", { usd: "0", usd_complete: true }, row.activity.scope), untraded }),
-    recentVolume, health, ...(stopped && { stopped }),
+    recentVolume, health, ...((stopped || live.priceLive === false) && { stopped: true as const }),
   };
 }
 

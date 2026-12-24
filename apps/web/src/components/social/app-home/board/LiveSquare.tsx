@@ -22,7 +22,7 @@ import { rowBuy, rowSell, type RowBuy } from "../phone-home-model.ts";
 import type { Portfolio } from "../portfolio/index.ts";
 import { useCoinBuy, type QuickBuys } from "../use-home-controller.ts";
 import type { QuickBuyTap } from "../use-quick-buy.tsx";
-import { PRICES_STOPPED, type BoardWorth } from "./board-coin.ts";
+import { PRICES_STOPPED, priceStopped, type BoardWorth } from "./board-coin.ts";
 
 /** One coin on the board as Home's lists, the live feed and your wallet have it now. */
 export type BoardRow = Readonly<{
@@ -68,7 +68,7 @@ function tradesOf({ row, held, figures }: BoardRow, view: HomeCoinView, buy: Row
     held: held !== undefined,
   };
   const both = (side: BuyModeSide): BuyModeCoin => ({ ...coin, terms: "", buy: side, sell: side });
-  const instead = trading.instead ?? (figures.stopped && PRICES_STOPPED);
+  const instead = trading.instead ?? (priceStopped(row, figures) && PRICES_STOPPED);
   if (instead) return both(instead);
   if (wallet === null) return both({ steps: ["Reconnect wallet"], covered: 1, send: () => { if (buy) tap(buy, view); } });
   return coin;

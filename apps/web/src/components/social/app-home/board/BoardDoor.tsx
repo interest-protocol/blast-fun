@@ -6,7 +6,7 @@ import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 
 import { boardKey } from "./board-key.ts";
-import { layBoard, liftBoard } from "./board-step.ts";
+import { layBoard, liftBoard, onTop } from "./board-step.ts";
 import type { BoardScreen, BoardScreenProps } from "./BoardScreen.tsx";
 
 /** How long the helmet is held. */
@@ -79,7 +79,12 @@ export function BoardDoor(props: Omit<BoardScreenProps, "onGone" | "openedMs">) 
       if (hold && event.timeStamp - hold.at >= HOLD_MS) full();
       else drop();
     }, options);
-    for (const lost of ["pointercancel", "blur"]) window.addEventListener(lost, drop, options);
+    window.addEventListener("blur", drop, options);
+    // The phone took the finger away, so the lift that makes the step for Back never comes: a board still on its way stays away.
+    window.addEventListener("pointercancel", (event) => {
+      drop();
+      if (held && event.isPrimary && !onTop()) end();
+    }, options);
     // The browser's own menu for a held link would take the finger away.
     window.addEventListener("contextmenu", (event) => {
       if ((hold || held) && onDoor(event)) event.preventDefault();

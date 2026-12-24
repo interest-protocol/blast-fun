@@ -26,8 +26,8 @@ const TRADING: Square["trading"] = {
 };
 
 /** The square as it is drawn: its words, and what its two buttons do. */
-function square(figures: LiveFigures, { worth = null, ...trading }: Partial<Square["trading"]> & Partial<Pick<Square["coin"], "worth">> = {}) {
-  const coin = { row, column: "new", figures, worth, rank: {} } as unknown as Square["coin"];
+function square(figures: LiveFigures, { worth = null, row: coinRow = row, ...trading }: Partial<Square["trading"]> & Partial<Pick<Square["coin"], "row" | "worth">> = {}) {
+  const coin = { row: coinRow, column: "new", figures, worth, rank: {} } as unknown as Square["coin"];
   const html = renderToStaticMarkup(<LiveSquare coin={coin} h={200} hidden={false} pop={null} trading={{ ...TRADING, ...trading }} w={200} />);
   const [words = "", ...buttons] = html.split("<button");
   return {
@@ -42,6 +42,17 @@ test("a coin whose own prices stopped takes no trade on either side, while the o
   assert.deepEqual(square(STOPPED).buttons, waiting);
   assert.deepEqual(square(STOPPED, { wallet: null }).buttons, waiting, "nor with a wallet to find again");
   assert.equal(square(STOPPED, { instead: waits("Reading your balance") }).buttons[0], "Buy CAT: Reading your balance, off");
+});
+
+test("a graduated coin whose price was taken back takes no trade, and one on its curve always has a price", () => {
+  const graduated = { ...row, venue: "bluefin", lifecycle: "migrated", tradable: true, curve: null, progress_bps: 10_000 } as unknown as AppHomeCoin;
+  const buttons = (coin: AppHomeCoin, price?: null, over = {}) => square(liveFigures(coin, { nowMs: NOW, price }), { row: coin, ...over }).buttons;
+  const trades = ["Buy 1 SUI, CAT", "Sell 25%, CAT"], waiting = ["Buy CAT: Prices are not live, off", "Sell CAT: Prices are not live, off"];
+  assert.deepEqual(buttons(graduated), trades);
+  assert.deepEqual(buttons(graduated, null), waiting);
+  assert.deepEqual(buttons(graduated, null, { wallet: null }), waiting, "nor with a wallet to find again");
+  assert.deepEqual(buttons({ ...graduated, market_cap_usd: null }), trades, "a price without a market cap is a price");
+  assert.deepEqual(buttons({ ...row, price_usd: null, market_cap_usd: null }), trades);
 });
 
 test("the money in a curve never passes for a market cap, and what nobody knows is no figure", () => {

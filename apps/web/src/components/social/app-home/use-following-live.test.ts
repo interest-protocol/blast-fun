@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { poolFeed, poolLive } from "./use-following-live.ts";
+import { poolFeed, poolLive, unpricedPools } from "./use-following-live.ts";
 
 test("one pool the relay cannot serve does not mark the Following rows old", () => {
   const report = poolFeed();
@@ -23,4 +23,15 @@ test("a row's figures read old by its own pool: a recovering pool's held figures
   assert.equal(poolLive(states, null), true, "a row with no pool has no held figures");
   const report = poolFeed();
   assert.equal(report("b", "recovering"), true, "the feed as a whole stays live meanwhile");
+});
+
+test("the newest word on a pool says whether its newest trade has a price", () => {
+  const hear = unpricedPools();
+  const none = hear("a", 10, true);
+  assert.deepEqual([...none], []);
+  assert.deepEqual([...hear("a", 12, false)], ["a"]);
+  assert.deepEqual([...hear("a", 11, true)], ["a"], "figures from before that trade do not undo it");
+  assert.deepEqual([...hear("b", 11, true)], ["a"], "nor does another pool");
+  assert.deepEqual([...hear("a", 12, true)], []);
+  assert.equal(hear("a", 13, true), hear("b", 14, true), "nothing changed, so nothing is drawn again");
 });

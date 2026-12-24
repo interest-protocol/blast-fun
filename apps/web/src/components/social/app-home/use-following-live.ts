@@ -34,6 +34,25 @@ export function poolLive(states: ReadonlyMap<string, MarketStreamState>, pool: s
 }
 
 /**
+ * The pools whose newest trade has no price in dollars, after each word on one: its fence's, or its figures'. A new
+ * listener can get figures older than the fence, which then knows better. A quiet pool sends none: its price is the read's.
+ */
+export function unpricedPools(): (pool: string, checkpoint: number, priced: boolean) => ReadonlySet<string> {
+  const heard = new Map<string, number>();
+  let unpriced: ReadonlySet<string> = new Set();
+  return (pool, checkpoint, priced) => {
+    if (checkpoint < (heard.get(pool) ?? 0)) return unpriced;
+    heard.set(pool, checkpoint);
+    if (unpriced.has(pool) !== priced) return unpriced;
+    const next = new Set(unpriced);
+    if (priced) next.delete(pool);
+    else next.add(pool);
+    unpriced = next;
+    return unpriced;
+  };
+}
+
+/**
  * Live `coin_stats` for the given pools (the Trending or Following rows in view), through
  * the tab's one market socket. An empty list subscribes to nothing.
  */
@@ -43,12 +62,15 @@ export function usePoolStats(pools: readonly string[]): Readonly<{
   feedLive: boolean;
   /** Each pool's own state, for its rows' "old" (`poolLive`). */
   poolStates: ReadonlyMap<string, MarketStreamState>;
+  /** The pools whose price is live: each says so itself, and its newest trade has one. */
+  priced: ReadonlySet<string>;
 }> {
   const key = pools.join(",");
   const [stats, setStats] = useState<ReadonlyMap<string, LiveStat>>(() => new Map());
   // Until the pools report, the figures are the read's own, which are not held from a stopped feed.
   const [feedLive, setFeedLive] = useState(true);
   const [poolStates, setPoolStates] = useState<ReadonlyMap<string, MarketStreamState>>(() => new Map());
+  const [unpriced, setUnpriced] = useState<ReadonlySet<string>>(() => new Set());
   // Outlives subscriptions, so a resubscribed pool's frame keeps the holders and progress already carried.
   const latestRef = useRef(new Map<string, LiveStat>());
   useEffect(() => {
@@ -57,6 +79,7 @@ export function usePoolStats(pools: readonly string[]): Readonly<{
     const latest = latestRef.current;
     let timer: number | null = null;
     const report = poolFeed();
+    const hear = unpricedPools();
     const subscription = hub.subscribe({
       pools: key.split(","),
       expected: null,
@@ -66,7 +89,11 @@ export function usePoolStats(pools: readonly string[]): Readonly<{
           setFeedLive(report(pool, state));
           setPoolStates((current) => current.get(pool) === state ? current : new Map(current).set(pool, state));
         },
+        fence: (pool, checkpoint, { priceMissing }) => setUnpriced(hear(pool, checkpoint, !priceMissing)),
         stats: (frame) => {
+          // Without a market cap in dollars the row keeps the last one (`mergeStat`). A frame without market figures says nothing.
+          const cap = frame.market === null ? null : frame.market?.market_cap_usd;
+          if (cap !== undefined) setUnpriced(hear(frame.pool_key, frame.checkpoint, Number(cap) > 0));
           const at = statKey(frame.coin);
           latest.set(at, mergeStat(latest.get(at), frame));
           if (timer === null) timer = window.setTimeout(() => {
@@ -87,5 +114,6 @@ export function usePoolStats(pools: readonly string[]): Readonly<{
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [key]);
-  return { stats, feedLive, poolStates };
+  const priced = new Set(pools.filter((pool) => poolStates.get(pool) === "live" && !unpriced.has(pool)));
+  return { stats, feedLive, poolStates, priced };
 }

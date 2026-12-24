@@ -99,6 +99,13 @@ export function observeFrame(
   return changed ? next : previous;
 }
 
+/** Whether the last the stream said of a coin is a price, and it still stands. */
+export function streamsPrice(latest: ReadonlyMap<string, Observation>, coin: Pick<HomeCoin, "coin_type">): boolean {
+  const type = coinKey(coin.coin_type);
+  const price = type ? latest.get(type) : undefined;
+  return price !== undefined && !("removed" in price || "lapsed" in price);
+}
+
 /** A timestamp tie can only be broken by the market watermark read alongside the HTTP price. */
 export function newerHomePrice(
   latest: ReadonlyMap<string, Observation>,

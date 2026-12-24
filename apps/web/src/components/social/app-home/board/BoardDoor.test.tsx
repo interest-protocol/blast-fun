@@ -25,7 +25,9 @@ registerHooks({
   },
 });
 const { BoardDoor } = await import("./BoardDoor.tsx");
-Object.defineProperty(window.navigator, "userActivation", { configurable: true, value: { isActive: true } });
+/** A mouse and a key count as a press at once, a finger only when it lifts. */
+const activation = { isActive: true };
+Object.defineProperty(window.navigator, "userActivation", { configurable: true, value: activation });
 const onTop = () => Boolean((window.history.state as { board?: boolean } | null)?.board);
 
 /** Home's header with its helmet, and the door. The hold ends only when the test says so. */
@@ -133,6 +135,29 @@ test("Back while the board loads stays on Home, and nothing opens after it", asy
   assert.equal(screen(), null);
   await key(page);
   await opened();
+});
+
+test("a finger that the phone takes away while the board loads opens nothing: no lift made a step for Back", async (t) => {
+  const { fire, held, helmet, screen } = await home(t);
+  activation.isActive = false;
+  t.after(() => { activation.isActive = true; });
+  const holdAndLose = async (isPrimary: boolean) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    file.arrives = promise;
+    await fire(helmet, "pointerdown");
+    await held();
+    await fire(helmet, "pointercancel", { isPrimary });
+    await act(async () => {
+      resolve();
+      await import(file.url);
+    });
+    return screen();
+  };
+  assert.equal(await holdAndLose(true), null);
+  assert.notEqual(await holdAndLose(false), null, "it was another finger");
+  assert.equal(onTop(), false, "Safari's Back would pass over a step made now");
+  await fire(helmet, "pointerup");
+  assert.equal(onTop(), true);
 });
 
 test("a board that does not load says so, leaves Home where it was, and can be asked for again", async (t) => {
