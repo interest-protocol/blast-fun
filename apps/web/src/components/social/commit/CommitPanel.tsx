@@ -103,6 +103,7 @@ const BUSY_LABEL: Readonly<Record<CommitPhase, string>> = {
   preparing: "Preparing your buy…",
   signing: "Confirm in your wallet",
   executing: "Buying…",
+  checking: "Checking your last buy",
 };
 
 function whyValidationMessage(why: string): string | null {

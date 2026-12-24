@@ -229,7 +229,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const captureViewer = useCaptureViewerScope();
   const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
     [api, captureViewer, queries, walletScope]);
-  const { sale, wallet, facts, walletCoinsState } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
+  const { sale, wallet, facts, walletCoinsState, readAgain } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
   // Read only by the open dialog, so with none open the app shell has no clock redrawing it.
   const nowMs = useCommitClock(dialog.kind !== "none");
 
@@ -294,6 +294,9 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
       onConfirmed() {
         if (currentDialog.current === dialog) close(true);
       },
+    }).then((sent) => {
+      if (sent.ok && sent.pending) readAgain();
+      return sent;
     });
   };
 
@@ -587,6 +590,7 @@ function useCommitDialogRead(dialogSaleId: string | null, api: SocialApiOptions,
   const scope = viewer.signedIn && !viewer.sessionPending ? walletIdentityScope(viewer) : null;
   const [saleRead, setSaleRead] = useState<Readonly<{ presaleId: string; state: SaleState }> | null>(null);
   const [privateRead, setPrivateRead] = useState<Readonly<{ scope: string; presaleId: string; wallet: SocialWallet | null; facts: ViewerFacts }> | null>(null);
+  const [reads, setReads] = useState(0);
   useEffect(() => {
     if (!dialogSaleId) return;
     const controller = new AbortController();
@@ -597,7 +601,8 @@ function useCommitDialogRead(dialogSaleId: string | null, api: SocialApiOptions,
       const read = await sharedCommitSale(queries, api, dialogSaleId);
       if (cancelled) return;
       if (read.status !== "ok") {
-        setSaleRead({ presaleId: dialogSaleId, state: { status: "error" } });
+        // A sale already on screen stays there, with what the form says about the last buy.
+        setSaleRead((last) => last?.presaleId === dialogSaleId && last.state.status === "ready" ? last : { presaleId: dialogSaleId, state: { status: "error" } });
         return;
       }
       setSaleRead({ presaleId: dialogSaleId, state: { status: "ready", detail: read.body } });
@@ -608,12 +613,12 @@ function useCommitDialogRead(dialogSaleId: string | null, api: SocialApiOptions,
       setPrivateRead({ scope, presaleId: dialogSaleId, wallet: walletRead, facts: nextFacts });
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [dialogSaleId, api, queries, readIdentity, scope]);
+  }, [dialogSaleId, api, queries, readIdentity, reads, scope]);
 
   const sale: SaleState = saleRead?.presaleId === dialogSaleId && saleRead !== null ? saleRead.state : { status: "loading" };
   const ownRead = scope !== null && privateRead?.scope === scope && privateRead.presaleId === dialogSaleId ? privateRead : null;
   const walletCoinsState: "loading" | "ready" | "unavailable" = viewer.sessionPending || (scope !== null && ownRead === null) ? "loading" : ownRead?.wallet?.address ? "ready" : "unavailable";
-  return { sale, wallet: ownRead?.wallet ?? null, facts: ownRead?.facts ?? NO_FACTS, walletCoinsState };
+  return { sale, wallet: ownRead?.wallet ?? null, facts: ownRead?.facts ?? NO_FACTS, walletCoinsState, readAgain: () => setReads((count) => count + 1) };
 }
 
 function isCommitOpen(dialog: Dialog, detail: CommitSaleRead | null): boolean {

@@ -1,5 +1,6 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
@@ -12,7 +13,10 @@ import {
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
+import { followTrade, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import {
+  createMainnetClient,
   requestSponsorship,
   sendSponsored,
   signExactly,
@@ -65,7 +69,8 @@ import { registerIntentWithin, requestCommitBuild, type IntentRequest } from "./
  */
 export type CommitSigner = TransactionSigner;
 
-export type CommitPhase = "preparing" | "signing" | "executing";
+/** `checking`: it was sent and the answer got lost, so Sui is asked how it ended. */
+export type CommitPhase = "preparing" | "signing" | "executing" | "checking";
 
 export type CommitRequest = Readonly<{
   presaleId: string;
@@ -97,6 +102,8 @@ export type CommitDependencies = Readonly<{
   onPhase?: (phase: CommitPhase) => void;
   /** Called with the digest the moment it exists, before the intent and the execute. */
   onDigest?: (digest: string) => void;
+  /** Mainnet, asked only about a buy whose answer got lost. */
+  client?: () => ClientWithCoreApi;
 }>;
 
 export type CommitResult =
@@ -187,6 +194,16 @@ function buildFailure(built: Exclude<ApiResult<unknown>, { status: "ok" }>): Com
   return { status: "failed", message: commitBuildRefusalMessage(built), digest: null, ...(code && { code }) };
 }
 
+/** How long the button waits for a buy whose answer got lost. */
+const LOST_ANSWER_MS = 30_000;
+
+/** Looks on Sui itself for a buy that was sent and never answered, so nobody pays twice for one that landed. */
+function findLostBuy({ api, onPhase, client = createMainnetClient }: CommitDependencies, digest: string): Promise<TradeSettlement> {
+  onPhase?.("checking");
+  const sui = client();
+  return followTrade(() => readTradeSettlement(sui, digest), () => !api.signal?.aborted, LOST_ANSWER_MS);
+}
+
 export async function runCommit(deps: CommitDependencies, request: CommitRequest): Promise<CommitResult> {
   const blockers = deps.blockers ?? [];
   // Checked again here, not only when the dialog opened: a manifest can stop
@@ -261,16 +278,19 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   deps.onPhase?.("executing");
   const sent = await sendSponsored(deps.api, reservation.reservation_id, signed.signature);
   if (sent.status === "refused") return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
-  switch (sent.executed) {
-    case "unknown":
+  const ended = sent.executed === "unknown" ? await findLostBuy(deps, digest) : sent.executed;
+  switch (ended) {
+    case "pending":
       return {
         status: "pending",
-        message: diagnosticMessage(`Blast could not confirm your blast. Check ${digest} on Sui before blasting again.`, { code: "execution_unconfirmed", requestId: sent.requestId }),
+        message: diagnosticMessage("We couldn’t confirm your last buy. Check your activity first.", { code: "execution_unconfirmed", requestId: sent.requestId }),
         digest,
       };
     case "failure":
-      return { status: "failed", message: diagnosticMessage("The blast failed on Sui. Your coins did not move.", { code: "execution_failed" }), digest };
+    case "failed":
+      return { status: "failed", message: diagnosticMessage("The buy failed on Sui. Your coins did not move.", { code: "execution_failed" }), digest };
     case "success":
+    case "confirmed":
       return { status: "sent", digest, amount: order.amount, why: recorded?.why ?? null, registered: recorded !== null };
   }
 }
