@@ -9,8 +9,8 @@ npm run --silent generate:relay-routes -w @blast/web
 npm run --silent generate:site-theme-colors -w @blast/web
 # The list of unlinked documents, without those the joined tree removed or links. A stored copy would itself name each one.
 node -e '
-const fs = require("node:fs"), list = "scripts/eslint/docs-unreachable-ledger.json", linked = "apps/backend-api/real-reader-verification.md";
-const left = JSON.parse(fs.readFileSync(list, "utf8")).filter((file) => file !== linked && fs.existsSync(file));
+const fs = require("node:fs"), list = "scripts/eslint/docs-unreachable-ledger.json", linked = ["apps/backend-api/real-reader-verification.md", "packages/core/src/modules/social/referrals/README.md"];
+const left = JSON.parse(fs.readFileSync(list, "utf8")).filter((file) => !linked.includes(file) && fs.existsSync(file));
 fs.writeFileSync(list, JSON.stringify(left, null, 2) + "\n");'
 git add -u
 git diff --cached --quiet && exit 0
