@@ -1263,7 +1263,7 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.ok(legacy.coins.some(coin => coin.dex_swaps?.count === 0));
     const community = await readDay("&limit=50&community_only=1");
     assert.ok(legacy.coins.some(coin => coin.coin_type === bitcoin.coinType));
-    const excluded = new Set<string>(TRACKED.filter(c => c.category !== "Community" && c.category !== "Legacy").map(c => c.coinType));
+    const excluded = new Set<string>(TRACKED.filter(c => c.category !== "Community" && c.category !== "Legacy" && !c.verifiedCommunity).map(c => c.coinType));
     const expected = legacy.coins.filter(coin => !excluded.has(coin.coin_type));
     assert.deepEqual(community.coins, expected);
     assert.ok(community.total < legacy.total && community.total === expected.length);

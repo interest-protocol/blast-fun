@@ -40,9 +40,9 @@ test("a process that has read no list refuses to answer, and never says a coin i
 });
 
 test("a coin is found by its exact type, also when the address is written short", () => {
-  assert.equal(coreCoin("0xb1::brook::BROOK")?.decimals, 6);
+  assert.equal(coreCoin(listedType("BROOK"))?.decimals, 6);
   assert.equal(coreCoin("0x2::sui::SUI")?.symbol, "SUI");
-  assert.equal(coreCoin("0xb1::brook::Brook"), undefined);
+  assert.equal(coreCoin(listedType("BROOK").replace("::BROOK", "::Brook")), undefined);
   assert.equal(coreCoin("0xb9::brook::BROOK"), undefined);
   assert.equal(coreCoin("not a type"), undefined);
 });

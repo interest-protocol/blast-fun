@@ -15,7 +15,7 @@ const { body, changedRecipients } = normalizeRecipientDraftV1(decodedBody);
 ```
 
 The normalizer has no I/O. The separate explicit `recover.ts` CLI reads one
-operator-selected export and exclusively creates a private recovery file. There
+operator-selected export and a saved coin list, and exclusively creates a private recovery file. There
 is no database connection, environment loading or application apply action.
 The caller retains responsibility for raw input,
 authorized scope, size bounds, serialization and protected output handling.
@@ -37,13 +37,16 @@ the helper never mutates its input. Callers must not mutate shared values while
 using either body. JSON whitespace, key formatting and an original raw string
 are outside this decoded-body API; retain those separately when needed.
 
+A draft names the coin it raises, and the code holds no coin list. First save the answer of
+`https://blast.fun/api/social/coins/listed` as a file: the CLI makes no request itself.
+
 To prepare a retained guest export for canonical import, run from the repository
 root with a **new** output path:
 
 ```sh
 node --no-warnings --import ./scripts/test-tsx-hooks.mjs \
   --experimental-strip-types scripts/migrations/recipient-draft-v1/recover.ts \
-  /private/blast-retained-draft.json /private/blast-recovered-draft.json
+  /private/blast-retained-draft.json /private/blast-recovered-draft.json /private/blast-coins.json
 ```
 
 The CLI accepts at most 1 MiB of strict UTF-8 JSON, retains the input, refuses

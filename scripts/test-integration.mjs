@@ -29,6 +29,7 @@ const SETUP = [
   ["packages/core/src/lib/web-security/redis-rate-limits.", { redis: true, hooks: "runtime" }],
   ["packages/core/src/modules/web-security/traffic-rate-limits.", { redis: true }],
   ["packages/core/src/lib/public-read-cache.", { redis: true }],
+  ["packages/core/src/modules/social/coins/listed-coins.", { redis: true }],
   // The public read cache requires a real Valkey; no skip.
   ["packages/server/src/modules/social/home/home.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/public-reads/runtime.", { redis: true }],

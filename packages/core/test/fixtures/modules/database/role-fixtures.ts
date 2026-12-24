@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { LISTED_COIN_ROWS } from "../social/listed-coins.ts";
 
 /**
  * Test fixtures for the shared-database roles. Test-only, like testing.ts.
@@ -119,7 +120,7 @@ export const CHAIN_FIXTURE_VIEWS = [
  * u32 cursor parts as its view publishes them (BIGINT, so a T-038 trade row's
  * `event_slot` 4294967295 fits). Rows live in the test-only
  * `blast_infra_fixture` schema, which `chain-read-rows.ts` seeds; the fixture
- * starts them empty.
+ * starts them empty, but for `listed_coins`: no process starts without a coin list.
  */
 export const CHAIN_FIXTURE = `
   DO $$
@@ -916,6 +917,8 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     chain_read_v1.prices, chain_read_v1.listed_coins, chain_read_v1.vesting_schedules, chain_read_v1.price_history
   TO blast_web, blast_watcher, blast_social, blast_replica;
 
+  INSERT INTO blast_infra_fixture.listed_coins
+  SELECT * FROM jsonb_populate_recordset(NULL::blast_infra_fixture.listed_coins, $coins$${JSON.stringify(LISTED_COIN_ROWS)}$coins$);
   INSERT INTO coins (coin_type, decimals, launcher, creator, metadata, pool_key, created_checkpoint, created_at_ms)
   VALUES ('0x1::meme::MEME', 9, '0xc0ffee', '0xc0ffee',
     '{"name":"Meme","symbol":"MEME","description":"","icon_url":"https://i/meme.png"}',

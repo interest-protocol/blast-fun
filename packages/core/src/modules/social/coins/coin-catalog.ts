@@ -250,7 +250,7 @@ function canonical(type: string): string | null {
  * be there for the others.
  */
 const SLOT = Symbol.for("blast.coin-catalog");
-type Slot = { [SLOT]?: Readonly<{ source: string; catalog: CoinCatalog; numbers: MoneyNumbers }> };
+type Slot = { [SLOT]?: Readonly<{ source: string; catalog: CoinCatalog; numbers: MoneyNumbers | undefined }> };
 const slot = globalThis as unknown as Slot;
 
 /**
@@ -259,18 +259,19 @@ const slot = globalThis as unknown as Slot;
  *
  * A coin's decimals and raise number never change while a process runs, also when the coin leaves the list and comes
  * back: a payment that was checked with one number must not be built with another. A correction of either reaches a
- * process when it starts.
+ * process when it starts. Rows `fromCopy` fix no number, as a copy may be older than a correction: the database's first
+ * answer corrects it, and in a process without a database the next copy does.
  */
-export function installCoinCatalog(rows: unknown): CoinCatalog {
+export function installCoinCatalog(rows: unknown, { fromCopy = false } = {}): CoinCatalog {
   const source = JSON.stringify(rows) ?? "";
   const held = slot[SLOT];
-  if (held?.source === source) return held.catalog;
-  const catalog = buildCoinCatalog(rows);
-  slot[SLOT] = { source, catalog, numbers: moneyNumbers(catalog.rows, held?.numbers) };
+  const catalog = held?.source === source ? held.catalog : buildCoinCatalog(rows);
+  const numbers = fromCopy ? held?.numbers : moneyNumbers(catalog.rows, held?.numbers);
+  slot[SLOT] = { source, catalog, numbers };
   return catalog;
 }
 
-/** What this process has said about money so far: each coin's decimals and raise number, and whose number each one is. */
+/** What the database has said about money so far: each coin's decimals and raise number, and whose number each one is. */
 type MoneyNumbers = Readonly<{ decimals: ReadonlyMap<string, number>; raise: ReadonlyMap<string, number>; raiseCoin: ReadonlyMap<number, string> }>;
 
 function moneyNumbers(rows: readonly ListedCoinRow[], held?: MoneyNumbers): MoneyNumbers {

@@ -15,15 +15,16 @@ function setup(answer: readonly unknown[] | null, stored?: string) {
   const database = () => ({
     read: async () => {
       if (!state.answer) throw new Error("connection refused");
-      return { rows: state.answer.map((coin) => ({ coin })) };
+      return { rows: state.answer.map((coin) => ({ coin, revision: "100" })) };
     },
   }) as unknown as ReadableDatabase;
   const redis = {
-    execute: async ([command, key, ...rest]: string[]) => {
+    // The write is a script; `listed-coins.integration.test.ts` runs the real one in Redis.
+    execute: async ([command, ...rest]: string[]) => {
       if (!state.redisUp) throw new Error("redis is down");
-      if (command === "SET") return state.store.set(key!, rest[0]!), "OK";
-      const [from, to] = rest.map(Number);
-      return Buffer.from(state.store.get(key!) ?? "").subarray(from, to! + 1).toString();
+      if (command === "EVALSHA") return state.store.set(rest[2]!, rest.at(-1)!), 1;
+      const [from, to] = rest.slice(1).map(Number);
+      return Buffer.from(state.store.get(rest[0]!) ?? "").subarray(from, to! + 1).toString();
     },
   };
   return { state, database, copy: { redis, namespace: "blast" } };
@@ -110,6 +111,42 @@ test("a process without a database follows the copy", async () => {
   state.store.set(KEY, JSON.stringify(renamed("Leaf 2")));
   await coins.refresh();
   assert.equal(coreCoin(LEAF)?.name, "Leaf 2");
+});
+
+const centDecimals = (decimals: number) => LISTED_COIN_ROWS.map((row) => (row.symbol === "CENT" ? { ...row, decimals } : row));
+const CENT = listedType("CENT");
+
+test("a process without a database takes a corrected number from the next copy, with no restart", async () => {
+  const { state, copy } = setup(null, JSON.stringify(centDecimals(6)));
+  const coins = createListedCoins({ database: null, copy });
+  await coins.refresh();
+  assert.equal(coreCoin(CENT)?.decimals, 6);
+  state.store.set(KEY, JSON.stringify(centDecimals(2)));
+  await coins.refresh();
+  assert.equal(coreCoin(CENT)?.decimals, 2);
+});
+
+test("a process that started on a wrong copy takes the database's number, and holds that one", async () => {
+  const { state, ...deps } = setup(null, JSON.stringify(centDecimals(6)));
+  const coins = createListedCoins(deps);
+  await coins.refresh();
+  state.answer = centDecimals(2);
+  await coins.refresh();
+  assert.equal(coreCoin(CENT)?.decimals, 2);
+  state.answer = centDecimals(6);
+  await coins.refresh();
+  assert.equal(coreCoin(CENT)?.decimals, 2);
+});
+
+test("the database's first answer holds its numbers also when it is the same as the copy", async () => {
+  const { state, ...deps } = setup(null, JSON.stringify(LISTED_COIN_ROWS));
+  const coins = createListedCoins(deps);
+  await coins.refresh();
+  state.answer = LISTED_COIN_ROWS;
+  await coins.refresh();
+  state.answer = centDecimals(6);
+  await coins.refresh();
+  assert.equal(coreCoin(CENT)?.decimals, 2);
 });
 
 test("a process is ready with its first good list, asks again soon until then, once a minute after, and stops when told", async (t) => {

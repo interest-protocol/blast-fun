@@ -1,5 +1,5 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
-import type { RedisCommands } from "@blast/core/lib/redis.ts";
+import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { installCoinCatalog, installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
@@ -10,10 +10,27 @@ const FIRST_RETRY_MS = 2_000;
 /** About forty times today's list. */
 const COPY_MAX_BYTES = 1_000_000;
 
-/** The whole row, so a column blast-infra adds later also reaches the copy that a newer build may read. */
-const LISTED_COINS_SQL = "SELECT to_jsonb(l) AS coin FROM chain_read_v1.listed_coins l";
+/**
+ * The whole row, so a column blast-infra adds later also reaches the copy that a newer build may read. `revision` is the
+ * first transaction this answer does not know: of two answers, from the database or its replica, the later one never has
+ * the lower number.
+ */
+const LISTED_COINS_SQL = `SELECT to_jsonb(l) AS coin, pg_snapshot_xmax(pg_current_snapshot())::text AS revision
+  FROM chain_read_v1.listed_coins l`;
 
 export const listedCoinsCopyKey = (namespace: string) => `${namespace}:coins:listed:v1`;
+
+/** A database that took another one's place may count from a lower number. Its writers wait this long, then the old number is gone. */
+const REVISION_KEPT_SECONDS = 3_600;
+
+/** A process that read the list, stalled, and writes only now must not put its old list over a corrected one. */
+const writeUnlessOlder = redisScript(`
+  local held = redis.call('GET', KEYS[2])
+  if held and tonumber(held) > tonumber(ARGV[1]) then return 0 end
+  redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
+  redis.call('SET', KEYS[1], ARGV[3])
+  return 1
+`);
 
 export type ListedCoinsDependencies = Readonly<{
   /** blast-infra's published views; null in a process without a database, which then lives on the copy. */
@@ -28,21 +45,24 @@ export type ListedCoinsDependencies = Readonly<{
  */
 export function createListedCoins({ database, copy }: ListedCoinsDependencies) {
   async function readDatabase(source: () => ReadableDatabase): Promise<void> {
-    const { rows } = await source().read<{ coin: unknown }>(LISTED_COINS_SQL);
+    const { rows } = await source().read<{ coin: unknown; revision: string }>(LISTED_COINS_SQL);
     const list = rows.map((row) => row.coin);
     installCoinCatalog(list);
-    if (copy) await writeCopy(copy, JSON.stringify(list)).catch((error: unknown) => failed("copy_write", error));
+    // An empty answer was refused above, so there is a first row.
+    if (copy) await writeCopy(copy, JSON.stringify(list), rows[0]!.revision).catch((error: unknown) => failed("copy_write", error));
   }
 
-  async function writeCopy({ redis, namespace }: NonNullable<typeof copy>, json: string): Promise<void> {
+  async function writeCopy({ redis, namespace }: NonNullable<typeof copy>, json: string, revision: string): Promise<void> {
     // A reader takes no more than this, so a longer copy would replace a good one with half a list.
     if (Buffer.byteLength(json) > COPY_MAX_BYTES) throw new Error("The coin list is too long for its copy.");
-    await redis.execute(["SET", listedCoinsCopyKey(namespace), json]);
+    const key = listedCoinsCopyKey(namespace);
+    const written = await writeUnlessOlder(redis, [key, `${key}:revision`], [revision, String(REVISION_KEPT_SECONDS), json]);
+    if (written === 0) observeMetric("social.listed_coins", { source: "copy_write", outcome: "older" });
   }
 
   async function readCopy({ redis, namespace }: NonNullable<typeof copy>): Promise<void> {
     const json = await redis.execute(["GETRANGE", listedCoinsCopyKey(namespace), "0", String(COPY_MAX_BYTES - 1)]);
-    installCoinCatalog(typeof json === "string" && json ? JSON.parse(json) : []);
+    installCoinCatalog(typeof json === "string" && json ? JSON.parse(json) : [], { fromCopy: true });
   }
 
   return {
