@@ -214,6 +214,11 @@ test("auctions cover the displayed minimum and direct USDC estimates deduct all 
   assert.equal(floor(0.020001), 0.010001);
 });
 
+/** Written out on purpose: a new package version that names another contract must fail here. Source: docs.mayan.finance/integration/forwarder-contract, read 2026-12-24. */
+test("Mayan's package names the Forwarder its documentation names", () => {
+  assert.equal(addresses.MAYAN_FORWARDER_CONTRACT, "0x337685fdaB40D39bd02028545a4FfA7D287cC3E2");
+});
+
 test("an EVM send of an MCTP route goes only to Mayan's Forwarder", () => {
   const other = `0x${"22".repeat(20)}`;
   for (const quote of live("base-usdc-sui")) {
