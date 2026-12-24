@@ -10,8 +10,13 @@ import { Seg } from "../../../kit/Seg.tsx";
 import { BackButton } from "../../../PageBack.tsx";
 import styles from "./SellAll.module.css";
 
-/** `value`: what the coins sell for about now ("$10,998"); null while it is unknown or hidden. */
-export type SellAllOffer = Readonly<{ value: string | null }>;
+/** `value`: what the coins sell for now (`SellAllFor`); null while balances are hidden. */
+export type SellAllOffer = Readonly<{ value: ReactNode }>;
+
+/** " for ~$10,998": what the sale pays, never what the coins are worth. */
+export function SellAllFor({ value }: Readonly<{ value: string }>) {
+  return <span className={styles.worth}> for ~{value}</span>;
+}
 
 /**
  * Above your coins, across the whole list: noticed, never the hero (Jose, 2026-12-24). It says what you get, so
@@ -20,7 +25,7 @@ export type SellAllOffer = Readonly<{ value: string | null }>;
 export function SellAllButton({ value, phone = false, onOpen }: SellAllOffer & Readonly<{ phone?: boolean; onOpen: () => void }>) {
   return (
     <KitButton aria-haspopup={phone ? "dialog" : undefined} block className={clsx(styles.open, phone && styles.phone)} data-pf-io="sell-all" icon={<CoinsIcon />} onClick={onOpen} size={phone ? "lg" : "md"}>
-      <span>Sell all{value === null ? null : <span className={styles.worth}> for ~{value}</span>}</span>
+      <span>Sell all{value}</span>
     </KitButton>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { SellAllReason } from "@blast/core/modules/social/contracts/sell-all.ts";
+import { SellAllFor } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
 import { SellAllForm, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
@@ -21,7 +22,7 @@ import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
 import { receivedText } from "../quick-swap.ts";
 import type { CurveChain } from "./sell-all-estimate.ts";
-import { sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
+import { payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
 import { runSellAll } from "./sell-all-run.ts";
 import { usePortfolioSales, type ManySale } from "./use-portfolio-sales.tsx";
 import { useSellAllPrices } from "./use-sell-all-prices.ts";
@@ -37,14 +38,31 @@ export type SellAllPanelProps = Readonly<{
   onBack: () => void;
 }>;
 
-/** Curve coins are priced on the curve itself, where this deployment can read it. */
 export function SellAllPanel(props: SellAllPanelProps) {
-  const curves = use(CurveTradeSetupContext)?.availability;
-  return curves?.status === "available" ? <WithCurves {...props} config={curves.config} /> : <Panel {...props} curves={null} />;
+  return <WithCurves>{(curves) => <Panel {...props} curves={curves} />}</WithCurves>;
 }
 
-function WithCurves({ config, ...props }: SellAllPanelProps & Readonly<{ config: SigningChainConfig }>) {
-  return <Panel {...props} curves={useLaunchpadChain(config)} />;
+/** The button's figure, from the same prices as the list, so the list opens with them already in. */
+export function SellAllFigure({ source }: Pick<SellAllPanelProps, "source">) {
+  return <WithCurves>{(curves) => <Figure curves={curves} source={source} />}</WithCurves>;
+}
+
+function Figure({ source, curves }: Pick<SellAllPanelProps, "source"> & Readonly<{ curves: CurveChain | null }>) {
+  const { coins, payout } = source;
+  const value = sellAllFigure({ coins, payout, ...useSellAllPrices({ source, payout, curves, live: true }) });
+  return value === null ? null : <SellAllFor value={value} />;
+}
+
+type CurvesChild = Readonly<{ children: (curves: CurveChain | null) => ReactNode }>;
+
+/** Curve coins are priced on the curve itself, where this deployment can read it. */
+function WithCurves({ children }: CurvesChild) {
+  const curves = use(CurveTradeSetupContext)?.availability;
+  return curves?.status === "available" ? <ReadCurves config={curves.config}>{children}</ReadCurves> : children(null);
+}
+
+function ReadCurves({ config, children }: CurvesChild & Readonly<{ config: SigningChainConfig }>) {
+  return children(useLaunchpadChain(config));
 }
 
 /** Past it the list is drawn with what is known, and a late price fills its row. */
@@ -164,7 +182,7 @@ function figuresOf({ payout, payoutUsd, hidden }: Readonly<{ payout: QuickPay; p
   const coin = quickPayCoin(payout);
   return {
     coins: (atoms) => hidden ? HIDDEN_AMOUNT : receivedText(atoms.toString(), coin),
-    usd: (atoms) => hidden || payoutUsd === null ? null : Number(atoms) / 10 ** coin.decimals * payoutUsd,
+    usd: (atoms) => hidden ? null : payoutDollars(atoms, payout, payoutUsd),
     payout,
   };
 }

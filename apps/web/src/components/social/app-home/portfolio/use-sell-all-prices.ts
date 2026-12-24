@@ -3,7 +3,6 @@
 import { queryOptions, useQueries } from "@tanstack/react-query";
 
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
-import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { answerInTime } from "#web/lib/answer-in-time.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -13,7 +12,7 @@ import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useQuoteUsdState } from "../../prices/use-quote-usd.ts";
 import type { QuickPay } from "../app-home-model";
 import { estimateSale, lossBps, type CurveChain } from "./sell-all-estimate.ts";
-import { isDust, type SellAllCoin, type SellAllEstimate, type SellAllSource } from "./sell-all-model.ts";
+import { isDust, payoutDollars, type SellAllCoin, type SellAllEstimate, type SellAllSource } from "./sell-all-model.ts";
 
 /** A sale signs the price on screen, so it is read again while the list is open. */
 const PRICE_EVERY_MS = 25_000;
@@ -88,8 +87,7 @@ export function useSellAllPrices({ source, payout, curves, live }: Readonly<{ so
     }
     // Its dollars decide its tick, so it waits for the payout coin's rate.
     if (pending) return;
-    const usd = payoutUsd === null ? null : Number(estimate.out) / 10 ** quickPayCoin(payout).decimals * payoutUsd;
-    estimates.set(coin.coinType, { ...estimate, impactBps: lossBps(coin, usd) });
+    estimates.set(coin.coinType, { ...estimate, impactBps: lossBps(coin, payoutDollars(estimate.out, payout, payoutUsd)) });
   });
   return { estimates, payoutUsd };
 }

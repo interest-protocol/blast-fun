@@ -2,7 +2,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { SellAllReason } from "@blast/core/modules/social/contracts/sell-all.ts";
-import type { SellAllOffer } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
@@ -103,19 +103,8 @@ function keptKind(coinType: string): string | null {
 
 export const isDust = ({ usd }: SellAllCoin) => usd !== null && usd < DUST_USD;
 
-/** The coins one press sells before the trader changes a tick, and what they are worth now: the button's figure. */
-export function sellAllWorth(coins: readonly SellAllCoin[]): Readonly<{ count: number; usd: number | null }> {
-  const sold = coins.filter((coin) => !isDust(coin) && keptKind(coin.coinType) === null);
-  const usd = sold.reduce((sum, coin) => sum + (coin.usd ?? 0), 0);
-  return { count: sold.length, usd: usd > 0 ? usd : null };
-}
-
-/** The button over the coins; none when there is nothing it would sell. */
-export function sellAllOffer({ coins, hidden }: Pick<SellAllSource, "coins" | "hidden">): SellAllOffer | undefined {
-  const { count, usd } = sellAllWorth(coins);
-  if (count === 0) return undefined;
-  return { value: hidden || usd === null || usd < 1 ? null : headerDollars(usd) };
-}
+/** Whether there is anything Sell all would tick, by what the coins are: without it there is no button. */
+export const sellsSome = (coins: readonly SellAllCoin[]) => coins.some((coin) => !isDust(coin) && keptKind(coin.coinType) === null);
 
 /** What decides a coin's tick, beside the coin. */
 type SellAllTick = Readonly<{
@@ -173,3 +162,19 @@ export const sellAllTotals = (picks: readonly SellAllPick[]) => ({
   out: sum(picks.map(({ estimate }) => estimate.out)),
   minOut: sum(picks.map(({ estimate }) => estimate.minOut)),
 });
+
+/** Atoms of the payout coin in dollars; null without its rate. */
+export function payoutDollars(atoms: bigint, payout: QuickPay, rate: number | null): number | null {
+  return rate === null ? null : Number(atoms) / 10 ** quickPayCoin(payout).decimals * rate;
+}
+
+/**
+ * The button's figure: what the list behind it says you get before a tick is changed. Null until every coin it ticks
+ * has its price. What the coins are worth is no stand-in: a coin nobody buys still has a price.
+ */
+export function sellAllFigure({ coins, estimates, payout, payoutUsd }: Readonly<{ coins: readonly SellAllCoin[]; estimates: ReadonlyMap<string, SellAllEstimate>; payout: QuickPay; payoutUsd: number | null }>): string | null {
+  const rows = coins.map((coin) => sellAllRow(coin, { estimate: estimates.get(coin.coinType) }));
+  if (rows.some(({ picked, estimate }) => picked && !estimate)) return null;
+  const usd = payoutDollars(sellAllTotals(sellAllPicks(rows)).out, payout, payoutUsd);
+  return usd === null || usd < 1 ? null : headerDollars(usd);
+}

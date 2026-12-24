@@ -40,7 +40,8 @@ import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useLastFinished } from "./use-last-finished.ts";
 import { exactBalance, withinPress } from "./exact-balance.ts";
-import { sellAllCoins, sellAllOffer, type SellAllSource } from "./sell-all-model.ts";
+import { sellAllCoins, sellsSome, type SellAllSource } from "./sell-all-model.ts";
+import { SellAllWorth } from "./SellAllPage.tsx";
 import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
@@ -387,7 +388,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
     owner, address, readAt, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps), hidden, plan: planByType,
   } : null;
-  const offer = sellAll ? sellAllOffer(sellAll) : undefined;
+  const offer = sellAll && sellsSome(sellAll.coins) ? { value: hidden ? null : <SellAllWorth source={sellAll} /> } : undefined;
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;

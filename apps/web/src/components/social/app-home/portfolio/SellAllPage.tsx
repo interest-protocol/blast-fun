@@ -19,6 +19,17 @@ const SellAllPanel = lazy(() => loadPanel().then(
   () => ({ default: SellAllUnavailable }),
 ));
 
+const SellAllFigure = lazy(() => loadPanel().then(
+  ({ SellAllFigure }) => ({ default: SellAllFigure }),
+  // Without its code the button says "Sell all" alone.
+  () => ({ default: () => null }),
+));
+
+/** What the button says you get; nothing while it is read. */
+export function SellAllWorth({ source }: Readonly<{ source: SellAllSource }>) {
+  return <Suspense fallback={null}><SellAllFigure source={source} /></Suspense>;
+}
+
 /** Its code is here before the press: once the coins it sells are on screen. */
 export function warmSellAll(): void {
   loadPanel().catch(() => undefined);
