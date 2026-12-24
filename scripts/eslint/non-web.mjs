@@ -55,13 +55,13 @@ const runtimePatterns = [
     message: "Import each Effect module directly, for example effect/Effect or effect/http-api/HttpApi.",
   },
 ];
-const boundary = (files, patterns = []) => {
+const boundary = (files, patterns = [], syntax = []) => {
   const restrictions = [...runtimePatterns, ...patterns];
   return {
     files,
     rules: {
       "no-restricted-imports": ["error", { patterns: restrictions }],
-      "no-restricted-syntax": ["error", ...importSyntax(restrictions)],
+      "no-restricted-syntax": ["error", ...importSyntax(restrictions), ...syntax],
     },
   };
 };
@@ -78,6 +78,38 @@ const webPatterns = [
 const webSourcePatterns = [
   ...webPatterns,
   { regex: "^zod(/|$)", message: "Import it from @blast/core/lib/zod.ts. The web app's own copy of Zod is a second download on every page that uses it." },
+];
+const activeWalletPatterns = [
+  ...webSourcePatterns,
+  {
+    regex: "(^|/)(privy-embedded-wallet|privy-sui-wallet|bridge-signers)([.]tsx?)?$",
+    message: "Use useActiveWallet for the wallet selected in the account menu. Embedded signing belongs in the wallet adapters.",
+  },
+];
+const walletAdapterFiles = [
+  "**/*.test.*",
+  "apps/web/src/components/social/AccountSwitchItems.tsx",
+  "apps/web/src/components/social/coins/signers.tsx",
+  "apps/web/src/components/mission-control/privy-sui-wallet.ts",
+  "apps/web/src/components/launchpad/transaction/{LaunchpadWalletBridge.tsx,bridge-signers.ts,signer.ts}",
+  "apps/web/src/components/launchpad/transaction/ActiveSessionSignerProvider.tsx",
+  "apps/web/src/components/launchpad/trade/CoinTradeSignerProvider.tsx",
+  "apps/web/src/components/social/coins/load-privy-key.ts",
+];
+const activeWalletScreens = [
+  ...activeWalletPatterns,
+  {
+    regex: "(^|/)auth/privy-session([.]tsx?)?$|^@privy-io/",
+    message: "Use the menu-selected active wallet. Only signer adapters access the raw Privy session.",
+  },
+];
+// These name a list `wallets` without choosing a signer from it: they check that an address belongs to the
+// account, or hold a launch's own list of wallets.
+const walletListReaders = [
+  "apps/web/src/components/social/coins/WalletFundingSwitch.tsx",
+  "apps/web/src/components/social/launch/FirstBuyBalance.tsx",
+  "apps/web/src/components/social/launch/LaunchForm.tsx",
+  "apps/web/src/components/social/launch/LaunchReviewForm.tsx",
 ];
 const webAlias = { regex: "^(@/|#web/)", message: "Use your package's alias or @blast/core/<path>.ts; web imports stay in apps/web." };
 
@@ -116,6 +148,26 @@ const boundaries = [
   },
   boundary(["apps/web/**"], webPatterns),
   boundary(["apps/web/src/**"], webSourcePatterns),
+  {
+    ...boundary(["apps/web/src/{app,components}/**/*.{ts,tsx}"], activeWalletPatterns),
+    ignores: walletAdapterFiles,
+  },
+  {
+    ...boundary(["apps/web/src/components/{social/{trade,commit,create,launch,coins},vesting,launchpad/{trade,theses,migration}}/**/*.{ts,tsx}"], activeWalletScreens, [
+      ...activeWalletPatterns,
+      {
+        regex: "(^|/)auth/privy-session([.]tsx?)?$|^@privy-io/",
+        message: "Use the menu-selected active wallet. Only signer adapters access the raw Privy session.",
+      },
+    ], [
+      {
+        selector: "MemberExpression[property.name='wallets'], ObjectPattern > Property[key.name='wallets']",
+        message: "Linked wallets are account inventory. Use useActiveWallet for a transaction.",
+      },
+    ]),
+    ignores: [...walletAdapterFiles, ...walletListReaders],
+  },
+  boundary(walletListReaders, activeWalletScreens),
   {
     ...boundary(["packages/server/src/**"], backendImplementation),
     // This integration test exercises the server use case through the backend HTTP handler.

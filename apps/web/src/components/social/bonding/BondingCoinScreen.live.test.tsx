@@ -202,14 +202,17 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   }));
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
-  let listener: CoinTradeListener;
-  let observing = false;
+  // The figures and the opening price each listen; every trade reaches both.
+  const listeners = new Set<CoinTradeListener>();
+  const listener: Pick<CoinTradeListener, "trade" | "live"> = {
+    trade: (row) => listeners.forEach((each) => each.trade(row)),
+    live: (on) => listeners.forEach((each) => each.live(on)),
+  };
   t.mock.method(MarketStreamHub.prototype, "observe", (coin: string, subscriber: CoinTradeListener) => {
     assert.equal(coin, read.data.launch.coinType);
-    observing = true;
-    listener = subscriber;
+    listeners.add(subscriber);
     subscriber.live(true);
-    return () => { observing = false; };
+    return () => { listeners.delete(subscriber); };
   });
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -252,7 +255,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
     curve: { state: "unavailable", reason: "not_ready", provenance: read.provenance },
     fresh: { status: "unavailable", reason: "not_ready" },
   });
-  assert.equal(observing, false);
+  assert.equal(listeners.size, 0);
   await render(page);
   const { selector, choose } = priceCurrency(container);
   const chartCurrency = () => container.querySelector('[aria-label="Chart currency"]')?.textContent?.trim();
@@ -362,7 +365,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const venueCheckpoint = graduated.venue?.provenance?.checkpoint;
   assert.ok(venueCheckpoint != null);
   await render(graduated);
-  assert.equal(observing, true, "the graduated card follows the recorded venue");
+  assert.ok(listeners.size > 0, "the graduated card follows the recorded venue");
   assert.equal(tradeAge(), null);
   await send(17, after);
   assert.equal(tradeAge(), null, "the old curve cannot cue a graduated market");
