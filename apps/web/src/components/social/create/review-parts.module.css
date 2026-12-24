@@ -1,0 +1,23 @@
+/* The last look before signing, a coin's and a presale's: the coin first, then its market caps, then the shared form. */
+.review { --ticket-inset: 0rem; display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--blast-space-4); min-inline-size: 0; }
+.review > :last-child { flex: 1 0 auto; }
+.review:focus { outline: none; }
+.head { display: grid; gap: var(--blast-space-3); min-inline-size: 0; }
+/* A sheet's close button takes the corner beside a coin with no banner. */
+.head[data-sheet]:not(:has(> img)) { padding-inline-end: 2.75rem; }
+.head > img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 3 / 1; object-fit: cover; border-radius: var(--rd-l); }
+/* The coin stands on its banner's fading foot, as on its page. */
+.head > img + .coin { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }
+.coin { display: flex; align-items: center; gap: var(--blast-space-3); min-inline-size: 0; }
+.coin > div { min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+.coin h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; outline: none; }
+/* The same figures as on the form: the review's own width sizes them, and its gap stands for the space the form leaves under them. */
+.caps { container-type: inline-size; margin-block-end: calc(-1 * var(--blast-space-4)); }
+/* A link of the widest letters may still be too long for its line: it breaks, and is never cut. */
+.link { white-space: normal; overflow-wrap: anywhere; }
+.said { display: grid; gap: var(--blast-space-2); margin-block-end: var(--blast-space-2); color: var(--ink); font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; white-space: pre-line; }
+.address { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); }
+@media (max-width: 760px) {
+  /* A phone sheet closes from its left corner: a coin with no banner over it stands beside that. */
+  .head[data-sheet] > .coin:first-child { padding-inline-start: 3rem; }
+}

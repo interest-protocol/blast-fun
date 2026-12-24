@@ -1053,6 +1053,8 @@ The one layout of every form that builds a transaction.
 | `form-boost` | Boost | both |
 | `form-launch` | Launch payment | both |
 | `form-rows` | The rows alone, in a receipt | both |
+| `payment-lines` | What a launch costs | both |
+| `payment-lines-presale` | What a presale costs, balance not read yet | both |
 | `form-setting` | One setting | both |
 | `form-section` | Groups of settings: one opens at a time, and a closed one says what is wrong in it | both |
 
@@ -2899,17 +2901,6 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `launch-unit-usdc` | Quote icon | both |
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
-
-### PaymentLines
-
-[blocks/launch/PaymentLines.tsx](blocks/launch/PaymentLines.tsx) · examples [blocks/launch/PaymentLines.example.tsx](blocks/launch/PaymentLines.example.tsx) · `/dev/ui#blocks/launch/PaymentLines`
-
-What creating a coin or a presale costs, one line each, above its button.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `payment-lines` | Coin launch | both |
-| `payment-lines-presale` | Presale, balance not read yet | both |
 
 ### Face
 
