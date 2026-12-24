@@ -24,7 +24,7 @@ type KitWindowPopupProps = Readonly<{
   wide?: boolean;
   className?: string;
   children: ReactNode;
-}> & Pick<ComponentProps<typeof KitSheetPopup>, "id" | "initialFocus" | "finalFocus">;
+}> & Pick<ComponentProps<typeof KitSheetPopup>, "id" | "initialFocus" | "finalFocus" | "onTop">;
 
 /**
  * The window a control opens, everywhere: a bottom sheet on a phone, a centred dialog on a desktop.

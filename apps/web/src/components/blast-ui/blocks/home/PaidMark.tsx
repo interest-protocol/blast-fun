@@ -53,10 +53,11 @@ const PAID_PLACE = "Someone paid for this place. A boost counts on Trending, Top
  * The gold mark on a boosted coin, a sibling of the stretched link: the mouse over it, or a tap, says the place is
  * paid for without opening the coin. It comes and goes while people read and tap, so each host sets it on the edge
  * of the coin's picture: nothing moves, no figure gives up its room, and the middle of the picture still opens the coin.
+ * `onOpenChange`: its note opened or closed. `tabIndex`: -1 on a second copy of the coin.
  */
-export function PaidMark({ coin, className }: Readonly<{ coin: string; className?: string }>) {
-  return <KitPopover>
-    <KitPopoverTrigger openOnHover aria-label={`Boosted, ${coin}`} aria-description={PAID_PLACE} className={clsx(styles.mark, className)}>
+export function PaidMark({ coin, className, onOpenChange, tabIndex }: Readonly<{ coin: string; className?: string; onOpenChange?: (open: boolean) => void; tabIndex?: -1 }>) {
+  return <KitPopover onOpenChange={onOpenChange}>
+    <KitPopoverTrigger openOnHover tabIndex={tabIndex} aria-label={`Boosted, ${coin}`} aria-description={PAID_PLACE} className={clsx(styles.mark, className)}>
       <BoostedIcon />
     </KitPopoverTrigger>
     <KitPopoverNote align="start" label={`Boosted. ${PAID_PLACE}`}><b className={styles.title}>Boosted</b>{PAID_PLACE}</KitPopoverNote>

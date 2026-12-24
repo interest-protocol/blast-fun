@@ -61,6 +61,15 @@ test("Home and the other phone pages share the same header height and navigation
   assert.doesNotMatch(read("../social/app-home/PhoneHome.module.css"), /--shell-header-height\s*:/);
 });
 
+test("the phone header draws Sign in and Retry 32px tall and keeps their 44px tap target", () => {
+  const header = rules(read("./blocks/home/phone/PhoneHeader.module.css"));
+  const button = "[data-blast-ui] .bar.bar .account > :global(.mp):not(:global(.num))";
+  // The portfolio button clips its figures; clipping here would cut the tap target back to the drawn button.
+  has(find(header, button), "block-size: 32px; min-block-size: 0; overflow: visible;");
+  has(find(header, `${button}::after`), "inset: calc((32px - var(--header-action-height)) / 2) 0;");
+  has(find(header, ".account"), "--header-action-height: 44px;");
+});
+
 test("tools share the title typography in every palette and leave their width to the shell", () => {
   const create = read("../social/create/create.module.css");
   assert.doesNotMatch(create, /--page-title-top\s*:/);

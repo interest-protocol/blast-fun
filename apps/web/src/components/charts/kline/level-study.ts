@@ -104,6 +104,12 @@ export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (
   return keyNameBoxes(names, pixel, height, width, text => utils.calcTextWidth(text, KEY_CHIP_TEXT.size, KEY_CHIP_TEXT.weight, family), priceTagRow(chart, pixel, height));
 }
 
+/** The left end of the names in the rows from `top` to `bottom`, or null when there are none: what stands there ends before it. */
+export function namesFrom(boxes: readonly NameBox[], top: number, bottom: number): number | null {
+  const met = boxes.filter(box => box.bottom > top && box.top < bottom);
+  return met.length ? Math.min(...met.map(box => box.left)) : null;
+}
+
 /** Points along every name a 20px label centred at `center` would cover, so the label keeps clear of it. */
 export function nameBlocks(boxes: readonly NameBox[], center: number): number[] {
   return boxes.filter(box => box.bottom > center - 12 && box.top < center + 12)
