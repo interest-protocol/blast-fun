@@ -7,13 +7,14 @@
 .stuck, .waiting { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); align-items: center; gap: 0.75rem; min-block-size: 3.5rem; padding: 0.25rem 0.5rem; }
 .stuck > *, .waiting > * { grid-column: 2; }
 
-.coin { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
+/* A huge amount is cut before the ticker is gone: the trader must see which coin it is. */
+.coin { display: grid; grid-template-columns: 2rem minmax(2.5rem, 1fr) minmax(0, max-content); align-items: center; gap: 0.75rem; }
 .tile { inline-size: 2rem; block-size: 2rem; }
 .name, .gets { display: grid; min-inline-size: 0; }
 .name > *, .gets > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name > b, .gets > b { color: var(--ink); font-size: 0.9375rem; font-weight: 650; line-height: 1.25rem; }
 .name > span, .gets > span { min-block-size: 1.25rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
-.gets { justify-items: end; font-variant-numeric: tabular-nums; }
+.gets { grid-template-columns: minmax(0, 1fr); text-align: end; font-variant-numeric: tabular-nums; }
 .coin[data-kept] b { color: var(--muted); font-weight: 550; }
 .gets > [data-tone="warn"] { color: var(--warn); }
 .gets > [data-tone="down"] { color: var(--down); }
@@ -23,3 +24,5 @@
 
 .phone .list { margin-inline: -0.5rem; }
 .phone .foot { padding: 0.75rem 0 0; }
+/* The narrowest phones: room for a whole price impact beside the ticker. */
+@media (max-width: 359px) { .coin { gap: 0.5rem; } }

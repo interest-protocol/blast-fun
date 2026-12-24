@@ -78,7 +78,7 @@ function Coin({ line }: Readonly<{ line: SellAllLine }>) {
 function CoinWait() {
   return (
     <span className={styles.coin}>
-      <SkeletonBox className={styles.tile} round />
+      <SkeletonBox className={styles.tile} />
       <span className={styles.name}><b><SkeletonText>COIN</SkeletonText></b><span><SkeletonText>Coin name</SkeletonText></span></span>
       <span className={styles.gets}><b><SkeletonText>0,000 SUI</SkeletonText></b><span><SkeletonText>$000.00</SkeletonText></span></span>
     </span>
