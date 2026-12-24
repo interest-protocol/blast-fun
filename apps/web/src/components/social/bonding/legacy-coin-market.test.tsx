@@ -1011,13 +1011,19 @@ test("a coin whose holders are being counted says so, until the count is in", as
   const { createRoot } = await import("react-dom/client");
   const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
   const coin = poolCoin("BELL");
-  const holder = { actor: { type: "address", address: `0x${"ab".repeat(32)}`, short: "0xabab…abab" }, balance: "5000000", share_bps: 500, value_usd: null, average_entry_usd: null, why: null };
+  const holder = { actor: { type: "address", address: `0x${"ab".repeat(32)}`, short: "0xabab…abab" }, balance: "5000000", share_bps: 500, value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, why: null };
   let holders: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith(SOCIAL_HOME_HOLDERS_PATH)
     ? holdersAnswer(coin, holders) : Response.json({}, { status: 404 }));
-  const timers: (() => void)[] = [];
-  const setTimer = globalThis.setInterval;
-  t.mock.method(globalThis, "setInterval", ((run: () => void, ms: number) => { timers.push(run); return setTimer(run, ms); }) as typeof setInterval);
+  // It took this process for a server, where a query sets no timer.
+  const { environmentManager, timeoutManager } = await import("@tanstack/react-query");
+  const wasServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  t.after(() => environmentManager.setIsServer(() => wasServer));
+  const polls = new Map<number, () => void>();
+  let polled = 0;
+  t.mock.method(timeoutManager, "setInterval", (poll: () => void) => { polls.set(++polled, poll); return polled; });
+  t.mock.method(timeoutManager, "clearInterval", (which: number) => { polls.delete(which); });
   const client = createTestQueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -1032,12 +1038,14 @@ test("a coin whose holders are being counted says so, until the count is in", as
   await press(container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]'));
   assert.match(text("[data-holders-list]"), /Still counting this coin’s holders/);
   await view("Map");
-  assert.equal(text("[data-holders-map]"), "Still counting this coin’s holders");
+  assert.equal(text("[data-holders-map]"), "Still counting this coin’s holders", "also when the wallet links could not be read");
   await view("List");
   holders = [holder];
-  await act(async () => { for (const run of timers) run(); await settleQueries(client); });
+  await act(async () => { for (const poll of [...polls.values()]) poll(); await settleQueries(client); });
   assert.doesNotMatch(text("[data-holders-list]"), /Still counting/);
   assert.match(text("[data-holders-list]"), /0xabab/);
+  await view("Map");
+  assert.match(text("[data-holders-map]"), /Connected wallets couldn’t load/, "with the count in, the failure is the reason");
 });
 
 for (const symbol of ["BROOK", "BELL"]) {
