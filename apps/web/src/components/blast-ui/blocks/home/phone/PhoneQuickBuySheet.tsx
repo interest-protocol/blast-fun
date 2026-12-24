@@ -10,6 +10,7 @@ import { CheckIcon } from "../../../kit/icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
+import { useBackToProfileMenu } from "../../../shell-actions.tsx";
 import { AlertGlyph, BagGlyph, WalletGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneQuickBuySheet.module.css";
 import { presetSaid, type QuickPreset } from "../quick-preset.ts";
@@ -55,10 +56,11 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
   const field = useId();
   const noteId = useId();
   const balance = balances[coin];
+  const back = useBackToProfileMenu(() => onOpenChange(false));
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup initialFocus={() => document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(payLabel)}"] [aria-checked="true"]`)}>
-        <KitSheetHeader icon={<BagGlyph />} title="Quick Buy Settings" />
+        <KitSheetHeader icon={<BagGlyph />} onBack={back} title="Quick Buy Settings" />
         <div className={styles.body}>
           <div className="flt-g">
             <span className={clsx("k-flabel", styles.label)} id={payLabel}>Pay with</span>

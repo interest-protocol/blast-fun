@@ -19,7 +19,7 @@ import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
 const FAILED = "Card could not render. Try again.";
 
-const MAKING = "Making your replay video";
+const MAKING = "Making your video";
 
 /** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
 function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {

@@ -29,6 +29,11 @@ export const steps = [
     text: "Once signed in, select your balance to see your holdings and how they’ve changed.",
     targets: ['[data-header-account] button[aria-label^="Portfolio"]', signIn, profile],
   },
+  {
+    title: "Boosted coins",
+    text: "A gold megaphone on a coin’s picture means someone paid for its place. First place is always earned.",
+    targets: ['button[aria-label="Boosted"]'],
+  },
 ];
 
 // Only point to a Buy that is clear of the sticky toolbar and lane switcher.

@@ -342,5 +342,5 @@ test("desktop: the first Boosted click after scrolling opens the disclosure", as
   // The wheel plugin still owns mouse presses until the gesture ends.
   await page.waitForFunction(node => !node.classList.contains("is-wheel-dragging"), await rankings.elementHandle());
   await paid.click();
-  await page.getByText("Someone paid to boost this coin", { exact: false }).waitFor();
+  await page.getByText("Someone paid for this place", { exact: false }).waitFor();
 });

@@ -29,25 +29,51 @@
   box-shadow: inset 0 1px 0 var(--white-14), inset 0 -1px 1px var(--board-shadow-45), 0 0 0 1px var(--board-tint-5), 0 8px 16px -8px var(--board-shadow-80);
 }
 
-/* Rows come from two kit parts; one weight and one icon size make them a single list. */
+/* One weight, one icon size and the words' own ink make every item one family. Pink stays for what is new. */
 [data-blast-ui] .sheet :global(.m-pm-i) { font-weight: 500; }
 [data-blast-ui] .sheet :global(.m-pm-i) > svg {
   flex: none;
   width: 1.25rem;
   height: 1.25rem;
-  color: var(--pink-accent);
+  color: inherit;
 }
 
-/* Short names sit two to a row, so the whole menu fits a phone. */
-[data-blast-ui] .pairs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .125rem;
+/* The account's own rows: plain, the full width, over the one line in the menu. */
+[data-blast-ui] .rows { display: grid; gap: .125rem; }
+[data-blast-ui] .rows:empty, [data-blast-ui] .rows:empty + [role="separator"] { display: none; }
+/* That line also ends the account and an unfolded wallet list, so neither draws its own. */
+[data-blast-ui] .rows > .account { margin: 0; border: 0; padding: 0; }
+[data-blast-ui] .rows [role="separator"] { display: none; }
+
+/* Places are tiles, three across. Settings are one strip under them, five at most. Both draw the icon over its word. */
+[data-blast-ui] .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+[data-blast-ui] .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: .5rem; }
+[data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i) {
+  flex-direction: column;
+  justify-content: center;
+  height: 5rem;
+  padding: 0;
+  border-radius: var(--rd-m);
+  background: var(--home-control);
+  font-size: .875rem;
+  line-height: 1.25rem;
 }
-[data-blast-ui] .pairs + .pairs { margin-top: .5rem; }
-[data-blast-ui] .pairs :global(.m-pm-i) { min-width: 0; }
+[data-blast-ui] .tiles :global(.m-pm-i) > svg { width: 1.5rem; height: 1.5rem; }
+[data-blast-ui] .strip :global(.m-pm-i) { gap: .25rem; height: 3.5rem; background: transparent; font-size: .8125rem; }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i):hover { background: var(--home-control-on); }
+}
+[data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i):is(:active, :focus-visible) { background: var(--home-control-on); }
+[data-blast-ui] :is(.tiles, .strip) :global(.m-pm-i) > :global(.t) { flex: none; }
+
+/* A mark (unread, the status light) stands beside its word and takes no room, so the word stays centred. */
+[data-blast-ui] .word { position: relative; }
+[data-blast-ui] .word > :global(.t) { display: block; }
+[data-blast-ui] .word > :last-child { position: absolute; inset-block: 0; inset-inline-start: 100%; margin: auto 0 auto .25rem; }
+[data-blast-ui] .strip .word > :last-child { width: .875rem; height: .875rem; margin-inline-start: .125rem; }
+/* On the narrowest phone the last cell's light needs this room to clear the sheet's edge. */
 @media (max-width: 22.4375rem) {
-  [data-blast-ui] .pairs :global(.m-pm-i) { font-size: .875rem; }
+  [data-blast-ui] .strip { padding-inline-end: .25rem; }
 }
 
 /* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */

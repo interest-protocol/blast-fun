@@ -74,7 +74,7 @@ function statusOf({ bought, note, error }: Readonly<{ bought: string | null; not
   if (bought) return { tone: "up", text: "Paid. Trending shows it within a minute." };
   if (note) return { tone: "warn", text: note };
   if (error) return { tone: "down", text: error };
-  return { tone: "ink", text: "Traders see a Boosted tag on the coin." };
+  return { tone: "ink", text: "Traders see a gold megaphone on the coin." };
 }
 
 function moneyLine({ price, hours, renewing, bought }: Readonly<{ price: CoinPriceValue; hours: number; renewing: boolean; bought: boolean }>): ReactNode {

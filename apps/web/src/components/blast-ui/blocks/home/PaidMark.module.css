@@ -1,26 +1,31 @@
+/* A small round plate on the edge of the coin's picture. The button around it is what a press or the mouse reaches. */
 [data-blast-ui] .mark {
-  display: inline-grid;
-  place-items: center;
-  position: relative;
+  position: absolute;
   z-index: 2;
-  flex: none;
-  padding: 0;
-  min-inline-size: 1.5rem;
-  font-size: .75rem;
-  line-height: 1rem;
-  font-weight: 600;
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
   block-size: 1.5rem;
+  padding: 0;
   color: var(--warn);
   border: none;
-  border-radius: var(--rd-s);
-  background: transparent;
+  background: none;
   cursor: pointer;
   pointer-events: auto;
 }
-
-[data-blast-ui] .mark:is(:hover, [data-popup-open]) { background: var(--gold-14); }
-[data-blast-ui] .mark:focus-visible { outline: .125rem solid var(--ink); }
-/* A finger gets 44 px of height. The controls on the line below come later, so they stay on top of it. */
-@media (pointer: coarse) {
-  [data-blast-ui] .mark::after { content: ""; position: absolute; inset: -.625rem 0; }
+[data-blast-ui] .mark > svg {
+  box-sizing: border-box;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding: .125rem;
+  border-radius: 50%;
+  background: var(--card-ground);
 }
+[data-blast-ui] .mark[data-popup-open] > svg { color: var(--card-ground); background: var(--warn); }
+@media (hover: hover) {
+  [data-blast-ui] .mark:hover > svg { color: var(--card-ground); background: var(--warn); }
+}
+[data-blast-ui] .mark:focus-visible { outline: none; }
+[data-blast-ui] .mark:focus-visible > svg { outline: .125rem solid var(--ink); }
+
+.title { display: block; font-weight: 600; }

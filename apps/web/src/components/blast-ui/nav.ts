@@ -120,6 +120,8 @@ export type ShellActionName =
   // Coins (R3-33/R3-34): the trade screen for a sale's coin, Buy or Sell (a sale page's phone bar); with no argument the plain swap.
   | "openTrade"
   | "openAccountMenu"
+  // The phone's Profile menu: the way back from the sheets only it opens.
+  | "openProfileMenu"
   | "openMore"
   | "openSound"
   | "openServiceStatus"

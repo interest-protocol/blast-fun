@@ -498,11 +498,13 @@ function WalletRows({ choices, active }: Pick<AccountChoicesProps, "active"> & R
 function AccountChoices(props: AccountChoicesProps) {
   const { active } = props;
   const wallet = useWalletChoices(props);
-  const { rows: { activeValue, outside, placeholderRow }, provider, showPrivy, xHandle } = wallet;
+  const { rows: { activeValue, outside, placeholderRow, receiveAddress }, provider, showPrivy } = wallet;
   const count = outside.length + Number(showPrivy) + Number(placeholderRow);
   const current = outside.find(row => walletValue(row.address) === activeValue);
   const name = active === "privy" ? provider : walletSessionName(current?.address, current?.kind, current?.app);
-  const label = walletHandle(active === "privy" ? xHandle : null) ?? name;
+  // The address, not the @handle: that is the account's name, on the row above.
+  const address = active === "privy" ? receiveAddress : current?.address;
+  const label = address ? shortAddress(address) : name;
   return (
     <WalletDisclosure collapsed={props.collapsed} count={count} label={label} mark={<ProviderMark name={name} />}>
       <div className={walletStyles.picker}><WalletRows choices={wallet} active={active} /></div>
