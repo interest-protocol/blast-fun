@@ -3,6 +3,8 @@
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { Suspense, use, useEffect, useState, type ReactNode } from "react";
+import { BuyModePicture, BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { buyModeSlots } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -22,6 +24,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
+import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
 import { useRankLoop } from "./use-rank-loop.ts";
@@ -110,7 +113,7 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
       <div className={styles.rankStrip}>
         <PaidTrending until={shown.promoted} nowMs={Math.max(nowMs, page.promotionClock)}>
           {shown.leaders.map(({ coin, rank }) => (
-            <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))}>
+            <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))} wallet={ctx?.buyMode}>
               {ctx && trades && <CoinTrade ctx={ctx} row={coin} inactive={!rows.has(homeCoinKey(coin))} />}
             </Leader>
           ))}
@@ -143,8 +146,8 @@ function StripSkeleton() {
   </span>;
 }
 
-/** `children`: what covers the card. */
-function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"]; children?: ReactNode }) {
+/** `children`: what covers the card. `wallet`: the one that trades here while Blast mode is on. */
+function Leader({ coin, rank, nowMs, metrics, wallet, children }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"]; wallet?: string | null; children?: ReactNode }) {
   const paid = usePaidCoin(homeCoinKey(coin));
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
   // The day's move leads this order (`dailyGainers`), so the card shows it beside the name.
@@ -152,21 +155,26 @@ function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; r
   const period = shorterPeriod(coin, "24h", nowMs);
   const volume = figures.volume;
   const trades = windowTrades(coin, figures, "24h")?.total;
+  const traded = wallet ? { wallet, coinType: coinKey(coin.coin_type) ?? coin.coin_type } : undefined;
   return <span className={styles.rankItem} data-rank={rank}>
     {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
     <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()}
       href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
       <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
-      <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
-      <span className={styles.rankInfo}>
+      <span className={clsx(styles.rankPicture, buyModeSlots.picture)}>
+        <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
+        <BuyModePicture coin={traded} />
+      </span>
+      <span className={clsx(styles.rankInfo, buyModeSlots.lines)}>
         <span className={styles.rankName}>
-          <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
+          <b className={buyModeSlots.name} dir="auto"><Ticker bare symbol={coin.symbol} /></b>
           {change && <Delta dir={change.dir} period={period} text={change.text} />}
         </span>
         <span className={styles.rankFacts}>
           {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
           {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
         </span>
+        <BuyModeWords coin={traded} />
       </span>
     </IntentLink>
     {paid && <PaidMark coin={coin.name} className={styles.rankPaid} />}

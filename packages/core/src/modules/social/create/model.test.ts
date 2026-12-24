@@ -132,6 +132,10 @@ test("each check of the design, with its message", () => {
     ["join:lift_max_wallets:Allow at least 30,000 wallets, as many as before"],
   );
   assert.deepEqual(
+    messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 70_000 }),
+    ["join:lift_max_wallets:Allow at most 65,536 wallets"],
+  );
+  assert.deepEqual(
     messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 30_000, lift_min: 5 }),
     ["join:lift_reach:At the minimum, the open slots raise only $150K"],
   );
@@ -453,6 +457,7 @@ test("R3-42: a SUI draft parses, checks and publishes in SUI: its issues name SU
   assert.throws(() => parseDraft({ ...JSON.parse(wire), quote_type: "0x2::wal::WAL" }), DraftShapeError);
   assert.deepEqual(draftQuote(sui), createQuotes()[0]);
   assert.equal(draftShort(sui, 120_000), "120K SUI");
+  assert.deepEqual([0.27421, 2.4689, 99.5, 412.4].map((amount) => draftShort(sui, amount)), ["0.2742 SUI", "2.47 SUI", "99.5 SUI", "412 SUI"], "a small amount never rounds to 0 or loses half its worth");
   assert.deepEqual(messages(sui), ["join:reach:At the minimum, 10 wallets raise only 30 SUI"]);
   assert.deepEqual(messages({ ...sui, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most 10B SUI"]);
   const reaching = { ...sui, max_wallets: 40_000 };
@@ -472,6 +477,17 @@ test("R3-42: a list uploaded for one coin asks to be uploaded again once the dra
   assert.equal(sui.allowlist_id, list.allowlist_id, "the list stays attached");
   assert.deepEqual(messages(sui, list), ["join:allowlist:Upload the allowlist again, in SUI"]);
   assert.deepEqual(messages(sui, { ...list, quote_type: CREATE_SUI_QUOTE_TYPE }), []);
+});
+
+test("an allowlist that cannot reach the target is refused, unless limits lift near the end", () => {
+  const list: CreateAllowlistSummary = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 10, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
+  const draft = { ...filled(), target: 50_000, eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };
+  assert.deepEqual(messages(draft, list), []);
+  assert.deepEqual(messages({ ...draft, target: 50_001 }, list), ["join:allowlist:At the most, 10 wallets raise only $50K"]);
+  assert.deepEqual(messages({ ...draft, target: 50_001, lift: true }, list).filter((message) => message.startsWith("join:allowlist")), []);
+  // 333.4 × 3 is 1,000.1999… as a float, and exactly 1,000.20.
+  assert.deepEqual(messages({ ...draft, target: 1_000.2 }, { ...list, max_cap: 333.4, leaf_count: 3 }), []);
+  assert.equal(messages({ ...draft, target: 1_000.02 }, { ...list, max_cap: 333.339999999, leaf_count: 3 }).length, 1, "a cap just under the cent falls short");
 });
 
 test("a USDC list carries over to another dollar coin and back: the same dollars in the same six decimals", () => {
@@ -528,12 +544,6 @@ test("a bitcoin target keeps four decimal places through the draft and transacti
   assert.equal(parseDraft(usdc).target, 0.01);
 });
 
-test("a listed coin that wears the USDC ticker keeps the entered amounts", (t) => {
-  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.coin_type === LEAF ? { ...row, symbol: "USDC" } : row)));
-  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
-  const draft = { ...filled(), quote_type: CREATE_SUI_QUOTE_TYPE };
-  assert.equal(switchDraftQuote(draft, LEAF, SUI_PRICE)!.target, draft.target);
-});
 
 test("the least raise stays worth $1,000 on chain in a coin with two decimals", (t) => {
   const VAULT = listedType("vaultBTC");

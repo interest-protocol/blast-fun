@@ -26,7 +26,8 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import type { TradeSettlement } from "../trade/trade-kit";
 import { readTradeSettlement } from "../trade/trade-settlement";
 import type { RowBuy } from "./phone-home-model";
-import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
+import { curveKept, curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
+import { correctPaid } from "./trade-receipt-toast.tsx";
 
 /** One ⚡ tap: the row's coin and what it buys. */
 export type QuickBuyJob = Readonly<{
@@ -247,11 +248,16 @@ function CurveRun({ client, direct, job, onSettled, onDone }: JobProps & Readonl
   useEffect(() => {
     if (landed === null) return;
     if (read !== undefined) {
+      const kept = curveKept(read, session.curve.status === "ok" ? session.curve.curve.quote : undefined);
+      if (kept) {
+        job.show("confirmed", undefined, kept);
+        correctPaid(job.buy, landed, kept);
+      }
       onDone(job);
       return;
     }
     const timer = window.setTimeout(() => onDone(job), SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [landed, read, job, onDone]);
+  }, [landed, read, session.curve, job, onDone]);
   return null;
 }

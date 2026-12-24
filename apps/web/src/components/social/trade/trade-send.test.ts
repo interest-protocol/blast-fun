@@ -526,6 +526,7 @@ test("the words on the coin claim nothing the trade path did not say", () => {
   };
   const recheck = async () => "pending" as const;
   assert.deepEqual(ends({ kind: "ok" }), [["confirmed"]]);
+  assert.deepEqual(ends({ kind: "ok", paid: "12.4 USDC → 5 SUI" }), [["confirmed", "12.4 USDC"]], "what left the wallet");
   assert.deepEqual(ends({ kind: "ok", sent: true, recheck }), [], "followed until Sui answers");
   assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown"]]);
   assert.deepEqual(ends({ kind: "failed", message: "Price moved" }), [["failed", "Price moved"]]);

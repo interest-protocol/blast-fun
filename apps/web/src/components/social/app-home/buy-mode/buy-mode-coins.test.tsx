@@ -8,12 +8,15 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
+const { buyModeSlots } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts");
 const { DesktopCoinCard, DesktopCoinGrid } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx");
 const { NEW_LANE, QUICK_BUY_2_SUI } = await import("#web/components/blast-ui/blocks/home/desktop/example-coins.ts");
 const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/desktop/example-trending-data.ts");
+const { SEEN_MS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { faceIn } = await import("./buy-mode-press.ts");
+const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 
 type BuyModeCoin = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeCoin;
 type Handle = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeFaceHandle;
@@ -24,7 +27,7 @@ const none = () => undefined;
 const router = { push: none, replace: none, prefetch: none } as unknown as Router;
 const href = "/coin/0xa::cat::CAT";
 const side = { steps: [], covered: 0, send: none };
-const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", href, wallet: "0xb", terms: "", buy: side, sell: side };
+const buyMode: BuyModeCoin = { key: "CAT", coinType: "0xa::cat::CAT", symbol: "CAT", held: false, readAt: 1, href, wallet: "0xb", terms: "", setting: { buy: "", sell: "" }, buy: side, sell: side };
 const quickSell = { held: true, onSell: none, slippagePct: 1, out: "SUI" } as const;
 const coin = { ...NEW_LANE[4]!, href, verified: true, links: { x: "https://x.com/cat", web: "https://cat.fun" } };
 const shared = { buyMode, coin, onQuickBuy: none, quickBuy: QUICK_BUY_2_SUI, quickSell };
@@ -60,6 +63,67 @@ test("on every real coin, its page link and its figures trade, and each other co
     assert.ok(others.length >= (name === "table row" ? 1 : 2), `${name}: Copy and the links`);
     for (const control of others) assert.equal(faceIn(faces, control), null, `${name}: ${control.outerHTML}`);
   }
+});
+
+test("every real coin is gray only while the wallet does not hold it, and tells its trade on its picture and under its name", async (t) => {
+  t.after(() => act(async () => ownTrades.setState(new Map(), true)));
+  const lookOf = (held: boolean | null) => {
+    const mode = { ...buyMode, held };
+    return {
+      row: <DesktopCoinRow {...shared} buyMode={mode} lane="new" />,
+      card: <DesktopCoinGrid label="New"><DesktopCoinCard {...shared} buyMode={mode} /></DesktopCoinGrid>,
+      "table row": <DesktopTrending label="Trending" liquidity onQuickBuy={none} onSort={none} other="1h" rows={[{ ...BOARD_TRENDING[0]!, coin, quickBuy: QUICK_BUY_2_SUI, quickSell, buyMode: mode }]} sort={null} timeframe="24h" />,
+    };
+  };
+  for (const held of [true, null]) for (const [name, drawn] of Object.entries(lookOf(held))) {
+    assert.equal((await draw(t, drawn, () => none)).querySelector("[data-held]"), null, `${name}: ${held}`);
+  }
+  for (const [name, drawn] of Object.entries(lookOf(false))) {
+    ownTrades.setState(new Map(), true);
+    const page = await draw(t, drawn, () => none);
+    const root = page.querySelector("[data-buy-mode-coin]")!;
+    const parts = () => Object.values(buyModeSlots).map((slot) => root.querySelectorAll(`.${slot}`).length);
+    assert.equal(root.getAttribute("data-held"), "no", name);
+    assert.deepEqual(parts(), [1, 1, 1], `${name}: one picture, one name, one block of lines`);
+    const told = () => root.querySelector(`.${buyModeSlots.lines}`)!.lastElementChild!.textContent;
+    let end!: ReturnType<typeof showTrade>;
+    await act(async () => { end = showTrade({ side: "buy", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "2 SUI" }); });
+    assert.equal(told(), "Buying2", `${name}: the coin's mark stands between them`);
+    assert.equal(root.getAttribute("data-own-trade"), "wait", name);
+    assert.equal(root.querySelectorAll(`.${buyModeSlots.picture} [data-is="wait"]`).length, 1, name);
+    await act(async () => end("confirmed"));
+    assert.equal(told(), "Bought2", name);
+    assert.equal(root.getAttribute("data-held"), null, `${name}: bought, and the wallet not read again yet`);
+    await act(async () => { showTrade({ side: "sell", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "100%", into: "SUI" })("confirmed"); });
+    assert.equal(told(), "Sold 100%", name);
+    assert.equal(root.getAttribute("data-held"), "no", `${name}: sold to the last one`);
+    await act(async () => { showTrade({ side: "sell", coin: buyMode.coinType, symbol: "CAT", wallet: buyMode.wallet, amount: "25%", into: "USDC" })("confirmed", undefined, "1.2 USDC"); });
+    assert.equal(told(), "Sold for1.2", `${name}: with the payout coin's mark between them`);
+  }
+});
+
+test("a coin just bought keeps its colour until a read of the wallet that has seen the buy, and from there the read decides", async (t) => {
+  const start = Date.now();
+  const page = document.createElement("div");
+  document.body.replaceChildren(page);
+  const root = createRoot(page);
+  t.after(() => act(async () => root.unmount()));
+  let face!: Handle;
+  const register: Register = (_, handle) => { face = handle; return none; };
+  const read = async (held: boolean, readAt: number) => {
+    await act(async () => root.render(<AppRouterContext value={router}><BuyModeFaces value={register}>
+      <DesktopCoinRow {...shared} buyMode={{ ...buyMode, wallet: "0xc", held, readAt, sell: { ...side, blocked: held ? undefined : "You hold no CAT" } }} lane="new" />
+    </BuyModeFaces></AppRouterContext>));
+    return [face.coin().held, face.coin().sell.blocked];
+  };
+  const trade = (side: "buy" | "sell", amount: string) => act(async () => { showTrade({ side, coin: buyMode.coinType, symbol: "CAT", wallet: "0xc", amount })("confirmed"); });
+  assert.deepEqual(await read(false, start), [false, "You hold no CAT"]);
+  await trade("buy", "2 SUI");
+  assert.deepEqual(await read(false, start + 1), [true, "Reading your balance"], "however long that read stays the last one");
+  assert.deepEqual(await read(true, start + 2), [true, undefined]);
+  assert.deepEqual(await read(false, Date.now() + SEEN_MS + 1), [false, "You hold no CAT"], "sold or sent away somewhere else");
+  await trade("sell", "100%");
+  assert.deepEqual(await read(false, start + 2), [false, "You hold no CAT"]);
 });
 
 test("a coin nobody traded has no First buy button of its own in the mode: the whole coin is the button", async (t) => {
