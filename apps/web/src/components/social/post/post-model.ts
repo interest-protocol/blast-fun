@@ -122,15 +122,22 @@ function itemAmount(item: FeedItem, inCoin = true): string | null {
     ? { symbol: item.amounts.quote_symbol, decimals: item.amounts.quote_decimals }
     : null;
   if (inCoin && readsInCoin(coin) && item.kind.startsWith("presale_")) return qm(coin, { usd: null, atoms: item.amounts!.quote });
-  const amounts = item.amounts;
+  if (!item.amounts) return null;
+  const dollars = itemDollars(item);
+  return dollars === null ? qm(coin, { usd: null, atoms: paidAtoms(item.amounts) }) : dollarsText(dollars);
+}
+
+/** The item's amount in dollars as a number: as served, or an unpriced USDC quote at $1; null when nothing prices it. */
+export function itemDollars({ amounts }: Pick<FeedItem, "amounts">): number | null {
   if (!amounts) return null;
-  // A refund-only claim pays nothing in (`quote` is 0): its dollars and raw units are the refund's.
-  const atoms = isZero(amounts.quote) ? amounts.quote_refund ?? amounts.quote : amounts.quote;
-  if (decimal(amounts.usd) !== null) return dollarsText(servedUsd(amounts.usd!, atoms));
-  const quote = { quote_symbol: amounts.quote_symbol ?? "", quote_decimals: amounts.quote_decimals, quote_usd: null };
-  const fallback = quoteUsd(quote, atoms);
-  if (fallback !== null) return dollarsText(fallback);
-  return qm(coin, { usd: null, atoms });
+  const atoms = paidAtoms(amounts);
+  if (decimal(amounts.usd) !== null) return servedUsd(amounts.usd!, atoms);
+  return quoteUsd({ quote_symbol: amounts.quote_symbol ?? "", quote_decimals: amounts.quote_decimals, quote_usd: null }, atoms);
+}
+
+/** A refund-only claim pays nothing in (`quote` is 0): its dollars and raw units are the refund's. */
+function paidAtoms({ quote, quote_refund }: NonNullable<FeedItem["amounts"]>): string {
+  return isZero(quote) ? quote_refund ?? quote : quote;
 }
 
 function tokens(item: FeedItem): number | null {

@@ -1,6 +1,6 @@
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { SignalPerson, SignalTrade, SocialSignals } from "@blast/core/web/contracts/signals.ts";
-import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT, NO_VALUE, personName, shortDollars, shortQty, signPct, timeUntil } from "@blast/core/web/format.ts";
+import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT, namesText, personName, shortDollars, shortQty, signPct, sumDollars, timeUntil } from "@blast/core/web/format.ts";
 import { bondingPercent } from "#web/components/blast-ui/kit/Tile.tsx";
 import { deltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { ClaimTarget } from "../claim/claims.ts";
@@ -176,21 +176,13 @@ export function itemsOf(items: readonly SignalItem[], person: string | null): re
   return person === null ? items : items.flatMap(item => personItem(item, person) ?? []).toSorted((a, b) => b.at - a.at);
 }
 
-function sumDollars(trades: readonly SignalTrade[]): string {
-  const known = trades.filter(({ usd }) => usd !== null);
-  if (trades.length && !known.length) return NO_VALUE;
-  const total = dollars(known.reduce((sum, { usd }) => sum + Number(usd), 0));
-  // A trade without a price makes the total a floor, and says so.
-  return known.length === trades.length ? total : `${total}+`;
-}
-
 /** What one person did in the last week. */
 export function personWeek(items: readonly SignalItem[], callsign: string, now: number): Readonly<{ bought: string; sold: string; coins: number }> {
   const trades = items.flatMap(item => {
     const own = item.at > now - WEEK_MS ? personItem(item, callsign) : null;
     return own && "trade" in own ? [own.trade] : [];
   });
-  const of = (side: SignalTrade["side"]) => sumDollars(trades.filter(trade => trade.side === side));
+  const of = (side: SignalTrade["side"]) => sumDollars(trades.filter(trade => trade.side === side), dollars);
   return { bought: of("buy"), sold: of("sell"), coins: new Set(trades.map(({ coin }) => coin.coin_key)).size };
 }
 
@@ -257,14 +249,6 @@ const dollars = (usd: string | number) => Number(usd) < 100_000 ? bxUsd(Number(u
 export function roleOf(people: readonly SignalPerson[]): SignalRow["role"] {
   if (people.some(({ role }) => role === "dev")) return "Dev";
   return people.some(({ role }) => role === "launcher") ? "Launcher" : null;
-}
-
-/** "Mira", "Mira, Cussy", "Mira +2". */
-export function namesText(people: readonly SignalFace[]): string {
-  const [first, second] = people;
-  if (!first) return "";
-  if (people.length > 2) return `${first.name} +${people.length - 1}`;
-  return second ? `${first.name}, ${second.name}` : first.name;
 }
 
 /** How far a coin moved since the average price of those trades; empty while either price is unknown. */

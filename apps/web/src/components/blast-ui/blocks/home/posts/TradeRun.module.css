@@ -1,0 +1,48 @@
+/* A run of trades: what it came to on the card, and the window that lists it. */
+.deed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .75rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals [data-tone="up"] { color: var(--up); }
+.totals [data-tone="down"] { color: var(--down); }
+
+[data-blast-ui] .go { inline-size: .875rem; block-size: .875rem; margin-inline: .125rem -.125rem; color: var(--muted); }
+
+/* The whole card is the press; its sign answers the pointer and the keyboard. */
+.count { transition: background-color .15s ease-out; }
+button:focus-visible .count { background: var(--board-tint-14); }
+@media (hover: hover) and (pointer: fine) {
+  button:hover .count { background: var(--board-tint-14); }
+}
+
+/* The coin's totals, one under the other, and its buy stand over the trades. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .75rem;
+  min-block-size: 3rem;
+  margin-block-end: .5rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+}
+
+.head .totals { flex-direction: column; }
+
+.buy { flex: none; display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; }
+/* The buy, the arrows and the window's close button end on one edge. */
+[data-blast-ui] .buy :global(.hp-qb.k-qbuy.ct-bolt) { margin: 0; }
+[data-blast-ui] .buy :global(.k-qbuy):not(:active) { transform: none; }
+.link { display: flex; margin-inline-end: -.5rem; }

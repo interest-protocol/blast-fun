@@ -320,6 +320,14 @@ test("a raw address used as a name is shortened; real names and callsigns stay w
   assert.equal(personName({ display_name: "0xdeadbeef", callsign: "ana" }), "0xdeadbeef");
 });
 
+test("people read by the first name, and a total with an unpriced trade in it reads as at least that much", async () => {
+  const { namesText, sumDollars } = await import("./format.ts");
+  const people = ["Mira", "Cussy", "Fox"].map((name) => ({ name }));
+  assert.deepEqual([0, 1, 2, 3].map((count) => namesText(people.slice(0, count))), ["", "Mira", "Mira, Cussy", "Mira +2"]);
+  const sum = (...usd: (string | number | null)[]) => sumDollars(usd.map((value) => ({ usd: value })), (dollars) => `$${dollars}`);
+  assert.deepEqual([sum(), sum("120", 50), sum("84", null), sum(null, null)], ["$0", "$170", "$84+", "—"]);
+});
+
 // Fails if a USDC sale's amount under a dollar rounds to whole or compact units, so real money reads as 0 or 1.
 test("a USDC sale's amount under a dollar reads in cents, never as nothing", async () => {
   const f = await import("./format.ts");

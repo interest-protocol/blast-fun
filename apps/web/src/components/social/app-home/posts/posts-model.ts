@@ -5,20 +5,22 @@
  * from Home's own read of the coin, when Home has one.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
-import { fillPercent } from "@blast/core/web/format.ts";
+import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { countWords, dollarsText, fillPercent, namesText, NO_VALUE, sumDollars } from "@blast/core/web/format.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import type { PostAuthor, PostCoin, PostHeadKind, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import type { PostAuthor, PostCoin, PostHeadKind, PostRun, PostTrade, PostView } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
+import { walletPagePath } from "@blast/core/modules/social/contracts/wallet-page.ts";
+import { discoverRows, followingColumn } from "../app-home-following";
 import { statKey } from "../app-home-live";
 import { liveFigures } from "../app-home-model";
 import { windowTrades } from "../home-coin-view";
 import { presaleHref } from "../../feed-ui/shell-bridge-model";
-import { ago, decimal, multiple, px } from "../../post/post-format";
-import { postView as canonicalPost, rocketCount, type PostView as CanonicalPost } from "../../post/post-model";
+import { ago, decimal, multiple, px, transactionDigest } from "../../post/post-format";
+import { itemDollars, postView as canonicalPost, rocketCount, type PostView as CanonicalPost } from "../../post/post-model";
 
 /** A coin's figures from Home's live read, and its one-tap buy when it has one. */
 export type LiveCoin = Readonly<{
@@ -56,8 +58,8 @@ export type HomePost = Readonly<{
   atMs: number;
   /** The sale its coin is, for the rail's "Talked about"; null without a coin. */
   presaleId: string | null;
-  /** An automatic buy or sell without a written post. */
-  trade: "trade_buy" | "trade_sell" | null;
+  /** A person's buy or sell without a written post: a run of them is one card. */
+  trade: PostTrade | null;
   /** A call's multiple since the call (1.0 = flat); null on any other post. */
   callMultiple: number | null;
   /** A call's entry price as said ("$0.0012"); null without one. */
@@ -92,6 +94,19 @@ function authorOf(post: CanonicalPost): PostAuthor {
   return { kind: "person", name: header.short, handle: null, verified: false, avatar: null, toneKey: header.address };
 }
 
+const TRADE_SIDES: Readonly<Record<string, PostTrade["side"]>> = { trade_buy: "buy", trade_sell: "sell" };
+
+/** A buy or sell without words, as the trades window lists it; null for any other post. */
+function tradeOf(item: FeedItem, post: CanonicalPost, who: PostAuthor): PostTrade | null {
+  const side = TRADE_SIDES[item.kind];
+  const { header, body } = post;
+  if (!side || item.why || item.pinned || item.call || who.kind !== "person" || header.kind === "presale") return null;
+  return {
+    id: item.entry_id, side, who, href: header.kind === "account" ? header.path : walletPagePath(header.address),
+    amount: body.kind === "action" ? body.amount : null, usd: itemDollars(item), at: item.occurred_at_ms, digest: transactionDigest(item.digest),
+  };
+}
+
 /** The coin's art and tint key: its type, so two coins with one ticker differ. */
 function coinKey(sale: FeedItemPresale): string {
   return sale.coin_type ?? sale.presale_id;
@@ -107,8 +122,14 @@ function headOf(post: CanonicalPost, sale: FeedItemPresale | null, callFrom: str
     case "sell": return { head: amount ? `Sold ${amount}` : "Sold", kind: "down" };
     case "call": return { head: callFrom ? `Called at ${callFrom}` : "Called it", kind: "call" };
     case "blast": return { head: amount ? `Blasted ${amount}` : "Blasted in", kind: "up" };
-    case "claim": return { head: amount ? `Claimed ${amount}` : "Claimed", kind: "" };
+    case "claim": return { head: claimHead(body.tail === "refund", body.amount, amount), kind: "" };
   }
+}
+
+/** A cancelled sale gives the money back: nothing was claimed. */
+function claimHead(refund: boolean, paid: string | null, amount: string | null): string {
+  if (refund && paid) return `Got ${paid} back`;
+  return amount ? `Claimed ${amount}` : "Claimed";
 }
 
 /**
@@ -177,7 +198,7 @@ export function homePost(item: FeedItem, ctx: PostContext): HomePost | null {
     },
     atMs: item.occurred_at_ms,
     presaleId: sale?.presale_id ?? null,
-    trade: (item.kind === "trade_buy" || item.kind === "trade_sell") && !item.why && !item.pinned && !item.call ? item.kind : null,
+    trade: tradeOf(item, post, author),
     callMultiple: callResult,
     callFrom,
   };
@@ -207,36 +228,49 @@ export type FeedTail = Readonly<{
 }>;
 
 /**
- * What a card says of its run, `next` being the post under it. An older page can add to the run while `next` is older
- * than that page: nothing yet, or a pinned or raised post. A full card is final, and an open one keeps its tap.
+ * Whether a run is all here, `next` being the post under it. An older page can add to the run while `next` is older than
+ * that page: nothing yet, or a pinned or raised post. A full card is final.
  */
-function moreTradesOf(run: readonly HomePost[], next: HomePost | undefined, open: boolean, tail: FeedTail | undefined): NonNullable<PostView["moreTrades"]> {
-  const known = { count: run.length - 1, buys: run.filter((post) => post.trade === "trade_buy").length, open };
-  if (!tail || run.length === TRADES_PER_CARD || (next && next.atMs >= tail.untilMs)) return known;
-  return { ...known, total: tail.loading && !open && run.every((post) => tail.lastPage.has(post.view.id)) ? "waiting" : "floor" };
+function runEnd(trades: readonly PostTrade[], next: HomePost | undefined, tail: FeedTail | undefined): Pick<PostRun, "total"> {
+  if (!tail || trades.length === TRADES_PER_CARD || (next && next.atMs >= tail.untilMs)) return {};
+  return { total: tail.loading && trades.every(({ id }) => tail.lastPage.has(id)) ? "waiting" : "floor" };
+}
+
+/** What one side of a run came to: "Bought $170", or "14 buys" when none has a price. "+" while more may join it. */
+function sideTotal(trades: readonly PostTrade[], side: PostTrade["side"], open: boolean): string | null {
+  const own = trades.filter((trade) => trade.side === side);
+  if (!own.length) return null;
+  const total = sumDollars(own, dollarsText);
+  if (total === NO_VALUE) return countWords(own.length, side, `${side}s`);
+  return `${side === "buy" ? "Bought" : "Sold"} ${total}${open && !total.endsWith("+") ? "+" : ""}`;
+}
+
+/** The newest trade's card, speaking for the whole run: who is in it, and what they bought and sold. */
+function runView(view: PostView, trades: readonly PostTrade[], end: Pick<PostRun, "total">): PostView {
+  const people = [...new Map(trades.map(({ who }) => [who.toneKey, who])).values()];
+  const open = end.total !== undefined;
+  const run: PostRun = { trades, people, bought: sideTotal(trades, "buy", open), sold: sideTotal(trades, "sell", open), ...end };
+  const author = people.length > 1 ? { ...people[0]!, name: namesText(people), handle: null, verified: false } : view.author;
+  return { ...view, author, run };
 }
 
 /**
- * Collapse only adjacent automatic trades in the selected order, across page boundaries. While older pages follow
- * (`tail`), the run at the end can go on: its count waits for the page after the one it began on, and is a floor from then.
+ * Adjacent automatic trades of one coin in the selected order are one card, across page boundaries. While older pages
+ * follow (`tail`), the run at the end can go on: its figures wait for the page after the one it began on, and are a
+ * floor from then.
  */
-export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<string>, tail?: FeedTail): PostView[] {
+export function groupTrades(posts: readonly HomePost[], tail?: FeedTail): PostView[] {
   const rows: PostView[] = [];
   for (let index = 0; index < posts.length;) {
     const first = posts[index++]!;
-    const start = index;
-    if (first.trade && first.presaleId) {
-      const end = start - 1 + TRADES_PER_CARD;
-      while (index < end && posts[index]?.trade && posts[index]?.presaleId === first.presaleId) index++;
+    const trades = first.trade ? [first.trade] : [];
+    while (first.presaleId && trades.length && trades.length < TRADES_PER_CARD) {
+      const next = posts[index];
+      if (!next?.trade || next.presaleId !== first.presaleId) break;
+      trades.push(next.trade);
+      index++;
     }
-    const run = posts.slice(start - 1, index);
-    if (run.length === 1) {
-      rows.push(first.view);
-      continue;
-    }
-    const open = expanded.has(first.view.id);
-    rows.push({ ...first.view, moreTrades: moreTradesOf(run, posts[index], open, tail) });
-    if (open) rows.push(...run.slice(1).map((post) => post.view));
+    rows.push(trades.length > 1 ? runView(first.view, trades, runEnd(trades, posts[index], tail)) : first.view);
   }
   return rows;
 }
@@ -247,13 +281,36 @@ export type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
 /** The board's coins by coin type and, for a coin with a sale, by its sale too: one object under both names. */
 export function boardCoins(columns: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>): ReadonlyMap<string, BoardCoin> {
   const coins = new Map<string, BoardCoin>();
-  for (const column of ["new", "graduating", "graduated"] as const) {
-    for (const row of columns[column]) {
-      const coin = { row, column };
-      coins.set(statKey(row.coin_type), coin);
-      if (row.presale_id !== null) coins.set(row.presale_id, coin);
-    }
-  }
+  for (const column of ["new", "graduating", "graduated"] as const) for (const row of columns[column]) addCoin(coins, { row, column });
+  return coins;
+}
+
+function addCoin(coins: Map<string, BoardCoin>, coin: BoardCoin): void {
+  coins.set(statKey(coin.row.coin_type), coin);
+  if (coin.row.presale_id !== null) coins.set(coin.row.presale_id, coin);
+}
+
+/**
+ * A sale's coin on Home's board: by its sale, else by its coin type (a launch's coin has no sale).
+ * Coin types meet in their normalized form, as the live stream's do: the feed and the board can
+ * spell one address differently, and a miss leaves the post with no market cap.
+ */
+export function boardCoinOf(coins: ReadonlyMap<string, BoardCoin>, sale: FeedItemPresale | null | undefined): BoardCoin | undefined {
+  if (!sale) return undefined;
+  return coins.get(sale.presale_id) ?? (sale.coin_type ? coins.get(statKey(sale.coin_type)) : undefined);
+}
+
+/** The sales the posts are about whose coin the board does not list, once each, newest first. A cancelled sale has no coin to buy. */
+export function salesOffBoard(coins: ReadonlyMap<string, BoardCoin>, items: readonly FeedItem[]): readonly string[] {
+  return [...new Set(items.flatMap(({ presale }) => presale && presale.lifecycle !== "cancelled" && !boardCoinOf(coins, presale) ? [presale.presale_id] : []))];
+}
+
+/** The board's coins and the ones read by id beside them. The board's own row stands. */
+export function withReadCoins(board: ReadonlyMap<string, BoardCoin>, read: readonly HomeCoin[]): ReadonlyMap<string, BoardCoin> {
+  const rows = discoverRows(read).filter(({ coin_type }) => !board.has(statKey(coin_type)));
+  if (!rows.length) return board;
+  const coins = new Map(board);
+  for (const row of rows) addCoin(coins, { row, column: followingColumn(row) });
   return coins;
 }
 

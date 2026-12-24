@@ -2556,7 +2556,7 @@ The phone wallet sheet's total, 24-hour move, and balances.
 
 [blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
 
-One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies), the coin well with its live figures and curve, what the trades say, then reply, rocket and share beside the one-tap buy.
+One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it in full, with the replies, or lists a run's trades), the coin well with its live figures and curve, then reply, rocket and share beside the one-tap buy.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2573,7 +2573,7 @@ One desktop thesis on Home (`ThesisPost` with Home's live coin well): who and wh
 
 [blocks/home/posts/PhonePost.tsx](blocks/home/posts/PhonePost.tsx) · examples [blocks/home/posts/PhonePost.example.tsx](blocks/home/posts/PhonePost.example.tsx) · `/dev/ui#blocks/home/posts/PhonePost`
 
-One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies), the coin well, what the trades say, then reply, rocket and share beside the one-tap buy.
+One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live coin well): who and when, what they did and say (a press opens it with the replies, or lists a run's trades), the coin well, then reply, rocket and share beside the one-tap buy.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2592,8 +2592,6 @@ One phone thesis on Home, in the desktop's order (`ThesisPost` with Home's live 
 | `post-coin-wells-desktop` | Coin wells: market cap, price, missing change, curve | desktop |
 | `post-coin-wells-phone` | Coin wells (phone) | phone |
 | `post-curve` | Curve: filling, nearly full | both |
-| `post-parts-desktop` | Headline and words, well, buys against sells, actions (desktop) | desktop |
-| `post-parts-phone` | Headline and words, well, buys against sells, actions (phone) | phone |
 
 ### PostsPanel
 
@@ -2605,6 +2603,7 @@ The Theses tab's panel, newest first.
 | --- | --- | --- |
 | `posts-panel-desktop` | Theses tab (board) | desktop |
 | `posts-panel-desktop-feed` | Theses feed: trades, a call, missing figures | desktop |
+| `posts-panel-desktop-grid` | Theses as cards of one height | desktop |
 | `posts-panel-desktop-top` | Wide desktop: the feed fills beside the rail | desktop |
 | `posts-panel-desktop-new` | Two new theses waiting (the pill shows them) | desktop |
 | `posts-panel-desktop-loading` | First page loading | desktop |
@@ -2629,19 +2628,15 @@ The desktop Theses tab's right rail (`hp-rail`, hidden by kit.css under 960 px):
 | `posts-rail` | Most traded | desktop |
 | `posts-rail-talk` | Most traded, quiet board (one coin) | desktop |
 
-### TradeDisclosure
+### TradeRun
 
-[blocks/home/posts/TradeDisclosure.tsx](blocks/home/posts/TradeDisclosure.tsx) · examples [blocks/home/posts/TradeDisclosure.example.tsx](blocks/home/posts/TradeDisclosure.example.tsx) · `/dev/ui#blocks/home/posts/TradeDisclosure`
-
-A run of trades on one coin: buys against sells, and the tap that lists the rest.
+[blocks/home/posts/TradeRun.tsx](blocks/home/posts/TradeRun.tsx) · examples [blocks/home/posts/TradeRun.example.tsx](blocks/home/posts/TradeRun.example.tsx) · `/dev/ui#blocks/home/posts/TradeRun`
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `trade-run-desktop` | A run of 14 trades (desktop) | desktop |
-| `trade-run-phone` | A run of 14 trades (phone) | phone |
-| `trade-run-one` | One more trade | phone |
-| `trade-run-waiting` | A run the next page may lengthen | phone |
-| `trade-run-floor` | A run that goes on past the next page | phone |
+| `trade-run-desktop` | Runs of trades: many traders, one, still counting, at least | desktop |
+| `trade-run-phone` | Runs of trades (phone) | phone |
+| `trade-run-window` | A run's trades in their window | both |
 
 ### SearchPanel
 

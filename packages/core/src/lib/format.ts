@@ -286,6 +286,22 @@ export function countWords(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${plural(count, one, many)}`;
 }
 
+/** Who did it, the first by name: "Mira", "Mira, Cussy", "Mira +2". */
+export function namesText(people: readonly Readonly<{ name: string }>[]): string {
+  const [first, second] = people;
+  if (!first) return "";
+  if (people.length > 2) return `${first.name} +${people.length - 1}`;
+  return second ? `${first.name}, ${second.name}` : first.name;
+}
+
+/** What trades came to, as `write` says dollars. One without a price makes the total a floor, and says so: "$84+". */
+export function sumDollars(trades: readonly Readonly<{ usd: string | number | null }>[], write: (dollars: number) => string): string {
+  const known = trades.filter(({ usd }) => usd !== null);
+  if (trades.length && !known.length) return NO_VALUE;
+  const total = write(known.reduce((sum, { usd }) => sum + Number(usd), 0));
+  return known.length === trades.length ? total : `${total}+`;
+}
+
 /** An editable figure as the prototype shows it in a field: en-US grouping, at most two decimals (`fmtNum`). */
 export function fieldNumber(value: number, decimals = 2): string {
   return Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: decimals }) : "";

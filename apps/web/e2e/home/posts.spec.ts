@@ -256,11 +256,11 @@ for (const frame of FRAMES) {
     await posts.post(AUG_POST).waitFor();
     assert.deepEqual(cursors, ["20", "40", "60", "80", "100"]);
     assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
-    assert.equal(await posts.page.getByRole("button", { name: "Show 39 more trades for $MOON" }).count(), 2);
+    assert.equal(await posts.page.getByRole("button", { name: /40 trades$/ }).count(), 2);
     assert.equal((await posts.ids()).length, 5);
   });
 
-  test(`${frame}: consecutive trades fold across pages and expand in place`, async (t) => {
+  test(`${frame}: consecutive trades are one card across pages, and a press lists them in a window`, async (t) => {
     const cursors: string[] = [];
     const posts = await openPosts(t, frame, { waitForLive: false }, (page, cursor) => {
       if (cursor) cursors.push(cursor);
@@ -270,14 +270,20 @@ for (const frame of FRAMES) {
       return { ...page, items: older(page.items.slice(1), 900), next_cursor: null };
     });
     assert.ok(posts);
-    await eventually(async () => (await posts.ids()).length === 3, "auto-page past the folded trade");
+    await eventually(async () => (await posts.ids()).length === 3, "auto-page past the run");
     assert.equal(await posts.page.getByRole("button", { name: "Load older theses" }).count(), 0);
-    const toggle = posts.page.getByRole("button", { name: "Show 1 more trade for $MOON" });
-    await toggle.click();
-    await eventually(async () => (await posts.ids()).length === 4, "all trades");
-    assert.deepEqual(await posts.ids(), [MOON_POST, "a:950:1:0:0", "a:900:1:0:0", "a:899:1:0:0"]);
-    await posts.page.getByRole("button", { name: "Hide additional trades for $MOON" }).click();
-    assert.deepEqual(await posts.ids(), [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"]);
+    const cards = [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"];
+    const tops = () => posts.panel.locator(".hp").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+    const before = await tops();
+    await posts.page.getByRole("button", { name: /2 trades$/ }).click();
+    const trades = posts.page.getByRole("dialog", { name: "$MOON trades" });
+    await trades.waitFor();
+    assert.equal(await trades.getByRole("listitem").count(), 2);
+    assert.equal(await trades.getByRole("button", { name: /^Quick buy/ }).count(), 1, "the coin's buy stands over its trades");
+    assert.deepEqual([await posts.ids(), await tops()], [cards, before], "the feed under the window stays as it is");
+    await posts.page.keyboard.press("Escape");
+    await trades.waitFor({ state: "hidden" });
+    assert.deepEqual(await posts.ids(), cards);
     assert.deepEqual(cursors, ["more-trades", "more-posts"]);
   });
 }

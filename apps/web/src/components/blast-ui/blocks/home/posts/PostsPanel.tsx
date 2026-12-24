@@ -3,7 +3,7 @@
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import fadeCard from "../../../FadeCard.module.css";
-import type { ReactNode, Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { EmptyState } from "../../../EmptyState.tsx";
 import { HomeEmpty } from "../BlastGirlDance.tsx";
@@ -15,6 +15,7 @@ import { PhonePost } from "./PhonePost.tsx";
 import type { PostHandlers, PostView, RailCoin } from "./post.ts";
 import { UpArrowIcon } from "./post-icons.tsx";
 import { PostsRail } from "./PostsRail.tsx";
+import { TradesWindow } from "./TradeRun.tsx";
 import thesis from "../../coin/ThesisPost.module.css";
 import styles from "./PostsPanel.module.css";
 
@@ -30,6 +31,8 @@ export type PostsPanelProps = Readonly<{
   more: boolean;
   moreRef?: Ref<HTMLDivElement>;
   onLoadOlder?: (() => void) | null;
+  /** The screen's clock, for the ages in the trades window. */
+  now: number;
   /** The first page is on its way. */
   loading?: boolean;
   /** Said in place of the list when it has no theses ("No theses yet", "Theses did not load"). */
@@ -45,7 +48,10 @@ export type PostsPanelProps = Readonly<{
  * then the docked new-theses pill over the list and the loading-more row, under the tab row.
  */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
-  const { frame, newPosts, onShowNew } = props;
+  const { frame, newPosts, onShowNew, posts, handlers, now } = props;
+  // A run grows at both ends, so its window follows the trade that was pressed. It keeps its rows while it closes.
+  const [trades, setTrades] = useState({ id: "", open: false });
+  const run = posts.find((post) => post.run?.trades.some(({ id }) => id === trades.id));
   const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
     <BoardAction surface="newPosts" onClick={onShowNew}>
@@ -53,7 +59,9 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       {newPosts}
     </BoardAction>
   ) : null;
-  const list = <PostList {...props} grid={grid} />;
+  const list = <PostList {...props} grid={grid} onTrades={(id) => setTrades({ id, open: true })} />;
+  const tradesWindow = <TradesWindow frame={frame} handlers={handlers} now={now} open={trades.open} post={run}
+    onClose={() => setTrades(({ id }) => ({ id, open: false }))} />;
   const more = props.more ? (
     props.onLoadOlder ? <KitButton block onClick={props.onLoadOlder} variant="text">Load older theses</KitButton>
       : <PostPlaceholders grid={grid} count={2} label="Loading more theses" ref={moreRef} />
@@ -70,11 +78,15 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
           </div>
           {more}
         </div>
+        {tradesWindow}
       </>
     );
   }
   const dock = <div aria-live="polite" className={clsx("np-dock", styles.deskDock)}>{pill}</div>;
-  return <DesktopPanel {...props} dock={dock} grid={grid} list={list} moreRows={more} />;
+  return <>
+    <DesktopPanel {...props} dock={dock} grid={grid} list={list} moreRows={more} />
+    {tradesWindow}
+  </>;
 }
 
 /** Once theses exist, reserve the rail so new highlights never reflow the feed mid-scroll. */
@@ -98,11 +110,12 @@ function DesktopPanel({ posts, loading, empty, traded, grid, dock, list, moreRow
   );
 }
 
-function PostList({ frame, grid, posts, handlers, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean }>) {
+function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean; onTrades: (id: string) => void }>) {
   if (posts.length) {
+    const Post = frame === "desktop" ? DesktopPost : PhonePost;
     return (
-      <div className={clsx("hp-grid", grid && styles.grid)}>
-        {postCards(frame, posts, handlers)}
+      <div className={clsx("hp-grid", grid && [styles.grid, thesis.tiles])}>
+        {posts.map((post) => <Post handlers={handlers} key={post.id} onTrades={onTrades} post={post} />)}
         {onRetry ? <KitButton onClick={onRetry} size="sm">Retry theses</KitButton> : null}
       </div>
     );
@@ -118,7 +131,7 @@ function PostPlaceholders({ grid, count, label, ref }: Readonly<{
 }>) {
   return (
     <div aria-busy="true" aria-label={label} ref={ref} role="status">
-      <div aria-hidden="true" className={clsx("hp-grid", grid && styles.grid)}>
+      <div aria-hidden="true" className={clsx("hp-grid", grid && [styles.grid, thesis.tiles])}>
         {Array.from({ length: count }, (_, index) => (
           <ThesisPost key={index}
             avatar={<SkeletonBox className={styles.avatar} round />}
@@ -126,16 +139,11 @@ function PostPlaceholders({ grid, count, label, ref }: Readonly<{
             time={<SkeletonText>5m</SkeletonText>}
             action={{ text: <SkeletonText>Bought a position</SkeletonText> }}
             well={<SkeletonBox className={styles.well} />}
-            lead={<SkeletonText>Trade activity</SkeletonText>}
+            actions={<SkeletonBox className={styles.actions} />}
             buy={<SkeletonBox className={styles.buy} />}
           />
         ))}
       </div>
     </div>
   );
-}
-
-function postCards(frame: PostsPanelProps["frame"], posts: readonly PostView[], handlers: PostHandlers) {
-  const Post = frame === "desktop" ? DesktopPost : PhonePost;
-  return posts.map((post) => <Post handlers={handlers} key={post.id} post={post} />);
 }

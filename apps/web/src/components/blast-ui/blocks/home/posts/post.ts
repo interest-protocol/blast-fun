@@ -16,6 +16,8 @@ export type PostAuthor =
   /** A coin's team: the coin's art on a rounded square. */
   | Readonly<{ kind: "team"; name: string; handle: string | null; verified: boolean; logo: string | null; symbol: string; toneKey: string; tone?: AvatarTone }>;
 
+export type PostPerson = Extract<PostAuthor, { kind: "person" }>;
+
 /** The headline's colour: a buy green, a sell red, a call pink, news plain. */
 export type PostHeadKind = "up" | "down" | "call" | "";
 
@@ -59,6 +61,33 @@ export type PostReplies = Readonly<{
   sending?: boolean;
 }>;
 
+/** One trade of a run, as the trades window lists it. */
+export type PostTrade = Readonly<{
+  id: string;
+  side: "buy" | "sell";
+  who: PostPerson;
+  /** Their profile, or their wallet's page. */
+  href: string;
+  /** "$170"; null when nothing prices it. */
+  amount: string | null;
+  usd: number | null;
+  at: number;
+  digest: string | null;
+}>;
+
+/** Consecutive trades of one coin, told by one card: what they came to and who made them. */
+export type PostRun = Readonly<{
+  /** Every one, newest first. */
+  trades: readonly PostTrade[];
+  /** Who made them, once each, the newest first. */
+  people: readonly PostPerson[];
+  /** "Bought $170", or "14 buys" when none has a price; null without one. */
+  bought: string | null;
+  sold: string | null;
+  /** Set while the run can go on past what is loaded: `waiting` for the page that may end it, or `floor`, at least these. */
+  total?: "waiting" | "floor";
+}>;
+
 export type PostView = Readonly<{
   id: string;
   author: PostAuthor;
@@ -79,11 +108,8 @@ export type PostView = Readonly<{
   /** The one-tap buy; null hides it (no route to buy, or the pay coin's own post). */
   quickSell?: QuickSellControl;
   quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; routed?: boolean; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }> | null;
-  /**
-   * Additional consecutive trades for this coin, excluding the visible lead trade. `total` is set while the run can go on
-   * past what is loaded: `waiting` for the page that may end it, or `floor`, at least this many.
-   */
-  moreTrades?: Readonly<{ count: number; buys: number; open: boolean; total?: "waiting" | "floor" }>;
+  /** The card stands for these trades: it says what they came to, and a press lists them in a window. */
+  run?: PostRun;
   /** The text is shown in full and the replies (when available) are open. */
   open: boolean;
   /** Arrived with the new-posts pill: fades in once. */
@@ -97,7 +123,6 @@ export type PostHandlers = Readonly<{
   onRocket: (id: string) => void;
   onShare: (id: string) => void;
   onBuy: (id: string, dialog?: boolean) => void;
-  onToggleTrades?: (id: string) => void;
   onDraft?: (id: string, text: string) => void;
   onSend?: (id: string) => void;
 }>;
@@ -141,4 +166,9 @@ export function newPostsWords(count: number, more = false): string {
 export function tradesWords(count: number, window?: string): string {
   const words = `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"}`;
   return window ? `${words} · ${window}` : words;
+}
+
+/** "35 trades", or "35+ trades" while older ones may join. */
+export function runWords({ trades, total }: Pick<PostRun, "trades" | "total">): string {
+  return `${trades.length}${total ? "+" : ""} trades`;
 }

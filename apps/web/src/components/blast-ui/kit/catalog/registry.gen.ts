@@ -195,7 +195,7 @@ import blocksHomePostsPhonePost from "#web/components/blast-ui/blocks/home/posts
 import blocksHomePostsPostParts from "#web/components/blast-ui/blocks/home/posts/PostParts.example.tsx";
 import blocksHomePostsPostsPanel from "#web/components/blast-ui/blocks/home/posts/PostsPanel.example.tsx";
 import blocksHomePostsPostsRail from "#web/components/blast-ui/blocks/home/posts/PostsRail.example.tsx";
-import blocksHomePostsTradeDisclosure from "#web/components/blast-ui/blocks/home/posts/TradeDisclosure.example.tsx";
+import blocksHomePostsTradeRun from "#web/components/blast-ui/blocks/home/posts/TradeRun.example.tsx";
 import blocksHomeSearchSearchPanel from "#web/components/blast-ui/blocks/home/search/SearchPanel.example.tsx";
 import blocksHomeSwapSwapDialog from "#web/components/blast-ui/blocks/home/swap/SwapDialog.example.tsx";
 import blocksHomeWalletPhoneWalletFlowSheet from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.example.tsx";
@@ -449,7 +449,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomePostsPostParts, { component: "PostParts", path: "src/components/blast-ui/blocks/home/posts/PostParts.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPostsPanel, { component: "PostsPanel", path: "src/components/blast-ui/blocks/home/posts/PostsPanel.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPostsRail, { component: "PostsRail", path: "src/components/blast-ui/blocks/home/posts/PostsRail.tsx", layer: 3 }),
-  ...withSource(blocksHomePostsTradeDisclosure, { component: "TradeDisclosure", path: "src/components/blast-ui/blocks/home/posts/TradeDisclosure.tsx", layer: 3 }),
+  ...withSource(blocksHomePostsTradeRun, { component: "TradeRun", path: "src/components/blast-ui/blocks/home/posts/TradeRun.tsx", layer: 3 }),
   ...withSource(blocksHomeSearchSearchPanel, { component: "SearchPanel", path: "src/components/blast-ui/blocks/home/search/SearchPanel.tsx", layer: 3 }),
   ...withSource(blocksHomeSwapSwapDialog, { component: "SwapDialog", path: "src/components/blast-ui/blocks/home/swap/SwapDialog.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletPhoneWalletFlowSheet, { component: "PhoneWalletFlowSheet", path: "src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx", layer: 3 }),

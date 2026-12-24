@@ -370,6 +370,24 @@
   [data-blast-ui] :is(.list, .flat) :global(.hp):hover { background: var(--raised); }
 }
 
+/*
+ * A grid of cards, all of one height: the tallest thing a card says fits it, so no card moves another. The deed keeps
+ * one line and the words two (one over a sale's bar); the well and the last line stand at the foot, across the whole
+ * card. Only a thesis opened in place grows, and its row with it.
+ */
+[data-blast-ui] .tiles { align-items: stretch; }
+[data-blast-ui] .tiles > :global(.hp) { min-block-size: 15.25rem; }
+.tiles .action { flex-wrap: nowrap; }
+.tiles .deed { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-blast-ui] .tiles .body { line-height: 1.25rem; }
+.tiles .clamp { -webkit-line-clamp: 2; }
+.tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
+.tiles .wellSlot,
+.tiles .main > .words + .tail { margin-block-start: auto; }
+.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-2.5rem - 0.75rem); }
+/* The buttons' touch areas reach into the card's own edge. */
+.tiles .tail { margin-block-end: -0.25rem; }
+
 /* Narrow panels: the figures drop under what the position is, still in their own columns. Three figures need more room than two. */
 @container (max-width: 21rem) {
   .well:not(.compact) > .row {
