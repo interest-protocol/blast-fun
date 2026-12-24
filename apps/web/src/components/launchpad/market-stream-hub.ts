@@ -219,7 +219,7 @@ export const SET_WINDOW_MS = 60_000;
 /**
  * How long a page's own changes (its rows, their prices and sounds) wait after the last `set`, by the number of
  * `set`s in the last minute; the last entry stands for more. A page that opens in steps then sends a few `set`s, not
- * one per step, and the minute keeps a place for a change of page (`changesPage`), which never waits here.
+ * one per step, and the minute keeps a place for another page or coin (`changesPage`, `opensCoin`), which never waits here.
  */
 const SHORT_GAP_MS = 1_000;
 const SET_GAPS_MS: readonly number[] = [0, 0, SHORT_GAP_MS, SHORT_GAP_MS, SHORT_GAP_MS, SHORT_GAP_MS, 15_000];
@@ -1057,7 +1057,7 @@ export class MarketStreamHub {
     // A stale publisher needs the same budget for visible fallback rows.
     // Keep already admitted cues since dropping and rejoining costs more.
     const next = this.deferCues(connection, wanted) ? { ...wanted, tradeCues: false } : wanted;
-    if (sameTopics(next, connection.held) || !this.hasSetSlot(connection, changesPage(next, connection.held))) return;
+    if (sameTopics(next, connection.held) || !this.hasSetSlot(connection, changesPage(next, connection.held) || this.opensCoin(next, connection.held))) return;
     const seq = ++this.seq;
     if (!source.send(JSON.stringify({
       op: "set", seq, pools: next.pools, price_coins: next.priceCoins, presale: next.presale,
@@ -1075,15 +1075,22 @@ export class MarketStreamHub {
     }, SET_ANSWER_MS);
   }
 
+  /** Whether a screen of one coin (its chart, its header) waits for a pool the socket does not stream: the trader opened that coin. */
+  private opensCoin(wanted: Topics, held: Topics): boolean {
+    const streamed = new Set(held.pools);
+    const added = new Set(wanted.pools.filter((pool) => !streamed.has(pool)));
+    return this.subscribers.some(({ request }) => request.coin !== undefined && request.pools.some((pool) => added.has(pool)));
+  }
+
   /** Whether a `set` may go now, by the relay's minute and the page's own gaps. If not, the tab's latest wish goes out once one may. */
-  private hasSetSlot(connection: Connection, page: boolean): boolean {
+  private hasSetSlot(connection: Connection, opened: boolean): boolean {
     this.cancelSetSlot?.();
     this.cancelSetSlot = null;
     const now = this.now();
     // A clock that went back must not free a place early.
     this.setTimes = this.setTimes.map((at) => Math.min(at, now)).filter((at) => now - at < SET_WINDOW_MS);
     const used = this.setTimes.length;
-    const gap = page || !used ? 0 : this.setTimes.at(-1)! + SET_GAPS_MS[Math.min(used, SET_GAPS_MS.length - 1)]! - now;
+    const gap = opened || !used ? 0 : this.setTimes.at(-1)! + SET_GAPS_MS[Math.min(used, SET_GAPS_MS.length - 1)]! - now;
     const wait = Math.max(gap, used < SETS_PER_MINUTE ? 0 : this.setTimes[0]! + SET_WINDOW_MS - now);
     this.longSetWait = wait > SHORT_GAP_MS;
     if (wait <= 0) return true;

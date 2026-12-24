@@ -2696,6 +2696,36 @@ test("Home opens in many steps, and its lanes are asked for at once after a look
   home.stop();
 });
 
+// This fails if a coin still on its curve (its page asks for pools alone) waits for the page's own changes: the chart of
+// the fourth coin in a minute then polls for 15 seconds. It fails too if those changes spend the places the coins need.
+test("a trader hops through eight curve coins in a minute, and each is asked for at once", async () => {
+  const s = setup();
+  const pool = (n: number) => `blast_curve:0x${`${n}`.repeat(64)}`;
+  const open = (n: number) => s.hub.subscribe({ pools: [pool(n)], coin: `0x${`${n}`.repeat(64)}::meme::MEME`, expected, listener: { state() {} } });
+  let page = open(1);
+  let answered = 0;
+  const source = s.source();
+  source.hello();
+  for (let n = 2; n <= 8; n += 1) {
+    // The page's prices come a moment after its chart.
+    const prices = s.hub.subscribe({ pools: [], priceCoins: [`0x${`${n}`.repeat(64)}::quote::QUOTE`], expected: null, listener: { state() {}, prices() {} } });
+    await settle();
+    for (let wait = 0; wait < 5; wait += 1) {
+      if (source.sets().length > answered) { source.answer(); answered += 1; }
+      s.advance(1_000);
+    }
+    prices.stop();
+    page.stop();
+    page = open(n);
+    await settle();
+    assert.deepEqual(source.sets().at(-1)?.pools, [pool(n)], `coin ${n}`);
+    source.answer();
+    answered += 1;
+  }
+  assert.ok(source.sets().length <= SETS_PER_MINUTE);
+  page.stop();
+});
+
 // This fails if the page counts a `set` the relay refused for `rate`, which the relay does not count.
 test("a set refused for the number of sets takes no place in the minute", async () => {
   const s = setup();
