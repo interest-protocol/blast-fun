@@ -65,6 +65,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.presale_positions",
   "chain_read_v1.presales",
   "chain_read_v1.price_at_candles_1m",
+  "chain_read_v1.price_at_pools",
   "chain_read_v1.price_history",
   "chain_read_v1.prices",
   "chain_read_v1.projection_coverage",
@@ -827,6 +828,14 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.price_at_candles_1m OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.price_at_candles_1m FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.price_at_candles_1m TO blast_web, blast_social, blast_replica;
+  -- The same migration's pools, with the columns this reduced table has.
+  CREATE VIEW chain_read_v1.price_at_pools AS
+  SELECT pool_key, coin_type, quote_type, venue, (params ->> 'virtual_quote')::NUMERIC AS virtual_quote,
+    created_at_ms, created_checkpoint
+  FROM public.pools;
+  ALTER VIEW chain_read_v1.price_at_pools OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.price_at_pools FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.price_at_pools TO blast_web, blast_social, blast_replica;
   CREATE TABLE blast_infra_fixture.presale_pool_prices (
     presale_id TEXT PRIMARY KEY, coin_type TEXT NOT NULL, quote_type TEXT NOT NULL,
     quote_symbol TEXT NOT NULL, price_quote NUMERIC NOT NULL, as_of_ms BIGINT NOT NULL

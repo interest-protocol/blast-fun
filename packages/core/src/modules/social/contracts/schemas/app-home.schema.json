@@ -1765,6 +1765,11 @@
             "sells"
           ],
           "additionalProperties": false
+        },
+        "curve_virtual_bps": {
+          "description": "A filling bonding curve's virtual quote coin over its graduation target, in basis points rounded up; the same for the curve's whole life. It only sets the price: nobody can sell into it. The coins bought from the curve are worth its real quote coin × (1 + progress_bps / curve_virtual_bps). Only a Discover or by-ids read that asks with curve_virtual=1 returns it; App Home always does. Absent off a curve, while the curve's virtual quote or target is unknown, and from older servers.",
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [

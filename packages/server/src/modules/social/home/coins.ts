@@ -199,6 +199,8 @@ export type FactsRow = Readonly<{
   /** A curve's quote reserve and graduation target in quote atoms; null for any other coin, or while unindexed. */
   quote_reserve: string | null;
   graduation_target: string | null;
+  /** A curve's virtual quote in quote atoms: it only sets the price. Null as above, absent from facts an older build stored. */
+  virtual_quote?: string | null;
   /**
    * When the coin graduated on Blast and started trading on a DEX: its first
    * DEX pool's creation, for a migrated curve and for a migrated sale alike (a
@@ -273,6 +275,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
     trim_scale(qp.usd_price)::text AS quote_price_usd,
     CASE WHEN p.presale_id IS NOT NULL THEN (${outstandingSaleTokensSql("p.presale_id")}) END AS escrowed,
     lp.lifecycle AS curve_lifecycle, trunc(lp.quote_reserve)::text AS quote_reserve, trunc(lp.graduation_target)::text AS graduation_target,
+    (SELECT trunc(cp.virtual_quote)::text FROM chain_read_v1.price_at_pools cp WHERE cp.pool_key = lp.pool_key) AS virtual_quote,
     CASE WHEN lp.lifecycle = 'migrated' OR (p.presale_id IS NOT NULL AND p.lifecycle = 'migrated') THEN coalesce((
       SELECT min(gp.created_at_ms) FROM chain_read_v1.pools gp WHERE gp.coin_type = p.sale_token AND gp.venue <> 'blast_curve'
     ), lc.migrated_ms)::text END AS graduated_ms${savers.columns}${recentlyTraded}
@@ -687,6 +690,18 @@ export function curveOf(facts: Pick<FactsRow, "curve_lifecycle" | "quote_reserve
 export const isFillingCurve = (facts: Pick<FactsRow, "curve_lifecycle">) =>
   facts.curve_lifecycle === "live" || facts.curve_lifecycle === "migration_ready";
 
+/**
+ * A filling curve's virtual quote over its target (`HomeCoin.curve_virtual_bps`). Rounded up: never 0, and the market
+ * cap a reader gets from it is never too high.
+ */
+export function curveVirtualOf(facts: Pick<FactsRow, "curve_lifecycle" | "graduation_target" | "virtual_quote">): Pick<HomeCoin, "curve_virtual_bps"> {
+  const virtual = atomsOf(facts.virtual_quote ?? null);
+  const target = atomsOf(facts.graduation_target);
+  if (!isFillingCurve(facts) || !virtual || !target) return {};
+  const bps = Number((virtual * 10_000n + target - 1n) / target);
+  return Number.isSafeInteger(bps) ? { curve_virtual_bps: bps } : {};
+}
+
 // A curve still filling trades on its curve, not a DEX: its volume stays its curve trades, never a DEX figure.
 const onDex = <T extends Pick<FactsRow, "curve_lifecycle">>(rows: readonly T[]) => rows.filter((row) => !isFillingCurve(row));
 /**
@@ -994,6 +1009,8 @@ export type HomeReadContext = Readonly<{
   boundedRead?: BoundedRead;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
+  /** Carry `HomeCoin.curve_virtual_bps` on a filling curve (`HOME_CURVE_VIRTUAL_PARAM`). */
+  includeCurveVirtual?: boolean;
   includeRecentBuys?: boolean;
   includeRecentBuyUsd?: boolean;
   /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending orders only: `isTrendingSort`). */
@@ -1213,7 +1230,11 @@ export async function assembleCoins(
     const priced = candidate.facts.tracked_pool_only
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
-    const coin = { ...priced, ...discoverPastLineOf(pastLines, livePoolKey(candidate.facts), priced, candidate.lastTradeMs ?? 0, bounds.clockMs) };
+    const coin = {
+      ...priced,
+      ...(context.includeCurveVirtual && curveVirtualOf(candidate.facts)),
+      ...discoverPastLineOf(pastLines, livePoolKey(candidate.facts), priced, candidate.lastTradeMs ?? 0, bounds.clockMs),
+    };
     const dex = dexVolumes?.get(candidate.coinType);
     // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;

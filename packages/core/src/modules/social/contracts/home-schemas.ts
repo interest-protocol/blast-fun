@@ -287,6 +287,7 @@ export const homeCoinSchema = z.strictObject({
       "The 24 h USD price line a sparkline draws, oldest first: [the price's own time in ms, its USD price]. Empty without two points; a presale has none.",
     ),
   past_line: homePastLineSchema.optional().describe("The chart of a coin nobody traded lately. Only a Discover or by-ids read that asks with past_line=1 returns it; App Home always does."),
+  curve_virtual_bps: homeIntegerSchema.min(1).optional().describe("A filling bonding curve's virtual quote coin over its graduation target, in basis points rounded up; the same for the curve's whole life. It only sets the price: nobody can sell into it. The coins bought from the curve are worth its real quote coin × (1 + progress_bps / curve_virtual_bps). Only a Discover or by-ids read that asks with curve_virtual=1 returns it; App Home always does. Absent off a curve, while the curve's virtual quote or target is unknown, and from older servers."),
   holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
   holders_as_of_ms: z.xor([z.null(), feedItemDefinitions.millis]),
   fdv_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)]),
@@ -326,14 +327,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, trader_stats: true, past_line: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, trader_stats: true, past_line: true, curve_virtual_bps: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, trader_stats: true, past_line: true }).extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, trader_stats: true, past_line: true, curve_virtual_bps: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

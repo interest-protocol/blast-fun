@@ -30,6 +30,7 @@ import {
   HOME_TRADER_STATS_PARAM,
   HOME_PAST_LINE_PARAM,
   HOME_CURVE_LIQUIDITY_PARAM,
+  HOME_CURVE_VIRTUAL_PARAM,
   HOME_LAUNCHER_PARAM,
   HOME_TOP25_PARAM,
   HOME_WINDOW_OPEN_PARAM,
@@ -218,9 +219,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeLauncher = parseOptIn(params, HOME_LAUNCHER_PARAM) && includeTraderStats;
     const includePastLine = params.get(HOME_PAST_LINE_PARAM) === "1";
     const includeCurveLiquidity = wantsPoolLiquidity(params) && params.get(HOME_CURVE_LIQUIDITY_PARAM) === "1";
+    const includeCurveVirtual = params.get(HOME_CURVE_VIRTUAL_PARAM) === "1";
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity, includeCurveVirtual,
         includeWindowOpen: includeMinuteChange || includeShortOpen,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
@@ -232,6 +234,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         [HOME_DEX_SWAPS_PARAM, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour],
         [HOME_TRADER_STATS_PARAM, includeTraderStats], [HOME_TOP25_PARAM, includeTop25], [HOME_LAUNCHER_PARAM, includeLauncher], ["minute_change", includeMinuteChange],
         [HOME_WINDOW_OPEN_PARAM, includeShortOpen], [HOME_PAST_LINE_PARAM, includePastLine], [HOME_CURVE_LIQUIDITY_PARAM, includeCurveLiquidity],
+        [HOME_CURVE_VIRTUAL_PARAM, includeCurveVirtual],
       ] as const).flatMap(([flag, on]) => (on ? [flag] : [])),
     };
   };
@@ -272,7 +275,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // Its clock is the build's own: a refresh can wait for its turn first.
       const ctxRead: HomeReadContext = {
         nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
-        includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
+        includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true, includeCurveVirtual: true,
         includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeDexSwaps: true, includeDexSides: true,
       };
       // The windows' refreshes take turns (`homeReadCaches`), but one alone is still a dozen reads and more: unlimited, they fill the replica

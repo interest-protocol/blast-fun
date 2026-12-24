@@ -423,6 +423,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.price_history",
   // Each pool's trading minutes, for the line of a Home coin with no recent one.
   "chain_read_v1.price_at_candles_1m",
+  // A curve's virtual quote (`HomeCoin.curve_virtual_bps`).
+  "chain_read_v1.price_at_pools",
   "chain_read_v1.native_coin_price_at",
   "chain_read_v1.coin_price_in_window",
   "chain_read_v1.presale_pool_prices",

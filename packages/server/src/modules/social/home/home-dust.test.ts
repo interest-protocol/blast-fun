@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { HOME_DEFAULT_QUERY, HOME_NEW_LIMIT } from "@blast/core/modules/social/contracts/home.ts";
-import { curveOf, homeDiscoverBaseKey, isBlastDust, raiseUsdOf } from "@blast/server/modules/social/home/coins.ts";
+import { curveOf, curveVirtualOf, homeDiscoverBaseKey, isBlastDust, raiseUsdOf } from "@blast/server/modules/social/home/coins.ts";
 import { homeNewCoinSources } from "@blast/server/modules/social/home/sources.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { decodeHomeCursor, encodeHomeCursor, HOME_DUST_USD, HOME_GRADUATED_DUST_USD, homeOrder, pageOf, passesFilters, type Rankable } from "@blast/server/modules/social/home/rank.ts";
@@ -172,6 +172,19 @@ test("curve progress is a percent of each curve's own target, so SUI and USDC cu
   assert.deepEqual(curveOf(facts("live", "1", "0")), { lifecycle: "live", progress_bps: null, quote_remaining: null });
   assert.equal(curveOf(facts("unknown", "1", "2")), null);
   assert.equal(curveOf({ curve_lifecycle: null, quote_reserve: null, graduation_target: null }), null);
+});
+
+test("a filling curve's virtual quote is a share of its target, never rounded down", () => {
+  const share = (virtual: string | null | undefined, target: string | null = "17000000000", lifecycle = "live") =>
+    curveVirtualOf({ curve_lifecycle: lifecycle, graduation_target: target, virtual_quote: virtual }).curve_virtual_bps;
+  assert.equal(share("6000000000"), 3_530, "3,529.4 of 10,000");
+  assert.equal(share("17000000000", "17000000000", "migration_ready"), 10_000, "a full curve still trades on its curve");
+  assert.equal(share("1"), 1, "never 0: a reader divides by it");
+  assert.equal(share("99000000000000", "1000000000"), 990_000_000, "a coin can start far over its target");
+  assert.deepEqual(["0", null, undefined].map((virtual) => share(virtual)), [undefined, undefined, undefined], "none, not indexed, stored by an older build");
+  assert.deepEqual([null, "0"].map((target) => share("1", target)), [undefined, undefined]);
+  assert.equal(share("99000000000000000000", "1"), undefined, "too big for a number: the row stays valid without it");
+  assert.equal(share("6000000000", "17000000000", "migrated"), undefined, "its curve is closed");
 });
 
 test("New has its own capped base and key; its age narrows that base", () => {

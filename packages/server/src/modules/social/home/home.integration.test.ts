@@ -3180,15 +3180,15 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal(coin.rank.why, "1 participant · 1 trade in the last 24h in its pool");
     assert.equal(page.coins.filter((coin) => coin.symbol === "AFTR").length, 1);
     // Bonding curves still filling have no vault yet; Graduating lists them from their curve pool.
-    const curveCoin = async (id: string, symbol: string, reserve: string, target: string | null, lifecycle = "live") => {
+    const curveCoin = async (id: string, symbol: string, reserve: string, target: string | null, lifecycle = "live", virtual?: string) => {
       const coinType = coinOf(hex(id), symbol);
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,$2,$2,9)", [coinType, symbol]);
       await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
-        VALUES ($1,'blast_curve',$2,$3,$7,41000,$4,$5,$6)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, now - DAY, reserve, target === null ? null : { graduation_target: target }, lifecycle]);
+        VALUES ($1,'blast_curve',$2,$3,$7,41000,$4,$5,$6)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, now - DAY, reserve, target === null ? null : { graduation_target: target, virtual_quote: virtual }, lifecycle]);
       return coinType;
     };
     // 5,600 of 8,000 USDC: 70%. 900 of 999 USDC is further along, but its target is dust. One target is unknown.
-    const seventy = await curveCoin("c70", "SEVENTY", "5600000000", "8000000000");
+    const seventy = await curveCoin("c70", "SEVENTY", "5600000000", "8000000000", "live", "2823529411");
     // Ready to migrate counts whatever its reserve reads.
     await curveCoin("c99", "READY", "100000000", "8000000000", "migration_ready");
     // No floor: 28% lists too. LOW traded today; DORMANT, at 40%, has never traded.
@@ -3241,6 +3241,10 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     assert.equal((await statsAt("limit=50&mobile_market=1&live_metrics=1"))?.curve_liquidity, undefined);
     const seventyMoney = await statsAt("limit=50&mobile_market=1&live_metrics=1&curve_liquidity=1");
     assert.deepEqual([seventyMoney?.curve_liquidity, seventyMoney?.pool_liquidity], [{ usd: "5600.00" }, undefined]);
+    // So does the virtual quote's share of the target: 2,823.53 of 8,000 USDC. A curve that names none has no share.
+    const { coins: withVirtual } = await ok<HomeCoinsPage>(await discover("?stage=almost&sort=progress&limit=50&curve_virtual=1"), "home-coins-page");
+    const virtualOf = (symbol: string) => withVirtual.find((coin) => coin.symbol === symbol)!.curve_virtual_bps;
+    assert.deepEqual([seventyMoney?.curve_virtual_bps, virtualOf("SEVENTY"), virtualOf("LOW")], [undefined, 3_530, undefined]);
     assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms, top10_excludes_services: true }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
       activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "500000000", quote_amount: "2000000", usd_value: "2" })],
@@ -3684,7 +3688,7 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
       const coinType = coinOf(hex(id), symbol);
       await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,description,decimals) VALUES ($1,$2,$2,$3,9)", [coinType, symbol, description]);
       await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
-        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,$6,$7)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, lifecycle, now - agoMs, String(target * 10_000 * percent), { graduation_target: String(target * 1_000_000) }]);
+        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,$6,$7)`, [`blast_curve:${hex(`${id}0`)}`, coinType, QUOTE, lifecycle, now - agoMs, String(target * 10_000 * percent), { graduation_target: String(target * 1_000_000), virtual_quote: String(target * 400_000) }]);
       return coinType;
     };
     const trade = (coin_type: string, at: number, checkpoint: number) =>
@@ -3808,13 +3812,19 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     await seedChainRead(admin, { activity: [activity("presale_claim", W.anon, QUIET, now - 10 * MINUTE, { checkpoint: 49_300, coin_amount: "1000000000" })] });
     const quietAt = Math.floor((now - 30 * HOUR) / MINUTE) * MINUTE;
     await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES ($1, $2, 0.5)", [`cetus:${hex("9001")}`, quietAt]);
-    const lines = async (flag: string) => {
+    const byIds = async (flag: string) => {
       const ids = [coinsByPercent.get(95)!, coinsByPercent.get(85)!, traded, P.quiet].map((coin) => `presale=${encodeURIComponent(coin)}`).join("&");
-      return (await ok<HomeCoinsByIds>(await coins(`?${ids}&window=1h${flag}`), "home-coins-page")).coins.map((coin) => coin.past_line);
+      return (await ok<HomeCoinsByIds>(await coins(`?${ids}&window=1h${flag}`), "home-coins-page")).coins;
     };
+    const lines = async (flag: string) => (await byIds(flag)).map((coin) => coin.past_line);
     assert.deepEqual(await lines(""), [undefined, undefined, undefined, undefined]);
     const claimed = { from_ms: quietAt, to_ms: quietAt, closes_bps: [10_000] };
     assert.deepEqual(await lines("&past_line=1"), [row("D95").past_line, undefined, undefined, claimed], "quiet, never traded, traded a minute ago, only claimed");
+    // Every filling curve brings its virtual quote's share of its target: not the raising sale, nor a graduated coin.
+    assert.deepEqual(Object.values(page.columns).flat().filter((coin) => coin.curve_virtual_bps === undefined), [row("HALO"), ...page.columns.graduated]);
+    assert.equal(row("D85").curve_virtual_bps, 4_000);
+    const virtuals = async (flag: string) => (await byIds(flag)).map((coin) => coin.curve_virtual_bps);
+    assert.deepEqual([await virtuals(""), await virtuals("&curve_virtual=1")], [[undefined, undefined, undefined, undefined], [4_000, 4_000, 4_000, undefined]]);
     // A coin on its curve brings its buys and sells to a page that asks for the split; a graduated one has `dex_swaps`.
     const split = appHomeSchema.parse(await ok<AppHome>(await appHome("?window=1h&dex_swaps=1&dex_sides=1"), "app-home"));
     const splitOf = (symbol: string) => [...split.columns.new, ...split.columns.graduating].find((coin) => coin.symbol === symbol)?.curve_trades;

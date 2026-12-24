@@ -39,7 +39,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
  *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`) and `launcher=1`
  *   (`HOME_LAUNCHER_PARAM`: `trader_stats.launcher`), `past_line=1`
- *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades), and on 5m and 6h
+ *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades), `curve_virtual=1`
+ *   (`HOME_CURVE_VIRTUAL_PARAM`: `curve_virtual_bps`), and on 5m and 6h
  *   `window_open=1` (`HOME_WINDOW_OPEN_PARAM`: `live_inputs.open_window_usd`).
  * - `GET /api/social/home/coins?presale=…&window=`: the same items for up to
  *   `HOME_COINS_MAX_IDS` sales (the Watchlist), in the order asked, with the
@@ -172,6 +173,11 @@ export const HOME_PAST_LINE_PARAM = "past_line";
  * that sends this receives it.
  */
 export const HOME_CURVE_LIQUIDITY_PARAM = "curve_liquidity";
+/**
+ * Opts a Discover or by-ids read into `HomeCoin.curve_virtual_bps`. A tab loaded before the field shipped rejects a
+ * field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_CURVE_VIRTUAL_PARAM = "curve_virtual";
 
 /** Keep the original response shape for clients that did not request mobile market figures. */
 export function withHomeMobileMarket(path: string, liveInputs = false): string {
