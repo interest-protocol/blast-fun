@@ -33,9 +33,18 @@ Edit a file in `hand/` freely while neither side moved. After a side moved, also
 - A coin nobody has traded shows its opening market cap on its page and chart (#392): `chart-live-price.ts`,
   `trade-figures.ts`, `BondingCoinScreen.tsx`.
 - The page cache check knows the new site's stored copies: `scripts/check-page-cache.mjs`.
+- Plain words on screen and no share picture for one single coin (#295): `coin-view.ts`, `CoinSlots.tsx`,
+  `discovery-model.ts`, `provenance.ts`, `search-model.ts`, `opening-round-facts-model.ts`, `VestingDetail.tsx`,
+  `BuyerVestingCard.tsx`, `BondingCoinScreen.tsx`, `share.ts`. Its error codes in those sentences are not carried.
+- A visitor who comes back still gets the ready copy of Home (#271, visitor cookie): `page-cache.ts`.
+- Money screens may not pick a signer from the list of linked wallets (#341): `scripts/eslint/non-web.mjs`. Two
+  signer adapters and four files that only check or list addresses are named there as exceptions.
 
 Already right on `dev`, so not carried: #600 (the menu never offers "Add Blast account"), #325 (the launch page was
-rebuilt), #783 (main wallet), #1098 (its search is not used by a trader search), #1534 (the switch is gone).
+rebuilt), #783 (main wallet), #1098 (its search is not used by a trader search), #1534 (the switch is gone),
+#354, #611 and #333 (launch recovery and reset), #498 (unlink), #511 (fee split), #512 (post-quantum), #603 (Cetus
+pause), #729 (the four launch coins), #1021 (short links), #1128 (cancelled wallet reads), #341 (a wallet switch
+stops the old account's work). #475 does not apply: the new site keeps trade amounts on the device only.
 
 Added for the release, in neither side:
 

@@ -223,6 +223,14 @@
       "main": "affc6da7108fcdd53ff99321289f0bdb6b7f3d55",
       "dev": "57f0382787f50520a862af97e9024f75645337cb"
     },
+    "apps/web/src/lib/web-security/page-cache.test.ts": {
+      "main": "b7d26a8ed11f0dcff06acba35e288cbc5a5a979c",
+      "dev": "b392d2f876858a03a28d01b2688863de98df90eb"
+    },
+    "apps/web/src/lib/web-security/page-cache.ts": {
+      "main": "a6b45d421ddc9507a42cebbdc9520b73fdcf4165",
+      "dev": "94d3c71616b31ecfc02f03b717a78abc99faaa46"
+    },
     "apps/web/src/modules/launchpad-coin/share.test.ts": {
       "main": "65360376a67c5b0fe8fba9227b31d0687a9b10ed",
       "dev": "a1795e3d163471bb05a5a4b1272faf3a6f4295c5"
