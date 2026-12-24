@@ -304,11 +304,7 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
 
 const IO_ICON: Readonly<Record<WalletTab, ReactNode>> = { deposit: <ArrowDownIcon />, withdraw: <ArrowUpIcon />, bridge: <BridgeIcon /> };
 /* The same three icons and words as the buttons on the drawer's home, so the head reads as one control. */
-const PAGES: readonly Readonly<{ value: WalletTab; label: string; icon: ReactNode; id: string; "aria-controls": string }>[] = [
-  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: IO_ICON.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
-  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: IO_ICON.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
-  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: IO_ICON.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
-];
+const drawerTab = (value: WalletTab) => ({ value, label: WALLET_TAB_LABEL[value], icon: IO_ICON[value], id: `pf-tab-${value}`, "aria-controls": "pf-panel" });
 
 const typing = (target: HTMLElement) =>
   /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable || Boolean(target.closest('[role="textbox"],[role="combobox"],[role="searchbox"]'));
@@ -414,12 +410,12 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
 function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; body: DesktopPortfolioProps["pageBody"]; live: boolean; onPage: (page: WalletTab | null) => void }>) {
   const panel = useRef<HTMLDivElement>(null);
   const offered = useContext(WalletTabs);
-  useSlideIn(panel, PAGES.findIndex((each) => each.value === page));
+  useSlideIn(panel, offered.indexOf(page));
   return (
     <>
       <div className={styles.pageHead}>
         <BackButton aria-label="Back to your coins" onClick={() => onPage(null)} />
-        <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES.filter(({ value }) => offered.includes(value))} onValueChange={onPage} value={page} />
+        <SegTabs aria-label="Move money" className={styles.pageTabs} items={offered.map(drawerTab)} onValueChange={onPage} value={page} />
       </div>
       <div aria-labelledby={`pf-tab-${page}`} className={clsx("ws-pn", styles.pageBody)} id="pf-panel" ref={panel} role="tabpanel">
         {body?.(live)}
@@ -439,8 +435,8 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
       <div className={styles.overview}>
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
-          {PAGES.filter(({ value }) => offered.includes(value)).map((each) => (
-            <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
+          {offered.map((tab) => (
+            <KitButton data-pf-io={tab} icon={IO_ICON[tab]} key={tab} onClick={() => onPage(tab)} size="md" variant="line">{WALLET_TAB_LABEL[tab]}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}

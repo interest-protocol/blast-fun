@@ -92,30 +92,38 @@ function exportsOf(source, file, cache, trail = new Set()) {
   return value;
 }
 
+const isOurCode = (file) => isCode(file) && /^(apps|packages|scripts|agents)\//.test(file);
+const namesIn = (list) => list.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "").split(",").map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]);
+
+/** The imported names of one file that the loaded file does not export. */
+function missingNames(source, file, text, cache) {
+  const lines = [];
+  for (const [, list, , spec] of text.matchAll(NAMED)) {
+    const target = resolve(source, file, spec);
+    if (!target || !isCode(target)) continue;
+    const { names, open } = exportsOf(source, target, cache);
+    if (open) continue;
+    const missing = namesIn(list).filter((name) => name && name !== "default" && !names.has(name));
+    lines.push(...missing.map((name) => `${file}: takes ${name} from ${target}, which does not export it`));
+  }
+  return lines;
+}
+
+function brokenImports(source, files) {
+  const cache = new Map();
+  const lines = new Set();
+  for (const file of files) {
+    const text = source.read(file);
+    for (const [, , spec] of text.matchAll(IMPORT)) if (resolve(source, file, spec) === null) lines.add(`${file}: loads ${spec}, which is not there`);
+    missingNames(source, file, text, cache).forEach((line) => lines.add(line));
+  }
+  return lines;
+}
+
 /** Broken imports of the merged tree that neither `main` nor `dev` already had in the same file. */
 export function checkImports(merged, ...known) {
-  const broken = (source, only) => {
-    const cache = new Map();
-    const lines = new Set();
-    for (const file of source.files) {
-      if (!isCode(file) || !/^(apps|packages|scripts|agents)\//.test(file) || (only && !only.has(file))) continue;
-      const text = source.read(file);
-      for (const [, , spec] of text.matchAll(IMPORT)) if (resolve(source, file, spec) === null) lines.add(`${file}: loads ${spec}, which is not there`);
-      for (const [, list, , spec] of text.matchAll(NAMED)) {
-        const target = resolve(source, file, spec);
-        if (!target || !isCode(target)) continue;
-        const { names, open } = exportsOf(source, target, cache);
-        if (open) continue;
-        for (const part of list.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "").split(",")) {
-          const name = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0];
-          if (name && name !== "default" && !names.has(name)) lines.add(`${file}: takes ${name} from ${target}, which does not export it`);
-        }
-      }
-    }
-    return lines;
-  };
-  const found = broken(merged);
+  const found = brokenImports(merged, merged.files.filter(isOurCode));
   const files = new Set([...found].map((line) => line.split(":")[0]));
-  for (const source of known) for (const line of broken(source, files)) found.delete(line);
+  for (const source of known) for (const line of brokenImports(source, source.files.filter((file) => files.has(file)))) found.delete(line);
   return [...found].sort();
 }

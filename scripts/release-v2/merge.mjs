@@ -1,18 +1,21 @@
 // Rebuilds the release of the new website: `dev`'s website on `main`'s servers. Rules: ./RULES.md.
 // usage: node scripts/release-v2/merge.mjs --dev <sha> [--main <sha>] [--commit] [--plan <file>]
 // Without --commit nothing changes: it prints what it would take and what still needs a hand.
-import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { git as ask } from "../eslint/git-env.mjs";
 import { closure, isTest, redirectImports, subjectOf } from "./graph.mjs";
 
 const here = import.meta.dirname;
+const cwd = path.join(here, "../..");
 const OWN = "scripts/release-v2/";
 const rules = JSON.parse(fs.readFileSync(path.join(here, "rules.json"), "utf8"));
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 1 << 30 }).trim();
+const BIG = 1 << 30;
+const git = (...a) => ask(a, { cwd, maxBuffer: BIG }).trim();
+const feed = (input, ...a) => ask(a, { cwd, input, maxBuffer: BIG }).trim();
 const sha = (ref) => git("rev-parse", "--verify", `${ref}^{commit}`);
 
 const dev = sha(option("--dev"));
@@ -35,7 +38,7 @@ const B = tree(base), M = tree(main), D = tree(dev);
 /** Reads many blobs with one git process. */
 function readAll(blobs) {
   const list = [...new Set(blobs)];
-  const out = spawnSync("git", ["cat-file", "--batch"], { input: list.join("\n") + "\n", maxBuffer: 1 << 30 }).stdout;
+  const out = ask(["cat-file", "--batch"], { cwd, input: list.join("\n") + "\n", maxBuffer: BIG, encoding: null });
   const text = new Map();
   let at = 0;
   for (const blob of list) {
@@ -55,16 +58,21 @@ const devWeb = closure(sourceOf(D), ["apps/web/src/", "apps/web/next.config.ts"]
 
 const matches = (file, patterns) => patterns.some((p) => (p.endsWith("/") ? file.startsWith(p) : file === p));
 const same = (a, b) => a?.blob === b?.blob && a?.mode === b?.mode;
-const store = (text) => execFileSync("git", ["hash-object", "-w", "--stdin"], { input: text, encoding: "utf8" }).trim();
+const store = (text) => feed(text, "hash-object", "-w", "--stdin");
 
-/** `git merge-file` on three texts: { status, stdout }. */
+/** `git merge-file` on three texts: { clean, text }. It ends with an error when places clash, and still gives the text. */
 function mergeText(ours, base, theirs, ...flags) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-v2-"));
   const at = ["ours", "base", "theirs"].map((name) => path.join(dir, name));
   [ours, base, theirs].forEach((text, index) => fs.writeFileSync(at[index], text));
-  const merged = spawnSync("git", ["merge-file", "-p", ...flags, ...at], { maxBuffer: 1 << 28 });
-  fs.rmSync(dir, { recursive: true });
-  return merged;
+  try {
+    return { clean: true, text: ask(["merge-file", "-p", ...flags, ...at], { cwd, maxBuffer: BIG, encoding: null, stdio: "pipe" }) };
+  } catch (clash) {
+    if (!clash.stdout) throw clash;
+    return { clean: false, text: clash.stdout };
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
 }
 
 const problems = [];
@@ -78,9 +86,9 @@ function handMade(file) {
     if (old === null || now === null) { problems.push(`${file}: ${side} added or removed it since its hand-made version`); continue; }
     const blobs = readAll([old, now]);
     const merged = mergeText(text, blobs.get(old), blobs.get(now));
-    if (merged.status !== 0) { problems.push(`${file}: ${side} moved and does not apply onto the hand-made version`); continue; }
+    if (!merged.clean) { problems.push(`${file}: ${side} moved and does not apply onto the hand-made version`); continue; }
     review.push(`${file}: ${side} moved; applied onto the hand-made version`);
-    text = merged.stdout;
+    text = merged.text;
   }
   return { mode: (D.get(file) ?? M.get(file)).mode, blob: store(text) };
 }
@@ -93,13 +101,13 @@ function joined(file, favour) {
   if (!m || !d) return favour === "main" ? m : d;
   const blobs = readAll([m.blob, d.blob, ...(b ? [b.blob] : [])]);
   const merged = mergeText(blobs.get(m.blob), b ? blobs.get(b.blob) : "", blobs.get(d.blob), favour === "main" ? "--ours" : "--theirs");
-  return { mode: m.mode, blob: store(merged.stdout) };
+  return { mode: m.mode, blob: store(merged.text) };
 }
 const joinFavour = (file) => rules.join[Object.keys(rules.join).find((p) => matches(file, [p]))];
 
-/** [source, reason]: source is main, dev, hand or none. */
+/** [source, reason]: source is main, dev, join, hand or none. */
 function choose(file) {
-  const b = B.get(file), m = M.get(file), d = D.get(file);
+  const m = M.get(file), d = D.get(file);
   if (rules.hand[file]) return ["hand", "hand-made"];
   if (rules.split[file]) return ["dev", "website's copy of a split file"];
   if (matches(file, rules.drop)) return ["none", "dropped"];
@@ -107,28 +115,61 @@ function choose(file) {
   if (matches(file, rules.dev)) return ["dev", "listed: dev"];
   if (same(m, d)) return ["main", "same"];
   if (joinFavour(file)) return ["join", `both, ${joinFavour(file)}'s words win`];
-  if (file.startsWith("apps/web/")) {
-    // What main deleted stays deleted, unless dev's website still loads it.
-    if (!m && b && isCode(file) && file.startsWith("apps/web/src/") && !isTest(file) && !devWeb.has(file)) return ["none", "main deleted it"];
-    return ["dev", "website"];
-  }
-  if (file.startsWith("packages/")) {
-    if (isTest(file)) {
-      const subject = subjectOf(file, (f) => M.has(f) || D.has(f));
-      if (rules.split[subject]) return ["dev", "website's copy of a split file"];
-      if (!subject) return [file.startsWith("packages/server/") || m && !same(b, m) ? "main" : "dev", "test of a shared file"];
-      if (rules.hand[subject]) return [m ? "main" : "dev", "test of a shared file"];
-      return [choose(subject)[0], "follows its subject"];
-    }
-    if (!devWeb.has(file)) return ["main", "the website does not load it"];
-    if (!m) return ["dev", b ? "main deleted it, the website loads it" : "the website adds it"];
-    if (same(b, d)) return ["main", "dev never changed it"];
-    if (same(b, m)) return ["dev", "main never changed it"];
-    problems.push(`${file}: both sides changed it and the website loads it; it needs a hand-made version`);
-    return ["main", "undecided"];
-  }
-  return ["main", "servers and tools"];
+  if (file.startsWith("apps/web/")) return chooseWebsite(file);
+  if (!file.startsWith("packages/")) return ["main", "servers and tools"];
+  return isTest(file) ? chooseSharedTest(file) : chooseShared(file);
 }
+
+/** What main deleted stays deleted, unless dev's website still loads it. */
+function chooseWebsite(file) {
+  const deleted = !M.has(file) && B.has(file);
+  const source = file.startsWith("apps/web/src/") && isCode(file) && !isTest(file);
+  return deleted && source && !devWeb.has(file) ? ["none", "main deleted it"] : ["dev", "website"];
+}
+
+function chooseSharedTest(file) {
+  const subject = subjectOf(file, (f) => M.has(f) || D.has(f));
+  if (rules.split[subject]) return ["dev", "website's copy of a split file"];
+  if (!subject) {
+    const mainChanged = M.has(file) && !same(B.get(file), M.get(file));
+    return [file.startsWith("packages/server/") || mainChanged ? "main" : "dev", "test of a shared file"];
+  }
+  if (rules.hand[subject]) return [M.has(file) ? "main" : "dev", "test of a shared file"];
+  return [choose(subject)[0], "follows its subject"];
+}
+
+function chooseShared(file) {
+  const b = B.get(file), m = M.get(file), d = D.get(file);
+  if (!devWeb.has(file)) return ["main", "the website does not load it"];
+  if (!m) return ["dev", b ? "main deleted it, the website loads it" : "the website adds it"];
+  if (same(b, d)) return ["main", "dev never changed it"];
+  if (same(b, m)) return ["dev", "main never changed it"];
+  problems.push(`${file}: both sides changed it and the website loads it; it needs a hand-made version`);
+  return ["main", "undecided"];
+}
+
+/** Writes the files as one Git tree, the deepest folders first. */
+function writeTree(files) {
+  const folders = new Map([["", []]]);
+  const enter = (folder) => {
+    if (folders.has(folder)) return;
+    folders.set(folder, []);
+    enter(parentOf(folder));
+  };
+  for (const [file, { mode, blob }] of files) {
+    enter(parentOf(file));
+    folders.get(parentOf(file)).push(`${mode} blob ${blob}\t${path.posix.basename(file)}`);
+  }
+  const depth = (folder) => (folder ? folder.split("/").length : 0);
+  const levels = Map.groupBy(folders.keys(), depth);
+  for (let level = Math.max(...levels.keys()); level > 0; level -= 1) {
+    const names = levels.get(level);
+    const written = feed(names.map((name) => folders.get(name).join("\0") + "\0").join("\n"), "mktree", "-z", "--batch").split("\n");
+    names.forEach((name, index) => folders.get(parentOf(name)).push(`040000 tree ${written[index]}\t${path.posix.basename(name)}`));
+  }
+  return feed(folders.get("").join("\0") + "\0", "mktree", "-z");
+}
+const parentOf = (file) => (file.includes("/") ? path.posix.dirname(file) : "");
 
 const result = new Map();
 const plan = [];
@@ -177,19 +218,17 @@ if (problems.length) console.log(`\nNot settled (${problems.length}):\n  ${probl
 
 if (args.includes("--commit")) {
   if (problems.length) { console.error("\nNothing was committed: settle the list above first."); process.exit(1); }
-  if (git("status", "--porcelain")) { console.error("\nNothing was committed: the folder has unsaved changes."); process.exit(1); }
-  const index = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "release-v2-")), "index");
-  const own = git("ls-tree", "-r", "HEAD", OWN);
-  const input = [...result].map(([file, { mode, blob }]) => `${mode} ${blob}\t${file}`).join("\n") + (own ? `\n${own.replace(/ blob /g, " ")}` : "") + "\n";
-  const env = { ...process.env, GIT_INDEX_FILE: index };
-  execFileSync("git", ["update-index", "--index-info"], { input, env });
-  const written = execFileSync("git", ["write-tree"], { env, encoding: "utf8" }).trim();
-  fs.rmSync(path.dirname(index), { recursive: true });
+  if (git("status", "--porcelain", "-z")) { console.error("\nNothing was committed: the folder has unsaved changes."); process.exit(1); }
+  for (const line of git("ls-tree", "-r", "-z", "HEAD", OWN).split("\0").filter(Boolean)) {
+    const [, mode, blob, file] = /^(\d+) blob (\w+)\t(.*)$/s.exec(line);
+    result.set(file, { mode, blob });
+  }
+  const written = writeTree(result);
   if (written === git("rev-parse", "HEAD^{tree}")) { console.log("\nThe branch already holds this result."); process.exit(0); }
   const parents = [git("rev-parse", "HEAD")];
-  for (const side of [main, dev]) if (spawnSync("git", ["merge-base", "--is-ancestor", side, "HEAD"]).status !== 0) parents.push(side);
+  for (const side of [main, dev]) if (git("merge-base", side, "HEAD") !== side) parents.push(side);
   const message = `Bring the new website (dev ${dev.slice(0, 9)}) onto main ${main.slice(0, 9)}\n\nMade by scripts/release-v2/merge.mjs; the rules are in scripts/release-v2/RULES.md.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n`;
-  const commit = execFileSync("git", ["commit-tree", written, ...parents.flatMap((p) => ["-p", p])], { input: message, encoding: "utf8" }).trim();
+  const commit = feed(message, "commit-tree", written, ...parents.flatMap((p) => ["-p", p]));
   git("merge", "--ff-only", "--quiet", commit);
   console.log(`\nCommitted ${commit.slice(0, 9)}.`);
 }
