@@ -2981,8 +2981,9 @@ What creating a coin or a presale costs, one line each, above its button.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades-loading` | Loading trade history | both |
-| `leaderboard-trades` | Wallet with no realized sales | both |
-| `leaderboard-trades-account` | Account’s closed trades | both |
+| `leaderboard-trades-holding` | Nothing sold yet | both |
+| `leaderboard-trades-account` | Wins, losses and coins still held | both |
+| `leaderboard-trades-long` | More wins than an open row shows at first | both |
 
 ### ClaimsLoadError
 

@@ -45,6 +45,7 @@ import {
 } from "./scores";
 import { Face } from "./Face";
 import { TradeCardButton } from "./TradeCardButton.tsx";
+import { tone } from "./tone.ts";
 import type {
   SmartMoneyFill as Fill,
   SmartMoneyPage,
@@ -64,11 +65,6 @@ const ESTIMATED = "Estimated market cap using current circulating supply";
 
 const plural = (n: number, one: string, many: string) =>
   n + " " + (n === 1 ? one : many);
-export function tone(value: string | null) {
-  if (value === null) return styles.unknown;
-  const n = Number(value);
-  return n > 0 ? styles.gain : n < 0 ? styles.loss : undefined;
-}
 
 // An account is named by its profile alone: never an address or its copy.
 function Trader({ p, wins, losses }: { p: AccountPlayer; wins: number; losses: number }) {
@@ -318,7 +314,7 @@ function HeldRow({ coin, pending }: { coin: HeldNow; pending: boolean }) {
       name="held"
       date={
         <Day verb="Held since" day={coin.held_since}>
-          {bought && received > 0n
+          {bought && coin.balance !== coin.bought
             ? amountWithReceived(units(coin.balance), units(received.toString()))
             : units(coin.balance)}
         </Day>

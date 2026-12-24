@@ -49,7 +49,8 @@ import {
   type ResultsNow,
 } from "./scores";
 import { Helmet, StageLights } from "./art";
-import { CantLoad, History, HistorySkeleton, tone } from "./trades";
+import { CantLoad, History, HistorySkeleton } from "./trades";
+import { tone } from "./tone.ts";
 import { Effects, Fireworks } from "./effects";
 import { Collapse } from "#web/components/blast-ui/Collapse";
 import {
