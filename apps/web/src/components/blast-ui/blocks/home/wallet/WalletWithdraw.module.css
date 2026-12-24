@@ -12,14 +12,8 @@
   overflow: visible;
 }
 
-/*
- * The same rule as the bridge: nothing between the amount and the button moves. The resolved name keeps
- * its row before one is known, and the sentence keeps two lines, which is what a long .sui name takes.
- */
 /* The sending wallet, on the amount's left edge. */
 .from { justify-self: start; align-self: start; }
-.resolved.resolved { min-block-size: 1.25rem; }
-.line.line { min-block-size: 2.5rem; }
 /* What leaves and that it can't be undone, always beside the button that sends it. */
 .send { display: flex; flex-direction: column; gap: .75rem; }
 

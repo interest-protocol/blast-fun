@@ -105,7 +105,7 @@ test("withdraw: the amount box, the To field and its hint, the terms, the button
   const empty = render([{ kind: "pick", mode: "withdraw" }, { kind: "wd", key: "usdc" }]);
   assert.match(text(empty), /Withdraw USDC Amount Max \$ USDC Available 860 USDC To/);
   assert.match(empty, /placeholder="0x… or name\.sui"/);
-  assert.match(text(empty), /Double-check it\. Transfers can’t be reversed\. Network fee Free Arrives In a few seconds Enter an amount/);
+  assert.match(text(empty), /To Network fee Free Arrives In a few seconds Enter an amount/);
   assert.match(text(render([{ kind: "wd", key: "usdc" }], { wallet: { ...READY, fee: "wallet" } as CoinSheetWallet })), /Network fee Free/);
   assert.match(text(render([{ kind: "wd", key: "sui" }])), /Network fee Paid by Blast/);
   assert.match(text(render([{ kind: "wd", key: "sui" }], { wallet: { ...READY, fee: "wallet" } as CoinSheetWallet })), /Network fee Paid from your SUI/);

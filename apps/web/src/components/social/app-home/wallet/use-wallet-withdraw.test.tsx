@@ -74,6 +74,18 @@ test("Withdraw starts immediately by default and ignores a second press before R
   assert.equal(done.digest, "receipt", "the sent screen links the transaction that landed");
 });
 
+test("the whole address stands above the button for a typed address and for a name", async (t) => {
+  const { form, host } = await ready(t);
+  const line = () => host.querySelector("#ws-wd-line")!.textContent;
+  assert.equal(line(), `Send 2 SUI ($6.00) to0x${"b".repeat(64)}Transfers can’t be reversed.`);
+  const asked = lookups.length;
+  await act(async () => form().onTo("pal.sui"));
+  assert.equal(line(), "", "nothing to check until the name answers");
+  await waitFor(() => lookups.length === asked + 1, "the lookup");
+  await act(async () => lookups[asked]!.answer("0x" + "c".repeat(64)));
+  assert.equal(line(), `Send 2 SUI ($6.00) to pal.sui0x${"c".repeat(64)}Transfers can’t be reversed.`);
+});
+
 test("a send that breaks off gives the button back, and says to check the wallet first", async (t) => {
   const { button, form, press, send, view } = await ready(t);
   send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });

@@ -13,6 +13,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { SendLine } from "#web/components/blast-ui/kit/SendLine.tsx";
 import { coinPriority, coreCoin, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
@@ -47,6 +48,7 @@ import {
   publicPreferredCoins,
   withPreferredCoins,
   withdrawCheck,
+  withdrawLine,
   withdrawSwitchReason,
   type CoinScreen,
   type WalletCoinView,
@@ -875,12 +877,11 @@ function withdrawDestinationState(coin: WalletCoinView, check: ReturnType<typeof
   return { bad: false, message: `${funding.name} has ${available} ${coin.symbol}.` };
 }
 
-function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, enabled, locked, surface, balanceKnown }: Readonly<{
+function useWithdrawWalletFunding({ address, coin, amount, to, check, enabled, locked, surface, balanceKnown }: Readonly<{
   address: string | null;
   coin: WalletCoinView;
   amount: string;
   to: string;
-  touched: boolean;
   check: ReturnType<typeof withdrawCheck>;
   enabled: boolean;
   locked: boolean;
@@ -893,7 +894,7 @@ function useWithdrawWalletFunding({ address, coin, amount, to, touched, check, e
     && (shortage || (ownRecipient && check.atoms !== null && check.atoms > ZERO_ATOMS));
   const funding = useOtherWalletFunds(address, coin.coinType, canCheck);
   const qualifies = (funds: NonNullable<typeof funding.funds>) => withdrawCheck({
-    coin: { ...coin, atoms: funds.atoms }, amountText: amount, to, touched, fee: "sponsored", own: funds.address, suiAtoms: ZERO_ATOMS,
+    coin: { ...coin, atoms: funds.atoms }, amountText: amount, to, fee: "sponsored", own: funds.address, suiAtoms: ZERO_ATOMS,
   }).ready;
   const canSwitch = funding.funds !== null && qualifies(funding.funds);
   return { funding, qualifies, canSwitch };
@@ -938,16 +939,16 @@ function WithdrawForm({
     setAmount(saved.amount ?? "");
     setTo(saved.to ?? "");
   }, active);
-  const [touched, setTouched] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [named, setNamed] = useState<Readonly<{ name: string; address: string }> | null>(null);
   const typeAmount = (text: string) => {
     setAmount(fmtLive(text, coin.decimals));
-    setTouched(true);
+    setFailed(null);
   };
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const [failed, setFailed] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const check = withdrawCheck({ coin, amountText: amount, to, touched, fee, own: address ?? "", suiAtoms: gas });
+  const check = withdrawCheck({ coin, amountText: amount, to, fee, own: address ?? "", suiAtoms: gas });
   useEffect(() => {
     return focusAfterDelay(() => amountRef.current, 60, { preventScroll: true });
   }, []);
@@ -956,10 +957,11 @@ function WithdrawForm({
   const canSend = checking || (funded && check.ready);
   const locked = busy || checking;
   const funding = useWithdrawWalletFunding({
-    address, coin, amount, to, touched, check, enabled, locked, surface: draftSurface, balanceKnown,
+    address, coin, amount, to, check, enabled, locked, surface: draftSurface, balanceKnown,
   });
   const destination = withdrawDestinationState(coin, check, funding.funding, funding.canSwitch, hidden);
   const label = withdrawLabel(check, funded, checking);
+  const line = withdrawLine({ asked: pendingAsk, ready: canSend, coin, amountText: amount, to, named, failed });
   const action = authenticatedAction(trading, label, "Sign in to withdraw", !canSend, busy);
   const send = async () => {
     if (!active || trading.sessionPending || sending.current) return;
@@ -985,7 +987,6 @@ function WithdrawForm({
     restoringSession={trading.sessionPending === true}
     checking={checking}
     retryBalance={retryBalance}
-    failed={failed}
     onSend={() => void send()}
   />;
   return (
@@ -1000,7 +1001,7 @@ function WithdrawForm({
         balancePending={balancePending}
         amountRef={amountRef}
         onAmount={typeAmount}
-        onMax={() => { setAmount(groupDigits(exactText({ n: maxWithdrawAtoms(coin, fee), scale: coin.decimals }))); setTouched(true); }}
+        onMax={() => { setAmount(groupDigits(exactText({ n: maxWithdrawAtoms(coin, fee), scale: coin.decimals }))); setFailed(null); }}
       />
       <WithdrawDestination
         id={id}
@@ -1008,13 +1009,17 @@ function WithdrawForm({
         locked={locked}
         bad={destination.bad}
         message={trading.signedIn ? destination.message : "Sign in to withdraw"}
-        onResolved={setTo}
+        onResolved={(address, name) => {
+          setTo(address);
+          setNamed({ name, address });
+        }}
         onChange={(value) => {
           setTo(value);
-          setTouched(true);
+          setFailed(null);
         }}
       />
       <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
+      <SendLine line={line} />
       <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
         funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
     </>
@@ -1027,7 +1032,6 @@ function WithdrawActions({
   restoringSession,
   checking,
   retryBalance,
-  failed,
   onSend,
 }: Readonly<{
   action: ReturnType<typeof authenticatedAction>;
@@ -1035,13 +1039,11 @@ function WithdrawActions({
   restoringSession: boolean;
   checking: boolean;
   retryBalance: (() => void) | null;
-  failed: string | null;
   onSend: () => void;
 }>) {
   return (
     <>
       {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
-      {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
       <KitButton block disabled={action.disabled} {...(busy ? { status: "busy" as const } : { loading: restoringSession, loadingLabel: "Restoring session" })}
         onClick={onSend} size="xl" variant="primary" wrap>{busy ? "Sending" : action.label}</KitButton>
@@ -1056,7 +1058,7 @@ function WithdrawDestination({ id, to, locked, bad, message, onChange, onResolve
   bad: boolean;
   message: string;
   onChange: (value: string) => void;
-  onResolved: (address: string) => void;
+  onResolved: (address: string, name: string) => void;
 }>) {
   const destination = useSuiAddressLookup(to, onResolved);
   const badAddress = destination.name ? destination.error !== null : bad;

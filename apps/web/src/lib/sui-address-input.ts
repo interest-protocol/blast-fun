@@ -74,7 +74,7 @@ export function blurAllocationAddress(): void {
 
 type LookupState = Readonly<{ value: string; status: "pending" | "not-found" | "error" | "resolved" }>;
 
-export function useSuiAddressLookup(value: string, onResolved: (address: string) => void) {
+export function useSuiAddressLookup(value: string, onResolved: (address: string, name: string) => void) {
   const [state, setState] = useState<LookupState | null>(null);
   const active = useRef<LookupState | null>(null);
   const resolveForCurrentField = useRef(onResolved);
@@ -93,7 +93,8 @@ export function useSuiAddressLookup(value: string, onResolved: (address: string)
   }
 
   function lookup(input: string = value) {
-    if (!suiName(input) || active.current?.value === input) return;
+    const asked = suiName(input);
+    if (!asked || active.current?.value === input) return;
     const request = { value: input, status: "pending" } as const;
     active.current = request;
     setState(request);
@@ -104,7 +105,7 @@ export function useSuiAddressLookup(value: string, onResolved: (address: string)
         setState({ value: input, status: "not-found" });
       } else {
         setState({ value: address, status: "resolved" });
-        resolveForCurrentField.current(address);
+        resolveForCurrentField.current(address, asked);
       }
     }, () => {
       if (active.current !== request) return;

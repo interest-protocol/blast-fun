@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { sampleWallet } from "../../../example-coins.ts";
+import { NO_SEND_LINE, sendLine } from "../../../kit/send-line.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
@@ -86,20 +87,20 @@ export type WithdrawDemo = "list" | "none" | "empty" | "loading" | "form" | "rea
 type FormView = Extract<WalletWithdrawView, { step: "form" }>;
 type FormDemo = Exclude<WithdrawDemo, "list" | "none" | "empty" | "loading" | "done">;
 
-const SEND_LINE = (to: string) => `Send 2 SUI ($6.40) to ${to}. Transfers can’t be reversed.`;
-const NO_LINE = { text: "", err: false };
+const SEND = { amount: "2 SUI", usd: "$6.40", name: null, address: FRIEND };
+const SEND_LINE = sendLine(SEND);
 const FORM_LINE: Readonly<Record<FormDemo, FormView["line"]>> = {
-  form: NO_LINE,
-  address: NO_LINE,
-  lookup: NO_LINE,
-  over: NO_LINE,
-  counting: NO_LINE,
-  sending: NO_LINE,
-  checking: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
-  retry: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
-  failed: { text: "Your wallet said no. Nothing was sent.", err: true },
-  ready: { text: SEND_LINE("0x5c3e…5c3e"), err: false },
-  name: { text: SEND_LINE("pal.sui"), err: false },
+  form: NO_SEND_LINE,
+  address: NO_SEND_LINE,
+  lookup: NO_SEND_LINE,
+  over: NO_SEND_LINE,
+  counting: SEND_LINE,
+  sending: SEND_LINE,
+  checking: SEND_LINE,
+  retry: SEND_LINE,
+  failed: { text: "Your wallet said no. Nothing was sent.", address: null, err: true },
+  ready: SEND_LINE,
+  name: sendLine({ ...SEND, name: "pal.sui" }),
 };
 /** What stands in the button's way in each state; the others are ready to send. */
 const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>>>> = {
@@ -113,7 +114,6 @@ const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>
   sending: { working: "Sending…" },
 };
 const FORM_TO: Readonly<Partial<Record<FormDemo, string>>> = { form: "", address: "0x12", lookup: "pal.sui", name: "pal.sui" };
-const FORM_RESOLVED: Readonly<Partial<Record<FormDemo, string>>> = { lookup: "pal.sui → …", name: "pal.sui → 0x5c3e…5c3e" };
 
 function formView(demo: FormDemo): WalletWithdrawView {
   const empty = demo === "form";
@@ -132,7 +132,6 @@ function formView(demo: FormDemo): WalletWithdrawView {
     to: FORM_TO[demo] ?? FRIEND,
     onTo: noop,
     toBad: demo === "address",
-    resolved: FORM_RESOLVED[demo] ?? null,
     fee: "sponsored",
     line: FORM_LINE[demo],
     action: { verb: "Withdraw 2 SUI", onPress: noop, ...FORM_ACTION[demo] },
