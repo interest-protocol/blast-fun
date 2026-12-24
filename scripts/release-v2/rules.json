@@ -612,6 +612,10 @@
       "main": "3bd923a6ed1e3bc00626a2ec034410b04d65bd29",
       "dev": "a252f1cfbf82ab8d2353fc9d042975f5dd5faddc"
     },
+    "packages/server/src/modules/social/create/test-quote.test.ts": {
+      "main": "36e921db41d9163014e61e7222c1d8eb866bd0d2",
+      "dev": "23d0db5a65dbb7935e3cda4f928b08bd6dc4b03c"
+    },
     "packages/server/src/modules/social/home/coin-market.test.ts": {
       "main": "eaf804f7692fecabfe4bf833e74b8433b5fa5a86",
       "dev": "e59bb93fd462463594ca4acc391ee98e75c50546"
