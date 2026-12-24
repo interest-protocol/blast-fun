@@ -239,6 +239,8 @@ export const queryKeys = {
     thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string) => [ROOT, "me", "theses-following", scope] as const },
     /** `GET /api/social/me/home/theses/eligibility`: when the account may post its next thesis. A post writes it, so it is read once a visit. */
     thesisTurn: (scope: string) => [ROOT, "me", "thesis-turn", scope] as const,
+    /** The account's own thesis on its way out, a mutation: every box of the coin waits for it, not only the one it was sent from. */
+    thesisPost: (scope: string, coin: string) => [ROOT, "me", "thesis-post", scope, coin] as const,
     /** What the account posted and deleted on this visit, written here and never fetched: laid over the lists, which can be older. */
     ownTheses: (scope: string) => [ROOT, "me", "own-theses", scope] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
