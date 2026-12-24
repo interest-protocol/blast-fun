@@ -18,6 +18,7 @@ import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showTrade } from "#web/components/blast-feel/trade-show.ts";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
@@ -52,6 +53,7 @@ import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
+import { showTradeStarted } from "../trade-receipt-toast.tsx";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
@@ -172,7 +174,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
-  const { isOwner, reconcile, reserve, busy, clearBusy, pendingSale, spent, nextId, enqueue, recheckPendingSale, onSettled, bindOwner, bindReplan } = usePortfolioSales();
+  const { isOwner, reconcile, reserve, busy, endPress, pendingSale, spent, nextId, enqueue, recheckPendingSale, onSettled, bindOwner, bindReplan } = usePortfolioSales();
   useLayoutEffect(() => bindOwner(owner), [bindOwner, owner]);
   const { amountsHidden: hidden } = useShellPrefs();
   const signedIn = viewer.signedIn;
@@ -244,10 +246,16 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
     const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%`, into: sellOut, iconUrl: coin.icon_url });
+    const toast = showTradeStarted({ coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }, side: "sell", share: `${pct}%` }, isCurrentViewer);
     const stop = (why: string) => {
-      clearBusy(scopedKey);
-      show("failed", why);
-      if (isCurrentViewer()) showToast(why, { tone: "neutral", id: `sell:${key}` });
+      const freeButton = endPress(scopedKey);
+      const free = () => {
+        freeButton();
+        show("failed", why);
+      };
+      if (isCurrentViewer()) return showToast(why, { tone: "neutral", id: toast, onShown: free });
+      dismissToast(toast);
+      free();
     };
     // The button stands on the last finished read. The amount never does.
     // It is read last, so a trade that lands while the route resolves is counted.
@@ -280,7 +288,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       payout: quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: quick.slippageBps,
-      from, readAt, show,
+      from, readAt, show, toast,
     };
     if (plan.route === "swap") {
       void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
@@ -293,16 +301,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = listed(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }) : showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral" });
     if (!trading) return;
     const known = planNow(coin);
-    if (known) return go(heldBuy(coin, known, quick, balances));
-    const isCurrentViewer = captureViewer();
-    void resolve(coin).then((plan) => {
-      if (!isCurrentViewer()) return;
-      const buy = heldBuy(coin, plan, quick, balances);
-      go(buy);
-    });
+    // Until its route is read, a coin counts as a pool coin: the amount, the coin paid and the wallet checks are the same.
+    const buy = heldBuy(coin, known ?? { route: "swap" }, quick, balances);
+    if (!buy) return showToast("Quick Buy unavailable. Use Swap.", { tone: "neutral" });
+    const route = known ? undefined : withinPress(resolve(coin)).then((plan) => plan && heldBuy(coin, plan, quick, balances));
+    tap(buy, { key, href, symbol: coin.symbol, walletAddress: address, route });
   };
 
   const sellOut: PayCoin = quick.pay === "sui" ? "SUI" : "USDC";

@@ -648,6 +648,7 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
   const sale = laneSale(coin);
   // A raising presale without its raise (a relay older than `r` sent it) waits for the read too.
   if (coin.sale && coin.x !== "migrated" && !sale) return null;
+  const volumeUsd = s.w[window]?.[0] ?? "0.00";
   return {
     presale_id: coin.sale ?? null, coin_type: coin.coin, symbol: coin.sym, name: coin.name, icon_url: coin.icon ?? null,
     ...(coin.v ? { verified_team: true } : {}),
@@ -657,8 +658,10 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     graduated_ms: coin.g ?? null, quote,
     price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: s.ht ?? null, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: 0, to_ms: 0, ...NO_ACTIVITY },
+    // A stat from the lanes' own read (`k` 0) never streams its window, so the row carries its dollars.
+    ...(s.k === 0 && Number(volumeUsd) > 0 && { dex_volume: { usd: volumeUsd, usd_complete: true } }),
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale, top_holders: { holders: [], share_bps: null },
-    market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
+    market_cap_usd: s.m, volume_usd: volumeUsd, last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
     links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
   } as AppHomeCoin;
 }
