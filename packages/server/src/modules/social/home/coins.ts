@@ -12,7 +12,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
-import { blastV1Coin, fromCatalog, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { blastV1Coin, coinMarks, fromCatalog, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { identitySql, namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -708,8 +708,8 @@ const saleFieldsOf = (facts: FactsRow, savers: number | undefined) => facts.pres
   ...(savers !== undefined && { savers }),
 };
 
-/** Whether the coin carries the Known deployer badge: a verified team, or a Blast v1 coin marked as one. Discover's `known_deployer` filter reads the same value. */
-export const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
+/** Whether the coin wears the check on every page (`coinMarks`). Discover's `known_deployer` filter reads the same value. */
+export const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => coinMarks(facts.coin_type, facts.verified_team).verified;
 
 function identityMarks(facts: Pick<FactsRow, "verified_team" | "post_quantum" | "coin_type">): Pick<HomeCoin, "verified_team" | "post_quantum"> {
   return {
