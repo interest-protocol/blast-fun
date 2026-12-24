@@ -623,6 +623,24 @@ test("R3-32-AC-1: a claim alone is based on the commitment's USD at event time, 
   });
 });
 
+test("a vested claim keeps its cost: the coins that unlocked carry their share of what the wallet committed", { skip }, async () => {
+  await withFixture(async ({ admin, get }) => {
+    await seedBasis(admin);
+    await seedTradeReceipts(admin);
+    // The claim locked all 1,000,000 coins, and 400,000 reached the wallet later.
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET checkpoint=99000, digest='unlock', received=400000000000000 WHERE coin_type=$1", [coinOf(ONLY_CLAIM)]);
+    await setBalance(admin, ONLY_CLAIM, "400000000000000");
+    assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)), UNKNOWN_BASIS, "without a schedule nothing says where the claim went");
+    await seedChainRead(admin, { vesting_schedules: [{
+      share: "participant", schedule_id: hex("7e5702"), presale_id: ONLY_CLAIM, beneficiary: W.nova, total: "1000000000000000",
+      claimed: "400000000000000", start_ms: NOW - DAY, cliff_ms: "0", end_ms: String(NOW + DAY),
+    }] });
+    // 400,000 at $0.0042 = $1,680 over 40% of $999.80.
+    assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)),
+      { basis_usd: "399.92", basis_complete: true, pnl_usd: "1280.08", pnl_multiple: "4.2008" });
+  });
+});
+
 test("R3-32-AC-2, AC-3: buys average, sells take their share at the average, and a full sell leaves `—` (read after every step)", { skip }, async () => {
   await withFixture(async ({ admin, get }) => {
     await seedBasis(admin);
@@ -1482,12 +1500,13 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=980000000000, custody_ambiguous=true WHERE checkpoint=$1", [buy.checkpoint]);
     const history = async () => (await (await getHistory({ authorization: NOVA })).json()).events;
     const total = async () => (await (await getPnl({ authorization: NOVA })).json() as SocialPnl).totals.total_usd;
-    assert.equal((await history()).length, 3);
+    // The 2% the buy sent on is no sale, and the profit waits for the proven purchase.
+    assert.equal((await history()).length, 2);
     assert.equal(await total(), null);
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_buy_evidence
       SELECT checkpoint,tx_slot,event_slot,part,actor,coin_type,'other',980000000000,quote_type,310000000,310,1
       FROM blast_infra_fixture.activity WHERE kind='trade_buy'`);
-    assert.equal((await history()).length, 3);
+    assert.equal((await history()).length, 2);
     assert.equal(await total(), null);
     await admin.query("UPDATE blast_infra_fixture.pnl_buy_evidence SET digest=$1", [buy.digest]);
     const events = await history();

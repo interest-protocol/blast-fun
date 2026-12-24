@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { costBasisBook } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "@blast/server/modules/social/portfolio/pnl-balance-ledger.ts";
 
 const COIN = `0x${"c".repeat(64)}`;
@@ -122,4 +123,24 @@ test("a reward of a coin whose receipts are not covered is no holding at a known
   assert.deepEqual(kinds(mergePnlBalances([claim, reward], [], new Set([COIN]), new Set([ME]))), ["presale_claim"]);
   // Coverage that turns out not to add up counts for none.
   assert.deepEqual(kinds(mergePnlBalances([reward], [change("20", 10n, 0n), change("30", 0n, 20n)], new Set(), new Set([ME]))), []);
+});
+
+test("a vested claim keeps its own cost while the coins are locked, and gives it back as they unlock", () => {
+  const usd = (cents: bigint) => cents * 10n ** 16n;
+  const commit = row("presale_commit", "5", 0n, { presale_id: COIN, coin_amount: null, usd_value: "10.00" });
+  const buy = row("trade_buy", "7", 100n, { usd_value: "2.00" });
+  const held = [change("6", 50n, 0n, false), change("7", 100n, 0n, false)];
+  const state = (activity: readonly PnlActivity[], changes: readonly PnlBalanceChange[]) => {
+    const coin = costBasisBook({ rows: mergePnlBalances([commit, buy, ...activity], [...held, ...changes], new Set(), new Set([ME])), truncated: false }).coins.get(COIN)!;
+    return { bought: coin.tracked, cost: coin.basis, received: coin.received, locked: coin.away.atoms, realised: coin.realised, unknown: coin.unknown };
+  };
+  const vested = row("presale_claim", "10", 1_000n, { vested: true });
+  assert.deepEqual(state([vested], []), { bought: 100n, cost: usd(200n), received: 50n, locked: 1_000n, realised: 0n, unknown: false });
+  const unlocked = change("20", 400n, 0n, false);
+  assert.deepEqual(state([vested], [unlocked]), { bought: 500n, cost: usd(600n), received: 50n, locked: 600n, realised: 0n, unknown: false });
+  const sell = row("trade_sell", "30", 500n, { usd_value: "9.00", signed_trade: true });
+  assert.deepEqual(state([vested, sell], [unlocked, change("30", 0n, 500n)]),
+    { bought: 0n, cost: 0n, received: 50n, locked: 600n, realised: usd(300n), unknown: false });
+  // Without the schedule nothing says where the claimed coins went.
+  assert.equal(state([{ ...vested, vested: false }], [unlocked]).unknown, true);
 });

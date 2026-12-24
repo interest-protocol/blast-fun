@@ -17,6 +17,8 @@ export type CostBasisRow = Readonly<{
   kind: CostBasisKind;
   timestamp_ms?: string;
   pnl_cost_unknown?: boolean;
+  /** A presale claim whose coins all went into a vesting schedule for the wallet. It gets them later, as they unlock. */
+  vested?: boolean;
   /**
    * The position the row belongs to, and the book's key: the coin on this
    * ledger (a presale row takes the coin that sale delivers), the launch's
@@ -77,7 +79,7 @@ export type CoinLedgerState = Readonly<{
    * bought atoms first and a transfer out the sent ones, so coins from a stranger never change a holder's profit.
    */
   received: bigint;
-  /** Bought atoms that left without a sale (a pool deposit, another wallet) and their cost: the same number coming back is not a gift. */
+  /** Bought atoms that left without a sale (a pool deposit, a vesting schedule, another wallet) and their cost: the same number coming back is not a gift. */
   away: Readonly<{ atoms: bigint; basis: bigint; unknown: boolean }>;
   purchased: bigint | null;
   /** 10⁻¹⁸ dollars paid for `tracked`. */
@@ -118,7 +120,8 @@ type BasisObserver = {
   beforeRow?: (row: CostBasisRow, coins: ReadonlyMap<string, CoinLedgerState>) => void;
   /** Bought coins left without a sale or came back. */
   onTransfer?: (coin: CoinLedgerState) => void;
-  onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => void;
+  /** Coins the account paid for. A vested claim's are locked: away until they unlock. */
+  onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean, locked: boolean) => void;
   /** The bought part of a sale: its atoms, their cost and what they gained. Not called when only sent coins were sold. */
   onSale: (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => void;
   /** Every sale whole, sent coins included. */
@@ -201,10 +204,15 @@ export function createBasisAccumulator(observer?: BasisObserver) {
     if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, received: 0n, away: NOTHING_AWAY, basis: 0n, purchased: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
     return state;
   };
-  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false) => {
-    observer?.onBuy(state.asset_id, atoms, usd, bought);
-    state.tracked += atoms;
+  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false, locked = false) => {
+    observer?.onBuy(state.asset_id, atoms, usd, bought, locked);
     state.purchased = state.purchased === null || usd === null ? null : state.purchased + usd;
+    if (locked) {
+      const { away } = state;
+      state.away = { atoms: away.atoms + atoms, basis: away.basis + (usd ?? 0n), unknown: away.unknown || usd === null };
+      return;
+    }
+    state.tracked += atoms;
     if (usd === null) state.unknown = true;
     else state.basis += usd;
   };
@@ -228,7 +236,7 @@ export function createBasisAccumulator(observer?: BasisObserver) {
     const paid = !commit || commit.unpriced || commit.quote === 0n || refund > commit.quote
       ? null
       : mulDiv(commit.usd, commit.quote - refund, commit.quote);
-    acquire(coin(row.asset_id), tokens, paid);
+    acquire(coin(row.asset_id), tokens, paid, false, row.vested);
     const sale = saleOf(row);
     const acquisition = presales.get(sale) ?? { presale_id: sale, tokens: 0n, basis: 0n, unknown: false };
     acquisition.tokens += tokens;

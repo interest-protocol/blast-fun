@@ -380,6 +380,17 @@ test("bought coins that leave and come back keep their acquisition cost", () => 
   assert.deepEqual([mixed.last_closed_trade?.invested_usd, mixed.last_closed_trade?.realized_usd], ["450.00", "250.00"]);
 });
 
+test("a trade's spend counts a vested claim only as its coins unlock", () => {
+  const closed = (rows: readonly CostBasisRow[]) => {
+    const trade = lifetimePnl({ rows, truncated: false }, wallet("0"), metadata, NOW, "wallet").assets[0]!.last_closed_trade;
+    return [trade?.invested_usd, trade?.realized_usd];
+  };
+  const locked = [row("trade_buy", "100", "100"), row("presale_commit", "0", "900", { quote_amount: "900" }),
+    row("presale_claim", "300", null, { quote_refund: "0", vested: true }), row("trade_sell", "100", "150")];
+  assert.deepEqual(closed(locked), ["100.00", "50.00"]);
+  assert.deepEqual(closed([...locked, row("pnl_transfer_in", "100", null), row("trade_sell", "100", "380")]), ["300.00", "80.00"]);
+});
+
 test("a coin the account was only sent is no row of its record", () => {
   const read = (rows: readonly CostBasisRow[], balance: string) =>
     lifetimePnl({ rows, truncated: false, heldAssets: [SALE], uncoveredAssets: new Set() }, wallet(balance), metadata, NOW);

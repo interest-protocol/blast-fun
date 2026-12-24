@@ -8,7 +8,7 @@ import { compareInteger, mergePnlBalances, type PnlActivity, type PnlBalanceChan
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
 import { ROUTE_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 import {
-  ADDED_UP_UNRESOLVED, PASSED_THROUGH, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, WALLET_ACTIVITY, transactionEvidence,
+  ADDED_UP_UNRESOLVED, PASSED_THROUGH, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, VESTED_CLAIM, WALLET_ACTIVITY, transactionEvidence,
 } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean; event_slot: string };
@@ -120,7 +120,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], first: stri
       a.checkpoint::text, a.tx_slot::text, a.event_slot::text,
       (${SIGNED_TRADE}) IS TRUE AS signed_trade,
       a.event_slot = 4294967295 AS from_balances, ${ROUTE_LEFTOVER} AS route_leftover,
-      ${ADDED_UP_UNRESOLVED} AS added_up, ${PASSED_THROUGH} AS passed_through
+      ${ADDED_UP_UNRESOLVED} AS added_up, ${PASSED_THROUGH} AS passed_through, ${VESTED_CLAIM} AS vested
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a

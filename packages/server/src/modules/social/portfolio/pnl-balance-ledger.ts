@@ -181,17 +181,20 @@ export function mergePnlBalances(
     compareInteger(a.checkpoint, b.checkpoint) || compareInteger(a.txSlot, b.txSlot));
   const result: CostBasisRow[] = [];
   for (const movement of ordered) {
-    const { assetId, activity: rows, received, sent } = movement;
+    const { assetId, received, sent } = movement;
+    // The coins of a vested claim never reached the wallet, so its balance says nothing about them.
+    result.push(...movement.activity.filter((row) => row.vested));
+    movement.activity = movement.activity.filter((row) => !row.vested);
     if (uncoveredAssets.has(assetId)) {
-      result.push(...rows);
+      result.push(...movement.activity);
       continue;
     }
-    const { opening, bought, sold } = executionBalance(rows);
+    const { opening, bought, sold } = executionBalance(movement.activity);
     const held = (balances.get(assetId) ?? 0n) + opening;
     const after = held + received - sent;
     if (after < 0n) {
       uncoveredAssets.add(assetId);
-      result.push(...rows);
+      result.push(...movement.activity);
       continue;
     }
     balances.set(assetId, after);
