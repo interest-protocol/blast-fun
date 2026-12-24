@@ -44,8 +44,9 @@ class Source implements MarketEventSource {
   sets(): SetFrame[] { return this.sent.map((text) => JSON.parse(text) as SetFrame); }
   /** Answers the last `set` as the relay does: `held` is what the socket now holds. */
   answer(refusal?: Readonly<{ reason: string; retry_ms: number; held: Readonly<{ pools: string[]; price_coins: string[]; presale: string | null }> }>): void {
-    const { seq, pools, price_coins, presale, swap_coin } = this.sets().at(-1)!;
-    this.emit("set", refusal ? { seq, ok: false, reason: refusal.reason, retry_ms: refusal.retry_ms, held: refusal.held } : { seq, ok: true, held: { pools, price_coins, presale, swap_coin: swap_coin ?? undefined } });
+    const asked = this.sets().at(-1)!;
+    const { seq } = asked;
+    this.emit("set", refusal ? { seq, ok: false, reason: refusal.reason, retry_ms: refusal.retry_ms, held: refusal.held } : { seq, ok: true, held: { ...asked, swap_coin: asked.swap_coin ?? undefined } });
   }
 }
 
@@ -2500,14 +2501,12 @@ test("while the relay takes no new pools, prices and what it streams already go 
 
   prices(bell);
   await settle();
-  s.advance(1_000);
   assert.deepEqual([last().trade_cues, last().price_coins.length, last().pools], [false, 3, [brookPool]]);
   const quiet = { ...more, price_coins: last().price_coins, trade_cues: false };
   source.emit("set", { seq: 4, ok: true, held: quiet });
   s.advance(49_000);
   assert.deepEqual([last().pools.toSorted(), last().trade_cues], [[VENUE, brookPool].toSorted(), false]);
   source.emit("set", { seq: 5, ok: true, held: { ...quiet, pools: last().pools } });
-  s.advance(1_000);
   assert.deepEqual([last().seq, last().trade_cues], [6, true]);
 });
 
@@ -2664,12 +2663,7 @@ test("Home opens in many steps, and its lanes are asked for at once after a look
   type HomeSet = SetFrame & { home_lanes: string[]; home_rank: boolean };
   const last = () => source.sets().at(-1) as HomeSet;
   let answered = 0;
-  const reply = () => {
-    while (answered < source.sets().length) {
-      const { seq, pools, price_coins, presale, home_lanes, home_rank } = source.sets()[answered++] as HomeSet;
-      source.emit("set", { seq, ok: true, held: { pools, price_coins, presale, home_lanes, home_rank } });
-    }
-  };
+  const reply = () => { for (; answered < source.sets().length; answered += 1) source.answer(); };
   homeHello(source);
   await rows(10, 10);
   s.advance(1_000);
@@ -2694,6 +2688,32 @@ test("Home opens in many steps, and its lanes are asked for at once after a look
   s.advance(15_000);
   assert.equal(last().pools.length, 21, "a row that came late waits a quarter of a minute at most");
   home.stop();
+});
+
+// This fails if the pops and the ticker of a Home the trader comes back to wait for the page's own gaps: no read fills in for them.
+test("back on Home from a coin, the trade cues follow the lanes at once", async () => {
+  const s = setup();
+  const cue = { pools: [], priceCoins: [SUI], expected: null, listener: { state() {}, tradeCue() {} } };
+  const lanes = { pools: [], homeLanes: ["new" as const], expected: null, listener: { state() {} } };
+  let page = [s.hub.subscribe(lanes), s.hub.subscribe(cue)];
+  await settle();
+  const source = s.source();
+  homeHello(source);
+  source.emit("status", { state: "fresh", home_lanes: true });
+  const last = () => source.sets().at(-1) as SetFrame & { home_lanes: string[]; trade_cues: boolean };
+  for (let visit = 1; visit <= 3; visit += 1) {
+    source.answer();
+    source.emit("home_lane", { lane: "new", seq: visit, ...LANE });
+    assert.deepEqual([last().home_lanes, last().trade_cues], [["new"], true], `visit ${visit}`);
+    source.answer();
+    for (const part of page) part.stop();
+    const coin = s.hub.subscribe({ pools: [CURVE], coin: `0x${"1".repeat(64)}::meme::MEME`, expected: null, listener: { state() {} } });
+    await settle();
+    source.answer();
+    coin.stop();
+    page = [s.hub.subscribe(lanes), s.hub.subscribe(cue)];
+    await settle();
+  }
 });
 
 // This fails if a coin still on its curve (its page asks for pools alone) waits for the page's own changes: the chart of

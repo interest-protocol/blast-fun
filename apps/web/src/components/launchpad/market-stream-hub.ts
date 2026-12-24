@@ -217,7 +217,7 @@ const SET_RETRY_MS = 5_000;
 export const SETS_PER_MINUTE = 10;
 export const SET_WINDOW_MS = 60_000;
 /**
- * How long a page's own changes (its rows, their prices and sounds) wait after the last `set`, by the number of
+ * How long a page's own changes (its rows and their prices) wait after the last `set`, by the number of
  * `set`s in the last minute; the last entry stands for more. A page that opens in steps then sends a few `set`s, not
  * one per step, and the minute keeps a place for another page or coin (`changesPage`, `opensCoin`), which never waits here.
  */
@@ -308,9 +308,12 @@ function sameTopics(left: Topics, right: Topics): boolean {
   return !!left.homeRank === !!right.homeRank && same(left.homeLanes ?? [], right.homeLanes ?? []) && !!left.discovery === !!right.discovery && !!left.tradeCues === !!right.tradeCues && left.presale === right.presale && left.swapCoin === right.swapCoin && same(left.pools, right.pools) && same(left.priceCoins, right.priceCoins);
 }
 
-/** Whether another page's lanes, ranking, sale or coin are wanted: the trader changed tab or page. */
+/**
+ * Whether another page's lanes, ranking, sale or coin are wanted: the trader changed tab or page. Its trade cues belong
+ * to it too: they follow the lanes in a `set` of their own (`deferCues`), and no read stands in for them.
+ */
 function changesPage(wanted: Topics, held: Topics): boolean {
-  const page = (topics: Topics) => [topics.homeLanes ?? [], !!topics.homeRank, !!topics.discovery, topics.presale, topics.swapCoin];
+  const page = (topics: Topics) => [topics.homeLanes ?? [], !!topics.homeRank, !!topics.discovery, !!topics.tradeCues, topics.presale, topics.swapCoin];
   return JSON.stringify(page(wanted)) !== JSON.stringify(page(held));
 }
 
