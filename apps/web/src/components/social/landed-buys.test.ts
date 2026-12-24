@@ -30,7 +30,7 @@ test("a buy that went in counts for the page and every window at once, and once 
   client.setQueryData(form, read());
   assert.equal(committedAtoms(client, SALE), "30");
 
-  recordLandedBuy(client, SALE, 30n + 5n);
+  recordLandedBuy(client, { presaleId: SALE }, 30n + 5n);
   for (const key of [page, form]) assert.deepEqual(has(client.getQueryData(key)!), ["35", "25", null], "the wallet that paid has it, and its old dollars are not repeated");
   assert.equal(has(client.getQueryData(page)!, OTHER), null, "no other presale moves");
 
@@ -41,10 +41,40 @@ test("a buy that went in counts for the page and every window at once, and once 
   client.clear();
 });
 
+test("a second buy before the server has the first one adds to it, whichever of the two the server gets first", () => {
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.me.presaleViewer([SALE]), read());
+  recordLandedBuy(client, { presaleId: SALE }, BigInt(committedAtoms(client, SALE)) + 5n);
+  recordLandedBuy(client, { presaleId: SALE }, BigInt(committedAtoms(client, SALE)) + 7n);
+  assert.deepEqual(has(client.getQueryData(queryKeys.me.presaleViewer([SALE]))!), ["42", "32", null]);
+  assert.deepEqual(has(withLandedBuys(client, read("35", "25"))), ["42", "32", null], "the server has one of them");
+  assert.deepEqual(has(withLandedBuys(client, read("42", "32"))), ["42", "32", "30.00"], "the server has both");
+  client.clear();
+});
+
+test("a buy in a sale with a hard cap waits for the server, which knows how much of it was kept", () => {
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.me.presaleViewer([SALE]), read());
+  recordLandedBuy(client, { presaleId: SALE, hardCapped: true }, 80n);
+  assert.deepEqual(has(client.getQueryData(queryKeys.me.presaleViewer([SALE]))!), ["30", "20", "30.00"]);
+  assert.deepEqual(has(withLandedBuys(client, read("50", "40"))), ["50", "40", "30.00"], "50 was paid and 20 was kept");
+  client.clear();
+});
+
+test("a read that does not say what the paying wallet has is not given a share of it", () => {
+  const client = createTestQueryClient();
+  recordLandedBuy(client, { presaleId: SALE }, 35n);
+  const { claim_wallet_commitment_atoms: _atoms, claim_wallet_participated: _in, ...mine } = read().presales[SALE]!.mine!;
+  const raised = withLandedBuys(client, { rows: null, presales: { [SALE]: { ...nobody, mine } } }).presales[SALE]!.mine!;
+  assert.equal(raised.commitment_atoms, "35");
+  assert.ok(!("claim_wallet_commitment_atoms" in raised) && !("claim_wallet_participated" in raised), "its refund still falls back to the whole");
+  client.clear();
+});
+
 test("the first buy in a sale has a figure before the server knows the trader is in it", () => {
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.me.presaleViewer([OTHER]), read());
-  recordLandedBuy(client, OTHER, 7n);
+  recordLandedBuy(client, { presaleId: OTHER }, 7n);
   assert.deepEqual(has(client.getQueryData(queryKeys.me.presaleViewer([OTHER]))!, OTHER), ["7", "7", null]);
   client.clear();
 });

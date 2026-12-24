@@ -98,7 +98,7 @@ function pickerNote(coin: WalletCoinView, allowPresales: boolean): string | null
       ? `Pay with ${coin.presale.quoteSymbol}`
       : "View accepted payment coin";
   }
-  return coin.presale?.trading === false ? "Not trading yet" : null;
+  return coin.presale?.trading === false ? "Not trading" : null;
 }
 
 type TokenPickerProps = Readonly<{

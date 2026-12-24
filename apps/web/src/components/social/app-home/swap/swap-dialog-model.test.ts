@@ -235,7 +235,7 @@ test("a coin whose presale has not opened, or is over, is found and says it does
   const list = { side: "get", query: "raise", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], hidden: false } as const;
   const waiting = tradableCoinView({ ...PRESALE, in_presale: false });
   const row = pickerView({ ...list, results: [waiting] }).groups[0]!.rows[0]!;
-  assert.deepEqual([row.presale, row.sub, row.label], [undefined, "Not trading yet", "RAISE, RAISE, not trading yet"]);
+  assert.deepEqual([row.presale, row.sub, row.label], [undefined, "Not trading", "RAISE, RAISE, not trading"]);
   assert.equal(presaleOf(pickedCoin(waiting.coinType, { ...list, results: [waiting] }))?.presaleId, PRESALE.presale_id);
   // Picked while it was in presale; the search says it trades now.
   const { in_presale: _, ...launched } = PRESALE;

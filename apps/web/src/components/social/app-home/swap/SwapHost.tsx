@@ -188,8 +188,12 @@ function SwapSession(props: SessionProps) {
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [buyingSale, setBuyingSale] = useState(false);
-  const pair = useLivePair(chosen, setPair, active && !buyingSale);
-  const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
+  const [field, setField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  const pair = useLivePair(chosen, active && !buyingSale, (launched) => {
+    setPair(launched);
+    // The trader was typing in the presale's form: an older amount of Swap's own must not appear under a live button.
+    setField(typedAmount("", launched.pay.decimals));
+  });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
@@ -250,11 +254,11 @@ function SwapSession(props: SessionProps) {
 }
 
 /** The pair as the bought coin's presale stands. Once that coin trades, the pair is an ordinary one. A buy under way keeps the form it was sent from. */
-function useLivePair(chosen: SwapPair, setPair: (pair: SwapPair) => void, follows: boolean): SwapPair {
+function useLivePair(chosen: SwapPair, follows: boolean, onLaunched: (pair: SwapPair) => void): SwapPair {
   const inSale = presaleOf(chosen.get) !== null;
   const get = useLiveTradeCoin(chosen.get, follows && inSale);
   const pair = useMemo(() => get === chosen.get ? chosen : { ...chosen, get }, [chosen, get]);
-  if (inSale && presaleOf(get) === null) setPair(pair);
+  if (inSale && presaleOf(get) === null) onLaunched(pair);
   return pair;
 }
 

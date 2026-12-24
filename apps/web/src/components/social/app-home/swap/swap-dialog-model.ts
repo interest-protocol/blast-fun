@@ -203,7 +203,7 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
     return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
   if (openPresaleOf(coin)) return { coin: swapCoin, top: null, sub: "", dir: "flat", presale: true, label: `${coin.symbol}, ${coin.name}, in presale${check}`, current };
-  if (presaleOf(coin)) return { coin: swapCoin, top: null, sub: "Not trading yet", dir: "flat", label: `${coin.symbol}, ${coin.name}, not trading yet${check}`, current };
+  if (presaleOf(coin)) return { coin: swapCoin, top: null, sub: "Not trading", dir: "flat", label: `${coin.symbol}, ${coin.name}, not trading${check}`, current };
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
   const sub = moveText(market?.change);

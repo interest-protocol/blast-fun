@@ -566,16 +566,10 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
     // What landed is the built commitment (the swap's sealed `min_out` for a routed one), never the amount asked.
     const landed = { atoms: BigInt(result.amount), decimals: target.quoteDecimals ?? COMMIT_COIN_DECIMALS[target.quoteCoin] ?? 0 };
     showConfirmation(receipt, result.digest, from.onConfirmed, sourceEntryId === null ? null : through, input, landed);
-    recordLandedBuy(queries, target.presaleId, BigInt(before) + takenAtoms(target, landed.atoms));
+    recordLandedBuy(queries, target, BigInt(before) + landed.atoms);
     moved(target.presaleId);
     return { ok: true, digest: result.digest };
   };
-}
-
-/** What the sale kept of a payment: past its hard cap the rest comes straight back. */
-function takenAtoms({ hardCapped, remainingAtoms }: CommitSale, paid: bigint): bigint {
-  const room = hardCapped && remainingAtoms !== undefined ? BigInt(remainingAtoms) : paid;
-  return room < paid ? room : paid;
 }
 
 function useCommitReadView(sale: SaleState, wallet: SocialWallet | null, facts: ViewerFacts, presaleDeployed: boolean, dialog: Dialog, callsign: string | null, nowMs: number) {

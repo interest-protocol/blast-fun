@@ -75,6 +75,8 @@ type InlineCommitPurchase = Readonly<{
   onChangeCoin?: () => void;
   place?: CommitPlace;
   onPendingChange?: (pending: boolean) => void;
+  /** What the form says about a buy that did not go in; null once the next one is sent. */
+  onRefusal?: (words: string | null) => void;
   active?: boolean;
   /** The window around the form closes once a commitment sent from it went in. Without one the form starts afresh. */
   onConfirmed?: () => void;
@@ -90,7 +92,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }>) {
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
-    onDetails, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
+    onDetails, onChangeCoin, onPendingChange, onRefusal, active = true, onConfirmed } = purchaseState ?? {};
   const place = purchaseState ? purchaseState.place ?? "window" : "page";
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
@@ -123,6 +125,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
     if (!kit.signedIn) return { ok: false, message: diagnosticMessage("Your wallet is still loading. Try again in a moment.", { code: "blast_wallet_missing" }) };
     onPendingChange?.(true);
+    onRefusal?.(null);
     setPressedFor(presaleId);
     const origin = surface.current;
     let closing = false;
@@ -132,7 +135,10 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
         closing = true;
         onConfirmed();
       } : undefined,
-      source: { entryId: viaEntryOf(window.location.search), through: null } }).finally(() => onPendingChange?.(false));
+      source: { entryId: viaEntryOf(window.location.search), through: null } }).then((result) => {
+      if (result.status === "refused" && !result.cancelled) onRefusal?.(result.message ?? null);
+      return result;
+    }).finally(() => onPendingChange?.(false));
     if (sent.status === "pending") return { ok: true, digest: sent.digest, pending: sent.message };
     if (sent.status === "refused" && sent.cancelled) return { ok: false, message: sent.message ?? undefined, cancelled: true };
     if (sent.status !== "sent") return { ok: false, message: sent.message ?? undefined };

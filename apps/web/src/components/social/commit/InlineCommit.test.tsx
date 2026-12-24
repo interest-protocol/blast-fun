@@ -249,6 +249,41 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
   assert.equal(sent[0]?.quoteAtoms, "10000000001");
 });
 
+test("reading an allowlist again keeps the amount, and no press buys before it has answered", async (t) => {
+  const client = createTestQueryClient();
+  const unread: CommitFacts = { ...factsOf(), blockers: ["allowlist_unavailable"] };
+  const answers = [Promise.resolve(unread)];
+  const next = () => { const answer = Promise.withResolvers<CommitFacts>(); answers.push(answer.promise); return answer; };
+  let reads = 0;
+  const quotes = createCommitQuotes<CommitFacts>({ client, read: () => answers[reads++] ?? assert.fail("one read per press") });
+  let sends = 0;
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn() {}, deposit() {}, send: async () => { sends++; return { status: "sent", digest: "mock" }; } };
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
+    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: TSUI.coinType }} fallback={<p>Loading presale terms…</p>} />
+  </SocialViewerProvider>)));
+  await typeAmount(container, "10");
+  const press = () => act(async () => goOf(container).click());
+  const typed = () => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.value;
+  for (const end of ["fails", "answers"] as const) {
+    assert.match(goOf(container).textContent!, /Allowlist didn’t load. Try again/);
+    const answer = next();
+    await press();
+    assert.match(goOf(container).textContent!, /Checking the allowlist/);
+    await press();
+    assert.deepEqual([reads, typed()], [answers.length, "10"], "one read, and the amount stays");
+    await act(async () => { if (end === "fails") answer.reject(new TypeError("Failed to fetch")); else answer.resolve(factsOf()); });
+    await settle();
+    assert.equal(typed(), "10", `the amount stays when the read ${end}`);
+  }
+  assert.equal(goOf(container).textContent, "Buy allocation · 10 TSUI");
+  assert.equal(sends, 0, "reading again never sends");
+  await press();
+  assert.equal(sends, 1);
+});
+
 test("a confirmed purchase closes only the window that sent it, while it is still on screen", async (t) => {
   const client = createTestQueryClient();
   const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => factsOf() });

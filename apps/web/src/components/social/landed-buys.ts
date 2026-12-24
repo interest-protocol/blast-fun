@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "#web/lib/query/keys.ts";
+import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 import type { SocialPresaleViewerEntry, SocialPresaleViewerResponse } from "@blast/core/web/contracts/presales.ts";
 
 /**
@@ -26,8 +27,12 @@ export function committedAtoms(client: QueryClient, presaleId: string): string {
   return read?.presales[presaleId]?.mine?.commitment_atoms ?? "0";
 }
 
-/** The active wallet's buy went in: from now on the viewer has at least `atLeast` in the sale, whatever is read. */
-export function recordLandedBuy(client: QueryClient, presaleId: string, atLeast: bigint): void {
+/**
+ * The active wallet's buy went in: from now on the viewer has at least `atLeast` in the sale, whatever is read. Not in a
+ * sale with a hard cap: it gives back what is over the cap, and only the server's figure says how much it kept.
+ */
+export function recordLandedBuy(client: QueryClient, { presaleId, hardCapped }: Pick<CommitSale, "presaleId" | "hardCapped">, atLeast: bigint): void {
+  if (hardCapped) return;
   client.setQueryData<Landed>(queryKeys.me.landedBuys, (last) => ({ ...last, [presaleId]: { atLeast: atLeast.toString(), until: Date.now() + BEHIND_MS } }));
   client.setQueriesData<SocialPresaleViewerResponse>({ queryKey: queryKeys.me.presaleViewerAll }, (read) => read && withLandedBuys(client, read));
 }
@@ -48,6 +53,8 @@ function raised(entry: SocialPresaleViewerEntry, atLeast: bigint): SocialPresale
   const mine = entry.mine ?? NOTHING;
   const missing = atLeast - BigInt(mine.commitment_atoms);
   if (missing <= 0n) return entry;
+  // A read that does not say what the paying wallet has must not start to: a refund would show only this buy.
+  const wallet = mine.claim_wallet_commitment_atoms;
   return {
     ...entry,
     mine: {
@@ -55,8 +62,7 @@ function raised(entry: SocialPresaleViewerEntry, atLeast: bigint): SocialPresale
       // Its dollars were read without this buy: none are better than the old ones.
       commitment_usd: null,
       commitment_atoms: atLeast.toString(),
-      claim_wallet_commitment_atoms: (BigInt(mine.claim_wallet_commitment_atoms ?? "0") + missing).toString(),
-      claim_wallet_participated: true,
+      ...(wallet !== undefined && { claim_wallet_commitment_atoms: (BigInt(wallet) + missing).toString(), claim_wallet_participated: true }),
     },
   };
 }

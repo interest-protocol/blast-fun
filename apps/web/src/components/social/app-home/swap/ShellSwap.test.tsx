@@ -22,6 +22,7 @@ const { ShellSwap } = await import("./ShellSwap.tsx");
 const { saveDesktopPrefs } = await import("../desktop/desktop-prefs.ts");
 const { DEFAULT_HOTKEYS } = await import("#web/components/blast-ui/blocks/home/desktop/hotkeys.ts");
 const { usdcCoin } = await import("./swap-dialog-model.ts");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { createCommitQuotes } = await import("../../commit/commit-quote.ts");
 const { commitSaleOf, commitViewerOf } = await import("../../commit/commit-view.ts");
@@ -254,7 +255,8 @@ async function mountPresale(t: TestContext) {
     return answer.promise;
   } };
   t.after(() => { quotes.dispose(); quotesClient.clear(); });
-  const swap = await mount(t, true, true, <FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap /></FeedOverlaysProvider>);
+  const toasts: string[] = [];
+  const swap = await mount(t, true, true, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap /></FeedOverlaysProvider></ToastRoute>);
   t.mock.method(globalThis, "fetch", walletReads([sui]).wrap(globalThis.fetch));
   await swap.open();
   await act(async () => findButton("Select coin")!.click());
@@ -277,7 +279,9 @@ async function mountPresale(t: TestContext) {
   };
   /** The sale as its own read has it once its coin trades. */
   const launch = () => act(async () => { swap.client.setQueryData(queryKeys.presales.detail(presaleId), { ...detail, presale: { ...sale, phase: "trading" } }); });
-  return { ...swap, form, go, buy, launch, sends };
+  /** Swap's own amount, once its ordinary form is back. */
+  const swapAmount = () => waitFor(() => !form() && document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]'), "the ordinary swap");
+  return { ...swap, form, go, buy, launch, sends, toasts, swapAmount };
 }
 
 test("a presale is bought from Swap's own window, once, and a confirmed buy closes it", async t => {
@@ -289,12 +293,25 @@ test("a presale is bought from Swap's own window, once, and a confirmed buy clos
   await waitFor(() => document.querySelector('[role="dialog"]')?.getAttribute("aria-modal") !== "true", "the window closes");
 });
 
-test("a presale coin that launches while Swap shows it becomes an ordinary swap, but never under a buy that is out", async t => {
-  const { buy, form, launch, reads, sends } = await mountPresale(t);
+test("a presale coin that launches while Swap shows it becomes an ordinary swap with nothing typed", async t => {
+  const { form, launch, reads, swapAmount, toasts } = await mountPresale(t);
+  await waitFor(form, "the presale's form");
+  await launch();
+  const amount = await swapAmount();
+  assert.equal(amount.value, "", "the amount Swap opened with is not put under a live button");
+  assert.ok(!reads.some(url => url.endsWith("/trades/quote")), "and nothing is priced");
+  assert.deepEqual(toasts, []);
+  await act(async () => { setInputValue(amount, "2"); amount.dispatchEvent(testEvent("input")); });
+  await waitFor(() => reads.some(url => url.endsWith("/trades/quote")), "a price once the trader types");
+});
+
+test("a launch never takes the form from a buy that is out, and a refusal stays readable after it", async t => {
+  const { buy, form, launch, reads, sends, swapAmount, toasts } = await mountPresale(t);
   await buy("10");
   await launch();
   assert.ok(form(), "the buy keeps the form it was sent from");
   await act(async () => sends[0]!.end({ status: "refused", message: "This presale has ended." }));
-  await waitFor(() => !form(), "the ordinary swap");
-  await waitFor(() => reads.some(url => url.endsWith("/trades/quote")), "a price for it");
+  assert.equal((await swapAmount()).value, "", "a second tap in the same place buys nothing");
+  assert.deepEqual(toasts, ["This presale has ended."]);
+  assert.ok(!reads.some(url => url.endsWith("/trades/quote")));
 });
