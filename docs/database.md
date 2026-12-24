@@ -9,8 +9,9 @@ same server through a read-only login.
 [topology.ts](../packages/core/src/modules/database/topology.ts) checks every address and
 refuses a wrong one. It expects Render only when these settings are present, so set them
 together on each service: `BLAST_RENDER_POSTGRES_HOST`, `BLAST_RENDER_APP_DATABASE`,
-`BLAST_RENDER_READER_LOGIN`, and for reporting `BLAST_RENDER_REPORTING_DATABASE` with its
-`_READER_LOGIN`, `_WRITER_LOGIN` and `_SOURCE_LOGIN`.
+`BLAST_RENDER_READER_LOGIN`, and for reporting `BLAST_RENDER_REPORTING_DATABASE`,
+`BLAST_RENDER_REPORTING_READER_LOGIN`, `BLAST_RENDER_REPORTING_WRITER_LOGIN` and
+`BLAST_RENDER_REPORTING_SOURCE_LOGIN`.
 
 ## Logins and roles
 
@@ -59,5 +60,5 @@ production's `mission_control_schema_migrations` with the checksum from `dev`.
 Fix a bad migration with a new one. Going back means
 [restoring a backup](../apps/db-backup/README.md#restore) and losing every write since.
 
-`npm run db:reset` erases data. Use it, and `MISSION_CONTROL_TEST_DATABASE_URL`, only with a
+`npm run db:reset -w @blast/web` erases data. Use it, and `MISSION_CONTROL_TEST_DATABASE_URL`, only with a
 disposable local database.

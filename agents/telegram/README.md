@@ -6,6 +6,7 @@
 - Give a runtime the `blast_telegram_payment` role. Only a separate payment processor may record
   funds, after it has checked the receipt, account, currency and amount.
 - Retry a model call whose outcome is unknown. It may already be billed. Reconcile it first.
+- Give the worker a model key that has no hard spending limit, or whose account tops itself up.
 - Turn on `BLAST_TELEGRAM_AI_DEPOSITS` before an owner has recovered and withdrawn from a real
   wallet.
 - Give the worker the bot token, a wallet key or a database login. Give no runtime a Cloudflare
