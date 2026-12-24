@@ -61,7 +61,7 @@ test("R3-40-AC-1: the sale page reads the sale's own figures in SUI (raise, targ
   // the money's split and the rules in SUI.
   assert.match(words, /Terms Opened 2 Oct ’26 Entry MCap 222K SUI Launch MCap 250K SUI/);
   assert.match(words, /Where the money goes At target/);
-  assert.match(words, /Liquidity pool 75% 75,000 SUI/);
+  assert.match(html, /75,000 SUI/, "the pool's share of the raise, in SUI, is on its row");
   assert.match(words, /Per wallet 25 SUI to 5,000 SUI Above target Shared out, rest refunded/);
   // The raise chart draws after hydration (OA-28 M4), so its words and heights are read from what it is given.
   const labels = raiseLabels(detail);

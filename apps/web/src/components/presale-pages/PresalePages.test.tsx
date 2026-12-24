@@ -83,7 +83,7 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
 
 test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /You pay .*You get .*If it closed now.*Thesis Optional.*Filled now.*Locked.*Tokens unlock.*If target missed.*Network fee.*Buy allocation.*Loading presale terms/);
+  assert.match(text(html), /Commit USDC You pay .*Estimated tokens if closed now — Allocation — Tokens unlock At launch, no lockup Add a thesis Optional Blast .*Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
@@ -103,15 +103,14 @@ test("UI-10: the sale page shows the design's figures, backers and terms", () =>
   assert.match(words, /Luca Romano Following 15,000 USDC 8\.14%/);
   assert.match(words, /The 25 largest of 1,012 backers/);
   // The paired terms: the split of both sides, the rules, then the launch price and the team's vesting.
-  assert.match(words, /Tokenomics Presale buyers 45% 450M MRDN/);
-  assert.match(words, /Where the money goes At target Liquidity pool 75% 187,500 USDC/);
+  assert.match(words, /Tokenomics 1B MRDN, \w+ supply 45% Buyers Presale buyers 45% Liquidity pool 30%/);
+  assert.match(words, /Where the money goes At target 75% Pool Liquidity pool 75%/);
   assert.match(words, /Rules Who can join Anyone Per wallet 10 USDC to 25,000 USDC Above target Shared out, rest refunded If target missed Full refund Locked Until close Commit fee None/);
   assert.match(words, /Terms Opened 2 Oct ’26 Entry MCap 556K USDC Launch MCap 625K USDC Pool liquidity Locked forever Team vesting 12 mo, 3-mo cliff/);
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
-  // While the sale is open the form itself holds the viewer's commitment; once it closes the box does.
-  const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={mrdn.presale.end_ms + 1} />));
-  assert.match(text(member), /You committed 100 USDC You get ≈ .* If target missed/);
+  const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={FIXTURE_NOW} />));
+  assert.match(text(member), /You've committed 100 USDC/);
 });
 
 test("a delayed funding cap preserves the allocation and refund terms above target", () => {

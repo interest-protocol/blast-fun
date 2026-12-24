@@ -32,7 +32,7 @@ export function CoinUnit({ state: { draft, logoPreview, logoUrl } }: Readonly<{ 
   return <span className={cx("cr-coin")}>{logo ? <CoinMark draft={{ name: "" }} logo={logo} size="s18" /> : null}{draft.symbol || "tokens"}</span>;
 }
 
-/** A whole-token amount in full (`500,000,000`), as the boards print supplies. */
-export function CoinAmount({ state, amount }: Readonly<{ state: Coin; amount: number }>) {
-  return <span className={cx("cr-amount")}>{fieldNumber(Math.floor(amount))} <CoinUnit state={state} /></span>;
+/** An amount of the new coin in full (`500,000,000`). `exact`: with the part of a token too, as the review writes it. */
+export function CoinAmount({ state, amount, exact = false }: Readonly<{ state: Coin & Readonly<{ draft: Pick<CreateDraft, "decimals"> }>; amount: number; exact?: boolean }>) {
+  return <span className={cx("cr-amount")}>{exact ? fieldNumber(amount, state.draft.decimals) : fieldNumber(Math.floor(amount))} <CoinUnit state={state} /></span>;
 }

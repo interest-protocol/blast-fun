@@ -173,7 +173,7 @@ function launchGroup(input: ReviewInput): Group {
       { label: "Can launch", value: draft.launch_when_filled ? "At the target" : "At the scheduled end" },
       { label: "Launch window", value: `${dayCount(draft.lp_days)} after close` },
       { label: "If not launched", value: "Anyone can refund all" },
-      { label: "Pool tokens", value: <CoinAmount amount={Number(terms.poolTokens.toPrecision(15))} state={input} /> },
+      { label: "Pool tokens", value: <CoinAmount amount={Number(terms.poolTokens.toPrecision(15))} exact state={input} /> },
       { label: "Raise in pool", value: about(draft, terms.poolQuote) },
     ],
   };
