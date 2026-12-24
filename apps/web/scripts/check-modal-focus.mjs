@@ -43,7 +43,7 @@ export async function checkModalFocus(page, id) {
     for (const size of [320, 390, 430]) {
       await page.setViewportSize({ width: size, height });
       await atRest(menu);
-      assert.deepEqual(await menu.evaluate(profileMenuShape), { small: [], cut: [], uneven: [], statusGap: 2, hole: false }, `Profile menu at ${size}px`);
+      assert.deepEqual(await menu.evaluate(profileMenuShape), { small: [], faint: [], cut: [], uneven: [], statusGap: 2, columns: 3, hole: false }, `Profile menu at ${size}px`);
     }
     await page.setViewportSize({ width, height });
   }
@@ -124,11 +124,13 @@ function profileMenuShape(menu) {
   const middle = el => (box(el).left + box(el).right) / 2;
   return {
     small: items.filter(item => box(item).width < 44 || box(item).height < 44).map(name),
+    faint: [...tiles, ...strip].filter(item => parseFloat(getComputedStyle(word(item)).fontSize) < 13).map(name),
     cut: [...tiles, ...strip].filter(item => box(word(item)).width > box(item).width).map(name),
     // A mark beside a word must not move the word out of line with its neighbours.
     uneven: [...tiles, ...strip].filter(item => Math.abs(middle(word(item)) - middle(item)) > 0.5).map(name)
       .concat(strip.filter(item => Math.abs(box(word(item)).top - box(word(strip[0])).top) > 0.5).map(name)),
     statusGap: Math.round(box(word(status).nextElementSibling).left - box(word(status)).right),
+    columns: new Set(tiles.map(item => Math.round(box(item).left))).size,
     hole: Math.abs(box(menu).right - box(tiles.at(-1)).right - (box(tiles[0]).left - box(menu).left)) > 1,
   };
 }

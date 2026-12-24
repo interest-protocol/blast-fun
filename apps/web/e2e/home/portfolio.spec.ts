@@ -13,6 +13,7 @@ import { test } from "node:test";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
 import type { Locator, Page, Request } from "playwright-core";
 
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
@@ -990,7 +991,10 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   assert.equal(await home.page.locator("header [data-header-wallet]:visible").count(), 0);
   await home.page.locator("button[data-header-profile]:enabled").click();
   const picker = home.page.getByRole("menu", { name: "Profile menu", exact: true });
-  await picker.getByRole("menuitem", { name: /^(Your|Switch) wallet/ }).click();
+  const wallets = picker.getByRole("menuitem", { name: /^(Your|Switch) wallet/ });
+  // The row names the wallet in use, not the account above it.
+  await wallets.getByText(shortAddress(VIEWER.address), { exact: true }).waitFor();
+  await wallets.click();
   const bounds = await picker.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
   // Each wallet row has its own copy item, named for the wallet; the active wallet's row comes first.

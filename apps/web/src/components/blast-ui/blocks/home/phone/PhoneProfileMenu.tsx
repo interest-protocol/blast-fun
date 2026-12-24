@@ -22,7 +22,7 @@ import { SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { LEADERBOARD_PATH, profileCallsignOf, profileSectionNavigate, SETTINGS_PATH } from "../../../nav.ts";
 import { LeaderboardIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { MORE_TOOLS } from "../../../more-tools.ts";
-import { useOpenFromProfileMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
+import { useDisplayFromMenu, useShellAction, useShellActions } from "../../../shell-actions.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
@@ -128,12 +128,11 @@ function ProfileEntry({ identityId, onSignIn, portfolio, profileHref, viewer }: 
 }
 
 function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unread }: Pick<PhoneProfileMenuProps, "notificationsHref" | "onQuickBuySettings" | "profileHref" | "unread"> & { guest: boolean }) {
-  const openFromMenu = useOpenFromProfileMenu();
   const settings = profileHref && profileCallsignOf(profileHref) ? profileHref + "#settings" : SETTINGS_PATH;
   return <>
     {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<MenuBell />} label="Signals" unread={unread} /> : null}
     {!guest && onQuickBuySettings ? (
-      <MenuButton aria-label="Quick buy settings" icon={<MenuBolt />} label="Quick buy" onClick={() => openFromMenu(onQuickBuySettings)} />
+      <MenuButton aria-label="Quick buy settings" icon={<MenuBolt />} label="Quick buy" onClick={onQuickBuySettings} />
     ) : null}
     <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
     {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
@@ -202,13 +201,13 @@ function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]
 
 function AppearanceItems() {
   const run = useShellActions();
-  const openFromMenu = useOpenFromProfileMenu();
+  const [, setFromMenu] = useDisplayFromMenu();
   const display = useContext(HomeDisplay);
   const { onDisplay } = useHeaderExtras();
   const openDisplay = display ? () => display.setOpen(true) : onDisplay;
   const appearance = useContext(HomeAppearanceMenu);
   return <>
-    {openDisplay && <MenuButton icon={<EyeIcon />} label="Display" onClick={() => openFromMenu(openDisplay)} />}
+    {openDisplay && <MenuButton icon={<EyeIcon />} label="Display" onClick={() => { setFromMenu(true); openDisplay(); }} />}
     {appearance && <>
       <MenuButton icon={<SunIcon />} label="Theme" onClick={() => appearance("theme", () => run("openProfileMenu"))} />
       <MenuButton aria-label="Home guide" icon={<BookIcon />} label="Guide" onClick={() => appearance("guide")} />
