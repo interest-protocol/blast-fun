@@ -15,7 +15,11 @@ export type StoredTraderResults = Omit<HomeTraderResults, "wins" | "losses" | "h
   holding: TraderResultList<Stored<TraderHeldCoin>>;
 }>;
 
-/** Ours: an icon longer than an address is a whole image (up to 65 KB seen). They fill at most this much of one answer, so it stays under 100 KB. */
+/**
+ * Ours: an icon longer than an address is a whole image (up to 65 KB seen). The first coins of each list always carry
+ * theirs, as on every other screen. The images of the rest fill at most this much of one answer.
+ */
+const ICONS_ALWAYS = 10;
 const ICON_ADDRESS_CHARS = 512;
 const ICON_IMAGE_CHARS = 40_000;
 
@@ -60,21 +64,21 @@ export function resultCoins({ wins, losses, holding }: StoredTraderResults): str
   return [...new Set([wins, losses, holding].flatMap(({ coins }) => coins.map(({ id }) => id)))];
 }
 
-/** The stored lists with each coin's name and icon. A coin whose image finds no room shows its letter. */
+/** The stored lists with each coin's name and icon. A coin far down a list whose image finds no room shows its letter. */
 export function namedResults({ wins, losses, holding, ...figure }: StoredTraderResults, assets: readonly PnlAssetMetadata[]): HomeTraderResults {
   const byId = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id!, asset]));
   let room = ICON_IMAGE_CHARS;
-  const iconOf = (icon: string | null) => {
-    if (!icon || icon.length <= ICON_ADDRESS_CHARS) return icon || null;
+  const iconOf = (icon: string | null, place: number) => {
+    if (!icon || place < ICONS_ALWAYS || icon.length <= ICON_ADDRESS_CHARS) return icon || null;
     if (icon.length > room) return null;
     room -= icon.length;
     return icon;
   };
   const named = <Row extends { id: string }>(list: TraderResultList<Row>) => ({
     ...list,
-    coins: list.coins.flatMap(({ id, ...row }) => {
+    coins: list.coins.flatMap(({ id, ...row }, place) => {
       const asset = byId.get(id);
-      return asset ? [{ ...row, coin_type: asset.coin_type, symbol: asset.symbol, icon_url: iconOf(asset.icon_url), decimals: asset.decimals }] : [];
+      return asset ? [{ ...row, coin_type: asset.coin_type, symbol: asset.symbol, icon_url: iconOf(asset.icon_url, place), decimals: asset.decimals }] : [];
     }),
   });
   return { ...figure, wins: named(wins), losses: named(losses), holding: named(holding) };
