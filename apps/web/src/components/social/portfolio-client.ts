@@ -52,7 +52,8 @@ export async function fetchPortfolioCoins(input: Readonly<{ getAccessToken: Acce
   return callSocialApi(input, `${SOCIAL_PORTFOLIO_COINS_PATH}?${params}`, { method: "GET" }, portfolioCoinPageSchema);
 }
 
-/** `GET /api/social/me/portfolio/position?coin=`: the account's position in one coin, on the profile's cost basis. */
-export function fetchPortfolioPosition(input: Readonly<{ getAccessToken: AccessTokenSource; coinType: string; signal?: AbortSignal }>) {
-  return callSocialApi(input, `${socialPortfolioPositionPath(input.coinType)}&${PORTFOLIO_BASIS_EXACT_PARAM}=1&${PORTFOLIO_RECEIVED_PARAM}=1`, { method: "GET" }, socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType));
+/** `GET /api/social/me/portfolio/position?coin=`: the account's position in one coin, or one linked wallet's, on the profile's cost basis. */
+export function fetchPortfolioPosition(input: Readonly<{ getAccessToken: AccessTokenSource; coinType: string; wallet?: string; signal?: AbortSignal }>) {
+  const wallet = input.wallet ? `&wallet=${input.wallet}` : "";
+  return callSocialApi(input, `${socialPortfolioPositionPath(input.coinType)}&${PORTFOLIO_BASIS_EXACT_PARAM}=1&${PORTFOLIO_RECEIVED_PARAM}=1${wallet}`, { method: "GET" }, socialPortfolioPositionSchema.refine((position) => position.coin_type === input.coinType));
 }

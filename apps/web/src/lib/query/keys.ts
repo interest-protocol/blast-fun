@@ -239,8 +239,9 @@ export const queryKeys = {
     /**
      * `GET /api/social/me/portfolio/position?coin=`: the coin page's position, under the portfolio prefix a completed trade
      * invalidates. Keyed by the active wallet, which belongs to one account, so another account never reads this answer.
+     * `alone`: that wallet without the account's other ones.
      */
-    portfolioPosition: (wallet: string, coinType: string) => [ROOT, "me", "portfolio", "position", wallet, coinType] as const,
+    portfolioPosition: (wallet: string, coinType: string, alone = false) => [ROOT, "me", "portfolio", "position", wallet, coinType, ...(alone ? ["alone"] : [])] as const,
     /** `GET /api/social/me/home/theses/eligibility?coin=`: the position a thesis would carry, so a completed trade reads it again. */
     thesisEligibility: (scope: string, coinType: string) => [ROOT, "me", "portfolio", "thesis-eligibility", scope, coinType] as const,
     /** `GET /api/social/me/home/theses`: the theses of the people the account follows. */

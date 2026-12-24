@@ -141,11 +141,11 @@ export function walletPnlQuery(getAccessToken: Token, address: string) {
   });
 }
 
-/** The coin page's position: the profile's basis for one coin across the account's wallets, cached under the active `wallet`. */
-export function portfolioPositionQuery(getAccessToken: Token, wallet: string, coinType: string) {
+/** The coin page's position: the profile's basis for one coin across the account's wallets, cached under the active `wallet`. `alone`: that wallet's. */
+export function portfolioPositionQuery(getAccessToken: Token, wallet: string, coinType: string, alone = false) {
   return queryOptions({
-    queryKey: queryKeys.me.portfolioPosition(wallet, coinType),
-    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, () => readPastOwnChange(client, async () => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, signal })))),
+    queryKey: queryKeys.me.portfolioPosition(wallet, coinType, alone),
+    queryFn: ({ client, queryKey, signal }) => keptThroughOutage(client, queryKey, () => readPastOwnChange(client, async () => unwrapApiResult(await fetchPortfolioPosition({ getAccessToken, coinType, wallet: alone ? wallet : undefined, signal })))),
     staleTime: VIEWER_STALE_MS,
   });
 }
