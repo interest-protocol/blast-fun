@@ -131,7 +131,9 @@ test("a press never outlives a change of person or wallet, though the name is th
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const sent: string[] = [];
-  const render = async (person: string, walletAddress = props.walletAddress) => {
+  t.after(() => { wallet.state.address = WALLET_ADDRESS; });
+  const render = async (person: string, walletAddress = WALLET_ADDRESS) => {
+    wallet.state.address = walletAddress;
     await act(async () => root.render(withQueryClient(client,
       <SocialViewerProvider signedIn callsign="kai" sessionIdentity={person} getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletAddress={walletAddress} draft={{ coinType: TSUI.coinType, amount: "10", why: "" }} onBlast={async () => { sent.push(person); return { ok: true }; }} /></SocialViewerProvider>)));
     await waitFor(() => !isOff(goOf(container)), "a ready button");
@@ -171,7 +173,7 @@ test("every payment selector opens the shared modal and remains honest about una
   const badge = container.querySelector('[aria-label="Pay with TSUI"]');
   assert.match(badge?.textContent ?? "", /TSUI/);
   assert.equal(badge?.getAttribute("aria-haspopup"), "dialog");
-  assert.equal(badge?.closest(".amtRow")?.querySelector("input")?.id, container.querySelector("label")?.htmlFor);
+  assert.equal(badge?.closest(".k-amt-row")?.querySelector("input")?.id, container.querySelector("label")?.htmlFor);
   assert.doesNotMatch(container.textContent!, /Paid in|swap route|This presale accepts|Pay directly/);
   assert.equal(container.querySelector("textarea")?.closest("[inert], [hidden]") !== null, true, "the optional thesis starts closed");
   await render({ walletCoins: [TSUI, usdc] });
@@ -179,7 +181,7 @@ test("every payment selector opens the shared modal and remains honest about una
   assert.ok(selector && !selector.disabled);
   assert.equal(selector.getAttribute("aria-haspopup"), "dialog");
   assert.equal(container.querySelector("select"), null);
-  assert.ok(selector.closest(".amtRow")?.querySelector("input"));
+  assert.ok(selector.closest(".k-amt-row")?.querySelector("input"));
   assert.doesNotMatch(container.textContent!, /This presale accepts|check a swap route/);
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => { setInputValue(amount, "60"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
@@ -369,13 +371,13 @@ test("balance stays compact without a disclosure and preserves the payment curre
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms }]} /></SocialViewerProvider>)));
   await settle();
   const disclosure = container.querySelector(".balance")!;
-  assert.match(disclosure.textContent!, /Balance ≈ 123,456,789\.1234 TSUI/);
+  assert.match(disclosure.textContent!, /Balance 123\.45M\sTSUI/);
   assert.equal(disclosure.tagName, "SPAN");
   assert.doesNotMatch(disclosure.textContent!, /Exact balance/);
   assert.doesNotMatch(disclosure.textContent!, /\$/);
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[{ ...TSUI, atoms: 1n }]} /></SocialViewerProvider>)));
   await heldNow([{ ...TSUI, atoms: 1n }]);
-  assert.match(container.querySelector(".balance")!.textContent!, /Balance <0\.0001 TSUI/);
+  assert.match(container.querySelector(".balance")!.textContent!, /Balance <0\.0001\sTSUI/);
   assert.doesNotMatch(container.querySelector(".balance")!.textContent!, /Exact balance/);
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[TSUI]} /></SocialViewerProvider>)));
   await heldNow([TSUI]);
