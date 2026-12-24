@@ -6,6 +6,7 @@ import { ServiceWarningExample } from "./PageBack.example.client.tsx";
 import { HeaderBarExample } from "./blocks/home/desktop/example-bar.tsx";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader.tsx";
 import type { KitExample } from "./kit/catalog/example.ts";
+import styles from "./PageBack.example.module.css";
 
 const helmet = <RouteLink aria-label="Blast home" href="/"><HelmetMark /></RouteLink>;
 const LONG = "@thunderbolt_maya_of_the_seven_seas";
@@ -27,6 +28,8 @@ const examples: KitExample[] = [
     render: () => <><BackBar href="/@raven" label="@raven" /><PageHeader title="Followers" sub="128" /></> },
   { id: "return-title-screen", title: "Above a screen that starts with its title", frame: "both",
     render: () => <><BackBar href="/competitions" label="Competitions" /><div><PageHeader title="Competition" /></div></> },
+  { id: "return-centred", title: "Centred under a card, as on the sign-in page: the whole word shows", frame: "both",
+    render: () => <div className={styles.centred}><div><PageBack parent={{ href: "/", label: "Home" }} fixedParent /></div></div> },
   { id: "return-button", title: "Inside a drawer, a sheet or a panel: named, arrow only, off", frame: "both",
     render: () => <><div><BackButton label="Map" /></div><div><BackButton /></div><div><BackButton disabled /></div></> },
 ];
