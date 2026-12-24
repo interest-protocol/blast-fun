@@ -1,15 +1,15 @@
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PositionListSkeleton } from "./PositionList.tsx";
 import { ExamplePositions } from "./PositionList.example.client.tsx";
 import { large } from "./example-pnl.ts";
 /** A coin type in a package of its own, so each example row shows a different short address. */
 const typeOf = (byte: string, name: string) => `0x${byte.repeat(32)}::${name.toLowerCase()}::${name}`;
-const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const coins = [
   { key: "kite", coinType: typeOf("4b", "KITE"), verified: true, symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", gain: null, usd: 52.8, small: false },
   { key: "tide", coinType: typeOf("7d", "TIDE"), symbol: "TIDE", name: "Tide", amount: "2 TIDE", value: "<$0.01", gain: { amount: "<$0.01", dir: "down" as const, pct: "−46.5%" }, usd: 0.004, small: true },
   { key: "nova", coinType: typeOf("9e", "NOVA"), symbol: "NOVA", name: "Nova", amount: "400 NOVA", value: "", gain: null, usd: null, small: false },
   // A core coin reads by name alone, as in the Swap picker: nothing to copy.
-  { key: SUI, coinType: SUI, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", gain: null, usd: 41.25, small: false },
+  { key: SUI_COIN_TYPE, coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", gain: null, usd: 41.25, small: false },
 ];
 const owned = [
   { key: "meme", coinType: typeOf("a1", "MEME"), verified: true, symbol: "MEME", name: "Meme", amount: "15.3K MEME", value: "$0.03", cost: "$0.01", gain: { amount: "$0.02", dir: "up" as const, pct: "+205%" }, usd: 0.03, small: false },
@@ -22,7 +22,7 @@ export const wide = [
   { key: "whale", coinType: typeOf("e5", "WHALE"), verified: true, symbol: "WHALE", name: "Whale", amount: "88.2M WHALE", value: "$1,212,481", cost: "$90,100", gain: { amount: "$1.12M", dir: "up" as const, pct: "+1,245%" }, usd: 1212480.55, small: false },
   { key: "swarm", coinType: typeOf("f6", "SWARMNETWORK"), symbol: "SWARMNETWORK", name: "Swarm Network", amount: "1.4M SWARMNETWORK", value: "$3,402", cost: "$4,980", gain: { amount: "$1,578", dir: "down" as const, pct: "−31.7%" }, usd: 3402.17, small: false },
   { key: "kite", coinType: typeOf("4b", "KITE"), verified: true, symbol: "KITE", name: "Kite", amount: "20 KITE", value: "$52.80", cost: "$40.00", gain: { amount: "$12.80", dir: "up" as const, pct: "+32.0%" }, usd: 52.8, small: false },
-  { key: SUI, coinType: SUI, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", cost: "$38.00", gain: { amount: "$3.25", dir: "up" as const, pct: "+8.6%" }, usd: 41.25, small: false },
+  { key: SUI_COIN_TYPE, coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", amount: "12.5 SUI", value: "$41.25", cost: "$38.00", gain: { amount: "$3.25", dir: "up" as const, pct: "+8.6%" }, usd: 41.25, small: false },
 ];
 /** The gain is the bought part's, and the coins nobody bought have none. */
 const received = [

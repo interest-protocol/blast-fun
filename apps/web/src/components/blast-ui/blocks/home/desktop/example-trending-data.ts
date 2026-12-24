@@ -44,9 +44,10 @@ const BOARD_TINT_KEYS = ["SNOW-3", "SUI-2", "GLINT-4", "STONE-4", "DEEP-2", "AUG
 function row(sample: Sample, rank: number): DesktopTrendingRow {
   const [name, symbol, age, ring, verified, price, c1, c2, vol, mc, liq, hold, trades, buys, sells, buyPct] = sample;
   const blast = age !== null;
+  const progress = typeof ring === "number" ? ring : null;
   const coin: DesktopCoin = {
     key: BOARD_TINT_KEYS[rank - 1] ?? symbol, href: `#${symbol.toLowerCase()}`, symbol, name, address: `0x2::${symbol.toLowerCase()}::${symbol}`, logo: null,
-    kind: ring === "graduated" || !blast ? "graduated" : "bonding", progress: typeof ring === "number" ? ring : null,
+    kind: blast && progress !== null ? "bonding" : "graduated", progress,
     priceUsd: null, marketCap: mc, change: null, age, links: {}, hot: false, verified, spark: (c2 === "–" ? c1 : c2).startsWith("−") ? DOWN : UP, sparkPeriod: "24h",
     // The board's top launch leads its list, so it shows the standout pink every Home list uses.
     standout: rank === 1 ? { change: true, volume: true, marketCap: true, holders: true } : undefined,

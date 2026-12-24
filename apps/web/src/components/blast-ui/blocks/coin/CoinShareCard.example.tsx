@@ -1,9 +1,13 @@
+import { sampleCoin } from "../../example-coins.ts";
 import { CoinShare, CoinShareCard } from "./CoinShareCard.tsx";
 import type { CoinShareModel } from "./coin-share-card.ts";
 import type { KitExample } from "../../kit/catalog/example.ts";
 
+/** As long as a real coin's: the card's QR code holds it. */
+const coinType = sampleCoin(0x6e1f, "NOVA");
+
 const bonding: CoinShareModel = {
-  coinType: "0x6e1f9a6b2c1d4e5f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f::nova::NOVA",
+  coinType,
   iconUrl: null,
   symbol: "NOVA",
   name: "Nova Rocket",
@@ -15,18 +19,18 @@ const bonding: CoinShareModel = {
   progress: 63.4,
   sellBurnBps: null,
   note: "The first coin launched from orbit. Community-run, no team tokens.",
-  url: "https://blast.fun/coin/0x6e1f9a6b2c1d4e5f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f::nova::NOVA",
+  url: "https://blast.fun/coin/" + coinType,
 };
 
 const quoted: CoinShareModel = {
   ...bonding,
-  coinType: "0x4c1e8b2a9d3f5e6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a::qsui::QSUI",
-  symbol: "QSUI",
-  name: "Quantum SUI",
-  quote: "ONE",
-  cap: "1.24M\u00a0ONE",
-  start: "180K\u00a0ONE",
-  end: "2.9M\u00a0ONE",
+  coinType: sampleCoin(0x4c1e, "QUARK"),
+  symbol: "QUARK",
+  name: "Quark Star",
+  quote: "PIP",
+  cap: "1.24M\u00a0PIP",
+  start: "180K\u00a0PIP",
+  end: "2.9M\u00a0PIP",
   progress: 41,
   sellBurnBps: 200,
   note: "",

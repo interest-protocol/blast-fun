@@ -1,4 +1,5 @@
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { LinksRead } from "./linked-holders.ts";
 import { dayNumber } from "./map-days.ts";
 
@@ -44,7 +45,6 @@ export const LINKED_DEV = address(1);
 /** SuiNS names the screen would have resolved for a few linked wallets (the rest show short addresses). */
 export const LINKED_NAMES: ReadonlyMap<string, string> = new Map([[address(1), "crypt-willie.sui"], [address(4), "boogie.sui"]]);
 
-const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const USDC = `${address(0xdc)}::usdc::USDC`;
 const DAY = 86_400_000;
 const at = (checkpoint: number, timestampMs: number, digest: string | null = DIGEST): LinkProof => ({ digest, checkpoint, txSlot: digest ? null : 4, timestampMs });
@@ -61,15 +61,15 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
     ...holder,
     service: index === 2 ? { kind: "exchange", name: "Binance" } : index === 9 ? { kind: "router", name: "Aggregator fees" } : null,
     funder: index === 5 || index === 8 || index === 0
-      ? { address: address(0xf00 + (index === 0 ? 1 : 0)), isHolder: false, service: index === 0 ? { kind: "exchange", name: "Binance" } : null, coinType: SUI, amount: 12_500_000_000n, digest: DIGEST, checkpoint: 300_000_000 + index, timestampMs: now - 40 * DAY }
+      ? { address: address(0xf00 + (index === 0 ? 1 : 0)), isHolder: false, service: index === 0 ? { kind: "exchange", name: "Binance" } : null, coinType: SUI_COIN_TYPE, amount: 12_500_000_000n, digest: DIGEST, checkpoint: 300_000_000 + index, timestampMs: now - 40 * DAY }
       : null,
   }));
   const a = holders[groups[0]?.[0] ?? 0]!.address;
   const b = holders[groups[0]?.[1] ?? 3]!.address;
   const extra: HolderLink[] = groups.length === 0 ? [] : [
     { kind: "asset_transfer", from: a, to: b, count: 2, coinType: USDC, amount: 1_089_000_000n, first: at(310_000_001, now - 9 * DAY), last: at(310_000_900, now - 3 * DAY) },
-    { kind: "asset_transfer", from: b, to: a, count: 1, coinType: SUI, amount: 606_000_000_000n, first: at(310_000_500, now - 6 * DAY), last: at(310_000_500, now - 6 * DAY) },
-    { kind: "sponsored", from: a, to: holders[groups[0]?.[2] ?? 7]!.address, count: 4, coinType: SUI, amount: 2_700_000n, first: at(311_000_000, now - 2 * DAY), last: at(311_000_300, now - DAY) },
+    { kind: "asset_transfer", from: b, to: a, count: 1, coinType: SUI_COIN_TYPE, amount: 606_000_000_000n, first: at(310_000_500, now - 6 * DAY), last: at(310_000_500, now - 6 * DAY) },
+    { kind: "sponsored", from: a, to: holders[groups[0]?.[2] ?? 7]!.address, count: 4, coinType: SUI_COIN_TYPE, amount: 2_700_000n, first: at(311_000_000, now - 2 * DAY), last: at(311_000_300, now - DAY) },
   ];
   const leg = (from: number | string, to: number | string, coinType: string, amount: bigint, days: number) => ({
     from: typeof from === "number" ? holders[from]!.address : from, to: typeof to === "number" ? holders[to]!.address : to,
@@ -77,8 +77,8 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
   });
   const outside = address(0xf00);
   const mediumGroups: MediumGroup[] = medium ? [
-    { id: 0, relation: "same_funder", via: outside, coinType: SUI, members: [holders[5]!.address, holders[8]!.address], balance: holders[5]!.balance + holders[8]!.balance,
-      shareBps: ((holders[5]!.balance + holders[8]!.balance) * 10_000n) / base.liveSupply, proofs: [leg(outside, 5, SUI, 12_500_000_000n, 40), leg(outside, 8, SUI, 12_500_000_000n, 39)] },
+    { id: 0, relation: "same_funder", via: outside, coinType: SUI_COIN_TYPE, members: [holders[5]!.address, holders[8]!.address], balance: holders[5]!.balance + holders[8]!.balance,
+      shareBps: ((holders[5]!.balance + holders[8]!.balance) * 10_000n) / base.liveSupply, proofs: [leg(outside, 5, SUI_COIN_TYPE, 12_500_000_000n, 40), leg(outside, 8, SUI_COIN_TYPE, 12_500_000_000n, 39)] },
     { id: 1, relation: "received_from", via: address(0xabc), coinType: base.coin, members: [holders[12]!.address, holders[14]!.address, holders[21]!.address],
       balance: holders[12]!.balance + holders[14]!.balance + holders[21]!.balance,
       shareBps: ((holders[12]!.balance + holders[14]!.balance + holders[21]!.balance) * 10_000n) / base.liveSupply,
@@ -104,7 +104,7 @@ export function evidenceFixture({ groups = [[0, 3, 7, 11], [1, 4, 19]] as readon
       { from: holders[2]!.address, fromService: { kind: "exchange", name: "Binance" }, to: holders[5]!.address, count: 1, amount: holders[5]!.balance / 2n, first: at(309_100_000, now - 8 * DAY), last: at(309_100_000, now - 8 * DAY) },
       { from: address(0xdef), fromService: null, to: holders[groups[0]?.[1] ?? 3]!.address, count: 3, amount: 5_000_000_000_000n, first: at(309_200_000, now - 20 * DAY), last: at(309_300_000, now - 4 * DAY) },
     ],
-    coins: new Map([[USDC, { symbol: "USDC", decimals: 6 }], [SUI, { symbol: "SUI", decimals: 9 }]]),
+    coins: new Map([[USDC, { symbol: "USDC", decimals: 6 }], [SUI_COIN_TYPE, { symbol: "SUI", decimals: 9 }]]),
     // As the engine sends it: `watched` leaves out the wallets still waiting to be read.
     history: { watched: holders.length - pending, complete: holders.length - pending - 6, partial: 6, pending, asOfMs: now - 5 * 3_600_000 },
     balanceHistory: "full",

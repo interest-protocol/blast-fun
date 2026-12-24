@@ -40,7 +40,7 @@ const CHAINS = [
 ] as const;
 type Family = "evm" | "sol";
 const WALLETS: Readonly<Record<Family, readonly string[]>> = { evm: ["MetaMask", "Rabby", "Coinbase Wallet", "Phantom"], sol: ["Phantom", "Solflare", "Backpack"] };
-const WALLET_ADDRESS: Readonly<Record<Family, string>> = { evm: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F", sol: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" };
+const WALLET_ADDRESS: Readonly<Record<Family, string>> = { evm: `0x71C7${"0".repeat(32)}976F`, sol: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" };
 
 /** The board's own Bridge state (`brCh`, `brDir`, `brTk`, `brSc`, `brW`, `brAmt`, …), one field each. */
 export type BridgeDemo = Readonly<{
