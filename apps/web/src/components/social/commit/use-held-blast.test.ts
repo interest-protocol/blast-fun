@@ -11,7 +11,7 @@ import { walletCoinViews } from "../coins/coin-model";
 import type { CommitBlastInput } from "./CommitPanel";
 import type { CommitFacts, CommitKit, CommitSendResult } from "./commit-kit";
 import { createCommitQuotes } from "./commit-quote";
-import { heldAvailableUsd, heldRefusalText, heldTargetOfItem, heldTargetOfPresale, judgeHeldBlast, sendHeldBlast } from "./use-held-blast.ts";
+import { heldAvailableUsd, heldRefusalText, heldTargetOfItem, heldTargetOfPresale, heldTrade, judgeHeldBlast, sendHeldBlast } from "./use-held-blast.ts";
 
 /**
  * R3-13: a held blast's money path is the one commit module's. The release is
@@ -68,7 +68,7 @@ async function hold(facts: CommitFacts | null, amountUsd: number, nowMs = STORY_
   const judged = await judgeHeldBlast(fake.kit, TIDE.presaleId, amountUsd, nowMs);
   if ("refusal" in judged) return { fake, refusal: judged.refusal, addFunds: judged.addFunds === true };
   await sendHeldBlast(fake.kit, judged, { entryId: "a:post-1", through: "Mira" });
-  return { fake, refusal: null, addFunds: false };
+  return { fake, refusal: null, addFunds: false, trade: heldTrade(TIDE, judged) };
 }
 
 test("R3-13-AC-4: a charged release sends exactly one commit with that amount, in USDC, with no why, crediting the post it came through", async () => {
@@ -141,11 +141,12 @@ test("the sale's coin short and SUI covers it: one swap-and-commit order from SU
   const { facts, coins } = suiOnly();
   const requests: SocialTradeQuoteRequest[] = [];
   // SUI at $2: 1 USDC atom for every 1,000 ÷ 2 SUI atoms.
-  const { fake, refusal } = await hold(facts, 100, STORY_NOW, coins, async (request) => {
+  const { fake, refusal, trade } = await hold(facts, 100, STORY_NOW, coins, async (request) => {
     requests.push(request);
     return { status: "ok", httpStatus: 200, body: fixtureRoutedQuote(request, { num: 2n, den: 1_000n }, { nowMs: STORY_NOW }) };
   });
   assert.equal(refusal, null);
+  assert.deepEqual([trade?.amount, trade?.routed], ["50.3015085 SUI", true], "shown as a buy paid by a swap");
   assert.equal(fake.walletReads, 1);
   // Exact-out: 100 USDC grossed for the 0.5% slippage, plus 10 bps and an atom of re-route drift.
   assert.deepEqual([requests[0]?.amount_out, requests[0]?.amount_in], ["100603017", undefined]);
@@ -185,8 +186,9 @@ test("the ladder: the highest rung one coin covers, null until the wallet's othe
 });
 
 test("a hold on a SUI sale its SUI covers pays SUI directly, sized at SUI's price", async () => {
-  const { fake, refusal } = await hold(tideFacts({ sale: { quoteCoin: "SUI" } }), 100);
+  const { fake, refusal, trade } = await hold(tideFacts({ sale: { quoteCoin: "SUI" } }), 100);
   assert.equal(refusal, null);
+  assert.deepEqual([trade?.coin, trade?.amount, trade?.routed], [TIDE.presaleId, "29.23 SUI", false]);
   assert.equal(fake.sent[0]?.input.payWith, "SUI");
   assert.equal(fake.sent[0]?.input.pay, 29.23);
 });
@@ -195,20 +197,17 @@ test("R3-13: the refusal words are the gate's (commitErrorText), and the wall's 
   assert.equal(heldRefusalText(null), "That didn’t go through");
 });
 
-test("R3-13: a post's target credits that post at the release; a sale's carries no source; the fill is the raise's own", () => {
+test("R3-13: a post's target credits that post at the release; a sale's carries no source", () => {
   const presale = {
     presale_id: "0xabc",
     name: "Meridian",
     lifecycle: "open",
-    raised: "184221000000",
-    raise_target: "250000000000",
   } as unknown as NonNullable<FeedItem["presale"]>;
   const item = { entry_id: "a:entry", presale, actor: { type: "account", callsign: "mira", display_name: "Mira" } } as unknown as FeedItem;
   const target = heldTargetOfItem(item, "kai");
   assert.ok(target);
   assert.equal(target.presaleId, "0xabc");
   assert.equal(target.open, true);
-  assert.ok(Math.abs((target.fill ?? 0) - 0.736884) < 1e-6);
   assert.equal(target.source?.().entryId, "a:entry");
   const sale = heldTargetOfPresale({ ...presale, lifecycle: "funded" });
   assert.equal(sale.open, false, "only an open sale charges");

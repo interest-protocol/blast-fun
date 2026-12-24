@@ -86,7 +86,7 @@ export type HoldGestureHost = Readonly<{
   amounts?: readonly number[];
   /** The charge as it shows: a level while charging, null once it ends. */
   onCharge: (level: number | null) => void;
-  /** A charged release: the caller quotes, flies the ball and commits. */
+  /** A charged release: the caller quotes and commits. */
   onRelease: (release: HoldRelease) => void;
   /** How the press ended. */
   onEnd?: (outcome: HoldOutcome) => void;
