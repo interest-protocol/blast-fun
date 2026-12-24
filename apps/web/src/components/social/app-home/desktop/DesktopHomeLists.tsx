@@ -126,7 +126,7 @@ type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "symbol" | "hr
 
 /** What a press on this coin does while Buy mode is on. A held place whose coin left keeps its face, which trades nothing. */
 function buyModeOf({ buyMode, home, nowMs, trading, balances }: Pick<DesktopListContext, "buyMode" | "home" | "nowMs" | "trading" | "balances">, { inactive, row, ...coin }: BuyModeRow): BuyModeCoin | undefined {
-  return buyMode ? buyModeCoin({ ...coin, row: inactive ? null : row, wallet: buyMode, quick: home.quick, nowMs, trading, balances }) : undefined;
+  return buyMode !== null ? buyModeCoin({ ...coin, row: inactive ? null : row, wallet: buyMode, quick: home.quick, nowMs, trading, balances }) : undefined;
 }
 
 /** A coin the list can show but not trade: in Buy mode it says so instead of opening. */

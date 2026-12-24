@@ -3,15 +3,17 @@
 import { DesktopNotifications, HomeAppearanceMenu } from "#web/components/blast-ui/controls.ts";
 import { useShellAction } from "../../../shell-actions.tsx";
 import { KeyboardIcon } from "./desktop-icons.tsx";
+import { blastModeSwitch } from "./blast-mode-switch.ts";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useHeaderExtras } from "../../../header-extras.tsx";
-import { BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
+import { BoltIcon, BookIcon, EyeIcon, SunIcon } from "../../../Icons.tsx";
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import type { OpeningCoin } from "../../../opening-coin.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useStore } from "zustand";
 
 import { preventMenuTypeahead } from "../../../menu-keys.ts";
 import { BlastMenuItem } from "../../../BlastMenu.tsx";
@@ -31,8 +33,8 @@ import { AccountIdentity } from "../AccountIdentity.tsx";
 import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { ProfileAnchor } from "./profile-anchor.ts";
-import { BoltIcon } from "../../../Icons.tsx";
 import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
+import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
@@ -152,6 +154,7 @@ export function DesktopHeader({
           {shown ? <LivePill onBlur={ticker.onBlur} onFocus={ticker.onFocus} shown={shown} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
+          <KeptBlastMode />
           {notifications}
           <ProfileAnchor value={profile}>
             <DesktopAccount value={menu}>
@@ -178,6 +181,18 @@ export function DesktopHeader({
       </div>
     </header>
   );
+}
+
+/** Blast mode is on, but a press on this page never trades. */
+function KeptBlastMode() {
+  const on = useStore(blastModeSwitch);
+  const here = useHeaderExtras().buyMode;
+  if (!on || here) return null;
+  return <HoverTip belowQuote hint="Press to turn it off" say="Clicks trade on Home only">
+    <KitButton aria-label="Turn off Blast mode" className={styles.kept} onClick={() => blastModeSwitch.setState(false, true)} size="sm" variant="line">
+      <BoltIcon />Blast mode
+    </KitButton>
+  </HoverTip>;
 }
 
 /** The shell owns the profile and actions. The portfolio slot supplies the active wallet. */

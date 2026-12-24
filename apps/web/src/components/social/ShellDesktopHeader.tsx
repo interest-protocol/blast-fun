@@ -24,6 +24,7 @@ import { useKitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.ts
 import { HomeDock } from "./HomeDock.tsx";
 
 import { DesktopHeader, type DesktopHeaderProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { useKeptBlastMode } from "#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts";
 import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -78,6 +79,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
   const { accountState, switchingWallet, signedIn } = session;
+  useKeptBlastMode(accountState === "guest");
 
   const logOut = () => {
     void viewer.signOut?.().catch((error: unknown) => {

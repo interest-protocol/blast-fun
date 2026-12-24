@@ -83,10 +83,3 @@ export const DownloadIcon = (p: IconProps) => (
     <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
   </LineIcon>
 );
-
-export const TargetIcon = (p: IconProps) => (
-  <LineIcon {...p} strokeWidth="2.2">
-    <circle cx="12" cy="12" r="8" />
-    <circle cx="12" cy="12" r="3.5" />
-  </LineIcon>
-);

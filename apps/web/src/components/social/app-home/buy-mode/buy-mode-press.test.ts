@@ -58,7 +58,7 @@ function home({ rested = SETTLE_MS, mac = false, ...change }: Partial<{ covered:
     page.append(element);
     const shown: BuyModeView[] = [];
     const coin: () => BuyModeCoin = () => ({
-      key: name.key, symbol: name.key, href: `/coin/${first}`, terms: state.terms,
+      key: name.key, coinType: name.key, symbol: name.key, href: `/coin/${first}`, wallet: "0xme", terms: state.terms,
       buy: { steps: [1, 2, 3, 4].map((by) => `Buy ${state.amount * by} SUI`), covered: state.covered, blocked: state.buyBlocked, send: (step) => sent.push(`${name.key} buy ${state.amount * (step + 1)}`) },
       sell: { steps: ["Sell 25%", "Sell 50%", "Sell 75%", "Sell 100%"], into: "SUI", covered: 4, blocked: state.sellBlocked, send: (step) => sent.push(`${name.key} sell ${25 * (step + 1)}%`) },
     });
@@ -328,6 +328,8 @@ test("a click made on the words does not trade when the page hears it after they
   sent.wait(SENT_MS + GONE_MS + 100);
   sent.click(sent.cat.element, LEFT, { timeStamp: SETTLE_MS + SENT_MS - 10 });
   assert.deepEqual(sent.sent, ["cat buy 2"], "nor on a trade just sent");
+  assert.equal(sent.cat.says(), CLICK_AGAIN);
+  sent.wait(SETTLE_MS + GONE_MS);
   sent.click(sent.cat.element, LEFT);
   assert.deepEqual(sent.sent, ["cat buy 2", "cat buy 2"]);
 });
@@ -539,10 +541,13 @@ test("a press on what the coin just said does not trade it: the first clears the
   assert.deepEqual(sent, ["cat buy 2"]);
 });
 
-test("a sale says what it pays out in, and what was sent stays without claiming it is done", () => {
-  const { cat, click } = home();
-  click(cat.element, RIGHT);
-  assert.deepEqual(cat.view(), { side: "sell", text: "Sell 25%", into: "SUI", step: 0, steps: 4, sent: true });
+test("a sale says what it pays out in, and from the release the coin shows the trade itself", () => {
+  const { cat, down, up, sent } = home();
+  down(cat.element, RIGHT);
+  assert.deepEqual(cat.view(), { side: "sell", text: "Sell 25%", into: "SUI", step: 0, steps: 4 });
+  up(cat.element, RIGHT);
+  assert.deepEqual(sent, ["cat sell 25%"]);
+  assert.equal(cat.view(), null);
 });
 
 test("the bar says the trade being held and every refusal, and an older note that ends does not silence it", () => {
