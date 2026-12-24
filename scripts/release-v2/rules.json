@@ -126,7 +126,7 @@
     },
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx": {
       "main": null,
-      "dev": "9d8099550655f9ebc806343ac91aff411df53cba"
+      "dev": "5eba43ce5a399594f6478ed4b4ebefa2105626b9"
     },
     "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.module.css": {
       "main": null,
@@ -262,11 +262,11 @@
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.test.tsx": {
       "main": "9f6424706c4edd2e5e37fa4d7450254bb06a8391",
-      "dev": "73a1c13f5af70298548508d7b4c3c5022057f745"
+      "dev": "ee9495349022843284d36e9b212139ed57dfee72"
     },
     "apps/web/src/components/social/bonding/BondingCoinScreen.tsx": {
       "main": "051d832f620ac489d194033ab621874478bdc0c8",
-      "dev": "3428247794adea539b205c6ae5f6779bf34fb9fc"
+      "dev": "26bd73ca7f27572512e0144f1437fe3f0f0d4a71"
     },
     "apps/web/src/components/social/bonding/coin-header-facts.tsx": {
       "main": null,
@@ -306,7 +306,7 @@
     },
     "apps/web/src/components/social/settings/SettingsView.test.tsx": {
       "main": "984af9c53bf4d70ec5324fd4dc8965d87beabaf1",
-      "dev": "74fed55db81b75d0bb88c5df81dabcb35fc0b6af"
+      "dev": "b47c4d7c6ca4ca4cdb726c375f9a93e93f76ccaf"
     },
     "apps/web/src/lib/web-security/page-cache.test.ts": {
       "main": "b7d26a8ed11f0dcff06acba35e288cbc5a5a979c",
