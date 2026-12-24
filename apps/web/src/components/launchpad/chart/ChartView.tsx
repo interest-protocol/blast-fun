@@ -823,7 +823,9 @@ function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewCon
   const { source } = view;
   const pool = groupedPool(view);
   const from = useTradesFrom(view, pool);
-  const levels = useTradeLevels({ expected: source.expected, pool, from, quoteUsd: view.quoteUsd,
+  // Only a Blast curve and its pool have their trades labelled, so only their coin has whales worth a search.
+  const whalesFrom = source.curvePoolKey === null ? null : from;
+  const levels = useTradeLevels({ expected: source.expected, pool, from: whalesFrom, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
   const averages = levels?.averages.on;

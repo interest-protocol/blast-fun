@@ -9,6 +9,7 @@ import type { TradesFrom } from "./sized-trades.ts";
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ChartCoin } = await import("./chart-coin.ts");
 const { ChartTradesFrom, keepSizedTrades, sizedPersonTrades, useWiderTrades } = await import("./sized-trades.ts");
 const { parseSizedTradesPage } = await import("@blast/core/modules/launchpad-contract/venue-history.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -17,8 +18,8 @@ const CETUS = JSON.parse(readFileSync(new URL("../../../../../../packages/core/t
 const COIN = `0x${"3".repeat(64)}::froggy::FROGGY`;
 const POOL: string = CETUS.trades[0].pool_key;
 const FROM: TradesFrom = { source: { coinType: COIN }, expected: null, pools: [POOL] };
-const live = (id: string, usd: number | null, timestampMs = Number(id.split(":")[0])): PersonTrade =>
-  ({ id, address: "0xa", timestampMs, side: "buy", usd, labels: [] });
+const live = (id: string, usd: number | null, timestampMs = Number(id.split(":")[0])) =>
+  ({ id, address: "0xa", timestampMs, side: "buy", usd, labels: [] }) satisfies PersonTrade;
 
 test("a trade on another pool keeps its dollars, not an amount in a coin the chart is not priced in", () => {
   const page = parseSizedTradesPage(FROM.source, {}, CETUS);
@@ -55,8 +56,8 @@ test("the marks reach past the tape, once per size, and say where they begin", a
     const wider = useWiderTrades(tape, min, enabled);
     return <output ref={() => { seen = wider; }} />;
   }
-  const show = async (tape: readonly PersonTrade[], min: MinTradeSize, enabled = true) => {
-    await act(async () => root.render(withQueryClient(client, <ChartTradesFrom value={FROM}><Probe tape={tape} min={min} enabled={enabled} /></ChartTradesFrom>)));
+  const show = async (tape: readonly PersonTrade[], min: MinTradeSize, enabled = true, from = FROM) => {
+    await act(async () => root.render(withQueryClient(client, <ChartCoin value={COIN}><ChartTradesFrom value={from}><Probe tape={tape} min={min} enabled={enabled} /></ChartTradesFrom></ChartCoin>)));
     await act(async () => settleQueries(client));
   };
   try {
@@ -72,6 +73,13 @@ test("the marks reach past the tape, once per size, and say where they begin", a
     await show(rolled, 10);
     assert.ok(seen!.trades.some(({ id }) => id === tape[0]!.id), "the $60 trade outlives the tape");
     assert.equal(paths.length, 1, "live trades cost no read");
+    const both: PersonTrade = { ...live(CETUS.trades[0].cursor, 60), address: "0xnamed" };
+    await show([...rolled, both], 10);
+    assert.deepEqual(seen!.trades.filter(({ id }) => id === both.id), [both], "a trade in the list and on the tape is one mark, the tape's");
+    await show(rolled, 10, true, { ...FROM, pools: [`blast_curve:0x${"1".repeat(64)}`, POOL] });
+    assert.ok(seen!.trades.some(({ id }) => id === tape[0]!.id), "a coin that graduates keeps its live trades");
+    assert.equal(paths.length, 2, "and its list is read again, for its new pool");
+    assert.equal(paths[1], paths[0]);
     await show(rolled, 0);
     assert.equal(paths.at(-1), `/api/launchpad/market/coins/${COIN}/trades?limit=150`);
     assert.equal(seen!.sinceMs, null, "every size, back to the first trade");

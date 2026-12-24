@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { servedUsd } from "@blast/core/lib/format.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
+import { SIZED_TRADES } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 import { readSizedTrades, type SizedTradesPage, type TradeSource } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { useLaunchWallet } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import type { WalletLabel } from "#web/components/launchpad/activity/wallet-labels.ts";
@@ -21,8 +22,6 @@ import type { PersonTrade } from "./people-bubbles.ts";
 export type TradesFrom = Readonly<{ source: TradeSource; expected: ExpectedDeployment | null; pools: readonly string[] }>;
 export const ChartTradesFrom = createContext<TradesFrom | null>(null);
 
-/** A full page (about 1.35 KB a trade) must stay under the 256 KB the server shares between readers. */
-const SIZED_TRADES = 150;
 /** Live trades kept past the tape at most: far more than the chart has room to draw. */
 const KEPT_TRADES = 500;
 const NO_TRADES: readonly PersonTrade[] = [];
@@ -59,9 +58,20 @@ export function useRereadAfterGap(coin: string | null, isStale: boolean, refetch
   }, [coin]);
 }
 
+/** Reads again when the coin gets another pool, as it does when it graduates. `pools` is null while nothing is read. */
+function useRereadOnNewPool(pools: string | null, refetch: (options: { cancelRefetch: boolean }) => unknown) {
+  const known = useRef(pools);
+  useEffect(() => {
+    if (pools === null || pools === known.current) return;
+    const before = known.current;
+    known.current = pools;
+    if (before !== null) void refetch({ cancelRefetch: false });
+  }, [pools, refetch]);
+}
+
 /**
- * The coin's newest trades of `min` dollars or more, read once when the chart opens or the size changes: the live
- * stream brings the ones after it. One public answer per coin and size, the same for every viewer.
+ * The coin's newest trades of `min` dollars or more, read when the chart opens, the size changes or the coin graduates:
+ * the live stream brings the ones after it. One public answer per coin and size, the same for every viewer.
  */
 export function useSizedTrades(from: TradesFrom | null, min: MinTradeSize, enabled: boolean) {
   const reading = enabled && from !== null;
@@ -79,6 +89,7 @@ export function useSizedTrades(from: TradesFrom | null, min: MinTradeSize, enabl
   }, useAppQueryClient());
   const coin = useContext(ChartCoin);
   useRereadAfterGap(reading ? coin : null, isStale, refetch);
+  useRereadOnNewPool(reading ? from.pools.join() : null, refetch);
   return {
     trades: reading ? data?.trades : undefined,
     /** How far back `trades` is complete: null at the coin's first trade, undefined until this size has answered. */
@@ -90,6 +101,7 @@ export function useSizedTrades(from: TradesFrom | null, min: MinTradeSize, enabl
 
 /** The read's trades as the chart marks them. A trade on another pool may be paid in another coin, so only its dollars are kept. */
 export function sizedPersonTrades({ trades }: Pick<SizedTradesPage, "trades">, deployer: string | null, pools: readonly string[]): PersonTrade[] {
+  const charted = new Set(pools);
   return trades.flatMap((trade): PersonTrade[] => {
     if (!trade.trader || trade.coinSwapAlternate) return [];
     const labels: WalletLabel[] = [];
@@ -98,7 +110,7 @@ export function sizedPersonTrades({ trades }: Pick<SizedTradesPage, "trades">, d
     return [{
       id: trade.cursor, address: trade.trader, timestampMs: trade.timestampMs, side: trade.side, labels,
       usd: trade.volumeUsd === null ? null : servedUsd(trade.volumeUsd, trade.quoteAmount),
-      quote: pools.includes(trade.poolKey) ? trade.quoteAmount : null, meme: trade.memeAmount,
+      quote: charted.has(trade.poolKey) ? trade.quoteAmount : null, meme: trade.memeAmount,
     }];
   });
 }
@@ -111,11 +123,12 @@ export function keepSizedTrades(held: readonly PersonTrade[], tape: readonly Per
   return [...fresh, ...held].sort((a, b) => b.timestampMs - a.timestampMs).slice(0, KEPT_TRADES);
 }
 
-function useKeptTrades(tape: readonly PersonTrade[], min: MinTradeSize, from: TradesFrom | null) {
-  const [kept, setKept] = useState(() => ({ from, min, tape, trades: keepSizedTrades(NO_TRADES, tape, min) }));
-  const same = kept.from === from && kept.min === min;
+/** The live trades of `coin` and `min` so far. Its pools may change: a coin that graduates keeps its curve's trades. */
+function useKeptTrades(tape: readonly PersonTrade[], min: MinTradeSize, coin: string | null) {
+  const [kept, setKept] = useState(() => ({ coin, min, tape, trades: keepSizedTrades(NO_TRADES, tape, min) }));
+  const same = kept.coin === coin && kept.min === min;
   if (!same || kept.tape !== tape) {
-    setKept({ from, min, tape, trades: keepSizedTrades(same ? kept.trades : NO_TRADES, tape, min) });
+    setKept({ coin, min, tape, trades: keepSizedTrades(same ? kept.trades : NO_TRADES, tape, min) });
   }
   return same ? kept.trades : NO_TRADES;
 }
@@ -134,9 +147,10 @@ function heldSince(tape: readonly PersonTrade[], kept: readonly PersonTrade[], f
  */
 export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, enabled: boolean) {
   const from = useContext(ChartTradesFrom);
+  const coin = useContext(ChartCoin);
   const deployer = useLaunchWallet();
   const { trades: read, reachMs, failed } = useSizedTrades(from, min, enabled);
-  const kept = useKeptTrades(tape, min, from);
+  const kept = useKeptTrades(tape, min, coin ?? sourceKey(from));
   const trades = useMemo(() => {
     if (!enabled || !from) return tape;
     const older = read ? sizedPersonTrades({ trades: read }, deployer, from.pools) : NO_TRADES;
