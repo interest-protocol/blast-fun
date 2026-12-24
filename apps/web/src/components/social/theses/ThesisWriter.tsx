@@ -22,7 +22,7 @@ import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { postFailureMessage, refusalCopy } from "./post-failure.ts";
 import { fetchThesisEligibility } from "./thesis-client.ts";
-import { useThesisPost, useThesisTurn } from "./use-theses.ts";
+import { VIEWER_LEFT, useThesisPost, useThesisTurn } from "./use-theses.ts";
 import styles from "./ThesisWriter.module.css";
 
 const signedOut = async () => null;
@@ -108,7 +108,7 @@ function Composer({ coinType, shows, symbol, text, onText }: Props & Readonly<{ 
     setFailure(null);
     const result = await write.mutateAsync(checked.text);
     if (result.status === "ok") onText("");
-    else setFailure(postFailureMessage(result));
+    else if (result.status !== "error" || result.code !== VIEWER_LEFT) setFailure(postFailureMessage(result));
   }
 
   return (

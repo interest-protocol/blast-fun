@@ -367,7 +367,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   const tokens = circulatingTokens(row);
   if (tokens === null) return null;
   const price = Number(capUsd) / tokens;
-  return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
+  return Number.isFinite(price) && price > 0 ? String(Number(price.toPrecision(6))) : null;
 }
 
 type Figures = Omit<LiveFigures, "changeWindow" | "readChangeBps" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;

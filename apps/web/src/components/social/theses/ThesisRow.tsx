@@ -15,13 +15,15 @@ import { postedThesisView, thesisCoinHref, type CoinFigures } from "./thesis-vie
 import { useThesisActions } from "./use-theses.ts";
 
 /** One person's thesis with its live result, its likes, Share, and Delete for its author or Report for anybody else. */
-export function ThesisRow({ card, figures, nowMs, coin, press, buy }: Readonly<{
+export function ThesisRow({ card, figures, nowMs, coin, dev, press, buy }: Readonly<{
   card: ThesisCard;
   /** The coin's live price and market cap; without them the card shows the ones it was read with. */
   figures: CoinFigures | undefined;
   nowMs: number;
   /** Names the coin, where the list is not about one: its art as `frame` draws it, and its page. */
   coin?: Readonly<{ frame: PostFrame; href?: string }>;
+  /** The author launched the coin. */
+  dev?: boolean;
   press?: ThesisOpen;
   buy?: ReactNode;
 }>) {
@@ -33,7 +35,7 @@ export function ThesisRow({ card, figures, nowMs, coin, press, buy }: Readonly<{
   const mine = viewer.callsign === author.callsign;
   const others = gate.signedIn ? { onReport: () => report(id) } : { signInHref: gate.signInHref, onSignIn: gate.openSignIn };
   return (
-    <PostedThesis thesis={postedThesisView(card, figures, nowMs)} {...thesisAuthor(author)} coin={coin && { href: coin.href ?? thesisCoinHref(card.coin), mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
+    <PostedThesis thesis={postedThesisView(card, figures, nowMs)} {...thesisAuthor(author)} role={dev ? "Dev" : undefined} coin={coin && { href: coin.href ?? thesisCoinHref(card.coin), mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
       actions={<>
         <RocketButton count={likes} entryId={thesisEntryId(id)} />
         <ThesisActions onCopyLink={() => share(card.coin, thesisCoinHref(card.coin))} {...(mine ? { onDelete: () => remove(id) } : { report: others })} />

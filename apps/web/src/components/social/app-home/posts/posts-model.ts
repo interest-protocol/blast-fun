@@ -45,8 +45,8 @@ export type PostContext = Readonly<{
   nowMs: number;
   open: string | null;
   shared: string | null;
-  /** Whether the viewer had rocketed the post at the read, and has now (undefined while unknown). */
-  rocket: (entryId: string) => Readonly<{ atRead: boolean; now: boolean | undefined }>;
+  /** Whether the post's public count includes the viewer's rocket, and whether they have one now (undefined while unknown). */
+  rocket: (entryId: string, publicCount: number) => Readonly<{ atRead: boolean; now: boolean | undefined }>;
   /** Home's live figures for a sale's coin; undefined when Home has no read of it. */
   live: (sale: FeedItemPresale) => LiveCoin | undefined;
   /** Entries that arrived with the new-posts pill. */
@@ -180,7 +180,7 @@ export function homePost(item: FeedItem, ctx: PostContext): HomePost | null {
   const author = authorOf(post);
   const live = sale ? ctx.live(sale) : undefined;
   const text = post.why ?? (post.body.kind === "news" ? post.body.sub : null);
-  const mine = ctx.rocket(item.entry_id);
+  const mine = ctx.rocket(item.entry_id, post.rockets);
   const pressed = mine.now ?? mine.atRead;
   const id = item.entry_id;
   return {

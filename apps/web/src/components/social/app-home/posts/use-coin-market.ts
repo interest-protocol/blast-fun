@@ -16,14 +16,15 @@ import { saleFill, type BoardCoin, type LiveCoin } from "./posts-model";
 
 /** What the coins on the Theses tab trade with, from the screen it is on. */
 export type CoinMarketInput = Readonly<{
-  home: HomeController;
+  home: Pick<HomeController, "quick" | "quickBuys">;
   /** The screen's clock (it ticks every 30 s). */
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
   /** The screen's one-tap buy (`AppHomeScreen` owns `useQuickBuy` and renders its runner). */
   onBuy: HomeBuyPress;
-  quickSell: (row: AppHomeCoin) => NonNullable<LiveCoin["sell"]>;
+  /** Absent on a page without the viewer's holdings: its coins are only bought there. */
+  quickSell?: (row: AppHomeCoin) => NonNullable<LiveCoin["sell"]>;
   /** The screen's trade history, so a trade seen on the tab reaches the shared ticker. */
   tradeHistory?: HomeTradeHistory;
 }>;
@@ -48,7 +49,7 @@ export function useCoinMarket({ home, nowMs, trading, balances, onBuy, quickSell
       curve: view.progress ?? (coin.raise ? saleFill(coin.raise, nowMs) : null),
       ...(view.tick === undefined ? {} : { tick: view.tick }),
       standout: standouts.get(homeCoinKey(coin.row)),
-      sell: rowSell(buy) ? quickSell(coin.row) : undefined,
+      sell: rowSell(buy) ? quickSell?.(coin.row) : undefined,
       buy: buy ? {
         label: quickBuyLabel(buy.pill, coin.row.name),
         disabled: !buy.pill.amount || (!buy.pill.enough && !buy.pill.routes),

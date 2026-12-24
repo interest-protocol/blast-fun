@@ -1,3 +1,6 @@
+/* The time, then what became of the position: on a narrow card its end is cut, never the figure beside it. */
+.when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* What became of the author's position, beside the time. */
 .hold[data-tone="up"] { color: var(--up); }
 

@@ -35,15 +35,15 @@ async function messages(t: TestContext, digests: readonly string[], { nextAtMs =
     container.remove();
     sonner.dismiss();
   });
-  const render = (confirmed: number) => act(async () => root.render(withQueryClient(client,
-    <SocialViewerProvider signedIn callsign="jose" sessionIdentity="did:test" getAccessToken={async () => "token"}>
+  const render = (confirmed: number, person = "jose") => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn callsign={person} sessionIdentity={`did:${person}`} getAccessToken={async () => person}>
       {digests.map((digest, index) => <AfterBuy confirmed={index < confirmed} key={digest} toastId={tradeToastId(digest)} />)}
     </SocialViewerProvider>)));
   await render(0);
   assert.equal(container.childElementCount, 0, "a buy still on its way asks nothing");
   await waitFor(() => client.isFetching() === 0, "the turn");
   for (const index of digests.keys()) await render(index + 1);
-  return { container, bodies };
+  return { container, bodies, idle: () => client.isMutating() === 0, switchTo: (person: string) => render(digests.length, person) };
 }
 
 const lifeOf = (digest: string) => sonner.getToasts().flatMap((entry) => (entry.id === tradeToastId(digest) && "duration" in entry ? [entry.duration] : []))[0];
@@ -64,6 +64,8 @@ test("a confirmed buy asks why without taking the focus, and its message stays w
   await act(async () => field!.blur());
   assert.equal(lifeOf("one"), 10_000, "left empty, it closes by itself");
   await act(async () => { field!.focus(); setInputValue(field!, "Adding here."); field!.dispatchEvent(testEvent("input")); });
+  await act(async () => field!.blur());
+  assert.equal(lifeOf("one"), 60_000, "words nobody sends do not hold the message for ever");
   await act(async () => container.querySelector("form")!.dispatchEvent(testEvent("submit")));
   await waitFor(() => /Your thesis is posted/.test(container.textContent), "the thesis", 5_000);
   const body = { coin_type: LISTED_COIN, text: "Adding here.", card: true };
@@ -74,4 +76,18 @@ test("a confirmed buy asks why without taking the focus, and its message stays w
 test("within 6 hours of the last thesis a buy asks nothing", async (t) => {
   const { container } = await messages(t, ["three"], { nextAtMs: Date.now() + HOUR });
   assert.equal(container.childElementCount, 0);
+});
+
+test("a thesis goes out only as the person who pressed Post", async (t) => {
+  const { container, bodies, idle, switchTo } = await messages(t, ["four"], { posts: [
+    Response.json({ error: { code: "not_eligible", message: "no", reason: "not_found_trade" } }, { status: 409 }),
+  ] });
+  const field = container.querySelector("input")!;
+  await act(async () => { setInputValue(field, "Mine alone."); field.dispatchEvent(testEvent("input")); });
+  await act(async () => container.querySelector("form")!.dispatchEvent(testEvent("submit")));
+  await waitFor(() => bodies.length === 1, "the first try");
+  await switchTo("mika");
+  assert.equal(container.childElementCount, 0, "somebody else is not asked about this buy");
+  await waitFor(idle, "the end of the tries", 5_000);
+  assert.equal(bodies.length, 1, "the next try is never sent as them");
 });

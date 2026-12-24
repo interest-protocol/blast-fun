@@ -240,6 +240,14 @@ test("live figures: a newer display price moves the market cap with it, also on 
   assert.equal(live.marketCapUsd, "30000.00");
 });
 
+test("live figures: a price worked out from the cap keeps its size, whole or tiny", () => {
+  const priced = (circulating: string, marketCapUsd: string) => liveFigures(
+    coin("a", { live_inputs: { circulating_supply: circulating, total_supply: circulating, open_1h_usd: null, open_24h_usd: null, baselines_until_ms: NOW + 3_600_000 } }),
+    { stat: stat({ atMs: NOW + 1, marketCapUsd }) }).priceUsd;
+  assert.deepEqual(["100000.00", "123450.00"].map((cap) => Number(priced("1000000000", cap))), [100_000, 123_450]);
+  assert.equal(Number(priced("1000000000000000000000000", "2.50")), 2.5e-15);
+});
+
 test("live figures: a coin with no trade in a day is quiet, whatever a stream says of its move; unknown is never quiet", () => {
   const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, to_ms: NOW } as unknown as AppHomeCoin["activity"];
   const old = NOW - 2 * 86_400_000;

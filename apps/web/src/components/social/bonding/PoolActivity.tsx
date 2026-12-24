@@ -35,6 +35,8 @@ import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.t
 type IndexedActivityProps = Readonly<{
   trades: ReturnType<typeof useIndexedPoolTradeView>;
   units: ActivityUnits;
+  /** The coin's dev wallet, once known. */
+  dev?: string | null;
 }>;
 
 function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
@@ -59,13 +61,13 @@ export function usePoolActivity(coinType: string, symbol: string, source: string
     holderSummary: (open, holders) => <CoinVesting coinType={coinType} source={{ open, children: holders }} />,
     vestings: <CoinVesting coinType={coinType} source={{ symbol }} />,
     top: typeof source === "string" ? <RankedTraders coinKey={source} /> : <IndexedPoolTraders {...source} />,
-    posts: typeof source === "string" ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} />,
+    posts: typeof source === "string" ? <HolderTheses coinType={coinType} /> : <IndexedTheses key={coinType} coinType={coinType} symbol={symbol} dev={source.dev} />,
   };
 }
 
-function IndexedTheses({ coinType, symbol }: Readonly<{ coinType: string; symbol: string }>) {
+function IndexedTheses({ coinType, symbol, dev }: Readonly<{ coinType: string; symbol: string; dev?: string | null }>) {
   const read = useHolderTheses(coinType);
-  return <TradingCoinTheses coinType={coinType} symbol={symbol} hasOlder={read.isPending || holderPosts(read.data?.holders ?? []).length > 0}
+  return <TradingCoinTheses coinType={coinType} symbol={symbol} dev={dev} hasOlder={read.isPending || holderPosts(read.data?.holders ?? []).length > 0}
     older={(under) => <HolderThesesView coinType={coinType} read={read} after={under?.after} empty={under && "No theses yet"} />} />;
 }
 

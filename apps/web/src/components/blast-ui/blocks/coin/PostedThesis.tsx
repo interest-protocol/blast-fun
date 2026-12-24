@@ -33,11 +33,13 @@ export type PostedThesisView = Readonly<{
  * edge, then the words, first and large. With `coin` the well names it with its value at the post and now; without, on
  * the coin's own page, both stand under the result. The result's place is kept while it is unknown.
  */
-export function PostedThesis({ thesis, avatar, author, verified, coin, press, actions, buy }: Readonly<{
+export function PostedThesis({ thesis, avatar, author, verified, role, coin, press, actions, buy }: Readonly<{
   thesis: PostedThesisView;
   avatar: ReactNode;
   author: ReactNode;
   verified?: boolean;
+  /** Who the author is to the coin ("Dev"). */
+  role?: string;
   /** The coin's art and page, where the list is not about one coin. */
   coin?: Readonly<{ mark: ReactNode; href: string }>;
   /** Opens long words in place, in a grid of cards of one height. */
@@ -48,8 +50,8 @@ export function PostedThesis({ thesis, avatar, author, verified, coin, press, ac
   const { symbol, from, to, hold } = thesis;
   return (
     <ThesisPost
-      words="lead" rowId={thesis.id} coin={symbol} avatar={avatar} author={author} verified={verified}
-      time={<span>{thesis.ago}{hold ? <> · <span className={styles.hold} data-tone={hold.tone}>{hold.text}</span></> : null}</span>}
+      words="lead" rowId={thesis.id} coin={symbol} avatar={avatar} author={author} verified={verified} role={role}
+      time={<span className={styles.when}>{thesis.ago}{hold ? <> · <span className={styles.hold} data-tone={hold.tone}>{hold.text}</span></> : null}</span>}
       stamp={<Result thesis={thesis} span={!coin} />}
       body={thesis.text} press={press} actions={actions} buy={buy}
       well={coin ? (

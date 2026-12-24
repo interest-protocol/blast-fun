@@ -28,6 +28,7 @@ import { explorerTransactionUrl } from "../transaction/explorer";
 import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
+import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
@@ -144,6 +145,7 @@ export function CurveTradeProvider({
   const signers = useLaunchpadSigners();
   const queries = useAppQueryClient();
   const captureToast = useCaptureSignerToast(signers);
+  const warmThesisTurn = useWarmThesisTurn();
   const wallet = useCoinTradeWallet();
   const walletIdentity = wallet?.identity ?? "standalone";
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
@@ -169,6 +171,7 @@ export function CurveTradeProvider({
     commitOutcome,
     onFreshCurve: preflightOnly ? (value) => setCurveRead({ curve: { status: "ok", curve: value }, generation: 0, launch: value.launch }) : undefined,
     captureReceipt(direction, signer, controller) {
+      if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
       let followed = false;
       return ({ digest, explorerUrl, status }) => {
@@ -377,7 +380,7 @@ export function CurveTradeProvider({
             id,
             href: explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined,
             titleContent: <CurveTradeFill trade={read} curve={latestCurve.curve} iconUrl={coinIconUrl} />,
-            transaction: { digest, status: "confirmed" },
+            transaction: { digest, status: "confirmed", side: read.kind === "Bought" ? "buy" : "sell" },
           });
         }
       },

@@ -236,11 +236,11 @@ export const queryKeys = {
     /** `GET /api/social/me/home/theses/eligibility?coin=`: the position a thesis would carry, so a completed trade reads it again. */
     thesisEligibility: (scope: string, coinType: string) => [ROOT, "me", "portfolio", "thesis-eligibility", scope, coinType] as const,
     /** `GET /api/social/me/home/theses`: the theses of the people the account follows. */
-    thesesFollowing: (scope: string) => [ROOT, "me", "theses-following", scope] as const,
+    thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string) => [ROOT, "me", "theses-following", scope] as const },
     /** `GET /api/social/me/home/theses/eligibility`: when the account may post its next thesis. A post writes it, so it is read once a visit. */
     thesisTurn: (scope: string) => [ROOT, "me", "thesis-turn", scope] as const,
-    /** The thesis the account posted last on this visit, written by the post and never fetched: on top of the lists until they have it. */
-    postedThesis: (scope: string) => [ROOT, "me", "posted-thesis", scope] as const,
+    /** What the account posted and deleted on this visit, written here and never fetched: laid over the lists, which can be older. */
+    ownTheses: (scope: string) => [ROOT, "me", "own-theses", scope] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
     creatorEarnings: () => [ROOT, "me", "creator-earnings"] as const,
     /** `GET /api/social/me/creator-commitment` (LP-16): the account's creator commitment; it never changes. */

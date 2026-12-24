@@ -243,6 +243,9 @@ for (const frame of FRAMES) {
   });
 }
 
+/** The trades stand under the theses, and read on as the reader comes to their end. */
+const toEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
 test("desktop: the rail aligns with the first thesis and lists the most traded coins, with their market cap", async (t) => {
   const posts = await openPosts(t, "desktop", { waitForLive: false });
   assert.ok(posts, "Posts must be mounted");
@@ -252,9 +255,9 @@ test("desktop: the rail aligns with the first thesis and lists the most traded c
   await moon.waitFor();
   const top = (locator: Locator) => locator.evaluate((node) => node.getBoundingClientRect().top);
   assert.equal(await top(rail.locator("section").first()), await top(posts.panel.getByRole("article").first()));
-  // The list's rows share one matte surface, as Home's lanes do: only the surface paints, never a row.
+  // Each list's rows share one matte surface, as Home's lanes do: only the surface paints, never a row.
   const surfaces = await posts.panel.locator(".hp-feed .hp-list").count();
-  assert.equal(surfaces, 1, "the desktop list sits on one surface");
+  assert.equal(surfaces, 2, "the theses sit on one surface, the trades under them on another");
   const rows = await posts.panel.locator(".hp-list .hp").evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundImage));
   assert.ok(rows.length && rows.every((image) => image === "none"), "rows sit flat on the surface");
   assert.match((await moon.getAttribute("aria-label")) ?? "", /market cap \$/);
@@ -286,7 +289,10 @@ for (const frame of FRAMES) {
       return { ...page, items, next_cursor: String(offset + items.length) };
     });
     assert.ok(posts);
-    await posts.post(AUG_POST).waitFor();
+    await eventually(async () => {
+      await toEnd(posts.page);
+      return await posts.post(AUG_POST).count() === 1;
+    }, "the coin after five pages of one");
     assert.deepEqual(cursors, ["20", "40", "60", "80", "100"]);
     assert.equal(await posts.page.getByRole("button", { name: "Load older trades" }).count(), 0);
     assert.equal(await posts.page.getByRole("button", { name: /40 trades$/ }).count(), 2);
@@ -303,12 +309,17 @@ for (const frame of FRAMES) {
       return { ...page, items: older(page.items.slice(1), 900), next_cursor: null };
     });
     assert.ok(posts);
-    await eventually(async () => (await posts.ids()).length === 3, "auto-page past the run");
+    await eventually(async () => {
+      await toEnd(posts.page);
+      return (await posts.ids()).length === 3;
+    }, "the pages past the run");
     assert.equal(await posts.page.getByRole("button", { name: "Load older trades" }).count(), 0);
     const cards = [MOON_POST, "a:900:1:0:0", "a:899:1:0:0"];
     const tops = () => posts.panel.locator(".hp").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+    const several = posts.page.getByRole("button", { name: /2 trades$/ });
+    await several.scrollIntoViewIfNeeded();
     const before = await tops();
-    await posts.page.getByRole("button", { name: /2 trades$/ }).click();
+    await several.click();
     const trades = posts.page.getByRole("dialog", { name: "$MOON trades" });
     await trades.waitFor();
     assert.equal(await trades.getByRole("listitem").count(), 2);

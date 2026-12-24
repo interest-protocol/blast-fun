@@ -127,8 +127,10 @@ export function ThesisActions({ onCopyLink, report, onDelete }: Readonly<{
   return (
     <span className={styles.actions}>
       <ShareAction onCopyLink={onCopyLink} />
-      {report ? <ReportAction report={report} /> : null}
-      {onDelete ? <DeleteAction onDelete={onDelete} /> : null}
+      <span className={styles.rare} data-rare="">
+        {report ? <ReportAction report={report} /> : null}
+        {onDelete ? <DeleteAction onDelete={onDelete} /> : null}
+      </span>
     </span>
   );
 }

@@ -61,7 +61,7 @@ async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launc
   });
   const render = (signingOut = false) => act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
-      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" /> : <Theses />}
+      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses />}
     </SocialViewerProvider>)));
   await render();
   return { container, client, routes, bodies, signOut: () => render(true), count: (route: string) => requests.filter((entry) => entry === route).length };
@@ -91,7 +91,7 @@ test("a visitor reads every thesis with its result and what became of the positi
   const [win, long, loss, reserved] = rowsOf(container).map(text);
   assert.match(win!, /Mika.*still holds.*3\.4×.*\$84K.*\$286K.*Fees keep climbing/);
   assert.match(long!, /added 38%/);
-  assert.match(loss!, /sold 2h later at \+20\.0%.*−49\.8%/);
+  assert.match(loss!, /sold at \+20\.0%, 2h later.*−49\.8%/);
   assert.doesNotMatch(reserved!, /hold|sold|added|moved/, "a private position says nothing");
   assert.ok([...container.querySelectorAll("a")].some((link) => text(link) === "Sign in to post"));
   assert.equal(count("eligibility") + count("turn"), 0);

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { THESES_NOW, thesisCard } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
-import { holdOf, postedThesisView, resultOf, withPosted } from "./thesis-view.ts";
+import { holdOf, postedThesisView, resultOf, withOwn } from "./thesis-view.ts";
 
 const HOUR = 3_600_000;
 
@@ -21,7 +21,7 @@ test("each position has its own words: sold only for a sale, moved only for a se
   assert.deepEqual(words({ state: "holds" }), { text: "still holds", tone: "up" });
   assert.deepEqual(words({ state: "added", pct: 38 }), { text: "added 38%", tone: "up" });
   assert.deepEqual(words({ state: "sold_part", pct: 80 }), { text: "sold 80%" });
-  assert.deepEqual(words({ state: "sold", sold_at_ms: THESES_NOW - 7 * HOUR, sold_price_usd: "0.0018" }), { text: "sold 2h later at +80.0%" });
+  assert.deepEqual(words({ state: "sold", sold_at_ms: THESES_NOW - 7 * HOUR, sold_price_usd: "0.0018" }), { text: "sold at +80.0%, 2h later" });
   assert.deepEqual(words({ state: "sold", sold_at_ms: THESES_NOW - 9 * HOUR, sold_price_usd: null }), { text: "sold right after" });
   assert.deepEqual(words({ state: "sold", sold_at_ms: null }), { text: "sold" });
   assert.deepEqual(words({ state: "moved" }), { text: "moved the coins" });
@@ -36,15 +36,18 @@ test("a card follows the live figures, and both ends of it are in one measure", 
     return [ago, posted, to, result?.text];
   };
   assert.deepEqual(shown(), ["3d", "$84K", "$286K", "3.4×"], "the figures it was read with");
+  assert.deepEqual(shown({ priceUsd: null, marketCapUsd: null }), ["3d", "$84K", null, undefined], "live figures taken back never leave the old ones standing");
   assert.deepEqual(shown({ priceUsd: "0.000042", marketCapUsd: "42000" }), ["3d", "$84K", "$42K", "−50.0%"]);
   assert.deepEqual(shown({ priceUsd: "0.5", marketCapUsd: null }, { ...card, posted: { price_usd: "0.25", market_cap_usd: "84000" } }), ["3d", "$0.2500", "$0.5000", "2.0×"], "prices when a cap is unknown");
 });
 
-test("the viewer's own post stands on top until a page has it or a newer one", () => {
+test("the viewer's own post stands on top until a list can have it, and one they deleted never comes back", () => {
   const [mine, older] = [thesisCard(9, "jose", { hoursAgo: 1 }), thesisCard(2, "dizzy", { hoursAgo: 6 })];
-  const ids = (page: readonly ThesisCard[]) => withPosted(page, mine).map(({ thesis_id }) => Number(thesis_id.slice(-12)));
+  const posted = { card: mine, atMs: THESES_NOW };
+  const ids = (page: readonly ThesisCard[], deleted: readonly ThesisCard[] = [], readAtMs = THESES_NOW + 5_000) =>
+    withOwn(page, { posted, deleted: new Set(deleted.map((card) => card.thesis_id)) }, readAtMs).map(({ thesis_id }) => Number(thesis_id.slice(-12)));
   assert.deepEqual(ids([older]), [9, 2]);
-  assert.deepEqual(ids([]), [9]);
   assert.deepEqual(ids([mine, older]), [9, 2]);
-  assert.deepEqual(ids([thesisCard(10, "mika", { hoursAgo: 0 }), older]), [10, 2], "deleted since, or on another page");
+  assert.deepEqual(ids([older], [], THESES_NOW + 60_000), [2], "gone from a list read a minute later: deleted or taken down");
+  assert.deepEqual(ids([mine, older], [mine]), [2], "a list read just after the deletion can still have it");
 });

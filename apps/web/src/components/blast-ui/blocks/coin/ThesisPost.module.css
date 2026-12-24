@@ -81,6 +81,7 @@
 
 .stamped > .who > .time {
   display: flex;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.5rem;
@@ -91,6 +92,8 @@
 }
 
 .stamped .tag { height: 1.25rem; }
+
+.marks { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.25rem; }
 
 .tag {
   display: inline-flex;
@@ -402,6 +405,9 @@
 .tiles .tail { flex-wrap: nowrap; margin-block-end: -0.25rem; }
 .tiles .footer { flex-wrap: nowrap; min-width: 0; }
 [data-blast-ui] .tiles .footer > :last-child:not(:first-child) { flex-shrink: 1; min-width: 0; }
+/* The line holds the likes, Share, a holder's Sell and the buy; Report and Delete come with the card's opening. */
+.tiles :not(:global(.hp-x)) > .main :global([data-rare]) { display: none; }
+.tiles :global(.hp-x) :is(.tail, .footer) { flex-wrap: wrap; }
 
 /* Too narrow for a run's two totals on one line: every card is one line taller, and its words may use it. */
 @container (max-width: 22.5rem) {

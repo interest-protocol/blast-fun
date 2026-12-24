@@ -39,6 +39,7 @@ import { boardCoinOf, groupTrades, homePost, mostTraded, newestAt, shownItems, t
 import { useCoinMarket, type CoinMarketInput } from "./use-coin-market.ts";
 import { useBoardCoins, usePostCoins } from "./use-post-coins.ts";
 
+const rocketed = (keys: readonly string[] | undefined) => keys?.includes(ROCKET);
 const SHARED_MS = 1_400;
 const subscribeNothing = () => () => undefined;
 
@@ -212,10 +213,7 @@ export function useHomePosts(input: CoinMarketInput, also: readonly AppHomeCoin[
       shared,
       fresh,
       live,
-      rocket: (entryId) => {
-        const now = store?.reactions(entryId);
-        return { atRead: store?.reactionsAtRead(entryId)?.includes(ROCKET) ?? false, now: now === undefined ? undefined : now.includes(ROCKET) };
-      },
+      rocket: (entryId, publicCount) => ({ atRead: rocketed(store?.reactionsAtRead(entryId, publicCount)) ?? false, now: rocketed(store?.reactions(entryId)) }),
     });
     return post ? [post] : [];
   });
@@ -255,7 +253,7 @@ export function useHomePosts(input: CoinMarketInput, also: readonly AppHomeCoin[
       }
       const post = byId.get(id);
       if (!post) return;
-      void store.setReaction(id, ROCKET, !post.view.rockets.pressed).then((result) => {
+      void store.setReaction(id, ROCKET, !post.view.rockets.pressed, items.find((item) => item.entry_id === id)?.reactions.rocket ?? 0).then((result) => {
         if (result.status !== "ok") showToast(reactionErrorMessage(result), { tone: "error", id: `rocket:${id}` });
       });
     },

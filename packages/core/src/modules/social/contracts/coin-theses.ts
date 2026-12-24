@@ -8,14 +8,15 @@ import { socialUuidSchema } from "./primitives.ts";
  * the position its author wrote it from, frozen at posting (migrations 0217 and 0223, `server/modules/social/coin-theses/`).
  * A position counts the author's shared wallets only: the ones the wallet page names. It is
  * `{ "position": "private" }` with none, and while the shared set is not the one it was stamped from.
- * Any other coin is `404 not_found` on every route.
+ * Any other coin is `404 not_found` on every route; a `feed` of it is empty.
  *
  * With `feed` the list answers thesis cards over every coin or one (`thesisFeedSchema`):
  *
  * - `GET /api/social/home/theses?feed=new|top&coin=&author=&before=`: no authentication, bucket `social_read`,
  *   cached 10 s at origin and edge. `new`: newest first, 20 a page, `before` as below. `top`: one page of at most
- *   `THESES_TOP_SIZE`, by likes plus how many times the coin's price has multiplied since the post (5 likes and 3x
- *   make 8), over the newest `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
+ *   `THESES_TOP_SIZE`, by likes (never the author's own) plus how many times the coin's price has multiplied since the
+ *   post, at most `THESES_TOP_MAX_MULTIPLE` (5 likes and 3x make 8): each author's best one, over the newest
+ *   `THESES_TOP_POOL` of the last 30 days. With `author` and no `coin`, `record`.
  * - `GET /api/social/me/home/theses?before=`: account required, bucket `social_read`, private: `new` from the
  *   accounts the caller follows.
  * - `DELETE /api/social/me/home/theses/{thesis_id}`: the author takes the words down (`204`). They are never
@@ -163,8 +164,8 @@ export const THESIS_FEEDS = ["top", "new"] as const;
 export type ThesisFeedOrder = (typeof THESIS_FEEDS)[number];
 export const THESES_TOP_SIZE = 50;
 export const THESES_TOP_POOL = 500;
-/** A result counts for at most this many times the posting price in Top, so one tiny coin can't hold the first place. */
-export const THESES_TOP_MAX_MULTIPLE = 100;
+/** A result counts for at most this many times the posting price in Top: little money can push a tiny coin much further. */
+export const THESES_TOP_MAX_MULTIPLE = 10;
 
 /**
  * What the author did with the coin since the post, in the wallets the post was written from. Null, and so no word,
@@ -209,7 +210,7 @@ export type ThesisCard = Readonly<z.infer<typeof thesisCardSchema>>;
 export const thesisFeedSchema = z.object({
   theses: z.array(thesisCardSchema).max(THESES_TOP_SIZE),
   next_cursor: z.string().nullable(),
-  /** One author's theses over every coin, the ones they deleted included: how many, how many are up now, the best multiple. */
+  /** One author's newest 1,000 theses over every coin, the ones they deleted included: how many, how many are up now, the best multiple. */
   record: z.object({ theses: millis, up: millis, best: decimal.nullable() }).optional(),
 });
 export type ThesisFeed = Readonly<z.infer<typeof thesisFeedSchema>>;

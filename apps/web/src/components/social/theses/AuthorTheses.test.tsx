@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ThesisFeed } from "@blast/core/web/contracts/coin-theses.ts";
+import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { THESES, thesisFeed } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
@@ -11,7 +14,10 @@ import AuthorTheses from "./AuthorTheses.tsx";
 function words(feed: ThesisFeed) {
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.home.theses("new", { author: "mika" }), { pages: [feed], pageParams: [null] });
-  return renderToStaticMarkup(withQueryClient(client, <AuthorTheses callsign="mika" />)).replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
+  return renderToStaticMarkup(withQueryClient(client,
+    <AppRouterContext value={{} as AppRouterInstance}>
+      <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><AuthorTheses callsign="mika" /></PresetPrefsProvider>
+    </AppRouterContext>)).replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
 }
 
 test("an author's list says how all their theses did, the deleted ones too, and names each coin", () => {

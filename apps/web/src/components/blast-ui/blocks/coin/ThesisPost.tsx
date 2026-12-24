@@ -41,7 +41,7 @@ export type ThesisOpen = Readonly<{
  * thesis is the kit's card. Text is text: line breaks kept, never markup or links.
  */
 export function ThesisPost({
-  avatar, author, verified, time, tags, end, stamp,
+  avatar, author, verified, role, time, tags, end, stamp,
   action, body, words, press, extra, position, well,
   lead, actions, buy, rockets, aside, after,
   focusable, fresh, rowId, coin,
@@ -49,6 +49,8 @@ export function ThesisPost({
   avatar: ReactNode;
   author: ReactNode;
   verified?: boolean;
+  /** Who the author is to the coin ("Dev"), beside the name: it can come later and moves nothing. */
+  role?: string;
   time?: ReactNode;
   /** Short badges after the name (stance, creator); each is a word, never colour alone. */
   tags?: ReactNode;
@@ -94,7 +96,7 @@ export function ThesisPost({
       data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
       <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
       <div className={clsx("hp-main", styles.main)}>
-        <ThesisHead author={author} end={end} heading={heading} stamp={stamp} tags={tags} time={time} verified={verified} />
+        <ThesisHead author={author} end={end} heading={heading} role={role} stamp={stamp} tags={tags} time={time} verified={verified} />
         <ThesisWords action={action} body={body} press={press} />
         {extra}
         {well || position ? <div className={styles.wellSlot}>{well ?? (position ? <PositionWell position={position} /> : null)}</div> : null}
@@ -106,14 +108,14 @@ export function ThesisPost({
 }
 
 /** Who and when: the name, the check, the time; then the tags and the header's right side. Beside a stamp the tags go after the time. */
-function ThesisHead({ author, verified, time, tags, end, stamp, heading }: Readonly<{
-  author: ReactNode; verified?: boolean; time?: ReactNode; tags?: ReactNode; end?: ReactNode; stamp?: ReactNode; heading: string;
+function ThesisHead({ author, verified, role, time, tags, end, stamp, heading }: Readonly<{
+  author: ReactNode; verified?: boolean; role?: string; time?: ReactNode; tags?: ReactNode; end?: ReactNode; stamp?: ReactNode; heading: string;
 }>) {
   return (
     <div className={clsx(styles.top, stamp && styles.stamped)}>
       <h3 className={styles.who} id={heading}>
         <span className={styles.name}>{author}</span>
-        {verified ? <VerifiedMark size="s" tip /> : null}
+        {verified || role ? <span className={styles.marks}>{verified ? <VerifiedMark size="s" tip /> : null}{role ? <ThesisTag>{role}</ThesisTag> : null}</span> : null}
         {time ? <><span className="sr-only">, </span><span className={styles.time}>{time}{stamp ? tags : null}</span></> : null}
       </h3>
       {stamp ? null : tags}

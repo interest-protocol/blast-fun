@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -37,6 +38,11 @@ export function usePostCoins(board: ReadonlyMap<string, BoardCoin>, items: reado
 /** The coins the theses are about, each under its `boardCoinKey`. */
 export function useThesisCoins(theses: readonly ThesisCard[], board: ReadonlyMap<string, BoardCoin> = NO_BOARD): ReadonlyMap<string, BoardCoin> {
   return useCoinsBeside(board, useMemo(() => new Set(board === NO_ROWS ? [] : theses.flatMap(({ coin }) => board.has(boardCoinKey(coin)) ? [] : [homeCoinKey(coin)])), [board, theses]));
+}
+
+/** The rows of the theses' coins, each once, for one set of live figures. */
+export function useThesisRows(theses: readonly ThesisCard[], coins: ReadonlyMap<string, BoardCoin>): readonly AppHomeCoin[] {
+  return useMemo(() => [...new Set(theses.flatMap(({ coin }) => coins.get(boardCoinKey(coin))?.row ?? []))], [theses, coins]);
 }
 
 /**

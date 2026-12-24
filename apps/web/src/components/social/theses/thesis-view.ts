@@ -1,6 +1,6 @@
 import { ago, multiple, px, short } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import type { ThesisCard, ThesisPosition, ThesisPosted } from "@blast/core/web/contracts/coin-theses.ts";
+import type { ThesisCard, ThesisPosition } from "@blast/core/web/contracts/coin-theses.ts";
 import type { PostedThesisView, ThesisHold, ThesisResult } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
 import { changeText } from "../app-home/app-home-model.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
@@ -24,12 +24,13 @@ export function resultOf(from: string | null, to: string | null): ThesisResult |
   return { text: changeText(bps), tone: bps === 0 ? null : bps > 0 ? "up" : "down" };
 }
 
-/** "sold 2h later at +80.2%": when the last known sale was, and what the coin had done by then. */
+/** "sold at +80.2%, 2h later": what the coin had done by the last known sale, and when that was. */
 function soldWords({ sold_at_ms: at, sold_price_usd: price }: ThesisPosition, card: ThesisCard): string {
   if (at == null) return "sold";
   const after = ago(card.created_at_ms, at);
   const result = resultOf(card.posted.price_usd, price ?? null);
-  return `sold ${after === "now" ? "right after" : `${after} later`}${result ? ` at ${result.text}` : ""}`;
+  const when = after === "now" ? "right after" : `${after} later`;
+  return result ? `sold at ${result.text}, ${when}` : `sold ${when}`;
 }
 
 /** What the author did with the coin since the post, in a few words; null when they share no position. */
@@ -46,17 +47,18 @@ export function holdOf(card: ThesisCard): ThesisHold | null {
   }
 }
 
-/** The coin at the post and now, in the same measure: its market cap, or its price when either cap is unknown. */
+/** The coin at the post and now, in one measure: its market cap, or its price where that says more of the two. */
 function valuesOf({ posted }: ThesisCard, now: CoinFigures): Pick<PostedThesisView, "from" | "to"> {
-  const caps = [Number(posted.market_cap_usd), Number(now.marketCapUsd)] as const;
-  if (caps.every((cap) => cap > 0)) return { from: short(caps[0]), to: short(caps[1]) };
-  const priced = (price: string | null) => (Number(price) > 0 ? px(Number(price)) : null);
-  return { from: priced(posted.price_usd), to: priced(now.priceUsd) };
+  const said = (words: (usd: number) => string, usd: string | null) => (Number(usd) > 0 ? words(Number(usd)) : null);
+  const caps = { from: said(short, posted.market_cap_usd), to: said(short, now.marketCapUsd) };
+  const prices = { from: said(px, posted.price_usd), to: said(px, now.priceUsd) };
+  const known = ({ from, to }: typeof caps) => [from, to].filter((figure) => figure !== null).length;
+  return known(prices) > known(caps) ? prices : caps;
 }
 
 /** A thesis as its card draws it. `live` is the coin's live figures; without them, the ones the thesis was read with. */
 export function postedThesisView(card: ThesisCard, live: CoinFigures | undefined, nowMs: number): PostedThesisView {
-  const now = live?.priceUsd ? live : { priceUsd: card.coin.price_usd, marketCapUsd: card.coin.market_cap_usd };
+  const now = live ?? { priceUsd: card.coin.price_usd, marketCapUsd: card.coin.market_cap_usd };
   return {
     id: card.thesis_id,
     symbol: card.coin.symbol,
@@ -68,9 +70,16 @@ export function postedThesisView(card: ThesisCard, live: CoinFigures | undefined
   };
 }
 
-/** The newest-first list with the viewer's own post on top until a page has it: pages are up to 10 s old. */
-export function withPosted(theses: readonly ThesisCard[], posted: ThesisPosted["thesis"] | undefined): readonly ThesisCard[] {
-  const newest = theses[0];
-  if (!posted || theses.some((thesis) => thesis.thesis_id === posted.thesis_id)) return theses;
-  return newest && newest.created_at_ms >= posted.created_at_ms ? theses : [posted, ...theses];
+/** What the viewer did to their theses on this visit: the last one posted (`atMs` by this browser's clock), and those deleted. */
+export type OwnTheses = Readonly<{ posted?: Readonly<{ card: ThesisCard; atMs: number }>; deleted: ReadonlySet<string> }>;
+
+/** A list can be this old when it is read: the server and the CDN keep a page for 10 s each. */
+const LIST_AGE_MS = 30_000;
+
+/** The list as the viewer left it: theirs on top until a page can have it, and never one they deleted. */
+export function withOwn(theses: readonly ThesisCard[], { posted, deleted }: OwnTheses, readAtMs: number): readonly ThesisCard[] {
+  const kept = deleted.size ? theses.filter(({ thesis_id }) => !deleted.has(thesis_id)) : theses;
+  if (!posted || readAtMs - posted.atMs > LIST_AGE_MS) return kept;
+  const { card } = posted;
+  return deleted.has(card.thesis_id) || kept.some(({ thesis_id }) => thesis_id === card.thesis_id) ? kept : [card, ...kept];
 }

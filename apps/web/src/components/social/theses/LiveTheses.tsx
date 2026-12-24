@@ -1,27 +1,23 @@
 "use client";
 
-import { useMemo } from "react";
-
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import type { ThesisCard } from "@blast/core/web/contracts/coin-theses.ts";
 import { ThesisList } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { marketCapOf } from "../app-home/home-coin-view.ts";
 import { boardCoinKey } from "../app-home/posts/posts-model.ts";
-import { useThesisCoins } from "../app-home/posts/use-post-coins.ts";
+import { useThesisCoins, useThesisRows } from "../app-home/posts/use-post-coins.ts";
 import { useRowFigures } from "../app-home/use-home-rows.ts";
 import { ThesisPages } from "./ThesisPages.tsx";
 import { ThesisRow } from "./ThesisRow.tsx";
 import type { CoinFigures } from "./thesis-view.ts";
 import type { ThesesRead } from "./use-theses.ts";
 
-/** Theses on a page of their own coin or author: each result is worked out from its coin's one live price. `named` where the page is not the coin's. */
-export function LiveTheses({ read, theses, named = false }: Readonly<{ read: ThesesRead; theses: readonly ThesisCard[]; named?: boolean }>) {
-  const frame = usePhoneLayout() ? "phone" : "desktop";
+/** The theses on a coin's own page, where its price and its Buy already are: each result is worked out from the one live price. */
+export function LiveTheses({ read, theses, devCallsign }: Readonly<{ read: ThesesRead; theses: readonly ThesisCard[]; devCallsign: string | undefined }>) {
   const coins = useThesisCoins(theses);
-  const rows = useMemo(() => [...new Set(theses.flatMap(({ coin }) => coins.get(boardCoinKey(coin))?.row ?? []))], [theses, coins]);
+  const rows = useThesisRows(theses, coins);
   const nowMs = useNow(read.dataUpdatedAt, 30_000);
   const { figuresOf } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs });
   const liveOf = ({ coin }: ThesisCard): CoinFigures | undefined => {
@@ -33,7 +29,7 @@ export function LiveTheses({ read, theses, named = false }: Readonly<{ read: The
   return (
     <ThesisPages read={read}>
       <ThesisList label="Theses">
-        {theses.map((card) => <li key={card.thesis_id}><ThesisRow card={card} coin={named ? { frame } : undefined} figures={liveOf(card)} nowMs={nowMs} /></li>)}
+        {theses.map((card) => <li key={card.thesis_id}><ThesisRow card={card} dev={card.author.callsign === devCallsign} figures={liveOf(card)} nowMs={nowMs} /></li>)}
       </ThesisList>
     </ThesisPages>
   );
