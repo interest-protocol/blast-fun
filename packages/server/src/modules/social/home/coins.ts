@@ -690,6 +690,9 @@ export function curveOf(facts: Pick<FactsRow, "curve_lifecycle" | "quote_reserve
 export const isFillingCurve = (facts: Pick<FactsRow, "curve_lifecycle">) =>
   facts.curve_lifecycle === "live" || facts.curve_lifecycle === "migration_ready";
 
+/** The largest whole number every reader gets exactly. */
+const MOST_BPS = BigInt(Number.MAX_SAFE_INTEGER);
+
 /**
  * A filling curve's virtual quote over its target (`HomeCoin.curve_virtual_bps`). Rounded up: never 0, and the market
  * cap a reader gets from it is never too high.
@@ -698,8 +701,8 @@ export function curveVirtualOf(facts: Pick<FactsRow, "curve_lifecycle" | "gradua
   const virtual = atomsOf(facts.virtual_quote ?? null);
   const target = atomsOf(facts.graduation_target);
   if (!isFillingCurve(facts) || !virtual || !target) return {};
-  const bps = Number((virtual * 10_000n + target - 1n) / target);
-  return Number.isSafeInteger(bps) ? { curve_virtual_bps: bps } : {};
+  const bps = (virtual * 10_000n + target - 1n) / target;
+  return { curve_virtual_bps: Number(bps < MOST_BPS ? bps : MOST_BPS) };
 }
 
 // A curve still filling trades on its curve, not a DEX: its volume stays its curve trades, never a DEX figure.

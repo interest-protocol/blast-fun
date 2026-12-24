@@ -183,7 +183,7 @@ test("a filling curve's virtual quote is a share of its target, never rounded do
   assert.equal(share("99000000000000", "1000000000"), 990_000_000, "a coin can start far over its target");
   assert.deepEqual(["0", null, undefined].map((virtual) => share(virtual)), [undefined, undefined, undefined], "none, not indexed, stored by an older build");
   assert.deepEqual([null, "0"].map((target) => share("1", target)), [undefined, undefined]);
-  assert.equal(share("99000000000000000000", "1"), undefined, "too big for a number: the row stays valid without it");
+  assert.equal(share("1000000000000000", "1000"), Number.MAX_SAFE_INTEGER, "a curve may have more than a number can say");
   assert.equal(share("6000000000", "17000000000", "migrated"), undefined, "its curve is closed");
 });
 
