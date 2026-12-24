@@ -16,7 +16,7 @@ import {
   blastInfraFetch,
   blastInfraReadOrigin,
 } from "@blast/core/modules/read-routing/blast-infra.ts";
-import { CREATE_QUOTE_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
 import { readBoundedText } from "../../lib/web-security/request-body.ts";
 
 /**
@@ -25,7 +25,7 @@ import { readBoundedText } from "../../lib/web-security/request-body.ts";
  * the reserve stays at their count and one read still fits blast-infra's 128 coins.
  */
 export function limitedPriceCoins(coins: Iterable<string>): string[] {
-  return [...coins].filter((coin) => !CREATE_QUOTE_TYPES.has(coin));
+  return [...coins].filter((coin) => !createQuoteTypes().has(coin));
 }
 
 /**
@@ -147,7 +147,7 @@ export class DisplayPriceFeed {
 
   /** Whether these coins fit the shared price table next to every current subscriber's; quote coins always fit. */
   admits(coins: readonly string[]): boolean {
-    return new Set(limitedPriceCoins([...this.#coins(), ...coins])).size <= MARKET_STREAM_BUDGET.maxPriceCoins - CREATE_QUOTE_TYPES.size;
+    return new Set(limitedPriceCoins([...this.#coins(), ...coins])).size <= MARKET_STREAM_BUDGET.maxPriceCoins - createQuoteTypes().size;
   }
 
   subscribe(coins: readonly string[], send: Subscriber["send"], status: Subscriber["status"]): DisplayPriceSubscription | undefined {

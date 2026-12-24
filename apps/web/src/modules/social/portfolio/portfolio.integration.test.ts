@@ -21,7 +21,7 @@ import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { NO_COST_BASIS, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
@@ -35,6 +35,7 @@ import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
 import { portfolioCoverage, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
 import { PORTFOLIO_TREND_STATEMENTS, readPortfolioSnapshots } from "@blast/server/modules/social/portfolio/trend.ts";
 import { hex } from "../../../../../../packages/core/test/kit.ts";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 /**
  * Social-feed T-019: `GET /api/social/me/portfolio` over a disposable
@@ -823,17 +824,17 @@ test("older infra views leave claimable dollars unknown while the rest of the po
 
 test("USDsui commitments and refunds count at par even when the indexed price expires", { skip }, () =>
   withFixture(async ({ admin, get }) => {
-    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1,quote_symbol='USDSUI' WHERE presale_id = ANY($2::text[])", [CREATE_USDSUI_QUOTE_TYPE, [P.open, P.cancelled]]);
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type=$1,quote_symbol='USDSUI' WHERE presale_id = ANY($2::text[])", [raiseType("USDsui"), [P.open, P.cancelled]]);
     await admin.query("UPDATE blast_infra_fixture.presale_positions SET claimable_tokens=0,claimable_quote_refund=5000000 WHERE presale_id=$1", [P.migratedRecently]);
     await admin.query("UPDATE blast_infra_fixture.presale_positions SET claimable_tokens=0,claimable_quote_refund=commitment WHERE presale_id=$1", [P.cancelled]);
     await seedChainRead(admin, {
-      prices: [{ coin_type: CREATE_USDSUI_QUOTE_TYPE, usd_price: "0.98", as_of_ms: NOW - 1_000, source: "pyth" }],
-      coin_balances: [{ coin_type: CREATE_USDSUI_QUOTE_TYPE, owner: W.kai, balance: "400000000", updated_checkpoint: 20_000 }],
+      prices: [{ coin_type: raiseType("USDsui"), usd_price: "0.98", as_of_ms: NOW - 1_000, source: "pyth" }],
+      coin_balances: [{ coin_type: raiseType("USDsui"), owner: W.kai, balance: "400000000", updated_checkpoint: 20_000 }],
     });
 
     const full = await ok(await get({ authorization: KAI }));
     assert.equal(full.positions?.find((row) => row.presale_id === P.open)?.commitment, "50000000");
-    assert.equal(full.coins?.find((coin) => coin.coin_type === CREATE_USDSUI_QUOTE_TYPE)?.value_usd, "392.00");
+    assert.equal(full.coins?.find((coin) => coin.coin_type === raiseType("USDsui"))?.value_usd, "392.00");
     assert.deepEqual(full.commitments, { committed_usd: "68.00", claimable_usd: "14.00" });
     assert.equal(portfolioFigures(full).total?.toFixed(2), "501.75");
 
@@ -841,7 +842,7 @@ test("USDsui commitments and refunds count at par even when the indexed price ex
     assert.deepEqual(summary.commitments, { committed_usd: "68.00", claimable_usd: "14.00" });
     assert.equal(portfolioFigures(summary).total?.toFixed(2), "501.75");
 
-    await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms=$1 WHERE coin_type=$2", [NOW - 121_000, CREATE_USDSUI_QUOTE_TYPE]);
+    await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms=$1 WHERE coin_type=$2", [NOW - 121_000, raiseType("USDsui")]);
     const stale = await ok(await get({ authorization: KAI }));
     assert.deepEqual(stale.commitments, { committed_usd: "68.00", claimable_usd: "14.00" });
   }),

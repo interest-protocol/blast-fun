@@ -25,8 +25,9 @@ import {
   CREATE_MAX_WALLETS,
   CREATE_NAME_MAX,
   CREATE_QUOTE_TYPE,
-  CREATE_QUOTES,
-  CREATE_USDSUI_QUOTE_TYPE,
+  createQuotes,
+  createQuoteOf,
+  parQuoteTypes,
   CREATE_SALE_DAYS,
   CREATE_START_MAX_AHEAD_MS,
   CREATE_SYMBOL_MAX,
@@ -165,9 +166,11 @@ export const sumBps = (shares: readonly { bps: number }[]): number => shares.red
 
 // ---- the quote (R3-42) ----
 
-/** The draft's quote coin: its own `quote_type`, USDC for anything Create does not raise. */
+/** The draft's quote coin; USDC for a draft saved without one. A coin that cannot be raised in never counts as USDC: its decimals would be wrong. */
 export function draftQuote(draft: Pick<CreateDraft, "quote_type">): CreateQuote {
-  return CREATE_QUOTES.find((quote) => quote.quote_type === draft.quote_type) ?? CREATE_QUOTES.find((quote) => quote.symbol === "USDC")!;
+  const quote = createQuoteOf(draft.quote_type ?? CREATE_QUOTE_TYPE);
+  if (!quote) throw new DraftShapeError("quote_type");
+  return quote;
 }
 
 /**
@@ -222,8 +225,9 @@ export const QUOTE_CONVERTED = ["target", "wallet_cap", "min_commitment", "lift_
  * decimals but not a price.
  */
 export function allowlistFitsQuote(listQuote: string, saleQuote: string): boolean {
-  const dollars = [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE];
-  return listQuote === saleQuote || (dollars.includes(listQuote) && dollars.includes(saleQuote));
+  if (listQuote === saleQuote) return true;
+  const [list, sale] = [listQuote, saleQuote].map((type) => (parQuoteTypes().includes(type) ? createQuoteOf(type) : null));
+  return !!list && !!sale && list.decimals === sale.decimals;
 }
 
 /**
@@ -245,7 +249,7 @@ export function allowlistFitsQuote(listQuote: string, saleQuote: string): boolea
  */
 export function switchDraftQuote(draft: CreateDraft, to: string, price: CreateQuotePrice | null): CreateDraft | null {
   const from = draftQuote(draft);
-  const target = CREATE_QUOTES.find((quote) => quote.quote_type === to);
+  const target = createQuotes().find((quote) => quote.quote_type === to);
   if (!target || target.quote_type === from.quote_type) return null;
   // Only SUI/USDC have a conversion price. Keep other coin amounts explicit.
   if (![from.symbol, target.symbol].every((symbol) => symbol === "SUI" || symbol === "USDC")) {
@@ -569,7 +573,7 @@ export function parseDraft(value: unknown): CreateDraft {
   draftField(z.string().regex(/^[A-Z0-9]*$/), symbol, "symbol");
   const allowlistId = raw.allowlist_id;
   const parsedAllowlistId = draftField(z.string().regex(UUID).nullable(), allowlistId, "allowlist_id");
-  const quoteType = optionalOf(raw, "quote_type", CREATE_QUOTE_TYPE, (quote) => oneOf(quote, CREATE_QUOTES.map((one) => one.quote_type), "quote_type"));
+  const quoteType = optionalOf(raw, "quote_type", CREATE_QUOTE_TYPE, (quote) => oneOf(quote, createQuotes().map((one) => one.quote_type), "quote_type"));
   const target = draftField(draftAmountSchema.refine((value) => Number(value.toFixed(presaleTargetDecimals(quoteType))) === value), raw.target, "target");
   return {
     name: text(raw.name, CREATE_NAME_MAX, "name"),

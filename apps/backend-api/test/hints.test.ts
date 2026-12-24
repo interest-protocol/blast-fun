@@ -11,6 +11,11 @@ import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
 import { signPrivateRequest } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.ts";
+import {
+  clearCoinCatalog,
+  installCoinCatalog,
+} from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { fleetFixture } from "./fleet-fixture.ts";
 import { hintsConfig } from "../src/app/hints/config.ts";
 import { createHintsServer } from "../src/app/hints/server.ts";
@@ -270,7 +275,11 @@ test("standalone hints serves readiness, refuses every HTTP route and drains onc
   );
   const origin = `http://127.0.0.1:${runtime.server.port}`;
   try {
-    assert.deepEqual(runtime.readinessDependencies, ["quota-redis", "private-replay-redis"]);
+    assert.deepEqual(runtime.readinessDependencies, [
+      "quota-redis",
+      "private-replay-redis",
+      "coin-list",
+    ]);
     const health = await fetch(origin + "/v1/health");
     assert.equal(health.status, 200);
     assert.equal(await health.text(), "ready");
@@ -302,6 +311,24 @@ test("standalone hints serves readiness, refuses every HTTP route and drains onc
     await runtime.drain();
     assert.equal(redisClosed, 1);
     assert.equal(replayClosed, 1);
+  } finally {
+    await runtime.drain();
+  }
+});
+
+test("live prices take no visitors before the coin list is read", async (t) => {
+  clearCoinCatalog();
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const redis = { execute: async () => "PONG", close() {} };
+  const runtime = createHintsServer(
+    { ...hintsConfig(configured), port: 0, hostname: "127.0.0.1" },
+    redis,
+    redis,
+  );
+  try {
+    const health = await fetch(`http://127.0.0.1:${runtime.server.port}/v1/health`);
+    assert.equal(health.status, 503);
+    await health.text();
   } finally {
     await runtime.drain();
   }

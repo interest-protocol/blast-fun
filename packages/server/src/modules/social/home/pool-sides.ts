@@ -4,7 +4,8 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { poolDetails } from "@blast/server/config/exact-pool.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { poolDetails, poolKeysOf } from "@blast/server/config/exact-pool.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { LRUCache } from "lru-cache";
@@ -12,11 +13,11 @@ import { LRUCache } from "lru-cache";
 import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_COLD_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_MS } from "./trader-stats.ts";
 
 /** Every tracked pool a coin trades in (its charted pool and any additional tape pool), with that pool's quote. */
-const TRACKED_POOLS = poolDetails.flatMap((coin) =>
-  [coin.poolKey, ...("additionalTapePool" in coin && coin.additionalTapePool ? [coin.additionalTapePool] : [])].map((poolKey) => ({ coinType: coin.coinType, poolKey, quoteType: coin.quote.coinType })));
+const trackedPools = fromCatalog(() => poolDetails().flatMap((coin) =>
+  poolKeysOf(coin).map((poolKey) => ({ coinType: coin.coinType, poolKey, quoteType: coin.quote.coinType }))));
 
 /** The curated quotes' decimals (`poolDetails`, as Home's tracked sources read them), for a quote the indexer has no metadata for. */
-const CURATED_QUOTE_DECIMALS: ReadonlyMap<string, number> = new Map(poolDetails.map((coin) => [coin.quote.coinType, coin.quote.decimals]));
+const curatedQuoteDecimals = fromCatalog(() => new Map<string, number>(poolDetails().map((coin) => [coin.quote.coinType, coin.quote.decimals])));
 
 /**
  * Each pool of the page's coins with its quote and that quote's display price, and the quote atoms bought and sold
@@ -192,7 +193,7 @@ export async function poolNetsWithin(
 export async function readPoolNets(db: ReadableDatabase, coinTypes: readonly string[], window: HomeTrendingWindow, toMs: number): Promise<PoolNets> {
   if (coinTypes.length === 0) return new Map();
   const asked = new Set(coinTypes);
-  const tracked = TRACKED_POOLS.filter((pool) => asked.has(pool.coinType));
+  const tracked = trackedPools().filter((pool) => asked.has(pool.coinType));
   const { rows } = await db.read<PoolSidesRow>(POOL_SIDES_SQL, [
     [...asked], tracked.map((pool) => pool.coinType), tracked.map((pool) => pool.poolKey), tracked.map((pool) => pool.quoteType),
     volumeWindowStartMs(toMs, window), toMs,
@@ -227,7 +228,7 @@ function netUsdOf(pools: readonly PoolSidesRow[]): string | null {
     if (!ATOMS.test(pool.buy_quote) || !ATOMS.test(pool.sell_quote)) return null;
     const prior = byQuote.get(pool.quote_type);
     const net = (prior?.net ?? 0n) + BigInt(pool.buy_quote) - BigInt(pool.sell_quote);
-    byQuote.set(pool.quote_type, { net, decimals: pool.quote_decimals ?? CURATED_QUOTE_DECIMALS.get(pool.quote_type) ?? null, usd: pool.quote_usd });
+    byQuote.set(pool.quote_type, { net, decimals: pool.quote_decimals ?? curatedQuoteDecimals().get(pool.quote_type) ?? null, usd: pool.quote_usd });
   }
   let bought: Exact = ZERO_EXACT;
   let sold: Exact = ZERO_EXACT;

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { filteredHomeColumns } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
@@ -24,7 +24,7 @@ const sale = (id: string, percent: number, over: Record<string, unknown> = {}, v
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds: { clockMs: CLOCK } as never });
 
 /** One coin that sits on a bound, one just short of it and one with the fact unknown, for every kind of coin a lane shows. */
-const listed = CORE_COINS.find((coin) => coin.category === "Legacy")!.coinType;
+const listed = listedType("OLDIE");
 const bases = {
   curves: base([
     curve("on", 4_400, { cap: 5_000, volume: 100, launched: CLOCK - 60 * MINUTE, verified: true }),

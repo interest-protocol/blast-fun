@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import "#web/lib/listed-coins-from-code.ts";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { LANDING_BRAND, SITE_NAME, SITE_ORIGIN, SITE_X_URL } from "#web/lib/site.ts";

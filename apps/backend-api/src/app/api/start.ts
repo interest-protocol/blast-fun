@@ -2,6 +2,7 @@ import {
   recoverLaunchPayments,
   recoverSupersededPlans,
 } from "@blast/server/modules/social/launch/runtime.ts";
+import { poolRegistrations } from "@blast/server/config/exact-pool.ts";
 import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
@@ -90,6 +91,8 @@ export function startBackend() {
         privateReplayRedis.execute(["PING"]),
         partnerVerifierPool().query("SELECT 1"),
       ]);
+      // No coin list yet, or an operator's pool that does not fit it: throws, so no request is answered.
+      poolRegistrations();
       return true;
     },
   });
@@ -101,13 +104,21 @@ export function startBackend() {
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
       );
-      yield* Effect.acquireRelease(
+      const coins = yield* Effect.acquireRelease(
         Effect.sync(() => startApiListedCoins({ redis, namespace: config.namespace })),
         (coins) => Effect.sync(() => coins.stop()),
       );
-      yield* startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled);
-      yield* startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled);
-      yield* startTraderPnlPublisher(redis, config.namespace, config.homeTraderPnlEnabled);
+      // What these publish is shared by every process, so they start with the coin list in hand.
+      yield* Effect.promise(() => coins.ready).pipe(
+        Effect.andThen(startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled)),
+        Effect.andThen(
+          startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled),
+        ),
+        Effect.andThen(
+          startTraderPnlPublisher(redis, config.namespace, config.homeTraderPnlEnabled),
+        ),
+        Effect.forkScoped,
+      );
       const refresh = walletRefreshPass(config.runtime);
       if (refresh) {
         yield* Effect.promise(() =>

@@ -1,9 +1,11 @@
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { fieldNumber } from "@blast/core/lib/format.ts";
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTE_TYPE, createQuoteOf, type CreateDraft, type CreateIssue } from "@blast/core/modules/social/contracts/create.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { CREATE_QUOTE_TYPE, createQuoteOf, type CreateDraft, type CreateIssue } from "@blast/core/modules/social/contracts/create.ts";
 
+/** One bitcoin is worth so much that a target in cents of it would be too coarse. */
 export function presaleTargetDecimals(quoteType: string): number {
-  return quoteType === CREATE_HASHI_BTC_QUOTE_TYPE ? 4 : 2;
+  return coreCoin(quoteType)?.category === "Bitcoin" ? 4 : 2;
 }
 
 /** Round up at the precision the draft and the final transaction both accept. */

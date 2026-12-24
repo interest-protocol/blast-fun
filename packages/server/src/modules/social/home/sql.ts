@@ -8,7 +8,7 @@ import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
-import { HOME_DISCOVER_COIN_SOURCES, HOME_EXACT_COIN_SOURCES, HOME_FILLING_CURVE_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
+import { homeDiscoverCoinSources, homeExactCoinSources, HOME_FILLING_CURVE_SOURCES, homeListCoinSources, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -131,7 +131,7 @@ export function homeSpan(window: HomeTrendingWindow, bounds: HomeBounds): HomeSp
  * in its span first; `progress`: the app Home's Graduating curves; `filling`: every curve still filling, for a filtered app Home; `launched`: only the coins launched after `fromMs`,
  * `homeNewCoinSources`), all shown sales, or
  * specific markets. `includeStandalone` widens `all` and `ids` from shown
- * presales to every listed coin (`HOME_LIST_COIN_SOURCES`: presales, launch
+ * presales to every listed coin (`homeListCoinSources`: presales, launch
  * vault coins, live curves and tracked pools), keyed by presale id or coin
  * type. Discover's `presales` (Trending with `presales=1`) adds
  * the presales not trading yet, bounded at the chain clock (`presaleScopeSql`),
@@ -227,7 +227,7 @@ function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, par
   if (scope.almost) return homeClosestCurveSources(tradedCurveSql(scope.almost, params), `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`);
   if (scope.filling) return HOME_FILLING_CURVE_SOURCES;
   if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`);
-  return scope.curves ? homeTrendingCoinSources(tradedCurveSql(scope.curves, params)) : HOME_DISCOVER_COIN_SOURCES;
+  return scope.curves ? homeTrendingCoinSources(tradedCurveSql(scope.curves, params)) : homeDiscoverCoinSources();
 }
 
 export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
@@ -243,8 +243,8 @@ export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
       quote_decimals int, sale_decimals int, sale_symbol text, sale_name text, sale_icon_url text, lifecycle text))`;
   }
   const sales = `(SELECT p.presale_id AS source_id,p.*,FALSE AS tracked_pool_only FROM ${SHOWN_PRESALES} p)`;
-  if (scope.kind === "all") return scope.includeStandalone ? HOME_LIST_COIN_SOURCES : sales;
-  const standalone = scope.exact ? HOME_EXACT_COIN_SOURCES : HOME_LIST_COIN_SOURCES;
+  if (scope.kind === "all") return scope.includeStandalone ? homeListCoinSources() : sales;
+  const standalone = scope.exact ? homeExactCoinSources() : homeListCoinSources();
   const source = scope.includeStandalone ? standalone : sales;
   const priceOnly = scope.priceOnly ? priceOnlyCoinSource(scope.presaleIds) : null;
   return `(SELECT p.* FROM ${source} p WHERE p.source_id = ANY(${params.add([...new Set(scope.presaleIds)])}::text[])${priceOnly ? `

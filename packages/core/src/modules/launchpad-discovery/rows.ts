@@ -1,4 +1,4 @@
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { matchesSchema, contractObject, contractValue, listSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { z } from "zod";
 import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
@@ -246,7 +246,7 @@ function parseLegacyFdv(view: unknown, value: unknown): Pick<DiscoveryResponse, 
   if (view !== "graduated" || !value || typeof value !== "object") return {};
   const raw = value as Record<string, unknown>;
   const legacyFdvUsd: Record<string, string> = {};
-  for (const { coinType } of INDEXED_POOL_COINS) {
+  for (const { coinType } of trackedPoolCoins()) {
     const fdv = raw[coinType];
     if (typeof fdv === "string" && /^(0|[1-9][0-9]{0,39})\.[0-9]{2}$/.test(fdv)) legacyFdvUsd[coinType] = fdv;
   }
@@ -267,7 +267,7 @@ function parseLegacyMarket(view: unknown, value: unknown): Pick<DiscoveryRespons
   if (view !== "graduated" || !value || typeof value !== "object") return {};
   const raw = value as Record<string, unknown>;
   const legacyMarket: Record<string, LegacyCoinMarket> = {};
-  for (const { coinType } of INDEXED_POOL_COINS) {
+  for (const { coinType } of trackedPoolCoins()) {
     const entry = legacyCoinMarketSchema.safeParse(raw[coinType]);
     if (entry.success) legacyMarket[coinType] = entry.data;
   }

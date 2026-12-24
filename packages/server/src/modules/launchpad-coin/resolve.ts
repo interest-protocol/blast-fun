@@ -5,7 +5,7 @@ import { replicaPool } from "@blast/core/modules/database/pool.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import type { CoinTypePageIdentity } from "@blast/core/modules/launchpad-coin/transfer.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinTypeName, wireIconUrl, wireText } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";

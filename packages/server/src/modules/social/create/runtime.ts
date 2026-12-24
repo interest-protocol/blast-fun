@@ -20,7 +20,7 @@ import { findOwnedAllowlistCapRange } from "@blast/server/modules/presale/allowl
 import { presaleNodeUrl } from "@blast/core/modules/presale/deployment/node.ts";
 import { presaleDeploymentGate, presaleSigningIdentity } from "@blast/server/modules/presale/deployment/runtime.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
-import { CREATE_QUOTES, PRESALE_QUOTES, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuotes, presaleQuotes, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { presaleFeeMistAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
@@ -38,7 +38,7 @@ export async function createQuoteOptions(catalog = false) {
   const [suiPrice, policy, cetusTiers, bluefinOptions] = await settledAll([
     readSuiQuotePrice(() => autocommitReader(replicaPool(), "social", { label: "social.create_quote_price" })),
     identity ? creationPolicy(identity) : Promise.resolve(undefined),
-    createCetusTiers(catalog ? CREATE_QUOTES : PRESALE_QUOTES),
+    createCetusTiers(catalog ? createQuotes() : presaleQuotes()),
     createBluefinOptions(),
   ]);
   return { cetusTiers, bluefinOptions, quotes: offeredQuotes(suiPrice, policy === undefined ? undefined : policy?.quotes ?? null, catalog), suiPrice, policyUnavailable: policy === null };
@@ -52,7 +52,7 @@ export function createBluefinOptions() {
 }
 
 /** A failed permission read disables Cetus until a fresh read succeeds. */
-export function createCetusTiers(quotes: readonly CreateQuote[] = PRESALE_QUOTES) {
+export function createCetusTiers(quotes: readonly CreateQuote[] = presaleQuotes()) {
   return optionalSource("cetus_tiers", async () => {
     const identity = mainnetIdentity(presaleDeploymentGate().state);
     const client = createNode();

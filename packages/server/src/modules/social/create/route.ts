@@ -25,7 +25,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, CREATE_QUOTES, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, PRESALE_QUOTES, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, createQuotes, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, presaleQuotes, catalogQuoteTypes, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -129,13 +129,12 @@ export function presaleFeeRequested(request: Request): boolean {
   return new URL(request.url).searchParams.get(CREATE_PRESALE_FEE_CAPABILITY) === "1";
 }
 
-const catalogTypes = CREATE_QUOTES.slice(PRESALE_QUOTES.length).map((quote) => quote.quote_type);
-const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? TEST_SUI_COIN_TYPES : [...catalogTypes, ...TEST_SUI_COIN_TYPES];
+const hiddenQuotes = (context: Context) => catalogRequested(context.request) ? TEST_SUI_COIN_TYPES : [...catalogQuoteTypes(), ...TEST_SUI_COIN_TYPES];
 
 /** Only opt-in clients with a live policy can offer catalog quotes. */
 export function offeredQuotes(price: CreateQuotePrice | null, allowed?: readonly string[] | null, catalog = false): readonly string[] {
   const allowedQuotes = allowed === undefined ? null : new Set(allowed ?? []);
-  return (catalog && allowed ? CREATE_QUOTES : PRESALE_QUOTES).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote.quote_type) && (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
+  return (catalog && allowed ? createQuotes() : presaleQuotes()).filter((quote) => !TEST_SUI_COIN_TYPES.includes(quote.quote_type) && (!allowedQuotes || allowedQuotes.has(quote.quote_type)) && (quote.symbol !== "SUI" || price !== null)).map((quote) => quote.quote_type);
 }
 
 type Context = SocialRequestContext;
@@ -336,7 +335,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
       dependencies.feePolicy(),
       dependencies.quotePrice(),
       identity ? dependencies.creationPolicy(identity) : Promise.resolve(undefined),
-      dependencies.cetusTiers(catalogRequested(context.request) ? CREATE_QUOTES : PRESALE_QUOTES),
+      dependencies.cetusTiers(catalogRequested(context.request) ? createQuotes() : presaleQuotes()),
       dependencies.bluefinOptions(),
     ]);
     return {
@@ -584,7 +583,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
             throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["creation_policy"], contract_error: "EMigrationWitnessNotAllowed" } });
           }
           if (draft.venue === "cetus") {
-            const supported = await dependencies.cetusTiers(catalogRequested(context.request) ? CREATE_QUOTES : PRESALE_QUOTES);
+            const supported = await dependencies.cetusTiers(catalogRequested(context.request) ? createQuotes() : presaleQuotes());
             const issue = cetusDraftIssue(draft, supported);
             if (issue) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1, issues: [issue] } });
           } else {

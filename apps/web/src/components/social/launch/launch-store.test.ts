@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { canResetToFreshLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
+import { raiseType } from "../../../../test/raise-type.ts";
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -18,8 +19,8 @@ const RULES: LaunchRules = {
   protocol_fee_share_bps: 6_500,
   pool_fee_meme_bps: 5_000,
   pool_fee_quote_bps: 1_500,
-  quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
-  cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
+  quotes: [CREATE_SUI_QUOTE_TYPE, raiseType("hashiBTC")],
+  cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [raiseType("hashiBTC")]: [[200, 10_000]] },
   bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
 };
 
@@ -79,13 +80,13 @@ test("switching coin empties the old coin's amounts and first buy, then fills th
   launchStore.edit((draft) => ({ ...draft, virtual_quote: 1_694, graduation_target: 4_800, first_buy: 50 }));
   launchStore.set({ dirty: false });
 
-  switchLaunchQuote(CREATE_HASHI_BTC_QUOTE_TYPE, RULES);
+  switchLaunchQuote(raiseType("hashiBTC"), RULES);
   const switched = launchStore.get();
-  assert.equal(switched.draft.quote_type, CREATE_HASHI_BTC_QUOTE_TYPE);
+  assert.equal(switched.draft.quote_type, raiseType("hashiBTC"));
   assert.deepEqual([...amounts(), switched.draft.first_buy], [0, 0, 0]);
   assert.deepEqual([...switched.touched], ["name"]);
 
-  fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600");
+  fillLaunchAmounts(raiseType("hashiBTC"), "56600");
   assert.deepEqual(amounts(), [0.0187, 0.053]);
   assert.equal(launchStore.get().dirty, true, "a stored draft saves the new amounts");
 });
@@ -121,7 +122,7 @@ test("amount errors stay hidden while their defaults are on the way", () => {
   launchStore.reset(fresh({ reviewed: true }));
   const issues = issuesOf(launchStore.get());
   assert.equal(shownIssue(launchStore.get(), issues, "graduation_target"), "");
-  const delisted = { ...launchStore.get(), rules: { ...RULES, quotes: [CREATE_HASHI_BTC_QUOTE_TYPE] } };
+  const delisted = { ...launchStore.get(), rules: { ...RULES, quotes: [raiseType("hashiBTC")] } };
   assert.notEqual(shownIssue(delisted, issues, "graduation_target"), "", "a delisted coin gets no defaults, so its errors show");
   launchStore.set({ amountsFor: null });
   assert.notEqual(shownIssue(launchStore.get(), issues, "graduation_target"), "");

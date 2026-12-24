@@ -7,7 +7,8 @@ import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits
 import { SOCIAL_WALLET_PATH, socialWalletCoinSchema } from "@blast/core/modules/social/contracts/coins.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { socialTradeCoinSchema } from "@blast/core/modules/social/contracts/trades.ts";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialCoinsRoutes } from "@blast/server/modules/social/coins/route.ts";
 import { transferVerdict, type TransferRow } from "@blast/server/modules/social/coins/transfers.ts";
@@ -216,8 +217,8 @@ test("any coin metadata keeps the wallet readable: long logos dropped, text cut 
   // Many Sui memecoins store their logo inline as a data: image of 6,000-26,000 characters.
   const inline = `data:image/png;base64,${"A".repeat(20_000)}`;
   const whale = "0x0e58300249d61b62d4b0639b9992d24adb57e4164859efa17ba33b7b2020f92a::whale::WHALE";
-  const wal = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
-  const usdsui = PREFERRED_COINS.find((coin) => coin.symbol === "USDsui")!;
+  const brook = listedType("BROOK");
+  const buck = preferredCoins().find((coin) => coin.symbol === "BUCK")!;
   const odd = "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::odd::ODD";
   const huge = "0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::huge::HUGE";
   const metadata = [
@@ -225,18 +226,18 @@ test("any coin metadata keeps the wallet readable: long logos dropped, text cut 
     // Metadata is whatever the publisher wrote: empty, or thousands of emoji.
     { coin_type: odd, name: "", symbol: "", decimals: 0, icon_url: "", is_presale: false },
     { coin_type: huge, name: "🐳".repeat(5_000), symbol: "🐳".repeat(5_000), decimals: 255, icon_url: null, is_presale: false },
-    { coin_type: wal, name: "Walrus", symbol: "WAL", decimals: 9, icon_url: "https://i.blast.test/wal.png", is_presale: false },
-    { coin_type: usdsui.coinType, name: "USDsui", symbol: "USDsui", decimals: 6, icon_url: inline, is_presale: false },
+    { coin_type: brook, name: "Brook", symbol: "BROOK", decimals: 6, icon_url: "https://i.blast.test/brook.png", is_presale: false },
+    { coin_type: buck.coinType, name: "Buck", symbol: "BUCK", decimals: 6, icon_url: inline, is_presale: false },
   ];
   const db = { read: async (sql: string) => ({ rows: sql.includes("coin_metadata m") ? metadata : [] }) } as unknown as ReadableDatabase;
-  const coins = await walletCoins(db, new Map([[whale, 897_191_719_172n], [wal, 69_959_136n], [usdsui.coinType, 1_000_000n], [odd, 1n], [huge, 1n]]), 0);
+  const coins = await walletCoins(db, new Map([[whale, 897_191_719_172n], [brook, 69_959_136n], [buck.coinType, 1_000_000n], [odd, 1n], [huge, 1n]]), 0);
   for (const coin of coins) assert.equal(socialWalletCoinSchema.safeParse(coin).success, true, coin.coin_type);
   const labels = new Map(coins.map(({ coin_type, symbol, name }) => [coin_type, [symbol, name]]));
   assert.deepEqual([labels.get(odd), labels.get(huge)], [["ODD", "ODD"], ["🐳".repeat(32), "🐳".repeat(64)]]);
   assert.equal(coins.find((coin) => coin.coin_type === whale)?.icon_url, null);
-  assert.equal(coins.find((coin) => coin.coin_type === wal)?.icon_url, "https://i.blast.test/wal.png");
+  assert.equal(coins.find((coin) => coin.coin_type === brook)?.icon_url, "https://i.blast.test/brook.png");
   // A curated coin falls back to its curated logo.
-  assert.equal(coins.find((coin) => coin.coin_type === usdsui.coinType)?.icon_url, usdsui.logoUrl);
+  assert.equal(coins.find((coin) => coin.coin_type === buck.coinType)?.icon_url, buck.logoUrl);
 });
 
 test("a held coin type the wire cannot carry is left out instead of failing the wallet read", async () => {

@@ -5,7 +5,8 @@ import { MARKET_STREAM_BUDGET, displayPriceCoinSchema, type CoinStatsFrame } fro
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHome, type AppHomeCoin, type AppHomeColumn } from "./app-home.ts";
 import type { DiscoveryRow } from "../../launchpad-discovery/rows.ts";
-import { CREATE_QUOTES, PRESALE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS } from "./create.ts";
+import { coinCatalog } from "../coins/coin-catalog.ts";
+import { createQuotes, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, ORIGINAL_QUOTES } from "./create.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -82,13 +83,13 @@ export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
-  z.number().int().min(0).max(CREATE_QUOTES.length - 1),
+  z.number().int().min(0).max(ORIGINAL_QUOTES - 1),
   z.strictObject({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 
 /**
  * One coin of a lane: `i` its id in this lane (stable while it stays), the fields a row and a grid card
- * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is an index into `CREATE_QUOTES`, or the quote itself for any other.
+ * show, and `s` its numbers. `launch` is left out when `pool` is its curve (`homeLaneLaunchId`). `q` is the raise number of an original quote, or the quote itself for any other.
  * `cl` is the curve's stage at the read (null without a curve), `g` when it graduated, `kd` 1 when the deployer is known.
  */
 export const homeLaneCoinSchema = z.strictObject({
@@ -165,10 +166,10 @@ function truncate(text: string, max: number): string {
   }
   return out;
 }
-// Open tabs only understand the original seven indexes. New quotes travel in full.
+// Open tabs only understand the original seven numbers. A later quote travels in full.
 const quoteOf = (type: string, symbol: string, decimals: number): HomeLaneCoin["q"] => {
-  const index = PRESALE_QUOTES.findIndex((each) => each.quote_type === type);
-  return index >= 0 ? index : { t: type, s: truncate(symbol, 32), d: decimals };
+  const number = coinCatalog().raise.find((coin) => coin.coinType === type)?.raiseOrder;
+  return number !== undefined && number < ORIGINAL_QUOTES ? number : { t: type, s: truncate(symbol, 32), d: decimals };
 };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
@@ -195,7 +196,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
  * ticker). The stream's row has no coin decimals: Create's are taken (Home reads none for a curve).
  */
 export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): HomeLaneCoin | null {
-  const q = CREATE_QUOTES.find((each) => each.quote_type === row.quoteType);
+  const q = createQuotes().find((each) => each.quote_type === row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || !q || row.quoteType === CREATE_TEST_SUI_QUOTE_TYPE) return null;
   if (row.progressBps === null || row.progressBps >= APP_HOME_PROGRESS_CUT_BPS) return null;
   const parsed = homeLaneCoinSchema.safeParse({

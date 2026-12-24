@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isValidStructTag } from "@mysten/sui/utils";
 import { readCoinMetadata } from "@blast/server/modules/social/portfolio/coin-metadata.ts";
 import { coinTypeName, wireIconUrl, wireText } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { CORE_COINS, coinNameMatches, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedCoins, coinNameMatches, coreCoin, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { readTradeCoins, TRADE_PRICES_SQL } from "./coins.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readDexVolumes } from "@blast/server/modules/social/home/dex-volume.ts";
@@ -228,11 +228,11 @@ const PRICE = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
  * type starts with a `0x…` one: an exact ticker first, then a ticker prefix, then the rest in
  * `CORE_COINS` order. Each one routes through the aggregator, so it is tradable.
  */
-function ecosystemSearchCoins(q: string): readonly (typeof CORE_COINS)[number][] {
-  if (q.startsWith("0x")) return CORE_COINS.filter((coin) => coinTypeStartsWith(coin.coinType, q));
+function ecosystemSearchCoins(q: string): readonly ListedCoin[] {
+  if (q.startsWith("0x")) return listedCoins().filter((coin) => coinTypeStartsWith(coin.coinType, q));
   const term = q.toLowerCase();
   const rank = (symbol: string) => (symbol === term ? 0 : symbol.startsWith(term) ? 1 : 2);
-  return CORE_COINS
+  return listedCoins()
     .filter((coin) => coin.symbol.toLowerCase().includes(term) || coinNameMatches(coin.coinType, coin.name, term))
     .sort((a, b) => rank(a.symbol.toLowerCase()) - rank(b.symbol.toLowerCase()));
 }
@@ -362,7 +362,7 @@ function wireSaleCoin(row: CoinRow, nowMs: number): SocialTradeCoin | null {
   });
 }
 
-function wireEcosystemCoin(coin: (typeof CORE_COINS)[number], prices: ReadonlyMap<string, string>): SocialTradeCoin {
+function wireEcosystemCoin(coin: ListedCoin, prices: ReadonlyMap<string, string>): SocialTradeCoin {
   return {
     coin_type: coin.coinType,
     symbol: coin.symbol,

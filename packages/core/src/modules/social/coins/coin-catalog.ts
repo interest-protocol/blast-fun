@@ -117,7 +117,6 @@ export type CoinCatalog = Readonly<{
   raise: readonly (ListedCoin & Readonly<{ raiseOrder: number }>)[];
   /** The coins a wallet always shows, first to last. */
   preferred: readonly ListedCoin[];
-  testTypes: readonly string[];
   byType: ReadonlyMap<string, ListedCoin>;
   poolCoins: ReadonlyMap<string, ListedPoolCoin>;
   poolKeys: ReadonlySet<string>;
@@ -184,7 +183,6 @@ export function buildCoinCatalog(input: unknown): CoinCatalog {
     tracked: [...poolCoins.values()].filter((coin) => coin.coinType !== SUI_COIN_TYPE),
     raise: rows.filter((row) => row.raise_order !== null).map((row) => ({ ...listedCoinOf(row), raiseOrder: row.raise_order! })).sort((left, right) => left.raiseOrder - right.raiseOrder),
     preferred: listed.filter((row) => row.wallet_order !== null).sort((left, right) => left.wallet_order! - right.wallet_order!).map(listedCoinOf),
-    testTypes: rows.filter((row) => row.kind === "test").map((row) => row.coin_type),
     byType: new Map(coins.map((coin) => [coin.coinType, coin])),
     poolCoins,
     poolKeys,
@@ -343,6 +341,15 @@ function byWrittenType<Coin>(coins: ReadonlyMap<string, Coin>, type: string): Co
   if (exact) return exact;
   const long = canonical(type);
   return long === null ? undefined : coins.get(long);
+}
+
+/** The two coins a pool is priced in. Every list has both. */
+export const suiPoolQuote = fromCatalog(({ byType }) => poolQuoteOf(byType, SUI_COIN_TYPE));
+export const usdcPoolQuote = fromCatalog(({ byType }) => poolQuoteOf(byType, USDC_COIN_TYPE));
+
+function poolQuoteOf(coins: ReadonlyMap<string, ListedCoin>, coinType: string): PoolQuote {
+  const { symbol, decimals } = coins.get(coinType)!;
+  return { coinType, symbol, decimals };
 }
 
 /** Every listed coin, in its fixed order. */

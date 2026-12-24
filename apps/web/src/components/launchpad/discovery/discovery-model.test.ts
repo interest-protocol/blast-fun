@@ -16,7 +16,7 @@ import {
   quoteSymbol,
 } from "./discovery-model.ts";
 
-import { CREATE_QUOTES } from "@blast/core/web/contracts/create.ts";
+import { createQuotes } from "@blast/core/web/contracts/create.ts";
 import { typeSymbol } from "../coin/coin-view.ts";
 import { coinDisplay } from "../../social/coins/coin-display.ts";
 
@@ -25,7 +25,7 @@ test("only the listed Just One Sui type uses ONE for discovery, charts and rewar
   const copy = "0x9::suipump::SUIPUMP";
   assert.equal(coinNameMatches(copy, "Just One Sui", "justonesui"), false);
   for (const display of [quoteSymbol, typeSymbol]) {
-    for (const quote of CREATE_QUOTES) {
+    for (const quote of createQuotes()) {
       assert.equal(display(quote.quote_type), quote.symbol === "TEST_SUI" ? "TSUI" : quote.symbol);
     }
     assert.equal(display(type), "ONE");

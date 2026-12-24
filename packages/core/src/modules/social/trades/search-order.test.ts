@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CORE_COINS } from "../portfolio/core-coins.ts";
+import { listedCoins } from "../coins/coin-catalog.ts";
 import { realCoinsFirst, type RankedCoin } from "./search-order.ts";
 
-const catalog = (symbol: string) => CORE_COINS.find((coin) => coin.symbol === symbol)!;
+const catalog = (symbol: string) => listedCoins().find((coin) => coin.symbol === symbol)!;
 const launch = (symbol: string, n: number, more: object = {}) => ({ symbol, name: symbol, coinType: `0x${String(n).padStart(64, "0")}::coin::COIN`, ...more });
 const order = (term: string, ...coins: RankedCoin[]) => realCoinsFirst(coins, term, (coin) => coin);
 
 test("a copy never stands above the coin it copies, however much it trades", () => {
-  for (const symbol of ["HIPPO", "USDC"]) {
+  for (const symbol of ["HARBOR", "USDC"]) {
     const real = catalog(symbol);
     const part = symbol.slice(0, 3);
     const copy = launch(symbol, 1);
@@ -22,8 +22,8 @@ test("a copy never stands above the coin it copies, however much it trades", () 
     assert.deepEqual(order("", copy, real), [copy, real], "nothing typed keeps the ranking");
   }
   // Past the two that lead, a catalog coin still comes before its own copy.
-  const [first, second, third, copied] = ["SUI", "suiUSDT", "suiUSDe", "suiETH"].map(catalog);
-  const copy = launch("suiETH", 4);
+  const [first, second, third, copied] = ["SUI", "suiTETHER", "BUCK", "HARBOR"].map(catalog);
+  const copy = launch("HARBOR", 4);
   const hot = launch("SUSHI", 5);
   assert.deepEqual(order("su", first!, second!, third!, copied!, hot, copy), [first, second, third, hot, copied, copy]);
 });
@@ -41,15 +41,15 @@ test("coins that wear a check come before launches, but not before the exact tic
 });
 
 test("a check in our catalog counts without the search service saying so", () => {
-  // ONE's name, "Just One Sui", holds the term; its community is verified. MANIFEST's team is.
-  const [sui, usdt, usde, eth, one, manifest] = ["SUI", "suiUSDT", "suiUSDe", "suiETH", "ONE", "MANIFEST"].map(catalog);
-  assert.deepEqual(order("su", sui!, usdt!, usde!, eth!, one!).slice(0, 2), [sui, one]);
-  const launched = launch("INFEST", 1);
-  assert.deepEqual(order("nifes", usdt!, usde!, eth!, launched, manifest!), [manifest, usdt, usde, launched, eth]);
+  // SOLO's community is verified, OLDIE's team is.
+  const [sui, tether, buck, leaf, solo, oldie] = ["SUI", "suiTETHER", "BUCK", "LEAF", "SOLO", "OLDIE"].map(catalog);
+  assert.deepEqual(order("su", sui!, tether!, buck!, leaf!, solo!).slice(0, 2), [sui, solo]);
+  const launched = launch("GOLDIGGER", 1);
+  assert.deepEqual(order("ldi", tether!, buck!, leaf!, launched, oldie!), [oldie, tether, buck, launched, leaf]);
 });
 
 test("ranking a ranked list changes nothing, so the browser can add its own rows", () => {
-  const coins = [...["SUI", "suiUSDT", "suiUSDe", "suiETH", "ONE"].map(catalog), launch("SU", 1), launch("SUSHI", 2), launch("suiETH", 3)];
+  const coins = [...["SUI", "suiTETHER", "BUCK", "HARBOR", "SOLO"].map(catalog), launch("SU", 1), launch("SUSHI", 2), launch("HARBOR", 3)];
   const once = order("su", ...coins);
   assert.deepEqual(order("su", ...once), once);
 });

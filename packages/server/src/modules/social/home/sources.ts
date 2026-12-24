@@ -1,13 +1,15 @@
 import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import pg from "pg";
-import { ECOSYSTEM_LIST_COINS, INDEXED_POOL_COINS, USDC_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { exactPools, isExactPoolCoin, poolDetails } from "@blast/server/config/exact-pool.ts";
+import { ecosystemListCoins, fromCatalog, trackedPoolCoins, usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { exactPools, isExactPoolCoin, poolDetails, type MarketPool } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
 
-function trackedPoolValue(coin: (typeof poolDetails)[number]) {
+type NamedPool = Extract<MarketPool, { symbol: string }>;
+
+function trackedPoolValue(coin: NamedPool) {
   const separator = coin.poolKey.indexOf(":");
   const venue = coin.poolKey.slice(0, separator);
   const poolId = coin.poolKey.slice(separator + 1);
@@ -15,13 +17,13 @@ function trackedPoolValue(coin: (typeof poolDetails)[number]) {
   return `(${fields.map(pg.escapeLiteral).join(",")},${coin.decimals},${coin.quote.decimals})`;
 }
 
-function trackedPoolSource(coins: typeof poolDetails) {
+function trackedPoolSource(coins: readonly NamedPool[]) {
   return `UNION ALL
     SELECT t.sale_token,t.sale_symbol,t.sale_name,t.sale_icon_url,t.sale_decimals,t.venue,t.pool_id,
       t.quote_type,t.quote_symbol,t.quote_decimals,TRUE,NULL,NULL,NULL,NULL
     FROM (VALUES ${coins.map(trackedPoolValue).join(",\n")}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`;
 }
-const TRACKED_POOL_SOURCE = trackedPoolSource(INDEXED_POOL_COINS);
+const listedPoolSource = fromCatalog(() => trackedPoolSource(trackedPoolCoins()));
 
 /**
  * Bonding curves still filling (`live`, `migration_ready`): blast-infra
@@ -79,7 +81,7 @@ export const HOME_MARKET_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves(
  * partial market coverage. Live curves stay out: there are about a thousand,
  * mostly dust, and the facts and window reads cost per coin (#71 timed out).
  */
-export const HOME_DISCOVER_COIN_SOURCES = homeCoinSources(TRACKED_POOL_SOURCE);
+export const homeDiscoverCoinSources = fromCatalog(() => homeCoinSources(listedPoolSource()));
 /**
  * Home's Trending list (a Trending order, `isTrendingSort`, with `presales=1`): Discover's whole
  * list plus the live curves someone traded in the window. `tradedIn` is that
@@ -88,26 +90,27 @@ export const HOME_DISCOVER_COIN_SOURCES = homeCoinSources(TRACKED_POOL_SOURCE);
  * curves, never the idle thousand.
  */
 export const homeTrendingCoinSources = (tradedIn: string) =>
-  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${TRACKED_POOL_SOURCE}`);
+  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${listedPoolSource()}`);
 /** Reads by id (saved coins, a page's coins) also find a live curve; the id filter reaches every branch. */
-export const HOME_LIST_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves()}\n    ${TRACKED_POOL_SOURCE}`);
+export const homeListCoinSources = fromCatalog(() => homeCoinSources(`UNION ALL ${liveCurves()}\n    ${listedPoolSource()}`));
 
 /** A single market or holder page. Preserve the same hidden-presale and vault precedence as lists. */
-export const HOME_EXACT_COIN_SOURCES = exactPools.length
-  ? homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource(poolDetails)}`)
-  : HOME_LIST_COIN_SOURCES;
+export const homeExactCoinSources = fromCatalog(() => (exactPools().length
+  ? homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource(poolDetails())}`)
+  : homeListCoinSources()));
 
 /**
  * The curated coins among `keys` with a kept price and no market of their own here (SUI and the other coins
- * in `ECOSYSTEM_LIST_COINS`), in the columns of `homeCoinSources`; null when none is asked for. No venue and no
+ * in `ecosystemListCoins`), in the columns of `homeCoinSources`; null when none is asked for. No venue and no
  * pool, so such a row carries no volume, holders or market cap and cannot be traded from it. Only the facts of
  * coins read by id add these rows (`priceOnly` on an `ids` scope), so no list, rank, trade tape or promotion
  * ever sees one, and only when nothing else here lists the coin (`priceOnlySql`).
  */
 export function priceOnlyCoinSource(keys: readonly string[]): string | null {
-  const coins = PRICE_ONLY_COINS.filter((coin) => keys.includes(coin.coinType));
+  const coins = priceOnlyCoins().filter((coin) => keys.includes(coin.coinType));
   if (coins.length === 0) return null;
-  const quote = `${pg.escapeLiteral(USDC_POOL_QUOTE.coinType)}::text,${pg.escapeLiteral(USDC_POOL_QUOTE.symbol)}::text,${USDC_POOL_QUOTE.decimals}`;
+  const usdc = usdcPoolQuote();
+  const quote = `${pg.escapeLiteral(usdc.coinType)}::text,${pg.escapeLiteral(usdc.symbol)}::text,${usdc.decimals}`;
   return coins.map((coin) => {
     const [coinType, symbol, name, icon] = [coin.coinType, coin.symbol, coin.name, coin.logoUrl].map((value) => `${pg.escapeLiteral(value)}::text`);
     return `SELECT ${coinType},NULL::text,${coinType},${symbol},${name},${icon},${coin.decimals},'migrated'::text,''::text,NULL::text,${quote},
@@ -117,8 +120,8 @@ export function priceOnlyCoinSource(keys: readonly string[]): string | null {
 }
 
 /** Curated coins no tracked pool covers. A pool registered from the environment is a market too. */
-const PRICE_ONLY_COINS = ECOSYSTEM_LIST_COINS.filter((coin) => !isExactPoolCoin(coin.coinType));
-export const isPriceOnlyCoin = (coinType: string): boolean => PRICE_ONLY_COINS.some((coin) => coin.coinType === coinType);
+const priceOnlyCoins = fromCatalog(() => ecosystemListCoins().filter((coin) => !isExactPoolCoin(coin.coinType)));
+export const isPriceOnlyCoin = (coinType: string): boolean => priceOnlyCoins().some((coin) => coin.coinType === coinType);
 
 /**
  * The indexer keeps a price for `coin` (a literal or a parameter, never a join key), from any source and of any age,

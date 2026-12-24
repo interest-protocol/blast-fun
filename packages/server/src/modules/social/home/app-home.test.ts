@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { appHomeColumns, curveTradesOf, linksOf, parseAppHomeRequest } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
@@ -10,6 +11,7 @@ import { parseFollowingRequest } from "@blast/server/modules/social/home/followi
 import { parseHomeQuery } from "@blast/server/modules/social/home/rank.ts";
 import { parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
 import { parseTradersQuery } from "@blast/server/modules/social/home/traders.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 
 const bounds = { clockMs: 10_000_000 };
 const active = { breadth: 1, activity: 1, recency: 1, volume: 1 };
@@ -211,9 +213,7 @@ test("a row streams from its curve until it migrates, then from its DEX pool", (
   assert.deepEqual(tradedPoolKeys(graduated), [`cetus:${id("b")}`, `blast_curve:${id("a")}`]);
   assert.deepEqual(tradedPoolKeys({ ...graduated, curve_lifecycle: "live" }), [`blast_curve:${id("a")}`]);
   assert.deepEqual(tradedPoolKeys({ ...graduated, launch_id: null, pool_id: null }), []);
-  const wal = {
-    coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", curve_lifecycle: null, launch_id: null,
-    venue: "cetus", pool_id: "0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17",
-  };
-  assert.deepEqual(tradedPoolKeys(wal), [`cetus:${wal.pool_id}`, "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"], "a tracked coin's second pool");
+  const [chart, tape] = indexedPoolCoin(listedType("BROOK"))!.poolKeys;
+  const listed = { coin_type: listedType("BROOK"), curve_lifecycle: null, launch_id: null, venue: "cetus", pool_id: chart.slice("cetus:".length) };
+  assert.deepEqual(tradedPoolKeys(listed), [chart, tape], "a tracked coin's second pool");
 });

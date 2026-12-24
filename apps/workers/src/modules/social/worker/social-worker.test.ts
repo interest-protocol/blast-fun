@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-
+import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { WORKER_ALERT_REPEAT_MS } from "#workers/modules/worker-runtime/alerts.ts";
 import { createSocialAlerts } from "./alerts.ts";
 import { socialWorkerConfigFromEnvironment } from "./config.ts";
 import { backoffMs } from "./runtime.ts";
 import { sharedVestingExecution } from "#workers/modules/social/claims/vesting.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 test("T-025: failed passes back off from 5 s, doubling to 60 s", () => {
   const config = { intervalMs: 5_000, maxBackoffMs: 60_000 };
@@ -116,6 +117,23 @@ test("SOCIAL_NOTIFY_COIN_ACTIONS=1 adds the coin action steps after the existing
   const coin = ["notify-coin-trades", "notify-coin-graduations", "notify-launch-actions", "notify-vesting"];
   assert.deepEqual(await notifySteps(base), [...existing, ...coin, "notify-retention"]);
   assert.deepEqual(await notifySteps({ ...base, SOCIAL_NOTIFY_TRANSFERS: "1" }), [...existing, ...coin, "notify-transfers", "notify-retention"]);
+});
+
+test("the worker takes no step before it has the coin list, and stops cleanly while it waits", async (t) => {
+  clearCoinCatalog();
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const { runSocialWorker } = await import("./main.ts");
+  const stop = new AbortController();
+  const lines: string[] = [];
+  // No database answers here, so there is no list to read.
+  const run = runSocialWorker(
+    { BLAST_SOCIAL_ENABLED: "true", WATCHER_DATABASE_URL: "postgresql://blast_watcher:unused@127.0.0.1:9/none" },
+    stop.signal, { log: (metric) => void lines.push(metric) },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(lines, []);
+  stop.abort();
+  assert.equal(await run, "stopped");
 });
 
 test("team mode: BLAST_SOCIAL_ENABLED=team runs the worker as true (it serves no pages); other spellings stay disabled", async () => {

@@ -14,7 +14,7 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/modules/social/contracts/prices.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { trackedPoolCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { v1Prices } from "@blast/server/modules/partner-api/v1/presales.ts";
@@ -326,7 +326,7 @@ test("opening prices of a graduated sale: each period it is old enough for", { s
 }));
 
 test("opening prices of a listed coin are its pool's last whole minute, and its hours where the pool has none", { skip }, async () => {
-  const listed = INDEXED_POOL_COINS[0]!;
+  const listed = trackedPoolCoins()[0]!;
   const week = CLOCK - 7 * DAY;
   const starts = [week, CLOCK - DAY, CLOCK - 6 * HOUR, CLOCK - HOUR];
   await withFixture(async ({ admin, get }) => {

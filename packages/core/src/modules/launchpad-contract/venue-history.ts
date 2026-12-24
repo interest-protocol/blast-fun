@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
-import { isStandalonePool } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { isStandalonePool } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { marketCapUsd, quoteValueUsd } from "./market-cap-usd.ts";
 import { matchesSchema, listSchema, contractObject, contractValue, recordSchema, ContractViolation, parseAtomic, parseCount, parsePriceString, parseUsdString } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";

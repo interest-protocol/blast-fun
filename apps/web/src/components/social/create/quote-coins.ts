@@ -1,4 +1,4 @@
-import { CREATE_QUOTES, type CreateDraft, type CreateQuote } from "@blast/core/web/contracts/create.ts";
+import { createQuotes, type CreateDraft, type CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
 import { draftQuote, venueTiers } from "@blast/core/modules/social/create/model.ts";
@@ -44,7 +44,7 @@ export function quoteRowHelp(symbol: string): string {
 /** The coins the sheet lists, in the gate's order: those offered now, and the draft's own. */
 export function pickerQuotes(offered: readonly string[], draft: Pick<CreateDraft, "quote_type">): readonly CreateQuote[] {
   const current = draftQuote(draft).quote_type;
-  return CREATE_QUOTES.filter((quote) => offered.includes(quote.quote_type) || quote.quote_type === current);
+  return createQuotes().filter((quote) => offered.includes(quote.quote_type) || quote.quote_type === current);
 }
 
 /** Coin selection comes first; either verified venue can support a pick. */

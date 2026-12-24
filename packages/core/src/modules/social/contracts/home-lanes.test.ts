@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CREATE_QUOTES, PRESALE_QUOTES, createDraftSchema } from "./create.ts";
+import { listedType } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+import { createQuoteOf } from "./create.ts";
 import {
-  homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
+  homeLaneCoinSchema, homeLaneLaunchOf, EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 
@@ -140,15 +141,16 @@ test("a snapshot must keep its part count, and a delta waits while one is pendin
   assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
 });
 
-test("catalog quotes keep full tags for older Home tabs and stay outside the legacy presale list", () => {
-  for (const quote of CREATE_QUOTES.slice(7)) {
-    const row = homeLaneLaunchOf({
-      launchId: `0x${hex(1)}`, coinType: coin(1).coin, quoteType: quote.quote_type, lifecycle: "live",
-      name: "Coin", symbol: "COIN", iconUrl: null, createdAtMs: 1, graduatedAtMs: null,
-      quoteRemaining: null, quoteDecimals: quote.decimals, progressBps: 0, partner: null,
-    }, 0, 1);
-    assert.deepEqual(row?.q, { t: quote.quote_type, s: quote.symbol, d: quote.decimals });
-    assert.equal(PRESALE_QUOTES.some((legacy) => legacy.quote_type === quote.quote_type), false);
-    assert.equal(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, true);
-  }
+test("a lane names the original pay coins by their raise number, never by their place, and a later one in full", () => {
+  const quoteIn = (symbol: string) => homeLaneLaunchOf({
+    launchId: `0x${hex(1)}`, coinType: coin(1).coin, quoteType: listedType(symbol), lifecycle: "live",
+    name: "Coin", symbol: "COIN", iconUrl: null, createdAtMs: 1, graduatedAtMs: null,
+    quoteRemaining: null, quoteDecimals: createQuoteOf(listedType(symbol))!.decimals, progressBps: 0, partner: null,
+  }, 0, 1)?.q;
+  // The list has no coin with number 3, so a place and a number differ from there on.
+  assert.deepEqual(["SUI", "USDC", "BUCK", "BROOK", "vaultBTC"].map(quoteIn), [0, 1, 2, 4, 5]);
+  assert.deepEqual(quoteIn("LEAF"), { t: listedType("LEAF"), s: "LEAF", d: 9 });
+  assert.deepEqual(quoteIn("CENT"), { t: listedType("CENT"), s: "CENT", d: 2 });
+  assert.equal(quoteIn("TEST_SUI"), undefined, "play money has no row");
+  assert.equal(homeLaneCoinSchema.safeParse({ ...coin(1), q: 7 }).success, false, "an open tab knows seven numbers");
 });

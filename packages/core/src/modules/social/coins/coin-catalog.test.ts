@@ -48,11 +48,10 @@ test("a coin is found by its exact type, also when the address is written short"
 });
 
 test("a test coin can be raised in and is never a listed coin", () => {
-  assert.equal(coreCoin(listedType("PLAY_SUI")), undefined);
+  assert.equal(coreCoin(listedType("TEST_SUI")), undefined);
   assert.deepEqual(coinCatalog().raise.map((coin) => [coin.raiseOrder, coin.symbol]), [
-    [0, "SUI"], [1, "USDC"], [2, "BUCK"], [4, "BROOK"], [5, "vaultBTC"], [6, "PLAY_SUI"], [7, "LEAF"], [8, "CENT"], [9, "OLDIE"], [10, "SOLO"],
+    [0, "SUI"], [1, "USDC"], [2, "BUCK"], [4, "BROOK"], [5, "vaultBTC"], [6, "TEST_SUI"], [7, "LEAF"], [8, "CENT"], [9, "OLDIE"], [10, "SOLO"],
   ]);
-  assert.deepEqual(coinCatalog().testTypes, [listedType("PLAY_SUI"), listedType("PLAY_TWO")]);
 });
 
 test("a pool page names its chart pool first, every pool, and the coin it is priced in", () => {
