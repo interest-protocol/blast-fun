@@ -33,22 +33,34 @@ type Receipt = Readonly<{
   paid?: string;
   /** How much of the coin a sale sold. */
   amount?: string;
+  /** The receipt is on the page: the button that was busy for this trade may let go. */
+  onShown?: () => void;
 }>;
 
+/**
+ * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. It has the tap's own id, so the
+ * result takes its place; a trade that ends with no toast of its own closes it with `dismissToast(id)`.
+ */
+export function showTradeStarted({ id, coin, side, paid, amount }: Pick<Receipt, "id" | "coin" | "side" | "paid" | "amount">) {
+  const { title, titleContent } = tradeWords(side, "pending", coin, { paid, amount });
+  showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
+}
+
 /** The toast of a one-tap trade that reached Sui: what was traded, and its transaction. */
-export function showTradeReceipt({ id, coin, side, status, digest, paid, amount }: Receipt) {
+export function showTradeReceipt({ id, coin, side, status, digest, paid, amount, onShown }: Receipt) {
   // This receipt is the trader's own proof of the trade, so the live tape leaves it to the receipt even
   // if the feed reports the fill without naming a wallet (`own-trades.ts`).
   const receiptId = digest ? tradeToastId(digest) : id;
   claimOwnTrade(receiptId, coin.coinType, side);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid, amount });
-  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side } });
+  showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side }, onShown });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */
-export function showFailedTrade(id: string, digest: string | null, message: string) {
+export function showFailedTrade(id: string, digest: string | null, message: string, onShown?: () => void) {
   const receiptId = digest ? tradeToastId(digest) : id;
   dropOwnTrade(receiptId);
-  showToast(message, { tone: "error", id: receiptId, transaction: { digest, status: "confirmed" } });
+  if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
+  showToast(message, { tone: "error", id: receiptId, transaction: { digest, status: "confirmed" }, onShown });
 }
