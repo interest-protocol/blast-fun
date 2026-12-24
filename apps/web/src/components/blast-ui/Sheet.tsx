@@ -14,7 +14,7 @@ import { CloseIcon } from "./Icons";
 import styles from "./Sheet.module.css";
 import { bindSheetGesture, springSheetHome } from "./sheet-gesture";
 import { springHome } from "./sheet-gesture-model";
-import { closeSheetLayer, isTopSheet, openSheetLayer, removeSheetLayer, sheetReturnTargets } from "./sheet-layers";
+import { closeSheetLayer, isTopSheet, openSheetLayer, privyDialogOwnsKey, removeSheetLayer, sheetReturnTargets } from "./sheet-layers";
 import { closeSheetMotion, liveTranslateY, openSheetMotion, swapSheetMotion } from "./sheet-motion";
 import { bindSheetViewport } from "./sheet-viewport";
 import { instantFeedback, keyboardInput } from "./feedback-motion";
@@ -99,11 +99,6 @@ export function useSheet(): SheetApi {
 }
 
 const PHONE = "(max-width: 760px)";
-// Privy's Headless UI dialog is portaled above Blast sheets and handles its own keys.
-function privyDialogOwnsKey(event: Event): boolean {
-  return event.composedPath().some((node) => node instanceof HTMLElement && node.id === "privy-dialog")
-    || document.querySelector('#privy-dialog[aria-modal="true"]') !== null;
-}
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
