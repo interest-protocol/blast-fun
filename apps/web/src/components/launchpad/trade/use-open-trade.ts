@@ -1,42 +1,33 @@
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
-
-import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import type { TradeDirection } from "./curve-adapter";
-import { dropOpenTrade, leftOpen, onOpenTrade, parseOpenTrade, settleOpenTrade, type OpenTrade } from "./open-trade";
+import { leftOpen, lookIsUnsure, onOpenTrade, parseOpenTrade } from "./open-trade";
 
 /** The wallet's last trade of this coin, while its end is not known. `checking`: Sui is asked, and the form waits. `unsure`: it may still go through. */
 export type LastTrade = Readonly<{ side: TradeDirection; now: "checking" | "unsure" }>;
 
 /**
  * A trade whose form is gone or no longer waits: before a reload, in another tab, or in this one. It is looked for on
- * Sui, so nobody pays twice for one that landed.
+ * Sui, so nobody pays twice for one that landed. `look` starts that, or joins it; `onOver`: it is open no more.
  */
-export function useOpenTrade({ client, launchId, address, onSettled }: Readonly<{
-  client: ClientWithCoreApi;
+export function useOpenTrade({ launchId, wallet, here, look, onOver }: Readonly<{
   launchId: string;
-  /** Null while no wallet is known. */
-  address: string | null;
-  onSettled: (trade: OpenTrade, end: "confirmed" | "failed") => void;
+  wallet: Readonly<{ address: string | null }> | null;
+  /** Whether a form of the coin is here to say it. */
+  here: boolean;
+  look: (address: string) => void;
+  onOver: () => void;
 }>): LastTrade | null {
+  const address = here && wallet ? wallet.address : null;
   const text = useSyncExternalStore(onOpenTrade, () => address === null ? null : leftOpen({ launchId, address }), () => null);
-  const [unsure, setUnsure] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const settled = useEffectEvent(onSettled);
-  useEffect(() => {
-    const trade = parseOpenTrade(text);
-    if (trade === null || address === null) return undefined;
-    let here = true;
-    void settleOpenTrade(() => readTradeSettlement(client, trade.digest), trade, () => here, () => setUnsure(trade.digest)).then((end) => {
-      if (!here) return;
-      setOver(trade.digest);
-      dropOpenTrade({ launchId, address }, trade.digest);
-      if (end !== "pending") settled(trade, end);
-    });
-    return () => { here = false; };
-  }, [text, address, client, launchId]);
   const trade = parseOpenTrade(text);
-  if (trade === null || trade.digest === over) return null;
-  return { side: trade.side, now: trade.digest === unsure ? "unsure" : "checking" };
+  const unsure = useSyncExternalStore(onOpenTrade, () => trade !== null && lookIsUnsure(trade.digest), () => false);
+  const start = useEffectEvent(look);
+  const over = useEffectEvent(onOver);
+  useEffect(() => {
+    if (text === null || address === null) return undefined;
+    start(address);
+    return () => over();
+  }, [text, address]);
+  return trade === null ? null : { side: trade.side, now: unsure ? "unsure" : "checking" };
 }

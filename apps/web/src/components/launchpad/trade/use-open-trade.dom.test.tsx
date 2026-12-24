@@ -5,7 +5,8 @@ import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/f
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { createCurveTradeControllers, followPendingTrade, leaveTrades } from "./curve-trade-provider-model";
-import { leftOpen } from "./open-trade";
+import { leftOpen, lookForOpenTrade } from "./open-trade";
+import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -47,11 +48,14 @@ function reload(controllers: Awaited<ReturnType<typeof lostBuy>>["controllers"])
   window.localStorage.setItem(key!, JSON.stringify({ ...kept, atMs: kept.atMs - 60_000 }));
 }
 
-async function form(t: TestContext, client: Awaited<ReturnType<typeof lostBuy>>["fixture"]["client"]) {
-  const ends: string[] = [];
+type Client = Awaited<ReturnType<typeof lostBuy>>["fixture"]["client"];
+
+const lookOn = (client: Client, ends: string[]) => lookForOpenTrade(place, (digest) => readTradeSettlement(client, digest), () => true, ({ side }, end) => void ends.push(`${side} ${end}`));
+
+async function form(t: TestContext, client: Client, ends: string[] = []) {
   let last: LastTrade | null = null;
   function Form() {
-    last = useOpenTrade({ client, ...place, onSettled: ({ side }, end) => void ends.push(`${side} ${end}`) });
+    last = useOpenTrade({ launchId: place.launchId, wallet: place, here: true, look: () => lookOn(client, ends), onOver() {} });
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -76,18 +80,42 @@ test("after a reload the form knows of the lost buy: it warns, and says so once 
   assert.equal(leftOpen(place), null, "and nothing is left to look for");
 });
 
+/** Lets the time pass, second by second. */
+const waiter = (t: TestContext) => async (ms: number) => {
+  for (let passed = 0; passed < ms; passed += 1_000) {
+    t.mock.timers.tick(1_000);
+    await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+  }
+};
+
+for (const back of [false, true]) {
+  test(`a buy that lands long after its page was left is told once${back ? ", with a form of the coin open again" : ""}`, async (t) => {
+    const { fixture, controllers } = await lostBuy(t);
+    const state = controllers.buy.getState();
+    if (state.phase !== "ambiguous") return assert.fail(state.phase);
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+    const wait = waiter(t);
+    const ends: string[] = [];
+    followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => lookOn(fixture.client, ends));
+    leaveTrades(controllers);
+    await wait(40_000);
+    const page = back ? await form(t, fixture.client, ends) : null;
+    if (page) assert.equal(page.last()?.now, "unsure", "the form does not wait another half minute");
+    fixture.state.confirmation = "checkpointed";
+    await wait(60_000);
+    assert.deepEqual(ends, ["buy confirmed"]);
+    assert.equal(page?.last() ?? null, null);
+    assert.equal(leftOpen(place), null);
+  });
+}
+
 test("a form waits half a minute for a lost buy, then is free with the amount in place and leaves the buy open", async (t) => {
   const { fixture, controllers } = await lostBuy(t);
   const state = controllers.buy.getState();
   if (state.phase !== "ambiguous") return assert.fail(state.phase);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  followPendingTrade(fixture.client, controllers.buy, state.digest, () => true);
-  const wait = async (ms: number) => {
-    for (let passed = 0; passed < ms; passed += 1_000) {
-      t.mock.timers.tick(1_000);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-  };
+  followPendingTrade(fixture.client, controllers.buy, state.digest, () => true, () => {});
+  const wait = waiter(t);
   await wait(29_000);
   assert.equal(controllers.buy.getState().phase, "ambiguous");
   assert.equal(leftOpen(place), null);

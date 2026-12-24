@@ -22,7 +22,7 @@ const OWN_GAS_MS = 48 * 60 * 60_000;
 const OWN_FORM_MS = 4_000;
 
 const keyOf = ({ launchId, address }: Place) => `blast:open-trade:v1:${normalizeSuiAddress(address)}:${launchId}`;
-/** The trades whose own form is still on them, in this tab. */
+/** The trades nobody has to look for in this tab: their own form is still on them, or their end is known. */
 const attended = new Set<string>();
 const listeners = new Set<() => void>();
 const changed = () => { for (const listener of listeners) listener(); };
@@ -41,7 +41,7 @@ export function leaveOpenTrade(digest: string): void {
 
 /** Its end is known. Another trade that took its place stays. */
 export function dropOpenTrade(place: Place, digest: string): void {
-  attended.delete(digest);
+  attended.add(digest);
   if (parseOpenTrade(readBrowserStorage("local", keyOf(place)))?.digest === digest) removeBrowserStorage("local", keyOf(place));
   changed();
 }
@@ -74,11 +74,36 @@ export function onOpenTrade(listener: () => void): () => void {
   };
 }
 
+type Look = { readonly wanted: () => boolean; unsure: boolean };
+/** The looks of this tab, one for each trade whoever asks. A look goes on when its form closes or the trader leaves the page. */
+const looks = new Map<string, Look>();
+
+/** Whether the look for a trade has gone on for so long that a form no longer waits for it. */
+export const lookIsUnsure = (digest: string): boolean => looks.get(digest)?.unsure === true;
+
+/** Looks for the open trade no form is on, while `wanted`, and tells its end once. */
+export function lookForOpenTrade(place: Place, settlement: (digest: string) => Promise<TradeSettlement>, wanted: () => boolean, tell: (trade: OpenTrade, end: "confirmed" | "failed") => void): void {
+  const trade = parseOpenTrade(leftOpen(place));
+  if (trade === null || looks.get(trade.digest)?.wanted()) return;
+  const look: Look = { wanted, unsure: false };
+  const unsure = () => { look.unsure = true; changed(); };
+  looks.set(trade.digest, look);
+  void settleOpenTrade(() => settlement(trade.digest), trade, wanted, unsure).then((end) => {
+    // The viewer left: the trade stays open for the day they are back.
+    if (!wanted()) return unsure();
+    looks.delete(trade.digest);
+    // Its own form was quicker, and said it.
+    if (attended.has(trade.digest)) return;
+    dropOpenTrade(place, trade.digest);
+    if (end !== "pending") tell(trade, end);
+  });
+}
+
 /**
  * Asks Sui how an open trade ended. `onUnsure`: half a minute after its press nobody can say, so the form no longer
  * waits; the look goes on until it settles, can no longer go through, or nobody is there.
  */
-export async function settleOpenTrade(look: () => Promise<TradeSettlement>, { atMs, untilMs }: OpenTrade, wanted: () => boolean, onUnsure: () => void): Promise<TradeSettlement> {
+async function settleOpenTrade(look: () => Promise<TradeSettlement>, { atMs, untilMs }: OpenTrade, wanted: () => boolean, onUnsure: () => void): Promise<TradeSettlement> {
   // Another tab may be on it.
   await new Promise((resolve) => setTimeout(resolve, atMs + OWN_FORM_MS - Date.now()));
   if (!wanted()) return "pending";

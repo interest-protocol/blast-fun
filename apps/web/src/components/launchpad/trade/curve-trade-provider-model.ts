@@ -121,16 +121,19 @@ export function createCurveTradeControllers({
 /**
  * Looks for a trade Sui did not show in time, also after its form closed; the controller then says how it ended. After
  * half a minute, or once `wanted` says the trader is no longer here, the form is free again: the trade itself stays
- * open in this browser, and `useOpenTrade` goes on looking.
+ * open in this browser, and `onLeftOpen` goes on looking, whether a form is there or not.
  */
-export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, digest: string, wanted: () => boolean): void {
+export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, digest: string, wanted: () => boolean, onLeftOpen: () => void): void {
   const waiting = () => {
     const now = controller.getState();
     return (now.phase === "ambiguous" || now.phase === "reconciling") && now.digest === digest;
   };
   const free = () => {
     if (!waiting()) stop();
-    else if (controller.getState().phase === "ambiguous") controller.acknowledge();
+    else if (controller.getState().phase === "ambiguous") {
+      controller.acknowledge();
+      onLeftOpen();
+    }
   };
   let stop = () => {};
   void followTrade(async () => {

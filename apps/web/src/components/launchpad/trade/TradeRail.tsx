@@ -434,8 +434,9 @@ function curveLabel(direction: TradeDirection, input: string, asset: Asset | nul
   return `${verb} ${atoms === null ? "" : `${amtExact({ n: atoms, scale: asset.decimals })} `}${asset.symbol}`;
 }
 
-/** What the button says while a started trade runs; null in every other step. */
-function workingWords<Input>(state: ActionState<Input>, direction: TradeDirection): string | null {
+/** What the button says while a started trade runs, or while the `unresolved` one is looked for; null in every other step. */
+function workingWords<Input>(state: ActionState<Input>, direction: TradeDirection, unresolved: TradeDirection | null): string | null {
+  if (unresolved !== null) return checkingLast(unresolved);
   switch (state.phase) {
     case "connecting":
       return "Connecting wallet…";
@@ -491,7 +492,7 @@ function useCurveAction<Input extends TradeInput>({ state, controller, side, unr
       verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
       block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
       waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
-      working: unresolved ? checkingLast(unresolved) : workingWords(state, side),
+      working: workingWords(state, side, unresolved),
     },
     second: choosing || reviewing ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null,
   };
