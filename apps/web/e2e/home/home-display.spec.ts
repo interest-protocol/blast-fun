@@ -344,3 +344,28 @@ test("desktop: the first Boosted click after scrolling opens the disclosure", as
   await paid.click();
   await page.getByText("Someone paid for this place", { exact: false }).waitFor();
 });
+
+for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"], ["phone", "grid"]] as const) {
+  test(`${frame} ${view}: a boosted coin holds second place in its Launches column, and keeps it once live`, async (t) => {
+    const { page, row, live } = await openHome(t, { frame, reducedMotion: true, cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ view })) } });
+    /** New's first coins, as they are read: row by row, left to right. */
+    const order = async () => {
+      const places = await Promise.all(["RAD", "QUILL", "HALO"].map(async (symbol) => ({ symbol, box: (await row(symbol).boundingBox())! })));
+      return places.sort((a, b) => Math.round(a.box.y - b.box.y) || a.box.x - b.box.x).map(({ symbol }) => symbol);
+    };
+    await row("HALO").waitFor();
+    assert.deepEqual(await order(), ["RAD", "QUILL", "HALO"]);
+
+    await stub.boost("HALO");
+    const [html] = await Promise.all([page.waitForResponse((response) => response.request().isNavigationRequest()).then((response) => response.text()),
+      page.reload({ waitUntil: "domcontentloaded" })]);
+    assert.deepEqual([...new Set(html.slice(html.indexOf("<main")).match(/>(?:RAD|QUILL|HALO)</g))], [">RAD<", ">HALO<", ">QUILL<"], "the first answer already has the place");
+    await row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor();
+    assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
+    await live({ scope: "home_lanes" });
+    await stub.tick({ symbol: "HALO", cap: 99_000 });
+    await row("HALO").getByRole("link", { name: /market cap \$99K/i }).first().waitFor();
+    assert.deepEqual(await order(), ["RAD", "HALO", "QUILL"]);
+    assert.equal(await page.getByRole("button", { name: /^Boosted/ }).filter({ visible: true }).count(), 1);
+  });
+}

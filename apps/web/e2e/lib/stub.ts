@@ -32,6 +32,8 @@ export const stub = {
     call<{ ok: true }>("rank", { symbols, splits, volumes }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
+  /** A paid boost: the next Home read carries the coin among its boosted ones. */
+  boost: (symbol: string, forMs = 3_600_000) => call<{ ok: true }>("boost", { symbol, forMs }),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */
   advanceCurve: (symbol: string, quoteAmount: bigint) => call<{ moved: true }>("advance-curve", { symbol, quoteAmount: quoteAmount.toString() }),
   state: () => call<{ mode: StubMode; autoTicker: boolean; checkpoint: number; coins: StubCoinState[] }>("state"),
