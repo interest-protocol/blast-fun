@@ -33,7 +33,7 @@ import { SegTabs } from "#web/components/blast-ui/kit/Seg";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { EmptyState } from "#web/components/blast-ui/EmptyState";
 import { amountWithReceived, NEVER_BOUGHT, NO_FIGURE, RECEIVED } from "../coin/holder-line.ts";
-import { circulation, coinSales, fillCap, publicX } from "./feed";
+import { circulation, coinSales, fillCap, publicX, type CardSale } from "./feed";
 import {
   money,
   compactPnl,
@@ -46,10 +46,6 @@ import {
 import { Face } from "./Face";
 import { TradeCardButton } from "./TradeCardButton.tsx";
 import { tone } from "./tone.ts";
-import type {
-  SmartMoneyFill as Fill,
-  SmartMoneyPage,
-} from "@blast/core/modules/social/contracts/smart-money.ts";
 import type { TraderSoldCoin } from "@blast/core/modules/social/contracts/trader-results.ts";
 
 const LISTS = ["wins", "losses", "holding"] as const;
@@ -268,7 +264,7 @@ function useSupply(coin: string) {
   return { ref, supply };
 }
 
-function SaleRow({ p, t }: { p: AccountPlayer; t: Fill }) {
+function SaleRow({ p, t }: { p: AccountPlayer; t: CardSale }) {
   const { ref, supply } = useSupply(t.coin);
   const url = useExplorerUrl("tx", t.digest);
   const sold = new Date(t.timestampMs);
@@ -428,75 +424,44 @@ export function CantLoad({ again }: { again: () => void }) {
   );
 }
 
-/**
- * Appends an older page without repeating a trade. A repeated cursor, or a page
- * with nothing new (a cycle), ends the history rather than loading forever.
- */
-function appendOlder(page: SmartMoneyPage, next: SmartMoneyPage): SmartMoneyPage {
-  const seen = new Set(page.trades.map((t) => t.position));
-  const fresh = next.trades.filter((t) => !seen.has(t.position));
-  return {
-    ...next,
-    next: next.next === page.next || !fresh.length ? null : next.next,
-    trades: [...page.trades, ...fresh],
-  };
-}
-
-const OLDER = {
-  loading: <SkeletonText>Load older sales</SkeletonText>,
-  ready: "Load older sales",
-  failed: "Retry older sales",
-};
-
-/** The single sales behind one coin's line, the newest first, each with its card. */
+/** The single sales behind one coin's line, the newest first, each with its card. The last answer stays while a new sale is read. */
 function CoinSales({ id, p, coin }: { id: string; p: AccountPlayer; coin: TraderSoldCoin }) {
-  const [page, set] = useState<SmartMoneyPage>();
-  const [ask, again] = useState<{ before?: string }>({});
-  const [status, mark] = useState<keyof typeof OLDER>("loading");
+  const [found, set] = useState<Awaited<ReturnType<typeof coinSales>>>();
+  const [failed, fail] = useState(false);
+  const [attempt, again] = useState(0);
+  const section = useRef<HTMLElement>(null);
+  const { coin_type, symbol, decimals, icon_url, amount } = coin;
   useEffect(() => {
     const ctrl = new AbortController();
-    coinSales(p.callsign, coin.coin_type, ctrl.signal, ask.before)
+    coinSales(p.callsign, { coin_type, symbol, decimals, icon_url }, ctrl.signal)
       .then((next) => {
-        if (ctrl.signal.aborted) return;
-        set((prev) => (prev && ask.before ? appendOlder(prev, next) : next));
-        mark("ready");
+        if (!ctrl.signal.aborted) set(next);
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) mark("failed");
+        if (!ctrl.signal.aborted) fail(true);
       });
     return () => ctrl.abort();
-  }, [p.callsign, coin.coin_type, ask]);
-  function load(before?: string) {
-    mark("loading");
-    again({ before });
+    // Another amount sold means a new sale.
+  }, [p.callsign, coin_type, symbol, decimals, icon_url, amount, attempt]);
+  function retry() {
+    fail(false);
+    again(attempt + 1);
   }
-  const older = page?.next;
-  const whole = page !== undefined && addsUp(page.trades, coin);
-  // Sales that do not add up to the line above them are not its sales. A first page of many cannot tell yet.
-  const listed = whole || Boolean(older ?? ask.before);
+  const waiting = failed ? <CantLoad again={retry} /> : <Placeholders count={Math.min(coin.sales, SHOWN)} />;
   return (
-    <section id={id} className={styles.sales} aria-label={"Sales of $" + coin.symbol}>
-      {!page && status === "loading" && <Placeholders count={1} />}
-      {!page && status === "failed" && <CantLoad again={() => load()} />}
-      {listed && page?.trades.map((t) => <SaleRow key={t.position} p={p} t={t} />)}
-      {older && (
-        <KitButton block size="lg" disabled={status === "loading"} onClick={() => load(older)}>
-          {OLDER[status]}
-        </KitButton>
+    <section ref={section} id={id} className={styles.sales} aria-label={"Sales of $" + symbol}>
+      {!found && waiting}
+      {found && found.sales.length > 0 && (
+        <Lines
+          lines={found.sales.map((t) => <SaleRow key={t.position} p={p} t={t} />)}
+          total={found.total}
+          unit="sales"
+          onLess={() => section.current?.scrollIntoView({ block: "nearest" })}
+        />
       )}
-      {page && !older && !whole && (
-        <p className={styles.endNote}>
-          {listed ? "Some sales of this coin are not listed." : "The sales of this coin are not listed one by one."}
-        </p>
-      )}
+      {found?.sales.length === 0 && <p className={styles.endNote}>The sales of this coin are not listed one by one.</p>}
     </section>
   );
-}
-
-/** Whether the sales make the line's result. Each one is rounded to a cent. */
-function addsUp(trades: readonly Fill[], coin: TraderSoldCoin) {
-  const made = trades.reduce((sum, t) => sum + Number(t.profitUsd ?? NaN), 0);
-  return trades.length > 0 && Math.abs(made - Number(coin.pnl_usd)) < 0.01 * (trades.length + 1);
 }
 
 /** A coin sold, all its sales in one line. "Sales" opens them one by one; another line stays as it is, so the pressed button never moves. */
@@ -527,21 +492,21 @@ function SoldRow({ p, coin }: { p: AccountPlayer; coin: TraderSoldCoin }) {
           </DisclosureButton>
         }
       />
-      {/* A new sale of the coin reads its list again. */}
-      {open && <CoinSales key={coin.amount} id={panel} p={p} coin={coin} />}
+      {open && <CoinSales id={panel} p={p} coin={coin} />}
     </>
   );
 }
 
 /**
- * A list's lines, the first five until "Show all". The server sends the biggest 50 coins of a longer list. Fewer
- * lines end above the button that was pressed, so `onLess` brings the reader back to the top of the list.
+ * A list's lines, the first five until "Show all". The server sends 50 of a longer list. Fewer lines end above the
+ * button that was pressed, so `onLess` brings the reader back to the top of the list.
  */
-function Lines({ lines, total, onLess }: { lines: readonly ReactNode[]; total: number; onLess: () => void }) {
+function Lines({ lines, total, unit, onLess }: { lines: readonly ReactNode[]; total: number; unit: "coins" | "sales"; onLess: () => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, SHOWN);
   const cut = total > lines.length;
-  const showAll = (cut ? "Show top " : "Show all ") + lines.length;
+  const some = unit === "sales" ? "Show newest " : "Show top ";
+  const showAll = (cut ? some : "Show all ") + lines.length;
   function toggle() {
     if (all) onLess();
     setAll(!all);
@@ -549,7 +514,7 @@ function Lines({ lines, total, onLess }: { lines: readonly ReactNode[]; total: n
   return (
     <div>
       {shown}
-      {cut && shown.length === lines.length && <p className={styles.endNote}>{lines.length} of {total} coins</p>}
+      {cut && shown.length === lines.length && <p className={styles.endNote}>{lines.length} of {total} {unit}</p>}
       {lines.length > SHOWN && (
         <KitButton size="sm" variant="text" block aria-expanded={all} onClick={toggle}>
           {all ? "Show less" : showAll}
@@ -610,7 +575,7 @@ export function History({
       <TradeColumns labels={list === "holding" ? HELD_COLUMNS : SOLD_COLUMNS} />
       <div id={id} className={styles.results} role="tabpanel" aria-labelledby={id + list}>
         {total > 0 ? (
-          <Lines key={list} lines={lines} total={total} onLess={() => tabs.current?.scrollIntoView({ block: "nearest" })} />
+          <Lines key={list} lines={lines} total={total} unit="coins" onLess={() => tabs.current?.scrollIntoView({ block: "nearest" })} />
         ) : (
           <div className={styles.none}>
             <EmptyState compact title={NONE[list]} />

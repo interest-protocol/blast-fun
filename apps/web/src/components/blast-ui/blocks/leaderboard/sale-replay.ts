@@ -1,7 +1,7 @@
-import type { SmartMoneyFill, SmartMoneySaleTrade } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type { SmartMoneySaleTrade } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { lastingMarks, valueAt, type PnlReplay, type ReplayMark } from "../profile/pnl-replay.ts";
 import type { CardOwner } from "./card-session.ts";
-import { fillCap, type SaleStory } from "./feed";
+import { fillCap, type CardSale, type SaleStory } from "./feed";
 import { SCORE_LABEL, compactPnl, money, saleReturn } from "./scores";
 
 type Drawn = Pick<PnlReplay, "line" | "marks" | "entry">;
@@ -10,7 +10,7 @@ const RECEIPT: Drawn = { line: [], marks: [] };
 const TRADES_READ = 100;
 
 /** The market cap from the first buy to the sale, each trade at its own price. Without both ends there is no line. */
-function drawn(t: SmartMoneyFill, story: SaleStory | null): Drawn {
+function drawn(t: CardSale, story: SaleStory | null): Drawn {
   const first = story?.trades[0];
   const sold = story?.trades.at(-1);
   const exit = fillCap(t.usd, t.amount, story?.supply ?? null);
@@ -38,7 +38,7 @@ function drawn(t: SmartMoneyFill, story: SaleStory | null): Drawn {
 }
 
 /** The receipt keeps the exact realized outcome. The line only shows where it came from. */
-export function saleReplay({ p, t }: { p: CardOwner; t: SmartMoneyFill }, label: string, story: SaleStory | null): PnlReplay {
+export function saleReplay({ p, t }: { p: CardOwner; t: CardSale }, label: string, story: SaleStory | null): PnlReplay {
   const result = money(t.profitUsd);
   const board = p.wallet === null && p.pnlUsd != null ? SCORE_LABEL + " " + compactPnl(p.pnlUsd) : undefined;
   const returnText = saleReturn(t.returnPct);
