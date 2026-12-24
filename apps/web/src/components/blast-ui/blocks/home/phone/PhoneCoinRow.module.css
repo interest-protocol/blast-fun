@@ -113,7 +113,7 @@
   overflow: visible;
 }
 
-[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span)) {
+[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span):not(.rank)) {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
@@ -259,8 +259,26 @@
   align-items:flex-start; gap:.5rem; border-radius: var(--rd-toolbar);
 }
 [data-phone-home] .wrap .row :global(.k-row-main) {
+  position:relative; align-self:stretch;
   min-width:0; flex:1 1 0; margin-inline-end:7rem; display:block;
 }
+/* The Boosted tag stands at the end of the third line, clear of Sell. Only the small chart shares that line. */
+[data-phone-home] .wrap .row .paid { position:absolute; inset:auto .5rem .0625rem auto; }
+[data-phone-home] .row .paid::after { inset:0 -.25rem -.25rem; }
+/* A ticker on two lines or the lower Focus row leaves less below the facts. */
+[data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) ~ .paid,
+[data-density="focus"] [data-phone-home] .wrap .row .paid { inset-block-end:-.25rem; }
+/* The trade count is a little taller than the other facts: they keep their height whether it is there or steps out. */
+[data-phone-home] .row [data-part="turn"] { margin-block:-.0625rem; }
+/* The Focus row has no third line. The links make the room there, and beside a ticker on two lines the facts do. */
+[data-density="focus"] [data-phone-home] .row [data-one-line]:has(~ .paid) > [data-part="trail"] { display:none; }
+[data-density="focus"] [data-phone-home] .row :global(.lr-l1):has([data-long]) ~ [data-one-line]:has(~ .paid) { padding-inline-end:4rem; }
+[data-density="focus"] [data-phone-home] .row :global(.lr-l1):has([data-long]) ~ [data-one-line]:not([data-press]):has(~ .paid) > [data-part="age"] { display:inline-flex; }
+/* The chart makes the room: it gets shorter, then goes whole. The widest counts go too on the narrowest phone. */
+[data-phone-home] .row [data-signals]:has(~ .paid) { flex-wrap:wrap; overflow:hidden; padding-inline-end:4.5rem; }
+[data-phone-home] .row [data-signals]:has(~ .paid)::before { content:""; height:1.125rem; margin-inline-end:-.5rem; }
+[data-phone-home] .row [data-signals]:has(~ .paid) > span { align-items:center; height:1.125rem; }
+[data-phone-home] .row [data-signals]:has(~ .paid) > svg { flex:1 1 1.5rem; max-width:3.25rem; }
 [data-phone-home] .wrap .row .figures:global(.lr-end) {
   position:absolute; right:.25rem; top:.25rem; display:flex; flex-direction:row; gap:.25rem;
   align-items:baseline; min-height:0; height:1.125rem; pointer-events:none;
@@ -290,9 +308,8 @@
   [data-phone-home] .row .copy { right:1px; }
 }
 @container phone-coin (width < 24rem) {
-  /* Keep the symbol, Copy and Boosted in place before and after wallet verification. */
-  [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)),
-  [data-phone-home] .wrap .row :global(.k-row-main):has(.copy):has([aria-label="Boosted"]) .rank { display:none; }
+  /* Keep the symbol and Copy in place before and after wallet verification. */
+  [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)) { display:none; }
 }
 /* The reserved Sell column has no control until the trader owns the coin. */
 [data-phone-home] .wrap:not([data-sell]) .actions { pointer-events:none; }
@@ -340,6 +357,8 @@
 [data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
 
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
+/* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
+[data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
 [data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(1px); }

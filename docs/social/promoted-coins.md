@@ -16,6 +16,11 @@ Tapping the tag says that someone paid for the spot and that first place is
 always earned (Jose, 2026-12-22). There is no separate card. The rows a paid
 coin passes each move down one, in their own order.
 
+The tag has a place of its own, away from the name, the day's move and the trade
+buttons, so nothing moves or is covered when a boost begins or ends. Where space
+is short, a secondary fact steps out whole while the coin is boosted.
+`apps/web/test/boosted-tag.test.tsx` checks every place.
+
 A paid coin goes straight to the best free spot: 2, then 3, 4 and 5, earliest
 payer first. Paying never costs a coin its place: one that earned third keeps
 third even when two people paid before it, and one that earned first keeps

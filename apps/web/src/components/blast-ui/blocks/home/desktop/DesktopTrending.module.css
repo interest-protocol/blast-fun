@@ -106,6 +106,9 @@
 
 .inlineHolders,
 .inlineRecentVolume { display: none; }
+/* At the line's end, so the figures line up from row to row and a boost cannot push them. */
+.inlineHolders { flex: none; margin-inline-start: auto; }
+.paid ~ .inlineHolders { margin-inline-start: 0; }
 
 @container (max-width: 840px) {
   .coinSub {
@@ -121,11 +124,15 @@
   .inlineHolders:not(:empty) { display: inline-flex; }
 }
 
-/* A boosted coin's second line: the ticker, its age while there is room, then the tag, at the height of every other row. */
+/* A boosted coin's second line, at the height of every other row: the tag stands at the end, before the holders.
+   The creator makes the room, then the age; where the column is narrow the creator goes whole. */
 .coinSub:has(.beside) { display: flex; align-items: center; gap: .5rem; }
 .identity.beside { min-inline-size: 0; block-size: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
-.beside + button { margin-block: -.25rem; }
-.beside + button:focus-visible { outline-offset: -.25rem; }
+.coinSub > .paid { margin-block: -.25rem; margin-inline-start: auto; }
+.coinSub > .paid:focus-visible { outline-offset: -.25rem; }
+@container (width <= 1120px) {
+  .coinSub:has(> .paid) > .rowCreator { display: none; }
+}
 
 @container (max-width: 640px) {
   .inlineRecentVolume { display: block; min-inline-size: 0; }
@@ -359,9 +366,13 @@
 .old::before { content: "· "; }
 
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
-.withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; white-space: nowrap; }
+.withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-block-size: 1.375rem; min-inline-size: 0; white-space: nowrap; }
 .withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rowCreator { flex: 0 1 auto; }
+/* The creator takes what the ticker and its age leave, so a long handle never cuts them. */
+@container (width > 960px) {
+  .rowCreator { flex: 1 1 0; max-inline-size: max-content; }
+}
 .rowCreator::before { content: "·"; color: var(--muted); }
 /* The other window's move, spoken inside the first change cell once the kit hides its own column (840px). */
 .otherMove { display: none; }

@@ -159,11 +159,11 @@ function Leader({ coin, rank, nowMs, metrics, children }: { coin: AppHomeCoin; r
       <span {...cardTiming}>#{rank}</span>
       <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
       <span className={styles.rankInfo}>
-        <span className={styles.rankName} data-paid={paid || undefined}>
+        <span className={styles.rankName}>
           <b dir="auto"><Ticker bare symbol={coin.symbol} /></b>
           {change && <Delta dir={change.dir} period={period} text={change.text} />}
         </span>
-        <span>
+        <span className={styles.rankFacts} data-paid={paid || undefined}>
           {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
           {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
         </span>

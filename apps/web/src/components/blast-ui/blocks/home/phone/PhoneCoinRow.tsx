@@ -149,13 +149,13 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
         <span className="lr-l1">
           <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {paid && <PaidMark />}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <RichByline coin={coin} firstBuy={firstBuy} held={held} pop={pop} showAge={showAge} />
         {!coin.presale && <RowSignals coin={coin} phone />}
+        {paid && <PaidMark className={styles.paid} />}
       </span>
       {coin.presale && !marketCap ? <SaleRaiseFigures className={styles.figures} id={id + "-figures"} presale={coin.presale} /> : <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
@@ -189,7 +189,6 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
         <span className="k-row-title k-name">
           <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {paid && <PaidMark />}
           {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
@@ -197,6 +196,7 @@ function LineLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
         <CoinMeta board pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
         <RowSignals coin={coin} phone />
+        {paid && <PaidMark className={styles.paid} />}
       </span>
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (

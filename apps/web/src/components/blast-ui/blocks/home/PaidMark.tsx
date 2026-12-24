@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { createContext, use, useMemo, type ReactNode } from "react";
 
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -33,10 +34,14 @@ export function useTrendingPosition(key: string, fallback: number | undefined) {
   return { rank, paid: paid && rank !== 1 };
 }
 
-/** The tag on a boosted coin, a sibling of the stretched link. Tapping it explains the mark without navigating. */
-export function PaidMark() {
+/**
+ * The tag on a boosted coin, a sibling of the stretched link. Tapping it explains the mark without navigating.
+ * It comes and goes while people read and tap, so every host gives it a place of its own, off the line of the
+ * name, the change and the buttons: nothing there moves or is cut when a boost begins or ends.
+ */
+export function PaidMark({ className }: Readonly<{ className?: string }>) {
   return <KitPopover>
-    <KitPopoverTrigger aria-label="Boosted" className={styles.mark}>
+    <KitPopoverTrigger aria-label="Boosted" className={clsx(styles.mark, className)}>
       Boosted
     </KitPopoverTrigger>
     <KitPopoverNote align="start">Someone paid to boost this coin on Trending. First place is always earned.</KitPopoverNote>

@@ -325,7 +325,7 @@ function TrendingCoinCell({ row, boosted, onQuickBuy }: Readonly<{ row: DesktopT
   );
 }
 
-/** The row's second line: ticker and age, the Boosted tag (the name above keeps its room), creator, holders where their column is hidden, and "old" for held figures. */
+/** The row's second line: ticker and age, creator, then at its end the Boosted tag (nothing before it moves), holders where their column is hidden, and "old" for held figures. */
 function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; boosted: boolean }>) {
   const { coin } = row;
   const creator = coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
@@ -334,10 +334,10 @@ function TrendingByline({ row, boosted }: Readonly<{ row: DesktopTrendingRow; bo
     <span className={clsx("k-row-sub", styles.coinSub)}>
       {/* The tag takes room from the age, which steps out whole: the space before its dot is the only break. */}
       <span className={clsx(styles.identity, boosted && styles.beside)}>{boosted ? row.sub.replace(" · ", " ·\u00a0") : row.sub}</span>
-      {boosted && <PaidMark />}
       {coin.soloPrice ? <span className={clsx("num", styles.narrowPrice)}><span className="vh">Price </span><LiveRollText text={coin.soloPrice} /></span> : null}
       <NarrowActivity row={row} />
       {creator}
+      {boosted && <PaidMark className={styles.paid} />}
       <span className={styles.inlineHolders}>
         {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} notable={coin.standout?.holders} />}
       </span>
