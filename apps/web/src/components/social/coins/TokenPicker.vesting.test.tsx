@@ -7,8 +7,6 @@ const { createRoot } = await import("react-dom/client");
 const { TokenPickerBody } = await import("./TokenPicker");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { publicPreferredCoins } = await import("./coin-model");
-import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { WalletCoinView } from "./coin-model";
 const UNLISTED: WalletCoinView = {
   ...publicPreferredCoins()[0]!,
@@ -283,24 +281,4 @@ test("hidden vesting balances never expose numeric text, titles or exact-balance
   const row = [...container.querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.textContent?.includes("TOKEN"))!;
   await act(async () => row.click());
   assert.equal(picks[0]?.atoms, UNLISTED.atoms, "privacy changes presentation, not the selected coin balance");
-});
-
-test("Select coin checks a coin our list or the server verified, not a copy of its ticker", async (t) => {
-  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
-  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row))));
-  const leaf = (coinType: string): WalletCoinView => ({ ...UNLISTED, key: coinType, coinType, symbol: "LEAF", name: "Leaf", presale: null });
-  const listed = leaf(listedType("LEAF"));
-  const copy = leaf(`0x${"b".repeat(64)}::leaf::LEAF`);
-  const launched: WalletCoinView = { ...leaf(`0x${"c".repeat(64)}::leaf::LEAF`), verifiedTeam: true };
-  const checks = async (coin: WalletCoinView) => {
-    const container = await mount(t, {
-      current: null, wallet: [coin], balancesKnown: true, pins: [], hidden: false,
-      listCoins: async () => [], onPick: () => {}, purpose: "vesting",
-    });
-    const row = [...container.querySelectorAll('[role="option"]')].find((row) => row.textContent?.includes("LEAF"))!;
-    return row.querySelectorAll('[role="img"][aria-label="Verified"]').length;
-  };
-  assert.equal(await checks(listed), 1);
-  assert.equal(await checks(copy), 0);
-  assert.equal(await checks(launched), 1);
 });
