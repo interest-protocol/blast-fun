@@ -2618,6 +2618,22 @@ test("a coin the relay does not list yet waits alone: the next coin's pool and t
   leaveBell();
 });
 
+// This fails if the refusal of a coin sends the same `set` again at once when that `set` had no swap tape to leave out.
+test("a coin refusal of a set without a swap tape waits like any other", async () => {
+  const s = setup();
+  s.hub.subscribe({ pools: [CURVE], expected: null, listener: watcher().listener });
+  const source = s.source();
+  homeHello(source);
+  s.hub.subscribe({ pools: [VENUE], expected: null, listener: watcher([VENUE]).listener });
+  await settle();
+  source.answer({ reason: "coin", retry_ms: 60_000, held: { pools: [CURVE], price_coins: [], presale: null } });
+  await settle();
+  s.advance(59_999);
+  assert.equal(source.sets().length, 1);
+  s.advance(1);
+  assert.equal(source.sets().length, 2);
+});
+
 // This fails if a refusal of a `set` that added no pool sends the same one again at once, even when it is answered
 // after the wait ended, or if `rate` lets lanes through.
 test("a refusal for the number of sets, or of a set that added no pool, stops everything until its wait ends", async () => {

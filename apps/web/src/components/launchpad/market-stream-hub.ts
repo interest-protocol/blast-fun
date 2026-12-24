@@ -1165,10 +1165,10 @@ export class MarketStreamHub {
   /**
    * What waits after a refusal. A coin the relay does not list yet (`coin`) holds up its own swap tape alone:
    * the rest of that `set` streams. Too many new pools (`churn`) holds up only what adds one: the trade cues
-   * alone, or every new pool. Any other reason stops all, and so does one for a `set` that added none.
+   * alone, or every new pool. Any other reason stops all, and so does one for a `set` that added none or had no tape.
    */
   private refusedPart(sent: Topics & { joins: boolean }, held: Topics, reason: unknown): SetWait {
-    if (reason === "coin") return "cancelTapeRetry";
+    if (reason === "coin" && sent.swapCoin) return "cancelTapeRetry";
     if (reason !== "churn" || !sent.joins) return "cancelRetry";
     return sent.tradeCues && sameTopics({ ...sent, tradeCues: false }, held) ? "cancelCueRetry" : "cancelJoinRetry";
   }
