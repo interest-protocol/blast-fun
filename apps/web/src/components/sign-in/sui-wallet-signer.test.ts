@@ -52,6 +52,8 @@ function walletFixture(
   let connected = [primary];
   const listeners = new Set<() => void>();
   const signed: string[] = [];
+  /** Runs while the wallet approves a message, before its signature comes back. */
+  let whileApproving: (() => void) | undefined;
   let connects = 0;
   let silentConnects = 0;
   /** What a silent connect answers: the accounts this wallet already authorized (none by default). */
@@ -92,6 +94,7 @@ function walletFixture(
           version: "1.1.0" as const,
           async signPersonalMessage({ account, message }: Parameters<SuiSignPersonalMessageFeature["sui:signPersonalMessage"]["signPersonalMessage"]>[0]) {
             signed.push(account.address);
+            whileApproving?.();
             return { bytes: toBase64(message), signature: "personal-signature" };
           },
         },
@@ -116,6 +119,7 @@ function walletFixture(
     silentConnects: () => silentConnects,
     disconnects: () => disconnects,
     remember(next: typeof accounts) { remembered = next; },
+    whileApproving(callback: () => void) { whileApproving = callback; },
     refuseSilently(error: Error | null) { silentRefusal = error; },
     change(next: typeof accounts, returned = next) {
       accounts = next;
@@ -768,4 +772,34 @@ test("a refused sign-in with another wallet app keeps the app remembered before"
     : Response.json({ error: { code: "wallet_proof_invalid" } }, { status: 400 });
   assert.equal(await signInWithWallet(suiWalletSigner(other.uiWallet, onlyAddress), refused), "failed");
   assert.equal(remembered(), getWalletUniqueIdentifier(before.uiWallet));
+});
+
+const signInRoutes = (requests: string[]) => async (path: RequestInfo | URL, init?: RequestInit) => {
+  requests.push(`${String(path).split("/").at(-1)} ${JSON.parse(String(init?.body)).address}`);
+  return String(path).endsWith("challenge")
+    ? Response.json({ challenge_id: "00000000-0000-4000-8000-000000000001", message: "Sign in to Blast", expires_at_ms: 100 })
+    : new Response(null, { status: 201 });
+};
+
+test("the second shared address is the one challenged, signed with and proved (#346)", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const f = walletFixture();
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  f.change([f.primary, f.other]);
+  const requests: string[] = [];
+  assert.equal(await signInWithWallet(suiWalletSigner(f.uiWallet, async () => OTHER), signInRoutes(requests)), "signed-in");
+  assert.deepEqual(f.signed, [OTHER]);
+  assert.deepEqual(requests.map((request) => request.split(" ")[1]), [OTHER, OTHER]);
+});
+
+test("an address the wallet stops sharing during approval is not signed in, and the live connection stays (#346)", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const f = walletFixture();
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  f.change([f.primary, f.other]);
+  f.whileApproving(() => f.change([f.primary]));
+  const requests: string[] = [];
+  assert.equal(await signInWithWallet(suiWalletSigner(f.uiWallet, async () => OTHER), signInRoutes(requests), undefined, true), "failed");
+  assert.deepEqual(requests, [`challenge ${OTHER}`], "the discarded signature is never sent");
+  assert.equal(f.disconnects(), 0);
 });
