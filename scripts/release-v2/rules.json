@@ -10,43 +10,44 @@
     "apps/web/src/lib/listed-coins-from-code.ts"
   ],
   "main": [
+    "apps/web/analytics/",
+    "apps/web/loadtest/",
+    "apps/web/scripts/defillama-publish.ts",
+    "apps/web/scripts/partner-api-live/",
+    "apps/web/scripts/presale-bridge-activation.ts",
+    "apps/web/src/modules/partner-api/v1/contract-baseline.json",
+    "apps/web/src/modules/social/claims/claims.integration.test.ts",
+    "apps/web/src/modules/social/portfolio/runtime.test.ts",
+    "apps/web/src/modules/social/portfolio/vesting.integration.test.ts",
+    "apps/web/src/modules/social/profiles/profile-page.integration.test.ts",
+    "apps/web/src/modules/social/trades/swap.integration.test.ts",
+    "apps/web/src/modules/social/wallet-sign-in/wallet-sign-in.integration.test.ts",
+    "apps/web/test/partner-api/",
+    "docs/deploy/telegram.md",
     "packages/core/src/lib/web-security/rate-limits.ts",
+    "packages/core/src/modules/backend-api/private/social-discovery-contracts.ts",
     "packages/core/src/modules/backend-api/private/social-home-contracts.ts",
     "packages/core/src/modules/database/modules.ts",
     "packages/core/src/modules/database/transaction.ts",
     "packages/core/src/modules/launchpad-coin/transfer.ts",
+    "packages/core/src/modules/live/live.test.ts",
+    "packages/core/src/modules/social/commit/quote.ts",
     "packages/core/src/modules/social/contracts/coin-names.ts",
     "packages/core/src/modules/social/contracts/coin-theses.ts",
     "packages/core/src/modules/social/contracts/errors.ts",
+    "packages/core/src/modules/social/contracts/presales.ts",
     "packages/core/src/modules/social/contracts/promotions.ts",
     "packages/core/src/modules/social/contracts/settings.ts",
     "packages/core/src/modules/social/contracts/transactions.ts",
     "packages/core/src/modules/social/contracts/wallets.ts",
+    "packages/core/src/modules/social/prices/test-sui.ts",
+    "packages/core/src/modules/social/read-model/naming.ts",
+    "packages/core/src/modules/social/trades/cetus-route.test.ts",
     "packages/core/src/modules/sponsor/intents.ts",
+    "packages/server/package.json",
     "packages/server/src/modules/launchpad-social/reads.ts",
     "packages/server/src/modules/launchpad-social/repository.ts",
-    "packages/core/src/modules/backend-api/private/social-discovery-contracts.ts",
-    "packages/core/src/modules/social/contracts/presales.ts",
-    "packages/core/src/modules/social/commit/quote.ts",
-    "apps/web/loadtest/",
-    "apps/web/scripts/partner-api-live/",
-    "apps/web/scripts/defillama-publish.ts",
-    "packages/core/src/modules/social/read-model/naming.ts",
-    "apps/web/analytics/",
-    "docs/deploy/telegram.md",
-    "apps/web/scripts/presale-bridge-activation.ts",
-    "apps/web/src/modules/partner-api/v1/contract-baseline.json",
-    "apps/web/test/partner-api/",
-    "packages/core/src/modules/live/live.test.ts",
-    "packages/server/package.json",
-    "apps/web/src/modules/social/claims/claims.integration.test.ts",
-    "apps/web/src/modules/social/portfolio/vesting.integration.test.ts",
-    "apps/web/src/modules/social/trades/swap.integration.test.ts",
-    "apps/web/src/modules/social/wallet-sign-in/wallet-sign-in.integration.test.ts",
-    "apps/web/src/modules/social/portfolio/runtime.test.ts",
-    "packages/core/src/modules/social/trades/cetus-route.test.ts",
     "packages/server/src/modules/social/home/home.integration.test.ts",
-    "packages/core/src/modules/social/prices/test-sui.ts",
     "scripts/coin-list-programs.test.mjs"
   ],
   "dev": [
@@ -132,9 +133,21 @@
       "main": "194f609d5217c8346ff7693f053d1afea246b744",
       "dev": "388d7f8ea93aff5fe780a190e5b269778183ef14"
     },
+    "apps/web/src/app/(app)/airdrop/AirdropTool.tsx": {
+      "main": null,
+      "dev": "6d956856fd36edfb167f545a1e2ee50b5ee8169d"
+    },
     "apps/web/src/app/telegram/owner-buy.ts": {
       "main": null,
       "dev": "ef2c7902f79cb886c8623ead45f3517b1dc10b0a"
+    },
+    "apps/web/src/components/airdrop/airdrop-run.test.ts": {
+      "main": null,
+      "dev": "ef72698aa39749026db2848ae0a5b6b3474d70d9"
+    },
+    "apps/web/src/components/airdrop/airdrop-text.ts": {
+      "main": null,
+      "dev": "56ebd31ff42fc2ab274393bbc5fbfd8b10b60c24"
     },
     "apps/web/src/components/auth/privy-session.ts": {
       "main": "e7286f0c7901d03310779078eeacda9d9dc02a8c",
@@ -151,6 +164,14 @@
     "apps/web/src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx": {
       "main": null,
       "dev": "ec355c7d889fd0ea27e6f507226e94cf7fa3e0d2"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/desktop/buy-mode.ts": {
+      "main": null,
+      "dev": "e54ace98df8de6ed268e8ce9bb7812f43801c2bf"
+    },
+    "apps/web/src/components/blast-ui/blocks/home/phone/PhoneCoinRow.example.tsx": {
+      "main": null,
+      "dev": "2cc3b625df1f45bd67b08e98d578055b1d2e61d3"
     },
     "apps/web/src/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.module.css": {
       "main": null,
@@ -175,6 +196,14 @@
     "apps/web/src/components/blast-ui/device-prefs.ts": {
       "main": "96f2111af8a5abe7f658cde228cae373ea03c200",
       "dev": "f2e1856260a9396231fb0ea4d14fa7782ce15c2b"
+    },
+    "apps/web/src/components/blast-ui/kit/buy-amount-text.test.ts": {
+      "main": null,
+      "dev": "c588bca340fdf3d6f872d933f242c1b33bc1e671"
+    },
+    "apps/web/src/components/blast-ui/kit/buy-amount-text.ts": {
+      "main": null,
+      "dev": "4271c69f3c3541588862d9084fa92e05f524efa5"
     },
     "apps/web/src/components/launchpad/activity/activity-client.test.ts": {
       "main": "cd9a8db8724d4df0acb2d33c4f168354d604b1bb",
@@ -372,6 +401,26 @@
       "main": "60b0264ee75cabf3ae05eda5590397dce5f3b549",
       "dev": "d035c57d939ae9bf99315e8a71e04d020665d928"
     },
+    "apps/web/src/components/social/launch/launch-pay-plan.test.ts": {
+      "main": null,
+      "dev": "266727b2e2fc05be5f31c874ccb453b2c5648835"
+    },
+    "apps/web/src/components/social/launch/launch-pay-refusal.ts": {
+      "main": null,
+      "dev": "efa3b2c896dc1d27b13b04a933ec4149e94931f2"
+    },
+    "apps/web/src/components/social/launch/launch-publish-flow.test.ts": {
+      "main": "f876eaf6a97db089fb75c9c5e2dbfce72d8b6a30",
+      "dev": "4fbdf65f1c0bb0b12bfd7d6cb5c6e8e91989fb06"
+    },
+    "apps/web/src/components/social/launch/launch-publish-flow.ts": {
+      "main": "1fccd7eed5a1389d3f86c783dca14db300b670a4",
+      "dev": "096756b0cce79f02aeae245fcbc23b2082183296"
+    },
+    "apps/web/src/components/social/launch/launch-publish-routed.test.ts": {
+      "main": null,
+      "dev": "418840481ab740f7742ed128999e4377aa4fe81a"
+    },
     "apps/web/src/components/social/search/search-model.test.ts": {
       "main": "e827656cc769ba7ef9438f8a4d050e7d04d7c8cd",
       "dev": "d0692c97922aec84207eb869fc735af3432d3844"
@@ -399,6 +448,10 @@
     "apps/web/src/components/telegram/sign-ai-buy.ts": {
       "main": null,
       "dev": "40a7e2b30a02b86bd0d0ee7a9da490f516f3cfe7"
+    },
+    "apps/web/src/lib/api-gate-client.ts": {
+      "main": "83ac083173033f138ebfc356245c01493b1f562c",
+      "dev": "8c2dc1cae39d73099a9e97629015074a1acee201"
     },
     "apps/web/src/lib/browser-session.ts": {
       "main": null,
