@@ -13,9 +13,11 @@ import { deriveObjectID, fromBase64, normalizeStructTag, normalizeSuiAddress } f
  * chain before it signs.
  */
 
+const RETARDIO_VAULT_PACKAGE = "0x844091722d1b6f1e0a782e64a884b50fca7bc418cdc4e377e479ab149495e843";
+
 /** The retardio.fun vault package and the limits the agent builds under. */
 export const OWNER_ACTION_POLICY = {
-  package: normalizeSuiAddress("0x844091722d1b6f1e0a782e64a884b50fca7bc418cdc4e377e479ab149495e843"),
+  package: normalizeSuiAddress(RETARDIO_VAULT_PACKAGE),
   chain: "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
   maxGasBudget: 50_000_000n,
   maxGasPrice: 100_000n,

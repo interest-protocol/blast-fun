@@ -104,6 +104,11 @@ export function estimatesBridgeInReceipt(quote: Quote): boolean {
   return quote.type !== "BLINK" && !quote.hasAuction;
 }
 
+/** A failed Blink order refunds on the chain it came from; every other route refunds on Sui. */
+export function refundsOnSui(quote: Quote): boolean {
+  return quote.type !== "BLINK";
+}
+
 /** USDC after signed fees and the quoted protocol fee, in atoms. */
 function estimatedUsdc(quote: Quote): bigint | null {
   // The SDK swaps to USDC first unless the source coin is the route's own input coin.

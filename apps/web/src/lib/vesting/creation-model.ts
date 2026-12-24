@@ -272,7 +272,7 @@ export function regularCheckpointReleases(
 ): readonly Release[] {
   const count = integer(input.periods, "periods", 1n);
   if (count > 256n)
-    throw new CreationFieldError("periods", "Choose 1–256 checkpoints.", "Use 1 to 256 releases");
+    throw new CreationFieldError("periods", "Choose 1–256 releases.", "Use 1 to 256 releases");
   const start = releaseTimestamp(input.start, "start");
   const interval = integer(input.periodDays, "interval", 1n) * DAY;
   const amounts = splitReleaseAtoms(total, Number(count));
